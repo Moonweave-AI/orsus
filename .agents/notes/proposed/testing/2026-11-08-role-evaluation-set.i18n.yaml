@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for 2026-11-08-role-evaluation-set.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/testing/2026-11-08-role-evaluation-set.md
+/agent-note-role-evaluation-set-for-resident-probation:
+  en: 7f35cf9feb331d01
+  zh: a4f4fea3d8395d0e
+/agent-note-role-evaluation-set-for-resident-probation/problem:
+  en: 7d18fca84fb22a5d
+  zh: b9549981e0696811
+/agent-note-role-evaluation-set-for-resident-probation/proposal:
+  en: 1856cb3ae5b5153b
+  zh: 22822d99e48575f6
+/agent-note-role-evaluation-set-for-resident-probation/proposal/task-file:
+  en: 176b51f6879e99a5
+  zh: 981dd5aacc407138
+/agent-note-role-evaluation-set-for-resident-probation/proposal/graders:
+  en: a932e58a21a59c30
+  zh: 0d23d6169744a79f
+/agent-note-role-evaluation-set-for-resident-probation/proposal/scoring:
+  en: 65cf8b2820a7ed07
+  zh: 1096adb760e74c77
+/agent-note-role-evaluation-set-for-resident-probation/proposal/execution:
+  en: 72af3d5f7834750b
+  zh: 1b0fd5a8982029e3
+/agent-note-role-evaluation-set-for-resident-probation/proposal/run-record:
+  en: 05900a70605acc57
+  zh: 1a8a2a2e5195e4b5
+/agent-note-role-evaluation-set-for-resident-probation/proposal/fixtures-beside-each-task:
+  en: dbfcb7414b84976c
+  zh: 1a0c9fa697f3d573
+/agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks:
+  en: f42ce9172f423292
+  zh: dcdedb433f867141
+/agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/analyst:
+  en: a6722de37a8c9838
+  zh: 87ae92bb37c0a489
+/agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/pm:
+  en: 9a2ed6286a759122
+  zh: af56a61e8250f41f
+/agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/engineer:
+  en: d878a225f0388ec8
+  zh: 098a34817895e14b
+/agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/reviewer:
+  en: 2d07d4b5c4949579
+  zh: 1b72360793d0a7a7
+/agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/librarian:
+  en: 588c3914a7a2b26d
+  zh: 20dd7993f068eec1
+/agent-note-role-evaluation-set-for-resident-probation/proposal/packaging-and-ownership:
+  en: 647b31999157a73b
+  zh: 0ff71aa86813c96e
+/agent-note-role-evaluation-set-for-resident-probation/alternatives-considered:
+  en: 2760452ffa4f91a6
+  zh: 7ad54c837f68ffdb
+/agent-note-role-evaluation-set-for-resident-probation/acceptance-criteria:
+  en: 8f7d7fc33931877d
+  zh: 04b74c8c11d9e62b
+/agent-note-role-evaluation-set-for-resident-probation/risks:
+  en: addaef2d41268b66
+  zh: 845236ccb427b29c
