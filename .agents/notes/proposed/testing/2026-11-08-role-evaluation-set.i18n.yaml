@@ -12,11 +12,11 @@
   en: 1856cb3ae5b5153b
   zh: 22822d99e48575f6
 /agent-note-role-evaluation-set-for-resident-probation/proposal/task-file:
-  en: 176b51f6879e99a5
-  zh: 981dd5aacc407138
+  en: 7a7c4ca406efe5da
+  zh: 93b2fc900d8498ab
 /agent-note-role-evaluation-set-for-resident-probation/proposal/graders:
-  en: a932e58a21a59c30
-  zh: 0d23d6169744a79f
+  en: 78681e113eab9d2f
+  zh: b5dc86e09c29c9d2
 /agent-note-role-evaluation-set-for-resident-probation/proposal/scoring:
   en: 65cf8b2820a7ed07
   zh: 1096adb760e74c77
@@ -24,11 +24,11 @@
   en: 72af3d5f7834750b
   zh: 1b0fd5a8982029e3
 /agent-note-role-evaluation-set-for-resident-probation/proposal/run-record:
-  en: 05900a70605acc57
-  zh: 1a8a2a2e5195e4b5
+  en: afc03663a64c67b0
+  zh: 5b2a464a5ad6361d
 /agent-note-role-evaluation-set-for-resident-probation/proposal/fixtures-beside-each-task:
-  en: dbfcb7414b84976c
-  zh: 1a0c9fa697f3d573
+  en: 7fa00dde8a1aab8b
+  zh: 63198302d380e6f2
 /agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks:
   en: f42ce9172f423292
   zh: dcdedb433f867141
@@ -36,14 +36,14 @@
   en: a6722de37a8c9838
   zh: 87ae92bb37c0a489
 /agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/pm:
-  en: 9a2ed6286a759122
-  zh: af56a61e8250f41f
+  en: a70231a500b5c2da
+  zh: fe492ac36bd3bb0f
 /agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/engineer:
-  en: d878a225f0388ec8
-  zh: 098a34817895e14b
+  en: ab9932c44a4ef03f
+  zh: 956113dce3738564
 /agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/reviewer:
-  en: 2d07d4b5c4949579
-  zh: 1b72360793d0a7a7
+  en: 412630499ee5a033
+  zh: 5511ad7699bf5f97
 /agent-note-role-evaluation-set-for-resident-probation/proposal/the-30-tasks/librarian:
   en: 588c3914a7a2b26d
   zh: 20dd7993f068eec1
@@ -54,8 +54,8 @@
   en: 2760452ffa4f91a6
   zh: 7ad54c837f68ffdb
 /agent-note-role-evaluation-set-for-resident-probation/acceptance-criteria:
-  en: 8f7d7fc33931877d
-  zh: 04b74c8c11d9e62b
+  en: cc3cba4be430d7bf
+  zh: a71435393d1ac223
 /agent-note-role-evaluation-set-for-resident-probation/risks:
   en: addaef2d41268b66
   zh: 845236ccb427b29c
