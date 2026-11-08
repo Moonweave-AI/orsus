@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import { act, fireEvent, waitFor } from '@testing-library/react'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import * as plugins from '@moonweaveai/dsh-client-ui-plugin-manager/client'
+import * as settings from '@moonweaveai/dsh-client-ui-settings/client'
+import type { DesktopFeedBridge } from '@moonweaveai/dsh-feed-collector/desktop-types'
+import type { FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { apply, inject } from '../src/client/index.ts'
+
+it('opens Feed from Plugins, keeps its old panel address, and withdraws both entries with the provider', async () => {
+  localStorage.clear()
+  const runtime = await SlotTestRuntime.create()
+  onTestFinished(async () => { await runtime.dispose(); vi.unstubAllGlobals() })
+  const locale = new LocaleRuntime(runtime.ctx, undefined, { languages: ['en'], preference: null })
+  runtime.ctx.provide('locale', locale)
+  runtime.slots.installLocale(locale)
+  runtime.ctx.provide('layout', {
+    panelInfo: runtime.panelInfo,
+    selectPanel: (activePanelId: MainPanelId | null) => { runtime.panelInfo.set({ activePanelId }) },
+    beginNavigation: () => new AbortController().signal,
+    toggleSidebar: vi.fn(), openRightbar: vi.fn(), closeRightbar: vi.fn(),
+  })
+  const source = 'navigation-private-source' as FeedSourceId
+  let connected = false
+  const open = vi.fn(async () => { connected = true })
+  const desktop: DesktopFeedBridge = {
+    catalog: async () => [{ id: source, flows: ['F2'], loginFlows: ['F2'], canConnect: true }],
+    connection: async () => connected ? 'saved-session' : 'signed-out',
+    open, disconnect: async () => { connected = false },
+    read: vi.fn<DesktopFeedBridge['read']>(async () => ({
+      status: 'ok', items: [{ id: 'post', title: 'Verified account update' }], fetchedAt: '2026-11-07',
+    })),
+  }
+  vi.stubGlobal('dshDesktop', { protocolVersion: 1, feeds: desktop })
+  runtime.remote.provideNamespaces({
+    settings: { describe: async () => ({ ok: true, value: { writable: true, hasDocument: true, namespaces: [] } }) },
+    pluginInventory: { list: async () => ({ ok: true, value: { entries: [], managementAvailable: true } }) },
+    pluginRegistryProbe: { fastest: async () => ({ ok: true, value: null }) },
+    pluginManager: { listBundles: async () => ({ ok: true, value: [] }), listPlugins: async () => ({ ok: true, value: [] }) },
+    feeds: {
+      catalog: async () => ({ ok: true, value: [{ id: source, name: 'Private source', category: 'News', flows: ['F2'], accountFlows: ['F2'], available: [] }] }),
+      mastodonConnection: async () => ({ ok: true, value: null }),
+      issuerConnections: async () => ({ ok: true, value: [] }),
+      platformConnections: async () => ({ ok: true, value: [] }),
+      listSubscriptions: async () => ({ ok: true, value: { refreshIntervalMs: 60_000, items: [] } }),
+    },
+  })
+  await runtime.declare({ main: { kind: 'keyed', scope: 'root' }, 'shell.overlay': { kind: 'list', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' } })
+  await runtime.mount(settings)
+  await runtime.mount(plugins)
+  let feed = await runtime.mount({ apply, inject })
+  expect(runtime.slots.entries('sidebar.panellist').map(entry => entry.options.id)).toEqual(['plugins'])
+  const main = runtime.renderSlot('main', {}, { entryKey: 'plugins' })
+  const card = await main.view.findByRole('button', { name: 'View Feed' })
+  expect(main.container.textContent).toMatchSnapshot('Feed card in Plugins')
+  fireEvent.click(card)
+  expect(await main.view.findByText('Private source')).toBeTruthy()
+  fireEvent.click(main.view.getByRole('button', { name: /Private source/ }))
+  fireEvent.click(main.view.getByRole('button', { name: /F2/ }))
+  fireEvent.click(await main.view.findByRole('button', { name: 'Sign in with browser' }))
+  await waitFor(() => { expect(open).toHaveBeenCalledExactlyOnceWith(source, undefined, undefined, 'F2') })
+  fireEvent.click(await main.view.findByRole('button', { name: 'Read' }))
+  expect(await main.view.findByText('Verified account update')).toBeTruthy()
+  expect(main.container.querySelector('[data-plugin-config]')?.textContent).toMatchSnapshot('Feed controls within Plugins')
+
+  main.update({}, { entryKey: 'feed' })
+  expect(await main.view.findByText('Private source')).toBeTruthy()
+  expect(runtime.slots.entries('main').map(entry => entry.options.key)).toContain('feed')
+  main.update({}, { entryKey: 'plugins' })
+  await feed.dispose()
+  expect(runtime.slots.entries('main').map(entry => entry.options.key)).not.toContain('feed')
+  expect(runtime.slots.entries('plugins.item')).toHaveLength(0)
+  expect(await main.view.findByText('No plugins are installed yet.')).toBeTruthy()
+  feed = await runtime.mount({ apply, inject })
+  expect(await main.view.findByText('Private source')).toBeTruthy()
+  fireEvent.click(main.view.getByRole('button', { name: 'Back to plugins' }))
+  fireEvent.click(await main.view.findByRole('button', { name: 'View Feed' }))
+  expect(await main.view.findByText('Private source')).toBeTruthy()
+  expect(runtime.slots.entries('plugins.item')).toHaveLength(1)
+  await act(async () => { await feed.dispose() })
+})

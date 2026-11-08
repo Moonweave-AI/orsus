@@ -3,7 +3,8 @@
  * the leading glyph seat, so a familiar destination leads with its own mark
  * instead of the generic globe. The marks are the `simple-icons` artwork set
  * (CC0-1.0), pinned by this package's dependency on it; each mark takes the
- * link's `currentColor` rather than the brand fill that set records.
+ * link's `currentColor` by default. Callers may opt into the recorded brand
+ * fill; black and white marks retain `currentColor` for theme contrast.
  */
 import type { ReactElement } from 'react'
 import {
@@ -15,10 +16,13 @@ import {
   siDuckduckgo,
   siEbay,
   siFacebook,
+  siGmail,
   siGithub,
   siGitlab,
   siGoogle,
   siInstagram,
+  siDiscord,
+  siNotion,
   siJuejin,
   siMdnwebdocs,
   siNetflix,
@@ -38,6 +42,7 @@ import {
   siWhatsapp,
   siWikipedia,
   siX,
+  siXiaohongshu,
   siYcombinator,
   siYoutube,
   siZhihu,
@@ -72,9 +77,14 @@ const SITE_HOSTS: Readonly<Record<string, SimpleIcon>> = {
   'juejin.cn': siJuejin,
   'csdn.net': siCsdn,
   'google.com': siGoogle,
+  'mail.google.com': siGmail,
+  'xiaohongshu.com': siXiaohongshu,
+  'discord.com': siDiscord,
+  'notion.so': siNotion,
   'baidu.com': siBaidu,
   'duckduckgo.com': siDuckduckgo,
   'tiktok.com': siTiktok,
+  'douyin.com': siTiktok,
   'netflix.com': siNetflix,
   'spotify.com': siSpotify,
   'facebook.com': siFacebook,
@@ -129,21 +139,23 @@ interface SiteGlyphProps {
   size: number
   /** Extra class for layout placement. */
   className?: string | undefined
+  /** Use the installed brand color for colored marks; neutral marks follow the theme's ink. */
+  brandColors?: boolean | undefined
 }
 
 /**
  * Render the site mark for a known external destination.
  * @param props - The destination and the icon sizing seat.
- * @returns The site's mark riding currentColor, or undefined for an unknown site.
+ * @returns The site's decorative mark, or undefined for an unknown site.
  */
-export function siteGlyph({ href, size, className }: SiteGlyphProps): ReactElement | undefined {
+export function siteGlyph({ href, size, className, brandColors = false }: SiteGlyphProps): ReactElement | undefined {
   const icon = href === undefined ? undefined : siteIcon(href)
   if (icon === undefined) return undefined
   return (
     // Simple Icons fill their 24-unit box edge to edge; the -2 inset leaves the
     // same ~8% margin the 20-unit ic_ds_* glyphs draw inside their own box.
     <svg width={size} height={size} className={className} viewBox="-2 -2 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
-      <path d={icon.path} fill="currentColor" />
+      <path d={icon.path} fill={brandColors && !['000000', 'FFFFFF', '181717'].includes(icon.hex) ? `#${icon.hex}` : 'currentColor'} />
     </svg>
   )
 }

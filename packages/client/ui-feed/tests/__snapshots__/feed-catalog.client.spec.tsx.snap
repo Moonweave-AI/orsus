@@ -1,0 +1,8 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`records the localized catalog and selected capability panel 1`] = `
+{
+  "capabilityPanel": "详情可用能力取决于所选流程、账号权限与平台支持范围平台搜索暂不可用平台内容详情暂不可用已采集内容详情暂不可用公开文章摘要暂不可用",
+  "catalog": "信息源中心连接常用的信息源，浏览内容，并自动采集你需要的更新搜索来源全部来源 10已连接 1待登录 0全部分类社交与社区媒体与阅读开发与研究工作与生活快捷访问Bilibili视频与直播连接待检查6 种信息流知乎社交与社区公开访问6 种信息流GitHub开发者与开源已连接6 种信息流浏览信息源 10小红书社交与社区连接待检查6 种信息流微信公众号文章新闻与阅读公开访问6 种信息流X Twitter社交与社区连接待检查6 种信息流YouTube视频与直播公开访问6 种信息流Notion办公与知识连接待检查6 种信息流即即刻社交与社区连接待检查6 种信息流抖音视频与直播连接待检查6 种信息流",
+}
+`;

@@ -21,7 +21,7 @@
       "path": "../ui-layout"
     },
     {
-      "path": "../ui-sidebar"
+      "path": "../ui-plugin-manager/tsconfig.client.json"
     },
     {
       "path": "../ui-slots"

@@ -39,7 +39,7 @@ it.each([
   const button = await screen.findByRole('button', { name: 'Read' })
   await waitFor(() => { expect(button).toHaveProperty('disabled', true) })
   const input = screen.getByRole('textbox')
-  const before = { flowLabel: flowButton.textContent, resourceLabel: input.closest('label')?.textContent, readDisabled: button.hasAttribute('disabled') }
+  const before = { flowLabel: flowButton.getAttribute('aria-label'), resourceLabel: input.closest('label')?.textContent, readDisabled: button.hasAttribute('disabled') }
   fireEvent.click(button)
   expect(read).not.toHaveBeenCalled()
   fireEvent.change(input, { target: { value: resource } })

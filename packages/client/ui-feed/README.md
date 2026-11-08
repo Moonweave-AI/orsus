@@ -25,6 +25,10 @@ The Feed panel lists sources and the current status of each flow. Choose a sourc
 <a id="use-the-feed-panel"></a>
 ## Use the Feed panel
 
+Open **Plugins** and choose the **Feed** card. Existing Feed panel links remain available.
+
+Filter the source catalog by name, category or connection status, then open a source’s **Read**, **Search**, **Collection schedule** or **Details** panel. Browser-session status and verified-account status are separate; browser checks apply to the selected flow and resource.
+
 Enter the requested resource when a flow needs one. A flow with a fixed default can be read with the resource field empty. When the panel offers views, choose a view to read or collect it separately. For unavailable flows, the panel shows the known prerequisite or reason.
 
 For Etsy shop listings and Trustpilot business reviews, enter a public platform URL in Desktop. A configured publisher seat also accepts its licensed numeric shop ID or business unit ID for immediate viewing.

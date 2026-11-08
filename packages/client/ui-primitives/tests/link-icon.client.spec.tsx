@@ -133,6 +133,23 @@ describe('LinkIcon site marks', () => {
     expect(new Set(marks).size).toBe(34)
   })
 
+  it('keeps the default theme color and only opts colored brands into their installed palette', () => {
+    const defaultMark = render(<LinkIconMedium kind="url" href="https://www.bilibili.com" />)
+    expect(defaultMark.container.querySelector('path')?.getAttribute('fill')).toBe('currentColor')
+    const coloredMark = render(<LinkIconMedium kind="url" href="https://www.bilibili.com" brandColors />)
+    expect(coloredMark.container.querySelector('path')?.getAttribute('fill')).toBe('#00A1D6')
+    const neutralMark = render(<div style={{ color: 'white' }}><LinkIconMedium kind="url" href="https://github.com" brandColors /></div>)
+    expect(neutralMark.container.querySelector('path')?.getAttribute('fill')).toBe('currentColor')
+    expect(neutralMark.container.querySelector('div')?.style.color).toBe('white')
+  })
+
+  it.each(['https://mail.google.com', 'https://xiaohongshu.com', 'https://discord.com', 'https://notion.so'])(
+    'uses installed artwork for %s', (href) => {
+      const defaultGlyph = render(<LinkIconMedium kind="url" />).container.querySelector('path')?.getAttribute('d')
+      expect(glyphPath(href)).not.toBe(defaultGlyph)
+    },
+  )
+
   it('resolves the aliases of one site to the same mark', () => {
     const github = glyphPath('https://github.com/org/repo')
     expect(glyphPath('https://gist.github.com/abc')).toBe(github)
@@ -142,6 +159,7 @@ describe('LinkIcon site marks', () => {
     expect(glyphPath('https://en.wikipedia.org/wiki/Harness')).toBe(glyphPath('https://www.wikipedia.org'))
     expect(glyphPath('https://youtu.be/dQw4w9WgXcQ')).toBe(glyphPath('https://m.youtube.com/watch?v=1'))
     expect(glyphPath('https://twitter.com/x')).toBe(glyphPath('https://x.com/x'))
+    expect(glyphPath('https://www.douyin.com')).toBe(glyphPath('https://www.tiktok.com'))
     expect(glyphPath('https://telegram.org/x')).toBe(glyphPath('https://t.me/x'))
     expect(glyphPath('https://whatsapp.com/x')).toBe(glyphPath('https://wa.me/1'))
   })

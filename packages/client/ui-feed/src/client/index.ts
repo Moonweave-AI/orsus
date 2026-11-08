@@ -3,8 +3,8 @@ import type { WechatSetupState } from '@moonweaveai/dsh-feed-collector/types'
 import type { DesktopFeedBridge } from '@moonweaveai/dsh-feed-collector/desktop-types'
 import type { Context } from '@moonweaveai/cordis'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import { FeedIcon } from './FeedIcon.tsx'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import { FeedPluginPage } from './FeedPluginPage.tsx'
+import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
@@ -14,7 +14,7 @@ import { en, zh } from './locales.ts'
 const PANEL = 'feed' as MainPanelId
 /** Browser services required by the Feed panel. */
 export const inject = ['slots', 'locale', 'remote', 'remote.feeds']
-/** Register the Feed panel and navigation entry.
+/** Register Feed in Plugins while retaining its existing main-panel address.
  * @param ctx - browser services.
  */
 export function apply(ctx: Context): void {
@@ -356,5 +356,7 @@ export function apply(ctx: Context): void {
     },
   }
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL, locale: 'feed', inject: () => queries }, FeedPage))
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL, order: 11, locale: 'feed', label: () => t('panel') }, FeedIcon))
+  ctx.slots.inject('plugins.item', () => ctx.slots.register({
+    name: 'plugins.item', id: PANEL, order: 11, label: () => t('panel'), locale: 'feed', inject: () => queries,
+  }, FeedPluginPage))
 }

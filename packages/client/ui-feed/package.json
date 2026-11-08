@@ -39,7 +39,8 @@
     "@moonweaveai/dsh-feed-collector": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",
-    "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/dsh-client-ui-plugin-manager": "workspace:*",
+    "@moonweaveai/dsh-client-ui-settings": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
     "react": "^18.2.0",
@@ -54,7 +55,7 @@
         "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-locale",
         "@moonweaveai/dsh-client-ui-layout",
-        "@moonweaveai/dsh-client-ui-sidebar",
+        "@moonweaveai/dsh-client-ui-plugin-manager",
         "@moonweaveai/dsh-client-ui-primitives"
       ],
       "platform": "web"

@@ -1149,9 +1149,18 @@ describe('PluginManagerPage', () => {
     })
 
     it('counts an official plugin as content: the empty line waits for a page with nothing at all', () => {
-      renderTab({ packages: [] }, { items: [{ id: 'bash', label: 'Shell' }] }, bodies)
+      const errors = vi.spyOn(console, 'error')
+      onTestFinished(() => { errors.mockRestore() })
+      renderTab({ packages: [] }, { items: [{ id: 'bash', label: 'Shell' }] }, {
+        ...bodies,
+        'plugins.item:bash': view => view === 'summary' ? <div>Limits every command.</div> : <form aria-label="bash form" />,
+      })
       expect(screen.queryByText(en.empty)).toBeNull()
       expect(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'Shell') })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'Shell') }))
+      expect(screen.getByText('Limits every command.')).toBeTruthy()
+      expect(screen.getByRole('form', { name: 'bash form' })).toBeTruthy()
+      expect(errors).not.toHaveBeenCalled()
     })
 
     it.each(['space', 'content', 'work', 'agency'])('uses the native %s module artwork on its official card and page', (group) => {

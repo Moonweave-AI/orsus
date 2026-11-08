@@ -1,5 +1,5 @@
 /**
- * Leading current-color category glyphs for clickable artifact links. The
+ * Leading category glyphs for clickable artifact links. The
  * public component keeps individual artwork private to the link vocabulary.
  */
 import type { ReactNode } from 'react'
@@ -18,6 +18,8 @@ export interface LinkIconProps extends IconProps {
   kind: LinkIconKind
   /** Destination of a URL link; known HTTP(S) hosts render their site mark. */
   href?: string | undefined
+  /** Use installed site artwork's brand color; neutral marks retain currentColor for theme contrast. */
+  brandColors?: boolean | undefined
 }
 
 interface WeightedLinkIconProps extends LinkIconProps {
@@ -84,11 +86,11 @@ function assertNever(value: never): never {
 /**
  * Render the leading glyph for one clickable artifact link at one stroke weight.
  * @param props - The link category, optional size (default 14px), and optional CSS class.
- * @returns The category's decorative current-color SVG glyph.
+ * @returns The decorative category glyph, optionally using a known site's brand color.
  */
-function LinkIconArtwork({ kind, href, size = 14, className, strokeWidth }: WeightedLinkIconProps): ReactNode {
+function LinkIconArtwork({ kind, href, size = 14, className, strokeWidth, brandColors }: WeightedLinkIconProps): ReactNode {
   switch (kind) {
-    case 'url': return siteGlyph({ href, size, className }) ?? <GlobeOutlineArtwork size={size} className={className} strokeWidth={strokeWidth} />
+    case 'url': return siteGlyph({ href, size, className, brandColors }) ?? <GlobeOutlineArtwork size={size} className={className} strokeWidth={strokeWidth} />
     case 'folder': return <FolderCloseArtwork size={size} className={className} strokeWidth={strokeWidth} />
     case 'code': return <CodeBracketsArtwork size={size} className={className} strokeWidth={strokeWidth} />
     case 'image': return <PhotoGlyph size={size} className={className} strokeWidth={strokeWidth} />

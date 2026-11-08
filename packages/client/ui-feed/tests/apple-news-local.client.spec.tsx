@@ -57,6 +57,7 @@ it('requires a button action, shows denied OS permission, then enables only save
   fireEvent.click(screen.getByRole('button', { name: 'Read' }))
   await screen.findByText('Saved publisher headline')
   expect(fixture.read).toHaveBeenCalledExactlyOnceWith(id, 'F6')
+  fireEvent.click(screen.getByRole('tab', { name: 'Collection schedule' }))
   fireEvent.click(screen.getByRole('button', { name: 'Automatically collect' }))
   await waitFor(() => { expect(fixture.upsertSubscription).toHaveBeenCalledWith({ source: id, flow: 'F6', enabled: true }) })
   fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
