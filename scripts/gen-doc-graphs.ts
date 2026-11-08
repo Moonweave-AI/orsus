@@ -893,6 +893,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the implicit-root roster, direct peer inbox delivery, shared task DAG, and continuable-child lifecycle; tool-agent-team contributes model controls.',
   },
   {
+    key: 'memory',
+    pkg: 'experimental-memory',
+    title: 'Resident memory service',
+    mode: 'seam',
+    note: 'Defines bitemporal facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service.',
+  },
+  {
     key: 'claudeCodeMods',
     pkg: 'experimental-claude-code-mods',
     title: 'Claude Code mods bridge',

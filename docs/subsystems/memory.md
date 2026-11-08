@@ -1,0 +1,275 @@
+# Memory
+
+English | [中文](memory.zh.md)
+
+The experimental memory Service Definition stores what a resident knows as bitemporal facts and episode summaries. This page records the shared types and semantics from [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) and [`semantics.ts`](../../packages/experimental/memory/src/semantics.ts); the [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) owns the decisions. `ctx.memory` is an abstract service: providers store and index, and consumers recall and write.
+
+## Identities
+
+`FactId`, `ResidentId`, and `PrincipalId` are [branded](core.md#branded-ids) strings. A `FactId` is unique across residents and stays valid after its fact is invalidated, because invalidation never deletes a row. `ResidentId` and `PrincipalId` use the brand names that the resident and Space packages use, so values from either declaration are interchangeable.
+
+## Facts and trust
+
+A fact holds from `validFrom` inclusive until `invalidAt` exclusive. Every fact names the Session event it was derived from and carries one trust level.
+
+```ts type-equiv
+/**
+ * How far the origin of a fact is trusted, from most to least trusted.
+ *
+ * - `verified`: confirmed by a human or read from a system of record.
+ * - `internal`: derived from content the harness itself produced or an owner supplied, such as the resident's own
+ *   work turns.
+ * - `untrusted`: derived from content the harness did not author or verify, such as fetched pages and inbound
+ *   messages. Recall down-weights and marks these facts, and they cannot alone justify an action above L1.
+ */
+type Trust = 'verified' | 'internal' | 'untrusted'
+```
+
+`recall` multiplies the score of an `untrusted` fact by the provider's configured weight and sets `untrustedMarker`. `minTrust` admits facts at that level or more trusted; omitted, it admits every level.
+
+```ts type-equiv
+/**
+ * One fact to remember for a resident.
+ *
+ * `validFrom` is when the statement became true in the world, not when it was written. A provider records the write
+ * time separately and never lets a write alter an existing fact's statement.
+ */
+interface MemoryWrite {
+  readonly resident: ResidentId
+  readonly statement: string
+  /** Names the statement is about; providers match entities exactly, case-insensitively. */
+  readonly entities: readonly string[]
+  readonly validFrom: Date
+  readonly source: MemorySource
+  readonly trust: Trust
+  /**
+   * An earlier fact of the same resident that this one replaces. The provider invalidates it at {@link validFrom}
+   * as part of the same write, with the system actor and job `supersession`.
+   */
+  readonly supersedes?: FactId
+}
+```
+
+```ts type-equiv
+/** A stored fact as listed, without any query-relative score. */
+interface MemoryFact {
+  readonly id: FactId
+  readonly statement: string
+  readonly entities: readonly string[]
+  /** First instant at which the fact holds. */
+  readonly validFrom: Date
+  /** First instant at which the fact no longer holds; absent while it has not been invalidated. */
+  readonly invalidAt?: Date
+  readonly source: MemorySource
+  readonly trust: Trust
+}
+```
+
+```ts type-equiv
+/** A fact returned by {@link MemoryService.recall} with its query-relative rank. */
+interface MemoryItem extends MemoryFact {
+  /** Relevance after trust weighting; larger is more relevant. Scores are comparable only within one result. */
+  readonly score: number
+  /** True exactly when {@link trust} is `untrusted`; consumers must show or forward the marker with the statement. */
+  readonly untrustedMarker: boolean
+}
+```
+
+## As-of recall
+
+```ts type-equiv
+/** A recall request as callers write it; omitted fields take the defaults in {@link RecallSpec}. */
+interface RecallQuery {
+  readonly resident: ResidentId
+  /** Free text matched against statements. */
+  readonly text: string
+  /** Entities that add exact matches ahead of text matches. */
+  readonly entities?: readonly string[]
+  /** The instant to evaluate facts at. Defaults to the current time. */
+  readonly asOf?: Date
+  /** Maximum number of items returned; a positive safe integer. */
+  readonly limit: number
+  /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
+  readonly minTrust?: Trust
+}
+```
+
+`resolveRecallQuery` turns a `RecallQuery` into a `RecallSpec` with `asOf`, `entities`, and `minTrust` filled in, and rejects a `limit` that is not a positive safe integer and an invalid `asOf`. A provider searches with the spec, builds items with `scoreFact`, and returns `selectRecall(items, spec)`.
+
+`selectRecall` keeps an item only when `validFrom <= asOf` and (`invalidAt` is absent or `invalidAt > asOf`), and its trust meets `minTrust`. It orders items by descending `score`, then later `validFrom`, then smaller `FactId`, and keeps at most `limit`. A recall with a past `asOf` therefore returns a fact that was later invalidated, and a recall at or after `invalidAt` does not.
+
+Time is valid time only: the service has no query for the facts a resident held at a past moment of knowledge.
+
+## Invalidation and actors
+
+`invalidate(id, at, reason, actor)` sets `invalidAt` to `at`, which may be past or future and must not precede `validFrom`. The first invalidation is kept. A `MemoryWrite` that carries `supersedes` invalidates the named fact at its own `validFrom` in the same step.
+
+```ts type-equiv
+/** Who invalidated a fact; recorded with the invalidation. */
+type MemoryActor =
+  | { readonly kind: 'human'; readonly principal: PrincipalId }
+  | { readonly kind: 'agent'; readonly resident: ResidentId }
+  | { readonly kind: 'system'; readonly job: MemorySystemJob }
+```
+
+`formatActor` renders an actor as `human:<principal>`, `agent:<resident>`, or `system:<job>`. An agent actor may invalidate only its own resident's facts.
+
+## Listing, episodes, and consolidation
+
+`listCurrent` returns facts that hold now, ordered by later `validFrom` then smaller `FactId`. Its page request names the last item of the previous page in `after`; the order does not depend on the listing instant, so the cursor stays valid when a listed fact is invalidated between pages.
+
+```ts type-equiv
+/** A forward page request over an ordered fact list. */
+interface MemoryPageRequest {
+  /** Maximum number of items in the page; a positive safe integer. */
+  readonly limit: number
+  /** The last item of the previous page. Absent for the first page. */
+  readonly after?: FactId
+}
+```
+
+```ts type-equiv
+/** One page of an ordered fact list. */
+interface MemoryPage<T> {
+  readonly items: readonly T[]
+  /** The `after` value that continues the list; absent when this page is the last. */
+  readonly next?: FactId
+}
+```
+
+```ts type-equiv
+/** A summary of a contiguous event range of one Session. */
+interface MemoryEpisode {
+  readonly resident: ResidentId
+  readonly session: SessionId
+  /** First summarized event sequence number, inclusive. */
+  readonly fromSeq: number
+  /** Last summarized event sequence number, inclusive. */
+  readonly toSeq: number
+  readonly summary: string
+  readonly commitments: readonly EpisodeCommitment[]
+}
+```
+
+`recordEpisode` stores the summary of the event range `fromSeq` to `toSeq` of one Session. The extracted commitments travel with the episode; the resident's commitment ledger is their system of record.
+
+```ts type-equiv
+/** The creation-time range a consolidation pass covers: from inclusive, to exclusive. */
+interface ConsolidationWindow {
+  readonly from: Date
+  readonly to: Date
+}
+```
+
+```ts type-equiv
+/** What one consolidation pass changed. */
+interface ConsolidationReport {
+  readonly resident: ResidentId
+  readonly window: ConsolidationWindow
+  /** Number of duplicate facts folded into a surviving fact. */
+  readonly merged: number
+  /** Facts invalidated because a newer fact contradicts them. */
+  readonly invalidated: readonly FactId[]
+  /** Number of unused facts whose recall weight was reduced. */
+  readonly decayed: number
+  /** The resident's regenerated self-summary; absent when the pass did not write one. */
+  readonly selfSummary?: string
+}
+```
+
+## Failures
+
+`MemoryError` carries a stable `code` and, when a fact is addressed, `fact`. Every code leaves stored facts unchanged.
+
+| Code | Raised when |
+|---|---|
+| `MEMORY_INVALID_REQUEST` | A limit, page, date, or window is out of range |
+| `MEMORY_INVALID_INTERVAL` | `at` precedes the fact's `validFrom` |
+| `MEMORY_FACT_NOT_FOUND` | A fact id, including `supersedes` or `after`, is unknown |
+| `MEMORY_FACT_ALREADY_INVALID` | The fact already has an `invalidAt` |
+| `MEMORY_FORBIDDEN` | The actor may not change the fact |
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxmemory--memoryservice-abstract-seam"></a>
+
+### `ctx.memory` — `MemoryService` (abstract seam)
+
+Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).
+
+Facts are bitemporal in valid time: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.
+
+Implementations must honor these semantics:
+
+- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.
+- Recall and listing return only the addressed resident's facts. Facts never move between residents.
+- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact's `validFrom` in the same atomic step.
+- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
+- listCurrent lists facts that hold now in the order of compareListedFacts.
+
+```ts cordis-catalog
+/**
+ * Find facts relevant to a query, as they held at one instant.
+ * @param query - resident, text, optional entities, instant, limit, and minimum trust.
+ * @returns at most `limit` items that hold at the resolved `asOf`, best first.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.
+ */
+abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>
+
+/**
+ * Store one fact.
+ * @param write - the fact, its source event, and its trust level.
+ * @returns the id of the stored fact.
+ * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`,
+ * `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident's fact); no
+ * fact is stored.
+ */
+abstract remember(write: MemoryWrite): Promise<FactId>
+
+/**
+ * Withdraw a fact from recall at an instant, keeping its history.
+ * @param id - the fact to invalidate.
+ * @param at - the first instant at which the fact no longer holds; it may be in the past or the future.
+ * @param reason - why the fact is withdrawn, recorded with the invalidation.
+ * @param actor - who withdraws it, recorded with the invalidation.
+ * @returns after the invalidation is durable.
+ * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or
+ * `MEMORY_FORBIDDEN`; no fact changes.
+ */
+abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void>
+
+/**
+ * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.
+ * @param resident - whose memory to consolidate.
+ * @param window - the creation-time range of facts and episodes to examine.
+ * @returns what the pass changed.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the window is empty or reversed.
+ */
+abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>
+
+/**
+ * List the facts that hold now.
+ * @param resident - whose facts to list.
+ * @param page - page size and continuation.
+ * @returns one page ordered by {@link compareListedFacts}.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit`; `MEMORY_FACT_NOT_FOUND` for an unknown
+ * `after`.
+ */
+abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>>
+
+/**
+ * Record the summary of a Session event range.
+ * @param episode - the resident, the Session range, the summary, and the extracted commitments.
+ * @returns after the episode is durable.
+ */
+abstract recordEpisode(episode: MemoryEpisode): Promise<void>
+```
+
+Source: [`packages/experimental/memory/src/index.ts`](../../packages/experimental/memory/src/index.ts)
+<!-- END GENERATED cordis-surface -->

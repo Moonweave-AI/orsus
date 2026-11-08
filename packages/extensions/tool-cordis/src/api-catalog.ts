@@ -2169,6 +2169,54 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'memory',
+    summary: 'Abstract resident memory service.',
+    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts are bitemporal in valid time: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- listCurrent lists facts that hold now in the order of compareListedFacts.',
+    methods: [
+      {
+        signature: 'abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>',
+        description: 'Find facts relevant to a query, as they held at one instant.',
+        parameters: [{ name: 'query', description: 'resident, text, optional entities, instant, limit, and minimum trust.' }],
+        returns: 'at most `limit` items that hold at the resolved `asOf`, best first.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.'],
+      },
+      {
+        signature: 'abstract remember(write: MemoryWrite): Promise<FactId>',
+        description: 'Store one fact.',
+        parameters: [{ name: 'write', description: 'the fact, its source event, and its trust level.' }],
+        returns: 'the id of the stored fact.',
+        throws: ['{MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident\'s fact); no fact is stored.'],
+      },
+      {
+        signature: 'abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void>',
+        description: 'Withdraw a fact from recall at an instant, keeping its history.',
+        parameters: [{ name: 'id', description: 'the fact to invalidate.' }, { name: 'at', description: 'the first instant at which the fact no longer holds; it may be in the past or the future.' }, { name: 'reason', description: 'why the fact is withdrawn, recorded with the invalidation.' }, { name: 'actor', description: 'who withdraws it, recorded with the invalidation.' }],
+        returns: 'after the invalidation is durable.',
+        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN`; no fact changes.'],
+      },
+      {
+        signature: 'abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>',
+        description: 'Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.',
+        parameters: [{ name: 'resident', description: 'whose memory to consolidate.' }, { name: 'window', description: 'the creation-time range of facts and episodes to examine.' }],
+        returns: 'what the pass changed.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the window is empty or reversed.'],
+      },
+      {
+        signature: 'abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>>',
+        description: 'List the facts that hold now.',
+        parameters: [{ name: 'resident', description: 'whose facts to list.' }, { name: 'page', description: 'page size and continuation.' }],
+        returns: 'one page ordered by {@link compareListedFacts}.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit`; `MEMORY_FACT_NOT_FOUND` for an unknown `after`.'],
+      },
+      {
+        signature: 'abstract recordEpisode(episode: MemoryEpisode): Promise<void>',
+        description: 'Record the summary of a Session event range.',
+        parameters: [{ name: 'episode', description: 'the resident, the Session range, the summary, and the extracted commitments.' }],
+        returns: 'after the episode is durable.',
+      },
+    ],
+  },
+  {
     key: 'messageController',
     summary: 'The runtime owns authorization, storage, and source jobs; this service owns the Remote methods.',
     description: 'The runtime owns authorization, storage, and source jobs; this service owns the Remote methods.',
@@ -8447,6 +8495,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ConnectionTrustRequest {\n    readonly headers: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;\n}',
   },
   {
+    name: 'ConsolidationReport',
+    declaration: 'export interface ConsolidationReport {\n    readonly resident: ResidentId;\n    readonly window: ConsolidationWindow;\n    readonly merged: number;\n    readonly invalidated: readonly FactId[];\n    readonly decayed: number;\n    readonly selfSummary?: string;\n}',
+  },
+  {
+    name: 'ConsolidationWindow',
+    declaration: 'export interface ConsolidationWindow {\n    readonly from: Date;\n    readonly to: Date;\n}',
+  },
+  {
     name: 'ContentBlockMap',
     declaration: 'export interface ContentBlockMap {\n    \'text\': TextBlock;\n    \'reasoning\': ReasoningBlock;\n    \'image\': ImageBlock;\n    \'file\': FileBlock;\n    \'tool-call\': ToolCallBlock;\n    \'tool-addition\': ToolAdditionBlock;\n    \'tool-removal\': ToolRemovalBlock;\n}',
   },
@@ -8927,6 +8983,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnsureVerificationCase {\n    readonly projectId: string;\n    readonly milestoneId: string | null;\n    readonly projectRunId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly title: string;\n    readonly spec: VerificationCaseSpec;\n    readonly maxAttempts: number;\n    readonly resumeCancelled?: boolean;\n    readonly allowLegacyReuse?: boolean;\n}',
   },
   {
+    name: 'EpisodeCommitment',
+    declaration: 'export interface EpisodeCommitment {\n    readonly to: string;\n    readonly what: string;\n    readonly due?: Date;\n}',
+  },
+  {
     name: 'EpochHeader',
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
@@ -8953,6 +9013,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'FactId',
+    declaration: 'export type FactId = Branded<\'FactId\'>;',
   },
   {
     name: 'FeedAccountFailureCode',
@@ -9763,6 +9827,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MemberRole = z.infer<typeof memberRole>;',
   },
   {
+    name: 'MemoryActor',
+    declaration: 'export type MemoryActor = {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: ResidentId;\n} | {\n    readonly kind: \'system\';\n    readonly job: MemorySystemJob;\n};',
+  },
+  {
+    name: 'MemoryEpisode',
+    declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n}',
+  },
+  {
+    name: 'MemoryFact',
+    declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly invalidAt?: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
+  },
+  {
+    name: 'MemoryItem',
+    declaration: 'export interface MemoryItem extends MemoryFact {\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
+  },
+  {
+    name: 'MemoryPage',
+    declaration: 'export interface MemoryPage<T> {\n    readonly items: readonly T[];\n    readonly next?: FactId;\n}',
+  },
+  {
+    name: 'MemoryPageRequest',
+    declaration: 'export interface MemoryPageRequest {\n    readonly limit: number;\n    readonly after?: FactId;\n}',
+  },
+  {
+    name: 'MemorySource',
+    declaration: 'export interface MemorySource {\n    readonly session: SessionId;\n    readonly seq: number;\n}',
+  },
+  {
+    name: 'MemorySystemJob',
+    declaration: 'export type MemorySystemJob = \'consolidation\' | \'supersession\';',
+  },
+  {
+    name: 'MemoryWrite',
+    declaration: 'export interface MemoryWrite {\n    readonly resident: ResidentId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly supersedes?: FactId;\n}',
+  },
+  {
     name: 'Message',
     declaration: 'export type Message = MessageRoleMap[keyof MessageRoleMap];',
   },
@@ -10243,6 +10343,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Principal = PrincipalMap[keyof PrincipalMap];',
   },
   {
+    name: 'PrincipalId',
+    declaration: 'export type PrincipalId = Branded<\'PrincipalId\'>;',
+  },
+  {
     name: 'PrincipalMap',
     declaration: 'export interface PrincipalMap {\n    owner: {\n        readonly kind: \'owner\';\n    };\n}',
   },
@@ -10567,6 +10671,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ReasoningEffortId = Branded<\'ReasoningEffortId\'>;',
   },
   {
+    name: 'RecallQuery',
+    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly asOf?: Date;\n    readonly limit: number;\n    readonly minTrust?: Trust;\n}',
+  },
+  {
     name: 'ReceiptRecord',
     declaration: 'export type ReceiptRecord = z.infer<typeof receiptRecord>;',
   },
@@ -10761,6 +10869,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RequestUserInput',
     declaration: 'export interface RequestUserInput {\n    readonly role: \'user\';\n    readonly content: UserMessage[\'content\'];\n    readonly id?: never;\n    readonly source?: never;\n}',
+  },
+  {
+    name: 'ResidentId',
+    declaration: 'export type ResidentId = Branded<\'ResidentId\'>;',
   },
   {
     name: 'ResolvedAlwaysRetryPolicy',
@@ -12765,6 +12877,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TranslationSpec',
     declaration: 'export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec;',
+  },
+  {
+    name: 'Trust',
+    declaration: 'export type Trust = \'verified\' | \'internal\' | \'untrusted\';',
   },
   {
     name: 'TurnCompleteInput',

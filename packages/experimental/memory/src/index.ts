@@ -1,0 +1,124 @@
+/**
+ * Service Definition for `ctx.memory`, a resident's bitemporal fact memory and episode record. Providers such as
+ * `memory-sqlite` implement the abstract service; model tools and residents consume it.
+ * @module @moonweaveai/dsh-experimental-memory
+ */
+
+import { Context, Service } from '@moonweaveai/cordis'
+import type {
+  ConsolidationReport,
+  ConsolidationWindow,
+  MemoryActor,
+  MemoryEpisode,
+  MemoryFact,
+  MemoryItem,
+  MemoryPage,
+  MemoryPageRequest,
+  MemoryWrite,
+  RecallQuery,
+} from './types.ts'
+import type { FactId, ResidentId } from './ids.ts'
+
+export * from './ids.ts'
+export type * from './types.ts'
+export { MemoryError } from './errors.ts'
+export type { MemoryErrorCode, MemoryErrorOptions } from './errors.ts'
+export {
+  TRUST_LEVELS,
+  compareListedFacts,
+  compareRecallItems,
+  formatActor,
+  isCurrentAt,
+  isTrustAtLeast,
+  resolveRecallQuery,
+  scoreFact,
+  selectRecall,
+} from './semantics.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    memory: MemoryService
+  }
+}
+
+/**
+ * Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it
+ * registers as `ctx.memory` (one provider per context).
+ *
+ * Facts are bitemporal in valid time: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating
+ * a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without
+ * erasure. Every fact names the Session event it came from and carries a {@link Trust} level.
+ *
+ * Implementations must honor these semantics:
+ * - {@link recall} evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or
+ *   `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by
+ *   the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts.
+ *   The helpers {@link resolveRecallQuery}, {@link scoreFact}, and {@link selectRecall} implement these rules.
+ * - Recall and listing return only the addressed resident's facts. Facts never move between residents.
+ * - {@link remember} never alters an existing statement. A write carrying `supersedes` invalidates the named fact at
+ *   the new fact's `validFrom` in the same atomic step.
+ * - {@link invalidate} never deletes. It rejects with a {@link MemoryError} and changes nothing when the fact is
+ *   unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
+ * - {@link listCurrent} lists facts that hold now in the order of {@link compareListedFacts}.
+ */
+export abstract class MemoryService extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'memory')
+  }
+
+  /**
+   * Find facts relevant to a query, as they held at one instant.
+   * @param query - resident, text, optional entities, instant, limit, and minimum trust.
+   * @returns at most `limit` items that hold at the resolved `asOf`, best first.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.
+   */
+  abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>
+
+  /**
+   * Store one fact.
+   * @param write - the fact, its source event, and its trust level.
+   * @returns the id of the stored fact.
+   * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`,
+   * `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident's fact); no
+   * fact is stored.
+   */
+  abstract remember(write: MemoryWrite): Promise<FactId>
+
+  /**
+   * Withdraw a fact from recall at an instant, keeping its history.
+   * @param id - the fact to invalidate.
+   * @param at - the first instant at which the fact no longer holds; it may be in the past or the future.
+   * @param reason - why the fact is withdrawn, recorded with the invalidation.
+   * @param actor - who withdraws it, recorded with the invalidation.
+   * @returns after the invalidation is durable.
+   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or
+   * `MEMORY_FORBIDDEN`; no fact changes.
+   */
+  abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void>
+
+  /**
+   * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.
+   * @param resident - whose memory to consolidate.
+   * @param window - the creation-time range of facts and episodes to examine.
+   * @returns what the pass changed.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the window is empty or reversed.
+   */
+  abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>
+
+  /**
+   * List the facts that hold now.
+   * @param resident - whose facts to list.
+   * @param page - page size and continuation.
+   * @returns one page ordered by {@link compareListedFacts}.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit`; `MEMORY_FACT_NOT_FOUND` for an unknown
+   * `after`.
+   */
+  abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>>
+
+  /**
+   * Record the summary of a Session event range.
+   * @param episode - the resident, the Session range, the summary, and the extracted commitments.
+   * @returns after the episode is durable.
+   */
+  abstract recordEpisode(episode: MemoryEpisode): Promise<void>
+}

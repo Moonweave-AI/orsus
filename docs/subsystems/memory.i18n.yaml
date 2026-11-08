@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for memory.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/memory.md
+/memory:
+  en: 9e1cc7f11b5d514b
+  zh: 4e5a8423979a392c
+/memory/identities:
+  en: d33d1d1dfa27999d
+  zh: 560c7848d3874f3e
+/memory/facts-and-trust:
+  en: e777242896a406f7
+  zh: 05b1950789b8c19d
+/memory/as-of-recall:
+  en: 612c6746ba2de735
+  zh: fdd22995d17010c1
+/memory/invalidation-and-actors:
+  en: 7c738b94571aeadc
+  zh: 259bfae4a6c6e0d8
+/memory/listing-episodes-and-consolidation:
+  en: 0c8769ed0540e7c1
+  zh: 282c687257a9f943
+/memory/failures:
+  en: 95fe2795dc8c214c
+  zh: ff5dc4225c136006

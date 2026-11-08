@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/memory/README.md
+/:
+  en: c027c96e2b0393c6
+  zh: 7619c1af5c83ca37
+/moonweaveai-dsh-experimental-memory:
+  en: 3beaf233cfd1911c
+  zh: 47ad59941261c2f7
+/moonweaveai-dsh-experimental-memory/summary:
+  en: e0474cd4a5b0cfb4
+  zh: 847d7dda4b4e35cb
+/moonweaveai-dsh-experimental-memory/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/moonweaveai-dsh-experimental-memory/use-this-package:
+  en: 289b7a6fcbf2e536
+  zh: 701bc1fcc3220c0a
+/moonweaveai-dsh-experimental-memory/use-this-package/facts-and-time:
+  en: de2108c02ffd0142
+  zh: 20410928151f8aba
+/moonweaveai-dsh-experimental-memory/use-this-package/trust-levels:
+  en: 053aa2c584f29daa
+  zh: 8fcedd172472c3ff
+/moonweaveai-dsh-experimental-memory/use-this-package/actors-and-failures:
+  en: d230e168416d5660
+  zh: 0b7cba080e277a43
+/moonweaveai-dsh-experimental-memory/use-this-package/writing-a-provider:
+  en: 7cd3a84f2694da3d
+  zh: e0264f7e751cd42b
+/moonweaveai-dsh-experimental-memory/understand-the-implementation:
+  en: f174d2f5730b8f09
+  zh: 0157d978f4db4af8
+/moonweaveai-dsh-experimental-memory/further-exploration:
+  en: dcb3767c9cd696ed
+  zh: abc4206800f1fbe7
+/moonweaveai-dsh-experimental-memory/model-experience:
+  en: 8cb239713f8aa683
+  zh: 0a607222dbaa4f9c
+/moonweaveai-dsh-experimental-memory/model-experience/kv-cache-effect:
+  en: b22b4ca431fa76a5
+  zh: a76b4fec26ff2648
+/moonweaveai-dsh-experimental-memory/known-limitations-and-deferred-work:
+  en: 5ed9a3ac424f08ee
+  zh: ef0ee9498078175d
+/moonweaveai-dsh-experimental-memory/known-limitations-and-deferred-work/dev-note:
+  en: 0225ba087c5266f3
+  zh: 4e706f1b2b984e63
