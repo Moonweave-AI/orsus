@@ -81,7 +81,7 @@ clock.setTimeout(() => { /* idle close */ }, 120 * 60_000)
 await clock.advance(120 * 60_000)
 ```
 
-回调返回的 promise 会先被等待，再触发下一个定时器，因此异步回调按顺序完成。回调失败会使 `advance` 以该失败被拒绝，并让后续定时器保持待处理。存在待处理的 interval 时，`runUntilIdle()` 会以 `idle-limit` 被拒绝，因此应先清除 interval。
+回调返回的 promise 会先被等待，再触发下一个定时器，因此异步回调按顺序完成。回调失败会使 `advance` 以该失败被拒绝，并让后续定时器保持待处理。`advanceTo(date)` 前进到绝对时刻。`advance`、`advanceTo` 与 `runUntilIdle` 每次调用共用一个触发预算（`idleLimit`，默认 10 000），因此永不清除的 interval 会以 `idle-limit` 被拒绝而不是无限循环，应先清除 interval。超过 2147483647 毫秒的定时器延迟（Node 会把它折叠为 1 毫秒）以及无效的起始或目标日期，会以 `FakeClockError` 被拒绝。在上一次调用被等待之前，或在定时器回调内部，再次启动 `advance`、`advanceTo` 或 `runUntilIdle`，会以 `reentrant` 被拒绝。定时器句柄是不透明对象，只用于传回 `clearTimeout` 与 `clearInterval`。
 
 ### 手动发出触发事件
 
@@ -100,7 +100,7 @@ stop()
 
 ### 不用磁盘的存储
 
-`mountMemoryStorageDomain(ctx, { media })` 在内存后端之上挂载生产存储中枢与域形态，因此 `ctx.storageDomain.open(spec)` 校验记录并发出变更的方式与 SQLite 之上相同。在多个上下文间复用同一个 `MemoryStorageMedia` 可模拟 Host 重启，用 `media.records(domain, table)` 读取持久记录，并设置 `media.failNextWrites` 注入写入失败。
+`mountMemoryStorageDomain(ctx, { media })` 在内存后端之上挂载生产存储中枢与域形态，因此 `ctx.storageDomain.open(spec)` 校验记录并发出变更的方式与 SQLite 之上相同。在多个上下文间复用同一个 `MemoryStorageMedia` 可模拟 Host 重启，用 `media.records(domain, table)` 读取持久记录，并调用 `media.failNextWrites(count, error?)` 让后续写入在触及介质之前以你选定的错误被拒绝，例如代码为 `commit-uncertain` 的 `StorageError`。调用 `media.releaseAll()` 模拟崩溃：已打开的单元以 `closed` 被拒绝，同一介质上的新挂载可以重新打开已存储的记录。
 
 ```ts
 import { Context } from '@moonweaveai/cordis'
@@ -115,7 +115,7 @@ const domain = await ctx.storageDomain.open(residentDomainSpec)
 
 ### 脚本化分诊与抽取响应
 
-需要固定模型输出的测试把本包与 `dsh-llm-mock-server` 搭配使用；后者的命名响应脚本按 `x-dsh-test-script` 请求头选择，返回结构化的分诊、摘要和抽取输出。
+需要固定模型输出的测试把本包与 `dsh-llm-mock-server` 搭配使用；后者的命名响应脚本按 `x-dsh-test-script` 请求头选择，返回结构化的分诊、摘要和抽取输出。mock 服务器的 README 展示了测试路由如何通过 `resolveAuth` 添加该请求头。
 
 ### 何时使用
 
@@ -175,7 +175,7 @@ harness 不会挂载任何 LLM（大语言模型）适配器。若测试发送�
 - **生产 harness 没有适配器默认值**——启动 loop 的测试必须注册其实际使用的路由。
 - **可变 Inbox 桩仅存在于进程内**——只要持久事件、投影恢复或校验、实时通知或认领策略属于测试对象，就应使用 harness 创建的 Agent。
 - **伪时钟只作用于接收时钟的代码**——`packages/util/time` 尚无时钟接入点，因此每个消费方自行提供时钟选项；全局定时器和 `Date.now()` 不会被修改。
-- **触发类型镜像常驻 Note**——在 `duty` 与 `resident` 包导出 `TriggerEvent`、`TriggerSource` 和 `ResidentId` 之前，它们在本包内本地定义。
+- **触发类型是结构副本**——在 `duty` 与 `resident` 包接管之前，`TriggerEvent`、`TriggerSource` 和 `ResidentId` 镜像常驻 Note；`duty` 在自己的测试中断言 `createFakeTriggerSource('x') satisfies TriggerSource`。
 - **内存后端不提供 `migrate`**——版本变化的域会以 `migration-unsupported` 被拒绝；迁移请用真实后端测试。
 - **不支持操作的 Inbox 不接受变更**——只要待处理输入属于测试对象，就应使用可变桩或 harness 创建的 Agent。
 

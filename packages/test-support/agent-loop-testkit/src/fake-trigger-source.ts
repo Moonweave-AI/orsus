@@ -1,22 +1,17 @@
 /**
- * Fake trigger source for duty admission tests. The interfaces here mirror the
- * `TriggerSource` and `TriggerEvent` records of the resident Agent Note and
- * its P2 delivery plan; once the `duty` package exports them, this module
- * should re-export those types and keep only the fake.
+ * Fake trigger source for duty admission tests. `TriggerSource`, `TriggerEvent`,
+ * and `ResidentId` below are structural copies of the records in the resident
+ * Agent Note, kept so the fake needs no dependency on the `duty` package. The
+ * `duty` package owns the real types and asserts
+ * `createFakeTriggerSource('x') satisfies TriggerSource` in its own tests.
  * @module @moonweaveai/dsh-agent-loop-testkit/src/fake-trigger-source
  */
 
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { ContentBlock } from '@moonweaveai/dsh-llm'
 
-/** Resident identity placeholder; structurally identical to the brand the `resident` package will export. */
+/** Resident identity brand; the `resident` package owns the real type. */
 export type ResidentId = Branded<'ResidentId'>
-
-/** Trigger kinds planned by the resident Note; the set is merge-extensible by plugins, so sources take any string kind. */
-export const PLANNED_TRIGGER_KINDS = ['schedule', 'signal', 'webhook', 'space-event', 'bus-message', 'heartbeat'] as const
-
-/** One planned trigger kind. */
-export type PlannedTriggerKind = typeof PLANNED_TRIGGER_KINDS[number]
 
 /** Trust level of a trigger payload; metadata for the model and autonomy checks, not a framing statement. */
 export type TriggerTrust = 'verified' | 'internal' | 'untrusted'
@@ -99,7 +94,7 @@ export interface FakeTriggerSourceOptions {
 
 /**
  * Create a fake trigger source.
- * @param kind - trigger kind the source claims, usually one of {@link PLANNED_TRIGGER_KINDS}.
+ * @param kind - trigger kind the source claims, any string; kinds are merge-extensible by plugins.
  * @param options - optional description and clock.
  * @returns a source that delivers only what the test emits.
  */

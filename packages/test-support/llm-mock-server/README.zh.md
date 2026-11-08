@@ -107,7 +107,22 @@ const server = await startMockLlmServer({
 const header = { [MOCK_LLM_SCRIPT_HEADER]: 'triage' }
 ```
 
-脚本是纯数据，因此录制的夹具文件可以通过 `parseMockLlmResponseScripts(value)` 加载，它会校验脚本集并返回分离的副本。独立 CLI 没有脚本选项。
+脚本是纯数据，由手写或通过 `parseMockLlmResponseScripts(value)` 从夹具文件加载，它会校验脚本集并返回分离的副本；不会从真实运行中捕获任何内容。独立 CLI 没有脚本选项。
+
+生产适配器没有自定义请求头选项，因此测试路由通过适配器真实的扩展点添加该请求头，即 `registerCantiluneProvider` 的 `resolveAuth`，其返回的 `headers` 会原样到达 mock 端点：
+
+```ts
+import { registerCantiluneProvider } from '@moonweaveai/dsh-llm-cantilune'
+import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/dsh-llm-mock-server'
+
+// One test route per script: the provider sends `auth.headers` unchanged to its endpoint.
+registerCantiluneProvider(ctx, 'mock-triage', {
+  options: () => connection, // the route's connection options with baseURL set to `server.baseURL`
+  providerName: 'Mock triage',
+  resolveAuth: async () => ({ headers: { 'x-api-key': 'test-key', [MOCK_LLM_SCRIPT_HEADER]: 'triage' } }),
+  discoverModels: async () => [],
+})
+```
 
 ### 可能出什么问题
 

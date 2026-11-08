@@ -24,17 +24,17 @@
   en: 0b80eeb902e129d0
   zh: 93352ffbc3154bef
 /moonweaveai-dsh-agent-loop-testkit/use-this-package/fake-the-clock:
-  en: 6ec2dba780d106d9
-  zh: ed86d6aab1a4722e
+  en: 0897bc602be98a5d
+  zh: 520db1f14d9f7f30
 /moonweaveai-dsh-agent-loop-testkit/use-this-package/emit-trigger-events-by-hand:
   en: 73abf863528f284b
   zh: a2d877e927b9e325
 /moonweaveai-dsh-agent-loop-testkit/use-this-package/use-storage-without-a-disk:
-  en: 5b0c6e4c67dd797b
-  zh: 5e6407c09c9f0664
+  en: 65de5bb29565a27d
+  zh: cd12ed78b460b119
 /moonweaveai-dsh-agent-loop-testkit/use-this-package/script-triage-and-extraction-responses:
-  en: 43f656fe60db9ff0
-  zh: 6c1998c67ac13596
+  en: 4e5e8be7c5be522b
+  zh: 2e39dc73c13026bc
 /moonweaveai-dsh-agent-loop-testkit/use-this-package/when-to-use-it:
   en: 7afa2a3c8ff17664
   zh: 6c8cad1daf3a5df3
@@ -57,8 +57,8 @@
   en: be3fa044c8f27bf0
   zh: bf187c9c93627193
 /moonweaveai-dsh-agent-loop-testkit/known-limitations-and-deferred-work:
-  en: ff6769573c9458ed
-  zh: 630561396261e2e2
+  en: cc1e65b46b393e85
+  zh: adaa5869c775e89b
 /moonweaveai-dsh-agent-loop-testkit/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

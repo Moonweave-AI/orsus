@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import { StorageError } from '@moonweaveai/dsh-storage'
 import type { KvUnitDescriptor } from '@moonweaveai/dsh-storage'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import type { DomainChanged } from '@moonweaveai/dsh-storage-domain/src/events.ts'
+import type { DomainChanged } from '@moonweaveai/dsh-storage-domain'
 import { z } from 'zod'
 import { createMemoryStorageBackend, MemoryStorageMedia, mountMemoryStorageDomain } from '../src/index.ts'
 
@@ -69,19 +69,56 @@ describe('mountMemoryStorageDomain', () => {
     await expect(mounted.backend.kv!.open(descriptor)).rejects.toMatchObject({ code: 'closed' })
   })
 
-  it('surfaces an injected write failure and leaves durable state untouched', async () => {
+  it('surfaces an injected write failure and leaves durable and in-memory state untouched', async () => {
     const ctx = new Context()
     const mounted = await mountMemoryStorageDomain(ctx)
     const domain = await ctx.storageDomain.open(spec)
-    mounted.media.failNextWrites = 1
+    const changes: DomainChanged[] = []
+    ctx.on('domain/changed', (change) => { changes.push(change) })
+    mounted.media.failNextWrites(1)
 
     await expect(domain.table('items').put('a', { label: 'lost', count: 1 })).rejects.toThrow('injected write failure')
 
-    expect(mounted.media.failNextWrites).toBe(0)
     expect(mounted.media.records('demo', 'items')).toEqual({})
+    expect(domain.table('items').size).toBe(0)
+    expect(domain.table('items').get('a')).toBeUndefined()
+    expect(changes).toEqual([])
     await domain.table('items').put('a', { label: 'ok', count: 1 })
     expect(mounted.media.records('demo', 'items')).toEqual({ a: { label: 'ok', count: 1 } })
     await ctx.fiber.dispose()
+  })
+
+  it('injects the error the test chooses, for as many writes as requested', async () => {
+    const ctx = new Context()
+    const mounted = await mountMemoryStorageDomain(ctx)
+    const domain = await ctx.storageDomain.open(spec)
+    const uncertain = new StorageError('commit-uncertain', 'disk went away')
+    mounted.media.failNextWrites(2, uncertain)
+
+    await expect(domain.table('items').put('a', { label: 'x', count: 1 })).rejects.toMatchObject({ code: 'commit-uncertain' })
+    await expect(domain.table('items').put('b', { label: 'y', count: 2 })).rejects.toMatchObject({ code: 'commit-uncertain' })
+    await ctx.fiber.dispose()
+  })
+
+  it('simulates a crash: abandoned units reject while a new mount reopens the stored records', async () => {
+    const media = new MemoryStorageMedia()
+    const crashed = new Context()
+    await mountMemoryStorageDomain(crashed, { media })
+    const before = await crashed.storageDomain.open(spec)
+    await before.table('items').put('a', { label: 'durable', count: 1 })
+
+    const other = new Context()
+    await mountMemoryStorageDomain(other, { media })
+    await expect(other.storageDomain.open(spec)).rejects.toThrow('already open')
+    media.releaseAll()
+    const after = await other.storageDomain.open(spec)
+
+    await expect(before.table('items').put('b', { label: 'late', count: 2 })).rejects.toMatchObject({ code: 'closed' })
+    expect(after.table('items').get('a')).toEqual({ label: 'durable', count: 1 })
+    expect(media.records('demo', 'items')).toEqual({ a: { label: 'durable', count: 1 } })
+    await crashed.fiber.dispose()
+    await after.table('items').put('c', { label: 'after', count: 3 })
+    await other.fiber.dispose()
   })
 
   it('rejects a domain whose version changed, with no migration offered', async () => {

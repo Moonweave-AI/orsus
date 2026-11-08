@@ -1,8 +1,8 @@
 /**
  * Shared service mounting, real AgentLoop drivers, structural Inbox stubs,
- * a fake clock, a fake trigger source, and an in-memory storage domain
- * for agent-loop and resident-agent tests. Callers retain ownership of their contexts, adapters,
- * optional plugins, agents, and teardown.
+ * a fake clock, a fake trigger source, and an in-memory storage domain for
+ * agent-loop and resident-agent tests. Callers retain ownership of their
+ * contexts, adapters, optional plugins, agents, and teardown.
  * @module @moonweaveai/dsh-agent-loop-testkit
  */
 
@@ -23,7 +23,7 @@ import WorkingDirectory from '@moonweaveai/dsh-working-directory'
 
 export { createInboxStub, unsupportedInbox } from './inbox.ts'
 export { provideWorkingDirectoryFixture } from './working-directory-fixture.ts'
-export { createFakeClock, FakeClockError } from './fake-clock.ts'
+export { createFakeClock, FakeClockError, MAX_FAKE_TIMER_DELAY_MS } from './fake-clock.ts'
 export type {
   FakeClock,
   FakeClockErrorCode,
@@ -31,12 +31,11 @@ export type {
   FakeTimerCallback,
   FakeTimerHandle,
 } from './fake-clock.ts'
-export { createFakeTriggerSource, FakeTriggerSourceError, PLANNED_TRIGGER_KINDS } from './fake-trigger-source.ts'
+export { createFakeTriggerSource, FakeTriggerSourceError } from './fake-trigger-source.ts'
 export type {
   FakeTriggerSource,
   FakeTriggerSourceErrorCode,
   FakeTriggerSourceOptions,
-  PlannedTriggerKind,
   ResidentId,
   TriggerEvent,
   TriggerSource,

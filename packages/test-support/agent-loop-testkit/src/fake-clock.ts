@@ -8,16 +8,24 @@
  */
 
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import type { BrandedNumber } from '@moonweaveai/dsh-brand'
+/**
+ * Opaque handle of one timer scheduled on a {@link FakeClock}. Consumers pass it
+ * back to `clearTimeout` or `clearInterval` and never read it, so a real-clock
+ * adapter can satisfy the same surface with its own handle object.
+ */
+export interface FakeTimerHandle {
+  /** Creation sequence number; diagnostic only. */
+  readonly id: number
+}
 
-/** Opaque handle of one timer scheduled on a {@link FakeClock}. */
-export type FakeTimerHandle = BrandedNumber<'FakeTimerHandle'>
+/** Largest delay in milliseconds that Node timers keep; larger values collapse to 1 ms there, so the fake clock rejects them. */
+export const MAX_FAKE_TIMER_DELAY_MS = 2_147_483_647
 
 /** Timer callback; a returned promise is awaited before the next timer fires. */
 export type FakeTimerCallback = () => void | Promise<void>
 
 /** Machine-readable failure classes of {@link FakeClockError}. */
-export type FakeClockErrorCode = 'invalid-duration' | 'reentrant' | 'idle-limit'
+export type FakeClockErrorCode = 'invalid-duration' | 'invalid-time' | 'reentrant' | 'idle-limit'
 
 /** Failure raised by clock misuse rather than by a timer callback. */
 export class FakeClockError extends Error {
@@ -43,14 +51,22 @@ export interface FakeClock {
    * Move time forward, firing every timer that falls due in due-time order
    * (creation order breaks ties) and yielding to the event loop after each
    * callback so promise continuations settle before the next timer. Timers a
-   * callback schedules inside the window fire in the same call. A callback
-   * failure rejects the call, leaves time at that timer's due instant, and
-   * leaves later timers pending.
-   * @param ms - non-negative finite milliseconds to advance.
+   * callback schedules inside the window fire in the same call, up to the
+   * firing budget of {@link FakeClockOptions.idleLimit}. A callback failure
+   * rejects the call, leaves time at that timer's due instant, and leaves
+   * later timers pending; so does an exhausted budget.
+   * @param ms - non-negative finite milliseconds to advance, ending within the `Date` range.
    * @returns resolution once time reached `now() + ms`.
-   * @throws {@link FakeClockError} with `invalid-duration` or `reentrant`.
+   * @throws {@link FakeClockError} with `invalid-duration`, `reentrant`, or `idle-limit`.
    */
   advance(ms: number): Promise<void>
+  /**
+   * Move time forward to an absolute instant with the semantics of {@link advance}.
+   * @param instant - valid date at or after `now()`.
+   * @returns resolution once `now()` equals `instant`.
+   * @throws {@link FakeClockError} with `invalid-time`, `reentrant`, or `idle-limit`.
+   */
+  advanceTo(instant: Date): Promise<void>
   /**
    * Fire timers in due order until none remain, moving time to each due
    * instant. Intervals never go idle: the call rejects with `idle-limit` once
@@ -62,8 +78,9 @@ export interface FakeClock {
   /**
    * Schedule one callback. Like Node, a delay below 1 ms or not a number counts as 1 ms.
    * @param callback - runs once when time reaches the due instant.
-   * @param delayMs - milliseconds after `now()`.
+   * @param delayMs - milliseconds after `now()`, at most {@link MAX_FAKE_TIMER_DELAY_MS}.
    * @returns the handle for {@link clearTimeout}.
+   * @throws {@link FakeClockError} with `invalid-duration` when the delay exceeds the maximum.
    */
   setTimeout(callback: FakeTimerCallback, delayMs: number): FakeTimerHandle
   /**
@@ -75,8 +92,9 @@ export interface FakeClock {
    * Schedule a repeating callback, rescheduled before each firing so the
    * callback may clear its own handle.
    * @param callback - runs every `delayMs` of fake time.
-   * @param delayMs - period; below 1 ms or not a number counts as 1 ms.
+   * @param delayMs - period; below 1 ms or not a number counts as 1 ms; at most {@link MAX_FAKE_TIMER_DELAY_MS}.
    * @returns the handle for {@link clearInterval}.
+   * @throws {@link FakeClockError} with `invalid-duration` when the period exceeds the maximum.
    */
   setInterval(callback: FakeTimerCallback, delayMs: number): FakeTimerHandle
   /**
@@ -90,7 +108,10 @@ export interface FakeClock {
 
 /** Options of {@link createFakeClock}. */
 export interface FakeClockOptions {
-  /** Timer firings {@link FakeClock.runUntilIdle} may run before rejecting; default 10 000. */
+  /**
+   * Timer firings one {@link FakeClock.advance}, {@link FakeClock.advanceTo}, or
+   * {@link FakeClock.runUntilIdle} call may run before rejecting with `idle-limit`; default 10 000.
+   */
   readonly idleLimit?: number
 }
 
@@ -103,20 +124,31 @@ interface PendingTimer {
 
 const DEFAULT_IDLE_LIMIT = 10_000
 
+/** Latest instant a `Date` can represent. */
+const MAX_DATE_MS = 8.64e15
+
 function normalizeDelay(delayMs: number): number {
-  return Number.isFinite(delayMs) && delayMs >= 1 ? Math.trunc(delayMs) : 1
+  if (delayMs > MAX_FAKE_TIMER_DELAY_MS) {
+    throw new FakeClockError(
+      'invalid-duration',
+      `timer delay ${delayMs} ms exceeds ${MAX_FAKE_TIMER_DELAY_MS} ms, which Node would collapse to 1 ms`,
+    )
+  }
+  return delayMs >= 1 ? Math.trunc(delayMs) : 1
 }
 
 /**
  * Create a fake clock starting at a fixed instant.
  * @param start - the instant `now()` returns until time advances.
- * @param options - optional idle budget.
- * @returns a clock whose timers fire only inside `advance` and `runUntilIdle`.
+ * @param options - optional firing budget.
+ * @returns a clock whose timers fire only inside `advance`, `advanceTo`, and `runUntilIdle`.
+ * @throws {@link FakeClockError} with `invalid-time` when `start` is an Invalid Date.
  */
 export function createFakeClock(start: Date, options: FakeClockOptions = {}): FakeClock {
   const idleLimit = options.idleLimit ?? DEFAULT_IDLE_LIMIT
   const timers = new Map<FakeTimerHandle, PendingTimer>()
   let current = start.getTime()
+  if (!Number.isFinite(current)) throw new FakeClockError('invalid-time', 'createFakeClock expects a valid start date')
   let nextHandle = 0
   let nextOrder = 0
   let running = false
@@ -125,7 +157,7 @@ export function createFakeClock(start: Date, options: FakeClockOptions = {}): Fa
     const delay = normalizeDelay(delayMs)
     nextHandle += 1
     nextOrder += 1
-    const handle = nextHandle as FakeTimerHandle
+    const handle: FakeTimerHandle = Object.freeze({ id: nextHandle })
     timers.set(handle, { callback, period: repeat ? delay : undefined, due: current + delay, order: nextOrder })
     return handle
   }
@@ -156,7 +188,7 @@ export function createFakeClock(start: Date, options: FakeClockOptions = {}): Fa
   }
 
   const exclusive = async (body: () => Promise<void>): Promise<void> => {
-    if (running) throw new FakeClockError('reentrant', 'a timer callback called advance or runUntilIdle on its own clock')
+    if (running) throw new FakeClockError('reentrant', 'advance, advanceTo, or runUntilIdle was called while another call on this clock was still running (a timer callback called it, or an earlier call was not awaited)')
     running = true
     try {
       await body()
@@ -165,27 +197,41 @@ export function createFakeClock(start: Date, options: FakeClockOptions = {}): Fa
     }
   }
 
+  const drain = async (target: number): Promise<void> => {
+    let fired = 0
+    for (let next = earliest(target); next !== undefined; next = earliest(target)) {
+      if (fired === idleLimit) {
+        throw new FakeClockError('idle-limit', `${idleLimit} timers fired and ${timers.size} remain; clear intervals or raise idleLimit`)
+      }
+      fired += 1
+      await fire(...next)
+    }
+  }
+
+  const advanceBy = (target: number): Promise<void> => exclusive(async () => {
+    await drain(target)
+    current = target
+  })
+
   return {
     now: () => new Date(current),
     advance: (ms) => {
-      if (!Number.isFinite(ms) || ms < 0) {
-        return Promise.reject(new FakeClockError('invalid-duration', `advance expects a non-negative finite number of milliseconds, got ${ms}`))
+      if (!Number.isFinite(ms) || ms < 0 || current + ms > MAX_DATE_MS) {
+        return Promise.reject(new FakeClockError(
+          'invalid-duration',
+          `advance expects non-negative finite milliseconds ending within the Date range, got ${ms}`,
+        ))
       }
-      return exclusive(async () => {
-        const target = current + ms
-        for (let next = earliest(target); next !== undefined; next = earliest(target)) await fire(...next)
-        current = target
-      })
+      return advanceBy(current + ms)
     },
-    runUntilIdle: () => exclusive(async () => {
-      for (let fired = 0, next = earliest(Infinity); next !== undefined; next = earliest(Infinity)) {
-        if (fired === idleLimit) {
-          throw new FakeClockError('idle-limit', `runUntilIdle fired ${idleLimit} timers and ${timers.size} remain; clear intervals before calling it`)
-        }
-        fired += 1
-        await fire(...next)
+    advanceTo: (instant) => {
+      const target = instant.getTime()
+      if (!Number.isFinite(target) || target < current) {
+        return Promise.reject(new FakeClockError('invalid-time', `advanceTo expects a valid date at or after ${new Date(current).toISOString()}, got ${String(instant)}`))
       }
-    }),
+      return advanceBy(target)
+    },
+    runUntilIdle: () => exclusive(() => drain(Infinity)),
     setTimeout: (callback, delayMs) => schedule(callback, delayMs, false),
     clearTimeout: (handle) => { timers.delete(handle) },
     setInterval: (callback, delayMs) => schedule(callback, delayMs, true),

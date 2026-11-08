@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createFakeClock, FakeClockError } from '../src/index.ts'
+import { createFakeClock, FakeClockError, MAX_FAKE_TIMER_DELAY_MS } from '../src/index.ts'
 import type { FakeClock } from '../src/index.ts'
 
 const START = new Date('2026-11-08T09:00:00.000Z')
@@ -25,7 +25,7 @@ describe('createFakeClock time', () => {
     expect(clock.now().getTime()).toBe(START.getTime() + 1_500)
   })
 
-  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])('rejects advance(%s) without moving time', async (ms) => {
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 1e300])('rejects advance(%s) without moving time', async (ms) => {
     const clock = createFakeClock(START)
 
     await expect(clock.advance(ms)).rejects.toMatchObject({ name: 'FakeClockError', code: 'invalid-duration' })
@@ -33,7 +33,69 @@ describe('createFakeClock time', () => {
   })
 })
 
+describe('createFakeClock start and advanceTo', () => {
+  it('rejects an Invalid Date start', () => {
+    expect(() => createFakeClock(new Date(Number.NaN))).toThrow(expect.objectContaining({ code: 'invalid-time' }) as Error)
+  })
+
+  it('moves to an absolute instant, firing due timers on the way', async () => {
+    const clock = createFakeClock(START)
+    const { fired, mark } = recorder(clock)
+    clock.setTimeout(mark('a'), 100)
+    clock.setTimeout(mark('b'), 900)
+
+    await clock.advanceTo(new Date(START.getTime() + 500))
+    expect(fired).toEqual(['a@100'])
+    expect(clock.now().getTime()).toBe(START.getTime() + 500)
+
+    await clock.advanceTo(clock.now())
+    expect(clock.now().getTime()).toBe(START.getTime() + 500)
+  })
+
+  it('rejects a past or invalid instant without moving time', async () => {
+    const clock = createFakeClock(START)
+    await clock.advance(10)
+
+    await expect(clock.advanceTo(START)).rejects.toMatchObject({ code: 'invalid-time' })
+    await expect(clock.advanceTo(new Date(Number.NaN))).rejects.toMatchObject({ code: 'invalid-time' })
+    expect(clock.now().getTime()).toBe(START.getTime() + 10)
+  })
+
+  it('applies the firing budget to advance and advanceTo', async () => {
+    const clock = createFakeClock(START, { idleLimit: 3 })
+    let ticks = 0
+    clock.setInterval(() => { ticks += 1 }, 1)
+
+    await expect(clock.advance(100)).rejects.toMatchObject({ code: 'idle-limit' })
+    expect(ticks).toBe(3)
+    expect(clock.now().getTime()).toBe(START.getTime() + 3)
+    await expect(clock.advanceTo(new Date(START.getTime() + 100))).rejects.toMatchObject({ code: 'idle-limit' })
+    expect(ticks).toBe(6)
+  })
+})
+
 describe('createFakeClock timers', () => {
+  it('rejects a delay Node would collapse to 1 ms and keeps the maximum', async () => {
+    const clock = createFakeClock(START)
+    const { fired, mark } = recorder(clock)
+
+    expect(() => clock.setTimeout(mark('x'), MAX_FAKE_TIMER_DELAY_MS + 1)).toThrow(expect.objectContaining({ code: 'invalid-duration' }) as Error)
+    expect(() => clock.setInterval(mark('x'), Number.POSITIVE_INFINITY)).toThrow(expect.objectContaining({ code: 'invalid-duration' }) as Error)
+    expect(clock.pendingTimers).toBe(0)
+    clock.setTimeout(mark('max'), MAX_FAKE_TIMER_DELAY_MS)
+    await clock.advance(MAX_FAKE_TIMER_DELAY_MS)
+    expect(fired).toEqual([`max@${MAX_FAKE_TIMER_DELAY_MS}`])
+  })
+
+  it('hands out distinct opaque handles', () => {
+    const clock = createFakeClock(START)
+    const first = clock.setTimeout(() => {}, 5)
+    const second = clock.setTimeout(() => {}, 5)
+
+    expect(first).not.toBe(second)
+    expect(Object.isFrozen(first)).toBe(true)
+  })
+
   it('fires due timers in due-time order, ties in creation order, observing the due instant', async () => {
     const clock = createFakeClock(START)
     const { fired, mark } = recorder(clock)
@@ -112,7 +174,7 @@ describe('createFakeClock timers', () => {
     expect(clock.pendingTimers).toBe(0)
   })
 
-  it.each([[0], [-5], [Number.NaN], [Number.POSITIVE_INFINITY], [0.4]])('treats delay %s as 1 ms like Node', async (delay) => {
+  it.each([[0], [-5], [Number.NaN], [0.4]])('treats delay %s as 1 ms like Node', async (delay) => {
     const clock = createFakeClock(START)
     const { fired, mark } = recorder(clock)
     clock.setTimeout(mark('t'), delay)
@@ -180,6 +242,16 @@ describe('createFakeClock timers', () => {
     await expect(clock.advance(1)).rejects.toMatchObject({ code: 'reentrant' })
     await expect(clock.advance(1)).rejects.toMatchObject({ code: 'reentrant' })
     await expect(clock.advance(1)).resolves.toBeUndefined()
+  })
+
+  it('refuses a second call started before the first one was awaited', async () => {
+    const clock = createFakeClock(START)
+    clock.setTimeout(() => {}, 5)
+
+    const first = clock.advance(10)
+    await expect(clock.advanceTo(new Date(START.getTime() + 20))).rejects.toMatchObject({ code: 'reentrant', message: expect.stringContaining('not awaited') as string })
+    await first
+    expect(clock.now().getTime()).toBe(START.getTime() + 10)
   })
 })
 

@@ -20,20 +20,30 @@ interface UnitMedium {
   global: string | null
 }
 
+/** Internal state of one {@link MemoryStorageMedia}; reachable only from this module. */
+interface MediaState {
+  readonly units: Map<string, UnitMedium>
+  readonly open: Map<string, MemoryUnit>
+  readonly failures: Error[]
+}
+
+const mediaStates = new WeakMap<MemoryStorageMedia, MediaState>()
+
+function stateOf(media: MemoryStorageMedia): MediaState {
+  return mediaStates.get(media) as MediaState
+}
+
 /**
  * The bytes of a simulated disk. Hand one instance to successive mounts to
  * simulate a Host restart: a new backend over the same media sees every record
- * the previous one wrote.
+ * the previous one wrote. The media also owns the open-unit registry, so two
+ * backends over one media cannot open the same unit at once, as two processes
+ * cannot over one database file.
  */
 export class MemoryStorageMedia {
-  /** Unit name to its stamped version and records. */
-  readonly units = new Map<string, UnitMedium>()
-  /**
-   * Write operations that reject with an injected failure before touching the
-   * medium; each rejection decrements the count. Use it to prove callers keep
-   * their state intact after a durability failure.
-   */
-  failNextWrites = 0
+  constructor() {
+    mediaStates.set(this, { units: new Map(), open: new Map(), failures: [] })
+  }
 
   /**
    * Read the stored records of one table for assertions on durable state.
@@ -42,18 +52,32 @@ export class MemoryStorageMedia {
    * @returns parsed records by key; empty when the unit or table was never written.
    */
   records(unit: string, table: string): Record<string, unknown> {
-    const rows = this.units.get(unit)?.tables.get(table)
+    const rows = stateOf(this).units.get(unit)?.tables.get(table)
     return Object.fromEntries([...rows ?? []].map(([key, json]) => [key, decode(json)]))
   }
 
   /**
-   * Consume one injected write failure.
-   * @throws when {@link failNextWrites} is positive.
+   * Make the next write operations reject before they touch the medium, so a
+   * durability failure leaves stored records unchanged. Failures queue: calling
+   * again appends. The caller picks the error; pass a `StorageError` such as
+   * `commit-uncertain` to exercise the domain's handling of that class.
+   * @param count - number of consecutive writes to reject; at least 1.
+   * @param error - rejection reason; default a plain `Error('injected write failure')`.
    */
-  consumeInjectedFailure(): void {
-    if (this.failNextWrites <= 0) return
-    this.failNextWrites -= 1
-    throw new Error('injected write failure')
+  failNextWrites(count: number, error: Error = new Error('injected write failure')): void {
+    stateOf(this).failures.push(...Array.from({ length: count }, () => error))
+  }
+
+  /**
+   * Simulate a process crash: every open unit stops accepting operations
+   * (they reject with `closed`) and its registration is released without a
+   * clean close, so a new backend over this media can open the same units.
+   * Stored records stay as the last committed write left them.
+   */
+  releaseAll(): void {
+    const state = stateOf(this)
+    for (const unit of state.open.values()) unit.abandon()
+    state.open.clear()
   }
 }
 
@@ -77,7 +101,7 @@ class MemoryUnit implements KvUnit {
   private closed = false
 
   constructor(
-    private readonly media: MemoryStorageMedia,
+    private readonly state: MediaState,
     private readonly medium: UnitMedium,
     private readonly descriptor: KvUnitDescriptor,
     private readonly release: () => void,
@@ -123,7 +147,8 @@ class MemoryUnit implements KvUnit {
 
   private commit(mutations: readonly KvMutation[]): void {
     this.checkOpen()
-    this.media.consumeInjectedFailure()
+    const failure = this.state.failures.shift()
+    if (failure !== undefined) throw failure
     const staged = new Map([...this.medium.tables].map(([table, rows]) => [table, new Map(rows)]))
     let global = this.medium.global
     for (const mutation of mutations) {
@@ -145,6 +170,11 @@ class MemoryUnit implements KvUnit {
     this.medium.global = global
   }
 
+  /** Stop serving operations without releasing the registration; the media clears it. */
+  abandon(): void {
+    this.closed = true
+  }
+
   close(): Promise<void> {
     return settle(() => {
       if (this.closed) return
@@ -164,38 +194,44 @@ export interface MemoryStorageBackend extends StorageBackend {
  * Create a key-value backend over in-memory media. It enforces the backend
  * contract tests rely on: version stamping with `version-mismatch` on a
  * changed descriptor version, a rejected double open, `closed` after close,
- * idempotent deletes, and atomic batches. It omits `migrate`, so a domain
+ * idempotent deletes, and atomic batches. Units that {@link MemoryStorageMedia.releaseAll}
+ * abandoned reject with `closed`. It omits `migrate`, so a domain
  * whose version changed rejects with `migration-unsupported`.
  * @param media - simulated disk; pass an existing one to reopen its records after a restart.
  * @returns the backend; `close()` closes its open units and rejects later opens.
  */
 export function createMemoryStorageBackend(media: MemoryStorageMedia = new MemoryStorageMedia()): MemoryStorageBackend {
-  const open = new Map<string, MemoryUnit>()
+  const state = stateOf(media)
+  const owned = new Set<MemoryUnit>()
   let closed = false
   return {
     media,
     kv: {
       open: descriptor => settle(() => {
         if (closed) throw new StorageError('closed', 'memory backend is closed')
-        if (open.has(descriptor.name)) throw new Error(`memory unit '${descriptor.name}' is already open`)
-        let medium = media.units.get(descriptor.name)
+        if (state.open.has(descriptor.name)) throw new Error(`memory unit '${descriptor.name}' is already open`)
+        let medium = state.units.get(descriptor.name)
         if (medium === undefined) {
           medium = { version: descriptor.version, tables: new Map(), global: null }
-          media.units.set(descriptor.name, medium)
+          state.units.set(descriptor.name, medium)
         } else if (medium.version !== descriptor.version) {
           throw new StorageError(
             'version-mismatch',
             `memory unit '${descriptor.name}' is stamped v${medium.version}, descriptor wants v${descriptor.version}`,
           )
         }
-        const unit = new MemoryUnit(media, medium, descriptor, () => { open.delete(descriptor.name) })
-        open.set(descriptor.name, unit)
+        const unit: MemoryUnit = new MemoryUnit(state, medium, descriptor, () => {
+          state.open.delete(descriptor.name)
+          owned.delete(unit)
+        })
+        state.open.set(descriptor.name, unit)
+        owned.add(unit)
         return unit
       }),
     },
     async close() {
       closed = true
-      await Promise.all([...open.values()].map(unit => unit.close()))
+      await Promise.all([...owned].map(unit => unit.close()))
     },
   }
 }

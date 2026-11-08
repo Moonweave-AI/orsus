@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createFakeClock, createFakeTriggerSource, PLANNED_TRIGGER_KINDS } from '../src/index.ts'
+import { createFakeClock, createFakeTriggerSource } from '../src/index.ts'
 import type { ResidentId, TriggerEvent } from '../src/index.ts'
 
 describe('createFakeTriggerSource', () => {
-  it('exposes the planned kinds and describes itself', () => {
-    expect(PLANNED_TRIGGER_KINDS).toEqual(['schedule', 'signal', 'webhook', 'space-event', 'bus-message', 'heartbeat'])
+  it('describes itself and claims any kind', () => {
     expect(createFakeTriggerSource('webhook').describe()).toBe('fake webhook trigger source')
     expect(createFakeTriggerSource('webhook', { description: 'inbound hook' }).describe()).toBe('inbound hook')
     expect(createFakeTriggerSource('custom-kind').kind).toBe('custom-kind')

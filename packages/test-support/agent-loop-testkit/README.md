@@ -81,7 +81,7 @@ clock.setTimeout(() => { /* idle close */ }, 120 * 60_000)
 await clock.advance(120 * 60_000)
 ```
 
-A returned promise is awaited before the next timer fires, so asynchronous callbacks settle in order. A failing callback rejects `advance` with that failure and leaves later timers pending. `runUntilIdle()` rejects with `idle-limit` while an interval is pending, so clear intervals first.
+A returned promise is awaited before the next timer fires, so asynchronous callbacks settle in order. A failing callback rejects `advance` with that failure and leaves later timers pending. `advanceTo(date)` moves to an absolute instant. `advance`, `advanceTo`, and `runUntilIdle` share one firing budget per call (`idleLimit`, default 10 000), so an interval that is never cleared rejects with `idle-limit` instead of looping; clear intervals first. A timer delay above 2147483647 ms, which Node would collapse to 1 ms, and an Invalid Date start or target are rejected with a `FakeClockError`. Starting a second `advance`, `advanceTo`, or `runUntilIdle` before the previous call was awaited, or from inside a timer callback, rejects with `reentrant`. Timer handles are opaque objects that are only passed back to `clearTimeout` and `clearInterval`.
 
 ### Emit trigger events by hand
 
@@ -100,7 +100,7 @@ stop()
 
 ### Use storage without a disk
 
-`mountMemoryStorageDomain(ctx, { media })` mounts the production storage hub and domain form over an in-memory backend, so `ctx.storageDomain.open(spec)` validates records and emits changes as it does over SQLite. Reuse one `MemoryStorageMedia` across contexts to simulate a Host restart, read durable records with `media.records(domain, table)`, and set `media.failNextWrites` to inject write failures.
+`mountMemoryStorageDomain(ctx, { media })` mounts the production storage hub and domain form over an in-memory backend, so `ctx.storageDomain.open(spec)` validates records and emits changes as it does over SQLite. Reuse one `MemoryStorageMedia` across contexts to simulate a Host restart, read durable records with `media.records(domain, table)`, and call `media.failNextWrites(count, error?)` to make the next writes reject with an error of your choice, for example a `StorageError` of code `commit-uncertain`, before they touch the medium. Call `media.releaseAll()` to simulate a crash: open units reject with `closed` and a new mount over the same media can reopen the stored records.
 
 ```ts
 import { Context } from '@moonweaveai/cordis'
@@ -115,7 +115,7 @@ const domain = await ctx.storageDomain.open(residentDomainSpec)
 
 ### Script triage and extraction responses
 
-Tests that need fixed model outputs pair this package with `dsh-llm-mock-server`, whose named response scripts return structured triage, summary, and extraction outputs selected by the `x-dsh-test-script` request header.
+Tests that need fixed model outputs pair this package with `dsh-llm-mock-server`, whose named response scripts return structured triage, summary, and extraction outputs selected by the `x-dsh-test-script` request header. The mock server's README shows how a test route adds that header through `resolveAuth`.
 
 ### When to use it
 
@@ -175,7 +175,7 @@ These limits define what the utilities do not share. They are current package co
 - **The production harness has no adapter default** — tests that start the loop must register the route they exercise.
 - **The mutable Inbox stub is process-local only** — use a harness-created Agent whenever durable events, projection recovery or validation, live notifications, or claim policy matter.
 - **The fake clock reaches only code that accepts a clock** — `packages/util/time` has no clock seam yet, so each consumer exposes its own clock option; global timers and `Date.now()` are not patched.
-- **The trigger types mirror the resident Note** — `TriggerEvent`, `TriggerSource`, and `ResidentId` are local until the `duty` and `resident` packages export them.
+- **The trigger types are structural copies** — `TriggerEvent`, `TriggerSource`, and `ResidentId` mirror the resident Note until the `duty` and `resident` packages own them; `duty` asserts `createFakeTriggerSource('x') satisfies TriggerSource` in its own tests.
 - **The memory backend omits `migrate`** — a domain whose version changed rejects with `migration-unsupported`; test migrations against a real backend.
 - **The unsupported Inbox accepts no mutations** — use the mutable stub or a harness-created Agent whenever pending input is part of the test subject.
 
