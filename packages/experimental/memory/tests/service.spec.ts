@@ -1,0 +1,173 @@
+/** The abstract service registers as ctx.memory and a conforming provider upholds the as-of contract through it. */
+import { Context } from '@moonweaveai/cordis'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { describe, expect, it } from 'vitest'
+import { FactId, MemoryError, MemoryService, ResidentId, type MemoryWrite } from '../src/index.ts'
+import { InMemoryMemory } from './in-memory-memory.ts'
+
+const alice = ResidentId('alice')
+const bob = ResidentId('bob')
+const human = { kind: 'human', principal: 'owner' } as const
+const at = (day: number): Date => new Date(Date.UTC(2026, 10, day))
+const source = { session: SessionId('s1'), seq: 7 }
+const write = (statement: string, extra: Partial<MemoryWrite> = {}): MemoryWrite =>
+  ({ resident: alice, statement, entities: [], validFrom: at(1), source, trust: 'internal', ...extra })
+
+async function failure(run: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await run()
+  } catch (error: unknown) {
+    if (error instanceof MemoryError) return [error.code, error.fact]
+    throw error
+  }
+  return 'resolved'
+}
+
+async function provider(now = { value: at(10) }, untrustedWeight = 0.3) {
+  const ctx = new Context()
+  const fiber = ctx.plugin(class extends InMemoryMemory {
+    constructor(c: Context) { super(c, () => now.value, untrustedWeight) }
+  })
+  await fiber
+  return { ctx, fiber, memory: ctx.get('memory') as InMemoryMemory, now }
+}
+
+describe('service registration', () => {
+  it('registers a MemoryService provider under ctx.memory and unregisters it on disposal', async () => {
+    const { ctx, fiber, memory } = await provider()
+    expect(memory instanceof MemoryService).toBe(true)
+    await ctx.get('memory')!.remember(write('registered'))
+    expect(memory.rows.size).toBe(1)
+    await fiber.dispose()
+    expect(ctx.get('memory') === undefined).toBe(true)
+  })
+})
+
+describe('as-of recall through a provider', () => {
+  it('hides an invalidated fact now and still returns it for an earlier instant', async () => {
+    const { memory } = await provider()
+    const id = await memory.remember(write('alice lives in paris', { validFrom: at(1) }))
+    await memory.invalidate(id, at(5), 'moved', human)
+    expect(await memory.recall({ resident: alice, text: 'paris', limit: 5 })).toEqual([])
+    expect((await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: at(4) })).map(entry => entry.id)).toEqual([id])
+    expect(await memory.recall({ resident: alice, text: 'paris', limit: 5, asOf: at(5) })).toEqual([])
+  })
+
+  it('does not return a fact before its validFrom', async () => {
+    const { memory } = await provider()
+    await memory.remember(write('alice starts a job', { validFrom: at(20) }))
+    expect(await memory.recall({ resident: alice, text: 'job', limit: 5 })).toEqual([])
+    expect(await memory.recall({ resident: alice, text: 'job', limit: 5, asOf: at(20) })).toHaveLength(1)
+  })
+
+  it('supersession invalidates the old fact at the new validFrom', async () => {
+    const { memory } = await provider()
+    const old = await memory.remember(write('alice lives in paris', { validFrom: at(1) }))
+    const next = await memory.remember(write('alice lives in rome', { validFrom: at(6), supersedes: old }))
+    const city = async (asOf: Date): Promise<string[]> => (await memory.recall({ resident: alice, text: 'alice', limit: 5, asOf })).map(entry => entry.statement)
+    expect(await city(at(5))).toEqual(['alice lives in paris'])
+    expect(await city(at(6))).toEqual(['alice lives in rome'])
+    expect(memory.rows.get(old)?.invalidatedBy).toBe('system:supersession')
+    expect(next).not.toBe(old)
+  })
+
+  it('stores no fact when the superseded fact is unknown, foreign, or already invalid', async () => {
+    const { memory } = await provider()
+    const foreign = await memory.remember(write('bob fact', { resident: bob }))
+    const closed = await memory.remember(write('closed fact'))
+    await memory.invalidate(closed, at(4), 'done', human)
+    const before = memory.rows.size
+    const attempt = (supersedes: FactId) => failure(() => memory.remember(write('replacement', { validFrom: at(6), supersedes })))
+    expect(await attempt(FactId('missing'))).toEqual(['MEMORY_FACT_NOT_FOUND', 'missing'])
+    expect(await attempt(foreign)).toEqual(['MEMORY_FORBIDDEN', foreign])
+    expect(await attempt(closed)).toEqual(['MEMORY_FACT_ALREADY_INVALID', closed])
+    expect(memory.rows.size).toBe(before)
+    expect(memory.rows.get(foreign)?.fact.invalidAt).toBeUndefined()
+  })
+
+  it('weights and marks untrusted facts and honors minTrust', async () => {
+    const { memory } = await provider(undefined, 0.5)
+    await memory.remember(write('deploy key is rotated weekly', { trust: 'untrusted' }))
+    await memory.remember(write('deploy key is stored in vault', { trust: 'verified' }))
+    const all = await memory.recall({ resident: alice, text: 'deploy key', limit: 5 })
+    expect(all.map(entry => [entry.trust, entry.score, entry.untrustedMarker])).toEqual([['verified', 2, false], ['untrusted', 1, true]])
+    expect((await memory.recall({ resident: alice, text: 'deploy key', limit: 5, minTrust: 'internal' })).map(entry => entry.trust)).toEqual(['verified'])
+  })
+
+  it('matches entities case-insensitively', async () => {
+    const { memory } = await provider()
+    await memory.remember(write('quarterly plan', { entities: ['Q4'] }))
+    expect(await memory.recall({ resident: alice, text: 'unrelated', entities: ['q4'], limit: 5 })).toHaveLength(1)
+  })
+
+  it('returns only the addressed resident facts and honors entities', async () => {
+    const { memory } = await provider()
+    await memory.remember(write('quarterly plan', { entities: ['q4'] }))
+    await memory.remember(write('quarterly plan', { resident: bob }))
+    const items = await memory.recall({ resident: alice, text: 'plan', entities: ['q4'], limit: 5 })
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ score: 2, entities: ['q4'], source })
+  })
+
+  it('rejects an invalid limit with a typed error', async () => {
+    const { memory } = await provider()
+    await expect(memory.recall({ resident: alice, text: 'x', limit: 0 })).rejects.toBeInstanceOf(MemoryError)
+  })
+})
+
+describe('invalidate failures', () => {
+  it('names the code and the fact, and leaves the fact unchanged', async () => {
+    const { memory } = await provider()
+    const id = await memory.remember(write('fact', { validFrom: at(3) }))
+    const code = failure
+    expect(await code(() => memory.invalidate(FactId('missing'), at(5), 'x', human))).toEqual(['MEMORY_FACT_NOT_FOUND', 'missing'])
+    expect(await code(() => memory.invalidate(id, at(5), 'x', { kind: 'agent', resident: bob }))).toEqual(['MEMORY_FORBIDDEN', id])
+    expect(await code(() => memory.invalidate(id, at(2), 'x', human))).toEqual(['MEMORY_INVALID_INTERVAL', id])
+    expect(memory.rows.get(id)?.fact.invalidAt).toBeUndefined()
+    await memory.invalidate(id, at(5), 'wrong', human)
+    expect(await code(() => memory.invalidate(id, at(9), 'again', human))).toEqual(['MEMORY_FACT_ALREADY_INVALID', id])
+    expect(memory.rows.get(id)?.fact.invalidAt).toEqual(at(5))
+    expect(memory.rows.get(id)).toMatchObject({ invalidatedBy: 'human:owner', reason: 'wrong' })
+  })
+})
+
+describe('listing and episodes', () => {
+  it('pages current facts newest first and continues after the last item', async () => {
+    const { memory } = await provider()
+    const a = await memory.remember(write('a', { validFrom: at(1) }))
+    const b = await memory.remember(write('b', { validFrom: at(2) }))
+    const c = await memory.remember(write('c', { validFrom: at(3) }))
+    await memory.remember(write('future', { validFrom: at(20) }))
+    const first = await memory.listCurrent(alice, { limit: 2 })
+    expect(first.items.map(entry => entry.id)).toEqual([c, b])
+    expect(first.next).toBe(b)
+    const second = await memory.listCurrent(alice, { limit: 2, after: b })
+    expect(second.items.map(entry => entry.id)).toEqual([a])
+    expect(second.next).toBeUndefined()
+  })
+
+  it('keeps the cursor valid when the cursor fact is invalidated between pages', async () => {
+    const { memory } = await provider()
+    const a = await memory.remember(write('a', { validFrom: at(1) }))
+    const b = await memory.remember(write('b', { validFrom: at(2) }))
+    await memory.remember(write('c', { validFrom: at(3) }))
+    await memory.invalidate(b, at(4), 'wrong', human)
+    expect((await memory.listCurrent(alice, { limit: 5, after: b })).items.map(entry => entry.id)).toEqual([a])
+  })
+
+  it('rejects an unknown or foreign cursor and a non-positive limit', async () => {
+    const { memory } = await provider()
+    const foreign = await memory.remember(write('bob fact', { resident: bob }))
+    expect(await failure(() => memory.listCurrent(alice, { limit: 2, after: FactId('missing') }))).toEqual(['MEMORY_FACT_NOT_FOUND', 'missing'])
+    expect(await failure(() => memory.listCurrent(alice, { limit: 2, after: foreign }))).toEqual(['MEMORY_FACT_NOT_FOUND', foreign])
+    expect(await failure(() => memory.listCurrent(alice, { limit: 0 }))).toEqual(['MEMORY_INVALID_REQUEST', undefined])
+  })
+
+  it('accepts episodes and consolidation windows', async () => {
+    const { memory } = await provider()
+    const episode = { resident: alice, session: SessionId('s1'), fromSeq: 1, toSeq: 9, summary: 'did things', commitments: [{ to: 'bob', what: 'send report', due: at(12) }] }
+    await memory.recordEpisode(episode)
+    expect(memory.episodes).toEqual([episode])
+    expect(await memory.consolidate(alice, { from: at(1), to: at(2) })).toMatchObject({ resident: alice, merged: 0, invalidated: [] })
+  })
+})
