@@ -68,6 +68,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 | `budget` | `breakerWindowMinutes` | 15 |
 | `workforce` | `dormancyRetentionDays` | 45 |
 | `workforce` | `temporaryMaxDays` | 14 |
+| `workforce` | `probationPassRate` | 0.75 |
 | `workforce` | `maxHiresPerWeek` | 2 |
 | `watchdog` | `hostHeartbeatTimeoutSeconds` | 60 |
 | `watchdog` | `stuckTurnMinutes` | 30 |
