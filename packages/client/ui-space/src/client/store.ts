@@ -523,7 +523,7 @@ export interface SpaceApi {
     spaceId: string
     databasePageId: string
     name: string
-    kind: 'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'timeline' | 'chart' | 'form' | 'dashboard'
+    kind: string
     filterPropertyId: string | null
     filterEquals: string | null
     sortPropertyId: string | null
@@ -3826,7 +3826,7 @@ export class SpaceScreenStore {
    */
   async saveDatabaseView(patch: {
     name?: string
-    kind?: 'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'timeline' | 'chart' | 'form' | 'dashboard'
+    kind?: string
     filterPropertyId: string | null
     filterEquals: string | null
     sortPropertyId: string | null

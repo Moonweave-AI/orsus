@@ -1,6 +1,6 @@
 /** Database views share persisted properties, filters, and row editing. */
 import { DiagramPreview } from './SpaceDiagram.tsx'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Button,
   Input,
@@ -26,7 +26,7 @@ import {
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AgentRecord, PageRecord, SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
 import { evaluate } from 'mathjs'
-import { databaseSystemFields, databasePropertyTypes } from '@moonweaveai/dsh-space/types'
+import { databaseSystemFields, databasePropertyTypes, isLegacyViewKind } from '@moonweaveai/dsh-space/types'
 import type { SpaceKey } from './locales.ts'
 import css from './SpaceDatabaseView.module.css'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
@@ -81,7 +81,9 @@ type Assignment = {
   readonly onExecute: (pageId: string) => Promise<boolean>
 }
 /** Shared persisted-database or explicit record-query presentation and authorized row operations. */
-export type DatabaseProps = ButtonConfiguration & {
+/** Saved view of any kind; `kind` outside the drawable set routes the view to `renderForeignView`. */
+type ViewSummary = Omit<View, 'kind'> & { kind: string }
+export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfiguration & {
   readonly schemaRevision?: number
   readonly onSaveProperty?: (input: {
     propertyId?: string
@@ -107,7 +109,10 @@ export type DatabaseProps = ButtonConfiguration & {
     fromTaskPageId: string
     toTaskPageId: string
   }[]
-  readonly views: readonly View[]
+  /** Saved views of every kind. Kinds outside `LEGACY_VIEW_KINDS` get a tab and are drawn by `renderForeignView`. */
+  readonly views: readonly V[]
+  /** Draw the selected view of a kind this component cannot draw in place of the toolbar and rows. */
+  renderForeignView?(view: V): ReactNode
   readonly selectedViewId: string | null
   readonly onSelectView: (id: string | null) => void
   readonly onCreateView?: (view: { name: string; kind: Kind }) => Promise<boolean>
@@ -158,7 +163,7 @@ const EMPTY_FILTER: Filter = {
  * @param props - database data, localization, and mutation callbacks.
  * @returns a database workspace with one toolbar and a selected view.
  */
-export function SpaceDatabaseView(props: DatabaseProps) {
+export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: DatabaseProps<V>) {
   const {
     t,
     views,
@@ -169,8 +174,11 @@ export function SpaceDatabaseView(props: DatabaseProps) {
     properties,
     onView: commitView,
   } = props
-  const savedViews = views.filter(view => view.databasePageId === databaseId)
-  const selected = savedViews.find(view => view.id === selectedViewId) ?? savedViews[0]
+  const ownViews = views.filter(view => view.databasePageId === databaseId)
+  const savedViews = ownViews.flatMap(view => isLegacyViewKind(view.kind) ? [{ ...view, kind: view.kind }] : [])
+  const foreignViews = props.queryRows === undefined ? ownViews.filter(view => !isLegacyViewKind(view.kind)) : []
+  const selectedForeign = foreignViews.find(view => view.id === selectedViewId)
+  const selected = selectedForeign !== undefined ? undefined : savedViews.find(view => view.id === selectedViewId) ?? savedViews[0]
   const onView = (patch: Filter) => {
     if (props.queryRows !== undefined) { setQueryFilter(patch); return }
     if (selected !== undefined) onSelectView(selected.id)
@@ -230,7 +238,7 @@ export function SpaceDatabaseView(props: DatabaseProps) {
             <button
               type="button"
               role="tab"
-              aria-selected={selected === undefined}
+              aria-selected={selected === undefined && selectedForeign === undefined}
               className={css.tab}
               onClick={() => {
                 onSelectView(null)
@@ -252,6 +260,21 @@ export function SpaceDatabaseView(props: DatabaseProps) {
               }}
             >
               <ViewIcon kind={view.kind} />
+              <span>{view.name}</span>
+            </button>
+          ))}
+          {foreignViews.map(view => (
+            <button
+              key={view.id}
+              type="button"
+              role="tab"
+              aria-selected={selectedForeign?.id === view.id}
+              className={css.tab}
+              onClick={() => {
+                onSelectView(view.id)
+              }}
+            >
+              <IconFlatListOutlineRegular />
               <span>{view.name}</span>
             </button>
           ))}
@@ -315,132 +338,134 @@ export function SpaceDatabaseView(props: DatabaseProps) {
           </form>
         </Menu>}
       </div>
-      <div className={css.toolbar}>
-        <div className={css.tools}>
-          {(['filter', 'sort', 'group'] as const).map((control) => {
-            const propertyId =
-              control === 'filter'
-                ? filter.filterPropertyId
-                : control === 'sort'
-                  ? filter.sortPropertyId
-                  : filter.groupPropertyId
-            return (
-              <Menu compact dense listClassName={css.popover}
-                key={control}
-                portal
-                open={menu === control}
-                onClose={() => {
-                  setMenu(null)
-                }}
-                anchor={
-                  <button
-                    type="button"
-                    className={css.tool}
-                    data-active={propertyId !== null}
-                    onClick={() => {
-                      setMenu(menu === control ? null : control)
-                    }}
-                  >
-                    {control === 'filter' ? <IconSlidersTwoOutlineRegular /> : null}
-                    {t(`database.${control}`)}
-                    {propertyId !== null ? <span className={css.dot} /> : null}
-                  </button>
-                }
-              >
-                <div className={css.menu}>
-                  <label>
-                    {t(`database.${control}`)}
-                    <SpaceValuePicker label={t(`database.${control}`)} value={propertyId ?? ''}
-                      locked={false} embedded t={t}
-                      options={[{ id: '', label: t('db.none'), icon: <IconSlidersTwoOutlineRegular /> },
-                        ...(props.assignment === undefined ? [] : [
-                          { id: databaseSystemFields.assignee, label: t('task.assignee'), icon: <IconAgentPresetOutlineRegular /> },
-                          { id: databaseSystemFields.status, label: t('database.status'), icon: <IconChecklistOutlineRegular /> },
-                        ]),
-                        ...properties.map(property => ({ id: property.id, label: property.name,
-                          icon: <PropertyIcon type={property.type} /> }))]}
-                      onSelect={(value) => {
-                        const id = value || null
-                        onView({ ...filter, ...(control === 'filter' ? { filterPropertyId: id }
-                          : control === 'sort' ? { sortPropertyId: id } : { groupPropertyId: id }) })
-                      }} />
-                  </label>
-                  {control === 'filter' && (propertyId === databaseSystemFields.assignee || propertyId === databaseSystemFields.status)
-                    ? <SpaceValuePicker label={t('db.equals')} value={filter.filterEquals ?? ''} locked={false} embedded t={t}
-                      options={propertyId === databaseSystemFields.assignee
-                        ? [{ id: '', label: t('agent.unassigned'), icon: <IconUserOutlineRegular /> }, ...(props.assignment?.agents ?? []).map(agent =>
-                          ({ id: agent.id, label: agent.name, icon: <IconAgentPresetOutlineRegular /> }))]
-                        : [{ id: '', label: t('db.none'), icon: <IconChecklistOutlineRegular /> }, ...RECORD_STATUSES.map(status =>
-                          ({ id: status, label: t(`status.${status}`), icon: <IconChecklistOutlineRegular /> }))]}
-                      onSelect={(value) => { onView({ ...filter, filterEquals: value }) }} />
-                    : control === 'filter' ? (
-                      <Input
-                        key={`${selected?.id ?? ''}:${filter.filterEquals ?? ''}`}
-                        aria-label={t('db.equals')}
-                        placeholder={t('db.equals')}
-                        defaultValue={filter.filterEquals ?? ''}
-                        onBlur={(event) => {
-                          onView({ ...filter, filterEquals: event.target.value })
-                        }}
-                      />
-                    ) : null}
-                </div>
-              </Menu>
-            )
-          })}
-          {props.assignment === undefined ? null : <label className={css.tool}>
-            <input type="checkbox" checked={filter.showAssignee === true}
-              onChange={(event) => { onView({ ...filter, showAssignee: event.target.checked }) }} />
-            {t('db.showAssignee')}
-          </label>}
-          {kind !== 'chart' && kind !== 'dashboard' ? null : <>
-            <SpaceValuePicker locked={false} label={t('db.chartType')} value={filter.chartType ?? 'bar'} t={t}
-              options={(['bar', 'line', 'donut'] as const).map(id => ({ id, label: t(`db.${id}`), icon: <IconDataOutlineRegular /> }))}
-              onSelect={(id) => { if (id === 'bar' || id === 'line' || id === 'donut') onView({ ...filter, chartType: id }) }} />
-            <SpaceValuePicker locked={false} label={t('db.measure')} value={filter.chartPropertyId ?? ''} t={t}
-              options={[{ id: '', label: t('db.count'), icon: <IconDataOutlineRegular /> },
-                ...properties.filter(property => property.type === 'number').map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
-              onSelect={(id) => { onView({ ...filter, chartPropertyId: id === '' ? null : id }) }} />
-          </>}
-          {props.onProperties === undefined ? null : <button type="button" className={css.tool} onClick={props.onProperties}>
-            {t('page.properties')}
-          </button>}
+      {selectedForeign !== undefined ? props.renderForeignView?.(selectedForeign) : <>
+        <div className={css.toolbar}>
+          <div className={css.tools}>
+            {(['filter', 'sort', 'group'] as const).map((control) => {
+              const propertyId =
+                control === 'filter'
+                  ? filter.filterPropertyId
+                  : control === 'sort'
+                    ? filter.sortPropertyId
+                    : filter.groupPropertyId
+              return (
+                <Menu compact dense listClassName={css.popover}
+                  key={control}
+                  portal
+                  open={menu === control}
+                  onClose={() => {
+                    setMenu(null)
+                  }}
+                  anchor={
+                    <button
+                      type="button"
+                      className={css.tool}
+                      data-active={propertyId !== null}
+                      onClick={() => {
+                        setMenu(menu === control ? null : control)
+                      }}
+                    >
+                      {control === 'filter' ? <IconSlidersTwoOutlineRegular /> : null}
+                      {t(`database.${control}`)}
+                      {propertyId !== null ? <span className={css.dot} /> : null}
+                    </button>
+                  }
+                >
+                  <div className={css.menu}>
+                    <label>
+                      {t(`database.${control}`)}
+                      <SpaceValuePicker label={t(`database.${control}`)} value={propertyId ?? ''}
+                        locked={false} embedded t={t}
+                        options={[{ id: '', label: t('db.none'), icon: <IconSlidersTwoOutlineRegular /> },
+                          ...(props.assignment === undefined ? [] : [
+                            { id: databaseSystemFields.assignee, label: t('task.assignee'), icon: <IconAgentPresetOutlineRegular /> },
+                            { id: databaseSystemFields.status, label: t('database.status'), icon: <IconChecklistOutlineRegular /> },
+                          ]),
+                          ...properties.map(property => ({ id: property.id, label: property.name,
+                            icon: <PropertyIcon type={property.type} /> }))]}
+                        onSelect={(value) => {
+                          const id = value || null
+                          onView({ ...filter, ...(control === 'filter' ? { filterPropertyId: id }
+                            : control === 'sort' ? { sortPropertyId: id } : { groupPropertyId: id }) })
+                        }} />
+                    </label>
+                    {control === 'filter' && (propertyId === databaseSystemFields.assignee || propertyId === databaseSystemFields.status)
+                      ? <SpaceValuePicker label={t('db.equals')} value={filter.filterEquals ?? ''} locked={false} embedded t={t}
+                        options={propertyId === databaseSystemFields.assignee
+                          ? [{ id: '', label: t('agent.unassigned'), icon: <IconUserOutlineRegular /> }, ...(props.assignment?.agents ?? []).map(agent =>
+                            ({ id: agent.id, label: agent.name, icon: <IconAgentPresetOutlineRegular /> }))]
+                          : [{ id: '', label: t('db.none'), icon: <IconChecklistOutlineRegular /> }, ...RECORD_STATUSES.map(status =>
+                            ({ id: status, label: t(`status.${status}`), icon: <IconChecklistOutlineRegular /> }))]}
+                        onSelect={(value) => { onView({ ...filter, filterEquals: value }) }} />
+                      : control === 'filter' ? (
+                        <Input
+                          key={`${selected?.id ?? ''}:${filter.filterEquals ?? ''}`}
+                          aria-label={t('db.equals')}
+                          placeholder={t('db.equals')}
+                          defaultValue={filter.filterEquals ?? ''}
+                          onBlur={(event) => {
+                            onView({ ...filter, filterEquals: event.target.value })
+                          }}
+                        />
+                      ) : null}
+                  </div>
+                </Menu>
+              )
+            })}
+            {props.assignment === undefined ? null : <label className={css.tool}>
+              <input type="checkbox" checked={filter.showAssignee === true}
+                onChange={(event) => { onView({ ...filter, showAssignee: event.target.checked }) }} />
+              {t('db.showAssignee')}
+            </label>}
+            {kind !== 'chart' && kind !== 'dashboard' ? null : <>
+              <SpaceValuePicker locked={false} label={t('db.chartType')} value={filter.chartType ?? 'bar'} t={t}
+                options={(['bar', 'line', 'donut'] as const).map(id => ({ id, label: t(`db.${id}`), icon: <IconDataOutlineRegular /> }))}
+                onSelect={(id) => { if (id === 'bar' || id === 'line' || id === 'donut') onView({ ...filter, chartType: id }) }} />
+              <SpaceValuePicker locked={false} label={t('db.measure')} value={filter.chartPropertyId ?? ''} t={t}
+                options={[{ id: '', label: t('db.count'), icon: <IconDataOutlineRegular /> },
+                  ...properties.filter(property => property.type === 'number').map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
+                onSelect={(id) => { onView({ ...filter, chartPropertyId: id === '' ? null : id }) }} />
+            </>}
+            {props.onProperties === undefined ? null : <button type="button" className={css.tool} onClick={props.onProperties}>
+              {t('page.properties')}
+            </button>}
+          </div>
+          <div className={css.tools}>
+            <input
+              className={css.search}
+              aria-label={t('db.search')}
+              placeholder={t('db.search')}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+              }}
+            />
+            <Button size="sm" onClick={props.onAddRow}>
+              <IconPlusOutlineRegular />
+              {t('database.row')}
+            </Button>
+          </div>
         </div>
-        <div className={css.tools}>
-          <input
-            className={css.search}
-            aria-label={t('db.search')}
-            placeholder={t('db.search')}
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-            }}
-          />
-          <Button size="sm" onClick={props.onAddRow}>
-            <IconPlusOutlineRegular />
-            {t('database.row')}
-          </Button>
-        </div>
-      </div>
-      {kind === 'dashboard' ? (
-        <div className={css.dashboard}>
-          <section>
-            <h3>{t('view.chart')}</h3>
-            <DatabaseBody {...bodyProps} kind="chart" />
-          </section>
-          <section>
-            <h3>{t('view.board')}</h3>
-            <DatabaseBody {...bodyProps} kind="board" />
-          </section>
-          <section className={css.wide}>
-            <h3>{t('view.table')}</h3>
-            <DatabaseBody {...bodyProps} kind="table" />
-          </section>
-        </div>
-      ) : (
-        <DatabaseBody {...bodyProps} kind={kind} />
-      )}
-      <div className={css.footer}>{t('db.rows', { count: rows.length })}</div>
+        {kind === 'dashboard' ? (
+          <div className={css.dashboard}>
+            <section>
+              <h3>{t('view.chart')}</h3>
+              <DatabaseBody {...bodyProps} kind="chart" />
+            </section>
+            <section>
+              <h3>{t('view.board')}</h3>
+              <DatabaseBody {...bodyProps} kind="board" />
+            </section>
+            <section className={css.wide}>
+              <h3>{t('view.table')}</h3>
+              <DatabaseBody {...bodyProps} kind="table" />
+            </section>
+          </div>
+        ) : (
+          <DatabaseBody {...bodyProps} kind={kind} />
+        )}
+        <div className={css.footer}>{t('db.rows', { count: rows.length })}</div>
+      </>}
     </section>
   )
 }

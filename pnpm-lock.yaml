@@ -897,9 +897,6 @@ importers:
 
   apps/web:
     devDependencies:
-      '@prelude.so/js-sdk':
-        specifier: 0.14.0
-        version: 0.14.0
       '@moonweaveai/cordis-plugin-group':
         specifier: workspace:~
         version: link:../../vendor/group
@@ -984,6 +981,9 @@ importers:
       '@moonweaveai/dsh-workspace-changes':
         specifier: workspace:*
         version: link:../../packages/deliverables/workspace-changes
+      '@prelude.so/js-sdk':
+        specifier: 0.14.0
+        version: 0.14.0
       '@types/node':
         specifier: ^22.20.1
         version: 22.20.1
@@ -8949,6 +8949,42 @@ importers:
       '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.3.1(react@18.3.1)
+
+  packages/experimental/client-ui-space-views:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@moonweaveai/dsh-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@moonweaveai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@moonweaveai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@moonweaveai/dsh-client-ui-space':
+        specifier: workspace:*
+        version: link:../../client/ui-space
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)

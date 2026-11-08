@@ -98,6 +98,7 @@ import {
 } from './spec.ts'
 import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTask, type TaskStatus } from './tasks.ts'
 import { databaseSystemFields } from './public-types.ts'
+import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
   PageRevisionsPage, TeamMessageRequest, TeamActivityPage, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
 
@@ -128,6 +129,8 @@ export { acceptanceRequirementDigest } from './task-acceptance.ts'
 export { NativeCommandError } from './native-commands.ts'
 export type { NativeCommandRequest } from './native-commands.ts'
 export { spaceDomainSpec } from './spec.ts'
+export { ViewKindRegistry, MAX_VIEW_CONFIG_CHARS } from './view-config.ts'
+export type { ViewKindSpec, ViewKindCheck } from './view-config.ts'
 export type { NamedAgent } from './mention.ts'
 export { mentionedAgent } from './mention.ts'
 export type { TaskBuckets, TaskProgress, TaskStatus } from './tasks.ts'
@@ -303,7 +306,7 @@ export class SpaceStateError extends Error {
    * @param code - refusal.
    * @param message - what the caller can change.
    */
-  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken', message: string) {
+  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config', message: string) {
     super(message)
   }
 }
@@ -363,6 +366,7 @@ export default class SpaceRegistry extends Service {
   private runs?: KvTable<string, RunRecord>
   private acceptances?: KvTable<string, AcceptanceRecord>
   private readonly acceptanceBaselines = new Set<TaskAcceptanceBaselineResolver>()
+  private readonly viewKinds = new ViewKindRegistry()
   private planItems?: KvTable<string, PlanItemRecord>
   private dependencies?: KvTable<string, DependencyRecord>
   private citations?: KvTable<string, CitationRecord>
@@ -4313,7 +4317,7 @@ export default class SpaceRegistry extends Service {
    * @param actorId - explicit remote writer; omitted only by already-authorized compound operations.
    * @returns the stored view.
    */
-  async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>> {
+  async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>> {
     if (actorId !== undefined) this.assertPageAction(input.databasePageId, actorId, 'write')
     const existing = viewId === undefined ? undefined : this.requireView(viewId)
     if (existing !== undefined && (existing.spaceId !== input.spaceId
@@ -4322,9 +4326,25 @@ export default class SpaceRegistry extends Service {
     if (database === undefined || database.spaceId !== input.spaceId) throw new SpaceStateError('page/not-found',
       'database does not exist in this space')
     const id = viewId ?? randomUUID()
-    const value = viewRecord.parse({ ...existing, ...input })
+    const config = input.config !== undefined ? input.config : existing?.kind === input.kind ? existing.config : null
+    const properties = new Set(database.properties.map(property => property.id))
+    const systemFields = new Set<string>(Object.values(databaseSystemFields))
+    const check = this.viewKinds.check(input.kind, config, ref => properties.has(ref) || systemFields.has(ref))
+    if (!check.ok) throw new SpaceStateError(check.code, check.message)
+    const value = viewRecord.parse({ ...existing, ...input, config })
     await this.requireViews().put(id, value)
     return { id, ...value }
+  }
+
+  /**
+   * Add a saved-view kind that the Host accepts on write.
+   * Saved views of a kind without a registered validator stay stored unchanged and cannot be rewritten.
+   * @param kind - lowercase kebab-case kind name; built-in and already registered kinds are refused.
+   * @param spec - configuration validator and property-reference locations.
+   * @returns disposer that removes the kind; its saved views stay stored.
+   */
+  registerViewKind(kind: string, spec: ViewKindSpec): () => void {
+    return this.viewKinds.register(kind, spec)
   }
 
   /**
@@ -4537,7 +4557,8 @@ export default class SpaceRegistry extends Service {
           properties: mappedColumns.map(column => column.property) })
         for (const [, view] of this.requireViews().entries()) {
           if (view.databasePageId !== sourcePageId) continue
-          await this.saveView({ ...view, spaceId: target.spaceId, databasePageId: targetPageId,
+          await this.requireViews().put(randomUUID(), { ...view, spaceId: target.spaceId, databasePageId: targetPageId,
+            config: this.viewKinds.rename(view.kind, view.config, ref => columns.get(ref) ?? ref),
             filterPropertyId: view.filterPropertyId === null ? null : columns.get(view.filterPropertyId) ?? null,
             sortPropertyId: view.sortPropertyId === null ? null : columns.get(view.sortPropertyId) ?? null,
             groupPropertyId: view.groupPropertyId === null ? null : columns.get(view.groupPropertyId) ?? null,

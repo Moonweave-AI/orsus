@@ -332,6 +332,8 @@
       "@moonweaveai/dsh-client-ui-subagent": ["./packages/client/ui-subagent/src"],
       "@moonweaveai/dsh-experimental-client-ui-agent-team": ["./packages/experimental/client-ui-agent-team/src"],
       "@moonweaveai/dsh-experimental-client-ui-agent-team/client": ["./packages/experimental/client-ui-agent-team/src/client/index.ts"],
+      "@moonweaveai/dsh-experimental-client-ui-space-views": ["./packages/experimental/client-ui-space-views/src"],
+      "@moonweaveai/dsh-experimental-client-ui-space-views/client": ["./packages/experimental/client-ui-space-views/src/client/index.ts"],
       "@moonweaveai/dsh-client-ui-settings-plugins": ["./packages/client/ui-settings-plugins/src"],
       "@moonweaveai/dsh-client-ui-settings-shell": ["./packages/client/ui-settings-shell/src"],
       "@moonweaveai/dsh-client-ui-settings-agent-loop": ["./packages/client/ui-settings-agent-loop/src"],

@@ -68,13 +68,14 @@ import { SpacePageAttributes } from './SpacePageAttributes.tsx'
 import { SpaceDocumentBlock, SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceDatabaseView } from './SpaceDatabaseView.tsx'
+import './SpaceViewSlot.ts'
 
 /** Translate one space-page key. */
 export type SpaceTranslate = (key: SpaceKey, values?: Record<string, string | number>) => string
 
 /** Props the page reads. The slot host also passes framework fields. */
 export type SpacePageProps = Omit<SpaceInjected, 'navigate' | 'saveHumanResponsibility' | 'humanTask'>
-& PropsRenderFactories & PropsRenderSlots<'space.agent.conversation'> & Pick<PropsRuntime<'main'>, 'useResource'>
+& PropsRenderFactories & PropsRenderSlots<'space.agent.conversation' | 'space.database.view'> & Pick<PropsRuntime<'main'>, 'useResource'>
 
 type NativeReviewProps = Pick<SpaceInjected, 'requestNativeReview'> & Pick<PropsRuntime<'main'>, 'useResource'>
 
@@ -213,6 +214,8 @@ export function SpacePage({
     name: snapshot.principals.find(principal => principal.id === item.principalId)?.displayName ?? item.principalId,
   })) ?? []
   const activePages = snapshot?.pages.filter(item => item.lifecycle === 'active') ?? []
+  const propertyValues = snapshot?.propertyValues ?? []
+  const databaseProperties = snapshot?.databases.find(item => item.pageId === page?.id)?.properties ?? []
   const referenceRevision = page === undefined ? null : store.referenceRevision(page.id)
   const pageSourceReference = screen.spaceId !== null && page !== undefined && referenceRevision !== null
     ? { type: 'page' as const, spaceId: screen.spaceId, pageId: page.id, revisionId: referenceRevision } : undefined
@@ -635,10 +638,17 @@ export function SpacePage({
                   titleDrafts={screen.titleDrafts}
                   onTitleDraft={store.updateTitleDraft}
                   onDiscardTitleDraft={store.discardTitleDraft}
-                  values={snapshot?.propertyValues ?? []}
-                  properties={snapshot?.databases.find(item => item.pageId === page.id)?.properties ?? []}
+                  values={propertyValues}
+                  properties={databaseProperties}
                   dependencies={snapshot?.dependencies ?? []}
                   views={snapshot?.views ?? []}
+                  renderForeignView={view => renderSlot('space.database.view', {
+                    view,
+                    properties: databaseProperties,
+                    rows: activePages.filter(item => item.parentId === page.id),
+                    values: propertyValues,
+                    onOpen: openPage,
+                  }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })}
                   selectedViewId={screen.selectedViewId}
                   t={t}
                   onSelectView={(id) => {

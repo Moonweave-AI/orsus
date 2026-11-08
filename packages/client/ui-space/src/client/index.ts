@@ -360,7 +360,10 @@ export function apply(ctx: ClientContext): void {
       {
         name: 'main',
         key: PANEL_ID,
-        children: { 'space.agent.conversation': { kind: 'single', scope: 'root' } },
+        children: {
+          'space.agent.conversation': { kind: 'single', scope: 'root' },
+          'space.database.view': { kind: 'single', scope: 'root' },
+        },
         locale: NS,
         inject: () => injection,
       },
@@ -468,3 +471,5 @@ export type SpaceInjected = InjectFace<{
   pickDirectory: () => Promise<{ id: string; title: string; path: string } | null>
   loadModels: () => Promise<ModelCatalog>
 }>
+
+export type { SpaceViewOwnerProps, SpaceViewRow } from './SpaceViewSlot.ts'
