@@ -67,7 +67,7 @@ Watchdog 是通过 `dsh` profile 启动的独立进程。它通过只读查询�
 
 ### 共享类型
 
-```ts
+```ts ignore-check
 type ResidentId = Branded<'ResidentId'>
 type DutyId = Branded<'DutyId'>
 type TopicKey = Branded<'TopicKey'>

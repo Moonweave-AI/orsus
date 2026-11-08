@@ -49,7 +49,7 @@ Status: proposed
 
 ### 共享类型
 
-```ts
+```ts ignore-check
 type CircleId = Branded<'CircleId'>
 type ThreadId = Branded<'ThreadId'>
 type EnvelopeId = Branded<'EnvelopeId'>

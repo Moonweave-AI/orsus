@@ -49,7 +49,7 @@ Tasks remain project-graph and Space records. A coordinator publishes a `cfp` wi
 
 ### Shared types
 
-```ts
+```ts ignore-check
 type CircleId = Branded<'CircleId'>
 type ThreadId = Branded<'ThreadId'>
 type EnvelopeId = Branded<'EnvelopeId'>
