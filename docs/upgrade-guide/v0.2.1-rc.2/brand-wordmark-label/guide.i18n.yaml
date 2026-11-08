@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/brand-wordmark-label/guide.md
+/:
+  en: 9488f9876290fff8
+  zh: 40db1a6d772cdcba
+/supply-a-label-to-brandwordmark:
+  en: 241b0b8ea48c80d9
+  zh: b9ad2049f2458a85
+/supply-a-label-to-brandwordmark/change:
+  en: 6a21fa2f5b64d406
+  zh: 7a4e25531bcf5bf1
+/supply-a-label-to-brandwordmark/migration:
+  en: 6cd7db5758701d3e
+  zh: fa8938f2392e44e6

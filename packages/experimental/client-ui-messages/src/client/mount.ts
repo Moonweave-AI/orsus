@@ -1,0 +1,138 @@
+/** Owns the message Remote contribution and one reconnecting health observation for the page. */
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-experimental-api-messages/remote'
+import { RemoteStreamCarrierError } from '@moonweaveai/dsh-api-gateway/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
+import type { CaptureSnapshot, NativeMessageEpoch } from '@moonweaveai/dsh-experimental-messages/capture-types'
+import { Page, type CaptureView } from './Page.tsx'
+import type { QQActions } from './QQSection.tsx'
+import type { DataActions } from './DataSection.tsx'
+import { importArchive } from './import.ts'
+import { downloads } from './download.ts'
+import { en, zh, type Key } from './locales.ts'
+
+declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap { 'settings.messages': Key }
+}
+
+/**
+ * Registers the page using an injected content-free observable, with no direct renderer access to Context.
+ * @param ctx - browser plugin owner.
+ * @param state - shared source health mirror.
+ * @param sync - Host-owned historical sweep request.
+ */
+export function registerPage(
+  ctx: Context, state: ReturnType<typeof createSnapshotStore<CaptureView>>, sync: (source: string, epoch: NativeMessageEpoch, action?: 'cancel') => Promise<void>, qq: QQActions, data: DataActions, authorization: { storage: (home: string, sha256: string) => Promise<void>; source: (source: string, epoch: NativeMessageEpoch) => Promise<void> },
+): void {
+  ctx.effect(() => ctx.locale.register('settings.messages', { en, zh }))
+  ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+    name: 'plugins.row.config', key: '@moonweaveai/dsh-experimental-messages-profile#messages', locale: 'settings.messages',
+    inject: () => ({ hooks: { capture: state }, sync, qq, data,
+      authorizeCredentials: authorization.storage, authorizeSource: authorization.source }),
+  }, Page))
+}
+
+/**
+ * Mounts the optional message Remote namespace and joins both stream and page cleanup.
+ * @param ctx - browser contribution owner.
+ * @param contribution - generated Remote methods.
+ * @returns disposer awaiting stream, UI, and Remote withdrawal.
+ */
+export async function mountMessages(ctx: Context, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
+  const disposeRemote = await ctx.remote.$mount(contribution)
+  const ui = ctx.inject(['remote.messages', 'slots', 'locale'], (child) => {
+    const state = createSnapshotStore<CaptureView>({ snapshot: null, connected: false })
+    let disposed = false
+    const stream = child.remote.$stream<CaptureSnapshot>({
+      name: 'Message source health', open: signal => child.remote.messages.follow(signal),
+      ended: () => new RemoteStreamCarrierError('Message health stream ended'),
+      carrierFailed: () => { state.set({ ...state.getSnapshot(), connected: false }) },
+    })
+    const observing = (async () => {
+      try { for await (const item of stream) { state.set({ snapshot: item.value, connected: true }); item.accept() } }
+      catch { if (isActive()) state.set({ ...state.getSnapshot(), connected: false }) }
+    })()
+    function isActive(): boolean { return !disposed }
+    child.effect(() => async () => { disposed = true; await stream.dispose(); await observing })
+    const exporting = downloads<NativeMessageEpoch>(async function* (account, epoch, signal) {
+      yield* child.remote.messages.exportMessages(account, epoch, signal)
+    })
+    child.effect(() => () => exporting.close())
+    const importing = new AbortController()
+    const imports = new Set<Promise<void>>()
+    child.effect(() => async () => { importing.abort(); await Promise.allSettled(imports) })
+    registerPage(child, state, async (source, epoch, action) => {
+      const result = action === 'cancel' ? await child.remote.messages.cancelSync(source, epoch) : await child.remote.messages.sync(source, epoch)
+      if (!result.ok) throw result.error
+    }, {
+      run: async (account, epoch, action) => {
+        const result = await child.remote.messages.qq(account, epoch, action)
+        if (!result.ok) throw result.error
+      },
+      prepareLocal: async (account, epoch) => {
+        const result = await child.remote.messages.qq(account, epoch, 'prepare')
+        if (!result.ok) throw result.error
+        const value: unknown = JSON.parse(result.value)
+        if (value === null || typeof value !== 'object'
+          || !('executable' in value) || typeof value.executable !== 'string'
+          || !('sha256' in value) || typeof value.sha256 !== 'string'
+          || !('entry' in value) || typeof value.entry !== 'string'
+          || !('entrySha256' in value) || typeof value.entrySha256 !== 'string'
+          || !('stateDirectory' in value) || typeof value.stateDirectory !== 'string'
+          || !('stopTimeoutMs' in value) || typeof value.stopTimeoutMs !== 'number') throw new Error('Invalid QQ launch settings')
+        return { executable: value.executable, sha256: value.sha256, entry: value.entry, entrySha256: value.entrySha256,
+          stateDirectory: value.stateDirectory, stopTimeoutMs: value.stopTimeoutMs }
+      },
+      authorize: async (account, epoch, token) => {
+        const result = await child.remote.messages.qqAuthorize(account, epoch, token)
+        if (!result.ok) throw result.error
+      },
+    }, {
+      export: (account, epoch) => exporting.run(account, epoch),
+      import: (account, epoch, file) => {
+        const task = importArchive(account, file, {
+          begin: async (records) => {
+            const result = await child.remote.messages.beginImport(account, records, epoch)
+            if (!result.ok) throw result.error
+            return result.value
+          },
+          append: async (job, lines) => {
+            const result = await child.remote.messages.appendImport(job, lines, epoch)
+            if (!result.ok) throw result.error
+          },
+          finish: async (job) => {
+            const result = await child.remote.messages.finishImport(account, job, epoch)
+            if (!result.ok) throw result.error
+          },
+          cancel: async (job) => {
+            const result = await child.remote.messages.cancelImport(job, epoch)
+            if (!result.ok) throw result.error
+          },
+        }, importing.signal)
+        imports.add(task)
+        void task.then(() => imports.delete(task), () => imports.delete(task))
+        return task
+      },
+      delete: async (account, epoch) => {
+        const result = await child.remote.messages.deleteMessages(account, account, epoch)
+        if (!result.ok) throw result.error
+      },
+    }, {
+      storage: async (home, sha256) => {
+        const result = await child.remote.messages.authorizeCredentials(home, sha256)
+        if (!result.ok) throw result.error
+      },
+      source: async (source, epoch) => {
+        const result = await child.remote.messages.authorizeSource(source, epoch)
+        if (!result.ok) throw result.error
+      },
+    })
+  })
+  try { await ui } catch (error) { await ui.dispose(); await disposeRemote(); throw error }
+  return async () => { await ui.dispose(); await disposeRemote() }
+}

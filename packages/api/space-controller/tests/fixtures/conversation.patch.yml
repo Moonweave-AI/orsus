@@ -1,0 +1,12 @@
+- id: session-log-cantilune
+  config:
+    enabled: false
+- insert:
+    - id: space-conversation-test
+      name: './conversation.ts'
+- id: llm-cantilune
+  disabled: !!js Boolean(process.env.CANTILUNE_SPACE_CONVERSATION_REPLAY)
+- id: llm-cantilune-account
+  disabled: !!js Boolean(process.env.CANTILUNE_SPACE_CONVERSATION_REPLAY)
+- id: session-title-llm
+  disabled: true

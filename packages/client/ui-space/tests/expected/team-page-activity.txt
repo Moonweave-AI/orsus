@@ -1,0 +1,66 @@
+[
+  [
+    {
+      "actor": "你",
+      "action": "发送协作消息",
+      "detail": "Saved revision <revision>"
+    },
+    {
+      "actor": "你",
+      "action": "委派了任务",
+      "detail": "Review the source before accepting."
+    },
+    {
+      "actor": "你",
+      "action": "阅读了页面",
+      "detail": "阅读了页面"
+    },
+    {
+      "actor": "你",
+      "action": "保存了更改",
+      "detail": "failed: Saved revision <revision>"
+    },
+    {
+      "actor": "你",
+      "action": "保存了更改",
+      "detail": "保存了更改"
+    },
+    {
+      "actor": "你",
+      "action": "保存了更改",
+      "detail": "Saved revision <revision>: keep this note"
+    }
+  ],
+  [
+    {
+      "actor": "You",
+      "action": "Sent a message",
+      "detail": "Saved revision <revision>"
+    },
+    {
+      "actor": "You",
+      "action": "Assigned a task",
+      "detail": "Review the source before accepting."
+    },
+    {
+      "actor": "You",
+      "action": "Read a page",
+      "detail": "Read a page"
+    },
+    {
+      "actor": "You",
+      "action": "Saved changes",
+      "detail": "failed: Saved revision <revision>"
+    },
+    {
+      "actor": "You",
+      "action": "Saved changes",
+      "detail": "Saved changes"
+    },
+    {
+      "actor": "You",
+      "action": "Saved changes",
+      "detail": "Saved revision <revision>: keep this note"
+    }
+  ]
+]

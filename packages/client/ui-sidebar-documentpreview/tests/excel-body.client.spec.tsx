@@ -2,7 +2,7 @@
 /** Excel preview lifecycle and read-only renderer settings. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Config } from '../src/config.ts'
 import { en, zh } from '../src/client/excel/locales.ts'
 import type { ExcelBodyProps, LoadedExcelBodyProps } from '../src/client/excel/LazyExcelBody.tsx'
@@ -11,8 +11,8 @@ const mocked = vi.hoisted(() => ({ parse: vi.fn(), workbook: vi.fn((_props: unkn
 vi.mock('../src/client/excel/parse.ts', () => ({ parseExcel: mocked.parse }))
 vi.mock('@fortune-sheet/react', () => ({ Workbook: mocked.workbook }))
 import { ExcelBody } from '../src/client/excel/excel.tsx'
-import { LazyExcelBody } from '../src/client/excel/LazyExcelBody.tsx'
 import { LoadingIndicator } from '../src/client/LoadingIndicator.tsx'
+import { LazyExcelBody } from '../src/client/excel/LazyExcelBody.tsx'
 
 const props = { content: { kind: 'bytes', data: new Uint8Array([1]) }, limits: Config({}).excel, t: makeTranslate(en), resourceAddress: 'dsh-resource://file/session/s1/book.xlsx' } as ExcelBodyProps
 const loadedProps = { ...props, format: 'xlsx', loading: <LoadingIndicator label={en.loading} /> } satisfies LoadedExcelBodyProps

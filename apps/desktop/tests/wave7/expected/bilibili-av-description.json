@@ -1,0 +1,12 @@
+{
+  "item": {
+    "id": "av45",
+    "title": "AV favorite",
+    "url": "https://www.bilibili.com/video/av45"
+  },
+  "content": {
+    "kind": "summary",
+    "text": "AV provider description",
+    "format": "text"
+  }
+}

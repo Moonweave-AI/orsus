@@ -1,0 +1,14 @@
+{
+  "item": {
+    "id": "900000000000001",
+    "title": "Selected followed video",
+    "url": "https://www.facebook.com/creator/videos/900000000000001/",
+    "publishedAt": "2026-11-07T01:37:52.000Z",
+    "summary": "Native video caption\nSecond caption line."
+  },
+  "content": {
+    "kind": "summary",
+    "text": "Native video caption\nSecond caption line.",
+    "format": "text"
+  }
+}

@@ -3,7 +3,7 @@ description: "独立 SDK profile，提供持久 shell、图片读取、自动上
 kind: "package-bundle"
 ---
 
-# `@deepseek-ai/dsh-sdk-minimal`
+# `@moonweaveai/dsh-sdk-minimal`
 
 [English](README.md) | 中文
 
@@ -25,7 +25,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
-直接启动该 profile，或从 Python SDK 选择它。提供显式 `DSH_HOME`、使用一次性 workspace，并通过 `DEEPSEEK_API_KEY` 提供模型凭据。
+直接启动该 profile，或从 Python SDK 选择它。提供显式 `DSH_HOME`、使用一次性 workspace，并通过 `CANTILUNE_API_KEY` 提供模型凭据。
 
 ```sh
 export DSH_HOME=/absolute/path/to/example-dsh-home

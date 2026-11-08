@@ -3,7 +3,7 @@ description: "Browser UI renderer: React bindings for ordinary Slots and reusabl
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-client-ui-renderer
+# @moonweaveai/dsh-client-ui-renderer
 
 English | [中文](README.zh.md)
 
@@ -29,7 +29,7 @@ This package is infrastructure: the web shell and the boot kernel are its only d
 
 ### What mounting does
 
-`mount(container)` installs the slot renderer, hydrates the existing boot DOM when present, renders the assembled application into the container before the next paint, and returns a disposer that unmounts the React root. The renderer performs the sole context-level `renderSlot('root')` call; the registered root occupant owns product layout and document metadata.
+`mount(container)` installs the slot renderer, hydrates the existing boot DOM when present, renders the assembled application into the container before the next paint, and returns a disposer that unmounts the React root. The renderer performs the sole context-level `renderSlot('root')` call; the registered root occupant owns product layout and document metadata. An initial mount without a root registration still fails assembly. If an active layout unregisters during asynchronous code replacement, the root outlet keeps its registration subscription, displays the unavailable-root diagnostic, and renders the replacement when it registers. It does not invoke disposed components or scope bindings. After a successful mount, temporary Session scope withdrawal suspends the shell until its adapter returns; initial assembly without an adapter still fails.
 
 ### For business plugins
 
@@ -47,7 +47,7 @@ The package realizes one boundary: the object layer (runtime, React-free) owns b
 
 ### Activation and mount
 
-The plugin activates after `slots`, `sessions`, and `layout`; it installs `createSlotRenderer()` and reflects the `uiRenderer` service. `mountApp` looks for the boot kernel's `[data-dsh-boot]` element: when present it hydrates through `BootHandoff` (a one-frame pass-through that preserves the loading DOM), otherwise it creates a fresh root and flushes the render synchronously.
+The plugin provides the Slot registry and `uiRenderer` mount service without depending on feature services. The boot kernel mounts after the Client roster settles. `mountApp` looks for the boot kernel's `[data-dsh-boot]` element: when present it hydrates through `BootHandoff` (a one-frame pass-through that preserves the loading DOM), otherwise it creates a fresh root and flushes the render synchronously.
 
 ### Slot bindings
 

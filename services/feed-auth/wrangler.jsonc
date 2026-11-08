@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cantilune-feed-oauth",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-11-05",
+  "workers_dev": true,
+  "kv_namespaces": [
+    { "binding": "SESSIONS", "id": "8df6b4f544e24e6fbff8fdb963f33da3" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "FEED_SESSIONS", "class_name": "FeedSession" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedSession"] }],
+  "routes": [
+    { "pattern": "auth.moonweaveai.org", "custom_domain": true }
+  ]
+}

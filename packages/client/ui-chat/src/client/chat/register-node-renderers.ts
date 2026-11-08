@@ -1,5 +1,5 @@
-import type { Context } from '@deepseek-ai/cordis'
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { Context } from '@moonweaveai/cordis'
+import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { PerformanceUsageMode } from '../../chat-settings.ts'
 import type { ChatPresentationPolicy } from '../presentation-policy.ts'
 import { NS } from '../locale.ts'
@@ -52,6 +52,7 @@ export function registerChatNodeRenderers(
     key: 'assistant-step',
     locale: NS,
     children: {
+      'conversation.chat.assistant.identity': { kind: 'list', scope: 'session' },
       'conversation.chat.reasoning.body': { kind: 'single', scope: 'session' },
       'conversation.chat.message.images': { kind: 'single', scope: 'session' },
     },

@@ -8,7 +8,7 @@ import { once } from 'node:events'
 import { gunzipSync } from 'node:zlib'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
-import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria,
@@ -34,8 +34,8 @@ interface OtlpCapture {
 
 const PROMPT = 'Reply with the single word LIGHTHOUSE and stop.'
 
-describe.each(MODE === 'record' ? ['deepseek-official'] : ['deepseek-official', 'feedback-mock'])('web e2e: feedback release for %s', (provider) => {
-  const official = provider === 'deepseek-official'
+describe.each(MODE === 'record' ? ['cantilune-official'] : ['cantilune-official', 'feedback-mock'])('web e2e: feedback release for %s', (provider) => {
+  const official = provider === 'cantilune-official'
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page
@@ -113,8 +113,8 @@ describe.each(MODE === 'record' ? ['deepseek-official'] : ['deepseek-official', 
       telemetryMode: 'FEEDBACK_ONLY',
       telemetryScheduledDelayMillis: 10,
       replayProviders: [
-        { id: 'deepseek-official', name: 'DeepSeek', models: [
-          { id: 'deepseek-v4-flash', name: 'DeepSeek-V4-Flash', contextWindow: 128_000 },
+        { id: 'cantilune-official', name: 'Cantilune', models: [
+          { id: 'cantilune-v4-flash', name: 'Cantilune-V4-Flash', contextWindow: 128_000 },
         ] },
         { id: 'feedback-mock', name: 'Feedback mock', models: [
           { id: 'feedback-mock', name: 'Feedback mock', contextWindow: 128_000 },
@@ -173,7 +173,7 @@ describe.each(MODE === 'record' ? ['deepseek-official'] : ['deepseek-official', 
     // Both routes render the same composer without changing the actual request header.
     if (MODE !== 'record') {
       await selectModel('Feedback mock')
-      await selectModel('DeepSeek-V4-Flash')
+      await selectModel('Cantilune-V4-Flash')
     }
     expect(agent?.session.requestHeader()?.config.provider).toBe(provider)
     expect(uploads).toEqual([])
@@ -208,7 +208,7 @@ describe.each(MODE === 'record' ? ['deepseek-official'] : ['deepseek-official', 
     expect(events.at(-1)?.type).toBe('command/done')
     expect(events.at(-1)!.seq).toBeGreaterThan(authorized.at(-1)!.seq)
     await selectModel('Feedback mock')
-    await selectModel('DeepSeek-V4-Flash')
+    await selectModel('Cantilune-V4-Flash')
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
@@ -286,7 +286,7 @@ describe.each(MODE === 'record' ? ['deepseek-official'] : ['deepseek-official', 
 
   it.skipIf(MODE === 'record')('releases headerless feedback without capturing another session’s provider-change tail', async () => {
     await selectModel('Feedback mock')
-    await selectModel('DeepSeek-V4-Flash')
+    await selectModel('Cantilune-V4-Flash')
     expect(captured()).toHaveLength(releasedCount)
     await page.getByRole('button', { name: 'New session', exact: true }).last().click()
     const input = page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Describe what you want to build, / commands, @ files or sessions"]')

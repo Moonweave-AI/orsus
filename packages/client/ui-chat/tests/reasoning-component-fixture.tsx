@@ -1,9 +1,10 @@
 /** Child-renderer stubs for component units; registry behavior uses the real runtime fixture. */
 import { createElement, type ComponentProps } from 'react'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import type { PropsRenderFactories } from '@moonweaveai/dsh-client-ui-slots'
 import type { ReasoningContentInput } from '../src/client/contract/slots.ts'
+import type { AssistantNodeView } from '../src/client/chat/AssistantNodeView.tsx'
 import type { AssistantMarkdownProps } from '../src/client/chat/AssistantMarkdown.tsx'
 import { ReasoningContent } from '../src/client/chat/ReasoningContent.tsx'
 import { zh } from '../src/client/locale.ts'
@@ -21,7 +22,7 @@ function content(input: ReasoningContentInput) {
 }
 
 /** Render the production child component without emulating a registry or its dispatch. */
-export const renderReasoningSlot: AssistantMarkdownProps['renderSlot'] = (key: string, input: object) => {
+export const renderReasoningSlot: ComponentProps<typeof AssistantNodeView>['renderSlot'] = (key: string, input: object) => {
   if (key !== 'conversation.chat.reasoning.body') throw new Error(`Unexpected reasoning Slot: ${key}`)
   return content(input as ReasoningContentInput)
 }

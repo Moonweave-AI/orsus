@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/dsh-session-telemetry-otel",
+  "name": "@moonweaveai/dsh-session-telemetry-otel",
   "description": "Feedback-authorized Session logs over byte-bounded OpenTelemetry HTTP requests",
   "version": "0.2.1-rc.2",
   "publishConfig": {
@@ -7,7 +7,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/session/session-telemetry-otel"
   },
   "type": "module",
@@ -30,35 +30,35 @@
   "license": "MIT",
   "dependencies": {
     "@opentelemetry/api-logs": "0.222.0",
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-command-feedback": "workspace:*",
-    "@deepseek-ai/dsh-message-feedback": "workspace:*",
-    "@deepseek-ai/dsh-llm": "workspace:*",
-    "@deepseek-ai/dsh-session": "workspace:*",
-    "@deepseek-ai/dsh-session-telemetry": "workspace:*",
-    "@deepseek-ai/dsh-anonymous-user-id": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-otel": "workspace:*"
+    "@moonweaveai/dsh-command-feedback": "workspace:*",
+    "@moonweaveai/dsh-message-feedback": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-telemetry": "workspace:*",
+    "@moonweaveai/dsh-anonymous-user-id": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-otel": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis-plugin-logger-console": "workspace:~",
-    "@deepseek-ai/cordis-plugin-loader": "workspace:~",
-    "@deepseek-ai/dsh-app-boot": "workspace:*",
-    "@deepseek-ai/dsh-bash-local": "workspace:*",
-    "@deepseek-ai/dsh-command-feedback": "workspace:*",
-    "@deepseek-ai/dsh-message-feedback": "workspace:*",
-    "@deepseek-ai/dsh-llm": "workspace:*",
-    "@deepseek-ai/dsh-loader-smoke": "workspace:*",
-    "@deepseek-ai/dsh-session": "workspace:*",
-    "@deepseek-ai/dsh-session-checkpoint-policy": "workspace:*",
-    "@deepseek-ai/dsh-session-persistence-jsonl": "workspace:*",
-    "@deepseek-ai/dsh-session-telemetry": "workspace:*",
-    "@deepseek-ai/dsh-subprocess-local": "workspace:*",
-    "@deepseek-ai/dsh-anonymous-user-id": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-http-proxy": "workspace:*",
-    "@deepseek-ai/dsh-otel": "workspace:*"
+    "@moonweaveai/cordis-plugin-logger-console": "workspace:~",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/dsh-bash-local": "workspace:*",
+    "@moonweaveai/dsh-command-feedback": "workspace:*",
+    "@moonweaveai/dsh-message-feedback": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-loader-smoke": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-checkpoint-policy": "workspace:*",
+    "@moonweaveai/dsh-session-persistence-jsonl": "workspace:*",
+    "@moonweaveai/dsh-session-telemetry": "workspace:*",
+    "@moonweaveai/dsh-subprocess-local": "workspace:*",
+    "@moonweaveai/dsh-anonymous-user-id": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-http-proxy": "workspace:*",
+    "@moonweaveai/dsh-otel": "workspace:*"
   }
 }

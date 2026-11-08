@@ -1,0 +1,17 @@
+{
+  "recheckRequired": false,
+  "selectedCandidateId": "candidate",
+  "currentAcceptance": {
+    "current": true,
+    "reason": null
+  },
+  "workingCopy": {
+    "candidateId": "candidate",
+    "changed": true,
+    "outputPageIds": [
+      "output"
+    ],
+    "inputPageIds": [],
+    "complete": false
+  }
+}

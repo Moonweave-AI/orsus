@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/dsh-api-job-controller",
+  "name": "@moonweaveai/dsh-api-job-controller",
   "description": "Job Remote observation stream and the reference-counted client job-output service",
   "version": "0.2.1-rc.2",
   "publishConfig": {
@@ -7,7 +7,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/api/job-controller"
   },
   "type": "module",
@@ -41,11 +41,11 @@
   "dsh": {
     "client": {
       "external": [
-        "@deepseek-ai/dsh-api-gateway/client"
+        "@moonweaveai/dsh-api-gateway/client"
       ],
       "inject": [
-        "@deepseek-ai/dsh-api-gateway",
-        "@deepseek-ai/dsh-client-connection"
+        "@moonweaveai/dsh-api-gateway",
+        "@moonweaveai/dsh-client-connection"
       ],
       "platform": "web"
     }
@@ -67,22 +67,22 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@deepseek-ai/dsh-typert-protocol": "workspace:*",
-    "@deepseek-ai/schemastery": "workspace:~",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-agent": "workspace:*",
-    "@deepseek-ai/dsh-api-gateway": "workspace:*",
-    "@deepseek-ai/dsh-client-connection": "workspace:*",
-    "@deepseek-ai/dsh-client-store": "workspace:*",
-    "@deepseek-ai/dsh-jobs": "workspace:*",
-    "@deepseek-ai/dsh-jobs-local": "workspace:*",
-    "@deepseek-ai/dsh-session": "workspace:*",
-    "@deepseek-ai/dsh-typert-registry": "workspace:*"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-api-gateway": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-client-store": "workspace:*",
+    "@moonweaveai/dsh-jobs": "workspace:*",
+    "@moonweaveai/dsh-jobs-local": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-typert-registry": "workspace:*"
   }
 }

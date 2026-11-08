@@ -1,0 +1,262 @@
+/** Verification allocation, retained case budgets and history survive independent project executions. */
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Context } from '@moonweaveai/cordis'
+import Storage from '@moonweaveai/dsh-storage'
+import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
+import * as Domain from '@moonweaveai/dsh-storage-domain'
+import { afterEach, expect, it, vi } from 'vitest'
+import SpaceRegistry, { acceptanceRequirementDigest, currentRunArtifacts, type EnsureVerificationCase } from '../src/index.ts'
+import { structuredPlan } from '../src/workstreams.ts'
+import { verificationCaseSpec } from '../src/verification-records.ts'
+import { SqliteKvUnit } from '../../../storage/storage-sqlite/src/unit.ts'
+
+const contexts: Context[] = [], roots: string[] = []
+afterEach(async () => {
+  vi.restoreAllMocks()
+  for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose()
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
+})
+
+async function boot(root: string) {
+  const ctx = new Context(); contexts.push(ctx)
+  await ctx.plugin(Storage)
+  await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
+  await ctx.plugin(Domain, { backend: 'sqlite', routes: {} })
+  await ctx.plugin(SpaceRegistry)
+  return ctx
+}
+
+async function fixture() {
+  const root = await mkdtemp(join(tmpdir(), 'cantilune-verification-')); roots.push(root)
+  const ctx = await boot(root), registry = ctx.spaceRegistry, space = await registry.createSpace('Verification')
+  const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'project',
+    project: { title: 'Stable milestones' } })
+  const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Verifier', duty: '', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const business = await registry.createPage({ spaceId: space.id, kind: 'task', title: 'Business', bodyKind: 'prose', mediaType: 'text/plain' })
+  await registry.updatePage(business.page.id, { assigneeAgentId: agent.id })
+  await registry.saveTask(business.page.id, 1, { objective: 'Produce exact evidence', acceptanceCriteria: 'The result is checked', expectedOutputs: ['Result'] })
+  await registry.relateTask({ taskPageId: business.page.id, actorId: 'owner', requestId: 'relation', expectedRevision: 0,
+    projectIds: [project.projectId], primaryProjectId: project.projectId })
+  const draft = await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', requestId: 'plan', action: 'create_draft',
+    expectedRevision: 0, plan: structuredPlan.parse({ goal: 'Checked delivery', acceptanceRules: [], phases: [],
+      milestones: [{ id: 'm1', title: 'Checked stage', taskIds: [business.page.id], acceptance: ['The result is checked'] }] }) })
+  await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', requestId: 'activate', action: 'activate', expectedRevision: draft.revision })
+  const produce = async (taskId: string, text: string) => {
+    const page = registry.getPage(taskId)
+    if (page === undefined) throw new Error('The test task is available')
+    if (page.status === 'draft' || page.status === 'rework') await registry.transitionTask(taskId, 'queued', 'owner')
+    const currentCase = registry.assertVerificationCase('execution-a', taskId, 'owner')
+    const admission = currentCase?.spec == null ? null : await registry.reserveVerificationAttempt({ projectRunId: 'execution-a',
+      taskId, actorId: 'owner', requestId: `producer:${registry.snapshot(space.id).runs.filter(run => run.taskPageId === taskId).length}` }, () => {})
+    const casePins = currentCase?.spec?.inputs ?? []
+    const started = await registry.startRun({ taskPageId: taskId, ownerPrincipalId: agent.id, actorId: 'owner', toolPreset: 'write',
+      readablePageIds: [taskId, ...casePins.map(pin => pin.pageId)], inputRevisionIds: casePins,
+      ...(admission === null ? {} : { verificationAttemptId: admission }) })
+    const revision = await registry.appendRevision(taskId, registry.getPage(taskId)?.headRevisionId ?? '', { text }, { authorPrincipalId: 'owner' })
+    await registry.registerRunArtifacts(started.run.id, 'owner', [{ kind: 'page', pageId: taskId, revisionId: revision.id,
+      version: revision.id, evidence: 'The exact result was checked.' }])
+    await registry.submitRun(started.run.id)
+    const decision = await registry.acceptRun(started.run.id, 'owner', 'Checked exact report')
+    return { run: registry.getRun(started.run.id), decision, revision }
+  }
+  const source = await produce(business.page.id, 'Independently accepted result')
+  const meta = registry.snapshot(space.id).taskMeta.find(item => item.pageId === business.page.id)
+  if (meta === undefined) throw new Error('The source agreement is available')
+  const inputs = [...source.run.inputPins, { pageId: business.page.id, revisionId: source.revision.id }]
+    .map(pin => ({ pageId: pin.pageId, revisionId: pin.revisionId }))
+  const input: EnsureVerificationCase = { projectId: project.projectId, milestoneId: 'm1', projectRunId: 'execution-a',
+    actorId: 'owner', requestId: 'create', title: 'Stable milestones · Milestone m1', maxAttempts: 2,
+    spec: { planVersion: 1, agreement: { objective: 'Verify the stage', acceptanceCriteria: ['Check exact result'], expectedOutputs: ['Report'] },
+      assigneeAgentId: agent.id, policyScope: 'policy-v1', inputs,
+      dependencies: [{ taskId: business.page.id, requires: 'accepted' }], sourceDigest: 'source-v1', deliveryBaselineId: null,
+      instruction: 'Read the retained sources and write the verification report.', sourceEvidence: [{ taskId: business.page.id,
+        runId: source.run.id, candidateId: meta.candidateId ?? null, requirementDigest: acceptanceRequirementDigest(meta),
+        artifacts: currentRunArtifacts(source.decision.artifacts ?? source.run.artifacts).map(item => ({ pageId: item.pageId,
+          revisionId: item.revisionId, digest: item.digest, mediaType: item.mediaType })),
+        reviewedInputs: (source.decision.reviewedInputs ?? source.run.inputPins)
+          .map(pin => ({ pageId: pin.pageId, revisionId: pin.revisionId })) }] } }
+  return { root, ctx, registry, space, project, agent, business, input, produce }
+}
+
+it('coalesces concurrent project executions into one target page and exact case', async () => {
+  const { registry, input, space } = await fixture()
+  const [first, second] = await Promise.all([registry.ensureVerificationCase(input, () => {}),
+    registry.ensureVerificationCase({ ...input, projectRunId: 'execution-b' }, () => {})])
+  expect(second.taskId).toBe(first.taskId)
+  expect(second.caseId).toBe(first.caseId)
+  expect(registry.verificationTargets(input.projectId, 'owner')).toHaveLength(1)
+  expect(registry.snapshot(space.id).pages.filter(page => page.kind === 'task')).toHaveLength(2)
+  expect(registry.snapshot(space.id).navigationPageIds).not.toContain(first.taskId)
+  expect(await registry.ensureVerificationCase(input, () => {})).toEqual(first)
+})
+
+it('preserves canonical identities through JSON/schema reload and ignores incidental source ordering', async () => {
+  const { registry, input, ctx, root } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  await ctx.fiber.dispose()
+  const restored = (await boot(root)).spaceRegistry
+  const reloadedSpec = verificationCaseSpec.parse(JSON.parse(JSON.stringify(input.spec)))
+  const second = await restored.ensureVerificationCase({ ...input, spec: reloadedSpec }, () => {})
+  expect(second).toEqual(first)
+  const reordered = await restored.ensureVerificationCase({ ...input, projectRunId: 'execution-b', spec: { ...input.spec,
+    inputs: [...input.spec.inputs].reverse(), sourceDigest: 'same-evidence-different-display' } }, () => {})
+  expect(reordered.caseId).toBe(first.caseId)
+})
+
+it('keeps one report page when requirements change and fences a superseded execution', async () => {
+  const { registry, input } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  const next = await registry.ensureVerificationCase({ ...input, requestId: 'new-criteria', spec: { ...input.spec,
+    agreement: { ...input.spec.agreement, acceptanceCriteria: ['Check the corrected criterion'] } } }, () => {})
+  expect(next.taskId).toBe(first.taskId)
+  expect(next.caseId).not.toBe(first.caseId)
+  await expect(registry.ensureVerificationCase({ ...input, projectRunId: 'old-execution' }, () => {})).rejects.toMatchObject({ code: 'task/active-run' })
+  expect(registry.verificationHistory(first.targetId, 'owner', { limit: 10 }).items).toHaveLength(2)
+})
+
+it('reserves producer budget once across project executions and does not bypass an unknown reservation', async () => {
+  const { registry, input } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  const attempt = await registry.reserveVerificationAttempt({ projectRunId: input.projectRunId, taskId: first.taskId,
+    actorId: 'owner', requestId: 'producer-1' }, () => {})
+  expect(attempt).not.toBeNull()
+  await registry.ensureVerificationCase({ ...input, projectRunId: 'execution-b' }, () => {})
+  expect(registry.verificationAttemptCount('execution-b', first.taskId, 'owner')).toBe(1)
+  await expect(registry.reserveVerificationAttempt({ projectRunId: 'execution-b', taskId: first.taskId,
+    actorId: 'owner', requestId: 'another-producer' }, () => {})).rejects.toMatchObject({ code: 'task/active-run' })
+})
+
+it('cancels subscriptions independently and retains exact allocation receipts', async () => {
+  const { registry, input } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  await registry.ensureVerificationCase({ ...input, projectRunId: 'execution-b' }, () => {})
+  expect(await registry.cancelVerificationAttachments(input.projectRunId, 'owner', () => {})).toEqual([])
+  expect(registry.assertVerificationCase('execution-b', first.taskId, 'owner')?.id).toBe(first.caseId)
+  expect(await registry.cancelVerificationAttachments('execution-b', 'owner', () => {})).toEqual([first.taskId])
+  expect(registry.verificationAllocationReceipt(input.projectRunId, 'owner', input.requestId)?.state).toBe('cancelled')
+})
+
+it('leaves no page, target, attachment or claims after an allocation batch fails', async () => {
+  const { registry, input, space } = await fixture()
+  const before = registry.snapshot(space.id).pages.map(page => page.id)
+  // oxlint-disable-next-line typescript/unbound-method -- the fault interceptor forwards the actual unit receiver with call.
+  const original = SqliteKvUnit.prototype.batch
+  vi.spyOn(SqliteKvUnit.prototype, 'batch').mockImplementation(function (this: SqliteKvUnit, mutations) {
+    if (mutations.some(item => 'table' in item && item.table === 'verification_targets')) return Promise.reject(new Error('durability unavailable'))
+    return original.call(this, mutations)
+  })
+  await expect(registry.ensureVerificationCase(input, () => {})).rejects.toThrow('durability unavailable')
+  expect(registry.snapshot(space.id).pages.map(page => page.id)).toEqual(before)
+  expect(registry.verificationTargets(input.projectId, 'owner')).toEqual([])
+  expect(registry.verificationAllocationReceipt(input.projectRunId, 'owner', input.requestId)).toBeUndefined()
+})
+
+it('pins historical case results when a newer case changes the same canonical report page', async () => {
+  const { registry, input, produce } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  const report = await produce(first.taskId, 'Report for the first criterion')
+  await registry.ensureVerificationCase({ ...input, requestId: 'changed', spec: { ...input.spec,
+    agreement: { ...input.spec.agreement, acceptanceCriteria: ['A different criterion'] } } }, () => {})
+  const history = registry.verificationHistory(first.targetId, 'owner', { limit: 10 })
+  expect(history.items.find(item => item.id === first.caseId)).toMatchObject({ decisionId: report.decision.id,
+    reportRefs: [{ pageId: first.taskId, revisionId: report.revision.id }] })
+  expect(history.items.find(item => item.id !== first.caseId)?.reportRefs).toEqual([])
+  expect(registry.verificationTargets(input.projectId, 'owner')[0]?.currentCase?.state).toBe('unverified')
+})
+
+it('keeps spent case budget when another project execution requests a larger allowance', async () => {
+  const { registry, input, produce } = await fixture()
+  const first = await registry.ensureVerificationCase({ ...input, maxAttempts: 1 }, () => {})
+  await produce(first.taskId, 'Checked report')
+  await registry.completeVerificationAttachments(input.projectRunId, 'owner', () => {})
+  const second = await registry.ensureVerificationCase({ ...input, projectRunId: 'execution-b', maxAttempts: 99 }, () => {})
+  expect(second.caseId).toBe(first.caseId)
+  expect(registry.verificationAttemptCount('execution-b', first.taskId, 'owner')).toBe(1)
+  await registry.reopenTask(first.taskId, 'Explicit report correction; budget remains fixed.', 'owner')
+  await expect(registry.reserveVerificationAttempt({ projectRunId: 'execution-b', taskId: first.taskId,
+    actorId: 'owner', requestId: 'bypass-old-budget' }, () => {})).rejects.toMatchObject({ code: 'page/forbidden' })
+})
+
+it('requires a real producer admission and rechecks changed business requirements before consuming budget', async () => {
+  const { registry, input, agent, business, space } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  await registry.transitionTask(first.taskId, 'queued', 'owner')
+  await expect(registry.startRun({ taskPageId: first.taskId, ownerPrincipalId: agent.id, actorId: 'owner',
+    readablePageIds: [], toolPreset: 'write' })).rejects.toMatchObject({ code: 'page/forbidden' })
+  const meta = registry.snapshot(space.id).taskMeta.find(item => item.pageId === business.page.id)
+  if (meta === undefined) throw new Error('The source agreement is retained')
+  await registry.saveTask(business.page.id, meta.revision, { acceptanceCriteria: 'A new source obligation' })
+  expect(() => { registry.assertVerificationTaskCase(first.taskId, 'owner') }).toThrow('business evidence')
+  await expect(registry.reserveVerificationAttempt({ projectRunId: input.projectRunId, taskId: first.taskId,
+    actorId: 'owner', requestId: 'stale-source' }, () => {})).rejects.toMatchObject({ code: 'page/revision-conflict' })
+  expect(registry.verificationAttemptCount(input.projectRunId, first.taskId, 'owner')).toBe(0)
+})
+
+it('associates legacy verification history twice and after restart without rewriting task or acceptance data', async () => {
+  const { registry, input, business, ctx, root, space } = await fixture()
+  await registry.markVerificationTask(business.page.id, { projectRunId: 'legacy-completed', projectId: input.projectId,
+    milestoneId: 'm1', kind: 'milestone' })
+  const before = registry.snapshot(space.id).taskMeta.find(item => item.pageId === business.page.id)
+  if (before?.acceptedRunId == null) throw new Error('The historical independently accepted report is retained')
+  const decision = registry.getAcceptanceDecision(before.acceptedRunId)
+  const mapping = { projectId: input.projectId, milestoneId: 'm1', projectRunId: 'legacy-completed',
+    taskId: business.page.id, planVersion: 1, maxAttempts: 2, actorId: 'owner', state: 'completed' as const }
+  await registry.adoptLegacyVerification(mapping)
+  await registry.adoptLegacyVerification(mapping)
+  const targets = registry.verificationTargets(input.projectId, 'owner')
+  expect(targets).toHaveLength(1)
+  expect(targets[0]?.currentCase).toMatchObject({ historicallyApproved: true, state: 'approved', decisionId: decision?.id })
+  expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === business.page.id)).toEqual(before)
+  expect(registry.getAcceptanceDecision(before.acceptedRunId)).toEqual(decision)
+  await ctx.fiber.dispose()
+  const restored = (await boot(root)).spaceRegistry
+  await restored.adoptLegacyVerification(mapping)
+  expect(restored.verificationTargets(input.projectId, 'owner')).toEqual(targets)
+  expect(restored.snapshot(space.id).taskMeta.find(item => item.pageId === business.page.id)).toEqual(before)
+  expect(restored.getAcceptanceDecision(before.acceptedRunId)).toEqual(decision)
+})
+
+it('keeps a sparse legacy decision without guessing report versions and later fills its exact resolved result', async () => {
+  const { registry, input, business, space } = await fixture()
+  await registry.markVerificationTask(business.page.id, { projectRunId: 'legacy-sparse', projectId: input.projectId,
+    milestoneId: 'm1', kind: 'milestone' })
+  const meta = registry.snapshot(space.id).taskMeta.find(item => item.pageId === business.page.id)
+  if (meta?.acceptedRunId == null) throw new Error('The original report approval is retained')
+  const original = registry.getAcceptanceDecision(meta.acceptedRunId)
+  if (original === undefined) throw new Error('The exact receipt is retained')
+  const { artifacts: _artifacts, candidateId: _candidateId, ...sparse } = original
+  const decision = vi.spyOn(registry, 'getAcceptanceDecision').mockReturnValue({ ...sparse, ruleId: 'legacy-independent' })
+  const mapping = { projectId: input.projectId, milestoneId: 'm1', projectRunId: 'legacy-sparse', taskId: business.page.id,
+    planVersion: 1, maxAttempts: 2, actorId: 'owner', state: 'completed' as const }
+  await registry.adoptLegacyVerification(mapping)
+  const target = registry.verificationTargets(input.projectId, 'owner')[0]
+  if (target === undefined) throw new Error('The stable target is retained')
+  expect(target.currentCase).toMatchObject({ historicallyApproved: true, state: 'blocked', decisionId: original.id, reportRefs: [] })
+  expect(registry.verificationHistory(target.id, 'owner', { limit: 5 }).items[0]).toMatchObject({ decisionId: original.id, reportRefs: [] })
+  const remove = registry.registerAcceptanceBaseline((_run, accepted) => accepted.ruleId === 'legacy-independent' ? [] : undefined)
+  try {
+    await registry.adoptLegacyVerification(mapping)
+    expect(registry.verificationHistory(target.id, 'owner', { limit: 5 }).items[0]?.reportRefs)
+      .toEqual(original.artifacts?.map(artifact => ({ pageId: artifact.pageId, revisionId: artifact.revisionId })))
+    expect(registry.verificationTargets(input.projectId, 'owner')).toHaveLength(1)
+  } finally { remove(); decision.mockRestore() }
+  expect(registry.getAcceptanceDecision(meta.acceptedRunId)).toEqual(original)
+})
+
+it('changes a verification executor and its task agreement atomically while retaining the historical producer', async () => {
+  const { registry, input, space, agent, produce } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  const report = await produce(first.taskId, 'The first member verified the retained evidence.')
+  const replacement = await registry.upsertAgent({ spaceId: space.id, name: 'Replacement verifier', duty: '', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const next = await registry.ensureVerificationCase({ ...input, requestId: 'replace-executor',
+    spec: { ...input.spec, assigneeAgentId: replacement.id } }, () => {})
+  expect(next.taskId).toBe(first.taskId)
+  expect(registry.getPage(next.taskId)?.assigneeAgentId).toBe(replacement.id)
+  expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === next.taskId)?.ownerPrincipalId).toBe(replacement.id)
+  expect(registry.getRun(report.run.id).ownerPrincipalId).toBe(agent.id)
+  expect(registry.getAcceptanceDecision(report.run.id)?.id).toBe(report.decision.id)
+})

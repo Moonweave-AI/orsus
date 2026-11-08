@@ -9,16 +9,16 @@
  */
 import type { ComponentType } from 'react'
 import type {
-  CommandClaim, PickOutcome, ReferenceInsert, TokenSpan,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+  CommandClaim, DraftReference, PickOutcome, ReferenceInsert, TokenSpan,
+} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { IconProps } from '@moonweaveai/dsh-client-ui-primitives'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 
 export type {
   ArbitrateKey, ArbitrateOutcome, BeginCommandRequest, CommandClaim, ConsumeTokenRequest,
   InsertReferenceRequest, InsertTextRequest, PickOutcome, ReferenceInsert, SubmitAttachment,
   SubmitOutcome, TokenSpan,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
 
 /**
  * The provider-facing projection of one client session. It carries stable
@@ -98,6 +98,8 @@ export interface HeaderRequest {
    * means for a header is the source's to decide.
    */
   readonly drilled: boolean
+  /** Source-owned menu destination retained outside the visible query until the menu closes. */
+  readonly navigation?: { readonly value: string; readonly label: string }
 }
 
 /**
@@ -118,6 +120,8 @@ export interface CandidateRequest {
   readonly position: TriggerPosition
   /** Whether this menu was opened or last re-scoped by a drill pick; see {@link HeaderRequest.drilled}. */
   readonly drilled: boolean
+  /** Source-owned menu destination retained outside the visible query until the menu closes. */
+  readonly navigation?: { readonly value: string; readonly label: string }
   readonly signal: AbortSignal
 }
 
@@ -140,6 +144,8 @@ export interface InputTriggerPick {
  * downgrade to the clipboard text).
  */
 export interface ReferenceCodec {
+  /** Recognize explicit copied references in plain text, with ordered non-overlapping clipboard ranges. */
+  parse?(text: string): readonly Omit<DraftReference, 'source'>[]
   /** Clipboard / persistence projection of one reference (e.g. `/name`). */
   clipboardText(ref: string): string
   /** Model serialization of one reference (e.g. `<skill>name</skill>`). */

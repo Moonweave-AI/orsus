@@ -1,0 +1,7 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`gates normal Feed F2 reads until the native password response verifies the owner > verified native subscription collection 1`] = `"FeedSearch sources荔枝FMAudio荔枝FMAudioSaved account Lizhi listenerReconnect accountDisconnectF2 Following or subscriptions · AvailableReadNative subscribed voice"`;
+
+exports[`submits separate normal login fields once, clears secrets immediately, and publishes only the verified response > disconnected native password login 1`] = `"Sign in to Lizhi with your registered phone number and account password. The password is used only for this sign-in; only the verified session is saved.Country calling codePhone numberAccount passwordConnect"`;
+
+exports[`submits separate normal login fields once, clears secrets immediately, and publishes only the verified response > verified account without password fields 1`] = `"Saved account Lizhi listenerReconnect accountDisconnect"`;

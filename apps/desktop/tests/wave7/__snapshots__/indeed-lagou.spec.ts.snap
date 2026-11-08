@@ -1,0 +1,80 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`passes Indeed F1 through the Host and worker to same-reference search and full read 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "full",
+    "text": "Recommended Jobs for You
+Digital Marketing Manager — Stride Travel — San Francisco, CA
+Internal Communications Associate — Okta — San Francisco, CA",
+  },
+  "flow": "F1",
+  "id": "msg-f:1715004",
+  "title": "You have new recommended jobs: Digital Marketing Manager and 40 more",
+}
+`;
+
+exports[`passes Indeed F5 through the Host and worker to same-reference search and full read 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "full",
+    "text": "Build reliable services.",
+  },
+  "flow": "F5",
+  "id": "f6288f8af00406b1",
+  "title": "Senior Full Stack Engineer",
+}
+`;
+
+exports[`reads the exact canonical company and checks each job’s native server company link before retaining its full body 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "full",
+    "text": "Build reliable services.",
+  },
+  "flow": "F5",
+  "items": [
+    {
+      "content": {
+        "format": "text",
+        "text": "Build reliable services.",
+      },
+      "id": "f6288f8af00406b1",
+      "title": "Senior Full Stack Engineer",
+      "url": "https://www.indeed.com/viewjob?jk=f6288f8af00406b1",
+    },
+  ],
+  "resource": "https://www.indeed.com/cmp/Bluevine",
+  "source": "Indeed",
+}
+`;
+
+exports[`retains and reads the same native mail reference through the browser worker and collection 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "full",
+    "text": "Recommended Jobs for You
+Digital Marketing Manager — Stride Travel — San Francisco, CA
+Internal Communications Associate — Okta — San Francisco, CA",
+  },
+  "flow": "F1",
+  "items": [
+    {
+      "content": {
+        "format": "text",
+        "text": "Recommended Jobs for You
+Digital Marketing Manager — Stride Travel — San Francisco, CA
+Internal Communications Associate — Okta — San Francisco, CA",
+      },
+      "id": "msg-f:1715004",
+      "publishedAt": "2026-11-06T21:20:00.000Z",
+      "title": "You have new recommended jobs: Digital Marketing Manager and 40 more",
+    },
+  ],
+  "source": "Indeed",
+}
+`;

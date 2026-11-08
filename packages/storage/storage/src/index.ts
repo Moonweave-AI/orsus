@@ -2,10 +2,10 @@
  * Storage hub (`ctx.storage`): a named backend registry plus mounted
  * data-form facilities. The hub itself performs no IO — backends own media,
  * data forms (the domain layer first) own semantics.
- * @module @deepseek-ai/dsh-storage
+ * @module @moonweaveai/dsh-storage
  */
 
-import { Context, Service } from '@deepseek-ai/cordis'
+import { Context, Service } from '@moonweaveai/cordis'
 import { StorageError } from './error.ts'
 import { BackendRegistry } from './registry.ts'
 
@@ -13,7 +13,8 @@ export { BackendRegistry } from './registry.ts'
 export { StorageError } from './error.ts'
 export type { StorageErrorCode } from './error.ts'
 export { UNIT_NAME_RE } from './backend.ts'
-export type { StorageBackend, KvFacet, KvUnit, KvUnitDescriptor } from './backend.ts'
+export type { StorageBackend, KvFacet, KvUnit, KvUnitDescriptor, KvMutation, KvSnapshot, KvMigration } from './backend.ts'
+export { stageKvMutations } from './migration.ts'
 
 /**
  * Derive the Cordis lifecycle service that one named backend plugin provides.
@@ -27,7 +28,7 @@ export function storageBackendServiceKey(name: string): string {
   return `storage.backend.${name}`
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     storage: Storage
   }

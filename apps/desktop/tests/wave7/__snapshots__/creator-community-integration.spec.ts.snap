@@ -1,0 +1,23 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`collects the registered native chart and reads the same ISBN through the registered Desktop provider 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "summary",
+    "origin": "native",
+    "text": "Verified native book synopsis for the selected ISBN.",
+  },
+  "item": {
+    "id": "book:9781639739134",
+    "ref": "4c2b8085045a0847d329035e82efb6a48f28593c377cb99d48e2fd10e4c8b465",
+    "summary": "Micro.blog · NYT Combined Print & E-Book Fiction · edition 2026-11-15 · #1
+
+Native Author
+
+Chart synopsis.",
+    "title": "Native chart book title",
+    "url": "https://micro.blog/books/9781639739134",
+  },
+}
+`;

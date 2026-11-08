@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
-import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
-import type { Agent, AgentStatus, Inbox } from '@deepseek-ai/dsh-agent'
-import { turnBoundaryProjectionDefinition } from '@deepseek-ai/dsh-agent-loop'
-import GoalService, { GoalId } from '@deepseek-ai/dsh-goal'
-import type { GoalRef } from '@deepseek-ai/dsh-goal'
-import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
-import type { MessageSource } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import { Context } from '@moonweaveai/cordis'
+import Loader from '@moonweaveai/cordis-plugin-loader'
+import AgentRegistry, { agentEvents } from '@moonweaveai/dsh-agent'
+import type { Agent, AgentStatus, Inbox } from '@moonweaveai/dsh-agent'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
+import GoalService, { GoalId } from '@moonweaveai/dsh-goal'
+import type { GoalRef } from '@moonweaveai/dsh-goal'
+import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
+import type { MessageSource } from '@moonweaveai/dsh-llm'
+import type { ContextFormed } from '@moonweaveai/dsh-llm'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   SessionLogOffset,
-} from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
-import * as toolGoal from '@deepseek-ai/dsh-tool-goal'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+} from '@moonweaveai/dsh-session'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import type { ToolExecutionResult } from '@moonweaveai/dsh-tools'
+import * as toolGoal from '@moonweaveai/dsh-tool-goal'
+import { createInboxStub } from '@moonweaveai/dsh-agent-loop-testkit'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

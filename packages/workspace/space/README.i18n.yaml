@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/workspace/space/README.md
+/:
+  en: 0038829ed3eda19a
+  zh: 1ca2c5870233a695
+/moonweaveai-dsh-space:
+  en: ab0cb7538798d274
+  zh: c16e8b2e0329a893
+/moonweaveai-dsh-space/summary:
+  en: 5f1a311bc4af0a60
+  zh: 5f758a1096693b1f
+/moonweaveai-dsh-space/table-of-contents:
+  en: 0ce6025dd9e07bcf
+  zh: 72247b8ebd8ed351
+/moonweaveai-dsh-space/access-and-durable-writes:
+  en: 61ca91d24e1b769d
+  zh: 81728e486a8d835f
+/moonweaveai-dsh-space/model-experience:
+  en: 2fa1c2049c6abce9
+  zh: c5d70aeae4e05aa1
+/moonweaveai-dsh-space/model-experience/kv-cache-effect:
+  en: d5d5be6cdf604831
+  zh: 42b34492ad410f82
+/moonweaveai-dsh-space/known-limitations-and-deferred-work:
+  en: e96c2d23adeed435
+  zh: 3af49a0deca97bb6
+/moonweaveai-dsh-space/known-limitations-and-deferred-work/dev-note:
+  en: c6a016895a145d74
+  zh: 1ba9eac1416f37d7

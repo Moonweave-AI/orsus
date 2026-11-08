@@ -10,7 +10,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { PluginInstallFailureKind, Registry } from '@deepseek-ai/dsh-api-remotes/client'
+import type { PluginInstallFailureKind, Registry } from '@moonweaveai/dsh-api-remotes/client'
 import {
   Button, IconCheckCircleFillRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineMedium,
   IconChevronRightOutlineRegular, IconCloseOutlineMedium,
@@ -19,15 +19,15 @@ import {
   PluginArtworkDefault, PluginArtworkLoop, PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal,
   SegmentedTabs, StateDot, Switch, Tag, TerminalBlock, Toast, Tooltip, useAnchoredPosition, useDismissOnOutsidePointer,
   type IconProps, type StateDotState, type TerminalBlockLabels,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@moonweaveai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
 import type { createNavigationStore } from './navigation-store.ts'
 import { rowConfigKey, type OfficialItem } from './config-ledger.ts'
 import { INSTALL_GIT_EXAMPLE, INSTALL_PATH_EXAMPLE, type PluginManagerLocaleKey } from './locales.ts'
 import {
   asksMirror, githubRecoveryRegistry, isInstallPending, offeredRegistries, rowKey,
   type InstallInputError, type InstallState, type InstallSubject, type PackageRow, type PackageView,
-  type PluginManagerFace, type RegistryChoice,
+  type PluginManagerFace, type PluginManagerState, type RegistryChoice,
 } from './manager-store.ts'
 import { managementText, noticeText, packageText, registryText, restartText, rowText, type Translate } from './presentation.ts'
 import type { PluginPackageRef, PluginRowRef, PluginsSubject } from './slot-contract.ts'
@@ -99,33 +99,33 @@ const HIGHLIGHT_MS = 2_400
 
 /** Built-in profile bundles stay out of this page even when the profile declares them as dependencies. */
 const BUILTIN_PROFILE_BUNDLES = new Set([
-  '@deepseek-ai/dsh-base',
-  '@deepseek-ai/dsh-web-app',
-  '@deepseek-ai/dsh-headless',
-  '@deepseek-ai/dsh-sdk-app',
-  '@deepseek-ai/dsh-acp-app',
-  '@deepseek-ai/dsh-sdk-minimal',
+  '@moonweaveai/dsh-base',
+  '@moonweaveai/dsh-web-app',
+  '@moonweaveai/dsh-headless',
+  '@moonweaveai/dsh-sdk-app',
+  '@moonweaveai/dsh-acp-app',
+  '@moonweaveai/dsh-sdk-minimal',
 ])
 
 /** The optional bundles the main list always holds, in this order; new bundles join the main list. */
 const EXTENSION_BUNDLES = [
-  '@deepseek-ai/dsh-experimental-agent-team-profile',
-  '@deepseek-ai/dsh-experimental-voice-input-bundle',
-  '@deepseek-ai/dsh-experimental-auto-review',
-  '@deepseek-ai/dsh-experimental-inspector-profile',
+  '@moonweaveai/dsh-experimental-agent-team-profile',
+  '@moonweaveai/dsh-experimental-voice-input-bundle',
+  '@moonweaveai/dsh-experimental-auto-review',
+  '@moonweaveai/dsh-experimental-inspector-profile',
 ]
 /** The optional bundles the main list holds back until the profile picks them; the More list shows them from the start. */
 const MORE_BUNDLES = [
-  '@deepseek-ai/dsh-experimental-tool-worktree',
-  '@deepseek-ai/dsh-experimental-cot-translation-bundle',
-  '@deepseek-ai/dsh-experimental-terminal-bundle',
-  '@deepseek-ai/dsh-experimental-session-search',
-  '@deepseek-ai/dsh-experimental-session-titles-bundle',
-  '@deepseek-ai/dsh-experimental-badge-skill-bundle',
-  '@deepseek-ai/dsh-experimental-ralph-bundle',
-  '@deepseek-ai/dsh-experimental-plugin-market-bundle',
-  '@deepseek-ai/dsh-subagent-codex',
-  '@deepseek-ai/dsh-subagent-claude-code',
+  '@moonweaveai/dsh-experimental-tool-worktree',
+  '@moonweaveai/dsh-experimental-cot-translation-bundle',
+  '@moonweaveai/dsh-experimental-terminal-bundle',
+  '@moonweaveai/dsh-experimental-session-search',
+  '@moonweaveai/dsh-experimental-session-titles-bundle',
+  '@moonweaveai/dsh-experimental-badge-skill-bundle',
+  '@moonweaveai/dsh-experimental-ralph-bundle',
+  '@moonweaveai/dsh-experimental-plugin-market-bundle',
+  '@moonweaveai/dsh-subagent-codex',
+  '@moonweaveai/dsh-subagent-claude-code',
 ]
 /**
  * Whether the main list shows an official optional bundle: the always-held ones, and any held-back one the profile enabled.
@@ -161,8 +161,8 @@ function orderOptionalBundles(packages: readonly PackageView[]): PackageView[] {
 
 /** Feature previews of official bundles, shown on their detail pages and selected by UI language. */
 const BUNDLE_PREVIEWS = new Map<string, Readonly<Record<'en' | 'zh', string>>>([
-  ['@deepseek-ai/dsh-experimental-badge-skill-bundle', { en: badgeSkillPreview, zh: badgeSkillPreviewZh }],
-  ['@deepseek-ai/dsh-experimental-voice-input-bundle', { en: voiceInputPreview, zh: voiceInputPreviewZh }],
+  ['@moonweaveai/dsh-experimental-badge-skill-bundle', { en: badgeSkillPreview, zh: badgeSkillPreviewZh }],
+  ['@moonweaveai/dsh-experimental-voice-input-bundle', { en: voiceInputPreview, zh: voiceInputPreviewZh }],
 ])
 
 /** How long a toast holds: long enough to read a failure that names what broke. */
@@ -229,8 +229,19 @@ const ITEM_ARTWORK = new Map<string, (props: IconProps) => ReactNode>([
   ['web-search', PluginArtworkSearch],
 ])
 
+/* Package metadata supplies artwork for the native tool groups' configuration companions. */
+const ITEM_MODULES = new Map([
+  ['cantilune-space', '@moonweaveai/dsh-cantilune-tools/space'],
+  ['cantilune-content', '@moonweaveai/dsh-cantilune-tools/content'],
+  ['cantilune-work', '@moonweaveai/dsh-cantilune-tools/work'],
+  ['cantilune-agency', '@moonweaveai/dsh-cantilune-tools/agency'],
+])
+
 /** An official plugin's card and page artwork; plugins without their own get the default. */
-function itemArtwork(id: string): ReactNode {
+function itemArtwork(id: string, moduleIcons: PluginManagerState['moduleIcons']): ReactNode {
+  const moduleName = ITEM_MODULES.get(id)
+  const src = moduleName === undefined ? undefined : moduleIcons[moduleName]
+  if (src !== undefined) return <PackageArtwork key={src} src={src} />
   const Artwork = ITEM_ARTWORK.get(id) ?? PluginArtworkDefault
   return <Artwork size={CARD_ARTWORK_SIZE} />
 }
@@ -575,15 +586,16 @@ function PackageCard({ pkg, t, resolveText, busy, highlighted, onOpen, onSetEnab
  * One official plugin as a card that opens its page: its icon, its title from
  * the registration, and the one-liner the entry renders in its summary view.
  */
-function ItemCard({ item, t, onOpen, renderSlot }: {
+function ItemCard({ item, icon, t, onOpen, renderSlot }: {
   readonly item: OfficialItem
+  readonly icon: ReactNode
   readonly t: Translate
   readonly onOpen: () => void
   readonly renderSlot: RenderConfig
 }): ReactNode {
   return (
     <li className={`${css.card} ${css.cardLink}`} data-plugin-item={item.id}>
-      <CardHead title={item.label} t={t} onOpen={onOpen} icon={itemArtwork(item.id)} description={renderSlot('plugins.item', { view: 'summary' }, { only: item.id })} />
+      <CardHead title={item.label} t={t} onOpen={onOpen} icon={icon} description={renderSlot('plugins.item', { view: 'summary' }, { only: item.id })} />
     </li>
   )
 }
@@ -611,8 +623,9 @@ function packageRef(pkg: PackageView): PluginPackageRef {
  * contributed actions, its title with the contributed badges over its
  * one-liner, the form the entry renders, and the contributed sections.
  */
-function ItemDetail({ item, t, onBack, renderSlot, form }: {
+function ItemDetail({ item, icon, t, onBack, renderSlot, form }: {
   readonly item: OfficialItem
+  readonly icon: ReactNode
   readonly t: Translate
   readonly onBack: () => void
   readonly renderSlot: RenderConfig
@@ -625,7 +638,7 @@ function ItemDetail({ item, t, onBack, renderSlot, form }: {
         crumbLabel={t('backToList')}
         crumbText={t('crumbRoot')}
         onBack={onBack}
-        icon={itemArtwork(item.id)}
+        icon={icon}
         actions={<div className={css.detailActions}>{renderSlot('plugins.detail.actions', { subject })}</div>}
       />
       <div className={css.detailMain}>
@@ -1587,7 +1600,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
     />
   )
   const basicCards = ledger.items.map(item => (
-    <ItemCard key={`item:${item.id}`} item={item} t={t} renderSlot={renderSlot} onOpen={() => { setView({ kind: 'item', id: item.id }) }} />
+    <ItemCard key={`item:${item.id}`} item={item} icon={itemArtwork(item.id, state.moduleIcons)} t={t} renderSlot={renderSlot} onOpen={() => { setView({ kind: 'item', id: item.id }) }} />
   ))
   const renderGroup = (id: 'basic' | 'extensions' | 'bundles', heading: string, cards: readonly ReactNode[]): ReactNode => {
     const offersMore = id === 'extensions' && more.length > 0
@@ -1739,7 +1752,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
         )
         : null}
       {onInstalled && loaded && openItem !== undefined
-        ? <ItemDetail form={formFor(openItem.id)} item={openItem} t={t} renderSlot={renderSlot} onBack={() => { setView({ kind: 'list' }) }} />
+        ? <ItemDetail form={formFor(openItem.id)} item={openItem} icon={itemArtwork(openItem.id, state.moduleIcons)} t={t} renderSlot={renderSlot} onBack={() => { setView({ kind: 'list' }) }} />
         : null}
       {loaded && installedCards
         ? basicCards.length === 0 && official.length === 0 && mine.length === 0 && state.status !== 'error'

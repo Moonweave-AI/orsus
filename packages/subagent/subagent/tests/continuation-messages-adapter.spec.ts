@@ -3,16 +3,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import type { AnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { DeepSeekAdapter, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
-import { SessionId } from '@deepseek-ai/dsh-session'
-import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import * as SubagentSpawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
-import { end, MODEL, server, sse, start } from '../../../llm/llm-deepseek/tests/helpers.ts'
+import { Context } from '@moonweaveai/cordis'
+import type { AnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { CantiluneAdapter, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
+import { SessionId } from '@moonweaveai/dsh-session'
+import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import * as SubagentSpawn from '@moonweaveai/dsh-subagent-spawn-in-process'
+import { end, MODEL, server, sse, start } from '../../../llm/llm-cantilune/tests/helpers.ts'
 import SubagentRuntime, { type SubagentRunEndInfo } from '../src/index.ts'
 import { loadStoredSession } from './persistence-helpers.ts'
 
@@ -36,7 +36,7 @@ it('continues the parent through default Messages after a reasoning-bearing cont
     })
     const { requests } = http
     const connection = resolveAdapterOptions({ baseURL: http.url })
-    const adapter = new DeepSeekAdapter({
+    const adapter = new CantiluneAdapter({
       options: () => connection,
       resolveAuth: () => Promise.resolve({ headers: { 'x-api-key': 'test-key' } }),
       resolveUserId: () => '00000000-0000-4000-8000-000000000001' as AnonymousUserId,
@@ -48,8 +48,8 @@ it('continues the parent through default Messages after a reasoning-bearing cont
     await mountWorkingDirectoryFixture(ctx)
     await ctx.plugin(SubagentRuntime)
     await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
-    ctx.llm.registerAdapter(['deepseek-official'], adapter)
-    const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'deepseek-official', model: MODEL })
+    ctx.llm.registerAdapter(['cantilune-official'], adapter)
+    const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'cantilune-official', model: MODEL })
     const ends: SubagentRunEndInfo[] = []
     const settled = Promise.withResolvers<undefined>()
     ctx.on('subagent/end', (info) => {

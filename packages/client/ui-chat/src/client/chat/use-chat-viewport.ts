@@ -560,6 +560,16 @@ export class ChatViewport {
   }
 
   /**
+   * Align an exact rendered message without selecting a neighboring row.
+   * @param key - stable Chat node key.
+   * @returns the landing, or null when the message is hidden or unavailable.
+   */
+  scrollToMessage(key: string): ViewportLanding | null {
+    const row = this.anchor(key, 'node')
+    return row === null ? null : this.align(row, 24, null)
+  }
+
+  /**
    * Align a known loaded turn and return its actual clamped position.
    * A split Node anchor selects its first visible part.
    * @param turn - loaded turn to align below the scrollport's top edge.

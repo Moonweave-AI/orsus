@@ -1,22 +1,22 @@
 /**
- * @deepseek-ai/dsh-harness-dev-context — model context for an agent that can
- * inspect and extend the DeepSeek Harness serving its Web GUI. It registers
+ * @moonweaveai/dsh-harness-dev-context — model context for an agent that can
+ * inspect and extend the Cantilune serving its Web GUI. It registers
  * path- and URL-free prompt sections and states the current implementation
  * checkout and Web GUI URL as runtime context, so a process started from
  * another checkout, port, or installation leaves the system prompt unchanged.
  * A Session whose admitted prompt holds the paragraphs that embedded those
  * values keeps them verbatim, so resuming it never rewrites its logged prompt.
- * @module @deepseek-ai/dsh-harness-dev-context
+ * @module @moonweaveai/dsh-harness-dev-context
  */
 
 import { fileURLToPath } from 'node:url'
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context } from '@moonweaveai/cordis'
 import { z as zod } from 'zod'
-import type {} from '@deepseek-ai/dsh-agent'
-import type {} from '@deepseek-ai/dsh-web-app'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import type {} from '@deepseek-ai/dsh-session-projection'
-import type { AssembleContext } from '@deepseek-ai/dsh-system-prompt'
+import type {} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-web-app'
+import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-session-projection'
+import type { AssembleContext } from '@moonweaveai/dsh-system-prompt'
 
 /** Stable Cordis plugin name. */
 export const name = 'harness-dev-context'
@@ -37,7 +37,7 @@ const HARNESS_SOURCE_GUIDANCE = 'The checkout location and current working direc
   + 'never infer the working directory from the checkout path. Use pwd to determine the current working directory. '
   + 'Use this checkout only to inspect or extend DSH itself.'
 
-const HARNESS_SOURCE_PROMPT = `The runtime context names the DeepSeek Harness implementation checkout. ${HARNESS_SOURCE_GUIDANCE}`
+const HARNESS_SOURCE_PROMPT = `The runtime context names the Cantilune implementation checkout. ${HARNESS_SOURCE_GUIDANCE}`
 
 const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
   + 'The browser provides no implicit DOM, route, or screenshot context. '
@@ -48,7 +48,7 @@ const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", o
   + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
   + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.'
 
-const WEB_SURFACE_PROMPT = `You are interacting with the user through the DeepSeek Harness Web GUI whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
+const WEB_SURFACE_PROMPT = `You are interacting with the user through the Cantilune Web GUI whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
 
 /**
  * Fixed text around the value in each paragraph that embedded it, frozen as
@@ -57,7 +57,7 @@ const WEB_SURFACE_PROMPT = `You are interacting with the user through the DeepSe
  * rewrite their logged prompt.
  */
 const LEGACY_SOURCE = {
-  prefix: 'The DeepSeek Harness implementation checkout is at ',
+  prefix: 'The Cantilune implementation checkout is at ',
   suffix: '. The checkout location and current working directory are separate values and may differ; '
     + 'never infer the working directory from this path. Use pwd to determine the current working directory. '
     + 'Use this checkout only to inspect or extend DSH itself.',
@@ -65,7 +65,7 @@ const LEGACY_SOURCE = {
 // The frozen copy repeats today's guidance on purpose; the two may diverge.
 /* jscpd:ignore-start */
 const LEGACY_WEB_SURFACE = {
-  prefix: 'You are interacting with the user through the DeepSeek Harness Web GUI at ',
+  prefix: 'You are interacting with the user through the Cantilune Web GUI at ',
   suffix: '. When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
     + 'The browser provides no implicit DOM, route, or screenshot context. '
     + 'The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while '
@@ -85,7 +85,7 @@ const legacyPromptSchema = zod.object({ source: zod.string().nullable(), web: zo
 /** Value-bearing paragraphs of the latest nonempty system prompt a Session committed; `null` where it has none. */
 type LegacyPrompt = zod.infer<typeof legacyPromptSchema>
 
-declare module '@deepseek-ai/dsh-session-projection/types' {
+declare module '@moonweaveai/dsh-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Value-bearing harness-source and Web-surface paragraphs of the latest nonempty admitted system prompt. */
     harnessDevLegacyPrompt: LegacyPrompt
@@ -148,7 +148,7 @@ export function apply(ctx: Context): void {
     name: HARNESS_SOURCE,
     order: ctx.systemPrompt.getContextOrder('HARNESS_SOURCE'),
     interpolate: false,
-    text: `Current DeepSeek Harness implementation checkout: ${JSON.stringify(SOURCE_ROOT)}.`,
+    text: `Current Cantilune implementation checkout: ${JSON.stringify(SOURCE_ROOT)}.`,
   })
   ctx.systemPrompt.section({
     name: WEB_SURFACE,
@@ -160,6 +160,6 @@ export function apply(ctx: Context): void {
     name: WEB_SURFACE,
     order: ctx.systemPrompt.getContextOrder('WEB_SURFACE'),
     interpolate: false,
-    text: () => `Current DeepSeek Harness Web GUI URL: ${JSON.stringify(ctx.webApp.getAdvertisedUrl())}.`,
+    text: () => `Current Cantilune Web GUI URL: ${JSON.stringify(ctx.webApp.getAdvertisedUrl())}.`,
   })
 }

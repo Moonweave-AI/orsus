@@ -1,0 +1,92 @@
+{
+  "name": "@moonweaveai/dsh-cantilune-tools",
+  "description": "Scoped semantic Cantilune space, content, work, and native agency tools over trusted application services.",
+  "version": "0.2.1-rc.2",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./space": {
+      "types": "./lib/types/space-plugin.d.ts",
+      "default": "./lib/types/space-plugin.js"
+    },
+    "./content": {
+      "types": "./lib/types/content-plugin.d.ts",
+      "default": "./lib/types/content-plugin.js"
+    },
+    "./work": {
+      "types": "./lib/types/work-plugin.d.ts",
+      "default": "./lib/types/work-plugin.js"
+    },
+    "./agency": {
+      "types": "./lib/types/agency-plugin.d.ts",
+      "default": "./lib/types/agency-plugin.js"
+    },
+    "./space/icon": "./icons/space.svg",
+    "./content/icon": "./icons/content.svg",
+    "./work/icon": "./icons/work.svg",
+    "./agency/icon": "./icons/agency.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./space/locale/*.json": "./locale/space/*.json",
+    "./content/locale/*.json": "./locale/content/*.json",
+    "./work/locale/*.json": "./locale/work/*.json",
+    "./agency/locale/*.json": "./locale/agency/*.json",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "icons/space.svg",
+    "icons/content.svg",
+    "icons/work.svg",
+    "icons/agency.svg",
+    "locale/*.json",
+    "locale/agency/*.json",
+    "locale/content/*.json",
+    "locale/space/*.json",
+    "locale/work/*.json",
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
+  },
+  "dependencies": {
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-data-tree": "workspace:*",
+    "@moonweaveai/dsh-project-graph": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/dsh-host-plugin-inventory": "workspace:*",
+    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-scope": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/workspace/cantilune-tools"
+  }
+}

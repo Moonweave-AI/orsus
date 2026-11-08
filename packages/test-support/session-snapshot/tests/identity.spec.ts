@@ -10,6 +10,23 @@ const otherId = '66666666-6666-4666-8666-666666666666'
 const proseUuid = '77777777-7777-4777-8777-777777777777'
 
 describe('session snapshot identity redaction', () => {
+  it.each([
+    ['delivery', 'session-log-deepseek/delivery-accepted'],
+    ['delivery', 'session-log-cantilune/delivery-accepted'],
+    ['session', 'session/title'],
+    ['turn', 'turn/start'],
+  ])('preserves protocol types containing the short Session id %s (%s)', (sessionId, type) => {
+    const input = [
+      { type: 'session', id: sessionId, createdAt: 1 },
+      { type, data: { sessionId, text: `Retained ${sessionId} reference` } },
+    ].map(record => JSON.stringify(record)).join('\n') + '\n'
+    const [redacted] = redactSessionSnapshotIds([input])
+    expect(redacted).toBe([
+      { type: 'session', id: '{{session:1}}', createdAt: 1 },
+      { type, data: { sessionId: '{{session:1}}', text: 'Retained {{session:1}} reference' } },
+    ].map(record => JSON.stringify(record)).join('\n') + '\n')
+  })
+
   it('preserves feedback versions and target relationships without redacting unrelated prose', () => {
     const source = [
       { type: 'session', id: parentId },

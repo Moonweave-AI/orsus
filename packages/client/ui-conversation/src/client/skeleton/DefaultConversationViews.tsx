@@ -12,9 +12,15 @@ import css from './ConversationRoot.module.css'
  */
 export function DefaultConversationViews({
   view, useSession, useConversation, useConversationViews, inputActions, useStore, actions,
-  renderSlot, bindDraftPersistence, openView, useInspectCall,
+  renderSlot, bindDraftPersistence, openView, useInspectCall, useExternalViewRequest, acknowledgeExternalViewRequest,
 }: ConversationSessionSlotProps) {
   const tabs = useConversationViews(value => value)
+  const externalViewRequest = useExternalViewRequest(value => value)
+  useEffect(() => {
+    if (externalViewRequest === null || !tabs.some(tab => tab.id === externalViewRequest.view)) return
+    openView(externalViewRequest.view, externalViewRequest.focus)
+    acknowledgeExternalViewRequest(externalViewRequest)
+  }, [externalViewRequest, tabs, openView, acknowledgeExternalViewRequest])
   const inspectCall = useInspectCall(value => value)
   const selectedId = useStore(s => s.view)
   const active = resolveActiveView(tabs, selectedId)

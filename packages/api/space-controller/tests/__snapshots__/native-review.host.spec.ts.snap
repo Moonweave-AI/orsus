@@ -1,0 +1,8 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`presents criterion-driven verification and read-only independent checks in native task and reviewer prompts 1`] = `
+{
+  "producer": "Read each exact source revision and the accepted outputs before concluding. Inaccessible required evidence blocks approval. Task/project context uses its current authorized version. Compare original and accepted revisions where both are listed. Reuse admitted evidence and completed checks; do not rebuild copied verification workspaces or transcribe whole pages. Once required checks pass, write the report on the declared output page, register its exact revision and submit for independent review.",
+  "reviewer": "Independently read the exact original sources and candidate revisions and verify each criterion; a producer's script or earlier acceptance never replaces your own checks. Reuse admitted evidence rather than transcribing whole documents or rebuilding a copied verification workspace. Run additional checks, hashes or diffs only for a specific criterion or observed defect. This Session is read-only: prefer in-memory computation; avoid temporary files, here-documents, redirection to files and process substitution. Use provided exact native refs or known absolute file paths; do not guess cwd-relative evidence locations.",
+}
+`;

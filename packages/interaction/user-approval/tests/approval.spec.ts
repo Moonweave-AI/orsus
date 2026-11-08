@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { carrierKeyOf, createScope } from '@deepseek-ai/dsh-scope'
-import type { Scope } from '@deepseek-ai/dsh-scope'
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ApprovalService, { ApprovalOutcome, ApprovalRequest, setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
+import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { carrierKeyOf, createScope } from '@moonweaveai/dsh-scope'
+import type { Scope } from '@moonweaveai/dsh-scope'
+import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/dsh-session'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ApprovalService, { ApprovalOutcome, ApprovalRequest, setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
 
 /**
  * A minimal Agent stand-in — the service only reaches `agent.session.append`

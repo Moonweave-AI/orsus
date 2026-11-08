@@ -1,0 +1,44 @@
+{
+  "result": {
+    "status": "ok",
+    "mode": "native",
+    "items": [
+      {
+        "source": "feed-9ade82344bdcc6ee",
+        "flow": "F5",
+        "ref": "69b57e450f03c01c1a7ebd5818300867982f747aa32fce11d87729f7d6f8cd81",
+        "fetchedAt": "2026-11-06T13:00:00.000Z",
+        "item": {
+          "id": "7718448321912034710",
+          "title": "海岸观察",
+          "publishedAt": "2024-10-12T04:02:29.000Z",
+          "ref": "69b57e450f03c01c1a7ebd5818300867982f747aa32fce11d87729f7d6f8cd81"
+        }
+      }
+    ],
+    "truncated": false
+  },
+  "sameCreator": {
+    "status": "ok",
+    "hit": {
+      "source": "feed-9ade82344bdcc6ee",
+      "flow": "F5",
+      "ref": "69b57e450f03c01c1a7ebd5818300867982f747aa32fce11d87729f7d6f8cd81",
+      "fetchedAt": "2026-11-06T13:00:00.000Z",
+      "item": {
+        "id": "7718448321912034710",
+        "title": "海岸观察",
+        "publishedAt": "2024-10-12T04:02:29.000Z",
+        "ref": "69b57e450f03c01c1a7ebd5818300867982f747aa32fce11d87729f7d6f8cd81"
+      }
+    },
+    "content": {
+      "kind": "full",
+      "text": "海岸观察\n潮汐记录",
+      "format": "text"
+    }
+  },
+  "differentCreator": {
+    "status": "unavailable"
+  }
+}

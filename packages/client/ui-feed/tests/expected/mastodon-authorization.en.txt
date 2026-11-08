@@ -1,0 +1,3 @@
+Open authorization page
+Finish signing in on the authorization page. The connection will update automatically.
+Close authorization

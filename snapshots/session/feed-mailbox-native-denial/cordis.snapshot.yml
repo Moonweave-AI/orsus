@@ -1,0 +1,19 @@
+- id: credentials
+  disabled: false
+
+- id: llm-cantilune
+  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  disabled: true
+
+- insert:
+    - id: llm-replay
+      name: '@moonweaveai/dsh-llm-replay'
+      config:
+        providers:
+          - id: cantilune-official
+            name: Cantilune
+            models:
+              - id: cantilune-v4-flash
+
+    - id: feed-controller
+      name: './feed-controller.mjs'

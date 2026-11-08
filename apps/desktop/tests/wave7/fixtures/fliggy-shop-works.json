@@ -1,0 +1,162 @@
+{
+  "success": true,
+  "status": 0,
+  "module": {
+    "globalData": {
+      "sellerId": "3504342744",
+      "bizId": 3504342744,
+      "bizCode": "FliggyShop",
+      "shopId": "403516271",
+      "tabs": [
+        {
+          "id": 0,
+          "pageTypeId": null,
+          "title": "首页",
+          "url": null,
+          "children": [
+            {
+              "id": 10,
+              "pageTypeId": null,
+              "title": "推荐",
+              "url": "https://market.m.taobao.com/app/fliggy-shop/rax-pi/pages/weex?wh_weex=true&bizCode=FliggyShop&bizId=3504342744&shopId=null&pagePath=index.htm&pageRoutePath=index",
+              "children": null,
+              "sort": null,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            }
+          ],
+          "sort": null,
+          "backImgConfig": null,
+          "activityTipImgUrl": null,
+          "activityColor": null
+        },
+        {
+          "id": 1,
+          "pageTypeId": null,
+          "title": "预订",
+          "url": null,
+          "children": [
+            {
+              "id": 15646004,
+              "pageTypeId": 278,
+              "title": "订房",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15646004&pagePath=shop/page-17266.htm",
+              "children": null,
+              "sort": 1,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            },
+            {
+              "id": 15646003,
+              "pageTypeId": 273,
+              "title": "好货",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15646003&pagePath=shop/page-17261.htm",
+              "children": null,
+              "sort": 2,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            }
+          ],
+          "sort": null,
+          "backImgConfig": null,
+          "activityTipImgUrl": null,
+          "activityColor": null
+        },
+        {
+          "id": 2,
+          "pageTypeId": null,
+          "title": "动态",
+          "url": null,
+          "children": [
+            {
+              "id": 15646002,
+              "pageTypeId": 275,
+              "title": "作品",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15646002&pagePath=shop/page-17262.htm",
+              "children": null,
+              "sort": 4,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            },
+            {
+              "id": 15661002,
+              "pageTypeId": null,
+              "title": "上新",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15661002&pagePath=shop/page-17265.htm",
+              "children": null,
+              "sort": 1,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            }
+          ],
+          "sort": null,
+          "backImgConfig": null,
+          "activityTipImgUrl": null,
+          "activityColor": null
+        },
+        {
+          "id": 3,
+          "pageTypeId": null,
+          "title": "会员",
+          "url": null,
+          "children": [
+            {
+              "id": 10291001,
+              "pageTypeId": 239,
+              "title": "会员",
+              "url": "https://market.m.taobao.com/app/fliggy-shop/rax-pi/pages/weex?wh_weex=true&bizId=3504342744&bizCode=FliggyShop&pageId=10291001&pagePath=noPath.htm&pageRoutePath=membership",
+              "children": null,
+              "sort": 6,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            },
+            {
+              "id": 15661001,
+              "pageTypeId": 271,
+              "title": "品牌",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15661001&pagePath=shop/page-17259.htm",
+              "children": null,
+              "sort": 8,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            }
+          ],
+          "sort": null,
+          "backImgConfig": null,
+          "activityTipImgUrl": null,
+          "activityColor": null
+        }
+      ],
+      "pageName": "作品",
+      "path": "shop/page-17262.htm",
+      "title": "作品"
+    },
+    "moduleList": [
+      {
+        "moduleName": "whtabgameplay",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whmixedrecommendfeedsstream",
+        "isEmpty": "false"
+      }
+    ],
+    "moduleSpecs": {
+      "whmixedrecommendfeedsstream": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whmixedrecommendfeedsstream"
+      },
+      "whtabgameplay": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whtabgameplay"
+      }
+    }
+  }
+}

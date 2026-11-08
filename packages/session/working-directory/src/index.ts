@@ -1,26 +1,26 @@
 /**
  * Session working directories, durable changes, and model context.
- * @module @deepseek-ai/dsh-working-directory
+ * @module @moonweaveai/dsh-working-directory
  */
 
 import { isAbsolute } from 'node:path'
-import { Context, Service } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
+import { Context, Service } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import type {} from '@deepseek-ai/dsh-fs'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { Session } from '@deepseek-ai/dsh-session'
-import type {} from '@deepseek-ai/dsh-session-projection'
-import type {} from '@deepseek-ai/dsh-system-prompt'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-fs'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import type { Session } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-session-projection'
+import type {} from '@moonweaveai/dsh-system-prompt'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     workingDirectory: WorkingDirectoryService
   }
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     /**
      * Committed working-directory transition notices.
@@ -30,7 +30,7 @@ declare module '@deepseek-ai/dsh-llm' {
   }
 }
 
-declare module '@deepseek-ai/dsh-session/types' {
+declare module '@moonweaveai/dsh-session/types' {
   interface SessionEventMap {
     /** Effective working directory; the immutable Session header retains the original project. */
     'working-directory/change': {
@@ -40,7 +40,7 @@ declare module '@deepseek-ai/dsh-session/types' {
   }
 }
 
-declare module '@deepseek-ai/dsh-session-projection/types' {
+declare module '@moonweaveai/dsh-session-projection/types' {
   interface SessionProjectionMap {
     /** Recorded current directory for Session observations, or null when none is recorded. */
     workingDirectory: string | null

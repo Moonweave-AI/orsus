@@ -1,0 +1,62 @@
+---
+kind: package-reference
+description: Message plugin configuration controls shared by Web and Desktop.
+---
+
+# @moonweaveai/dsh-experimental-client-ui-messages
+
+English | [中文](README.zh.md)
+
+## Summary
+
+This optional browser plugin contributes configuration controls to the message plugin's row page in Plugins. Web and Desktop load the same client export. It edits native runtime settings and account/conversation grants through the existing revision-fenced Host configuration form.
+
+## Table of Contents
+
+- [Composition](#composition)
+- [Editing](#editing)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+
+<a id="composition"></a>
+## Composition
+
+The optional [message bundle](../messages-profile/README.md) mounts this plugin alongside `@moonweaveai/dsh-experimental-messages`, whose row id is `messages`. The page registers for `@moonweaveai/dsh-experimental-messages-profile#messages` in `plugins.row.config`. It is withdrawn when this browser plugin unloads. Neither plugin is added to the shipped default composition.
+
+<a id="editing"></a>
+## Editing
+
+The page stages permission to run message queries, storage paths, the verified executable hash, lifecycle limits, authorized accounts, and authorized conversations. IDs are comma-separated; an empty conversation list permits all conversations in the authorized accounts. Save submits one atomic mutation fenced by the revision at the start of editing. Rejected saves retain drafts and show an error. Read-only or unavailable Host forms cannot be submitted. Provider credentials use a separate masked, write-only action and never enter configuration drafts. The Host applies accepted runtime changes before the next message query. The settings owner must remain enabled for its form to be served. Native storage authorization is an explicit button action bound to the accepted directory and executable digest; background startup cannot display macOS keychain dialogs. A paused WeChat source has a separate explicit action authorizing its fixed reader to use existing stored keys; enabling the source never initiates this action. A configured local QQ bridge exposes an enable switch, history synchronization, and the QQ copy’s login window instead of external provider registration. For files that WeChat downloads to a custom directory, authorize the absolute directory in the source’s `media.file_roots` array. Capture reads files directly in those directories only when their name, size and digest match the message. The source status displays aggregate download activity when the installed local QQ bridge reports it.
+
+When the Host verifies packaged macOS Desktop executables, leave the executable and SHA-256 fields of the service or reader blank to use that bundled component. Explicit paths and digests still select the configured component. Choosing a packaged executable does not grant it access to credentials.
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Authorization settings
+
+#### What the model sees
+
+This page contributes no prompt or tools. Accepted account and conversation grants restrict later `messages_get` results owned by the Host message plugin.
+
+#### Token effect
+
+Zero direct token effect. Configuration controls and drafts are not included in model requests.
+
+#### KV Cache effect
+
+The page adds no request tokens. Accepted authorization edits affect which records later message tools return; the tool owner determines the resulting history and cache behavior.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- Accepted settings control periodic WeChat text sources, native reconnection, and managed QQ startup. Content-free health is observed independently of model Sessions. Historical synchronization is durable and cancellable. QQ preparation, credential replacement, login QR display, account export, and paused-source deletion use authenticated Host actions.
+- WeChat discovery and replacement-key acquisition, native executable distribution, media management, and real three-platform collection acceptance remain unavailable. Source configuration alone does not establish successful acquisition.
+- The contribution targets the documented `messages` profile row id. Other row ids need their own page registration. Native executable packaging and platform collection support belong to the Host plugin.
+
+### Dev Note
+
+The page uses shared settings primitives and locale dictionaries. Tests cover atomic saves, revision conflicts, validation, unavailable/read-only forms, and fiber cleanup. A real Web profile test loads the bundle, saves settings, reloads the browser, and checks a 390px viewport.
+
+For a paused local QQ bridge, the optional Host preparation configuration supplies absolute Python, official QQ app, and destination paths, plus preparation and stop timeouts. While local QQ capture is paused, the settings page can edit the app paths and timeouts. The Host uses the installed Apple Command Line Tools Python unless its profile specifies an interpreter. The settings action prepares the separate copy and stages its launch settings for Save. Enabling capture is a separate setting.

@@ -26,6 +26,19 @@ function declarations(selector: string): Map<string, string> | undefined {
 }
 
 describe('SidebarRoot.module.css', () => {
+  it('scrolls navigation as one bounded column while controls and footer retain their height', () => {
+    const region = declarations('.regionArea')
+    expect(region?.get('flex')).toBe('1')
+    expect(region?.get('min-height')).toBe('0')
+    expect(region?.get('overflow-y')).toBe('auto')
+    expect(region?.get('overflow-x')).toBe('hidden')
+    expect(region?.get('scrollbar-gutter')).toBe('stable')
+    expect(region?.get('overscroll-behavior')).toBe('contain')
+    for (const selector of ['.logoRow', '.newSession', '.panelList', '.footArea']) {
+      expect(declarations(selector)?.get('flex')).toBe('none')
+    }
+  })
+
   it('shares and cancels the wide shell trailing padding structurally', () => {
     const root = declarations('.root')
     expect(root?.get('--dsh-sidebar-inline-padding')).toBe('12px')

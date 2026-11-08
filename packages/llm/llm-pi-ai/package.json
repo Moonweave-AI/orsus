@@ -1,13 +1,13 @@
 {
-  "name": "@deepseek-ai/dsh-llm-pi-ai",
-  "description": "pi-ai-backed DeepSeek adapter for the DeepSeek Harness LLM seam (design-verification twin of dsh-llm-deepseek)",
+  "name": "@moonweaveai/dsh-llm-pi-ai",
+  "description": "pi-ai-backed Cantilune adapter for the Cantilune LLM seam (design-verification twin of dsh-llm-cantilune)",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/llm/llm-pi-ai"
   },
   "type": "module",
@@ -29,39 +29,39 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-attachment": "workspace:*",
-    "@deepseek-ai/dsh-authorization": "workspace:*",
-    "@deepseek-ai/dsh-credentials": "workspace:*",
-    "@deepseek-ai/dsh-fs": "workspace:*",
-    "@deepseek-ai/dsh-launch-environment": "workspace:*",
-    "@deepseek-ai/dsh-llm": "workspace:*",
-    "@deepseek-ai/dsh-timeout": "workspace:*",
-    "@deepseek-ai/cordis-plugin-loader": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-authorization": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/dsh-launch-environment": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-brand": "workspace:*",
-    "@deepseek-ai/dsh-util-values": "workspace:*",
-    "@deepseek-ai/schemastery": "workspace:~",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
     "@earendil-works/pi-ai": "^1.1.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-attachment": "workspace:*",
-    "@deepseek-ai/dsh-authorization": "workspace:*",
-    "@deepseek-ai/dsh-credentials": "workspace:*",
-    "@deepseek-ai/dsh-fs": "workspace:*",
-    "@deepseek-ai/dsh-launch-environment": "workspace:*",
-    "@deepseek-ai/dsh-llm": "workspace:*",
-    "@deepseek-ai/dsh-llm-deepseek": "workspace:*",
-    "@deepseek-ai/dsh-llm-deepseek-api-key": "workspace:*",
-    "@deepseek-ai/dsh-timeout": "workspace:*",
-    "@deepseek-ai/dsh-http-proxy": "workspace:*",
-    "@deepseek-ai/cordis-plugin-loader": "workspace:~",
-    "@deepseek-ai/dsh-settings": "workspace:*"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-authorization": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/dsh-launch-environment": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-llm-cantilune": "workspace:*",
+    "@moonweaveai/dsh-llm-cantilune-api-key": "workspace:*",
+    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/dsh-http-proxy": "workspace:*",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/dsh-settings": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@deepseek-ai/cordis-plugin-loader": {
+    "@moonweaveai/cordis-plugin-loader": {
       "optional": true
     }
   }

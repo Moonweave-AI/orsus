@@ -3,10 +3,10 @@
 - id: agent-instructions
   disabled: true
 
-- id: llm-deepseek
+- id: llm-cantilune
   config:
     models:
-      - id: deepseek-v4-flash
+      - id: cantilune-v4-flash
         contextWindow: 8622
         maxTokens: 1000
 

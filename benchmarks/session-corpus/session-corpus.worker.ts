@@ -4,27 +4,27 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
-import { Context } from '@deepseek-ai/cordis'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { agentPresetProjectionDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
-import RemoteAccessService from '@deepseek-ai/dsh-api-remote-access'
-import SessionController from '@deepseek-ai/dsh-api-session-controller'
-import { currentSessionMessageProjections } from '@deepseek-ai/dsh-session-format-catalog/message-projections'
-import { Session, SessionLogOffset } from '@deepseek-ai/dsh-session'
-import type { SessionId } from '@deepseek-ai/dsh-session'
-import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import SessionProjectionCache, { checkpointRecord, projectionCacheDomainSpec } from '@deepseek-ai/dsh-session-projection-cache'
-import type { CheckpointRecord } from '@deepseek-ai/dsh-session-projection-cache'
-import SqliteSessionQueryEngine from '@deepseek-ai/dsh-session-query-sqlite'
-import * as SessionStatsPlugin from '@deepseek-ai/dsh-session-stats'
-import SessionTitleService from '@deepseek-ai/dsh-session-title'
-import * as SessionTurnOutlinePlugin from '@deepseek-ai/dsh-session-turn-outline'
-import Storage from '@deepseek-ai/dsh-storage'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
-import * as StorageJson from '@deepseek-ai/dsh-storage-json'
-import TokenMeter from '@deepseek-ai/dsh-token-meter'
+import { Context } from '@moonweaveai/cordis'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import { agentPresetProjectionDefinition } from '@moonweaveai/dsh-agent-preset-registry'
+import RemoteAccessService from '@moonweaveai/dsh-api-remote-access'
+import SessionController from '@moonweaveai/dsh-api-session-controller'
+import { currentSessionMessageProjections } from '@moonweaveai/dsh-session-format-catalog/message-projections'
+import { Session, SessionLogOffset } from '@moonweaveai/dsh-session'
+import type { SessionId } from '@moonweaveai/dsh-session'
+import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import SessionProjectionCache, { checkpointRecord, projectionCacheDomainSpec } from '@moonweaveai/dsh-session-projection-cache'
+import type { CheckpointRecord } from '@moonweaveai/dsh-session-projection-cache'
+import SqliteSessionQueryEngine from '@moonweaveai/dsh-session-query-sqlite'
+import * as SessionStatsPlugin from '@moonweaveai/dsh-session-stats'
+import SessionTitleService from '@moonweaveai/dsh-session-title'
+import * as SessionTurnOutlinePlugin from '@moonweaveai/dsh-session-turn-outline'
+import Storage from '@moonweaveai/dsh-storage'
+import * as StorageDomain from '@moonweaveai/dsh-storage-domain'
+import type { KvTable } from '@moonweaveai/dsh-storage-domain'
+import * as StorageJson from '@moonweaveai/dsh-storage-json'
+import TokenMeter from '@moonweaveai/dsh-token-meter'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { serializeRecord } from '../../packages/storage/storage-json/src/format.ts'
 import { ANCHOR_COUNT } from './corpus-shape.ts'
@@ -359,10 +359,10 @@ async function measureFork(root: string, ranks: readonly number[]): Promise<Fork
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, Object.fromEntries([
-  '@deepseek-ai/dsh-api-session-controller',
-  '@deepseek-ai/dsh-session-persistence-jsonl',
-  '@deepseek-ai/dsh-session-query-sqlite',
-  '@deepseek-ai/dsh-session-projection-cache',
+  '@moonweaveai/dsh-api-session-controller',
+  '@moonweaveai/dsh-session-persistence-jsonl',
+  '@moonweaveai/dsh-session-query-sqlite',
+  '@moonweaveai/dsh-session-projection-cache',
 ].map(name => [name, import.meta.resolve(name)])))
 
 const USAGE = 'usage: session-corpus.worker.js <root> <anchors anchors...|seed name count|list count|search|fork ranks...>'

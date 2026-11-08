@@ -1,20 +1,20 @@
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import type { ContextFormed } from '@moonweaveai/dsh-llm'
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context } from '@moonweaveai/cordis'
 import {
   CompactionId,
   CompactionEngine,
   compactCheckpointSource,
   isCompactCheckpointSource,
-} from '@deepseek-ai/dsh-compaction'
-import type { CompactionResult, CompactionTrigger } from '@deepseek-ai/dsh-compaction'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionSeq } from '@deepseek-ai/dsh-session'
-import type { CompactionAgentContext } from '@deepseek-ai/dsh-compaction'
-import type { ManualCompactAgentContext } from '@deepseek-ai/dsh-compaction'
+} from '@moonweaveai/dsh-compaction'
+import type { CompactionResult, CompactionTrigger } from '@moonweaveai/dsh-compaction'
+import { Session, SessionId } from '@moonweaveai/dsh-session'
+import type { SessionSeq } from '@moonweaveai/dsh-session'
+import type { CompactionAgentContext } from '@moonweaveai/dsh-compaction'
+import type { ManualCompactAgentContext } from '@moonweaveai/dsh-compaction'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'other': { kind: 'other' } & ContextFormed
   }

@@ -1,0 +1,750 @@
+// @vitest-environment jsdom
+/** Database interactions write to the production SQLite ledger. */
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Context } from '@moonweaveai/cordis'
+import Storage from '@moonweaveai/dsh-storage'
+import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
+import * as Domain from '@moonweaveai/dsh-storage-domain'
+import SpaceRegistry from '@moonweaveai/dsh-space'
+import DataTree from '@moonweaveai/dsh-data-tree'
+import ProjectGraph from '@moonweaveai/dsh-project-graph'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
+import SpaceController from '../../../api/space-controller/src/index.ts'
+import type { SpaceTitleDraft } from '../src/client/store.ts'
+import { SpaceDatabaseView } from '../src/client/SpaceDatabaseView.tsx'
+import { en, type SpaceKey } from '../src/client/locales.ts'
+
+const resources: { ctx: Context; root: string }[] = []
+afterEach(async () => {
+  cleanup()
+  for (const { ctx, root } of resources.splice(0)) {
+    await ctx.fiber.dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+function translate(key: SpaceKey, values?: Record<string, string | number>): string {
+  let text = en[key]
+  for (const [name, value] of Object.entries(values ?? {})) text = text.replaceAll(`{${name}}`, String(value))
+  return text
+}
+
+async function database() {
+  const root = await mkdtemp(join(tmpdir(), 'cantilune-database-view-'))
+  const ctx = new Context()
+  resources.push({ ctx, root })
+  await ctx.plugin(Storage)
+  await ctx.plugin(Sqlite, { path: join(root, 'database.sqlite'), journalMode: 'wal' })
+  await ctx.plugin(Domain, { backend: 'sqlite', routes: {} })
+  await ctx.plugin(SpaceRegistry)
+  await ctx.plugin(DataTree)
+  await ctx.plugin(ProjectGraph)
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(ToolRuntime)
+  await ctx.plugin(CantiluneToolRegistry)
+  const controller = new SpaceController(ctx)
+  const { space } = await controller.createSpace({ title: 'Measurements' })
+  const { page } = await controller.createPage({
+    spaceId: space.id,
+    title: 'Results',
+    kind: 'organization',
+    bodyKind: 'prose',
+    mediaType: 'text/plain',
+  })
+  const definition = await controller.defineDatabase({
+    actorId: 'owner',
+    pageId: page.id,
+    properties: [
+      { name: 'Reading', type: 'number' },
+      { name: 'Checked', type: 'checkbox' },
+    ],
+  })
+  let titleDrafts: Record<string, SpaceTitleDraft> = {}
+  let selectedViewId: string | null = definition.view.id
+  let pending = Promise.resolve()
+  let openedPageId: string | null = null
+  let propertiesOpened = false
+  const refresh = () => {
+    mounted.rerender(content())
+  }
+  const commit = (operation: () => Promise<unknown>) => {
+    pending = operation().then(() => {
+      refresh()
+    })
+  }
+  const content = () => {
+    const snapshot = ctx.spaceRegistry.snapshot(space.id)
+    return (
+      <SpaceDatabaseView
+        pages={snapshot.pages}
+        assignment={{ agents: snapshot.agents, avatars: {},
+          onAssign: async (pageId, agentId) => {
+            await controller.updatePage({ pageId, actorId: 'owner', expectedHeadId: ctx.spaceRegistry.getPage(pageId)!.headRevisionId,
+              assigneeAgentId: agentId }); refresh()
+          },
+          onExecute: async (pageId) => {
+            const result = await controller.prepareRecordRun({ pageId, actorId: 'owner',
+              expectedHeadId: ctx.spaceRegistry.getPage(pageId)!.headRevisionId, previewId: null,
+              instruction: 'Review this record', inputPageIds: [], sessionId: null })
+            return result.previewId !== null
+          } }}
+        buttonAgents={snapshot.agents.map(agent => ({ id: agent.id, name: agent.name }))}
+        triggers={snapshot.triggers}
+        onConfigureButton={(pageId, propertyId, agentId) => {
+          const result = controller.addTrigger({ spaceId: space.id, databasePageId: ctx.spaceRegistry.getPage(pageId)!.parentId!, propertyId, agentId, authorizedBy: 'owner' }).then(() => { refresh(); return true })
+          pending = result.then(() => {})
+          return result
+        }}
+        members={snapshot.principals
+          .filter(principal =>
+            snapshot.members.some(member => member.principalId === principal.id && member.status === 'active'),
+          )
+          .map(principal => ({ id: principal.id, name: principal.displayName }))}
+        titleDrafts={titleDrafts}
+        onTitleDraft={(pageId, title, expectedTitle) => {
+          titleDrafts = { ...titleDrafts, [pageId]: { title, expectedTitle, status: 'editing', error: null } }
+          refresh()
+        }}
+        onDiscardTitleDraft={(pageId) => {
+          const { [pageId]: discarded, ...rest } = titleDrafts
+          if (discarded !== undefined) titleDrafts = rest
+          refresh()
+        }}
+        onRename={(pageId, title, expectedTitle) => {
+          const result = controller.updatePage({
+            pageId, title, expectedTitle, actorId: 'owner',
+            expectedHeadId: ctx.spaceRegistry.getPage(pageId)!.headRevisionId,
+          }).then(() => {
+            const { [pageId]: discarded, ...rest } = titleDrafts
+            if (discarded !== undefined) titleDrafts = rest
+            refresh()
+            return true
+          })
+          pending = result.then(() => {})
+          return result
+        }}
+        databaseId={page.id}
+        values={snapshot.propertyValues}
+        properties={snapshot.databases.find(item => item.pageId === page.id)?.properties ?? []}
+        schemaRevision={snapshot.databases.find(item => item.pageId === page.id)?.revision ?? 0}
+        onSaveProperty={(input) => {
+          const result = controller.savePropertyDefinition({ ...input, pageId: page.id, scope: 'database', actorId: 'owner' })
+            .then((saved) => { refresh(); return saved.previewId === null }, () => false)
+          pending = result.then(() => {})
+          return result
+        }}
+        onRemoveProperty={(propertyId, expectedRevision) => {
+          const result = controller.removePropertyDefinition({ propertyId, expectedRevision, pageId: page.id, scope: 'database', actorId: 'owner' })
+            .then((saved) => { refresh(); return saved.previewId === null }, () => false)
+          pending = result.then(() => {})
+          return result
+        }}
+        dependencies={snapshot.dependencies}
+        views={snapshot.views}
+        selectedViewId={selectedViewId}
+        t={translate}
+        onSelectView={(id) => {
+          selectedViewId = id
+          refresh()
+        }}
+        onCreateView={({ name, kind }) => {
+          commit(async () => {
+            const saved = await controller.saveView({ actorId: 'owner',
+              spaceId: space.id,
+              databasePageId: page.id,
+              name,
+              kind,
+              filterPropertyId: null,
+              filterEquals: null,
+              sortPropertyId: null,
+              groupPropertyId: null,
+            })
+            selectedViewId = saved.view.id
+          })
+          return pending.then(() => true, () => false)
+        }}
+        onProperties={() => {
+          propertiesOpened = true
+        }}
+        onAddRow={() => {
+          commit(() =>
+            controller.submitForm({
+              actorId: 'owner',
+              databasePageId: page.id,
+              title: 'New measurement',
+              values: [],
+            }),
+          )
+        }}
+        onButton={(pageId, propertyId) => {
+          commit(() => controller.executePropertyButton({ pageId, propertyId, actorId: 'owner' }))
+        }}
+        onCell={(pageId, propertyId, text, expectedText) => {
+          const result = controller.setProperty({ pageId, propertyId, text, actorId: 'owner', expectedText }).then(
+            () => {
+              refresh()
+              return true
+            },
+            () => {
+              refresh()
+              return false
+            },
+          )
+          pending = result.then(() => {})
+          return result
+        }}
+        onOpen={(id) => {
+          openedPageId = id
+        }}
+        onSubmit={(title, values) => {
+          commit(() => controller.submitForm({ actorId: 'owner', databasePageId: page.id, title, values }))
+        }}
+        onView={(patch) => {
+          commit(async () => {
+            const saved = await controller.saveView({ actorId: 'owner',
+              spaceId: space.id,
+              databasePageId: page.id,
+              ...(selectedViewId === null ? {} : { viewId: selectedViewId }),
+              name: snapshot.views.find(view => view.id === selectedViewId)?.name ?? 'Measurements',
+              kind: snapshot.views.find(view => view.id === selectedViewId)?.kind ?? 'table',
+              ...patch,
+            })
+            selectedViewId = saved.view.id
+          })
+        }}
+      />
+    )
+  }
+  const mounted = render(content())
+  return {
+    controller,
+    space,
+    page,
+    definition,
+    ctx,
+    refresh,
+    settled: () => pending,
+    openedPage: () => openedPageId,
+    propertiesOpened: () => propertiesOpened,
+  }
+}
+
+it('keeps empty schema visible and persists inline cell edits and checkbox values', async () => {
+  const host = await database()
+  expect(screen.getByRole('columnheader', { name: 'Reading' })).toBeTruthy()
+  expect(screen.getByRole('columnheader', { name: 'Checked' })).toBeTruthy()
+  expect(screen.getAllByRole('tab')).toHaveLength(1)
+  expect(screen.queryByRole('tab', { name: 'Calendar' })).toBeNull()
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole('button', { name: 'New row' })[0]!)
+    await host.settled()
+  })
+  const row = host.ctx.spaceRegistry.snapshot(host.space.id).pages.find(item => item.parentId === host.page.id)!
+  const input = screen.getByRole('spinbutton', { name: 'Reading' })
+  await act(async () => {
+    fireEvent.change(input, { target: { value: '42' } })
+    fireEvent.blur(input)
+    await host.settled()
+  })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Checked' }))
+    await host.settled()
+  })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).propertyValues).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ pageId: row.id, text: '42' }),
+      expect.objectContaining({ pageId: row.id, text: 'true' }),
+    ]),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'New measurement' }))
+  expect(host.openedPage()).toBe(row.id)
+  fireEvent.click(within(screen.getAllByRole('columnheader').at(-1)!).getByRole('button'))
+  expect(screen.getByRole('textbox', { name: en['db.columnName'] })).toBeTruthy()
+})
+
+it('creates a saved view from the compact menu and filters actual rows', async () => {
+  const host = await database()
+  const propertyId = host.definition.database.properties[0]!.id
+  await host.controller.submitForm({
+    actorId: 'owner',
+    databasePageId: host.page.id,
+    title: 'First',
+    values: [{ propertyId, text: '4' }],
+  })
+  await host.controller.submitForm({
+    actorId: 'owner',
+    databasePageId: host.page.id,
+    title: 'Second',
+    values: [{ propertyId, text: '9' }],
+  })
+  host.refresh()
+  fireEvent.click(screen.getByRole('button', { name: 'Create view' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'View name' }), {
+    target: { value: 'Checked measurements' },
+  })
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create view' }).at(-1)!)
+    await host.settled()
+  })
+  expect(screen.getByRole('tab', { name: 'Checked measurements' }).getAttribute('aria-selected')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Filter' }).at(-1)!)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reading' }))
+    await host.settled()
+  })
+  const equals = screen.getByRole('textbox', { name: 'Equals' })
+  await act(async () => {
+    fireEvent.change(equals, { target: { value: '9' } })
+    fireEvent.blur(equals)
+    await host.settled()
+  })
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: 'First' })).toBeNull()
+  })
+  expect(screen.getByRole('button', { name: 'Second' })).toBeTruthy()
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).views.at(-1)).toMatchObject({
+    filterPropertyId: propertyId,
+    filterEquals: '9',
+  })
+})
+
+it('aggregates only explicitly related records in a rollup cell', async () => {
+  const host = await database()
+  const readingId = host.definition.database.properties[0]!.id
+  const first = await host.controller.submitForm({
+    actorId: 'owner',
+    databasePageId: host.page.id,
+    title: 'Linked measurement',
+    values: [{ propertyId: readingId, text: '4' }],
+  })
+  await host.controller.submitForm({
+    actorId: 'owner',
+    databasePageId: host.page.id,
+    title: 'Unrelated measurement',
+    values: [{ propertyId: readingId, text: '9' }],
+  })
+  await host.controller.addProperty({
+    actorId: 'owner',
+    expectedRevision: host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .databases.find(database => database.pageId === host.page.id)!.revision,
+    pageId: host.page.id,
+    name: 'Source',
+    type: 'relation',
+  })
+  await host.controller.addProperty({
+    actorId: 'owner',
+    expectedRevision: host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .databases.find(database => database.pageId === host.page.id)!.revision,
+    pageId: host.page.id,
+    name: 'Total',
+    type: 'rollup',
+  })
+  const properties = host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!.properties
+  await host.controller.submitForm({
+    actorId: 'owner',
+    databasePageId: host.page.id,
+    title: 'Summary',
+    values: [
+      { propertyId: properties.find(item => item.name === 'Source')!.id, text: first.page.id },
+      { propertyId: properties.find(item => item.name === 'Total')!.id, text: `sum:${readingId}` },
+    ],
+  })
+  host.refresh()
+  const row = screen.getByRole('button', { name: 'Summary' }).closest('tr')!
+  expect(within(row).getByText('4')).toBeTruthy()
+  expect(within(row).queryByText('13')).toBeNull()
+})
+
+it('persists a dashboard as a named view over the same database', async () => {
+  const host = await database()
+  fireEvent.click(screen.getByRole('button', { name: 'Create view' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }))
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create view' }).at(-1)!)
+    await host.settled()
+  })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).views.at(-1)).toMatchObject({
+    databasePageId: host.page.id,
+    kind: 'dashboard',
+    name: 'Dashboard',
+  })
+  host.refresh()
+  expect(screen.getByRole('tab', { name: 'Dashboard' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('heading', { name: 'Chart' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Board' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Table' })).toBeTruthy()
+})
+
+it('dispatches each button activation and rejects missing or revoked authorization', async () => {
+  const host = await database()
+  await host.controller.addProperty({
+    actorId: 'owner',
+    expectedRevision: host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .databases.find(database => database.pageId === host.page.id)!.revision,
+    pageId: host.page.id,
+    name: 'Analyze',
+    type: 'button',
+  })
+  const property = host.ctx.spaceRegistry
+    .snapshot(host.space.id)
+    .databases[0]!.properties.find(item => item.name === 'Analyze')!
+  const row = await host.controller.submitForm({
+    actorId: 'owner',
+    databasePageId: host.page.id,
+    title: 'Experiment',
+    values: [],
+  })
+  await expect(
+    host.controller.executePropertyButton({ pageId: row.page.id, propertyId: property.id, actorId: 'owner' }),
+  ).rejects.toThrow('button has no authorized operation configured')
+  const agent = await host.controller.upsertAgent({
+    actorId: 'owner',
+    spaceId: host.space.id,
+    name: 'Analyst',
+    duty: 'Analyze this experiment',
+    instructions: 'Read the referenced experiment and describe its measurements.',
+    modelId: 'cantilune-official/deepseek-flash',
+    toolPreset: 'workspace-write',
+    mayOwnTasks: true,
+    avatar: { kind: 'monogram' },
+  })
+  host.refresh()
+  fireEvent.click(screen.getByRole('button', { name: 'Configure button' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Analyst' }))
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).triggers).toHaveLength(0)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Authorize and save' }))
+    await host.settled()
+  })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).triggers).toEqual([
+    expect.objectContaining({ propertyId: property.id, agentId: agent.agent.id, authorizedBy: 'owner' }),
+  ])
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }))
+    await host.settled()
+  })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }))
+    await host.settled()
+  })
+  const snapshot = host.ctx.spaceRegistry.snapshot(host.space.id)
+  expect(
+    snapshot.comments.filter(comment => comment.pageId === row.page.id && comment.parentId === null),
+  ).toHaveLength(2)
+  expect(
+    snapshot.receipts.filter(
+      receipt => receipt.operation === 'property-button' && receipt.status === 'succeeded',
+    ),
+  ).toHaveLength(2)
+  await host.ctx.spaceRegistry.setMember(host.space.id, 'editor', 'admin')
+  await host.ctx.spaceRegistry.removeMember(host.space.id, 'owner', 'editor')
+  await expect(
+    host.controller.executePropertyButton({ pageId: row.page.id, propertyId: property.id, actorId: 'editor' }),
+  ).rejects.toThrow()
+})
+
+it('renames a row in place and selects real related pages and members by label', async () => {
+  const host = await database()
+  await host.controller.addProperty({
+    actorId: 'owner',
+    expectedRevision: host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .databases.find(database => database.pageId === host.page.id)!.revision,
+    pageId: host.page.id,
+    name: 'Related page',
+    type: 'relation',
+  })
+  await host.controller.addProperty({
+    actorId: 'owner',
+    expectedRevision: host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .databases.find(database => database.pageId === host.page.id)!.revision,
+    pageId: host.page.id,
+    name: 'Assignee',
+    type: 'person',
+  })
+  const target = await host.controller.createPage({
+    spaceId: host.space.id,
+    title: 'Reference measurements',
+    kind: 'content',
+    bodyKind: 'prose',
+    mediaType: 'text/plain',
+  })
+  const person = await host.controller.inviteMember({
+    spaceId: host.space.id,
+    actorId: 'owner',
+    name: 'Ada',
+    role: 'member',
+    password: 'local-test-password',
+  })
+  const row = await host.controller.submitForm({
+    databasePageId: host.page.id,
+    actorId: 'owner',
+    title: 'Editable',
+    values: [],
+  })
+  host.refresh()
+  const title = screen.getByRole('textbox', { name: 'Rename Editable' })
+  await act(async () => {
+    fireEvent.change(title, { target: { value: 'Renamed measurement' } })
+    fireEvent.blur(title)
+    await host.settled()
+  })
+  expect(host.ctx.spaceRegistry.getPage(row.page.id)?.title).toBe('Renamed measurement')
+  const scope = within(screen.getByRole('button', { name: 'Renamed measurement' }).closest('tr')!)
+  fireEvent.click(scope.getByRole('button', { name: 'Related page' }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: 'Reference measurements' }))
+    await host.settled()
+  })
+  fireEvent.click(scope.getByRole('button', { name: 'Assignee' }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: 'Ada' }))
+    await host.settled()
+  })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).propertyValues).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ pageId: row.page.id, text: target.page.id }),
+      expect.objectContaining({ pageId: row.page.id, text: person.member.principalId }),
+    ]),
+  )
+  const renamed = screen.getByRole('textbox', { name: 'Rename Renamed measurement' })
+  fireEvent.change(renamed, { target: { value: 'Discarded' } })
+  fireEvent.keyDown(renamed, { key: 'Escape' })
+  expect(host.ctx.spaceRegistry.getPage(row.page.id)?.title).toBe('Renamed measurement')
+  await host.ctx.spaceRegistry.removeMember(host.space.id, 'owner', person.member.principalId)
+  host.refresh()
+  expect(
+    within(scope.getByRole('button', { name: 'Assignee' })).getByText('Unavailable option'),
+  ).toBeTruthy()
+})
+
+it('suggests stored select values while retaining new user-entered values', async () => {
+  const host = await database()
+  await host.controller.addProperty({
+    actorId: 'owner',
+    expectedRevision: host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .databases.find(database => database.pageId === host.page.id)!.revision,
+    pageId: host.page.id,
+    name: 'Labels',
+    type: 'multi-select',
+  })
+  const property = host.ctx.spaceRegistry
+    .snapshot(host.space.id)
+    .databases[0]!.properties.find(item => item.name === 'Labels')!
+  await host.controller.submitForm({
+    databasePageId: host.page.id,
+    actorId: 'owner',
+    title: 'Existing',
+    values: [{ propertyId: property.id, text: 'Reviewed, Published' }],
+  })
+  const row = await host.controller.submitForm({
+    databasePageId: host.page.id,
+    actorId: 'owner',
+    title: 'New',
+    values: [],
+  })
+  host.refresh()
+  const scope = within(screen.getByRole('button', { name: 'New' }).closest('tr')!)
+  fireEvent.click(scope.getByRole('button', { name: 'Labels' }))
+  expect(screen.getByRole('option', { name: 'Reviewed' })).toBeTruthy()
+  expect(screen.getByRole('option', { name: 'Published' })).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: 'Reviewed' }))
+    await host.settled()
+  })
+  await act(async () => {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search or create an option' }), { target: { value: 'New label' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create “New label”' }))
+    await host.settled()
+  })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).propertyValues).toContainEqual(
+    expect.objectContaining({
+      pageId: row.page.id,
+      propertyId: property.id,
+      text: 'Reviewed, New label',
+    }),
+  )
+})
+
+it('retains the original cell revision and draft through competing edits and rejected saves', async () => {
+  const host = await database()
+  const propertyId = host.definition.database.properties[0]!.id
+  await host.controller.submitForm({
+    actorId: 'owner',
+    databasePageId: host.page.id,
+    title: 'Concurrent',
+    values: [{ propertyId, text: '4' }],
+  })
+  host.refresh()
+  const row = host.ctx.spaceRegistry.snapshot(host.space.id).pages.find(item => item.parentId === host.page.id)!
+  const input = screen.getByRole('spinbutton', { name: 'Reading' })
+  fireEvent.focus(input)
+  fireEvent.change(input, { target: { value: '7' } })
+  await host.controller.setProperty({ pageId: row.id, propertyId, text: '9', actorId: 'owner', expectedText: '4' })
+  host.refresh()
+  expect(screen.getByRole('spinbutton', { name: 'Reading' })).toBe(input)
+  expect(input.getAttribute('value')).toBe('7')
+  await act(async () => {
+    fireEvent.blur(input)
+    await host.settled()
+  })
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(input.getAttribute('value')).toBe('7')
+  expect(
+    host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .propertyValues.find(value => value.pageId === row.id && value.propertyId === propertyId)?.text,
+  ).toBe('9')
+  fireEvent.keyDown(input, { key: 'Escape' })
+  expect(input.getAttribute('value')).toBe('9')
+  fireEvent.focus(input)
+  fireEvent.change(input, { target: { value: '10' } })
+  await act(async () => {
+    fireEvent.blur(input)
+    await host.settled()
+  })
+  expect(input.getAttribute('aria-invalid')).toBe('false')
+  expect(
+    host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .propertyValues.find(value => value.pageId === row.id && value.propertyId === propertyId)?.text,
+  ).toBe('10')
+})
+
+it('distinguishes an absent cell from a concurrently saved empty string', async () => {
+  const host = await database()
+  const propertyId = host.definition.database.properties[0]!.id
+  await host.controller.submitForm({ actorId: 'owner', databasePageId: host.page.id, title: 'Empty', values: [] })
+  host.refresh()
+  const row = host.ctx.spaceRegistry.snapshot(host.space.id).pages.find(item => item.parentId === host.page.id)!
+  const input = screen.getByRole('spinbutton', { name: 'Reading' })
+  fireEvent.focus(input)
+  fireEvent.change(input, { target: { value: '6' } })
+  await host.controller.setProperty({ pageId: row.id, propertyId, text: '', actorId: 'owner', expectedText: null })
+  host.refresh()
+  await act(async () => {
+    fireEvent.blur(input)
+    await host.settled()
+  })
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(input.getAttribute('value')).toBe('6')
+  expect(
+    host.ctx.spaceRegistry
+      .snapshot(host.space.id)
+      .propertyValues.find(value => value.pageId === row.id && value.propertyId === propertyId)?.text,
+  ).toBe('')
+})
+
+it('selects and opens a real file page without offering ordinary prose as files', async () => {
+  const host = await database()
+  await host.controller.addProperty({ actorId: 'owner', expectedRevision: 0, pageId: host.page.id, name: 'Attachment', type: 'file' })
+  const property = host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!.properties.find(item => item.name === 'Attachment')!
+  const file = await host.controller.createPage({ spaceId: host.space.id, title: 'notes.txt', kind: 'content', bodyKind: 'file', mediaType: 'text/plain', text: 'Measured result' })
+  const row = await host.controller.submitForm({ databasePageId: host.page.id, actorId: 'owner', title: 'Measurement', values: [] })
+  host.refresh()
+  const scope = within(screen.getByRole('button', { name: 'Measurement' }).closest('tr')!)
+  fireEvent.click(scope.getByRole('button', { name: 'Attachment' }))
+  expect(screen.queryByRole('option', { name: 'Results' })).toBeNull()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: 'notes.txt' }))
+    await host.settled()
+  })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).propertyValues).toContainEqual(
+    expect.objectContaining({ pageId: row.page.id, propertyId: property.id, text: file.page.id }),
+  )
+  fireEvent.click(scope.getByRole('button', { name: 'Open page' }))
+  expect(host.openedPage()).toBe(file.page.id)
+})
+
+it('keeps the view name and selection when the SQLite service is unavailable', async () => {
+  const host = await database()
+  fireEvent.click(screen.getByRole('button', { name: 'Create view' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'View name' }), {
+    target: { value: 'Keep this view name' },
+  })
+  const selected = screen.getByRole('tab', { selected: true }).textContent
+  await host.ctx.fiber.dispose()
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create view' }).at(-1)!)
+    try { await host.settled() } catch (error) {
+      // The closed real storage service rejects the view write.
+      expect(error).toBeInstanceOf(Error)
+    }
+  })
+  expect(screen.getByRole('textbox', { name: 'View name' }).getAttribute('value')).toBe('Keep this view name')
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe(selected)
+  expect(screen.getAllByRole('button', { name: 'Create view' }).at(-1)!.hasAttribute('disabled')).toBe(false)
+})
+
+
+it('edits column names, types and icons with schema CAS and creates columns in place', async () => {
+  const host = await database()
+  fireEvent.click(screen.getByRole('button', { name: translate('property.actions', { name: 'Reading' }) }))
+  fireEvent.change(screen.getByRole('textbox', { name: en['db.columnName'] }), { target: { value: 'Distance' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['body.save'] })); await host.settled() })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!.properties[0]!.name).toBe('Distance')
+  expect(screen.getByRole('columnheader', { name: 'Distance' })).toBeTruthy()
+  fireEvent.click(within(screen.getAllByRole('columnheader').at(-1)!).getByRole('button'))
+  fireEvent.change(screen.getByRole('textbox', { name: en['db.columnName'] }), { target: { value: 'Notes' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['body.save'] })); await host.settled() })
+  const schema = host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!
+  expect(schema.properties.map(property => property.name)).toEqual(['Distance', 'Checked', 'Notes'])
+  fireEvent.click(screen.getByRole('button', { name: translate('property.actions', { name: 'Distance' }) }))
+  await host.controller.savePropertyDefinition({ pageId: host.page.id, scope: 'database', actorId: 'owner',
+    expectedRevision: schema.revision, propertyId: schema.properties[0]!.id, name: 'Remote distance', type: 'number', icon: '📏' })
+  fireEvent.change(screen.getByRole('textbox', { name: en['db.columnName'] }), { target: { value: 'Stale distance' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['body.save'] })); await host.settled() })
+  expect(screen.getByRole('alert').textContent).toBe(en['editor.saveFailed'])
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!.properties[0]).toMatchObject({ name: 'Remote distance', icon: '📏' })
+})
+
+it('persists chart types and numeric measures while sharing the same records across views', async () => {
+  const host = await database()
+  const reading = host.definition.database.properties[0]!.id
+  await host.controller.submitForm({ actorId: 'owner', databasePageId: host.page.id, title: 'A', values: [{ propertyId: reading, text: '12' }] })
+  await host.controller.submitForm({ actorId: 'owner', databasePageId: host.page.id, title: 'B', values: [{ propertyId: reading, text: '8' }] })
+  await host.controller.saveView({ actorId: 'owner', spaceId: host.space.id, databasePageId: host.page.id,
+    viewId: host.definition.view.id, name: 'Totals', kind: 'chart', chartPropertyId: reading, chartType: 'bar',
+    filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null })
+  await act(async () => { host.refresh() })
+  expect(within(screen.getByRole('figure', { name: 'Reading' })).getByRole('cell', { name: '20' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['db.chartType'] }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en['db.line'] })); await host.settled() })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).views[0]!.chartType).toBe('line')
+  expect(within(screen.getByRole('figure', { name: 'Reading' })).getByRole('cell', { name: '20' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['db.chartType'] }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en['db.donut'] })); await host.settled() })
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).views[0]!.chartType).toBe('donut')
+  expect(within(screen.getByRole('figure', { name: 'Reading' })).getByRole('img', { name: 'Reading' })).toBeTruthy()
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).pages.filter(page => page.parentId === host.page.id)).toHaveLength(2)
+})
+
+
+it('keeps status independent and persists an optional assignee column per view', async () => {
+  const host = await database()
+  expect(screen.getByRole('columnheader', { name: en['database.status'] })).toBeTruthy()
+  expect(screen.queryByRole('columnheader', { name: en['task.assignee'] })).toBeNull()
+  await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: en['db.showAssignee'] })); await host.settled() })
+  expect(screen.getByRole('columnheader', { name: en['task.assignee'] })).toBeTruthy()
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).views[0]!.showAssignee).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: en['title.placeholder'] }))
+  fireEvent.change(screen.getByRole('textbox', { name: en['db.columnName'] }), { target: { value: 'Measurement' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['body.save'] })); await host.settled() })
+  expect(screen.getByRole('columnheader', { name: 'Measurement' })).toBeTruthy()
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).views[0]!.titleName).toBe('Measurement')
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!.properties).toHaveLength(2)
+})

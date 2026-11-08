@@ -1,4 +1,4 @@
-// Browser geometry for the sidebar scrollbar reservation and theme. Headless
+// Browser geometry for the shared sidebar scrollbar reservation and theme. Headless
 // Chromium uses overlay scrollbars, so the reserved band and `timeCoveredBy`
 // together distinguish reserved space from a bar painted over content. Its
 // computed pseudo-element style also folds in `:hover`, so the test reads that
@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
+import type {} from '@moonweaveai/dsh-api-space-controller'
 import {
   assertFixtureInventory, compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole,
   webSnapshotMode, type WebScaffold,
@@ -20,7 +21,7 @@ const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/sidebar-scrol
 /** Geometry and resolved style are absent from ARIA snapshots, so this scenario records them directly. */
 const GEOMETRY_EXPECTED = join(SNAPSHOT_DIR, 'geometry.expected.md')
 const MODE = webSnapshotMode()
-/** Enough rows that the list overflows the 800px-tall viewport's sidebar; the scenario asserts the overflow rather than trusting it. */
+/** Enough rows to overflow the 800px-tall sidebar's shared navigation scrollport. */
 const SEED_COUNT = 24
 
 /** Geometry and resolved scrollbar style of one scroll container, measured in the page. */
@@ -57,6 +58,8 @@ function measureList(page: Page): Promise<ListMetrics> {
   return page.evaluate(() => {
     const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Sessions"]')
     if (list === null) throw new Error('sidebar session list not in the DOM')
+    const scrollport = list.closest<HTMLElement>('[data-sidebar-scroll]')
+    if (scrollport === null) throw new Error('sidebar navigation scrollport not in the DOM')
     const time = list.querySelector<HTMLElement>('[class*="time"]')
     if (time === null) throw new Error('no row relative-time element in the sidebar list')
     const row = list.querySelector<HTMLElement>('[role="treeitem"]')
@@ -84,26 +87,26 @@ function measureList(page: Page): Promise<ListMetrics> {
       .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)
       .filter(rule => rule.selectorText === '::-webkit-scrollbar-thumb:hover')
       .map(rule => rule.style.getPropertyValue('background-color'))
-    const style = getComputedStyle(list)
-    const pseudoWidth = getComputedStyle(list, '::-webkit-scrollbar').width
+    const style = getComputedStyle(scrollport)
+    const pseudoWidth = getComputedStyle(scrollport, '::-webkit-scrollbar').width
     const barWidth = pseudoWidth === 'auto' ? 15 : Number.parseFloat(pseudoWidth)
-    const listRect = list.getBoundingClientRect()
-    const sidebarEdge = list.parentElement?.getBoundingClientRect().right
+    const listRect = scrollport.getBoundingClientRect()
+    const sidebarEdge = scrollport.parentElement?.getBoundingClientRect().right
     if (sidebarEdge === undefined) throw new Error('sidebar session list has no layout parent')
     return {
       gutter: style.scrollbarGutter,
       width: pseudoWidth,
-      track: getComputedStyle(list, '::-webkit-scrollbar-track').backgroundColor,
+      track: getComputedStyle(scrollport, '::-webkit-scrollbar-track').backgroundColor,
       standardWidth: style.scrollbarWidth,
       standardColor: style.scrollbarColor,
       hoverRules,
       token: resolve('--dsh-scrollbar-thumb'),
       hoverToken: resolve('--dsh-scrollbar-thumb-hover'),
-      overflows: list.scrollHeight > list.clientHeight,
-      band: listRect.width - list.clientWidth,
+      overflows: scrollport.scrollHeight > scrollport.clientHeight,
+      band: listRect.width - scrollport.clientWidth,
       scrollbarEdgeOffset: sidebarEdge - listRect.right,
       rowEdgeInset: sidebarEdge - row.getBoundingClientRect().right,
-      clientRight: listRect.left + list.clientWidth,
+      clientRight: listRect.left + scrollport.clientWidth,
       borderRight: listRect.right,
       timeRight: time.getBoundingClientRect().right,
       // The bar is drawn in the rightmost `barWidth` of the border box, whether
@@ -128,12 +131,14 @@ function measureRowInset(page: Page): Promise<Pick<ListMetrics, 'overflows' | 'r
   return page.evaluate(() => {
     const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Sessions"]')
     if (list === null) throw new Error('sidebar session list not in the DOM')
+    const scrollport = list.closest<HTMLElement>('[data-sidebar-scroll]')
+    if (scrollport === null) throw new Error('sidebar navigation scrollport not in the DOM')
     const row = list.querySelector<HTMLElement>('[role="treeitem"]')
     if (row === null) throw new Error('no row in the sidebar list')
-    const sidebarEdge = list.parentElement?.getBoundingClientRect().right
+    const sidebarEdge = scrollport.parentElement?.getBoundingClientRect().right
     if (sidebarEdge === undefined) throw new Error('sidebar session list has no layout parent')
     return {
-      overflows: list.scrollHeight > list.clientHeight,
+      overflows: scrollport.scrollHeight > scrollport.clientHeight,
       rowEdgeInset: sidebarEdge - row.getBoundingClientRect().right,
     }
   })
@@ -195,7 +200,7 @@ function renderGeometry(light: PaletteMetrics, dark: PaletteMetrics): string {
     '',
   ]
   return [
-    '# Sidebar session list scrollbar',
+    '# Sidebar navigation scrollbar',
     '',
     ...palette('Light palette', light),
     ...palette('Dark palette', dark),
@@ -234,7 +239,7 @@ const NO_THUMB = 'rgba(0, 0, 0, 0)'
  * of the viewport (the conversation column).
  */
 async function pointAt(page: Page, where: 'list' | 'away'): Promise<void> {
-  const box = await page.locator('[role="tree"][aria-label="Sessions"]').boundingBox()
+  const box = await page.locator('[data-sidebar-scroll]').boundingBox()
   if (box === null) throw new Error('sidebar session list has no layout box')
   const viewport = page.viewportSize()
   if (viewport === null) throw new Error('page has no viewport')
@@ -287,6 +292,9 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     for (let index = 0; index < SEED_COUNT; index += 1) {
       await seedSession(scaffold, fixture, `sidebar-scrollbar-web-e2e-${String(index).padStart(2, '0')}`)
     }
+    const { space } = await scaffold.ctx.spaceController.createSpace({ title: 'Shared sidebar flow' })
+    await scaffold.ctx.spaceController.createPage({ spaceId: space.id, title: 'Navigation source', kind: 'content', actorId: 'owner',
+      bodyKind: 'prose', mediaType: 'text/plain', text: '' })
     browser = await chromium.launch()
     // Shorter than the other scenarios' 1000px so SEED_COUNT rows overflow
     // the list with room to spare.
@@ -306,7 +314,7 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     await scaffold?.close()
   })
 
-  it('reserves a scrollbar gutter on the overflowing session list', async () => {
+  it('reserves a scrollbar gutter on the overflowing navigation scrollport', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-scrollbar-gutter'))
     // Vacuity guard: with a non-overflowing list `stable` still reserves, but
     // the scenario would no longer be reproducing the reported situation.
@@ -315,14 +323,61 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     expect(metrics.gutter).toBe('stable')
     // Pin presence, not width, because the width is platform-dependent.
     expect(metrics.band).toBeGreaterThan(0)
-    expect(metrics.scrollbarEdgeOffset).toBe(2)
-    expect(metrics.rowEdgeInset).toBe(12)
+    expect(metrics.scrollbarEdgeOffset).toBe(0)
+    expect(metrics.rowEdgeInset).toBe(12 + metrics.band)
     // Measure against the bar because overlay scrollbars do not move the client edge.
     expect(metrics.timeCoveredBy).toBe(0)
     expect(metrics.timeRight).toBeLessThanOrEqual(metrics.clientRight)
     expect(metrics.clientRight).toBeLessThan(metrics.borderRight)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
+
+  it('scrolls Work, Spaces, and Projects together while keeping controls and the account footer fixed', async () => {
+    const scrollport = page.locator('[data-sidebar-scroll]')
+    await scrollport.evaluate((element) => { element.scrollTop = 0 })
+    const metrics = () => scrollport.evaluate((element) => {
+      const work = [...element.querySelectorAll<HTMLElement>('span')].find(item => item.textContent === 'Work')
+      const spaces = [...element.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === 'Spaces')
+      const projects = [...element.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === 'Projects')
+      const footer = element.parentElement?.lastElementChild
+      if (work === undefined || spaces === undefined || projects === undefined || footer == null) {
+        throw new Error('Shared sidebar sections or footer unavailable')
+      }
+      const headers = [work, spaces, projects]
+      const nestedScrollports = [...element.querySelectorAll<HTMLElement>('*')].filter(child =>
+        ['auto', 'scroll'].includes(getComputedStyle(child).overflowY) && child.scrollHeight > child.clientHeight)
+      return {
+        top: element.scrollTop,
+        headers: headers.map((item, index) => ({ top: item.getBoundingClientRect().top,
+          height: (index === 0 ? item.parentElement ?? item : item).getBoundingClientRect().height,
+          fontSize: getComputedStyle(item).fontSize, color: getComputedStyle(item).color })),
+        footerTop: footer.getBoundingClientRect().top,
+        nestedScrollports: nestedScrollports.map(item => item.className),
+      }
+    })
+    const before = await metrics()
+    expect(before.nestedScrollports).toEqual([])
+    expect(new Set(before.headers.map(item => item.fontSize)).size).toBe(1)
+    expect(new Set(before.headers.map(item => item.color)).size).toBe(1)
+    expect(new Set(before.headers.map(item => item.height)).size).toBe(1)
+    const box = await scrollport.boundingBox()
+    if (box === null) throw new Error('Shared sidebar scrollport has no layout box')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(0, 400)
+    await expect.poll(async () => (await metrics()).top).toBeGreaterThan(0)
+    const after = await metrics()
+    for (let index = 0; index < before.headers.length; index++) {
+      expect(before.headers[index]!.top - after.headers[index]!.top).toBeCloseTo(after.top - before.top, 1)
+    }
+    expect(after.footerTop).toBe(before.footerTop)
+    await scrollport.getByRole('button', { name: 'Projects', exact: true }).focus()
+    const projects = await scrollport.getByRole('button', { name: 'Projects', exact: true }).boundingBox()
+    if (projects === null) throw new Error('Projects header has no layout box')
+    expect(projects.y).toBeGreaterThanOrEqual(box.y)
+    expect(projects.y + projects.height).toBeLessThanOrEqual(box.y + box.height)
+    await scrollport.evaluate((element) => { element.scrollTop = 0 })
+    expect(tripwire.pageErrors).toEqual([])
+  })
 
   it('draws no thumb until the pointer is over the column, and lingers on the way out', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-scrollbar-pointer'))
@@ -344,7 +399,7 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     // leaves the column quiet. This is the one deliberate loss, and
     // it is pinned here rather than only described, so making a scroll
     // re-reveal the bar has to be a decision rather than a side effect.
-    await page.locator('[role="tree"][aria-label="Sessions"]').evaluate((el) => { el.scrollTop += 200 })
+    await page.locator('[data-sidebar-scroll]').evaluate((el) => { el.scrollTop += 200 })
     await page.waitForTimeout(500)
     expect(await resolveThumb(page)).toBe(NO_THUMB)
     await pointAt(page, 'list')
@@ -354,12 +409,13 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
 
   it('keeps the row background inset when overflow disappears', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-scrollbar-stable-inset'))
-    expect(await measureRowInset(page)).toEqual({ overflows: true, rowEdgeInset: 12 })
+    const before = await measureRowInset(page)
+    expect(before.overflows).toBe(true)
     const bucket = page.getByText('Ungrouped', { exact: true }).locator('..').locator('..')
     await bucket.click()
     try {
       await expect.poll(async () => (await measureRowInset(page)).overflows, { timeout: 10_000 }).toBe(false)
-      expect(await measureRowInset(page)).toEqual({ overflows: false, rowEdgeInset: 12 })
+      expect(await measureRowInset(page)).toEqual({ overflows: false, rowEdgeInset: before.rowEdgeInset })
     } finally {
       await expandSeededSessions(page)
     }

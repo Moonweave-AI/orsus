@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import type {
   ChatConversationViewNode, ChatSnapshot,
-} from '@deepseek-ai/dsh-client-ui-chat/client'
+} from '@moonweaveai/dsh-client-ui-chat/client'
 import type {
   SessionEventLikeEntry, SessionLiveEventEntry,
-} from '@deepseek-ai/dsh-api-session-controller/client'
+} from '@moonweaveai/dsh-api-session-controller/client'
 import {
   ConversationNodeAssembler,
   type ConversationNodeDefinition,
   type ConversationViewDefinition,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { SessionEvent } from '@moonweaveai/dsh-session/types'
 import { inspectSystemPrompt } from '../../ui-conversation/src/client/contract/system-prompt.ts'
-import { AssistantStreamAccumulator } from '@deepseek-ai/dsh-llm/assistant-stream'
-import { LlmAttemptId } from '@deepseek-ai/dsh-llm/brand'
-import type { StreamChunk } from '@deepseek-ai/dsh-llm'
+import { AssistantStreamAccumulator } from '@moonweaveai/dsh-llm/assistant-stream'
+import { LlmAttemptId } from '@moonweaveai/dsh-llm/brand'
+import type { StreamChunk } from '@moonweaveai/dsh-llm'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
 import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
 import { chatViewDefinition } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
@@ -23,7 +23,7 @@ import { compactionDefinition } from '../src/client/conversation-nodes/compactio
 import { unknownFallbackDefinition } from '../src/client/conversation-nodes/fallback.ts'
 import { nextStepInboxDefinition, nextTurnInboxDefinition } from '../src/client/conversation-nodes/inbox.ts'
 import { developerMessageDefinition, messageDefinition } from '../src/client/conversation-nodes/message.ts'
-import { inspectRequestPrompt } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { inspectRequestPrompt } from '@moonweaveai/dsh-client-ui-conversation/client'
 import { requestPromptDefinition, systemMessageDefinition } from '../src/client/conversation-nodes/request-prompt.ts'
 import { retryDefinition } from '../src/client/conversation-nodes/retry.ts'
 import { toolDefinition } from '../src/client/conversation-nodes/tool.ts'
@@ -1578,7 +1578,7 @@ describe('built-in conversation node Definitions', () => {
     }
   })
 
-  it('prepends an older turn without replacing already materialized nodes', () => {
+  it('prepends an older turn while retaining nodes whose assistant predecessor is unchanged', () => {
     const value = assembler([
       at(20, 'turn/start', { turn: 2 }),
       at(21, 'user/message', textMessage('newer-user', 'newer'), { surfaceOp: 'append' }),
@@ -1589,10 +1589,20 @@ describe('built-in conversation node Definitions', () => {
         message: assistantMessage('newer-assistant', 'newer answer'),
       }, { surfaceOp: 'append' }),
       at(24, 'step/end', { turn: 2, step: 1 }),
-      at(25, 'turn/end', { turn: 2, reason: { kind: 'completed' } }),
+      at(25, 'step/start', { turn: 2, step: 2 }),
+      at(26, 'assistant/message', {
+        turn: 2,
+        step: 2,
+        message: assistantMessage('newer-second-assistant', 'second answer'),
+      }, { surfaceOp: 'append' }),
+      at(27, 'step/end', { turn: 2, step: 2 }),
+      at(28, 'turn/end', { turn: 2, reason: { kind: 'completed' } }),
     ], true)
     const before = snapshot(value)
-    const existing = before.nodes.get(before.order.find(key => before.nodes.get(key)?.kind === 'assistant-step') ?? '')
+    const assistants = before.order.filter(key => before.nodes.get(key)?.kind === 'assistant-step')
+    const changed = before.nodes.get(assistants[0] ?? '')
+    const existing = before.nodes.get(assistants[1] ?? '')
+    const user = before.nodes.get(before.order[0] ?? '')
     const store = before.nodes
 
     value.prepend([
@@ -1611,11 +1621,14 @@ describe('built-in conversation node Definitions', () => {
 
     const after = snapshot(value)
     expect(after.nodes).toBe(store)
+    expect(after.nodes.get(user?.key ?? '')).toBe(user)
+    expect(after.nodes.get(changed?.key ?? '')).not.toBe(changed)
+    expect(after.nodes.get(changed?.key ?? '')?.data).toMatchObject({ previousAssistantSeq: 13 })
     expect(after.nodes.get(existing?.key ?? '')).toBe(existing)
     expect(after.order).toHaveLength(before.order.length + 4)
     expect(after.order.map(key => after.nodes.get(key)?.kind)).toEqual([
       'user', 'turn-process', 'assistant-step', 'turn-tail',
-      'user', 'turn-process', 'assistant-step', 'turn-tail',
+      'user', 'turn-process', 'assistant-step', 'assistant-step', 'turn-tail',
     ])
   })
 
@@ -1735,6 +1748,7 @@ describe('built-in conversation node Definitions', () => {
 
     const after = node(snapshot(value), 'steering')
     expect(after?.key).toBe(before?.key)
+    expect(after).not.toBe(before)
     expect(after?.data).toMatchObject({ kind: 'steering', messageId: 'steer-1' })
     expect(node(snapshot(value), 'user')).toBeUndefined()
   })
@@ -2850,10 +2864,10 @@ describe('built-in conversation node Definitions', () => {
 
 it('retains a sign-out cancellation notice when reopening a partial turn', () => {
   const value = assembler([
-    at(7, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'hook', reason: 'deepseek-account/signed-out' } } }),
+    at(7, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'hook', reason: 'cantilune-account/signed-out' } } }),
   ], true)
   expect(node(snapshot(value), 'turn-error')?.data).toMatchObject({
-    code: 'ACCOUNT_SIGNED_OUT', message: 'Stopped because you signed out of DeepSeek.',
+    code: 'ACCOUNT_SIGNED_OUT', message: 'Stopped because you signed out of Cantilune.',
   })
 })
 

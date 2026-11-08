@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/searxng-web-search/guide.md
+/:
+  en: 4548a7e8dde70ce4
+  zh: a201063508141cbf
+/shipped-web-search-uses-searxng:
+  en: 46dfc42c9732d287
+  zh: 4b700a293e55c7ec
+/shipped-web-search-uses-searxng/change:
+  en: 92f934116832d2fd
+  zh: c67566db62077693
+/shipped-web-search-uses-searxng/migration:
+  en: 0adb8575391073ad
+  zh: f0d4dd901c586262

@@ -6,8 +6,8 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const root = resolve(import.meta.dirname, '..')
-const unavailableOwner = ['deepseek', 'ai'].join('-')
-const unavailableRepositoryName = ['deepseek', 'harness', 'sdk'].join('-')
+const unavailableOwner = ['cantilune', 'ai'].join('-')
+const unavailableRepositoryName = ['cantilune', 'harness', 'sdk'].join('-')
 const unavailableRepository = `${unavailableOwner}/${unavailableRepositoryName}`
 const archivedAgentNotePrefix = '.agents/notes/archived/'
 

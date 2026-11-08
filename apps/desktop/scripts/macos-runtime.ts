@@ -1,7 +1,7 @@
 /** Sign final native runtime files before the enclosing Desktop application is signed. */
 
 import { createHash } from 'node:crypto'
-import { closeSync, openSync, readdirSync, readSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { primaryRuntimePythonAliases, readPrimaryRuntime } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
 import { inventoryDesktopRuntime } from '../src/runtime-tree.ts'
@@ -70,6 +70,62 @@ export async function signMacOSRuntime(
         else misses++
       } else {
         await signMacOSRuntimeCode(file, identifier, expected, entitlements)
+        verifyMacOSRuntimeCode(file, expected)
+      }
+    }
+  })
+  const results = await Promise.allSettled(workers)
+  const errors = results.filter(result => result.status === 'rejected').map((result): unknown => result.reason)
+  if (errors.length > 0) throw new AggregateError(errors, 'desktop runtime: native signing failed')
+  if (cacheDirectory !== undefined) {
+    pruneMacOSSignatureCache(cacheDirectory)
+    console.info(`desktop macOS signing cache: ${hits} hits, ${misses} misses, ${files.length - hits - misses} uncached`)
+  }
+  return files.length
+}
+
+/**
+ * Sign Mach-O files installed beside primary-runtime, such as the SearXNG tree.
+ * A missing directory is a runtime prepared for another platform and is left unchanged.
+ * @param root - Directory of installed files.
+ * @param appId - Release application identifier.
+ * @param expected - Required signing identity.
+ * @param cacheDirectory - Optional content-addressed cache; requires the keychain-owned signing probe.
+ * @returns Number of signed native files.
+ */
+export async function signMacOSCodeTree(
+  root: string, appId: string, expected: MacOSSigningEnvironment, cacheDirectory?: string,
+): Promise<number> {
+  if (!existsSync(root)) return 0
+  const files: string[] = []
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (entry.isSymbolicLink() || !entry.isFile()) continue
+    const path = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/')
+    if (MACH_O_MAGICS.has(magic(join(root, path)))) files.push(path)
+  }
+  files.sort()
+  return signMacOSListedFiles(root, files, appId, expected, cacheDirectory)
+}
+
+async function signMacOSListedFiles(
+  root: string, files: readonly string[], appId: string, expected: MacOSSigningEnvironment, cacheDirectory: string | undefined,
+): Promise<number> {
+  const policy = cacheDirectory === undefined ? undefined : macOSCachePolicy(process.env.DSH_DESKTOP_MACOS_SIGNING_PROBE ?? '')
+  let hits = 0
+  let misses = 0
+  let next = 0
+  const workers = Array.from({ length: Math.min(4, files.length) }, async () => {
+    for (;;) {
+      const path = files[next++]
+      if (path === undefined) return
+      const identifier = `${appId}.runtime.${createHash('sha256').update(path).digest('hex')}`
+      const file = join(root, path)
+      const thin = ['cefaedfe', 'cffaedfe', 'feedface', 'feedfacf'].includes(magic(file))
+      if (cacheDirectory !== undefined && policy !== undefined && thin) {
+        if (await cachedMacOSSignature(file, cacheDirectory, policy(identifier, expected, undefined))) hits++
+        else misses++
+      } else {
+        await signMacOSRuntimeCode(file, identifier, expected, undefined)
         verifyMacOSRuntimeCode(file, expected)
       }
     }

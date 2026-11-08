@@ -1,29 +1,29 @@
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@deepseek-ai/dsh-tools'
-import type { ToolExecutionResult, ToolExecutionToken } from '@deepseek-ai/dsh-tools'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { unsupportedInbox } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { WorkflowRunId, WorkflowEngine } from '@deepseek-ai/dsh-workflow'
+import { Context } from '@moonweaveai/cordis'
+import Loader from '@moonweaveai/cordis-plugin-loader'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/dsh-tools'
+import type { ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import { WorkflowRunId, WorkflowEngine } from '@moonweaveai/dsh-workflow'
 import type {
   WorkflowAgentEndInfo, WorkflowAgentInfo, WorkflowResult, WorkflowRun,
   WorkflowRunId as WorkflowRunIdType, WorkflowStartRequest,
-} from '@deepseek-ai/dsh-workflow'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import type { JobId } from '@deepseek-ai/dsh-jobs'
-import AgentRegistry from '@deepseek-ai/dsh-agent'
-import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
-import * as ToolTasks from '@deepseek-ai/dsh-tool-jobs'
-import SubagentRuntime from '@deepseek-ai/dsh-subagent'
-import PtcWorkflowEngine from '@deepseek-ai/dsh-workflow-ptc'
+} from '@moonweaveai/dsh-workflow'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import type { JobId } from '@moonweaveai/dsh-jobs'
+import AgentRegistry from '@moonweaveai/dsh-agent'
+import LocalJobRegistry from '@moonweaveai/dsh-jobs-local'
+import * as ToolTasks from '@moonweaveai/dsh-tool-jobs'
+import SubagentRuntime from '@moonweaveai/dsh-subagent'
+import PtcWorkflowEngine from '@moonweaveai/dsh-workflow-ptc'
 import { mountWorkflowRuntime } from '../../workflow-ptc/tests/setup.ts'
 import * as toolWorkflow from '../src/index.ts'
 import type {} from '../src/types.ts'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { Session, SessionId } from '@moonweaveai/dsh-session'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 
 const testToolSignal = new AbortController().signal
 
@@ -245,10 +245,10 @@ describe('dsh-tool-workflow', () => {
     const warnings: string[] = []
     ctx.logger.warn = ((message: unknown) => { warnings.push(String(message)) }) as typeof ctx.logger.warn
     const append = session.append.bind(session)
-    session.append = ((type: Parameters<Session['append']>[0], data: never) => {
+    session.append = (type: Parameters<Session['append']>[0], data: never) => {
       if (type === failedType) throw new Error(`injected ${failedType} failure`)
       return append(type, data)
-    }) as Session['append']
+    }
 
     const pending = execute(ctx, { script: SCRIPT, meta: META }, { agent: parent })
     await vi.waitFor(() => { expect(engine.requests).toHaveLength(1) })
@@ -600,7 +600,7 @@ describe('dsh-tool-workflow', () => {
       const result = await execute(ctx, { script: SCRIPT, meta: META, run_in_background: true }, { agent: parent })
       expect(result.isError).toBe(true)
       expect((result.content[0] as { text: string }).text)
-        .toContain('background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs')
+        .toContain('background jobs unavailable: load @moonweaveai/dsh-jobs and @moonweaveai/dsh-tool-jobs')
     })
 
     it('a disabled composition hides the parameter and rejects the call', async () => {

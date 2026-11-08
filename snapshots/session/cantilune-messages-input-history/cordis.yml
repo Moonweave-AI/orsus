@@ -1,0 +1,3 @@
+- insert:
+    - id: messages-input-history-snapshot
+      name: '../../../packages/llm/llm-cantilune/tests/fixtures/input-history.ts'

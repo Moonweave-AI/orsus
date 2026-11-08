@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/feed-mailbox-authorization/guide.md
+/:
+  en: 702205f948f035f6
+  zh: da022218ba436442
+/authorize-a-mailbox-for-selected-feed-senders:
+  en: e1bc86a7f4eef38b
+  zh: 74cbf7d52d8d2628
+/authorize-a-mailbox-for-selected-feed-senders/change:
+  en: e19f819aafd2a79e
+  zh: d84ff4f9124fed31
+/authorize-a-mailbox-for-selected-feed-senders/migration:
+  en: 20a2834761dc0452
+  zh: 1f2d822da0cafc0e

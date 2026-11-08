@@ -25,9 +25,10 @@ describe('SidebarRoot.module.css quiet column', () => {
     ].sort())
   })
 
-  it('leaves the gutter reservation to the scrolling region', () => {
-    // Hiding the thumb must not move a row: the reservation lives on the list
-    // (ui-workspace), so the column states colour only.
-    expect(declarationText).not.toMatch(/scrollbar-gutter/)
+  it('reserves space on the shared navigation scrollport even while its thumb is hidden', () => {
+    const region = /^\.regionArea\s*\{([^{}]*)\}/m.exec(declarationText)
+    expect(region?.[1]).toMatch(/scrollbar-gutter:\s*stable/)
+    const quiet = /\.root\.quietBars\s*\{([^{}]*)\}/.exec(declarationText)
+    expect(quiet?.[1]).not.toMatch(/scrollbar-gutter/)
   })
 })

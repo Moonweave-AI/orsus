@@ -1,4 +1,4 @@
-- id: llm-deepseek
+- id: llm-cantilune
   config:
     models:
       - id: deepseek-v4-flash

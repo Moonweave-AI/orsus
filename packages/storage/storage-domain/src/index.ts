@@ -4,12 +4,12 @@
  * layer — consumers depend on this package and never touch backends directly.
  * Plugin `Config` is schemastery; record schemas inside domain specs are zod
  * (see `src/spec.ts` for the split rationale).
- * @module @deepseek-ai/dsh-storage-domain
+ * @module @moonweaveai/dsh-storage-domain
  */
 
-import type { Context } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
-import { storageBackendServiceKey } from '@deepseek-ai/dsh-storage'
+import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
+import { stageKvMutations, StorageError, storageBackendServiceKey, type KvMigration, type KvUnit } from '@moonweaveai/dsh-storage'
 import { DomainError } from './error.ts'
 import { descriptorOf } from './spec.ts'
 import type { DomainSpec } from './spec.ts'
@@ -24,15 +24,15 @@ export type {
   TableKeyOf, TableValueOf, GlobalValueOf,
 } from './spec.ts'
 export type { DomainChanged } from './events.ts'
-export type { Domain, DomainGlobal, DomainGlobalHandleOf, KvTable } from './domain.ts'
+export type { Domain, DomainGlobal, DomainGlobalHandleOf, KvTable, DomainTransaction, DomainTransactionGlobal, DomainTransactionTable } from './domain.ts'
 
-declare module '@deepseek-ai/dsh-storage' {
+declare module '@moonweaveai/dsh-storage' {
   interface StorageForms {
     domain: DomainFacility
   }
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     storageDomain: DomainFacility
   }
@@ -98,9 +98,10 @@ export class DomainFacility {
    * facility does not tie the domain to any consumer fiber. Domains still
    * open when the facility unmounts are closed by the plugin disposer.
    * @param spec - The domain declaration, typically from `defineDomain`.
+   * @param migration - Optional exact predecessor transformation; all successor records validate before atomic publication.
    * @returns the opened domain handle, typed by the spec.
    */
-  async open<S extends DomainSpec>(spec: S): Promise<Domain<S>> {
+  async open<S extends DomainSpec>(spec: S, migration?: KvMigration): Promise<Domain<S>> {
     if (this.reserved.has(spec.name)) {
       throw new DomainError('already-open', `domain '${spec.name}' is already open`)
     }
@@ -114,7 +115,27 @@ export class DomainFacility {
           `backend '${backendName}' routed for domain '${spec.name}' has no kv facet`,
         )
       }
-      const unit = await backend.kv.open(descriptorOf(spec))
+      const descriptor = descriptorOf(spec)
+      let unit: KvUnit
+      try {
+        unit = await backend.kv.open(descriptor)
+      } catch (error) {
+        if (!(error instanceof StorageError) || error.code !== 'version-mismatch' || migration === undefined) throw error
+        if (backend.kv.migrate === undefined) throw new DomainError('migration-unsupported',
+          `domain '${spec.name}' backend cannot atomically upgrade its unit version`, { cause: error })
+        unit = await backend.kv.migrate(descriptor, { fromVersion: migration.fromVersion, prepare: (snapshot) => {
+          const mutations = migration.prepare(structuredClone(snapshot)), next = stageKvMutations(snapshot, descriptor, mutations)
+          for (const [table, tableSpec] of Object.entries(spec.tables)) {
+            for (const [key, raw] of Object.entries(next.tables[table] ?? {})) {
+              parseRecord(spec.name, table, key, () => tableSpec.valueSchema.parse(raw))
+            }
+          }
+          if (spec.global !== undefined && next.global !== null) {
+            parseRecord(spec.name, '', '', () => spec.global?.schema.parse(next.global))
+          }
+          return mutations
+        } })
+      }
       try {
         const snapshot = await unit.loadAll()
         const tables = new Map<string, Map<string, unknown>>()

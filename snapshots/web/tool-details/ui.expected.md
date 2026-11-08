@@ -384,15 +384,15 @@
       - listitem: review-child — Layout review | {{timestamp}} | persisted
       - listitem: review-grandchild — Narrow layout | {{timestamp}} | persisted
 - button "Inspect"
-- button "List models deepseek" [expanded]
+- button "List models cantilune" [expanded]
 - text: Recorded result
 - list:
   - listitem:
-    - text: deepseek/deepseek-chat
-    - paragraph: DeepSeek Chat
+    - text: cantilune/deepseek-chat
+    - paragraph: Cantilune Chat
   - listitem:
-    - text: deepseek/deepseek-reasoner
-    - paragraph: DeepSeek Reasoner
+    - text: cantilune/deepseek-reasoner
+    - paragraph: Cantilune Reasoner
 - button "Inspect"
 - button "Create subagent 检查工具卡片布局，并列出三个最值得改进的地方。" [expanded]
 - text: Recorded result

@@ -1,0 +1,22 @@
+.conversation {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: min(70vh, 800px);
+  min-height: 320px;
+  position: relative;
+}
+
+.failure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  flex: 1;
+}

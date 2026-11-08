@@ -13,7 +13,7 @@ import type { Config } from '../src/index.ts'
 // child only TMPDIR, so a bare `python3` inside a wrapper would resolve against
 // /bin/sh's default PATH rather than the caller's selected interpreter.
 const PYABS = resolvePythonBin('python3') ?? 'python3'
-import type { PtcBindingFunction, PtcJsonValue, PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
+import type { PtcBindingFunction, PtcJsonValue, PtcRunResult } from '@moonweaveai/dsh-ptc-runtime'
 
 const { failNextReadOf, tempDirs, tempFiles } = vi.hoisted(() => ({
   failNextReadOf: { value: undefined as string | undefined },
@@ -182,7 +182,7 @@ describe('PythonPtcRuntime — seam descriptors and misuse', () => {
     // budget is rejected at load even though the address-space gate alone
     // would admit it (50 MiB * 12 = 600 MiB < 1 GiB - 64 MiB).
     const script = [
-      "import { Context } from '@deepseek-ai/cordis'",
+      "import { Context } from '@moonweaveai/cordis'",
       "import { PythonPtcRuntime } from './packages/experimental/ptc-runtime-python/src/index.ts'",
       'const ctx = new Context()',
       "await ctx.plugin((await import('./packages/session/session-projection/src/index.ts')).default)",
@@ -985,7 +985,7 @@ describe('PythonPtcRuntime — programs and bindings', () => {
         '    "tmpdir": os.environ.get("TMPDIR"),',
         '    "path": os.environ.get("PATH"),',
         '    "home": os.environ.get("HOME"),',
-        '    "token": os.environ.get("DEEPSEEK_API_KEY"),',
+        '    "token": os.environ.get("CANTILUNE_API_KEY"),',
         '}',
       ].join('\n'),
       bindings: [],

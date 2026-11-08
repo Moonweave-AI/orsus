@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/dsh-api-gateway",
+  "name": "@moonweaveai/dsh-api-gateway",
   "description": "Typert Remote Host dispatcher and Client API endpoint",
   "version": "0.2.1-rc.2",
   "publishConfig": {
@@ -7,7 +7,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/api/gateway"
   },
   "type": "module",
@@ -39,8 +39,8 @@
   "dsh": {
     "client": {
       "inject": [
-        "@deepseek-ai/dsh-typert-registry",
-        "@deepseek-ai/dsh-client-connection"
+        "@moonweaveai/dsh-typert-registry",
+        "@moonweaveai/dsh-client-connection"
       ],
       "platform": "web",
       "immediately": true
@@ -60,26 +60,26 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@deepseek-ai/dsh-deque": "workspace:*",
-    "@deepseek-ai/dsh-timeout": "workspace:*",
-    "@deepseek-ai/schemastery": "workspace:~",
+    "@moonweaveai/dsh-deque": "workspace:*",
+    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
     "ws": "^8.21.3",
-    "@deepseek-ai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-api-remote-access": "workspace:*",
-    "@deepseek-ai/dsh-brand": "workspace:*",
-    "@deepseek-ai/dsh-cmdline": "workspace:*",
-    "@deepseek-ai/dsh-client-connection": "workspace:*",
-    "@deepseek-ai/dsh-host-webserver": "workspace:*",
-    "@deepseek-ai/dsh-remote-mock": "workspace:*",
-    "@deepseek-ai/dsh-typert-registry": "workspace:*",
-    "@deepseek-ai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/dsh-api-remote-access": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-cmdline": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-host-webserver": "workspace:*",
+    "@moonweaveai/dsh-remote-mock": "workspace:*",
+    "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@types/ws": "^8.18.1",
-    "@deepseek-ai/cordis": "workspace:~",
+    "@moonweaveai/cordis": "workspace:~",
     "zod": "4.4.3"
   }
 }

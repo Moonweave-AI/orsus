@@ -1,8 +1,8 @@
 /** Serialized Team transactions over the exact live Lead Session log. */
 
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { Context } from '@deepseek-ai/cordis'
-import type { SessionEventMap, SessionId } from '@deepseek-ai/dsh-session'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Context } from '@moonweaveai/cordis'
+import type { SessionEventMap, SessionId } from '@moonweaveai/dsh-session'
 import type { TeamEventType, TeamState } from './projection.ts'
 
 type AppendTeamEvent = <T extends TeamEventType>(type: T, data: SessionEventMap[T]) => void
@@ -65,7 +65,7 @@ export class TeamJournal {
     // Team events never enter the conversation surface. This narrower local
     // capability removes Session.append's conditional surface argument while
     // preserving the event-key/payload correlation.
-    const append = root.session.append.bind(root.session) as unknown as AppendTeamEvent
+    const append: AppendTeamEvent = root.session.append.bind(root.session)
     append(type, data)
     await this.ctx.sessions.flush(root.session)
     this.onCommit(root)

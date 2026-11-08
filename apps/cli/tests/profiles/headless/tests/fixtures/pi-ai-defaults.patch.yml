@@ -5,14 +5,14 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-deepseek
+- id: llm-cantilune
   disabled: true
 
 - id: llm-pi-ai
   config:
     providers:
-      deepseek:
-        apiKeyEnv: DEEPSEEK_API_KEY
+      cantilune:
+        apiKeyEnv: CANTILUNE_API_KEY
         baseURL: !!js process.env.DSH_SNAPSHOT_BASE_URL
         reasoning: low
         modelOverrides:
@@ -24,7 +24,7 @@
   config:
     agents:
       - id: main
-        provider: deepseek
+        provider: cantilune
         model: deepseek-flash
         cwd: !!js process.cwd()
 

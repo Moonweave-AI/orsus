@@ -5,33 +5,33 @@
 /:
   en: c3e6e5964cf9df7d
   zh: a3874301c5f7745f
-/deepseek-ai-dsh-office-to-pdf:
-  en: fc7d38b1fd8bd1d0
-  zh: 580c51545286af31
-/deepseek-ai-dsh-office-to-pdf/summary:
+/moonweaveai-dsh-office-to-pdf:
+  en: b446ff1c96ed3b38
+  zh: 4259150b128ce81f
+/moonweaveai-dsh-office-to-pdf/summary:
   en: 5df2262ee89a5601
   zh: c999e9e5574ee169
-/deepseek-ai-dsh-office-to-pdf/table-of-contents:
+/moonweaveai-dsh-office-to-pdf/table-of-contents:
   en: d152484eb41ac6b4
   zh: a134331a31395608
-/deepseek-ai-dsh-office-to-pdf/use-this-package:
-  en: b92c13cb8f11a03c
-  zh: 091a22d07620394e
-/deepseek-ai-dsh-office-to-pdf/understand-the-implementation:
+/moonweaveai-dsh-office-to-pdf/use-this-package:
+  en: dac81853a4822c4a
+  zh: 599b75dd2463f70f
+/moonweaveai-dsh-office-to-pdf/understand-the-implementation:
   en: 7365ecf20a1ce0d9
   zh: 98a66de0eb89451e
-/deepseek-ai-dsh-office-to-pdf/further-exploration:
+/moonweaveai-dsh-office-to-pdf/further-exploration:
   en: 4d5e635227d14056
   zh: 6c72a032786acd55
-/deepseek-ai-dsh-office-to-pdf/model-experience:
+/moonweaveai-dsh-office-to-pdf/model-experience:
   en: b03ae5780f8495eb
   zh: 2a5428663141e3db
-/deepseek-ai-dsh-office-to-pdf/model-experience/kv-cache-effect:
+/moonweaveai-dsh-office-to-pdf/model-experience/kv-cache-effect:
   en: e77332dfb6691852
   zh: 2d7ce43f908b35ef
-/deepseek-ai-dsh-office-to-pdf/known-limitations-and-deferred-work:
+/moonweaveai-dsh-office-to-pdf/known-limitations-and-deferred-work:
   en: 6cd56e2c8255ffd9
   zh: 75891a4136f929e0
-/deepseek-ai-dsh-office-to-pdf/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-dsh-office-to-pdf/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

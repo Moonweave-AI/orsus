@@ -20,17 +20,20 @@
  * guide registers through those stages unmodified, exactly as a type shipped
  * from another package does — `ui-sidebar-documentpreview` is the live proof.
  */
-import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
+import type {} from '@moonweaveai/dsh-client-shortcuts/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { AssistantLauncher, AssistantConversation, AssistantTitle } from './assistant.tsx'
 import { observeSidebarFocus } from './focus.ts'
 import { registerSidebarShortcuts } from './shortcuts.ts'
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-resources/client'
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { ILayout } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-client-resources/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { ILayout } from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {} from './contract/slots.ts'
 import { GuideBody, type GuideInjected } from './tabs/guide/GuideBody.tsx'
 import { GuideTitle } from './tabs/guide/GuideTitle.tsx'
@@ -45,7 +48,7 @@ import { createSidebarRightStore } from './stores.ts'
 import { en, zh } from './locales.ts'
 import { GUIDE_ID, guideDefinition } from './tabs/guide/definition.ts'
 import { guideTabInfoFactory, tabInfoFactory } from './tab-info.ts'
-import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import type { TabId } from '@moonweaveai/dsh-client-ui-dockkit'
 import { defaultSeed } from './contract/seed.ts'
 
 export type { SidebarRightTarget } from './focus.ts'
@@ -70,7 +73,7 @@ export type {
   SidebarRightTabParams, SidebarRightTabParamsFor, SidebarRightTabParamsMap,
 } from './contract/params.ts'
 // The layout ids and rectangle the navigation face takes, so a caller needs no import from the kit.
-export type { FloatRect, PaneId, TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
+export type { FloatRect, PaneId, TabId, TabRecord } from '@moonweaveai/dsh-client-ui-dockkit'
 export type { PinResource, SidebarRightNavigator, TabOccurrence, SidebarRightOccurrenceId } from './tab-domain.ts'
 export type { SidebarRightKey } from './locales.ts'
 export type { OpenContentIntent } from './stores.ts'
@@ -80,9 +83,18 @@ export type { SidebarRightOpenTab } from './tab-inventory.ts'
 const NS = 'sidebarRight'
 
 /** Required browser services: the slot registry, the frame's panel actions, copy, and the resource model. */
-export const inject = ['slots', 'layout', 'locale', 'resources', 'sessions', 'uiSession', 'shortcuts']
+export const inject = ['slots', 'layout', 'locale', 'resources', 'sessions', 'workspaces', 'uiSession', 'shortcuts',
+  'conversation', 'uiConversation', 'uiWorkspace']
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * Prepare a selected assistant Session before revealing its composer; rejection preserves the previous selection.
+     * @param sessionId - existing or newly created Session selected by the assistant owner.
+     * @mode serial
+     */
+    'sidebar-right/assistant-selecting'(sessionId: SessionId): Promise<void> | void
+  }
   interface Context {
     /** Right-Sidebar navigation and presentation face. */
     sidebarRight: SidebarRightController
@@ -109,14 +121,32 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const tabs = new SidebarRightTabRegistry(ctx)
   const views = new SidebarSessionViews(ctx.sessions)
+  const layout: ILayout = ctx.layout
+  const assistant = createSnapshotStore<{ open: boolean; sessionId?: SessionId }>({ open: false })
+  const assistantKind = 'assistant'
+  const assistantId = '@moonweaveai/dsh-client-ui-sidebar-right/assistant'
   ctx.effect(() => {
     const current = ctx.uiSession.adapter.current
-    const sync = (): void => { views.select(current.getSnapshot().key as SessionId | undefined) }
-    const unsubscribe = current.subscribe(sync)
+    let mainSelection = current.getSnapshot().key
+    const sync = (): void => {
+      const state = assistant.getSnapshot()
+      views.select(state.open ? state.sessionId : current.getSnapshot().key as SessionId | undefined)
+    }
+    const selectMain = (): void => {
+      const selected = current.getSnapshot().key
+      if (selected !== mainSelection) {
+        mainSelection = selected
+        if (layout.panelInfo.getSnapshot().activePanelId === null) {
+          const state = assistant.getSnapshot()
+          if (state.open) assistant.set({ ...state, open: false })
+        }
+      }
+      sync()
+    }
+    const disposers = [current.subscribe(selectMain), layout.panelInfo.subscribe(sync), assistant.subscribe(sync)]
     sync()
-    return () => { unsubscribe(); views.dispose() }
+    return () => { for (const dispose of disposers) dispose(); views.dispose() }
   }, 'ui-sidebar-right: retained Session views')
-  const layout: ILayout = ctx.layout
   // The automatic fullscreen rule as the seats last rendered it: the frame
   // hands them its width as owner props, and every seat reports the same rule.
   let autoFullscreen = false
@@ -136,14 +166,16 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => {
     const sync = (): void => {
       const selected = views.source.getSnapshot().find(view => view.selected)
-      show(layout.panelInfo.getSnapshot().activePanelId === null ? selected?.sessionId : undefined)
+      show(layout.panelInfo.getSnapshot().activePanelId === null || assistant.getSnapshot().open ? selected?.sessionId : undefined)
     }
     const unsubscribeViews = views.source.subscribe(sync)
     const unsubscribePanel = layout.panelInfo.subscribe(sync)
+    const unsubscribeAssistant = assistant.subscribe(sync)
     sync()
     return () => {
       unsubscribeViews()
       unsubscribePanel()
+      unsubscribeAssistant()
       show(undefined)
     }
   }, 'ui-sidebar-right: on-screen Session')
@@ -170,6 +202,11 @@ export function apply(ctx: ClientContext): void {
     // Each Session Context generation owns one Store. Background tab actions
     // use the latest adoption for that Session.
     const adoptions = new Map<SessionId, () => void>()
+    const pendingAssistantOpens = new Set<SessionId>()
+    const revealAssistant = (sessionId: SessionId): void => {
+      if (adoptions.has(sessionId)) controller.openTabIn(sessionId, assistantKind)
+      else pendingAssistantOpens.add(sessionId)
+    }
     const store: typeof handle = {
       ...handle,
       create: (scopeKey) => {
@@ -178,6 +215,7 @@ export function apply(ctx: ClientContext): void {
           const sessionId = scopeKey as SessionId
           adoptions.get(sessionId)?.()
           adoptions.set(sessionId, adopt(sessionId, instance))
+          if (pendingAssistantOpens.delete(sessionId)) controller.openTabIn(sessionId, assistantKind)
         }
         return { ...instance, clearPersisted() {
           instance.clearPersisted()
@@ -200,13 +238,15 @@ export function apply(ctx: ClientContext): void {
       },
     }
 
-    const disposeTypes = [tabs.register(guideDefinition(t))]
+    const disposeTypes = [tabs.register(guideDefinition(t)), tabs.register({
+      id: assistantId, kind: assistantKind, priority: 'builtin', keepMounted: true, title: () => t('assistant.open'),
+    })]
     const disposeSeat = ctx.slots.inject('rightbar', function* () {
       yield ctx.slots.register({
         name: 'rightbar',
         children: { 'rightbar.session': { kind: 'single', scope: 'session' } },
         inject: (): RightbarRootInjected => ({
-          hooks: { views: views.source },
+          hooks: { views: views.source, assistant },
           mountView: reference => views.mount(reference),
         }),
       }, RightbarRoot)
@@ -262,11 +302,77 @@ export function apply(ctx: ClientContext): void {
       },
       inject: () => guideInjected,
     }, GuideBody))
+    const lifetime = new AbortController()
+    let workspaceSelection = 0
+    const disposeAssistant = ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+      name: 'sidebar.right.pane.tab', key: assistantId, locale: NS,
+      inject: (previousId: SessionId) => ({ hooks: { assistantHierarchy: ctx.uiWorkspace.sessionHierarchy },
+        selectSession: (sessionId: SessionId) => controller.openAssistant(sessionId),
+        openWorkspace: async (workspaceId, prepare) => {
+          const selection = ++workspaceSelection
+          const sessionId = await ctx.sessions.create({ workspaceId })
+          const isCurrent = (): boolean => {
+            const state = assistant.getSnapshot()
+            return !lifetime.signal.aborted && selection === workspaceSelection
+              && state.open && state.sessionId === previousId && controller.isExpanded()
+              && controller.commandTarget(null)?.sessionId === previousId && controller.active()?.kind === assistantKind
+          }
+          if (!isCurrent()) return
+          const reference = ctx.sessions.retain(sessionId, { source: 'sidebarView' })
+          try {
+            await ctx.serial('sidebar-right/assistant-selecting', sessionId)
+            if (!isCurrent()) return
+            prepare(sessionId)
+            assistant.set({ open: true, sessionId })
+            revealAssistant(sessionId)
+          } finally {
+            reference.release()
+          }
+        } } satisfies import('./assistant.tsx').AssistantConversationInjected),
+    }, AssistantConversation))
+    const disposeAssistantTitle = ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
+      name: 'sidebar.right.pane.tab.title', key: assistantId,
+    }, AssistantTitle))
+    let opening: Promise<SessionId | undefined> | undefined
+    let openingTarget: SessionId | undefined
+    const openAssistant = (requestedSessionId?: SessionId): Promise<SessionId | undefined> => {
+      if (opening !== undefined && openingTarget === requestedSessionId) return opening
+      openingTarget = requestedSessionId
+      const selection = ++workspaceSelection
+      const isCurrent = (): boolean => !lifetime.signal.aborted && selection === workspaceSelection
+      const operation = (async () => {
+        const currentId = ctx.uiSession.adapter.current.getSnapshot().key
+        const currentSessionId = currentId as SessionId | undefined
+        const workspaceId = ctx.workspaces.list.getSnapshot().items
+          .find(workspace => workspace.sessionIds.includes(currentId as SessionId))?.workspaceId
+        const sessionId = requestedSessionId ?? assistant.getSnapshot().sessionId ?? currentSessionId ?? await ctx.sessions.create({
+          ...(workspaceId === undefined ? {} : { workspaceId }),
+        })
+        if (!isCurrent()) return
+        await ctx.serial('sidebar-right/assistant-selecting', sessionId)
+        if (!isCurrent()) return
+        assistant.set({ open: true, sessionId })
+        revealAssistant(sessionId)
+        return sessionId
+      })().finally(() => { if (opening === operation) opening = undefined })
+      opening = operation
+      return operation
+    }
+    const disposeAssistantOpener = controller.registerAssistantOpener(openAssistant)
+    const disposeLauncher = ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay', id: 'sidebar.assistant', locale: NS,
+      inject: () => ({ openAssistant: () => controller.openAssistant() }),
+    }, AssistantLauncher))
     const disposeGuideTitle = ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
       { name: 'sidebar.right.pane.tab.title', key: GUIDE_ID },
       GuideTitle,
     ))
     return () => {
+      lifetime.abort()
+      disposeAssistantOpener()
+      disposeLauncher()
+      disposeAssistantTitle()
+      disposeAssistant()
       disposeGuideTitle()
       disposeGuide()
       disposeExpand()

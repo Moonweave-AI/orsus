@@ -2,9 +2,10 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import Storage, { storageBackendServiceKey } from '@deepseek-ai/dsh-storage'
+import { Context } from '@moonweaveai/cordis'
+import Storage, { storageBackendServiceKey } from '@moonweaveai/dsh-storage'
 import { runKvBackendContract } from '../../storage/tests/contract.ts'
+import { runKvMigrationContract } from '../../storage/tests/migration-contract.ts'
 import { Config, JsonStorageBackend, apply } from '../src/index.ts'
 
 const roots: string[] = []
@@ -95,6 +96,11 @@ describe('json backend specifics', () => {
     await expect(unit.putRecord('t', 'k2', { v: 'also rejected' })).rejects.toThrow()
     await expect(unit.deleteRecord('t', 'k')).rejects.toThrow()
     await expect(unit.setGlobal({ g: 'rejected' })).rejects.toThrow()
+    await expect(unit.batch!([
+      { operation: 'delete', table: 't', key: 'k' },
+      { operation: 'put', table: 't', key: 'k2', value: { v: 'rejected batch' } },
+      { operation: 'global', value: { g: 'rejected batch' } },
+    ])).rejects.toThrow()
     await rm(path, { recursive: true })
     await rename(backup, path)
     const snapshot = await unit.loadAll()
@@ -250,6 +256,16 @@ describe('json backend specifics', () => {
 
 describe('per-record layout', () => {
   const descriptor = { name: 'recs', version: 2, layout: 'per-record' as const, tables: ['t'], hasGlobal: true }
+
+  it('does not advertise atomic multi-record batches', async () => {
+    const backend = new JsonStorageBackend(await freshRoot())
+    try {
+      const unit = await backend.kv.open(descriptor)
+      expect(typeof unit.batch).toBe('undefined')
+    } finally {
+      await backend.close()
+    }
+  })
   const recordPath = (root: string, key: string): string => join(root, 'recs', 't', `${key}.json`)
 
   it('stores one version-stamped document per record and defers materialization', async () => {
@@ -524,4 +540,9 @@ describe('per-record layout', () => {
     expect(await unit6.loadAll()).toEqual({ tables: { t: {} }, global: null })
     await backend6.close()
   })
+})
+
+runKvMigrationContract('json', async () => {
+  const root = await freshRoot()
+  return { backend: new JsonStorageBackend(root), reopen: async () => new JsonStorageBackend(root) }
 })

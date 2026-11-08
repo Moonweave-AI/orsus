@@ -2,7 +2,8 @@
  * Typecheck Markdown `ts` fences against the workspace API. `ignore-check` fences are reported as
  * opt-outs; generated catalog fragments and source-equivalence blocks are skipped here because their
  * owning gates verify them. Byte-identical `.zh.md` copies reuse their unsuffixed sibling's check. A
- * build-coordinated mode consumes existing declarations without emit.
+ * build-coordinated mode consumes existing declarations without emit. Older upgrade guides remain
+ * frozen release history and are reported separately from current-API compilation.
  */
 
 import { execFileSync } from 'node:child_process'
@@ -10,6 +11,7 @@ import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { builtDeclarationPath } from './doc-typecheck-paths.ts'
+import { isFrozenUpgradeGuidePath } from './doc-typecheck-scope.ts'
 import { markdownFences } from './markdown.ts'
 import { partitionPairedMarkdownDerivatives } from './paired-markdown-derivatives.ts'
 import { isArchivedAgentNotePath } from './repo-files.ts'
@@ -212,7 +214,21 @@ for (const pattern of markdownGlobs) {
 }
 files.sort()
 
-const extracted = files.flatMap(extractBlocks)
+const manifest: unknown = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+if (manifest === null || typeof manifest !== 'object' || !('version' in manifest) || typeof manifest.version !== 'string') {
+  throw new Error('doc-typecheck: root package.json must declare a version')
+}
+const currentFiles: string[] = []
+const historicalFiles: string[] = []
+for (const file of files) {
+  const target = isFrozenUpgradeGuidePath(relative(root, file), manifest.version) ? historicalFiles : currentFiles
+  target.push(file)
+}
+const historicalBlocks = historicalFiles.flatMap(extractBlocks)
+console.log(`doc-typecheck: ${historicalFiles.length} frozen historical guide file(s), `
+  + `${historicalBlocks.length} recognized TypeScript fence(s) not checked against the current API.`)
+
+const extracted = currentFiles.flatMap(extractBlocks)
 const { primary: all, derivatives } = partitionPairedMarkdownDerivatives(
   extracted,
   block => block.file,

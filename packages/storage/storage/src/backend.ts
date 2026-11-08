@@ -3,7 +3,7 @@
  * (a file-tree root, a database file) and exposes operation groups over it.
  * This module defines the normative contract text for backend implementers; the shared
  * conformance suite in `tests/contract.ts` checks every rule.
- * @module @deepseek-ai/dsh-storage/src/backend
+ * @module @moonweaveai/dsh-storage/src/backend
  */
 
 /** Allowed format for unit and table names: safe as a file name and as a SQL identifier segment without escaping. */
@@ -40,6 +40,34 @@ export interface KvFacet {
    * @returns the opened unit.
    */
   open(descriptor: KvUnitDescriptor): Promise<KvUnit>
+
+  /**
+   * Upgrade one closed unit from an exact older version, publishing its mutations and new stamp atomically.
+   * The preparation callback is synchronous and must leave its detached input unchanged. A failed preparation
+   * or known uncommitted write preserves the old unit; uncertain commits require reopening the backend.
+   * Omitted when the provider/layout cannot upgrade atomically; callers never emulate this with separate writes.
+   * @param descriptor - Successor identity and complete declared table set; its version must increase.
+   * @param migration - Exact predecessor and owner-supplied finite transformation.
+   * @returns the upgraded open unit, after durability; regular old-version opens subsequently reject.
+   */
+  migrate?(descriptor: KvUnitDescriptor, migration: KvMigration): Promise<KvUnit>
+}
+
+/** Detached opaque records supplied to an owner's synchronous format migration. */
+export interface KvSnapshot {
+  readonly tables: Record<string, Record<string, unknown>>
+  readonly global: unknown
+}
+
+/** One monotonic unit-format transition; the provider owns atomic publication and version fencing. */
+export interface KvMigration {
+  readonly fromVersion: number
+  /**
+   * Prepare mutations without external effects or asynchronous work.
+   * @param snapshot - Detached predecessor records; successor-only tables are empty.
+   * @returns finite mutations applied together with the successor stamp.
+   */
+  readonly prepare: (snapshot: KvSnapshot) => readonly KvMutation[]
 }
 
 /** Static identity and shape of one KV unit, projected from its owner's spec. */
@@ -83,6 +111,18 @@ export interface KvUnitDescriptor {
  * rejects with `closed`.
  */
 export interface KvUnit {
+  /**
+   * Commit a finite set of mutations as one durable operation. Mutations run
+   * in array order; rejection leaves the preceding state intact unless the
+   * error is `commit-uncertain`, which requires closing and reopening the
+   * affected medium before further use. Omitted when the medium/layout cannot provide
+   * atomic multi-record writes; callers must never emulate it sequentially.
+   * Write ordering, including reads used as preconditions, belongs to the caller.
+   * @param mutations - Mutations confined to this unit.
+   * @returns resolution after all mutations are durable together.
+   */
+  batch?(mutations: readonly KvMutation[]): Promise<void>
+
   /**
    * Read the full current snapshot.
    * @returns every table's records keyed by table name, plus the global
@@ -136,3 +176,9 @@ export interface KvUnit {
    */
   close(): Promise<void>
 }
+
+/** One mutation in an atomic KV batch; values follow the primitive JSON rules. */
+export type KvMutation =
+  | { readonly operation: 'put'; readonly table: string; readonly key: string; readonly value: unknown }
+  | { readonly operation: 'delete'; readonly table: string; readonly key: string }
+  | { readonly operation: 'global'; readonly value: unknown }

@@ -1,0 +1,30 @@
+.dialog { width: min(560px, 100%); min-width: 0; max-height: 100%; background: var(--dsw-alias-bg-base); }
+.scrollContent { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.content { display: grid; gap: 16px; min-width: 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.6; }
+.description { margin: 0; color: var(--dsw-alias-label-secondary); }
+.task { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.task > svg { flex: none; margin-top: 3px; color: var(--dsw-alias-label-secondary); }
+.task h3 { margin: 0; overflow-wrap: anywhere; font-size: 16px; line-height: 1.5; font-weight: 500; }
+.facts { display: grid; gap: 0; margin: 0; padding: 8px 0; border-block: 0.5px solid var(--dsw-alias-border-l1); }
+.facts > div { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 32px; padding: 4px 0; }
+.facts dt { display: flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); }
+.facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.identity { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.identity > :first-child { flex: none; }
+.identity > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.count { color: var(--dsw-alias-label-secondary); font-weight: 400; }
+.section { display: grid; gap: 8px; min-width: 0; }
+.section + .section { padding-top: 16px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.section h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: inherit; font-weight: 500; }
+.instruction, .command { margin: 0; max-height: 240px; padding: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: transparent; }
+.command { font-family: var(--ds-font-family-code); }
+.inputs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.inputs li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.inputs li > :first-child { flex: none; }
+.inputs li > span { overflow-wrap: anywhere; }
+.error { margin: 0; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
+.pending { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--dsw-alias-label-secondary); }
+@media (max-width: 480px) {
+  .facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 0; }
+  .identity > :first-child { width: 24px; height: 24px; }
+}

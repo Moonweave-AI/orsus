@@ -3,13 +3,13 @@
 
 - insert:
     - id: webhook-runtime
-      name: '@deepseek-ai/dsh-webhook'
+      name: '@moonweaveai/dsh-webhook'
 
     - id: github-webhook-real-e2e-rule
       name: './github-webhook-rule.mjs'
       config:
         source: github-real-e2e
-        repository: deepseek-ai/deepseek-harness
+        repository: Moonweave-AI/cantilune
         workspacePath: !!js process.env.DSH_GITHUB_E2E_WORKSPACE
         marker: !!js process.env.DSH_GITHUB_E2E_MARKER
         agentPreset: minimal
@@ -22,13 +22,13 @@
         webServer: true
       config:
         - id: github-webhook-real-e2e-server
-          name: '@deepseek-ai/dsh-host-webserver'
+          name: '@moonweaveai/dsh-host-webserver'
           config:
             host: '127.0.0.1'
             port: !!js Number(process.env.DSH_GITHUB_WEBHOOK_PORT)
 
         - id: github-webhook-real-e2e-adapter
-          name: '@deepseek-ai/dsh-webhook-github'
+          name: '@moonweaveai/dsh-webhook-github'
           config:
             source: github-real-e2e
             path: /github

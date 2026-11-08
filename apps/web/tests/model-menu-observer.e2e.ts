@@ -26,7 +26,7 @@ const PROVIDERS = [
     : { id: `${provider.prefix.toLowerCase()}-model-${index + 1}`, name: `${provider.prefix} Model ${index + 1}` }),
 }))
 const EXPECTED_GROUPS = [
-  { label: 'DeepSeek', rows: ['DeepSeek-V4-Flash', 'DeepSeek-V4-Flash-Vision-Exp'] },
+  { label: 'Cantilune', rows: ['Cantilune-V4-Flash', 'Cantilune-V4-Flash-Vision-Exp'] },
   ...PROVIDERS.map(provider => ({ label: provider.name, rows: provider.models.map(model => model.name) })),
 ]
 

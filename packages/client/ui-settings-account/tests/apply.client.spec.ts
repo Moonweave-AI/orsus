@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /** Account operations in the shipped client composition, in Desktop and in a plain browser. */
 import { afterEach, beforeEach, expect, vi } from 'vitest'
-import { ok } from '@deepseek-ai/dsh-remote-mock'
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
+import { ok } from '@moonweaveai/dsh-remote-mock'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
 import type {
   AccountBonusBatch, AccountBonusOrderId, AccountDetails, AccountUserId, AccountView, SignInAttemptId,
-} from '@deepseek-ai/dsh-deepseek-account/types'
-import type { QuotaNoticeOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
-import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+} from '@moonweaveai/dsh-cantilune-account/types'
+import type { QuotaNoticeOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
+import type { ThemeRuntime } from '@moonweaveai/dsh-client-ui-theme/client'
+import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { Config as OnboardingConfig } from '../src/index.ts'
 import { ChatSettingsSchema as ChatConfig } from '../../ui-chat/src/chat-settings.ts'
 import { DeveloperToolsSettingsSchema as SettingsConfig } from '../../ui-settings/src/developer-tools-settings.ts'
@@ -23,7 +23,7 @@ import { AccountQuotaNotice } from '../src/client/AccountQuotaNotice.tsx'
 import type { AccountQuotaNoticeInjected } from '../src/client/AccountQuotaNotice.tsx'
 
 const it = createClientTest({ roster: webApp })
-const SELF = '@deepseek-ai/dsh-client-ui-settings-account'
+const SELF = '@moonweaveai/dsh-client-ui-settings-account'
 const view: AccountView = {
   status: 'signed-out', attempt: null,
   links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' },
@@ -127,7 +127,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
   expect(entry.inject!()).toBe(actions)
-  expect(resolveSlotLabel(entry.options.label)).toBe('Account')
+  expect(resolveSlotLabel(entry.options.label)).toBe('Account and usage')
   actions.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
   expect(support.searchParams.get('prefill_uid')).toBe('account-user')
@@ -262,21 +262,21 @@ it('keeps successful account refreshes silent and reports only failed reads', as
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   await actions.refreshAccount()
   for (const spy of [output, info, log]) {
-    expect(spy.mock.calls.filter(call => String(call[0]).startsWith('[deepseek-account]'))).toEqual([])
+    expect(spy.mock.calls.filter(call => String(call[0]).startsWith('[cantilune-account]'))).toEqual([])
   }
   c.mock.remote.account.getProfile.mockResolvedValueOnce(ok({ status: 'failed' }))
   c.mock.remote.account.getBalance.mockRejectedValueOnce(new Error('private-transport-detail'))
   await actions.refreshAccount()
-  expect(output).toHaveBeenCalledWith('[deepseek-account] account read failed', expect.objectContaining({
+  expect(output).toHaveBeenCalledWith('[cantilune-account] account read failed', expect.objectContaining({
     field: 'profile',
   }))
-  expect(output).toHaveBeenCalledWith('[deepseek-account] account read failed', expect.objectContaining({
+  expect(output).toHaveBeenCalledWith('[cantilune-account] account read failed', expect.objectContaining({
     field: 'balance',
   }))
   expect(JSON.stringify(output.mock.calls)).not.toContain('private-transport-detail')
   c.mock.remote.account.getBalance.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private-rpc-detail', {}) })
   await actions.refreshAccount()
-  expect(output).toHaveBeenCalledWith('[deepseek-account] account read failed', expect.objectContaining({
+  expect(output).toHaveBeenCalledWith('[cantilune-account] account read failed', expect.objectContaining({
     field: 'balance',
   }))
   expect(JSON.stringify(output.mock.calls)).not.toContain('private-rpc-detail')
@@ -703,7 +703,7 @@ it('forwards live account notices and removes their subscriptions', async ({ sta
   const unavailable = vi.fn()
   const offExpired = actions.subscribeSessionExpired!(expired)
   const offUnavailable = actions.subscribeModelSignInRequired!(unavailable)
-  for (const event of ['deepseek-account/session-expired', 'deepseek-account/model-sign-in-required']) {
+  for (const event of ['cantilune-account/session-expired', 'cantilune-account/model-sign-in-required']) {
     c.mock.streams.push('$events', { type: 'emit', event, args: [] })
   }
   await c.flush()
@@ -711,7 +711,7 @@ it('forwards live account notices and removes their subscriptions', async ({ sta
   expect(unavailable).toHaveBeenCalledOnce()
   offExpired()
   offUnavailable()
-  for (const event of ['deepseek-account/session-expired', 'deepseek-account/model-sign-in-required']) {
+  for (const event of ['cantilune-account/session-expired', 'cantilune-account/model-sign-in-required']) {
     c.mock.streams.push('$events', { type: 'emit', event, args: [] })
   }
   await c.flush()

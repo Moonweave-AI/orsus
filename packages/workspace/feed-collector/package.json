@@ -1,0 +1,120 @@
+{
+  "name": "@moonweaveai/dsh-feed-collector",
+  "description": "Built-in public information feed collection and source catalog",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/workspace/feed-collector"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./catalog": {
+      "types": "./lib/types/catalog.d.ts",
+      "default": "./lib/types/catalog.js"
+    },
+    "./desktop-types": {
+      "types": "./lib/types/desktop-types.d.ts",
+      "default": "./lib/types/desktop-types.js"
+    },
+    "./bounded-fetch": {
+      "types": "./lib/types/bounded-fetch.d.ts",
+      "default": "./lib/types/bounded-fetch.js"
+    },
+    "./collection": {
+      "types": "./lib/types/collection.d.ts",
+      "default": "./lib/types/collection.js"
+    },
+    "./desktop-provider": {
+      "types": "./lib/types/desktop-provider.d.ts",
+      "default": "./lib/types/desktop-provider.js"
+    },
+    "./legacy-flow-exclusions": {
+      "types": "./lib/types/legacy-flow-exclusions.d.ts",
+      "default": "./lib/types/legacy-flow-exclusions.js"
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
+    "@moonweaveai/dsh-api-space-controller": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "1.76.0",
+    "@mozilla/readability": "0.6.0",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/dsh-web-fetch-http": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "fast-xml-parser": "5.11.1",
+    "fast-xml-validator": "1.4.2",
+    "feedsmith": "3.0.1",
+    "jsdom": "29.1.1",
+    "parse5": "8.0.1",
+    "postal-mime": "4.2.0",
+    "protobufjs": "7.6.5",
+    "qrcode-generator": "2.0.4",
+    "undici": "8.11.2",
+    "youtubei.js": "18.3.0",
+    "zod": "4.4.3",
+    "js-yaml": "^4.3.2"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/dsh-http-proxy": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
+    "@moonweaveai/dsh-api-space-controller": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
+    "@moonweaveai/dsh-web": "workspace:*",
+    "@moonweaveai/dsh-web-search-searxng": "workspace:*",
+    "@types/js-yaml": "^4.0.9",
+    "@types/jsdom": "28.0.3"
+  },
+  "scripts": {
+    "bundle": "tsdown"
+  }
+}

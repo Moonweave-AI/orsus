@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import LlmRuntime, { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import type { StreamChunk } from '@deepseek-ai/dsh-llm'
+import { Context } from '@moonweaveai/cordis'
+import LlmRuntime, { createUserMessage, ReasoningEffortId } from '@moonweaveai/dsh-llm'
+import type { StreamChunk } from '@moonweaveai/dsh-llm'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 const configurations = new WeakMap<Context, Awaited<ReturnType<typeof liveConfig>>>()
-import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
-import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import * as LlmPiAi from '@moonweaveai/dsh-llm-pi-ai'
+import { PiAiAdapter } from '@moonweaveai/dsh-llm-pi-ai'
+import type { ContextFormed } from '@moonweaveai/dsh-llm'
 import { getAllBuiltinModels, getBuiltinModels, getBuiltinProviders } from '@earendil-works/pi-ai/providers/all'
 import { AssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
@@ -19,7 +19,7 @@ import { assemble } from './assemble.ts'
 import { memoryAuth } from './auth-double.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }
@@ -541,12 +541,12 @@ describe('catalog routes with per-model configuration', () => {
         deepseek: {
           apiKeyEnv: KEY_ENV,
           baseURL: `${server.url}/v1`,
-          models: [{ id: 'deepseek-preview', contextWindow: 200_000, maxTokens: 8192 }],
+          models: [{ id: 'cantilune-preview', contextWindow: 200_000, maxTokens: 8192 }],
         },
       },
     })
 
-    const result = await assemble(ctx, { provider: 'deepseek', model: 'deepseek-preview', messages: [] })
+    const result = await assemble(ctx, { provider: 'deepseek', model: 'cantilune-preview', messages: [] })
     expect(result.finish).toEqual({ kind: 'stop' })
     // The catalog route keeps its catalog protocol, so the new model reaches
     // the same endpoint shape the shipped models use.
@@ -557,7 +557,7 @@ describe('catalog routes with per-model configuration', () => {
     const server = await mockServer([])
     const ctx = await harness({
       providers: {
-        deepseek: { baseURL: server.url, models: [{ id: 'deepseek-preview', contextWindow: 1, maxTokens: 1 }] },
+        deepseek: { baseURL: server.url, models: [{ id: 'cantilune-preview', contextWindow: 1, maxTokens: 1 }] },
       },
     })
 
@@ -769,7 +769,7 @@ describe('per-model reasoning efforts', () => {
 })
 
 describe('modelOverrides', () => {
-  const deepseekModel = (): Model<Api> => {
+  const cantiluneModel = (): Model<Api> => {
     const [model] = getBuiltinModels('deepseek')
     if (model === undefined) throw new Error('the installed catalog ships no deepseek model')
     return model
@@ -777,12 +777,12 @@ describe('modelOverrides', () => {
 
   it('reshapes one catalog model while the rest of the catalog keeps serving', () => {
     const catalogSize = getBuiltinModels('deepseek').length
-    const target = deepseekModel()
+    const target = cantiluneModel()
     const resolved = resolveProfiles({
       deepseek: {
         modelOverrides: {
           [target.id]: {
-            name: 'DeepSeek (proxied)',
+            name: 'Cantilune (proxied)',
             maxTokens: 4096,
             reasoningEfforts: { off: null, high: 'high' },
           },
@@ -796,7 +796,7 @@ describe('modelOverrides', () => {
     // The whole catalog still serves — that is the difference from `models`,
     // which replaces it.
     expect(models).toHaveLength(catalogSize)
-    expect(reshaped.name).toBe('DeepSeek (proxied)')
+    expect(reshaped.name).toBe('Cantilune (proxied)')
     expect(getSupportedThinkingLevels(reshaped)).toEqual(['off', 'high'])
     // An override's cap is explicit configuration, so it becomes the request
     // default exactly as a models entry's would.
@@ -818,7 +818,7 @@ describe('modelOverrides', () => {
         modelOverrides: { m: { name: 'renamed' } },
       },
     })).toThrow(/a declared route spells every model out/)
-    const declaredOnly = deepseekModel()
+    const declaredOnly = cantiluneModel()
     expect(() => resolveProfiles({
       deepseek: {
         models: [{ id: declaredOnly.id }],
@@ -834,7 +834,7 @@ describe('modelOverrides', () => {
     // indirection mirrors that boundary by sidestepping the literal check.
     const smuggled = { name: 'x', id: 'other' }
     expect(() => resolveProfiles({
-      deepseek: { modelOverrides: { [deepseekModel().id]: smuggled } },
+      deepseek: { modelOverrides: { [cantiluneModel().id]: smuggled } },
     })).toThrow(/sets "id", which is the dict key/)
   })
 })
@@ -1226,14 +1226,14 @@ describe('configurable-provider directory', () => {
   it('keeps the previous directory when a route collides with another adapter family', async () => {
     const ctx = await bootWithSettings({})
     ctx.llm.registerConfigurableProviders([
-      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] },
+      { provider: 'cantilune-official', displayName: 'Cantilune', settingsNs: 'llm-cantilune', settingsPath: [] },
     ])
     const before = ctx.llm.listConfigurableProviders().length
     expect(before).toBeGreaterThan(30)
 
     await configurations.get(ctx)!.update({
       providers: {
-        'deepseek-official': {
+        'cantilune-official': {
           api: 'openai-completions',
           baseURL: 'https://acme.test/v1',
           models: [{ id: 'm', contextWindow: 1, maxTokens: 1 }],
@@ -1244,8 +1244,8 @@ describe('configurable-provider directory', () => {
     // The refused swap costs a diagnostic, not the directory: every entry the
     // page needs is still declared.
     expect(ctx.llm.listConfigurableProviders()).toHaveLength(before)
-    expect(ctx.llm.listConfigurableProviders().find(entry => entry.provider === 'deepseek-official')?.settingsNs)
-      .toBe('llm-deepseek')
+    expect(ctx.llm.listConfigurableProviders().find(entry => entry.provider === 'cantilune-official')?.settingsNs)
+      .toBe('llm-cantilune')
   })
 
   it('replaces its entries atomically as declared routes come and go', async () => {

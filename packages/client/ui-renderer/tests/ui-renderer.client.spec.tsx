@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup } from '@testing-library/react'
-import { Context } from '@deepseek-ai/cordis'
+import { Context } from '@moonweaveai/cordis'
 import { SlotRegistry } from '../src/client/registry.ts'
 import type { SlotScopeAdapter, StandardSourceBinding } from '../src/client/index.ts'
-import { apply as nodeApply } from '@deepseek-ai/dsh-client-ui-renderer'
+import { apply as nodeApply } from '@moonweaveai/dsh-client-ui-renderer'
 import * as UiRenderer from '../src/client/index.ts'
 
 const mounted: (() => void)[] = []
@@ -100,4 +100,39 @@ describe('UI renderer plugin', () => {
     expect(ctx.get('uiRenderer')).toBeUndefined()
     expect(() => slots.renderSlot('root', {})).toThrow('not installed')
   })
+})
+
+it('keeps a mounted root subscribed across asynchronous layout disposal and replacement', async () => {
+  const { ctx, fiber: renderer } = await bench()
+  const first = ctx.plugin({ inject: ['slots'], apply(scope: Context) {
+    scope.slots.register({ name: 'root' }, () => <b>First layout</b>)
+  } })
+  await first.await()
+  const el = container()
+  act(() => { mounted.push(ctx.uiRenderer.mount(el)) })
+  expect(el.textContent).toBe('First layout')
+
+  await stabilize(async () => { await first.dispose() })
+  expect(el.querySelector('[data-slot-error="root"]')?.getAttribute('role')).toBe('alert')
+  expect(el.textContent).toContain('waiting for its replacement')
+
+  // The old fiber has fully drained before a new module can register its replacement.
+  const second = ctx.plugin({ inject: ['slots'], apply(scope: Context) {
+    scope.slots.register({ name: 'root' }, () => <b>Replacement layout</b>)
+  } })
+  await stabilize(async () => { await second.await() })
+  expect(el.textContent).toBe('Replacement layout')
+  expect(el.querySelector('[data-slot-error="root"]')).toBeNull()
+  await stabilize(async () => { await second.dispose() })
+  expect(el.querySelector('[role="alert"]')).not.toBeNull()
+  act(() => { for (const unmount of mounted.splice(0)) unmount() })
+  await renderer.dispose()
+})
+
+it('still rejects a first mount without a root layout registration', async () => {
+  const ctx = new Context()
+  const renderer = ctx.plugin({ inject: [...UiRenderer.inject], apply: UiRenderer.apply })
+  await renderer.await()
+  expect(() => ctx.uiRenderer.mount(container())).toThrow(/no registration/)
+  await renderer.dispose()
 })

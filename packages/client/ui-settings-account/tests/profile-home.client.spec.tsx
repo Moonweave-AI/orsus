@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import { ProfileHome } from '../src/client/ProfileHome.tsx'
+import { en, zh, type AccountKey } from '../src/client/locales.ts'
+import type { UsageReport } from '../src/client/usage-view.ts'
+
+const t = (copy: Record<AccountKey, string>) => (key: AccountKey) => copy[key]
+const today = new Date()
+const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
+const report: UsageReport = {
+  points: [], calls: [], messages: [], longestTaskMs: 30 * 60_000,
+  days: [{ time: start, tokens: 1200 }, { time: start - 86_400_000, tokens: 2_000_000_000 }],
+}
+
+it('shows lifetime totals, edits the local name, and switches the heatmap', async () => {
+  const updateProfile = vi.fn(async () => {})
+  const loadUsage = vi.fn(async () => report)
+  render(<ProfileHome loadUsage={loadUsage} name="Ada" contact="ada@example.com" avatar={undefined}
+    avatarFailed={() => {}} updateProfile={updateProfile} t={t(en)} />)
+  expect((await screen.findAllByText('2.0B')).length).toBeGreaterThan(0)
+  expect(screen.getByText('@ada')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Weekly' }))
+  const weekly = document.querySelector('button[style]') as HTMLButtonElement
+  fireEvent.mouseEnter(weekly)
+  expect(screen.getByRole('status').textContent).toContain('Week of')
+  fireEvent.click(screen.getByRole('button', { name: 'Cumulative' }))
+  fireEvent.mouseEnter(document.querySelector('button[style]') as HTMLButtonElement)
+  expect(screen.getByRole('status').textContent).toContain('Through the week of')
+  fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
+  const cell = document.querySelector('button[style]') as HTMLButtonElement
+  fireEvent.mouseEnter(cell)
+  expect(screen.getByRole('status')).toBeTruthy()
+  fireEvent.mouseLeave(cell.parentElement!.parentElement!.parentElement!)
+  fireEvent.focus(cell)
+  fireEvent.blur(cell)
+  fireEvent.click(screen.getByRole('button', { name: 'Ada' }))
+  const input = screen.getByRole('textbox', { name: en.usageEditName })
+  fireEvent.change(input, { target: { value: '  ' } })
+  fireEvent.blur(input)
+  expect(updateProfile).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Ada' }))
+  fireEvent.change(screen.getByRole('textbox', { name: en.usageEditName }), { target: { value: 'Ada' } })
+  fireEvent.blur(screen.getByRole('textbox', { name: en.usageEditName }))
+  expect(updateProfile).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Ada' }))
+  fireEvent.keyDown(screen.getByRole('textbox', { name: en.usageEditName }), { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: 'Ada' }))
+  fireEvent.change(screen.getByRole('textbox', { name: en.usageEditName }), { target: { value: 'Cantilune' } })
+  fireEvent.keyDown(screen.getByRole('textbox', { name: en.usageEditName }), { key: 'Enter' })
+  expect(updateProfile).toHaveBeenCalledWith({ name: 'Cantilune' })
+  const picker = screen.getByLabelText(en.usageEditAvatar)
+  await act(async () => { fireEvent.change(picker) })
+  expect(updateProfile).toHaveBeenCalledTimes(1)
+
+}, 15_000)
+
+it('uses Chinese units, a handle without an at-sign, and an empty report', async () => {
+  const updateProfile = vi.fn(async () => {})
+  render(<ProfileHome loadUsage={async () => { throw new Error('offline') }} name={null} contact="ada" avatar={undefined}
+    avatarFailed={() => {}} t={t(zh)} />)
+  expect(await screen.findByText(zh.signedIn)).toBeTruthy()
+  expect(screen.getAllByText('ada').length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByRole('button', { name: zh.signedIn }))
+  fireEvent.keyDown(screen.getByRole('textbox', { name: zh.usageEditName }), { key: 'Escape' })
+  const ignored = screen.getAllByLabelText(zh.usageEditAvatar).at(-1) as HTMLInputElement
+  Object.defineProperty(ignored, 'files', { configurable: true, value: [new File(['x'], 'a.png')] })
+  await act(async () => { fireEvent.change(ignored) })
+  expect(updateProfile).not.toHaveBeenCalled()
+  cleanup()
+  render(<ProfileHome loadUsage={async () => ({ points: [], calls: [], messages: [], longestTaskMs: 5 * 3_600_000,
+    days: [{ time: start, tokens: 10_000_000_000 }] })}
+  name="贝" contact="" avatar={undefined} avatarFailed={() => {}} updateProfile={async () => {}} t={t(zh)} />)
+  expect(await screen.findByText(/小时/)).toBeTruthy()
+  expect(screen.getAllByText('100亿').length).toBeGreaterThan(0)
+  cleanup()
+  render(<ProfileHome loadUsage={async () => ({ points: [], calls: [], messages: [], longestTaskMs: 0,
+    days: [{ time: start, tokens: 100_000_000_000 }] })}
+  name="A" contact={null} avatar={undefined} avatarFailed={() => {}} t={t(en)} />)
+  expect((await screen.findAllByText('100B')).length).toBeGreaterThan(0)
+  cleanup()
+  const pending = Promise.withResolvers<UsageReport>()
+  const view = render(<ProfileHome loadUsage={() => pending.promise} name="A" contact={null} avatar={undefined} avatarFailed={() => {}} t={t(en)} />)
+  view.unmount()
+  await act(async () => { pending.resolve(report) })
+  const failing = Promise.withResolvers<UsageReport>()
+  const late = render(<ProfileHome loadUsage={() => failing.promise} name="A" contact={null} avatar={undefined} avatarFailed={() => {}} t={t(en)} />)
+  late.unmount()
+  await act(async () => { failing.reject(new Error('late')) })
+})

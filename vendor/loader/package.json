@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/cordis-plugin-loader",
+  "name": "@moonweaveai/cordis-plugin-loader",
   "description": "Plugin loader for cordis",
   "version": "1.0.6",
   "publishConfig": {
@@ -7,7 +7,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "vendor/loader"
   },
   "type": "module",
@@ -30,7 +30,7 @@
   "author": "Shigma <shigma10826@gmail.com>",
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
+    "@moonweaveai/cordis": "workspace:~",
     "node-addon-require-builtin": "^0.1.9"
   },
   "peerDependenciesMeta": {
@@ -39,7 +39,7 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/cosmokit": "workspace:~",
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@moonweaveai/cosmokit": "workspace:~",
+    "@moonweaveai/schemastery": "workspace:~"
   }
 }

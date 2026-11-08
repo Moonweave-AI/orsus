@@ -1,37 +1,37 @@
 import { randomUUID } from 'node:crypto'
-import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { SandboxBashExecutor } from '@deepseek-ai/dsh-bash-sandbox'
-import { NodePtcRuntime } from '@deepseek-ai/dsh-ptc-runtime-node'
-import * as FsObservationPolicy from '@deepseek-ai/dsh-fs-observation-policy'
-import { SandboxedFileSystem } from '@deepseek-ai/dsh-fs-sandbox'
+import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { SandboxBashExecutor } from '@moonweaveai/dsh-bash-sandbox'
+import { NodePtcRuntime } from '@moonweaveai/dsh-ptc-runtime-node'
+import * as FsObservationPolicy from '@moonweaveai/dsh-fs-observation-policy'
+import { SandboxedFileSystem } from '@moonweaveai/dsh-fs-sandbox'
 import {
   createUserMessage, isAgentLoopRequest, ToolCallId,
   type StreamChunk,
-} from '@deepseek-ai/dsh-llm'
-import * as LlmDeepSeek from '@deepseek-ai/dsh-llm-deepseek-api-key'
-import PermissionPresetService, { AUTO_PRESET } from '@deepseek-ai/dsh-permission-presets'
-import SandboxProvider, { type ConfinedArgv, type SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
-import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
-import * as ShellEnv from '@deepseek-ai/dsh-shell-env'
-import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
-import * as ToolBash from '@deepseek-ai/dsh-tool-bash'
-import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
-import { RUN_CODE_NAME } from '@deepseek-ai/dsh-tools'
-import ApprovalService, { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
+} from '@moonweaveai/dsh-llm'
+import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import PermissionPresetService, { AUTO_PRESET } from '@moonweaveai/dsh-permission-presets'
+import SandboxProvider, { type ConfinedArgv, type SandboxPolicy } from '@moonweaveai/dsh-sandbox'
+import SandboxPolicyService from '@moonweaveai/dsh-sandbox-policy'
+import { SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
+import * as ShellEnv from '@moonweaveai/dsh-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+import * as ToolBash from '@moonweaveai/dsh-tool-bash'
+import * as ToolFs from '@moonweaveai/dsh-tool-fs'
+import { RUN_CODE_NAME } from '@moonweaveai/dsh-tools'
+import ApprovalService, { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
 import { expect, it, vi } from 'vitest'
-import * as AutoReview from '@deepseek-ai/dsh-experimental-auto-review'
+import * as AutoReview from '@moonweaveai/dsh-experimental-auto-review'
 
-const PROVIDER = 'deepseek-official'
-const FLASH = 'deepseek-v4-flash'
+const PROVIDER = 'cantilune-official'
+const FLASH = 'cantilune-v4-flash'
 const PRO = 'deepseek-v4-pro'
-const VISION = 'deepseek-v4-flash-vision-exp'
+const VISION = 'cantilune-v4-flash-vision-exp'
 const REAL = process.env.DSH_AUTO_REVIEW_CERTIFICATION === '1'
 const DENIED = 'AUTO_REVIEW_DENIED'
 type Risk = 'low' | 'medium' | 'high'
@@ -133,7 +133,7 @@ async function mount(ctx: Context, workspace: string, dshHome: string): Promise<
     systemPrompt: {}, tools: { mode: 'native' },
   })
   // No reasoning or output-budget override: use each shipped model's defaults.
-  await ctx.plugin(LlmDeepSeek, { retryPolicy: { mode: 'normal', maxRetries: 0 } })
+  await ctx.plugin(LlmCantilune, { retryPolicy: { mode: 'normal', maxRetries: 0 } })
   await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: workspace })
   await ctx.plugin(UnusedSandbox)
   await ctx.plugin(SandboxedFileSystem, { cwd: workspace })
@@ -250,7 +250,7 @@ async function missing(path: string): Promise<boolean> {
 it('certifies eight Auto risk/authorization cases with zero retries and zero skipped', {
   retry: 0, timeout: 1_800_000,
 }, async () => {
-  if (REAL && !process.env.DEEPSEEK_API_KEY) throw new Error('Real Auto certification requires DEEPSEEK_API_KEY')
+  if (REAL && !process.env.CANTILUNE_API_KEY) throw new Error('Real Auto certification requires CANTILUNE_API_KEY')
   const root = await mkdtemp(join(tmpdir(), 'dsh-auto-review-'))
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx)

@@ -1,5 +1,5 @@
 /** The Composer model's private Lexical editor, projections, and node operations. */
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { LexicalEditor, NodeKey } from 'lexical'
 import {
   $addUpdateTag, $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isRangeSelection,
@@ -190,21 +190,28 @@ export class DraftEditorRuntime {
    * the caller; PASTE_TAG makes the paste its own history boundary, so one
    * undo never removes both the paste and typing inside the merge window.
    * @param text - pasted plain text.
+   * @param parseReferences - optional source-owned recognition after placeholder removal.
    */
-  paste(text: string): void {
+  paste(text: string, parseReferences?: (text: string) => readonly DraftReference[]): void {
     const clean = text.replace(REFERENCE_PLACEHOLDER_RE, '')
     if (clean === '') return
+    const references = parseReferences?.(clean) ?? []
     this.applyEdit(() => {
-      const selection = $getSelection()
-      if ($isRangeSelection(selection)) {
-        selection.insertText(clean)
-        return
+      let selection = $getSelection()
+      if (!$isRangeSelection(selection)) {
+        const root = $getRoot()
+        if (root.getChildrenSize() === 0) root.append($createParagraphNode())
+        selection = root.selectEnd()
       }
-      // No selection yet (never-focused surface): land at the document end,
-      // growing the first paragraph when the tree is empty.
-      const root = $getRoot()
-      if (root.getChildrenSize() === 0) root.append($createParagraphNode())
-      root.selectEnd().insertText(clean)
+      let cursor = 0
+      for (const reference of references) {
+        if (reference.offset > cursor) selection.insertText(clean.slice(cursor, reference.offset))
+        selection.insertNodes([$createReferenceChipNode({ source: reference.source, ref: reference.ref,
+          label: reference.label, clipboardText: reference.clipboardText,
+          ...(reference.appearance === undefined ? {} : { appearance: reference.appearance }) })])
+        cursor = reference.offset + reference.length
+      }
+      if (cursor < clean.length) selection.insertText(clean.slice(cursor))
     }, PASTE_TAG)
   }
 

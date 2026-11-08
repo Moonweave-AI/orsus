@@ -1,0 +1,99 @@
+{
+  "name": "canti_agent_dispatch",
+  "description": "Execute one ready business task assigned to the selected active task-owning AI member when execution is authorized. agentProfile is the actual member id. Supply readable input references and an associated logical projectId or existing resource binding. Dispatch retains pinned task input relations and carries the active task plan, or the active project plan when the task has none, with explicit plan ownership. Logical bindings grant no filesystem access or new workspace; the Host records the actual Session directory. Only limits.maxTokens is supported; turn-count and wall-clock overrides are unavailable. Returns a native child Session and durable attempt linked to the initiating conversation and project. Choose mode spawn for fresh delegated context, mode fork for completed parent context, or sessionId to continue a compatible existing member execution; mode and sessionId are exclusive. Choose delegation per node instead of opening a separate top-level conversation for each operation. Use existing native subagent tools for scoped helpers and direct tools for work that needs no separate task execution. Assignment alone does not start execution.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "taskId": {
+        "type": "string"
+      },
+      "agentProfile": {
+        "type": "string"
+      },
+      "mode": {
+        "type": "string",
+        "description": "Choose fresh native delegation or a completed-context fork. Omit for fresh delegation. Supply sessionId instead to continue a compatible existing conversation; mode and sessionId are exclusive.",
+        "enum": [
+          "spawn",
+          "fork"
+        ]
+      },
+      "projectBindingId": {
+        "type": "string",
+        "description": "Existing resource binding id, or an associated logical projectId without an additional filesystem workspace selection. Session directory and current filesystem permissions still apply."
+      },
+      "sessionId": {
+        "type": "string",
+        "description": "Explicit existing conversation owned by this authorizer and the selected member; omit to start a new Session."
+      },
+      "inputRefs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spaceId": {
+              "type": "string"
+            },
+            "nodeId": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string",
+              "description": "Exact full revisionId from the native read result; never abbreviate it. Omit to select the permitted revision."
+            },
+            "blockId": {
+              "type": "string"
+            },
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "cantilune",
+                    "filesystem",
+                    "git",
+                    "external"
+                  ]
+                },
+                "locator": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "provider",
+                "locator"
+              ]
+            }
+          },
+          "required": [
+            "spaceId",
+            "nodeId"
+          ]
+        }
+      },
+      "limits": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maxTokens": {
+            "type": "integer"
+          }
+        }
+      },
+      "requestId": {
+        "type": "string",
+        "description": "Stable idempotency key; reuse only with identical arguments."
+      }
+    },
+    "required": [
+      "taskId",
+      "agentProfile",
+      "projectBindingId",
+      "inputRefs",
+      "requestId"
+    ]
+  }
+}

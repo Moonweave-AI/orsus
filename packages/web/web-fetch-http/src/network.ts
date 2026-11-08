@@ -3,7 +3,7 @@
  * One DNS answer set is validated before Undici receives it through a custom lookup,
  * so the connection cannot resolve the hostname again to a private address.
  *
- * @module @deepseek-ai/dsh-web-fetch-http/network
+ * @module @moonweaveai/dsh-web-fetch-http/network
  */
 
 import { lookup as systemLookup } from 'node:dns/promises'
@@ -12,7 +12,8 @@ import { isIP } from 'node:net'
 import type { Dispatcher, Response } from 'undici'
 
 import ipaddr from 'ipaddr.js'
-import { WebError } from '@deepseek-ai/dsh-web'
+import { WebError } from '@moonweaveai/dsh-web'
+import { proxyRouteFor } from '@moonweaveai/dsh-http-proxy'
 
 /** One address resolved and retained for the subsequent pinned connection. */
 export interface PublicAddress {
@@ -186,6 +187,7 @@ export function isNonPublicIpLiteral(hostname: string): boolean {
  * @param addresses - public addresses returned by {@link resolvePublicAddresses}.
  * @param headers - request headers.
  * @param signal - request and body-read cancellation signal.
+ * @param options - optional Host-owned HTTP method and request body.
  * @returns a response plus the disposer its consumer must call.
  */
 export async function requestPinned(
@@ -193,6 +195,7 @@ export async function requestPinned(
   addresses: readonly PublicAddress[],
   headers: Record<string, string>,
   signal: AbortSignal,
+  options?: { method: 'GET' | 'POST'; body?: string },
 ): Promise<PinnedResponse> {
   // Keep the Node-only transport out of browser-worker startup. The preview can load the provider
   // and fail loud at its DNS stub without evaluating Undici; a real request resolves it here.
@@ -203,12 +206,34 @@ export async function requestPinned(
   const dispatcher = new Agent({ autoSelectFamily: true, connect: { lookup: createPinnedLookup(addresses) } })
   try {
     // proxy-exempt: the agent above, whose lifetime is this one request.
-    const response = await fetch(url, { method: 'GET', redirect: 'manual', headers, signal, dispatcher })
+    const response = await fetch(url, { method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }), redirect: 'manual', headers, signal, dispatcher })
     return { response, close: async () => { await dispatcher.close() } }
   } catch (error: unknown) {
     await dispatcher.close()
     throw error
   }
+}
+
+/** Retry an anonymous direct HTTPS GET on the alternate resolved address family.
+ * @param url - Fixed HTTPS provider URL on the default port.
+ * @param headers - Public response media type and product identification.
+ * @param signal - Cancellation for DNS, connection, and body reads.
+ * @returns A pinned response the caller must consume or cancel and close, or undefined when proxied or when no alternate family exists.
+ */
+export async function requestAlternatePublicGet(
+  url: URL, headers: { accept?: string; 'user-agent'?: string }, signal: AbortSignal,
+): Promise<PinnedResponse | undefined> {
+  if (url.protocol !== 'https:' || url.port || url.username || url.password) {
+    throw new WebError('alternate address requests require HTTPS on the default port', 'WEB_BLOCKED_URL')
+  }
+  if (proxyRouteFor(url).proxied) return undefined
+  const addresses = await publicHttpNetwork.resolve(url.hostname, signal)
+  const alternate = addresses.filter(address => address.family !== addresses[0]?.family)
+  if (alternate.length === 0 || proxyRouteFor(url).proxied) return undefined
+  const safeHeaders: Record<string, string> = {}
+  if (headers.accept !== undefined) safeHeaders.accept = headers.accept
+  if (headers['user-agent'] !== undefined) safeHeaders['user-agent'] = headers['user-agent']
+  return publicHttpNetwork.request(url, alternate, safeHeaders, signal)
 }
 
 /**

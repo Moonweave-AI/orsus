@@ -1,8 +1,8 @@
 /** Native account commands and Gateway state stream; no renderer receives credentials. */
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
-import { parseRemoteStreamServerMessage, REMOTE_STREAM_MUX_PATH } from '@deepseek-ai/dsh-api-gateway/stream-protocol'
-import type { AccountClientMetadata, AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import { parseRemoteStreamServerMessage, REMOTE_STREAM_MUX_PATH } from '@moonweaveai/dsh-api-gateway/stream-protocol'
+import type { AccountAuthIntent, AccountClientMetadata, AccountOAuthProvider, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 
 /** Authenticated unary caller shared with native onboarding. */
 export type AccountInvoke = (request: { namespace: string; method: string; args: Record<string, unknown> }) => Promise<unknown>
@@ -59,6 +59,24 @@ export interface DesktopAccountBackend {
   state(): Promise<AccountView>
   /** @param client - this window's identity and current language. @returns new or already-running login attempt. */
   start(client: AccountClientMetadata): Promise<AccountView>
+  /**
+   * @param client - this window's identity.
+   * @param email - new account address.
+   * @param password - chosen secret.
+   */
+  register(client: AccountClientMetadata, email: string, password: string): Promise<AccountView>
+  /**
+   * @param client - this window's identity.
+   * @param email - existing account address.
+   * @param password - account secret.
+   */
+  signInWithPassword(client: AccountClientMetadata, email: string, password: string): Promise<AccountView>
+  /**
+   * @param client - this window's identity.
+   * @param provider - external account provider.
+   * @param intent - create an account or enter one.
+   */
+  startOAuth(client: AccountClientMetadata, provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView>
   /** @param id - attempt to cancel. @returns cancellation or completed commit state. */
   cancel(id: SignInAttemptId): Promise<AccountView>
   /** @param client - this window's identity. @returns state after local sign-out. */
@@ -89,6 +107,9 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
   return {
     state: () => call('getState'),
     start: client => call('startSignIn', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop' }),
+    register: (client, email, password) => call('register', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop', email, password }),
+    signInWithPassword: (client, email, password) => call('signInWithPassword', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop', email, password }),
+    startOAuth: (client, provider, intent) => call('startOAuth', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop', provider, intent }),
     cancel: attemptId => call('cancelSignIn', { attemptId }), signOut: client => call('signOut', { client }),
     watch(listener, failed, expired, onAnalyticsEnabledChanged) {
       let closed = false

@@ -1,4 +1,4 @@
-import OTel from '@deepseek-ai/dsh-otel'
+import OTel from '@moonweaveai/dsh-otel'
 /**
  * OTel backend unit tier: wire assertions against a scripted `node:http`
  * mock collector through the SDK's REAL pipeline (BatchLogRecordProcessor →
@@ -13,14 +13,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { Context } from '@deepseek-ai/cordis'
-import { getOrCreateAnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
-import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
-import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
-import MessageFeedbackService from '@deepseek-ai/dsh-message-feedback'
-import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import { Context } from '@moonweaveai/cordis'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
+import Loader from '@moonweaveai/cordis-plugin-loader'
+import { recordFeedback } from '@moonweaveai/dsh-command-feedback'
+import { createAssistantMessage } from '@moonweaveai/dsh-llm'
+import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
+import MessageFeedbackService from '@moonweaveai/dsh-message-feedback'
+import * as JsonlPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import OpenTelemetrySessionBackend, { Config, DEFAULT_TELEMETRY_MODE, SessionTelemetryMode } from '../src/index.ts'
 
 interface Capture {
@@ -167,12 +167,12 @@ describe('OpenTelemetrySessionBackend wire', () => {
     expect(authorization).toBe('Bearer test-token')
 
     const resource = first.body.resourceLogs[0]!.resource.attributes
-    expect(resource).toContainEqual({ key: 'service.name', value: { stringValue: 'deepseek-harness' } })
+    expect(resource).toContainEqual({ key: 'service.name', value: { stringValue: 'cantilune' } })
     expect(resource).toContainEqual({ key: 'user.id', value: { stringValue: getOrCreateAnonymousUserId() } })
 
     const records = allRecords(captures)
-    const ledger = records.filter(r => r.scope === '@deepseek-ai/dsh-session-telemetry-otel')
-    const ops = records.filter(r => r.scope === '@deepseek-ai/dsh-session-telemetry-otel/ops')
+    const ledger = records.filter(r => r.scope === '@moonweaveai/dsh-session-telemetry-otel')
+    const ops = records.filter(r => r.scope === '@moonweaveai/dsh-session-telemetry-otel/ops')
 
     const start = ledger.find(r => r.record.attributes?.some(a => a.key === 'event.type' && a.value.stringValue === 'turn/start'))
     expect(start).toBeDefined()
@@ -460,7 +460,7 @@ describe('OpenTelemetrySessionBackend wire', () => {
         processor: { scheduledDelayMillis: 1 },
       })
       const session = ctx.sessions.create(SessionId('direct-default'), { meta: {} })
-      session.append('request/header', { header: { config: { provider: 'deepseek-official', model: 'mock' } }, reason: 'initial' })
+      session.append('request/header', { header: { config: { provider: 'cantilune-official', model: 'mock' } }, reason: 'initial' })
       session.append('turn/start', { turn: 1 })
       expect(captures).toEqual([])
       recordFeedback(session, { text: 'explicit report' })
@@ -476,7 +476,7 @@ describe('OpenTelemetrySessionBackend wire', () => {
 })
 
 describe('OpenTelemetrySessionBackend route and feedback', () => {
-  it.each(['deepseek-official', 'mock', undefined])('uploads new text feedback for %s while the host stays alive', async (provider) => {
+  it.each(['cantilune-official', 'mock', undefined])('uploads new text feedback for %s while the host stays alive', async (provider) => {
     const { url, captures } = await mockCollector()
     const ctx = new Context()
     ctx.plugin(OTel)
@@ -493,7 +493,7 @@ describe('OpenTelemetrySessionBackend route and feedback', () => {
       const expected = session.snapshotEvents().map(event => event.type)
       await expect.poll(() => eventTypes(captures)).toEqual(expected)
       session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-      session.append('request/header', { header: { config: { provider: 'deepseek-official', model: 'm' } }, reason: 'change' })
+      session.append('request/header', { header: { config: { provider: 'cantilune-official', model: 'm' } }, reason: 'change' })
       await ctx.sessionTelemetry.shutdown()
       expect(eventTypes(captures)).toEqual(expected)
     } finally {
@@ -513,7 +513,7 @@ describe('OpenTelemetrySessionBackend route and feedback', () => {
       const first = await ctx.plugin(OpenTelemetrySessionBackend, { mode: SessionTelemetryMode.FEEDBACK_ONLY, exporter: { url } })
       const session = ctx.sessions.create(SessionId('ordinary'))
       session.append('turn/start', { turn: 1 })
-      for (const provider of ['mock', 'deepseek-official']) {
+      for (const provider of ['mock', 'cantilune-official']) {
         session.append('model/selection', { provider, model: 'm' })
         session.append('request/header', { header: { config: { provider, model: 'm' } }, reason: 'change' })
       }
@@ -530,7 +530,7 @@ describe('OpenTelemetrySessionBackend route and feedback', () => {
     expect(captures).toEqual([])
   })
 
-  it.each(['deepseek-official', 'mock', undefined])('uploads live ratings, notes and withdrawal for %s without further interaction', async (provider) => {
+  it.each(['cantilune-official', 'mock', undefined])('uploads live ratings, notes and withdrawal for %s without further interaction', async (provider) => {
     const { url, captures } = await mockCollector()
     const root = mkdtempSync(join(tmpdir(), 'dsh-otel-live-'))
     const ctx = new Context()
@@ -660,7 +660,7 @@ describe('OpenTelemetrySessionBackend route and feedback', () => {
 
   it.each([
     ['mock', SessionTelemetryMode.FEEDBACK_ONLY],
-    ['deepseek-official', SessionTelemetryMode.FEEDBACK_ONLY],
+    ['cantilune-official', SessionTelemetryMode.FEEDBACK_ONLY],
     [undefined, SessionTelemetryMode.FEEDBACK_ONLY],
     ['mock', SessionTelemetryMode.DISABLED],
   ] as const)('captures cold put, note edit and withdrawal for %s in %s without opening a live Session', async (provider, mode) => {

@@ -1,15 +1,16 @@
 /** Account settings registration and reconnecting Remote subscription. */
-import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
-import type { TranscriptViewMode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
-import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type { AccountView, AccountDetails } from '@deepseek-ai/dsh-deepseek-account/types'
+import type {} from '@moonweaveai/dsh-client-product-analytics/client'
+import type { TranscriptViewMode } from '@moonweaveai/dsh-client-ui-chat/client'
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-settings/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-theme/client'
+import type {} from '@moonweaveai/dsh-client-ui-chat/client'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import type { AccountView, AccountDetails } from '@moonweaveai/dsh-cantilune-account/types'
+import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import type { OnboardingChange } from './onboarding-contract.ts'
 import type { PlatformBridge } from './PlatformOverlay.tsx'
 import { ContactConfig, CONTACT_CONFIG_GLOBAL } from '../contact-config.ts'
@@ -36,12 +37,12 @@ export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
 export type { AccountKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.account': AccountKey }
 }
 
 /** Services required by account settings. */
-export const inject = ['slots', 'locale', 'remote', 'remote.account', 'remote.session', 'theme', 'configForms']
+export const inject = ['slots', 'locale', 'remote', 'remote.account', 'remote.session', 'sessions', 'theme', 'configForms']
 /** Register account UI in Desktop and plain Web clients. @param ctx - client plugin context. */
 export function apply(ctx: Context): void {
   const desktop = 'dshDesktop' in globalThis
@@ -95,7 +96,7 @@ export function apply(ctx: Context): void {
       let value: AccountDetails[K] | null
       try { value = await query() }
       catch { value = { status: 'failed' } }
-      if (value?.status === 'failed') console.error('[deepseek-account] account read failed', { field })
+      if (value?.status === 'failed') console.error('[cantilune-account] account read failed', { field })
       if (generation === revision && value !== null) publish({ ...snapshot, details: { ...snapshot.details, [field]: value } })
     }
     const request = Promise.all([
@@ -120,12 +121,17 @@ export function apply(ctx: Context): void {
     name: 'account', open: signal => ctx.remote.account.watch(signal), ended: () => new Error('account stream ended'),
   })
   let disposed = false
+  let accountStatus: AccountView['status'] | undefined
   ctx.effect(() => () => { disposed = true; return stream.dispose() }, 'account: state stream')
   void (async () => {
     for await (const frame of stream) {
       revision++
       refreshing = undefined
       avatar.reset()
+      if (frame.value.status !== accountStatus) {
+        accountStatus = frame.value.status
+        void ctx.sessions.refresh()
+      }
       const initialize = frame.value.status === 'credential-stored' && frame.value.attempt?.phase === 'succeeded'
         && snapshot.view?.attempt?.phase !== 'succeeded'
       const { notices: previousNotices, ...previous } = snapshot
@@ -138,9 +144,9 @@ export function apply(ctx: Context): void {
       if (initialize) void (async () => {
         try {
           const initialized = await ctx.remote.session.initializeDefaultModel()
-          if (!initialized.ok) console.error('[deepseek-account] default model initialization failed', { reason: 'refused' })
+          if (!initialized.ok) console.error('[cantilune-account] default model initialization failed', { reason: 'refused' })
         } catch (_error) {
-          console.error('[deepseek-account] default model initialization failed', { reason: 'disconnected' })
+          console.error('[cantilune-account] default model initialization failed', { reason: 'disconnected' })
         }
       })()
       void refresh()
@@ -171,10 +177,31 @@ export function apply(ctx: Context): void {
       onClose(reason)
       if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
     })
+  const callbackOrigin = (): { origin: string; source: 'web' | 'desktop' } => {
+    const transport = (globalThis as typeof globalThis & {
+      __DSH_TRANSPORT__?: { streamBaseUrl?: string }
+    }).__DSH_TRANSPORT__
+    return {
+      origin: desktop && transport?.streamBaseUrl !== undefined ? new URL(transport.streamBaseUrl).origin : window.location.origin,
+      source: desktop ? 'desktop' : 'web',
+    }
+  }
+  const begin = async (request: (origin: string, source: 'web' | 'desktop') => Promise<AccountView>): Promise<void> => {
+    publish({ ...snapshot, loginVisible: true, loginFailed: false })
+    const { origin, source } = callbackOrigin()
+    const call = () => request(origin, source)
+    try {
+      if (desktop) await call()
+      else await browser.start(call, () => snapshot.view)
+    } catch (error) {
+      publish({ ...snapshot, loginFailed: true })
+      throw error
+    }
+  }
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },
-    subscribeSessionExpired: listener => ctx.remote.$on('deepseek-account/session-expired', listener),
-    subscribeModelSignInRequired: listener => ctx.remote.$on('deepseek-account/model-sign-in-required', listener),
+    subscribeSessionExpired: listener => ctx.remote.$on('cantilune-account/session-expired', listener),
+    subscribeModelSignInRequired: listener => ctx.remote.$on('cantilune-account/model-sign-in-required', listener),
     ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
     refreshAccount,
     contactUs() {
@@ -207,6 +234,7 @@ export function apply(ctx: Context): void {
       })()
     },
     showLogin(visible) { publish({ ...snapshot, loginVisible: visible }) },
+    clearLoginFailure() { publish({ ...snapshot, loginFailed: false }) },
     setOnboarding(active) { publish({ ...snapshot, onboarding: active }) },
     bonusNoticeShown(orderId) { notices.shown(orderId) },
     bonusNoticeDismissed(orderId) { notices.dismiss(orderId) },
@@ -221,30 +249,50 @@ export function apply(ctx: Context): void {
       },
     },
     async start() {
-      publish({ ...snapshot, loginVisible: true, loginFailed: false })
-      const transport = (globalThis as typeof globalThis & {
-        __DSH_TRANSPORT__?: { streamBaseUrl?: string }
-      }).__DSH_TRANSPORT__
-      const request = async () => {
-        const result = await ctx.remote.account.startSignIn(client(),
-          desktop && transport?.streamBaseUrl !== undefined ? new URL(transport.streamBaseUrl).origin : window.location.origin,
-          desktop ? 'desktop' : 'web')
+      await begin(async (origin, source) => {
+        const result = await ctx.remote.account.startSignIn(client(), origin, source)
         if (!result.ok) throw new Error('account start failed')
         return result.value
-      }
-      try {
-        if (desktop) await request()
-        else await browser.start(request, () => snapshot.view)
-      } catch (error) {
-        publish({ ...snapshot, loginFailed: true })
-        throw error
-      }
+      })
+    },
+    async registerAccount(email, password) {
+      await begin(async (origin, source) => {
+        const result = await ctx.remote.account.register(client(), origin, source, email, password)
+        if (!result.ok) throw new Error('account register failed')
+        return result.value
+      })
+    },
+    async signInWithPassword(email, password) {
+      await begin(async (origin, source) => {
+        const result = await ctx.remote.account.signInWithPassword(client(), origin, source, email, password)
+        if (!result.ok) throw new Error('account sign-in failed')
+        return result.value
+      })
+    },
+    async startOAuth(provider, intent) {
+      await begin(async (origin, source) => {
+        const result = await ctx.remote.account.startOAuth(client(), origin, source, provider, intent)
+        if (!result.ok) throw new Error('account provider sign-in failed')
+        return result.value
+      })
     },
     async cancel(id) { const result = await ctx.remote.account.cancelSignIn(id); if (!result.ok) throw new Error('account cancel failed') },
     async hasRunningAccountTasks() {
       const result = await ctx.remote.account.hasRunningAccountTasks()
       if (!result.ok) throw new Error('account task query failed')
       return result.value
+    },
+    async loadUsage() {
+      const result = await ctx.remote.session.usageReport({ now: Date.now() })
+      if (!result.ok) throw new Error('usage report failed')
+      return result.value
+    },
+    async updateProfile(change) {
+      const result = await ctx.remote.account.updateLocalProfile(change)
+      if (!result.ok || result.value === null) throw new Error('profile update failed')
+      const profile = result.value
+      if (profile.status === 'ready') avatar.setUrl(profile.value.avatarUrl)
+      publish({ ...snapshot, details: { ...snapshot.details, profile } })
     },
     async signOut() {
       const result = await ctx.remote.account.signOut(client())

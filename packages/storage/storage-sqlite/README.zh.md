@@ -3,7 +3,7 @@ description: "SQLite 存储后端：面向在单个数据库文件中选择、�
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-storage-sqlite
+# @moonweaveai/dsh-storage-sqlite
 
 [English](README.md) | 中文
 
@@ -36,11 +36,11 @@ kind: "package-reference"
 两个字段：数据库路径与 journal mode。`:memory:` 打开一个进程内数据库，其内容随进程消失。
 
 ```yaml
-- name: '@deepseek-ai/dsh-storage'
-- name: '@deepseek-ai/dsh-storage-sqlite'
+- name: '@moonweaveai/dsh-storage'
+- name: '@moonweaveai/dsh-storage-sqlite'
   config:
     path: /var/lib/dsh/data.db
-- name: '@deepseek-ai/dsh-storage-domain'
+- name: '@moonweaveai/dsh-storage-domain'
   config:
     backend: sqlite
 ```
@@ -50,11 +50,11 @@ kind: "package-reference"
 | `path` | 必填 | SQLite 数据库文件路径，或 `:memory:` |
 | `journalMode` | `wal` | Journal mode：`wal`、`delete`、`truncate` 或 `persist` |
 
-`wal` 适合本地磁盘；回滚日志模式（`delete`／`truncate`／`persist`）适合 WAL 共享内存文件不可用的文件系统，例如网络挂载。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-storage-sqlite)是每个受支持字段及其 JSDoc 的穷尽式真源。
+`wal` 适合本地磁盘；回滚日志模式（`delete`／`truncate`／`persist`）适合 WAL 共享内存文件不可用的文件系统，例如网络挂载。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-storage-sqlite)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
 ### 可观察行为
 
-缺失的目录与数据库文件会以仅所有者可访问的权限创建（`0o700`／`0o600`）；已有数据库保持其既有模式。已存格式版本与描述符不同的单元拒绝 `version-mismatch`，盖有非当前物理布局版本的数据库会直接拒绝——不做迁移，预发布立场。失败携带稳定的 `StorageError` 代码，写入操作完成后即已持久化。
+缺失的目录与数据库文件会以仅所有者可访问的权限创建（`0o700`／`0o600`）；已有数据库保持其既有模式。已存格式版本与描述符不同的单元拒绝 `version-mismatch`，盖有非当前物理布局版本的数据库会直接拒绝；不支持物理布局迁移。失败携带稳定的 `StorageError` 代码，写入操作完成后即已持久化。如果回滚本身失败，`commit-uncertain` 会隔离共享连接：所有单元及新打开操作都会拒绝，直到关闭并重新打开后端；仅关闭受影响领域不能恢复连接。
 
 -----
 
@@ -69,9 +69,9 @@ kind: "package-reference"
 ### 设计理念
 
 - **每行一份文档。** 每个单元表都变成一张物理 STRICT 表 `u_<unit>_<table> (key TEXT PRIMARY KEY, value TEXT)`，其 `value` 列保存记录的 JSON 文本；全局单例存放在共享的 `unit_globals` 表中。一个键的更新恰好触碰一行——这就是把高频变更领域路由到这里的原因。
-- **单语句原子性。** 每个写入原语都是一条预处理语句，因此 SQLite 的逐语句原子性无需显式事务即可满足 KV 约定；写入顺序仍由调用方负责（领域层的写入链）。
+- **原子原语与批次。** 每个原语都使用 `batch`；一个 `BEGIN IMMEDIATE` 事务重新检查持久单元版本，应用全部变更，并在失败时回滚。写入顺序和读取前置条件仍由调用方负责（领域层的写入链）。
 - **名称在 DDL 之前校验。** 单元名与表名在进入 DDL 之前必须匹配 `UNIT_NAME_RE`，因此任何外部输入都不会被插值进 SQL 标识符。
-- **版本明确报错。** 物理布局版本存放在 `PRAGMA user_version`（全新数据库最后盖戳）；单元格式版本存放在 `units` 表中。任何其他已标记值都会被拒绝——不做迁移。
+- **版本明确报错。** 物理布局版本存放在 `PRAGMA user_version`（全新数据库最后盖戳）；单元格式版本存放在 `units` 表中。其他物理布局版本戳会被拒绝。显式逐单元迁移在同一事务中读取精确前代、暂存数据和新表并推进其版本；已打开的前代句柄随后拒绝使用。
 
 ### 打开顺序
 
@@ -125,7 +125,7 @@ kind: "package-reference"
 
 这些限制说明本后端何时不合适，或何时需要特别的运维注意。它们是当前包约束，不是任务积压。
 
-- **同步驱动阻塞事件循环**——每次写入都是一次同步 `DatabaseSync` 调用；阻塞只持续一条语句，在领域数据规模下可以接受。
+- **同步驱动阻塞事件循环**——每次写入都是一次同步 `DatabaseSync` 调用；阻塞持续一个原语或一个完整批次，因此消费者必须让事务保持有限且规模适当。
 - **没有忙等待或重试策略**——持有写锁的竞争连接会立即拒绝操作，而不是等待；领域层的写入链在单进程内串行化写入，跨进程协调不在范围内。
 - **只打开当前的物理布局版本**——任何其他已标记的 `user_version` 都会被拒绝而不是迁移（预发布立场）。
 - **打开顺序与查询提供方重复**——`openDatabase` 与 `session-query-sqlite` 都强制执行 SQLite 文件所有权约束，但两个包各自拥有不同的应用标识与 schema；没有共享介质辅助模块将二者耦合。

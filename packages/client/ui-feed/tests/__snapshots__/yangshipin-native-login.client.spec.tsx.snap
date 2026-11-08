@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`gates the normal Feed page Yangshipin Following read until native phone verification connects the owner > connected Following collection 1`] = `"FeedSearch sources央视频Video央视频VideoSaved account Yangshipin ownerReconnect accountDisconnectF2 Following or subscriptions · AvailableReadFollowed creator update"`;
+
+exports[`keeps unsupported registration and additional verification separate from a connected account > registration remains incomplete 1`] = `"Complete account registration in the official Yangshipin app, then try signing in again."`;
+
+exports[`requests SMS only after a gesture, then verifies the code before publishing a connected account > accepted SMS request 1`] = `"The platform accepted the code request. Enter the SMS code.SMS codeVerify and sign in"`;
+
+exports[`requests SMS only after a gesture, then verifies the code before publishing a connected account > phone consent 1`] = `"Sign in to Yangshipin with a mainland China phone number and an SMS code. Sending a code is an explicit request.Country calling codePhone numberSend SMS code"`;

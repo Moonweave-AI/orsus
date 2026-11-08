@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "top-viewer:7705197142864431879:6800000000000000002",
+      "title": "Visible viewer",
+      "url": "https://www.tiktok.com/@visible_viewer",
+      "summary": "Top Viewers in @chosen_creator's LIVE; rank 1; Gifts worth 200 Coins. Room 7705197142864431879; viewer 6800000000000000002."
+    },
+    {
+      "id": "top-viewer:7705197142864431879:6800000000000000003",
+      "title": "Another viewer",
+      "url": "https://www.tiktok.com/@another_viewer",
+      "summary": "Top Viewers in @chosen_creator's LIVE; rank 3; Gifts worth 20 Coins. Room 7705197142864431879; viewer 6800000000000000003."
+    }
+  ],
+  "retained": {
+    "status": "ok",
+    "hit": {
+      "source": "feed-d6c4029c77cf23f4",
+      "flow": "F4",
+      "ref": "b2688749c5919d2a5f4313fdb4d530ba11bf60bb85be4e1f14e410dbe3fd4f52",
+      "fetchedAt": "2026-11-07T07:00:00.000Z",
+      "item": {
+        "id": "top-viewer:7705197142864431879:6800000000000000002",
+        "title": "Visible viewer",
+        "url": "https://www.tiktok.com/@visible_viewer",
+        "summary": "Top Viewers in @chosen_creator's LIVE; rank 1; Gifts worth 200 Coins. Room 7705197142864431879; viewer 6800000000000000002.",
+        "ref": "b2688749c5919d2a5f4313fdb4d530ba11bf60bb85be4e1f14e410dbe3fd4f52"
+      }
+    },
+    "content": {
+      "kind": "summary",
+      "text": "Top Viewers in @chosen_creator's LIVE; rank 1; Gifts worth 200 Coins. Room 7705197142864431879; viewer 6800000000000000002.",
+      "format": "text"
+    }
+  }
+}

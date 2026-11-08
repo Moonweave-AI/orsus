@@ -2,14 +2,14 @@
  * SQLite storage backend for the storage hub: one database file hosts every
  * routed unit, document-per-row (`key TEXT` / `value TEXT` JSON). Registers
  * as backend `sqlite`; the disposer unregisters first, then closes the medium.
- * @module @deepseek-ai/dsh-storage-sqlite
+ * @module @moonweaveai/dsh-storage-sqlite
  */
 
-import type { Context } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
+import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
 import type { DatabaseSync } from 'node:sqlite'
-import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from '@deepseek-ai/dsh-storage'
-import type { KvFacet, KvUnit, KvUnitDescriptor, StorageBackend } from '@deepseek-ai/dsh-storage'
+import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from '@moonweaveai/dsh-storage'
+import type { KvFacet, KvMigration, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/dsh-storage'
 import { openDatabase, recordTableName, type JournalMode } from './schema.ts'
 import { SqliteKvUnit } from './unit.ts'
 
@@ -54,12 +54,15 @@ export const Config: z<Config> = z.object({
  */
 export class SqliteStorageBackend implements StorageBackend {
   /** The key-value facet; the only shape this backend serves. */
-  readonly kv: KvFacet = { open: descriptor => this.openUnit(descriptor) }
+  readonly kv: KvFacet = {
+    open: descriptor => this.openUnit(descriptor), migrate: (descriptor, migration) => this.openUnit(descriptor, migration),
+  }
 
   private readonly ready: Promise<DatabaseSync>
   /** Open (or still-opening) units by name; presence is the double-open guard. */
   private readonly units = new Map<string, Promise<SqliteKvUnit>>()
   private closing: Promise<void> | undefined
+  private failure: StorageError | undefined
 
   /**
    * @param config - Validated plugin configuration.
@@ -72,10 +75,11 @@ export class SqliteStorageBackend implements StorageBackend {
     this.ready.catch(() => {})
   }
 
-  private openUnit(descriptor: KvUnitDescriptor): Promise<KvUnit> {
+  private openUnit(descriptor: KvUnitDescriptor, migration?: KvMigration): Promise<KvUnit> {
     if (this.closing !== undefined) {
       return Promise.reject(new StorageError('closed', 'sqlite storage backend is closed'))
     }
+    if (this.failure !== undefined) return Promise.reject(this.failure)
     if (!UNIT_NAME_RE.test(descriptor.name)) {
       return Promise.reject(new Error(`kv unit name '${descriptor.name}' violates ${UNIT_NAME_RE}`))
     }
@@ -89,37 +93,68 @@ export class SqliteStorageBackend implements StorageBackend {
     }
     // Reserve the name synchronously so a concurrent second open of the same
     // name rejects instead of racing past the guard during the awaits below.
-    const pending = this.materializeUnit(descriptor)
+    const pending = this.materializeUnit(descriptor, migration)
     this.units.set(descriptor.name, pending)
     pending.catch(() => this.units.delete(descriptor.name))
     return pending
   }
 
-  private async materializeUnit(descriptor: KvUnitDescriptor): Promise<SqliteKvUnit> {
+  private async materializeUnit(descriptor: KvUnitDescriptor, migration?: KvMigration): Promise<SqliteKvUnit> {
     const db = await this.ready
-    const row = db.prepare('SELECT version FROM units WHERE name = ?').get(descriptor.name) as
+    this.assertHealthy()
+    if (migration !== undefined && descriptor.version <= migration.fromVersion) throw new Error('A unit migration must increase its version')
+    if (migration !== undefined) db.exec('BEGIN IMMEDIATE')
+    try {
+      const row = db.prepare('SELECT version FROM units WHERE name = ?').get(descriptor.name) as
       | { version: number }
       | undefined
-    if (row === undefined) {
-      db.prepare('INSERT INTO units (name, version) VALUES (?, ?)').run(descriptor.name, descriptor.version)
-    } else if (row.version !== descriptor.version) {
-      throw new StorageError(
-        'version-mismatch',
-        `kv unit '${descriptor.name}' is stamped version ${row.version} on the medium, incompatible with descriptor version ${descriptor.version}`,
-      )
-    }
-    for (const table of descriptor.tables) {
+      if (migration !== undefined && row?.version !== migration.fromVersion) {
+        throw new StorageError('version-mismatch', `kv unit '${descriptor.name}' does not match its exact migration predecessor`)
+      }
+      if (row === undefined) {
+        db.prepare('INSERT INTO units (name, version) VALUES (?, ?)').run(descriptor.name, descriptor.version)
+      } else if (migration === undefined && row.version !== descriptor.version) {
+        throw new StorageError(
+          'version-mismatch',
+          `kv unit '${descriptor.name}' is stamped version ${row.version} on the medium, incompatible with descriptor version ${descriptor.version}`,
+        )
+      }
+      for (const table of descriptor.tables) {
       // Both segments passed UNIT_NAME_RE, so the identifier is safe in DDL.
-      db.exec(`
+        db.exec(`
         CREATE TABLE IF NOT EXISTS "${recordTableName(descriptor.name, table)}" (
           key   TEXT PRIMARY KEY,
           value TEXT NOT NULL
         ) STRICT
       `)
+      }
+      const createUnit = (version: number) => new SqliteKvUnit(db, { ...descriptor, version }, () => {
+        this.units.delete(descriptor.name)
+      }, () => { this.assertHealthy() }, (error) => { this.failure = error })
+      const unit = createUnit(migration?.fromVersion ?? descriptor.version)
+      if (migration !== undefined) {
+        unit.applyMutations(migration.prepare(structuredClone(unit.readSnapshot())))
+        db.prepare('UPDATE units SET version = ? WHERE name = ? AND version = ?')
+          .run(descriptor.version, descriptor.name, migration.fromVersion)
+        db.exec('COMMIT')
+        return createUnit(descriptor.version)
+      }
+      return unit
+    } catch (error) {
+      if (migration !== undefined && db.isTransaction) {
+        try { db.exec('ROLLBACK') } catch (rollbackError) {
+          this.failure = new StorageError('commit-uncertain', 'SQLite migration rollback failed; close and reopen the backend', {
+            cause: new AggregateError([error, rollbackError]),
+          })
+          throw this.failure
+        }
+      }
+      throw error
     }
-    return new SqliteKvUnit(db, descriptor, () => {
-      this.units.delete(descriptor.name)
-    })
+  }
+
+  private assertHealthy(): void {
+    if (this.failure !== undefined) throw this.failure
   }
 
   /**

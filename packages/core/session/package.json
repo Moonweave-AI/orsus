@@ -1,13 +1,13 @@
 {
-  "name": "@deepseek-ai/dsh-session",
-  "description": "Event-sourced session store for the DeepSeek Harness",
+  "name": "@moonweaveai/dsh-session",
+  "description": "Event-sourced session store for the Cantilune",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/core/session"
   },
   "type": "module",
@@ -42,18 +42,18 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/dsh-scope": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~"
+    "@moonweaveai/dsh-scope": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-scope": "workspace:*",
-    "@deepseek-ai/dsh-typert-protocol": "workspace:*",
-    "@deepseek-ai/dsh-typert-registry": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~"
+    "@moonweaveai/dsh-scope": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-llm": "workspace:*",
-    "@deepseek-ai/dsh-brand": "workspace:*",
-    "@deepseek-ai/dsh-util-values": "workspace:*"
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*"
   }
 }

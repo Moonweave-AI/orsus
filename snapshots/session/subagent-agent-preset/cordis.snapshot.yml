@@ -1,24 +1,24 @@
 # Replay patch shared by the ordinary headless snapshot composition. The model
 # script comes from the scenario's committed session JSONL.
 
-- id: llm-deepseek
-  name: '@deepseek-ai/dsh-llm-deepseek-api-key'
+- id: llm-cantilune
+  name: '@moonweaveai/dsh-llm-cantilune-api-key'
   disabled: true
 
-- id: plugin-package-inventory-deepseek
+- id: plugin-package-inventory-cantilune
   disabled: true
 
 - id: session-title-llm
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@deepseek-ai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/dsh-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: sandbox
-  name: '@deepseek-ai/dsh-sandbox-local'
+  name: '@moonweaveai/dsh-sandbox-local'
   config:
     runnerCommand:
       - bash
@@ -30,44 +30,44 @@
 
 - insert:
     - id: llm-replay
-      name: '@deepseek-ai/dsh-llm-replay'
+      name: '@moonweaveai/dsh-llm-replay'
       config:
         providers:
-          - id: deepseek-official
-            name: DeepSeek
+          - id: cantilune-official
+            name: Cantilune
             models:
-              - id: deepseek-v4-flash
+              - id: cantilune-v4-flash
               - id: deepseek-v4-pro
 
 - insert:
     - id: subagent-model-selection-settings
-      name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
+      name: '@moonweaveai/dsh-tool-subagent/model-selection-settings'
     - id: agent-preset-registry
-      name: '@deepseek-ai/dsh-agent-preset-registry'
+      name: '@moonweaveai/dsh-agent-preset-registry'
       config:
         default: parent
     - id: preset-parent
-      name: '@deepseek-ai/dsh-agent-preset'
+      name: '@moonweaveai/dsh-agent-preset'
       config:
         id: parent
         name: Parent
         description: Headless parent tools.
         plugins: []
     - id: preset-reviewer
-      name: '@deepseek-ai/dsh-agent-preset'
+      name: '@moonweaveai/dsh-agent-preset'
       config:
         id: reviewer
         name: Reviewer
         description: File review.
         plugins:
           - id: persona
-            name: '@deepseek-ai/dsh-persona'
+            name: '@moonweaveai/dsh-persona'
             config:
               prefix: You are a file reviewer. Inspect the requested files and report your findings.
           - id: tool-fs
-            name: '@deepseek-ai/dsh-tool-fs'
+            name: '@moonweaveai/dsh-tool-fs'
           - id: tool-subagent
-            name: '@deepseek-ai/dsh-tool-subagent'
+            name: '@moonweaveai/dsh-tool-subagent'
             config:
               provider: spawn
               toolName: reviewer_delegate
@@ -76,7 +76,7 @@
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/parent-agent-preset.ts'
 
 - id: tool-subagent
-  name: '@deepseek-ai/dsh-tool-subagent'
+  name: '@moonweaveai/dsh-tool-subagent'
   inject: [agentPresets]
   config:
     provider: spawn

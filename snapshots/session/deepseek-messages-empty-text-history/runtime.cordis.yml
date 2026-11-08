@@ -1,3 +1,18 @@
+# Historical recording identities are exposed only by this keyless replay provider.
+- id: llm-replay
+  config:
+    providers:
+      - id: deepseek-official
+        name: DeepSeek historical replay
+        models:
+          - id: deepseek-v4-flash
+          - id: deepseek-v4-pro
+      - id: deepseek-messages
+        name: DeepSeek Messages historical replay
+        models:
+          - id: deepseek-v4-flash
+          - id: deepseek-v4-pro
+
 - insert:
     - id: messages-history-snapshot
-      name: '../../../packages/llm/llm-deepseek/tests/fixtures/history.ts'
+      name: '../../../packages/llm/llm-cantilune/tests/fixtures/history.ts'

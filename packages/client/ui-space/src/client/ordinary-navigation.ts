@@ -1,0 +1,36 @@
+/** Ordinary navigation excludes generated verification records while retaining their original locations and direct links. */
+import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
+
+type NavigationSnapshot = Pick<SpaceSnapshot, 'pages' | 'taskMeta' | 'navigationPageIds'>
+
+/**
+ * Select currently active ordinary pages from the authorized snapshot.
+ * Host navigation identities include classification beneath unreadable parents; legacy snapshots use their readable verification ancestry.
+ * @param snapshot - current permission-filtered pages and system-task classification.
+ * @returns existing page records in snapshot order, without changing historical pages or their parent relationships.
+ */
+export function ordinaryNavigationPages(snapshot: NavigationSnapshot | null | undefined): SpaceSnapshot['pages'] {
+  if (snapshot == null) return []
+  if (snapshot.navigationPageIds !== undefined) {
+    const visible = new Set(snapshot.navigationPageIds)
+    return snapshot.pages.filter(page => page.lifecycle === 'active' && visible.has(page.id))
+  }
+  const hidden = new Set(snapshot.taskMeta.filter(meta => meta.verificationFor != null).map(meta => meta.pageId))
+  const descendants = new Map<string, string[]>()
+  for (const page of snapshot.pages) {
+    if (page.parentId === null) continue
+    const children = descendants.get(page.parentId) ?? []
+    children.push(page.id)
+    descendants.set(page.parentId, children)
+  }
+  const pending = [...hidden]
+  for (let index = 0; index < pending.length; index++) {
+    const parent = pending[index]
+    if (parent === undefined) continue
+    for (const id of descendants.get(parent) ?? []) {
+      if (hidden.has(id)) continue
+      hidden.add(id); pending.push(id)
+    }
+  }
+  return snapshot.pages.filter(page => page.lifecycle === 'active' && !hidden.has(page.id))
+}

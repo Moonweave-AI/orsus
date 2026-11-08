@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp",
+  "name": "@moonweaveai/dsh-experimental-browser-use-playwright-mcp",
   "description": "Experimental per-Session Chromium browser tools through @playwright/mcp",
   "version": "0.2.1-rc.2",
   "publishConfig": {
@@ -7,7 +7,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/experimental/browser-use-playwright-mcp"
   },
   "type": "module",
@@ -29,29 +29,29 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@deepseek-ai/dsh-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/dsh-experimental-browser-use-runtime": "workspace:*",
     "@playwright/mcp": "0.0.80"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-browser-use": "workspace:*",
-    "@deepseek-ai/dsh-agent": "workspace:*",
-    "@deepseek-ai/dsh-tools": "workspace:*",
-    "@deepseek-ai/dsh-system-prompt": "workspace:*",
-    "@deepseek-ai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-browser-use": "workspace:*",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-working-directory": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/cordis-plugin-loader": "workspace:~",
-    "@deepseek-ai/cordis-plugin-include": "workspace:~",
-    "@deepseek-ai/dsh-browser-use": "workspace:*",
-    "@deepseek-ai/dsh-agent": "workspace:*",
-    "@deepseek-ai/dsh-agent-loop": "workspace:*",
-    "@deepseek-ai/dsh-llm": "workspace:*",
-    "@deepseek-ai/dsh-session": "workspace:*",
-    "@deepseek-ai/dsh-tools": "workspace:*",
-    "@deepseek-ai/dsh-system-prompt": "workspace:*",
-    "@deepseek-ai/dsh-session-projection": "workspace:*",
-    "@deepseek-ai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/cordis-plugin-include": "workspace:~",
+    "@moonweaveai/dsh-browser-use": "workspace:*",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-loop": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
+    "@moonweaveai/dsh-working-directory": "workspace:*"
   }
 }

@@ -10,15 +10,16 @@ const state = vi.hoisted(() => ({
   root: '',
   target: 'mac-arm64' as 'mac-arm64' | 'mac-x64' | 'win-x64',
   pnpm: '11.7.0' as string | undefined,
-  failure: undefined as 'electron' | 'primary' | 'cli' | undefined,
+  failure: undefined as 'electron' | 'primary' | 'cli' | 'messages' | undefined,
   preparePrimary: vi.fn(),
   commandLink: vi.fn(),
+  prepareMessages: vi.fn(),
 }))
 vi.mock('../scripts/desktop-build-paths.mjs', async importOriginal => ({
   ...await importOriginal<typeof import('../scripts/desktop-build-paths.mjs')>(),
   resolveDesktopBuildTarget: () => state.target,
   resolveDesktopTargetBuildPaths: () => ({
-    runtime: join(state.root, 'runtime'), electron: join(state.root, 'electron'), downloads: join(state.root, 'downloads'),
+    root: state.root, runtime: join(state.root, 'runtime'), electron: join(state.root, 'electron'), downloads: join(state.root, 'downloads'),
   }),
 }))
 vi.mock('@electron/get', () => ({ downloadArtifact: async () => 'electron.zip' }))
@@ -30,6 +31,7 @@ vi.mock('node:child_process', async importOriginal => ({
   execFileSync: (file: string) => file === '/usr/libexec/PlistBuddy' ? '12.0\n' : '24.18.1\n',
 }))
 vi.mock('../scripts/prepare-command-link.ts', () => ({ prepareCommandLink: state.commandLink }))
+vi.mock('../scripts/message-runtime-payload.ts', () => ({ prepareMessageRuntime: state.prepareMessages }))
 // The compiled command manager is a build input; all source resource copies use real files.
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>()
@@ -54,6 +56,11 @@ beforeEach(() => {
   state.failure = undefined
   process.argv = [process.execPath, 'prepare-runtime.ts']
   vi.stubEnv('DSH_DESKTOP_PACKAGING_RUN_DIR', undefined)
+  vi.stubEnv('DSH_DESKTOP_UNSIGNED', '1')
+  vi.stubEnv('DSH_DESKTOP_APP_ID', 'com.example.messages-test')
+  state.prepareMessages.mockImplementation(async () => {
+    if (state.failure === 'messages') throw new Error('messages preparation failed')
+  })
   state.preparePrimary.mockImplementation(async () => {
     if (state.failure === 'primary') throw new Error('primary preparation failed')
     const root = join(state.root, 'runtime', 'primary-runtime')
@@ -91,14 +98,21 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('prepares %s with one pnpm
     schemaVersion: 1, node: '24.18.1', pnpm: '11.7.0',
   })
   expect(state.preparePrimary).toHaveBeenCalledWith({ deferSmoke: windows })
-  if (windows) expect(state.commandLink).not.toHaveBeenCalled()
-  else expect(state.commandLink).toHaveBeenCalledWith(join(runtime, 'cli'), target === 'mac-arm64' ? 'arm64' : 'x64', '12.0')
+  if (windows) {
+    expect(state.commandLink).not.toHaveBeenCalled()
+    expect(state.prepareMessages).not.toHaveBeenCalled()
+  } else {
+    const arch = target === 'mac-arm64' ? 'arm64' : 'x64'
+    expect(state.commandLink).toHaveBeenCalledWith(join(runtime, 'cli'), arch, '12.0')
+    expect(state.prepareMessages).toHaveBeenCalledWith(runtime, join(state.root, 'messages-cargo'), arch, 'com.example.messages-test', undefined)
+  }
 })
 
 it.each([
   ['electron', 'Electron extraction failed'],
   ['primary', 'primary preparation failed'],
   ['cli', 'command manager copy failed'],
+  ['messages', 'messages preparation failed'],
 ] as const)('does not publish versions when %s preparation fails', async (failure, error) => {
   state.failure = failure
   const runtime = join(state.root, 'runtime')

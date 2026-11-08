@@ -2,10 +2,10 @@
  * Vocabulary for the web capability seam (`ctx.web`). Search and fetch deliberately share one
  * seam so provider selection, cancellation, errors, and product configuration have one owner,
  * while retaining separate request and result types.
- * @module @deepseek-ai/dsh-web/types
+ * @module @moonweaveai/dsh-web/types
  */
 
-import { HarnessError } from '@deepseek-ai/dsh-llm'
+import { HarnessError } from '@moonweaveai/dsh-llm'
 
 /**
  * What one search-capable backend is asked to search. Each request carries one
@@ -23,12 +23,16 @@ export interface WebSearchRequest {
    * regardless.
    */
   readonly maxResults?: number
+  /** Do not attach any implicit conversation text to this query. */
+  readonly queryOnly?: true
+  /** Named upstream engines for a provider that supports per-request selection. */
+  readonly engines?: readonly string[]
 }
 
 /**
  * Normalized search outcome. `content` is optional provider-generated answer
- * text or summary (Exa and DeepSeek return none; Perplexity returns a
- * generated answer).
+ * text or summary (Exa and Cantilune Messages return none; Perplexity returns a
+ * generated answer, and SearXNG returns one when the instance supplies answers).
  * `sources[]` is the portable citation shape. `truncated` is set by the seam
  * when it cut `sources[]` down to `maxResults`.
  */
@@ -39,6 +43,8 @@ export interface WebSearchResult {
   readonly sources: readonly WebSearchSource[]
   /** True when the seam dropped sources to honor `maxResults`. */
   readonly truncated: boolean
+  /** One or more upstream engines reported a failure. */
+  readonly partial?: true
 }
 
 /**

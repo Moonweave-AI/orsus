@@ -1,12 +1,33 @@
 /** Recorded npm evidence stays intact while authored files and exact edits remain checked. */
 
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { exactEditState, isRescopeExcluded } from './rescope-vendor.ts'
+import { exactEditState, isRescopeExcluded, readRescopeCandidate } from './rescope-vendor.ts'
 
 const ANCHOR = '\n## Sync procedure'
 const INSERTED = `\n15. **rescope**: one log entry.\n${ANCHOR}`
 
 describe('rescope file selection', () => {
+  it('skips a removed candidate without suppressing present upstream tokens or other I/O errors', () => {
+    const root = mkdtempSync(join(tmpdir(), 'cantilune-rescope-deletion-'))
+    try {
+      const removed = join(root, 'removed.yml')
+      const present = join(root, 'present.ts')
+      const upstream = ['cor', 'dis'].join('')
+      writeFileSync(removed, `name: ${upstream}\n`)
+      writeFileSync(present, `import { Context } from '${upstream}'\n`)
+      rmSync(removed)
+      expect(readRescopeCandidate(removed)).toBeUndefined()
+      expect(readRescopeCandidate(present)).toBe(readFileSync(present, 'utf8'))
+      expect(readRescopeCandidate(present)).toContain(`from '${upstream}'`)
+      expect(() => readRescopeCandidate(root)).toThrow()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('preserves the recorded npm resolution', () => {
     expect(isRescopeExcluded('scripts/dependency-catalog/package-lock.json')).toBe(true)
   })

@@ -1,9 +1,9 @@
 /** One Sidebar view's Session reference, retained bodies and committed mount lifetime. */
-import type { ISessions, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import type { ISessions, SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { TabId } from '@moonweaveai/dsh-client-ui-dockkit'
 
-declare module '@deepseek-ai/dsh-api-session-controller/client' {
+declare module '@moonweaveai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     sidebarView: unknown
   }
@@ -31,7 +31,9 @@ export class SidebarSessionView {
     private readonly onTabRelease: (view: SidebarSessionView) => void,
   ) {
     this.reference = sessions.retain(sessionId, { source: 'sidebarView' })
-    void this.reference.ready.catch((error: unknown) => { console.error('Sidebar Session opening failed:', error) })
+    void this.reference.ready.catch((error: unknown) => {
+      if (!this.disposed) console.error('Sidebar Session opening failed:', error)
+    })
   }
 
   /** Whether an initialized retained body still needs this view. */

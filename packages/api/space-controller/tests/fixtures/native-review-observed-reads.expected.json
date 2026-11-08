@@ -1,0 +1,63 @@
+{
+  "observedReadCount": 2,
+  "observedReads": [
+    {
+      "id": "<content-read-id>",
+      "sessionId": "independent-review-2",
+      "toolCallId": "review-content-read",
+      "toolName": "canti_content_read",
+      "readIndex": 0,
+      "reference": {
+        "target": {
+          "sourceKind": "space",
+          "scopeId": "<space-id>",
+          "objectId": "<output-page>"
+        },
+        "selection": {
+          "mode": "pinned",
+          "versionId": "<output-revision>"
+        }
+      },
+      "digest": "c3df6b0e342d76d6fc838cff21be7865a13c2025af9ea6926e0500e2fa33de9c",
+      "range": {
+        "unit": "blocks",
+        "start": 0,
+        "end": 1
+      },
+      "truncated": true,
+      "availability": "readable",
+      "retention": "source",
+      "recordedAt": "<recorded-at>",
+      "reviewId": "<review-id>"
+    },
+    {
+      "id": "<data-read-id>",
+      "sessionId": "independent-review-2",
+      "toolCallId": "review-data-read",
+      "toolName": "data_object_read",
+      "readIndex": 0,
+      "reference": {
+        "target": {
+          "sourceKind": "space",
+          "scopeId": "<space-id>",
+          "objectId": "<output-page>"
+        },
+        "selection": {
+          "mode": "pinned",
+          "versionId": "<output-revision>"
+        }
+      },
+      "digest": null,
+      "range": {
+        "unit": "bytes",
+        "start": 3,
+        "end": 10
+      },
+      "truncated": true,
+      "availability": "readable",
+      "retention": "source",
+      "recordedAt": "<recorded-at>",
+      "reviewId": "<review-id>"
+    }
+  ]
+}

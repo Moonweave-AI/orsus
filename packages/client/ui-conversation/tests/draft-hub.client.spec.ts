@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /** InputHub restores drafts before views and follows Session-owned lexicon subscriptions. */
 import { randomUUID } from 'node:crypto'
-import { Context, Service } from '@deepseek-ai/cordis'
-import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { makeTranslate, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
-import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { Context, Service } from '@moonweaveai/cordis'
+import type { SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { makeTranslate, TestSessions } from '@moonweaveai/dsh-client-test-runtime'
+import { SessionId } from '@moonweaveai/dsh-session/types'
 import { $nodesOfType } from 'lexical'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { DraftSnapshot } from '../src/client/contract/draft-editor.ts'
@@ -41,20 +41,31 @@ async function storedSession(draft: unknown) {
     await sessions.disposeScopes()
     await ctx.fiber.dispose()
   })
-  ctx.provide('sessions', sessions)
+  const disposeSessions = ctx.provide('sessions', sessions)
   await sessions.add({ id })
   const reference = sessions.retain(id)
   onTestFinished(() => { reference.release() })
   await reference.ready
   const binding = reference.binding
   const hub = new InputHub(ctx, makeTranslate(zh, {}))
-  return { ctx, sessions, id, key, raw, reference, binding, hub }
+  return { ctx, sessions, id, key, raw, reference, binding, hub, disposeSessions }
 }
 
 async function fixture(draft: unknown) {
   const b = await storedSession(draft)
   return { ...b, shell: b.hub.shellFor(b.binding) }
 }
+
+it('keeps the owning Controller generation available to input cleanup after service withdrawal', async () => {
+  const b = await fixture('Retained draft')
+  const retain = vi.spyOn(b.sessions, 'retain')
+  b.disposeSessions()
+  expect(b.ctx.get('sessions')).toBeUndefined()
+  expect(() => { b.shell.refreshLexiconSubscription() }).not.toThrow()
+  b.reference.release()
+  await b.sessions.disposeScopes()
+  expect(retain).not.toHaveBeenCalled()
+})
 
 function textReferences(shell: SessionInputShell): string[] {
   return shell.editor.getEditorState().read(() => $nodesOfType(TextRefNode).map(node => node.getTextContent()))

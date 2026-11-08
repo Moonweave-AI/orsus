@@ -13,15 +13,15 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page, Route } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type { StreamChunk } from '@deepseek-ai/dsh-llm'
-import { ToolCallId, createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { ReplayEntry } from '@deepseek-ai/dsh-llm-replay'
+import type { StreamChunk } from '@moonweaveai/dsh-llm'
+import { ToolCallId, createAssistantMessage, createUserMessage } from '@moonweaveai/dsh-llm'
+import type { ReplayEntry } from '@moonweaveai/dsh-llm-replay'
 import {
   SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader,
-} from '@deepseek-ai/dsh-session'
-import type {} from '@deepseek-ai/dsh-system-prompt'
-import { sessionFixtureName } from '@deepseek-ai/dsh-session-snapshot'
-import { snapshotSubagentDescriptor } from '@deepseek-ai/dsh-subagent'
+} from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-system-prompt'
+import { sessionFixtureName } from '@moonweaveai/dsh-session-snapshot'
+import { snapshotSubagentDescriptor } from '@moonweaveai/dsh-subagent'
 import { createChatScrollFixture, type ChatScrollFixture } from './chat-scroll-fixture.ts'
 import { launchWebScaffold, parseSeedFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage, openSettings } from './support.ts'
@@ -520,7 +520,7 @@ async function createChild(scaffold: WebScaffold, parentId: SessionId, scenario:
   const ordered = [
     ...parsed.events.slice(0, firstUser + 1),
     { type: 'subagent/descriptor', data: snapshotSubagentDescriptor({
-      mode: 'continuable', provider: 'spawn', label: CHILD_LABEL, agentProvider: 'deepseek-official', agentModel: 'deepseek-v4-flash',
+      mode: 'continuable', provider: 'spawn', label: CHILD_LABEL, agentProvider: 'cantilune-official', agentModel: 'cantilune-v4-flash',
     }) },
     ...parsed.events.slice(firstUser + 1),
   ]

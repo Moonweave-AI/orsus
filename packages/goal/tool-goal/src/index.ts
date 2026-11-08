@@ -1,23 +1,23 @@
 /**
  * Model-facing `get_goal`, `create_goal`, and `update_goal` tools over the
  * persisted same-session goal domain.
- * @module @deepseek-ai/dsh-tool-goal
+ * @module @moonweaveai/dsh-tool-goal
  */
 
-import type { Context } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
-import { GoalId } from '@deepseek-ai/dsh-goal'
-import type { GoalRef, GoalView } from '@deepseek-ai/dsh-goal'
-import { boundContextSummary, createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
-declare module '@deepseek-ai/dsh-llm' {
+import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
+import { GoalId } from '@moonweaveai/dsh-goal'
+import type { GoalRef, GoalView } from '@moonweaveai/dsh-goal'
+import { boundContextSummary, createUserMessage, HarnessError } from '@moonweaveai/dsh-llm'
+import type { ContextFormed } from '@moonweaveai/dsh-llm'
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'tool-goal': { kind: 'tool-goal' } & ContextFormed
   }
 }
 
-import { defineTool } from '@deepseek-ai/dsh-tools'
-import type { GenericCallView } from '@deepseek-ai/dsh-tools'
+import { defineTool } from '@moonweaveai/dsh-tools'
+import type { GenericCallView } from '@moonweaveai/dsh-tools'
 import {
   completionAuthority,
   goalToolExecution,

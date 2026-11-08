@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for 2026-10-15-cantilune-search-fetch-api.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-15-cantilune-search-fetch-api.md
+/agent-note-direct-cantilune-search-and-fetch-apis:
+  en: c86f0060907ca45c
+  zh: b97fc67e2cfbfdf5
+/agent-note-direct-cantilune-search-and-fetch-apis/problem:
+  en: 4c42097e8e9f0888
+  zh: 7ecdd57e93ddd4a3
+/agent-note-direct-cantilune-search-and-fetch-apis/decision:
+  en: 2292a7b00da3857d
+  zh: 04bb9bb8a0c4fb57
+/agent-note-direct-cantilune-search-and-fetch-apis/decision/protocol-selection-and-deployment:
+  en: 433c680d1e11b09e
+  zh: 0c84779e1db92d4f
+/agent-note-direct-cantilune-search-and-fetch-apis/decision/search-results-and-model-input:
+  en: a95618f172ef63ee
+  zh: 306556be09c56bdf
+/agent-note-direct-cantilune-search-and-fetch-apis/decision/fetch-metadata-and-ownership:
+  en: 16e684f565258d9e
+  zh: 761ea25f57bcadfb
+/agent-note-direct-cantilune-search-and-fetch-apis/decision/default-migration:
+  en: aa6818826f8d069d
+  zh: a089bc7a776bd3df
+/agent-note-direct-cantilune-search-and-fetch-apis/decision/supplementary-messages-fix:
+  en: 738e32b488bbc1a1
+  zh: f33afe570f62599a
+/agent-note-direct-cantilune-search-and-fetch-apis/alternatives-considered:
+  en: adb2aab5a21b58e3
+  zh: 88c557dcb72faaa6
+/agent-note-direct-cantilune-search-and-fetch-apis/consequences:
+  en: a55da02f4d3c06c0
+  zh: 3c1a624f03f34f28
+/agent-note-direct-cantilune-search-and-fetch-apis/verification-and-remaining-api-adoption:
+  en: e6740f7d5858ec27
+  zh: d5040fa8d450e282

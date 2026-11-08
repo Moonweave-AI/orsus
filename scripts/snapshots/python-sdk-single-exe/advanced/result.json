@@ -192,7 +192,7 @@
       "data": {
         "header": {
           "config": {
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "maxTokens": 256000,
             "reasoningEffort": "high"
@@ -221,7 +221,7 @@
       "seq": 15,
       "time": 0,
       "data": {
-        "provider": "deepseek-official",
+        "provider": "cantilune-official",
         "model": "smoke-model",
         "contextWindow": 1000000
       }
@@ -288,7 +288,7 @@
       "data": {
         "header": {
           "config": {
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "maxTokens": 256000,
             "reasoningEffort": "high"
@@ -313,7 +313,7 @@
       }
     },
     {
-      "type": "session-log-deepseek/delivery-accepted",
+      "type": "session-log-cantilune/delivery-accepted",
       "seq": 20,
       "time": 0,
       "data": {
@@ -341,11 +341,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "deepseek-messages",
+                "kind": "cantilune-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -430,7 +430,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "deepseek-messages",
+                  "kind": "cantilune-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -542,7 +542,7 @@
       }
     },
     {
-      "type": "session-log-deepseek/delivery-accepted",
+      "type": "session-log-cantilune/delivery-accepted",
       "seq": 28,
       "time": 0,
       "data": {
@@ -570,11 +570,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "deepseek-messages",
+                "kind": "cantilune-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -659,7 +659,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "deepseek-messages",
+                  "kind": "cantilune-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -740,7 +740,7 @@
       }
     },
     {
-      "type": "session-log-deepseek/delivery-accepted",
+      "type": "session-log-cantilune/delivery-accepted",
       "seq": 34,
       "time": 0,
       "data": {
@@ -768,11 +768,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "deepseek-messages",
+                "kind": "cantilune-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -857,7 +857,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "deepseek-messages",
+                  "kind": "cantilune-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -945,7 +945,7 @@
       }
     },
     {
-      "type": "session-log-deepseek/delivery-accepted",
+      "type": "session-log-cantilune/delivery-accepted",
       "seq": 41,
       "time": 0,
       "data": {
@@ -1008,11 +1008,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "deepseek-messages",
+                "kind": "cantilune-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -1097,7 +1097,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "deepseek-messages",
+                  "kind": "cantilune-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -1266,7 +1266,7 @@
       "surfaceOp": "append"
     },
     {
-      "type": "session-log-deepseek/delivery-accepted",
+      "type": "session-log-cantilune/delivery-accepted",
       "seq": 55,
       "time": 0,
       "data": {
@@ -1292,11 +1292,11 @@
           ],
           "source": {
             "kind": "model",
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "replayState": {
               "response": {
-                "kind": "deepseek-messages",
+                "kind": "cantilune-messages",
                 "version": 1,
                 "model": "smoke-model"
               },
@@ -1367,7 +1367,7 @@
               },
               "replayState": {
                 "response": {
-                  "kind": "deepseek-messages",
+                  "kind": "cantilune-messages",
                   "version": 1,
                   "model": "smoke-model"
                 },
@@ -1746,7 +1746,7 @@
           "data": {
             "header": {
               "config": {
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "maxTokens": 256000,
                 "reasoningEffort": "high"
@@ -1781,7 +1781,7 @@
           "seq": 15,
           "time": 0,
           "data": {
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "contextWindow": 1000000
           }
@@ -1872,7 +1872,7 @@
           "data": {
             "header": {
               "config": {
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "maxTokens": 256000,
                 "reasoningEffort": "high"
@@ -1903,7 +1903,7 @@
       "payload": {
         "sessionId": "{{parent}}",
         "event": {
-          "type": "session-log-deepseek/delivery-accepted",
+          "type": "session-log-cantilune/delivery-accepted",
           "seq": 20,
           "time": 0,
           "data": {
@@ -1937,11 +1937,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "deepseek-messages",
+                    "kind": "cantilune-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -2026,7 +2026,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "deepseek-messages",
+                      "kind": "cantilune-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -2180,7 +2180,7 @@
       "payload": {
         "sessionId": "{{parent}}",
         "event": {
-          "type": "session-log-deepseek/delivery-accepted",
+          "type": "session-log-cantilune/delivery-accepted",
           "seq": 28,
           "time": 0,
           "data": {
@@ -2214,11 +2214,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "deepseek-messages",
+                    "kind": "cantilune-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -2303,7 +2303,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "deepseek-messages",
+                      "kind": "cantilune-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -2414,7 +2414,7 @@
       "payload": {
         "sessionId": "{{parent}}",
         "event": {
-          "type": "session-log-deepseek/delivery-accepted",
+          "type": "session-log-cantilune/delivery-accepted",
           "seq": 34,
           "time": 0,
           "data": {
@@ -2448,11 +2448,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "deepseek-messages",
+                    "kind": "cantilune-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -2537,7 +2537,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "deepseek-messages",
+                      "kind": "cantilune-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -2783,7 +2783,7 @@
       "payload": {
         "sessionId": "{{parent}}",
         "event": {
-          "type": "session-log-deepseek/delivery-accepted",
+          "type": "session-log-cantilune/delivery-accepted",
           "seq": 41,
           "time": 0,
           "data": {
@@ -2947,7 +2947,7 @@
           "data": {
             "header": {
               "config": {
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "reasoningEffort": "high",
                 "maxTokens": 256000
@@ -2981,7 +2981,7 @@
           "seq": 15,
           "time": 0,
           "data": {
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "contextWindow": 1000000
           }
@@ -3013,7 +3013,7 @@
       "payload": {
         "sessionId": "{{child-1}}",
         "event": {
-          "type": "session-log-deepseek/delivery-accepted",
+          "type": "session-log-cantilune/delivery-accepted",
           "seq": 17,
           "time": 0,
           "data": {
@@ -3045,11 +3045,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "deepseek-messages",
+                    "kind": "cantilune-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -3120,7 +3120,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "deepseek-messages",
+                      "kind": "cantilune-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -3258,11 +3258,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "deepseek-messages",
+                    "kind": "cantilune-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -3347,7 +3347,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "deepseek-messages",
+                      "kind": "cantilune-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -3709,7 +3709,7 @@
           "data": {
             "header": {
               "config": {
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "reasoningEffort": "high",
                 "maxTokens": 256000
@@ -3743,7 +3743,7 @@
           "seq": 15,
           "time": 0,
           "data": {
-            "provider": "deepseek-official",
+            "provider": "cantilune-official",
             "model": "smoke-model",
             "contextWindow": 1000000
           }
@@ -3775,7 +3775,7 @@
       "payload": {
         "sessionId": "{{child-2}}",
         "event": {
-          "type": "session-log-deepseek/delivery-accepted",
+          "type": "session-log-cantilune/delivery-accepted",
           "seq": 17,
           "time": 0,
           "data": {
@@ -3807,11 +3807,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "deepseek-messages",
+                    "kind": "cantilune-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -3882,7 +3882,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "deepseek-messages",
+                      "kind": "cantilune-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },
@@ -4110,7 +4110,7 @@
       "payload": {
         "sessionId": "{{parent}}",
         "event": {
-          "type": "session-log-deepseek/delivery-accepted",
+          "type": "session-log-cantilune/delivery-accepted",
           "seq": 55,
           "time": 0,
           "data": {
@@ -4142,11 +4142,11 @@
               ],
               "source": {
                 "kind": "model",
-                "provider": "deepseek-official",
+                "provider": "cantilune-official",
                 "model": "smoke-model",
                 "replayState": {
                   "response": {
-                    "kind": "deepseek-messages",
+                    "kind": "cantilune-messages",
                     "version": 1,
                     "model": "smoke-model"
                   },
@@ -4217,7 +4217,7 @@
                   },
                   "replayState": {
                     "response": {
-                      "kind": "deepseek-messages",
+                      "kind": "cantilune-messages",
                       "version": 1,
                       "model": "smoke-model"
                     },

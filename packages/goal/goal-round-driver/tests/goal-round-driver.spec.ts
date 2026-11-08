@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
-import { agentEvents } from '@deepseek-ai/dsh-agent'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import GoalService, { GoalId } from '@deepseek-ai/dsh-goal'
-import type { GoalView } from '@deepseek-ai/dsh-goal'
-import { createUserMessage, LlmAdapter, LlmError  } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
-import { SessionId } from '@deepseek-ai/dsh-session'
-import type { UserMessage } from '@deepseek-ai/dsh-session'
-import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
+import { Context } from '@moonweaveai/cordis'
+import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
+import { agentEvents } from '@moonweaveai/dsh-agent'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import GoalService, { GoalId } from '@moonweaveai/dsh-goal'
+import type { GoalView } from '@moonweaveai/dsh-goal'
+import { createUserMessage, LlmAdapter, LlmError  } from '@moonweaveai/dsh-llm'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/dsh-llm'
+import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import { SessionId } from '@moonweaveai/dsh-session'
+import type { UserMessage } from '@moonweaveai/dsh-session'
+import type { SubagentRuntime } from '@moonweaveai/dsh-subagent'
 import * as goalSession from '../src/index.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

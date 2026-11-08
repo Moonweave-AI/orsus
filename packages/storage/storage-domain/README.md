@@ -3,7 +3,7 @@ description: "Domain data form (ctx.storageDomain) for hosts and maintainers cho
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-storage-domain
+# @moonweaveai/dsh-storage-domain
 
 English | [中文](README.zh.md)
 
@@ -55,6 +55,8 @@ const record = domain.table('workspaces').get(id) // synchronous, from memory
 domain.table('workspaces').update(id, (r) => ({ ...r, path: newPath }))
 ```
 
+`domain.transaction(tx => ...)` evaluates synchronous preconditions against the state current at its write-chain slot. Use `tx.table(name).get/entries/keys/size` to read staged values, `put/delete` to stage record changes, and `tx.global.get/set` for the singleton. Throw to abort before writing; handles expire when the callback returns. The backend commits all changed records together, then every live value updates before any notification; repeated writes to one record emit only its final change. SQLite and JSON `single` support transactions; other layouts reject `atomic-unsupported` before invoking the callback.
+
 The caller owns the handle's lifecycle and releases it with `domain.close()` when the feature shuts down (typically its own `ctx.effect` disposer); domains still open when the plugin unmounts are closed by the facility.
 
 ### Routing domains to backends
@@ -66,11 +68,11 @@ The domain plugin's configuration decides which backend serves which domain — 
 | `backend` | required | Default backend name for every domain without an explicit route |
 | `routes` | `{}` | Per-domain overrides: domain name → backend name |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-storage-domain) is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-storage-domain) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Observable behavior and failures
 
-Every write resolves only after the backend acknowledges durability, and each emits one `domain/changed` event in write order. Failures carry stable `DomainError` codes: `already-open` (the name is open or still closing), `facet-unsupported` (the routed backend serves no `kv` facet), `invalid-record` (a stored record or global fails its schema, naming the table and key), `missing-key` (an `update` on an absent record), and `closed` (any use after close). Backend failures such as `version-mismatch` pass through unchanged.
+Every write resolves only after the backend acknowledges durability, and each emits one `domain/changed` event in write order. Failures carry stable `DomainError` codes: `already-open` (the name is open or still closing), `facet-unsupported` (the routed backend serves no `kv` facet), `invalid-record` (a stored record or global fails its schema, naming the table and key), `missing-key` (an `update` on an absent record), and `closed` (any use after close). Backend failures pass through unchanged. An observed `version-mismatch` disables the stale domain cache and queued or new writes until close/reopen. An uncertain commit leaves the outcome unconfirmed: `commit-uncertain` disables reads and queued or new writes, logs the failure, and requires close/reopen before recovery.
 
 -----
 
@@ -85,13 +87,13 @@ The domain layer is a single implementation, not an abstracted seam: consumers d
 ### Design concept
 
 - **The spec object is the single source of truth.** `defineDomain` pins the spec's literal types and validates its fields at the owning package's module load, before any medium is touched. Record schemas are zod, so `z.infer` avoids duplicating consumer types; plugin `Config` stays schemastery.
-- **Memory is authoritative; the medium is the durable projection.** Reads are synchronous from validated in-memory state. Every write queues on one per-domain write chain: backend durability first, then memory mutation, then `domain/changed` — a rejected backend write leaves memory untouched, so reads never diverge from the medium.
-- **One write chain per domain.** `put`, `delete`, `update`, and `global.set` all queue on it; `update`'s transform runs at its chain slot, so concurrent updates never interleave. Records are plain immutable data — returned values are the stored objects themselves and must not be mutated in place.
+- **Memory is authoritative; the medium is the durable projection.** Reads are synchronous from validated in-memory state. Every write queues on one per-domain write chain: backend durability first, then memory mutation, then `domain/changed` — a rejected backend write leaves memory untouched. An uncertain commit disables access until close/reopen.
+- **One write chain per domain.** `put`, `delete`, `update`, `global.set`, and `transaction` all queue on it; `update`'s transform runs at its chain slot, so concurrent updates never interleave. Records are plain immutable data — returned values are the stored objects themselves and must not be mutated in place.
 - **Writes emit after the commit point.** `domain/changed` is a notification, not a transaction participant: a throwing listener is contained with a logged warning rather than rejecting the already-durable write.
 
 ### Open sequence
 
-`DomainFacility.open(spec)` runs a strict sequence, each step failing the whole call: reject a name already open or still closing (`already-open`); resolve the route (`backend-not-found`); require the `kv` facet (`facet-unsupported`); open the unit (backend `version-mismatch`/`malformed-medium` pass through); load and validate every stored record and the global against the spec's schemas (`invalid-record`); construct the domain. The caller owns the handle; the facility closes any domain left open when it unmounts, and a closed domain's name frees for reopening only after teardown completes.
+`DomainFacility.open(spec, migration?)` accepts an explicit exact-predecessor migration; the domain validates the complete staged successor against its schemas before the provider atomically publishes data and version. Unsupported migration providers reject `migration-unsupported`. Opening runs a strict sequence, each step failing the whole call: reject a name already open or still closing (`already-open`); resolve the route (`backend-not-found`); require the `kv` facet (`facet-unsupported`); open the unit (backend `version-mismatch`/`malformed-medium` pass through); load and validate every stored record and the global against the spec's schemas (`invalid-record`); construct the domain. The caller owns the handle; the facility closes any domain left open when it unmounts, and a closed domain's name frees for reopening only after teardown completes.
 
 ### Source map
 
@@ -144,8 +146,8 @@ Independent: domain reads and writes never touch request prefixes, so nothing he
 These limits define when the domain layer is a poor fit or needs special operational care. They are current package constraints, not a task backlog.
 
 - **Single-process change visibility** — `domain/changed` is an in-process event; a second host process or a reconnecting GUI observes no changes until the cross-process revision pattern lands ([Agent Note](../../../.agents/notes/proposed/architecture/2026-07-24-domain-kv-storage-and-workspace.md)).
-- **No cross-table transactions, secondary indexes, or multi-segment keys** — each write touches one record; these extensions are deferred in the Agent Note's out-of-scope list.
-- **No data migration** — a domain whose stored version differs from its spec rejects at open (`version-mismatch`); changing a schema requires migrating the stored data by hand.
+- **No secondary indexes, multi-segment keys, or transactions across domains** — atomic transactions are confined to one domain unit; the backend must support its batch operation.
+- **Only explicit atomic migrations** — an unrecognized predecessor rejects `version-mismatch`; providers without atomic migration reject `migration-unsupported`. Owners supply and maintain each supported predecessor transformation.
 
 <a id="dev-note"></a>
 ### Dev Note

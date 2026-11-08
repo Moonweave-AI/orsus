@@ -5,6 +5,8 @@ export const NS = 'chat'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'navigation.failed': '无法打开引用的消息，请重试。',
+  'navigation.unavailable': '此消息不在当前可显示的会话记录中。',
   'message.stepProcess.thinking': '正在分析请求',
   'message.stepProcess.read': '正在读取文件',
   'message.stepProcess.readImage': '正在读取图片',
@@ -86,8 +88,8 @@ export const zh = {
   'chat.loadError': '历史加载失败：{message}（{code}）',
   'chat.loadOlder': '加载更早',
   'chat.toBottom': '回到底部',
-  'chat.deepDiving': '深度求索中',
-  'chat.deepDivingFor': '深度求索中，用时 {duration} ···',
+  'chat.deepDiving': '思绪漫游中',
+  'chat.deepDivingFor': '思绪漫游中，用时 {duration} ···',
   'chat.turnNavigation.label': '轮次导航',
   'chat.turnNavigation.jump': '跳转到第 {turn} 轮',
   'chat.turnNavigation.jumpLoad': '加载并跳转到第 {turn} 轮',
@@ -166,9 +168,9 @@ export const zh = {
   'message.retry.failure': '失败原因：',
   'message.failure.auth': 'API 密钥无效',
   'message.taskStopped': '任务已停止',
-  'message.failure.accountSignedOut': '任务已因退出 DeepSeek 登录而停止。',
+  'message.failure.accountSignedOut': '任务已因退出 Cantilune 登录而停止。',
   'message.failure.interrupted': 'DSH 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
-  'message.failure.accountSignInRequired': '请先登录 DeepSeek，并确认请求地址支持账号认证。',
+  'message.failure.accountSignInRequired': '请先登录 Cantilune，并确认请求地址支持账号认证。',
   'message.failure.quota': '当前请求的额度已用尽',
   'message.turnError': '本轮运行失败',
   'message.maxTokens': '已达到输出 token 上限',
@@ -203,6 +205,8 @@ export type ChatKey = keyof typeof zh
 
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
+  'navigation.failed': 'Could not open the referenced message. Try again.',
+  'navigation.unavailable': 'This message is unavailable in the displayed conversation history.',
   'message.stepProcess.thinking': 'Analyzing the request',
   'message.stepProcess.read': 'Reading files',
   'message.stepProcess.readImage': 'Reading images',
@@ -284,8 +288,8 @@ export const en = {
   'chat.loadError': 'Failed to load history: {message} ({code})',
   'chat.loadOlder': 'Load earlier',
   'chat.toBottom': 'Back to bottom',
-  'chat.deepDiving': 'Deep diving',
-  'chat.deepDivingFor': 'Deep diving for {duration} ···',
+  'chat.deepDiving': 'Thoughts wandering',
+  'chat.deepDivingFor': 'Thoughts wandering for {duration} ···',
   'chat.turnNavigation.label': 'Turn navigation',
   'chat.turnNavigation.jump': 'Jump to turn {turn}',
   'chat.turnNavigation.jumpLoad': 'Load and jump to turn {turn}',
@@ -364,9 +368,9 @@ export const en = {
   'message.retry.failure': 'Failure reason: ',
   'message.failure.auth': 'API key is invalid',
   'message.taskStopped': 'Task stopped',
-  'message.failure.accountSignedOut': 'Stopped because you signed out of DeepSeek.',
+  'message.failure.accountSignedOut': 'Stopped because you signed out of Cantilune.',
   'message.failure.interrupted': 'The DSH process exited before this turn finished (for example, it was killed, crashed, or timed out while shutting down), so the turn was closed when DSH restarted. Unfinished tool calls have unknown outcomes.',
-  'message.failure.accountSignInRequired': 'Sign in to DeepSeek and ensure the request destination supports account authentication.',
+  'message.failure.accountSignInRequired': 'Sign in to Cantilune and ensure the request destination supports account authentication.',
   'message.failure.quota': 'Request quota exhausted.',
   'message.turnError': 'This turn failed',
   'message.maxTokens': 'Output token limit reached',

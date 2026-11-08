@@ -1,0 +1,46 @@
+.heading,
+.row {
+  min-width: 0;
+}
+.heading > [role='textbox'] {
+  cursor: text;
+}
+.heading > [role='textbox'] > div,
+.heading > [role='textbox'] :is(p, h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+.heading > [role='textbox'],
+.heading > textarea {
+  color: var(--dsw-alias-label-primary);
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+@media (max-width: 600px) {
+  .heading > [role='textbox'],
+  .heading > textarea {
+    font-size: 28px;
+  }
+}
+.heading > [role='textbox'] :is(p, h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+}
+.row {
+  flex: 1;
+}
+.row > input {
+  width: 100%;
+  min-width: 0;
+}
+.error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+}

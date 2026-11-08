@@ -1,15 +1,15 @@
-- id: llm-deepseek
+- id: llm-cantilune
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@deepseek-ai/dsh-llm-replay'
+      name: '@moonweaveai/dsh-llm-replay'
       config:
         providers:
-          - id: deepseek-official
-            name: DeepSeek
+          - id: cantilune-official
+            name: Cantilune
             models:
-              - id: deepseek-v4-flash
+              - id: cantilune-v4-flash
                 contextWindow: 1000000
                 defaultMaxTokens: 8192
                 reasoningEfforts: [off, low, high, max]
@@ -17,7 +17,7 @@
 
 - insert:
     - id: skill-office
-      name: '@deepseek-ai/dsh-skill-office'
+      name: '@moonweaveai/dsh-skill-office'
       disabled: false
       config:
         assetRoot: !!js process.cwd() + '/office-skills'

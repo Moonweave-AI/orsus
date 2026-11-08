@@ -1,0 +1,24 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`requires explicit owner consent, collects same-ID metadata manually and on schedule, and restores its grant after restart > authorized local saved-story metadata 1`] = `
+{
+  "flow": "F6",
+  "items": [
+    {
+      "id": "AdFMWrpVxQk2Qp0AP_Is3OA",
+      "summary": "Apple News saved · 2023-03-12T00:21:39Z
+Available publisher synopsis",
+      "title": "Saved publisher headline",
+      "url": "https://apple.news/AdFMWrpVxQk2Qp0AP_Is3OA",
+    },
+    {
+      "id": "AfQfio2vcSIifL0FrjGynZA",
+      "summary": "Apple News saved · 2023-03-12T00:19:29Z
+Available publisher synopsis",
+      "title": "Saved publisher headline",
+      "url": "https://apple.news/AfQfio2vcSIifL0FrjGynZA",
+    },
+  ],
+  "source": "Apple News",
+}
+`;

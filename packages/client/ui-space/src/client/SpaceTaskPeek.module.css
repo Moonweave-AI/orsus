@@ -1,0 +1,72 @@
+.peek { position: absolute; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; width: min(480px, 100%); min-width: 0; outline: none; border: 0; border-inline-start: 0.5px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-primary); }
+.peekHeader { display: flex; flex: none; justify-content: space-between; align-items: flex-start; gap: 12px; padding: calc(20px + var(--dsh-frame-top-clearance, 0px)) 20px 8px; }
+.peekHeader > div { min-width: 0; }
+.peekHeader h2 { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 18px; line-height: 1.5; font-weight: 500; }
+.closeButton { flex: none; }
+.peekTools { display: flex; flex: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 20px 16px; }
+.taskContext { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 20px 16px; }
+.owner { display: flex; flex: 1; min-width: 0; align-items: center; flex-wrap: wrap; gap: 8px; }
+.owner > :first-child { flex: none; }
+.owner > :nth-child(2) { width: 22px; height: 22px; font-size: 13px; }
+.owner strong { overflow-wrap: anywhere; font-weight: 500; }
+.reviewArea, .manualAcceptance { flex-basis: 100%; min-width: 0; }
+.manualAcceptance > summary { display: flex; align-items: center; gap: 6px; width: fit-content; list-style: none; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.manualAcceptance > summary::-webkit-details-marker { display: none; }
+.manualAcceptance > summary::marker { content: ''; }
+.manualAcceptance > summary > svg { flex: none; transform: rotate(-90deg); }
+.manualAcceptance[open] > summary > svg { transform: none; }
+.manualAcceptance[open] > summary { margin-bottom: 8px; }
+.secondary { color: var(--dsw-alias-label-secondary); }
+.tabs { flex: none; margin: 0 20px 12px; }
+.peekBody { display: grid; align-content: start; gap: 16px; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 20px 24px; }
+.section { display: grid; gap: 8px; min-width: 0; }
+.section + .section { border-top: 0.5px solid var(--dsw-alias-border-l1); padding-top: 16px; }
+.section h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: inherit; font-weight: 500; }
+.section p, .execution p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.status { display: inline-flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); }
+.progress { display: flex; align-items: center; gap: 8px; }
+.milestones { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.milestones li { display: flex; align-items: flex-start; gap: 8px; }
+.milestones li > :first-child { flex: none; margin-top: 4px; }
+.milestones li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.resources { display: grid; gap: 4px; }
+.outputMetadata { display: block; margin-top: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.resource { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 0; border: 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; }
+.resource > svg { flex: none; color: var(--dsw-alias-label-secondary); }
+.resource > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.execution { display: grid; gap: 8px; min-width: 0; padding: 12px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.executionHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.runState { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.executionHeader time { display: flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
+.execution > button { justify-self: start; }
+.hint { margin: 0; color: var(--dsw-alias-label-secondary); }
+.failure { color: var(--dsw-alias-state-error-primary); }
+.peekActions { display: flex; flex: none; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0; padding: 0; }
+form.peekActions { display: grid; flex-basis: 100%; grid-template-columns: minmax(0, 1fr) auto; }
+.peekActions .basisField { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; background: transparent; border-color: transparent; font-size: 12px; line-height: 18px; }
+.peekActions .basisField:focus-within { border-color: transparent; border-bottom-color: var(--dsw-focus-ring-color); }
+.peekActions .basisField > input { font: inherit; }
+.peekActions label { display: grid; flex: 1; min-width: 0; gap: 6px; }
+.peekActions label > span { color: var(--dsw-alias-label-secondary); }
+.notice { display: flex; align-items: center; gap: 8px; flex-basis: 100%; margin: 0; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
+.loading { display: grid; place-items: center; min-height: 120px; }
+.resource:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 2px; }
+@media (max-width: 480px) {
+  form.peekActions { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  form.peekActions > button { justify-self: end; }
+  .taskContext { gap: 12px; }
+}
+@media (hover: hover) { .resource:hover, .peekActions .basisField:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+@media (max-width: 1439px) { .peek { width: min(420px, 100%); } }
+@media (max-width: 1023px) { .peek { width: 100%; } }
+@media (prefers-reduced-motion: no-preference) { .peek { animation: peek-in 180ms var(--ds-ease-in-out); } }
+@keyframes peek-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
+
+.embedded { display: flex; flex-direction: column; min-width: 0; outline: none; font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-primary); }
+.embedded .peekHeader { padding: 8px 0; }
+.embedded .peekTools { padding-inline: 0; }
+.embedded .taskContext { margin-inline: 0; }
+.embedded .tabs { margin-inline: 0; }
+.embedded .peekBody { overflow: visible; padding-inline: 0; }
+.embedded .peekHeader h2 { font-size: 24px; }
+@media (max-width: 650px) { .embedded .peekHeader h2 { font-size: 20px; } }

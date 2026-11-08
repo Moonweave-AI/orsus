@@ -1,0 +1,194 @@
+- button "Back to Messages": Messages
+- heading "@moonweaveai/dsh-experimental-messages" [level=3]
+- paragraph:
+  - code: messages
+- paragraph:
+  - code: "@moonweaveai/dsh-experimental-messages"
+- paragraph: "Experimental local message stream: authorized import, durable journal, and read-only query tools"
+- status: Configured WeChat text sources can run continuously after native key authorization. Local QQ capture requires the authorized QQ copy; media is unavailable.
+- paragraph:
+  - text: Allow message queries
+  - switch "Allow message queries"
+- text: Private storage directory
+- textbox "Private storage directory":
+  - /placeholder: ""
+  - text: {{home}}/private-messages
+- text: Authorized account IDs
+- textbox "Authorized account IDs":
+  - /placeholder: ""
+  - text: test-account, 10001
+- paragraph: Separate IDs with commas. An empty conversation list permits every conversation in the authorized accounts.
+- text: Authorized conversation IDs
+- textbox "Authorized conversation IDs":
+  - /placeholder: ""
+  - text: test-conversation
+- paragraph: Separate IDs with commas. An empty conversation list permits every conversation in the authorized accounts.
+- text: Native service executable
+- textbox "Native service executable":
+  - /placeholder: ""
+  - text: {{home}}/message-service
+- text: Executable SHA-256
+- textbox "Executable SHA-256":
+  - /placeholder: ""
+  - text: "0000000000000000000000000000000000000000000000000000000000000000"
+- text: Request timeout (ms)
+- textbox "Request timeout (ms)":
+  - /placeholder: ""
+  - text: "10000"
+- text: Maximum concurrent requests
+- textbox "Maximum concurrent requests":
+  - /placeholder: ""
+  - text: "4"
+- text: Shutdown timeout (ms)
+- textbox "Shutdown timeout (ms)":
+  - /placeholder: ""
+  - text: "5000"
+- text: Native health check interval (ms)
+- textbox "Native health check interval (ms)":
+  - /placeholder: ""
+  - text: "5000"
+- text: Native reconnect delay (ms)
+- textbox "Native reconnect delay (ms)":
+  - /placeholder: ""
+  - text: "5000"
+- paragraph: Background capture never requests a keychain password. Use this action to authorize the accepted native storage when required.
+- button "Authorize native storage"
+- heading "WeChat sources" [level=3]
+- status: Message runtime is disabled.
+- paragraph: Enable automatic capture and save to start. Disabling or removing a source stops collection and retains stored messages. Only authorized accounts and conversations are read.
+- region "WeChat source wechat-1":
+  - paragraph:
+    - text: Automatic capture
+    - switch "Automatic capture"
+  - button "Authorize paused WeChat source" [disabled]
+  - text: Source name
+  - textbox "Source name":
+    - /placeholder: ""
+    - text: wechat-1
+  - text: WeChat db_storage directory
+  - textbox "WeChat db_storage directory":
+    - /placeholder: ""
+    - text: {{home}}/test-account/db_storage
+  - text: Source account ID
+  - textbox "Source account ID":
+    - /placeholder: ""
+    - text: test-account
+  - text: Verified reader executable
+  - textbox "Verified reader executable":
+    - /placeholder: ""
+    - text: {{home}}/wechat-scan
+  - text: Reader SHA-256
+  - textbox "Reader SHA-256":
+    - /placeholder: ""
+    - text: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  - text: Scan interval (ms)
+  - textbox "Scan interval (ms)":
+    - /placeholder: ""
+    - text: "5000"
+  - text: Scan timeout (ms)
+  - textbox "Scan timeout (ms)":
+    - /placeholder: ""
+    - text: "180000"
+  - text: Process check interval (ms)
+  - textbox "Process check interval (ms)":
+    - /placeholder: ""
+    - text: "100"
+  - text: Maximum text bytes
+  - textbox "Maximum text bytes":
+    - /placeholder: ""
+    - text: "65536"
+  - text: Maximum batch rows
+  - textbox "Maximum batch rows":
+    - /placeholder: ""
+    - text: "100"
+  - text: Maximum batch bytes
+  - textbox "Maximum batch bytes":
+    - /placeholder: ""
+    - text: "131072"
+  - button "Synchronize history" [disabled]
+  - button "Remove source configuration"
+- button "Add WeChat source"
+- region "Managed QQ provider":
+  - heading "Managed QQ provider" [level=3]
+  - paragraph: Cantilune downloads and owns the pinned provider. Authorize the upstream signature service and scan the provider login QR. Desktop QQ login alone does not authorize this provider. Message capture acceptance is separate from login.
+  - paragraph:
+    - text: Start provider with Cantilune
+    - switch "Start provider with Cantilune"
+  - text: QQ account number
+  - textbox "QQ account number":
+    - /placeholder: ""
+    - text: "10001"
+  - text: Loopback login port
+  - textbox "Loopback login port":
+    - /placeholder: ""
+    - text: "3080"
+  - text: Loopback read protocol port
+  - textbox "Loopback read protocol port":
+    - /placeholder: ""
+    - text: "3000"
+  - text: Provider request timeout (ms)
+  - textbox "Provider request timeout (ms)":
+    - /placeholder: ""
+    - text: "10000"
+  - text: Provider download timeout (ms)
+  - textbox "Provider download timeout (ms)":
+    - /placeholder: ""
+    - text: "120000"
+  - text: Provider operation deadline (ms)
+  - textbox "Provider operation deadline (ms)":
+    - /placeholder: ""
+    - text: "180000"
+  - text: Provider expanded byte limit
+  - textbox "Provider expanded byte limit":
+    - /placeholder: ""
+    - text: "268435456"
+  - text: Provider archive entry limit
+  - textbox "Provider archive entry limit":
+    - /placeholder: ""
+    - text: "2000"
+  - text: Provider response byte limit
+  - textbox "Provider response byte limit":
+    - /placeholder: ""
+    - text: "1048576"
+  - text: Provider reconnect delay (ms)
+  - textbox "Provider reconnect delay (ms)":
+    - /placeholder: ""
+    - text: "2000"
+  - text: History work interval (ms)
+  - textbox "History work interval (ms)":
+    - /placeholder: ""
+    - text: "30000"
+  - text: Historical pages per conversation per round
+  - textbox "Historical pages per conversation per round":
+    - /placeholder: ""
+    - text: "5"
+  - text: Rows per historical page
+  - textbox "Rows per historical page":
+    - /placeholder: ""
+    - text: "50"
+  - paragraph:
+    - link "Open provider signature-service authorization":
+      - /url: https://auth.luckylillia.com
+  - text: Provider signature-service token Stored value is never displayed
+  - textbox "Provider signature-service token" [disabled]
+  - paragraph: Write-only input stored in native OS credentials. Saving does not confirm upstream validation.
+  - button "Store or replace provider authorization" [disabled]
+  - button "Prepare built-in provider" [disabled]
+  - button "Start provider" [disabled]
+  - button "Stop provider" [disabled]
+- heading "Collected account data" [level=3]
+- region "Account data test-account":
+  - heading "test-account" [level=4]
+  - button "Export captured messages" [disabled]
+  - button "Delete captured local data" [disabled]
+  - text: Import text JSONL archive
+  - button "Import text JSONL archive" [disabled]
+  - paragraph: Pause capture first. Import updates matching message identities. Only Cantilune version 1 text exports are supported; media and original-source completeness are not restored.
+- region "Account data 10001":
+  - heading "10001" [level=4]
+  - button "Export captured messages" [disabled]
+  - button "Delete captured local data" [disabled]
+  - text: Import text JSONL archive
+  - button "Import text JSONL archive" [disabled]
+  - paragraph: Pause capture first. Import updates matching message identities. Only Cantilune version 1 text exports are supported; media and original-source completeness are not restored.
+- button "Save" [disabled]

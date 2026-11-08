@@ -3,7 +3,7 @@ description: "Client module system for the web GUI: the host composes the boot g
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-client-modules
+# @moonweaveai/dsh-client-modules
 
 English | [中文](README.zh.md)
 
@@ -69,7 +69,7 @@ The package has two sides: the Node half is the composition and serving side (`c
 
 ### Lazy-CJS model
 
-Executing a plugin bundle only registers its factory; every module-body side effect (CSS injection included) lives in the factory closure and runs at materialization (`factory(require)` → exports, memoized in `loadCache`). A factory that requires another registered-but-unmaterialized module materializes it recursively; require cycles throw because factory-form CJS cannot deliver partial exports. Resolution checks the platform seed table, memoized records, boot-graph rows, and registered factories in that order; anything else throws. The synchronous `require` uses the same order without asynchronous graph-row loading and records observed edges into the module record. Its `require.async` operation returns a Promise and fetches a compiler-generated package-local chunk before materializing that chunk once. This protocol supports self-contained chunks only: entry and chunk outputs cannot synchronously require another relative `client*.js` output.
+Executing a plugin bundle only registers its factory; every module-body side effect (CSS injection included) lives in the factory closure and runs at materialization (`factory(require)` → exports, memoized in `loadCache`). A factory that requires another registered-but-unmaterialized module materializes it recursively; cross-package require cycles throw. Package-local chunk cycles share the loader-provided CJS module object and expose partial exports until initialization finishes. Resolution checks the platform seed table, memoized records, boot-graph rows, and registered factories in that order; anything else throws. The synchronous `require` uses the same order without asynchronous graph-row loading and records observed edges into the module record. Its `require.async` operation returns a Promise and fetches a compiler-generated package-local chunk before materializing that chunk once. Compiler-generated `imports` metadata lists each factory’s static package-local chunk dependencies. The loader registers their transitive dependencies before materialization and resolves synchronous relative requests within the owning package, preserving shared module identity across entry and lazy chunks. Missing dependencies fail the import without executing the consumer; retry can load the missing artifact. Invalidation removes the entry and every owned chunk together. Lazy chunk names include a content hash so equal dependency basenames remain in the supported `client.*.js` namespace. The browser compiler resolves dependencies with browser conditions even though its factory output uses CJS syntax. A factory failure removes only its unsettled styles; styles from the entry and successfully materialized siblings remain attached.
 
 ### Incremental composition
 

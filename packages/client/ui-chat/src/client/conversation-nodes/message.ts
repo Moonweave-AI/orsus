@@ -1,8 +1,9 @@
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context } from '@moonweaveai/cordis'
 import type {
   ContextMessageNode, ConversationNodeDefinition, SteeringMessageNode, UserMessageNode,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { isAppendSurfaceEvent, isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
+import { isAppendSurfaceEvent, isReplacementSurfaceEvent } from '@moonweaveai/dsh-session/surface'
+import type { ChatNode } from '../contract/chat-nodes.ts'
 import type { InboxState } from './inbox.ts'
 import { chatNode, contextLocation } from './common.ts'
 import { contextForm, contextProducer } from './event-projection.ts'
@@ -36,6 +37,18 @@ declare module '../contract/chat-nodes.ts' {
   }
 }
 
+function sameMessage(left: MessageNode, right: MessageNode): boolean {
+  if (left.kind !== right.kind || left.seq !== right.seq || left.time !== right.time
+    || left.content !== right.content || left.source !== right.source) return false
+  if (left.kind === 'context' && right.kind === 'context') {
+    return left.waking === right.waking && left.form === right.form
+      && left.producer.role === right.producer.role && left.producer.label === right.producer.label
+  }
+  if (left.kind === 'context' || right.kind === 'context') return false
+  return left.referenceLabels === right.referenceLabels && left.skillNames === right.skillNames
+    && (left.kind !== 'steering' || right.kind !== 'steering' || left.messageId === right.messageId)
+}
+
 function isCompactionCheckpoint(event: Parameters<ConversationNodeDefinition['match']>[0]): boolean {
   if (event.type !== 'user/message' || !isReplacementSurfaceEvent(event)) return false
   const source = event.data.source as { kind?: unknown }
@@ -58,7 +71,7 @@ function contextMessage(
   }
 }
 
-/** User, steering, and injected-context message classification Definition. */
+/** User, steering, and injected-context classification; unchanged messages retain their materialized identity. */
 export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
   kind: 'input-message',
   target: 'chat',
@@ -120,13 +133,13 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
     const location = contextLocation(context)
     const human = context.state.kind === 'user' || context.state.kind === 'steering'
     const opensExchange = human && location.kind === 'step' && location.step.step === 1
-    return chatNode(
-      context,
-      waking ? 'turn-trigger' : context.state.kind,
-      context.state.seq,
-      context.state,
-      { location, groupTree: opensExchange ? 'exchange' : (human || waking) ? 'input' : undefined },
-    )
+    const kind = waking ? 'turn-trigger' : context.state.kind
+    const groupTree = opensExchange ? 'exchange' : (human || waking) ? 'input' : undefined
+    const current = context.current.get('chat') as ChatNode<'user' | 'steering' | 'context' | 'turn-trigger'> | null | undefined
+    if (current !== null && current !== undefined && current.kind === kind
+      && current.location === location && current.groupTree === groupTree
+      && sameMessage(current.data, context.state)) return current
+    return chatNode(context, kind, context.state.seq, context.state, { location, groupTree })
   },
 }
 

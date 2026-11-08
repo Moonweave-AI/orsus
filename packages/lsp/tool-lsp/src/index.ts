@@ -7,17 +7,17 @@
  * imports no provider.
  *
  * Namespace plugin (named exports, no default export).
- * @module @deepseek-ai/dsh-tool-lsp
+ * @module @moonweaveai/dsh-tool-lsp
  */
 
-import type {} from '@deepseek-ai/dsh-working-directory'
-import type { Context } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
-import { defineTool } from '@deepseek-ai/dsh-tools'
-import { LspError } from '@deepseek-ai/dsh-lsp'
-import type {} from '@deepseek-ai/dsh-lsp'
-import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
-import { assertNever } from '@deepseek-ai/dsh-util-values'
+import type {} from '@moonweaveai/dsh-working-directory'
+import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
+import { defineTool } from '@moonweaveai/dsh-tools'
+import { LspError } from '@moonweaveai/dsh-lsp'
+import type {} from '@moonweaveai/dsh-lsp'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import { assertNever } from '@moonweaveai/dsh-util-values'
 import {
   DEFAULT_MAX_LOCATIONS,
   DEFAULT_MAX_RESULT_CHARS,

@@ -17,19 +17,19 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
-  Button, HoverCardGroup, IconArchiveCheckOutlineRegular, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular,
+  Button, StateDot, HoverCardGroup, IconArchiveCheckOutlineRegular, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular,
   IconChevronsUpDownOutlineRegular, IconClockOutlineRegular, IconCloseFillRegular,
   IconFlatListOutlineRegular, IconFolderCloseRegular, IconProjectAddOutlineRegular,
   IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
   IconWorkspaceTreeOutlineRegular, Menu, Modal, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@moonweaveai/dsh-client-ui-primitives'
 import type {
   SessionListState, SessionSearchResultItem,
-} from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@moonweaveai/dsh-api-session-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
+import { workspaceDisplayTitle } from '@moonweaveai/dsh-api-workspace-controller/default-workspace'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
@@ -55,6 +55,13 @@ const SEARCH_QUERY_MAX_CODE_UNITS = 500
 const SESSION_WATERMARK_BASE = 5
 /** Highest watermark that attention-bearing Sessions raise automatically; Show more and search reveals may exceed it. */
 const SESSION_WATERMARK_AUTO_MAX = 50
+
+/** Hide domain-owned Sessions from the ordinary list without changing its durable membership. */
+function withoutSessions(list: SessionListState, excluded: ReadonlySet<SessionId> | ReadonlyMap<SessionId, unknown>): SessionListState {
+  if (excluded.size === 0) return list
+  return { ...list, ids: list.ids.filter(id => !excluded.has(id)),
+    byId: Object.fromEntries(Object.entries(list.byId).filter(([id]) => !excluded.has(id as SessionId))) }
+}
 
 /** Show the blank row plus the first `watermark` non-blank rows, in list order. */
 function watermarkRows(sessions: readonly SessionNode[], watermark: number): {
@@ -257,10 +264,11 @@ type SessionTreeProps = Pick<
 > & PropsRenderSlots<
   | 'sidebar.workspaces.session.menu.item'
   | 'sidebar.workspaces.session.row.action'
+  | 'sidebar.session.row.identity'
   | 'sidebar.session.row.leading'
   | 'sidebar.session.row.hover'
 > & {
-  shortcuts: readonly import('@deepseek-ai/dsh-client-shortcuts/client').ShortcutCatalogEntry[]
+  shortcuts: readonly import('@moonweaveai/dsh-client-shortcuts/client').ShortcutCatalogEntry[]
   /** Always-mounted Session list snapshot. */
   list: SessionListState
   /** Host account home for POSIX hover-path abbreviation. */
@@ -680,7 +688,6 @@ function SessionTree({
         )}
         {groupRows}
       </AnimatedRows>
-      <span className={css.fade} />
     </HoverCardGroup>
   )
 }
@@ -783,7 +790,6 @@ function FlatList({
           )
         })}
       </AnimatedRows>
-      <span className={css.fade} />
     </HoverCardGroup>
   )
 }
@@ -809,7 +815,8 @@ function SearchResults({
   resultLimit,
   usePanelInfo,
   t,
-}: Pick<WorkspaceBrowserProps, 'useSessions' | 'useSessionStatus' | 'open' | 't' | 'usePanelInfo'> & {
+  renderSlot,
+}: Pick<WorkspaceBrowserProps, 'useSessions' | 'useSessionStatus' | 'open' | 't' | 'usePanelInfo' | 'renderSlot'> & {
   workspaces: readonly WorkspaceView[]
   archivedSessionIds: readonly SessionNode['id'][]
   /** Search matches follow the archived filter selected for the list. */
@@ -852,6 +859,7 @@ function SearchResults({
             <SearchResultItem
               key={result.id}
               result={result}
+              renderSlot={renderSlot}
               currentId={currentId}
               onOpen={open}
               onUnarchive={onUnarchive}
@@ -883,7 +891,6 @@ function SearchResults({
           </div>
         )}
       </div>
-      <span className={css.fade} />
     </div>
   )
 }
@@ -915,6 +922,8 @@ export function WorkspaceBrowser({
   searchResultLimit,
   useDirectoryFlow,
   useHostInfo,
+  useSessionHierarchy,
+  retrySessionHierarchy,
   useShortcuts,
   useWorkspaceShortcuts,
   requestSearch,
@@ -930,7 +939,10 @@ export function WorkspaceBrowser({
   const addShortcut = shortcuts.find(row => row.id === 'workspace.add')
   const shortcutState = useWorkspaceShortcuts(state => state)
   // Ordering remains live while the rail or search replaces the list body.
-  const list = useSessions(state => state)
+  const rawList = useSessions(state => state)
+  const hierarchy = useSessionHierarchy(state => state)
+  const accessibleList = useMemo(() => withoutSessions(rawList, hierarchy.hidden), [rawList, hierarchy.hidden])
+  const list = useMemo(() => withoutSessions(accessibleList, hierarchy.executions), [accessibleList, hierarchy.executions])
   const storedWorkspaces = useWorkspaces(state => state.items)
   // The resolved name, not `t`, is the memo dependency: the bound seat keeps
   // its identity across a language switch.
@@ -1400,11 +1412,17 @@ export function WorkspaceBrowser({
       {/* Always-mounted seat keeps the region's flex slot while the list
           itself is wide-only. */}
       <div className={css.listArea}>
-        {wide && (normalizedQuery !== ''
+        {wide && hierarchy.error !== null ? <div className={css.hierarchyFeedback} role="alert">
+          <span>{hierarchy.error}</span><Button size="sm" variant="ghost" onClick={retrySessionHierarchy}>{t('hierarchy.retry')}</Button>
+        </div> : wide && hierarchy.pending ? <div className={css.hierarchyFeedback} role="status" aria-label={t('picker.loading')}>
+          <StateDot state="ongoing" size={20} />
+        </div> : null}
+        {wide && !hierarchy.pending && hierarchy.error === null && (normalizedQuery !== ''
           ? (
             <SearchResults
+              renderSlot={renderSlot}
               usePanelInfo={usePanelInfo}
-              useSessions={useSessions}
+              useSessions={selector => selector(accessibleList)}
               useSessionStatus={useSessionStatus}
               open={openSearchResult}
               onUnarchive={onSessionUnarchive}
@@ -1412,7 +1430,7 @@ export function WorkspaceBrowser({
               archivedSessionIds={archivedSessionIds}
               archivedFilter={archivedFilter}
               query={normalizedQuery}
-              remote={remoteSearch}
+              remote={{ ...remoteSearch, items: remoteSearch.items.filter(item => !hierarchy.hidden.has(item.sessionId)) }}
               resultLimit={searchResultLimit}
               t={t}
             />

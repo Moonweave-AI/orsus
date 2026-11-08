@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installProxyFromEnvironment } from '@deepseek-ai/dsh-http-proxy'
-import { HttpFetchProvider } from '@deepseek-ai/dsh-web-fetch-http'
-import type { HttpFetchLimits } from '@deepseek-ai/dsh-web-fetch-http'
+import { installProxyFromEnvironment } from '@moonweaveai/dsh-http-proxy'
+import { HttpFetchProvider, requestAlternatePublicGet } from '@moonweaveai/dsh-web-fetch-http'
+import type { HttpFetchLimits } from '@moonweaveai/dsh-web-fetch-http'
 import { isNonPublicIpLiteral, publicHttpNetwork } from '../src/network.ts'
 
 const limits: HttpFetchLimits = {
@@ -83,6 +83,28 @@ describe('fetching through a proxy', () => {
     // Through a proxy the origin's DNS happens proxy-side, so the resolver that rejects non-public
     // destinations is not consulted at all.
     expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('leaves proxied HTTPS requests on the configured proxy without local lookup or retry', async () => {
+    const resolve = vi.spyOn(publicHttpNetwork, 'resolve')
+    const request = vi.spyOn(publicHttpNetwork, 'request')
+    disposeProxy = await installProxy()
+
+    await expect(requestAlternatePublicGet(new URL('https://origin.test/page'), {}, new AbortController().signal))
+      .resolves.toBeUndefined()
+    expect(resolve).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('requires a public DNS result in direct-only mode even with a proxy installed', async () => {
+    const failure = new Error('address policy refused this host')
+    const resolve = vi.fn(async () => { throw failure })
+    disposeProxy = await installProxy()
+
+    await expect(new HttpFetchProvider({ ...limits, directOnly: true }, resolve).fetch({ url: proxyTarget }))
+      .rejects.toThrow('address policy refused this host')
+    expect(resolve).toHaveBeenCalledWith('origin.test', expect.any(AbortSignal))
+    expect(proxied).toEqual([])
   })
 
   it('keeps resolving and pinning a hop the policy does not proxy', async () => {

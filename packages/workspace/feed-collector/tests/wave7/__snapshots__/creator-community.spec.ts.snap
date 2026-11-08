@@ -1,0 +1,46 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Micro.blog native Bookshelves fiction bestsellers > retains the same ISBN entity for collected search and summary-only reading 1`] = `
+{
+  "chartItems": [
+    {
+      "id": "book:9781639739134",
+      "summary": "Micro.blog · NYT Combined Print & E-Book Fiction · edition 2026-11-15 · #1
+
+First Author
+
+First native synopsis.",
+      "title": "First book",
+      "url": "https://micro.blog/books/9781639739134",
+    },
+    {
+      "id": "book:9780593873358",
+      "summary": "Micro.blog · NYT Combined Print & E-Book Fiction · edition 2026-11-15 · #2
+
+Second Author
+
+Second native synopsis.",
+      "title": "Second book",
+      "url": "https://micro.blog/books/9780593873358",
+    },
+  ],
+  "read": {
+    "content": {
+      "format": "text",
+      "kind": "summary",
+      "text": "Micro.blog · NYT Combined Print & E-Book Fiction · edition 2026-11-15 · #1
+
+First Author
+
+First native synopsis.",
+    },
+    "id": "book:9781639739134",
+  },
+  "search": [
+    {
+      "id": "book:9781639739134",
+      "title": "First book",
+    },
+  ],
+}
+`;

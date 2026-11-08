@@ -4,9 +4,9 @@
  * The comment above each row names the plugin that calls it; endpoints boot
  * never touches stay absent so a new call fails loud. `$events` is built into
  * `RemoteMock`.
- * @module @deepseek-ai/dsh-client-test-runtime/src/assembly/remote-default-responses
+ * @module @moonweaveai/dsh-client-test-runtime/src/assembly/remote-default-responses
  */
-import { ok, openStream, type RemoteTable } from '@deepseek-ai/dsh-remote-mock'
+import { ok, openStream, type RemoteTable } from '@moonweaveai/dsh-remote-mock'
 
 /** Default responses of the boot-time Remote endpoints; a spec loads it first and layers its own table on top. */
 export const remoteDefaultResponses: RemoteTable = {
@@ -19,7 +19,7 @@ export const remoteDefaultResponses: RemoteTable = {
     'settings/describe': ok({ writable: true, hasDocument: false, namespaces: [] }),
     // ui-model-selection `ModelDirectoryResolver` constructor.
     'session/modelCatalog': ok({
-      default: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      default: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
       routableProviders: [],
       groups: [],
       failures: [],
@@ -30,6 +30,11 @@ export const remoteDefaultResponses: RemoteTable = {
     'dynamicCordisRunner/syncInspectManifest': ok(null),
     // ui-cordis inventory at apply and on `connection/reset`.
     'dynamicCordisRunner/inventory': ok([]),
+    // ui-settings-cantilune-tools reads native plugin status at apply and on `connection/reset`.
+    'pluginInventory/list': ok({ entries: [] }),
+    // ui-space refreshes its empty catalog and session hierarchy at apply and on `connection/reset`.
+    'space/listSpaces': ok({ spaces: [] }),
+    'space/bindings': ok({ bindings: [], managedSessionIds: [], executionSessionIds: [] }),
     // ui-settings-plugins web-search card `readCredential()` when the settings mirror first publishes.
     'credentials/describe': ok({}),
     // ui-permission-presets `PermissionCatalogDirectory` on its first read for a connection generation.

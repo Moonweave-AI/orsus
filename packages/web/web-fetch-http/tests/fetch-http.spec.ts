@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { AddressInfo } from 'node:net'
-import { Context } from '@deepseek-ai/cordis'
-import WebRuntime from '@deepseek-ai/dsh-web'
-import { HttpFetchProvider, LOCAL_FETCH_PROVIDER_ID } from '@deepseek-ai/dsh-web-fetch-http'
-import type { HttpFetchLimits, HttpFetchResolver } from '@deepseek-ai/dsh-web-fetch-http'
-import * as fetchPlugin from '@deepseek-ai/dsh-web-fetch-http'
+import { Context } from '@moonweaveai/cordis'
+import WebRuntime from '@moonweaveai/dsh-web'
+import { HttpFetchProvider, LOCAL_FETCH_PROVIDER_ID } from '@moonweaveai/dsh-web-fetch-http'
+import type { HttpFetchLimits, HttpFetchResolver } from '@moonweaveai/dsh-web-fetch-http'
+import * as fetchPlugin from '@moonweaveai/dsh-web-fetch-http'
 import { createPinnedLookup, isPublicIpAddress, publicHttpNetwork, requestPinned, resolvePublicAddresses } from '../src/network.ts'
 import {
   classifyContentType,
@@ -300,6 +300,26 @@ describe('HttpFetchProvider caps', () => {
     handler = (_req, res) => { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': '999999' }); res.end('x'.repeat(999999)) }
     await expect(provider({ maxResponseBytes: 10 }).fetch({ url: base }))
       .rejects.toThrow(expect.objectContaining({ code: 'WEB_FETCH_TOO_LARGE' }))
+  })
+
+  it('uses the selected Accept range without relaxing the response limit', async () => {
+    const accept = 'application/rss+xml, text/xml, application/xml'
+    const seen: (string | undefined)[] = []
+    handler = (req, res) => {
+      seen.push(req.headers.accept)
+      if (req.headers.accept !== accept) {
+        res.writeHead(406, { 'content-type': 'text/plain' })
+        res.end('Not XML')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/rss+xml', 'content-length': '23' })
+      res.end('<rss><channel /></rss>\n')
+    }
+    const normal = provider({ maxResponseBytes: 16 })
+    expect((await normal.fetch({ url: base })).statusCode).toBe(406)
+    await expect(normal.fetch({ url: base }, undefined, accept))
+      .rejects.toThrow(expect.objectContaining({ code: 'WEB_FETCH_TOO_LARGE' }))
+    expect(seen).toEqual([expect.stringContaining('text/html'), accept])
   })
 
   it('truncates a stream that grows past the byte cap', async () => {
@@ -624,5 +644,48 @@ describe('web-fetch-http plugin registration', () => {
     await expect(ctx.web.fetch({ url: `${base}/` }))
       .resolves.toMatchObject({ statusCode: 200 })
     await fiber.dispose()
+  })
+})
+
+describe('pinned credential requests', () => {
+  it('sends form and JSON bodies directly using resolved addresses and rejects redirects', async () => {
+    const { Response } = await import('undici')
+    const close = vi.fn().mockResolvedValue(undefined)
+    const send = vi.spyOn(publicHttpNetwork, 'request')
+      .mockResolvedValueOnce({ response: new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } }), close })
+      .mockResolvedValueOnce({ response: new Response('[]', { headers: { 'content-type': 'application/json' } }), close })
+      .mockResolvedValueOnce({ response: new Response(null, { status: 302, headers: { location: 'https://other.example' } }), close })
+    const client = provider()
+    const result = await client.fetchPinned({ url: 'https://example.com/token', method: 'POST', body: 'a=b', authorization: 'Bearer token' })
+    expect(result.body.content).toBe('{"ok":true}')
+    expect(send).toHaveBeenCalledWith(expect.any(URL), expect.any(Array), expect.objectContaining({ authorization: 'Bearer token', 'content-type': 'application/x-www-form-urlencoded' }), expect.any(AbortSignal), { method: 'POST', body: 'a=b' })
+    await expect(client.fetchPinned({ url: 'https://example.com/search', method: 'POST', json: true, body: '{"query":"flowers"}' }))
+      .resolves.toMatchObject({ statusCode: 200, body: { kind: 'text', content: '[]' } })
+    const [, , headers, , init] = send.mock.calls[1]!
+    expect(headers).toMatchObject({ 'content-type': 'application/json' })
+    expect(headers).not.toHaveProperty('authorization')
+    expect(init).toEqual({ method: 'POST', body: '{"query":"flowers"}' })
+    await expect(client.fetchPinned({ url: 'https://example.com', method: 'GET' })).rejects.toMatchObject({ code: 'WEB_REDIRECT_BLOCKED' })
+    expect(close).toHaveBeenCalledTimes(3)
+  })
+
+  it('accepts empty successful responses without a content type', async () => {
+    const { Response } = await import('undici')
+    const close = vi.fn().mockResolvedValue(undefined)
+    vi.spyOn(publicHttpNetwork, 'request')
+      .mockResolvedValueOnce({ response: new Response(null, { status: 204 }), close })
+      .mockResolvedValueOnce({ response: new Response(null, { status: 200, headers: { 'content-length': '0' } }), close })
+    const client = provider()
+    for (const statusCode of [204, 200]) {
+      await expect(client.fetchPinned({ url: 'https://example.com/revoke', method: 'POST' })).resolves.toMatchObject({ statusCode, body: { kind: 'text', content: '' }, truncated: false })
+    }
+  })
+
+  it('rejects insecure URLs and oversized request bodies', async () => {
+    const client = provider({ maxResponseBytes: 2 })
+    for (const url of ['http://example.com', 'https://example.com:444', 'https://user@example.com']) {
+      await expect(client.fetchPinned({ url, method: 'GET' })).rejects.toBeDefined()
+    }
+    await expect(client.fetchPinned({ url: 'https://example.com', method: 'POST', body: 'abc' })).rejects.toMatchObject({ code: 'WEB_FETCH_TOO_LARGE' })
   })
 })

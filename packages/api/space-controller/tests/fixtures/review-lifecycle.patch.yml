@@ -1,0 +1,17 @@
+- id: session-log-cantilune
+  config:
+    enabled: false
+- id: llm-cantilune
+  disabled: true
+- id: llm-cantilune-account
+  disabled: true
+- id: session-title-llm
+  disabled: true
+- id: space-controller
+  config:
+    maxReviewDecisionContinuations: 1
+    reviewDecisionRetryDelayMs: 20
+    reviewDecisionRetryMaxDelayMs: 40
+- insert:
+    - id: native-review-lifecycle-test
+      name: './review-lifecycle.ts'

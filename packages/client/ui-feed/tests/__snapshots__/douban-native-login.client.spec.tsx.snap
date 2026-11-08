@@ -1,0 +1,13 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`gates the normal Feed page saved-song read until trusted-window sign-in verifies the owner > connected saved-song collection 1`] = `"FeedSearch sourcesDouban FMAudioDouban FMAudioSign in in the official Douban authorization window to connect your Douban FM queue, followed posts and saved songs. Cancelling preserves your previous account.Saved account Douban listenerReconnect accountDisconnectF6 Saved items or history · AvailableReadNative saved song"`;
+
+exports[`keeps the normal Feed page private read unavailable after authorization cancellation > cancelled authorization keeps private collection gated 1`] = `"FeedSearch sourcesDouban FMAudioDouban FMAudioSign in in the official Douban authorization window to connect your Douban FM queue, followed posts and saved songs. Cancelling preserves your previous account.ConnectF6 Saved items or history · Connection requiredConnect the account to read this flow."`;
+
+exports[`opens only after a gesture and publishes the account only after Host verification > disconnected authorization 1`] = `"Sign in in the official Douban authorization window to connect your Douban FM queue, followed posts and saved songs. Cancelling preserves your previous account.Connect"`;
+
+exports[`opens only after a gesture and publishes the account only after Host verification > trusted window pending 1`] = `"Sign in in the official Douban authorization window to connect your Douban FM queue, followed posts and saved songs. Cancelling preserves your previous account.ConnectClose authorizationComplete sign-in in the Douban window."`;
+
+exports[`opens only after a gesture and publishes the account only after Host verification > verified account 1`] = `"Sign in in the official Douban authorization window to connect your Douban FM queue, followed posts and saved songs. Cancelling preserves your previous account.Saved account Douban listenerReconnect accountDisconnect"`;
+
+exports[`uses the existing verified native account for the normal followed-updates flow > connected followed-update collection 1`] = `"FeedSearch sourcesDouban FMAudioDouban FMAudioSign in in the official Douban authorization window to connect your Douban FM queue, followed posts and saved songs. Cancelling preserves your previous account.Saved account Douban listenerReconnect accountDisconnectF2 Following or subscriptions · AvailableReadNative followed update"`;

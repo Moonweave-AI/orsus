@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import { Context } from '@moonweaveai/cordis'
+import { SessionId } from '@moonweaveai/dsh-session'
 
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import * as LlmDeepSeek from '@deepseek-ai/dsh-llm-deepseek-api-key'
-import SubagentRuntime from '@deepseek-ai/dsh-subagent'
-import * as Spawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import SubagentRuntime from '@moonweaveai/dsh-subagent'
+import * as Spawn from '@moonweaveai/dsh-subagent-spawn-in-process'
 import PtcWorkflowEngine from '../src/index.ts'
 import { mountPtcRuntime } from './setup.ts'
 
@@ -22,7 +22,7 @@ async function harness(): Promise<Context> {
   await mountAgentLoopTestDependencies(built, { workingDirectory: true })
   await mountPtcRuntime(built)
   await built.plugin(AgentLoop, { agents: [] })
-  await built.plugin(LlmDeepSeek)
+  await built.plugin(LlmCantilune)
   await built.plugin(SubagentRuntime)
   await built.plugin(Spawn, { providerName: 'spawn' })
   await built.plugin(PtcWorkflowEngine, { provider: 'spawn' })
@@ -45,12 +45,12 @@ const judged = await agent(
 )
 return { prose, containsFour: judged === null ? null : judged.containsFour }`
 
-describe.skipIf(!process.env.DEEPSEEK_API_KEY)('PTC workflow engine with-key e2e', () => {
+describe.skipIf(!process.env.CANTILUNE_API_KEY)('PTC workflow engine with-key e2e', () => {
   it('runs a two-phase script in the Node PTC runtime over real children, one through the structured runtime', async () => {
     ctx = await harness()
     const parentHandle = await ctx.agents.create({
       sessionId: 'wf-ptc-e2e-session' as never,
-      agentOptions: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      agentOptions: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
     })
 
     const events: string[] = []

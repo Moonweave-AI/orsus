@@ -1,0 +1,14 @@
+- id: system-prompt
+  name: 'cordis:fixture-system-prompt'
+- id: tools
+  name: 'cordis:fixture-tools'
+- id: subprocess
+  name: 'cordis:fixture-subprocess'
+- id: messages
+  name: 'cordis:fixture-messages'
+  disabled: false
+  config:
+    runtimeEnabled: true
+    home: ':memory:'
+    accountIds: ['fixture-account']
+    conversationIds: ['fixture-conversation']

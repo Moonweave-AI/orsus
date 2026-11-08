@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { Context } from '@deepseek-ai/cordis'
+import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
-import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { ComponentType } from 'react'
+import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
 import { apply, inject } from '../src/client/index.ts'
-import { OfficialBrandMark, OfficialBrandName } from '../src/client/Brand.tsx'
+import { OfficialBrandMark } from '../src/client/Brand.tsx'
 import { apply as hostApply } from '../src/index.ts'
 
 afterEach(() => {
@@ -78,10 +79,22 @@ describe('official browser-brand plugin', () => {
     expect(subject.slots.entries(HERO_HOLE)).toHaveLength(0)
   })
 
-  it('renders the official name independently from both requested mark sizes', () => {
-    const name = render(<OfficialBrandName />)
-    expect(name.container.querySelector('svg')?.getAttribute('viewBox')).toBe('26 0 156 24')
-    name.unmount()
+  it('renders the locale-owned name independently from both requested mark sizes', async () => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
+    const { ctx, slots } = await bench()
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    try {
+      const [entry] = slots.entries('sidebar.brand.name')
+      expect(entry?.locale).toBe('common')
+      const Name = entry?.component as ComponentType<{ t: (key: string) => string }>
+      const name = render(<Name t={key => `localized:${key}`} />)
+      expect(name.container.textContent).toBe('localized:brand.officialWordmark')
+      expect(name.container.querySelector('svg')).toBeNull()
+      name.unmount()
+    } finally {
+      await fiber.dispose()
+    }
 
     const mark = render(<OfficialBrandMark size={34} />)
     expect(mark.container.querySelector('svg')?.getAttribute('width')).toBe('34')

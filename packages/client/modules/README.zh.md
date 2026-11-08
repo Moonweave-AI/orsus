@@ -3,7 +3,7 @@ description: "面向用户与维护者的 web GUI 客户端模块系统说明：
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-client-modules
+# @moonweaveai/dsh-client-modules
 
 [English](README.md) | 中文
 
@@ -70,7 +70,7 @@ application combo 脚本只携带每个插件的 `client.js` 入口，并在启�
 
 ### 惰性 CJS 模型
 
-执行插件 bundle 只注册其 factory；每个模块主体副作用（包括 CSS 注入）都位于 factory 闭包中，在物化时运行（`factory(require)` → 导出，在 `loadCache` 中记忆化）。factory 依赖另一个已注册但未物化的模块时会递归物化它；require 循环会抛出异常，因为 factory 形式的 CJS 无法提供部分导出。解析会依次检查平台 seed 表、已记忆记录、启动图 row 与已注册 factory；其他情况一律抛错。交给 factory 的同步 `require` 使用相同顺序，但不含异步图 row 加载，并把观察到的边记录到模块记录中。它的 `require.async` 操作返回 Promise，并在一次性物化编译器生成的包内 chunk 前先获取该 chunk。该协议只支持自包含 chunk：入口与 chunk 产物不能同步 require 另一个相对 `client*.js` 产物。
+执行插件 bundle 只注册其 factory；每个模块主体副作用（包括 CSS 注入）都位于 factory 闭包中，在物化时运行（`factory(require)` → 导出，在 `loadCache` 中记忆化）。factory 依赖另一个已注册但未物化的模块时会递归物化它；跨包 require 循环会抛出异常。包内 chunk 循环共享装载器提供的 CJS module 对象，并在初始化结束前暴露部分导出。解析会依次检查平台 seed 表、已记忆记录、启动图 row 与已注册 factory；其他情况一律抛错。交给 factory 的同步 `require` 使用相同顺序，但不含异步图 row 加载，并把观察到的边记录到模块记录中。它的 `require.async` 操作返回 Promise，并在一次性物化编译器生成的包内 chunk 前先获取该 chunk。编译器生成的 `imports` 元数据列出每个 factory 静态依赖的包内 chunk。装载器在物化前注册其传递依赖，并在所属包内解析同步相对请求，使入口与惰性 chunk 共享同一模块实例。缺失依赖会使导入失败且不执行消费者，重试可加载缺失产物。失效操作同时移除入口及其所有 chunk。惰性 chunk 文件名包含内容哈希，使同名依赖仍处于支持的 `client.*.js` 命名范围内。浏览器编译器始终按浏览器条件解析依赖，即使其 factory 产物使用 CJS 语法。factory 失败仅移除本次尚未成功物化的样式；入口与已成功物化的同级模块样式继续保留。
 
 ### 增量组合
 

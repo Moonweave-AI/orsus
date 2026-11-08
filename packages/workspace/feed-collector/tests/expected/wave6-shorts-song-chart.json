@@ -1,0 +1,27 @@
+{
+  "source": "YouTube Shorts",
+  "flow": "F4",
+  "items": [
+    {
+      "id": "abcdefghijk",
+      "title": "Fixture Song",
+      "url": "https://www.youtube.com/watch?v=abcdefghijk",
+      "summary": "US daily Top Songs on Shorts; period ending 2026-11-05; rank 1. Ranked by Shorts creations using the song. Artists: Fixture Artist.",
+      "ref": "970d20bdb72116c345737550ceea59cac20fe12fb234290d3801f3693e2c55e8"
+    }
+  ],
+  "selected": {
+    "item": {
+      "id": "abcdefghijk",
+      "title": "Fixture Song",
+      "url": "https://www.youtube.com/watch?v=abcdefghijk",
+      "summary": "US daily Top Songs on Shorts; period ending 2026-11-05; rank 1. Ranked by Shorts creations using the song. Artists: Fixture Artist.",
+      "ref": "970d20bdb72116c345737550ceea59cac20fe12fb234290d3801f3693e2c55e8"
+    },
+    "content": {
+      "kind": "full",
+      "text": "Fixture Song\n\nUS daily Top Songs on Shorts; period ending 2026-11-05; rank 1. Ranked by Shorts creations using the song. Artists: Fixture Artist.",
+      "format": "text"
+    }
+  }
+}

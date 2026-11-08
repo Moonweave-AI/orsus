@@ -1,0 +1,98 @@
+/** Normal Conversation content hosted by the existing right sidebar. */
+import { useState } from 'react'
+import { IconAgentPresetOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type { ConversationContentInputProps } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { SessionHierarchyState } from '@moonweaveai/dsh-client-ui-workspace/client'
+import { AssistantSessionPicker, assistantSessionChoices } from './assistant-session-picker.tsx'
+import css from './assistant.module.css'
+
+/** Plain launch operation supplied by the sidebar owner. */
+export interface AssistantLauncherInjected {
+  readonly openAssistant: () => Promise<void>
+}
+
+/** Workspace selection owned by the retained assistant occurrence. */
+export interface AssistantConversationInjected {
+  readonly openWorkspace: NonNullable<ConversationContentInputProps['openWorkspace']>
+  readonly selectSession: (sessionId: SessionId) => Promise<void>
+  readonly hooks: { readonly assistantHierarchy: ObservableSnapshot<SessionHierarchyState> }
+}
+
+/**
+ * Offer the conversation assistant outside the Work view.
+ * @param props - panel selection, localized copy, and the real Session opener.
+ * @returns the themed circular launcher and any opening error.
+ */
+export function AssistantLauncher({ usePanelInfo, openAssistant, t }:
+PropsRuntime<'shell.overlay'> & PropsLocale<'sidebarRight'> & InjectFace<AssistantLauncherInjected>) {
+  const outsideWork = usePanelInfo(info => info.activePanelId !== null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!outsideWork) return null
+  return <div className={css.launcher}>
+    {error === null ? null : <p className={css.error} role="alert">{error}</p>}
+    <Tooltip label={t('assistant.open')} side="top"><button type="button" className={css.button}
+      aria-label={t('assistant.open')} disabled={pending} onClick={() => {
+        setPending(true); setError(null)
+        void openAssistant().catch(() => { setError(t('assistant.failed')) }).finally(() => { setPending(false) })
+      }}><IconAgentPresetOutlineRegular size={24} /></button></Tooltip>
+  </div>
+}
+
+/**
+ * Render the same transcript and composer used by full conversations.
+ * @param props - framework factory renderer in the retained Session scope.
+ * @returns the production Conversation content.
+ */
+export function AssistantConversation({ sessionId, useSession, useSessions, useConversation, useAssistantHierarchy,
+  renderFactorySlot, openWorkspace, selectSession, t }:
+PropsRuntime<'sidebar.right.pane.tab'> & PropsRenderFactories & PropsLocale<'sidebarRight'>
+& InjectFace<AssistantConversationInjected>) {
+  const [error, setError] = useState<string | null>(null)
+  const session = useSession(value => value)
+  const conversation = useConversation(value => value)
+  const catalog = useSessions(value => value)
+  const hierarchy = useAssistantHierarchy(value => value)
+  const summaryBlank = catalog.byId[sessionId]?.blank
+  const choices = assistantSessionChoices(catalog, hierarchy)
+  const blank = conversation.activeTargets.size === 0 && (session.blank || session.awaitingFirstTurn)
+    && !session.running && !session.promptAttempted
+  const settling = (blank && session.openState === 'loading' && summaryBlank !== true)
+    || (session.subagent?.address.mode === 'continuable' && session.subagent.parentAvailable === undefined)
+  const hero = blank && (session.openState === 'open' || summaryBlank === true)
+  return <div className={css.conversation}>{error === null ? null : <p className={css.error} role="alert">{error}</p>}
+    <AssistantSessionPicker sessionId={sessionId} choices={choices} pending={hierarchy.pending || catalog.phase === 'pending'}
+      failed={hierarchy.error !== null} t={t} onSelect={async (selectedId) => {
+        setError(null)
+        try { await selectSession(selectedId) }
+        catch (error: unknown) {
+          console.error('Assistant conversation selection failed:', error)
+          setError(t('assistant.failed'))
+        }
+      }} />
+    {renderFactorySlot('conversation.content', {
+      variant: 'embedded', phase: settling ? 'settling' : hero ? 'hero' : 'active', hero,
+      openWorkspace: async (workspaceId, prepare) => {
+        setError(null)
+        try {
+          await openWorkspace(workspaceId, prepare)
+        } catch (error: unknown) {
+          setError(t('assistant.failed'))
+          throw error
+        }
+      },
+    })}</div>
+}
+
+/**
+ * Give the conversation tab its existing agent glyph.
+ * @param props - tab metadata bound by the sidebar.
+ * @returns the icon and localized tab title.
+ */
+export function AssistantTitle({ useTabInfo }: PropsRuntime<'sidebar.right.pane.tab.title'>) {
+  const { tab } = useTabInfo()
+  return <><IconAgentPresetOutlineRegular size={16} />{tab.title}</>
+}

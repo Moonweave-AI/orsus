@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-space/README.md
+/:
+  en: 044dd446dfa5a856
+  zh: f5afb8962a358573
+/moonweaveai-dsh-client-ui-space:
+  en: 0712e6513495f3a8
+  zh: 4eabdbeb5cf2c3a1
+/moonweaveai-dsh-client-ui-space/summary:
+  en: 0519b6286985a2e2
+  zh: d8950e8fc83f4188
+/moonweaveai-dsh-client-ui-space/table-of-contents:
+  en: f7fc5fa3478a17bd
+  zh: 549f2daf24e4443e
+/moonweaveai-dsh-client-ui-space/use-this-package:
+  en: ef54da381b2b80f2
+  zh: ac93bc318a74e6f0
+/moonweaveai-dsh-client-ui-space/use-this-package/inline-document-editing:
+  en: 790d994418fd8e31
+  zh: 85f183a7297a28b9
+/moonweaveai-dsh-client-ui-space/understand-the-implementation:
+  en: aad615fe611766e7
+  zh: 189df44c01a12c4c
+/moonweaveai-dsh-client-ui-space/understand-the-implementation/dev-note:
+  en: c8a660d92c8f0d6f
+  zh: aff5aaee677a329b
+/moonweaveai-dsh-client-ui-space/further-exploration:
+  en: 68acbcef0d3c1d31
+  zh: a35220925e24e276
+/moonweaveai-dsh-client-ui-space/model-experience:
+  en: dcd443202c0426bd
+  zh: 8d4d879138a548dc
+/moonweaveai-dsh-client-ui-space/model-experience/kv-cache-effect:
+  en: 9ae3340f3bdc9191
+  zh: e89f4a42fa038091
+/moonweaveai-dsh-client-ui-space/known-limitations-and-deferred-work:
+  en: 578040ac8a3bb36f
+  zh: 2ffd60a3bf507554

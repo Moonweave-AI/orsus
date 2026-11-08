@@ -8,18 +8,18 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
-import type { Session } from '@deepseek-ai/dsh-session'
-import type { TodoItem } from '@deepseek-ai/dsh-tool-todo'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import UserQuestionService from '@deepseek-ai/dsh-user-questions'
-import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
+import { Context } from '@moonweaveai/cordis'
+import AgentRegistry from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import SessionStore from '@moonweaveai/dsh-session'
+import type { Session } from '@moonweaveai/dsh-session'
+import type { TodoItem } from '@moonweaveai/dsh-tool-todo'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import UserQuestionService from '@moonweaveai/dsh-user-questions'
+import * as ToolTodo from '@moonweaveai/dsh-tool-todo'
 
 interface Bench {
   ctx: Context

@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/cantilune-llm-api-extensions/README.md
+/:
+  en: 8805672f8507e16d
+  zh: 07696ec60f8d86e8
+/moonweaveai-dsh-cantilune-llm-api-extensions:
+  en: f48c3c27ee36f641
+  zh: 0f0533019c4a8efa
+/moonweaveai-dsh-cantilune-llm-api-extensions/summary:
+  en: 67712037b606d10c
+  zh: e90907093dae911c
+/moonweaveai-dsh-cantilune-llm-api-extensions/table-of-contents:
+  en: 6b7f62c318c9aad6
+  zh: 5e22d58884e60c87
+/moonweaveai-dsh-cantilune-llm-api-extensions/service:
+  en: f0d1dee846867f16
+  zh: 09446f08415d5747
+/moonweaveai-dsh-cantilune-llm-api-extensions/model-experience:
+  en: 6f50b730d01fe7bf
+  zh: 3e1e436415903e0a
+/moonweaveai-dsh-cantilune-llm-api-extensions/model-experience/kv-cache-effect:
+  en: 83eb7f1e6ce80b45
+  zh: 516811171411ffca
+/moonweaveai-dsh-cantilune-llm-api-extensions/known-limitations-and-deferred-work:
+  en: 440169524f1a1323
+  zh: 935424afe40201b7
+/moonweaveai-dsh-cantilune-llm-api-extensions/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

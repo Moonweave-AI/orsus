@@ -1,0 +1,28 @@
+{
+  "source": "Tripadvisor",
+  "flow": "F1",
+  "items": [
+    {
+      "id": "article:aCWrxKhXLOc",
+      "title": "8 geothermal wonders",
+      "url": "https://www.tripadvisor.com/Articles-laCWrxKhXLOc-8_geothermal_wonders_worth_planning_a_trip_around.html",
+      "summary": "Public homepage · Inspiration to get you going",
+      "ref": "e3ac716691249ea4c9248cc12723450df5e6fd7578daede3b786c6fcd9c1a682"
+    }
+  ],
+  "selected": {
+    "item": {
+      "id": "article:aCWrxKhXLOc",
+      "title": "8 geothermal wonders",
+      "url": "https://www.tripadvisor.com/Articles-laCWrxKhXLOc-8_geothermal_wonders_worth_planning_a_trip_around.html",
+      "summary": "Public homepage · Inspiration to get you going",
+      "ref": "e3ac716691249ea4c9248cc12723450df5e6fd7578daede3b786c6fcd9c1a682"
+    },
+    "content": {
+      "kind": "full",
+      "origin": "native",
+      "text": "8 geothermal wonders\n\nEditorial introduction.\n\nColorado\n\nComplete first destination.\n\nBritish Columbia\n\nComplete final destination.",
+      "format": "text"
+    }
+  }
+}

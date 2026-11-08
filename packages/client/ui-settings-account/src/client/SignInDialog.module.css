@@ -9,6 +9,20 @@
 .primaryButton { padding: 0 16px; font-weight: 500; }
 .secondaryButton { padding: 0 14px; border: 0.5px solid var(--dsw-alias-border-l2); }
 .description { margin: 0; padding: 0 24px; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); }
+.form { display: flex; flex-direction: column; gap: 10px; padding: 12px 24px 0; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+.field input { box-sizing: border-box; height: 36px; padding: 0 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; }
+/* The label slot is as wide as the longest provider name, so centering the row also lines the marks up. */
+.providers { display: flex; flex-direction: column; gap: 8px; }
+.providers .providerButton { justify-content: center; gap: 8px; width: 100%; }
+.providerLabel { flex: none; width: 10.2em; text-align: left; white-space: nowrap; }
+:lang(zh) .providerLabel { width: 8em; }
+.switchRow { display: flex; align-items: baseline; justify-content: center; gap: 0.35em; margin: 8px 0 2px; padding-top: 12px; border-top: 0.5px solid var(--dsw-alias-border-l2); font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.switchAction { border: 0; margin: 0; padding: 0; background: transparent; color: var(--dsw-alias-link); font: inherit; font-weight: 500; cursor: pointer; }
+.switchAction:hover:not(:disabled) { text-decoration: underline dotted; text-underline-offset: 3px; }
+.switchAction:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; border-radius: 2px; }
+.switchAction:disabled { cursor: not-allowed; opacity: 0.4; }
+.switchMode { align-self: flex-start; }
 .link { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .spinner { flex: none; animation: spin 1s linear infinite; }
 .primaryButton:has(.spinner) { opacity: 1; }

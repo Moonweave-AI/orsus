@@ -1,0 +1,109 @@
+{
+  "name": "canti_review_decide",
+  "description": "Record a currently authorized independent review decision with the current task revision, actual independent review receipt identity, and evidence-based comment. Obtain that receipt through independent review admission; task submission and attempt ids grant no review authority. Approve only after inspecting the actual candidate outputs and acceptance criteria, with findings: []; put nonblocking suggestions in comment. Reject or request changes with concrete blocking findings when requirements are unmet. After a successful durable decision, finish without further tool calls. A human request alone does not grant this execution review authority; never accept your own work.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "reviewId": {
+        "type": "string"
+      },
+      "decision": {
+        "type": "string",
+        "enum": [
+          "approve",
+          "reject",
+          "request_changes"
+        ]
+      },
+      "expectedRevision": {
+        "type": "integer"
+      },
+      "comment": {
+        "type": "string"
+      },
+      "criterionResults": {
+        "type": "array",
+        "description": "For decisionProtocolVersion 2 reviews, use the supplied exact criterion IDs. Approve requires every criterion exactly once, all passed, each with retained exact evidence; unassessed criteria remain undetermined on request_changes.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "criterionId": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "undetermined"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "pageId": {
+                    "type": "string"
+                  },
+                  "revisionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "pageId",
+                  "revisionId"
+                ]
+              }
+            },
+            "comment": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "criterionId",
+            "status",
+            "evidence",
+            "comment"
+          ]
+        }
+      },
+      "findings": {
+        "type": "array",
+        "description": "Blocking defects only. Approve requires findings: []; put nonblocking suggestions in comment. Reject or request_changes requires at least one concrete blocking finding.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "sourceTaskId": {
+              "type": "string",
+              "description": "Only for a full project execution: the original upstream business task whose output must be repaired. Omit for defects confined to this candidate report. Never use it for unrelated tasks or verification-only execution."
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ]
+        }
+      },
+      "requestId": {
+        "type": "string",
+        "description": "Stable idempotency key; reuse only with identical arguments."
+      }
+    },
+    "required": [
+      "reviewId",
+      "decision",
+      "expectedRevision",
+      "requestId"
+    ]
+  }
+}

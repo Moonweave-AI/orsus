@@ -1,0 +1,65 @@
+{
+  "name": "@moonweaveai/dsh-plugin-package-inventory-cantilune",
+  "description": "Active Loader-backed plugin package inventory for official Cantilune LLM API requests",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/llm/plugin-package-inventory-cantilune"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
+    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-agent-preset-registry": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/cordis-plugin-include": "workspace:~",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
+    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/dsh-scope": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*"
+  }
+}

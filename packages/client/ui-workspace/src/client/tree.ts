@@ -5,14 +5,14 @@
  */
 import {
   type SessionListState, type SessionSearchResultItem, type SessionSummary,
-} from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+} from '@moonweaveai/dsh-api-session-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
 import type {
   SessionStatusSnapshot,
-} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { assertNever } from '@deepseek-ai/dsh-util-values'
-import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+} from '@moonweaveai/dsh-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { assertNever } from '@moonweaveai/dsh-util-values'
+import { workspaceTitleOf } from '@moonweaveai/dsh-util-workspace-path'
 
 /** Group key for Sessions outside every Workspace. */
 export const UNGROUPED_KEY = ''
@@ -59,6 +59,8 @@ export interface SessionNode {
   /** In the registry-global archive set: shown grayed in place and not openable. */
   archived: boolean
   updatedAt: number
+  /** Child sessions are indented under their parent. */
+  depth?: number
 }
 
 /** Session order selected by the Workspace browser. */
@@ -387,6 +389,13 @@ function visiblePendingKind(kind: string | undefined): SessionPendingInteraction
   }
 }
 
+function sessionDepth(list: SessionListState, id: SessionId, seen = new Set<string>()): number {
+  const parent = list.byId[id]?.parentId
+  if (parent === undefined || seen.has(id)) return 0
+  seen.add(id)
+  return 1 + sessionDepth(list, parent, seen)
+}
+
 function runningChildCount(list: SessionListState, parentId: SessionId, statuses: SessionStatuses): number {
   return list.projectionsBySession[parentId]?.values.subagentCatalog?.reduce(
     (count, child) => count + ((statuses.get(child.id)?.running ?? list.byId[child.id]?.running) === true ? 1 : 0),
@@ -413,6 +422,7 @@ function sessionNode(
     pinned: !archived.has(s.id) && pinned.has(s.id),
     archived: archived.has(s.id),
     updatedAt: s.updatedAt,
+    depth: sessionDepth(list, s.id),
     ...(pendingInteraction === undefined ? {} : { pendingInteraction }),
   }
 }

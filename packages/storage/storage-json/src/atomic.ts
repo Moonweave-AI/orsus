@@ -8,21 +8,24 @@
  * backend's link()+unlink() no-clobber protocol, a unit file has exactly one
  * writer per process and last-write-wins is correct. After the rename the
  * parent directory is fsynced on POSIX so the new entry is crash-durable.
- * @module @deepseek-ai/dsh-storage-json/src/atomic
+ * @module @moonweaveai/dsh-storage-json/src/atomic
  */
 
 import { open, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { StorageError } from '@moonweaveai/dsh-storage'
 
 /**
  * Durably replace `path` with `data`.
  * @param path - Absolute target file path.
  * @param data - Full new file content.
+ * @param beforeRename - Optional final predecessor check after staging is durable and before publication.
  * @returns resolution after the replacement is crash-durable.
  */
-export async function writeAtomic(path: string, data: string): Promise<void> {
+export async function writeAtomic(path: string, data: string, beforeRename?: () => Promise<void>): Promise<void> {
   const tmp = join(dirname(path), `.${randomUUID()}.tmp`)
+  let published = false
   try {
     const handle = await open(tmp, 'wx', 0o600)
     try {
@@ -31,11 +34,21 @@ export async function writeAtomic(path: string, data: string): Promise<void> {
     } finally {
       await handle.close()
     }
+    await beforeRename?.()
     await rename(tmp, path)
+    published = true
     await fsyncDirectory(dirname(path))
   } catch (error) {
-    await rm(tmp, { force: true })
-    throw error
+    let cause = error
+    try {
+      await rm(tmp, { force: true })
+    } catch (cleanupError) {
+      cause = new AggregateError([error, cleanupError], `failed to remove temporary file '${tmp}'`)
+    }
+    if (published) {
+      throw new StorageError('commit-uncertain', `file '${path}' was replaced but durability could not be confirmed; close and reopen before further use`, { cause })
+    }
+    throw cause
   }
 }
 

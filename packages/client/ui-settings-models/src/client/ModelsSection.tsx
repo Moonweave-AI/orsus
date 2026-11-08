@@ -23,9 +23,9 @@
 
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, Modal, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
-import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
+import { Button, IconPlusOutlineRegular, Modal, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
+import type { InjectFace, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
@@ -170,6 +170,18 @@ export async function removeProviderProfile(
 }
 
 /**
+ * A mounted whole-namespace provider is listed only after its key is stored.
+ * Until then it is offered from the same add-provider list as every catalog route.
+ * @param row - one joined provider row.
+ * @returns whether the row already belongs on the page.
+ */
+export function providerAdded(row: ProviderRow): boolean {
+  if (row.entry.provider === 'cantilune-account') return row.configured
+  if (row.entry.settingsPath.length === 0) return row.credential?.configured === true
+  return row.configured
+}
+
+/**
  * Whether a whole-section provider still needs its first key: an unconfigured
  * credential opens the setup card instead of showing a row. This is the
  * first-run posture alone — a user who can already reach some provider gets an
@@ -179,7 +191,7 @@ export async function removeProviderProfile(
  * @returns whether to render the setup card.
  */
 export function needsSetup(row: ProviderRow, anyUsable: boolean): boolean {
-  if (anyUsable || row.entry.provider === 'deepseek-account') return false
+  if (anyUsable || row.entry.provider === 'cantilune-account') return false
   if (row.entry.settingsPath.length > 0) return false
   return row.credential?.configured !== true
 }
@@ -247,8 +259,8 @@ export function ModelsSection(props: ModelsSectionProps): ReactNode {
 function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderSlot: ModelsRenderSlot }): ReactNode {
   const { controller, operations, schema, t } = injected
   const snapshot = injected.useSnapshot(value => value)
-  const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'deepseek-account'
-    ? { ...row, entry: { ...row.entry, displayName: t('deepSeekAccount') } } : row) }
+  const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'cantilune-account'
+    ? { ...row, entry: { ...row.entry, displayName: t('cantiluneAccount') } } : row) }
   /** A new or failed surface waits for a current snapshot; background refreshes preserve its drafts. */
   const [hasReadySnapshot, setHasReadySnapshot] = useState(state.status === 'ready')
   if (state.status === 'ready' && !hasReadySnapshot) setHasReadySnapshot(true)
@@ -365,11 +377,11 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   // One fact decides both first-run postures on this page and the onboarding
   // step: whether the user already has a provider to talk to.
   const anyUsable = state.rows.some(providerUsable)
-  const configured = state.rows.filter(row => row.configured)
+  const configured = state.rows.filter(providerAdded)
   const configurable = state.rows.filter(row => state.namespaces.has(row.entry.settingsNs))
   const addable: AddableRow[] = state.rows.flatMap((row) => {
     const namespace = state.namespaces.get(row.entry.settingsNs)
-    return namespace === undefined || row.configured ? [] : [{ row, namespace }]
+    return namespace === undefined || providerAdded(row) || row.entry.provider === 'cantilune-account' ? [] : [{ row, namespace }]
   })
   // Hand-declared routes live in the pi-ai namespace, which is also the only
   // one whose schema names the protocols one may speak; without it mounted
@@ -472,7 +484,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                     ? <span className={styles['rowTag']}>{t('customTag')}</span>
                     : null}
                   {/* The store keeps the account row only while the account lists models. */}
-                  {row.entry.provider === 'deepseek-account'
+                  {row.entry.provider === 'cantilune-account'
                     ? (
                       <span className={styles['accountStatus']}>
                         <span className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`} aria-hidden="true" />
@@ -502,7 +514,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 </span>
                 <span className={styles['rowActions']}>
                   {/* The account catalog comes from the account listing; its model overrides live in cordis.patch.yml. */}
-                  {row.entry.provider === 'deepseek-account'
+                  {row.entry.provider === 'cantilune-account'
                     ? null
                     : (
                       <button
@@ -616,6 +628,9 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                     hidden={mode !== 'catalog'}
                     className={styles['addPanel']}
                   >
+                    {addRow?.entry.error === undefined
+                      ? null
+                      : <p role="alert" className={styles['error']}>{addRow.entry.error}</p>}
                     <div className={styles['field']}>
                       <span className={styles['fieldLabel']}>{t('provider')}</span>
                       <select

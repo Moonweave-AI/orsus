@@ -1,0 +1,66 @@
+[
+  [
+    {
+      "actor": "你",
+      "action": "请求了执行",
+      "detail": "等待确认"
+    },
+    {
+      "actor": "你",
+      "action": "启动任务",
+      "detail": "未获授权 · Confirmation rejected by reviewer"
+    },
+    {
+      "actor": "你",
+      "action": "启动任务",
+      "detail": "失败 · Execution host unavailable"
+    },
+    {
+      "actor": "你",
+      "action": "请求了执行",
+      "detail": "等待确认"
+    },
+    {
+      "actor": "你",
+      "action": "启动任务",
+      "detail": "未获授权 · Confirmation rejected by reviewer"
+    },
+    {
+      "actor": "你",
+      "action": "启动任务",
+      "detail": "失败 · Execution host unavailable"
+    }
+  ],
+  [
+    {
+      "actor": "You",
+      "action": "Requested execution",
+      "detail": "Waiting for confirmation"
+    },
+    {
+      "actor": "You",
+      "action": "Started a task",
+      "detail": "Denied · Confirmation rejected by reviewer"
+    },
+    {
+      "actor": "You",
+      "action": "Started a task",
+      "detail": "Failed · Execution host unavailable"
+    },
+    {
+      "actor": "You",
+      "action": "Requested execution",
+      "detail": "Waiting for confirmation"
+    },
+    {
+      "actor": "You",
+      "action": "Started a task",
+      "detail": "Denied · Confirmation rejected by reviewer"
+    },
+    {
+      "actor": "You",
+      "action": "Started a task",
+      "detail": "Failed · Execution host unavailable"
+    }
+  ]
+]

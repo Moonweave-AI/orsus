@@ -5,19 +5,19 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
-import Include from '@deepseek-ai/cordis-plugin-include'
-import AgentRegistry from '@deepseek-ai/dsh-agent'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import CommandRuntime from '@deepseek-ai/dsh-commands'
-import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
-import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
-import LlmRuntime, { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@deepseek-ai/dsh-tools'
+import { Context } from '@moonweaveai/cordis'
+import Loader from '@moonweaveai/cordis-plugin-loader'
+import Include from '@moonweaveai/cordis-plugin-include'
+import AgentRegistry from '@moonweaveai/dsh-agent'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import CommandRuntime from '@moonweaveai/dsh-commands'
+import LocalFileSystem from '@moonweaveai/dsh-fs-local'
+import WorkingDirectory from '@moonweaveai/dsh-working-directory'
+import LlmRuntime, { createUserMessage } from '@moonweaveai/dsh-llm'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import * as ClaudeCodeMods from '../src/index.ts'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
@@ -37,17 +37,17 @@ it('loads from cordis.yml, counts the model\'s tool calls, and answers /tally th
   root = await mkdtemp(join(tmpdir(), 'dsh-cc-mods-composition-'))
   const configPath = join(root, 'cordis.yml')
   const modules = new Map<string, unknown>([
-    ['@deepseek-ai/dsh-llm', LlmRuntime],
-    ['@deepseek-ai/dsh-session', SessionStore],
-    ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
-    ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
-    ['@deepseek-ai/dsh-fs-local', LocalFileSystem],
-    ['@deepseek-ai/dsh-working-directory', WorkingDirectory],
-    ['@deepseek-ai/dsh-tools', ToolRuntime],
-    ['@deepseek-ai/dsh-agent', AgentRegistry],
-    ['@deepseek-ai/dsh-agent-loop', AgentLoop],
-    ['@deepseek-ai/dsh-commands', CommandRuntime],
-    ['@deepseek-ai/dsh-experimental-claude-code-mods', ClaudeCodeMods],
+    ['@moonweaveai/dsh-llm', LlmRuntime],
+    ['@moonweaveai/dsh-session', SessionStore],
+    ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/dsh-system-prompt', SystemPrompt],
+    ['@moonweaveai/dsh-fs-local', LocalFileSystem],
+    ['@moonweaveai/dsh-working-directory', WorkingDirectory],
+    ['@moonweaveai/dsh-tools', ToolRuntime],
+    ['@moonweaveai/dsh-agent', AgentRegistry],
+    ['@moonweaveai/dsh-agent-loop', AgentLoop],
+    ['@moonweaveai/dsh-commands', CommandRuntime],
+    ['@moonweaveai/dsh-experimental-claude-code-mods', ClaudeCodeMods],
   ])
   // A mod is a plugin like any other: here the tutorial mod's `defineMod` wrapper, mounted by file URL after the bridge.
   const firstMod = pathToFileURL(resolve(FIXTURES, 'first-mod.ts')).href

@@ -1,0 +1,10 @@
+version: 1
+scenario: cantilune-messages-input-history
+profile: headless
+composition: cantilune-messages-input-history
+recording: authored
+header:
+  class: cantilune-messages-input-history
+  pin: true
+  systemPromptSource: text-turn
+  toolSchemasSource: text-turn

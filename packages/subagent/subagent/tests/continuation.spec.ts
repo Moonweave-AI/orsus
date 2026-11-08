@@ -3,21 +3,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
+import { Context } from '@moonweaveai/cordis'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { agentEvents } from '@deepseek-ai/dsh-agent'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionEvent, SessionEventMap } from '@deepseek-ai/dsh-session'
-import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import * as SubagentSpawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
-import * as SubagentFork from '@deepseek-ai/dsh-subagent-fork-in-process'
-import * as SubagentControl from '@deepseek-ai/dsh-tool-subagent-control'
-import type { ContentBlock, GenerateOptions, MessageId, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { ToolCallId, createUserMessage, LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { agentEvents } from '@moonweaveai/dsh-agent'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/dsh-session'
+import type { SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session'
+import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import * as SubagentSpawn from '@moonweaveai/dsh-subagent-spawn-in-process'
+import * as SubagentFork from '@moonweaveai/dsh-subagent-fork-in-process'
+import * as SubagentControl from '@moonweaveai/dsh-tool-subagent-control'
+import type { ContentBlock, GenerateOptions, MessageId, StreamChunk } from '@moonweaveai/dsh-llm'
+import { ToolCallId, createUserMessage, LlmAdapter, ReasoningEffortId } from '@moonweaveai/dsh-llm'
+import { defineTool } from '@moonweaveai/dsh-tools'
 import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import SubagentRuntime, {
   SubagentError,
@@ -684,11 +684,8 @@ describe('SubagentRuntime.startActivation', () => {
     const childId = SessionId('00000000-0000-4000-8000-000000000321')
     const catalogFailure = new Error('catalog append failed')
     const cleanupFailure = new Error('activation disposal also failed')
-    const appendCatalog = parent.session.append.bind(parent.session) as (
-      type: 'subagent/catalog',
-      data: SessionEventMap['subagent/catalog'],
-    ) => SessionEvent<'subagent/catalog'>
-    vi.spyOn(parent.session, 'append').mockImplementation(((type: string, data: unknown) => {
+    const appendCatalog = parent.session.append.bind(parent.session)
+    vi.spyOn(parent.session, 'append').mockImplementation((type: string, data: unknown) => {
       if (type === 'subagent/catalog') {
         const activation = managerState(ctx).resident.get(childId)
         if (activation === undefined) throw new Error('expected live Activation')
@@ -701,7 +698,7 @@ describe('SubagentRuntime.startActivation', () => {
         throw catalogFailure
       }
       return appendCatalog('subagent/catalog', data as SessionEventMap['subagent/catalog'])
-    }) as typeof parent.session.append)
+    })
 
     await expect(ctx.subagents.startActivation({
       delivery,
@@ -2090,13 +2087,14 @@ describe('continuable review regressions', () => {
       const child = ctx.agents.get(id)!
       const append = child.session.append.bind(child.session)
       const spy = vi.spyOn(child.session, 'append')
-      spy.mockImplementation(((type: string, ...rest: never[]) => {
+      spy.mockImplementation((...args: Parameters<typeof append>) => {
+        const [type] = args
         if (type === failedEvent) {
           spy.mockRestore()
           throw new Error(`first ${failedEvent} unavailable`)
         }
-        return (append as (...args: never[]) => unknown)(type as never, ...rest)
-      }) as never)
+        return append(...args)
+      })
     })
     const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'caller' })
     try {
@@ -2123,14 +2121,15 @@ describe('continuable review regressions', () => {
       const child = ctx.agents.get(id)!
       const append = child.session.append.bind(child.session)
       const spy = vi.spyOn(child.session, 'append')
-      spy.mockImplementation(((type: string, ...rest: never[]) => {
+      spy.mockImplementation((...args: Parameters<typeof append>) => {
+        const [type] = args
         if (type === failedEvent) {
           spy.mockRestore()
           failed = true
           throw new Error('transient local append failure')
         }
-        return (append as (...args: never[]) => unknown)(type as never, ...rest)
-      }) as never)
+        return append(...args)
+      })
     })
     ctx.on('agent/status', ({ agent, status }) => {
       if (agent === parent || status !== 'idle' || !failed) return

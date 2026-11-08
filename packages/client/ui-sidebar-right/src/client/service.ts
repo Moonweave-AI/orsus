@@ -34,12 +34,12 @@
  * forwards the seats' reports; callers use the service's navigation methods.
  */
 import { sidebarTargetFromElement, type SidebarRightTarget } from './focus.ts'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { FloatRect, PaneId, TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
-import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@deepseek-ai/dsh-client-ui-dockkit'
-import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { FloatRect, PaneId, TabId, TabRecord } from '@moonweaveai/dsh-client-ui-dockkit'
+import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@moonweaveai/dsh-client-ui-dockkit'
+import type { BoundActions } from '@moonweaveai/dsh-client-ui-slots'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor } from './contract/params.ts'
 import { pageAddress } from './contract/seed.ts'
 import type { SidebarRightTabClaim, SidebarRightTabRegistry } from './tab-registry.ts'
@@ -185,6 +185,13 @@ export type SidebarRightCloseHandler = (sessionId: SessionId, tab: TabRecord) =>
 /** The outward right-Sidebar face (`ctx.sidebarRight`). */
 export interface ISidebarRight {
   /**
+   * Reveal the retained assistant or an explicitly selected existing Session.
+   * @param sessionId - existing conversation to show; omission reuses or creates the assistant conversation.
+   * @param onSelected - optional observer of the Session actually revealed; cancelled selections do not notify.
+   * @returns completion of Session selection; rejects when the assistant provider is unavailable.
+   */
+  openAssistant(sessionId?: SessionId, onSelected?: (sessionId: SessionId) => void): Promise<void>
+  /**
    * The Session on screen, or `undefined` while none is (a global panel fills
    * the main column, or no Session is selected). It changes before React
    * renders the selection or panel change that causes it, so every component
@@ -266,7 +273,31 @@ export class SidebarRightController implements ISidebarRight {
   readonly mounted: ObservableSnapshot<SessionId | undefined>
   private readonly adopted: ReadonlyMap<SessionId, Adoption>
   private readonly rooms: ReadonlyMap<SessionId, RoomRule>
+  private assistantOpener: ((sessionId?: SessionId) => Promise<SessionId | undefined>) | undefined
   private readonly closeHandlers = new Map<string, SidebarRightCloseHandler>()
+
+  /**
+   * Bind the assistant owner for this controller's plugin lifetime.
+   * @param opener - operation that selects and reveals an ordinary Session.
+   * @returns the disposer removing only this registration.
+   */
+  registerAssistantOpener(opener: (sessionId?: SessionId) => Promise<SessionId | undefined>): () => void {
+    if (this.assistantOpener !== undefined) throw new Error('sidebarRight: assistant opener already registered')
+    this.assistantOpener = opener
+    return () => { if (this.assistantOpener === opener) this.assistantOpener = undefined }
+  }
+
+  /**
+   * Reveal the retained assistant or an explicitly selected existing Session.
+   * @param sessionId - existing conversation to show; omission reuses or creates the assistant conversation.
+   * @param onSelected - optional observer of the Session actually revealed; cancelled selections do not notify.
+   * @returns completion of Session selection; rejects when the assistant provider is unavailable.
+   */
+  async openAssistant(sessionId?: SessionId, onSelected?: (sessionId: SessionId) => void): Promise<void> {
+    if (this.assistantOpener === undefined) throw new Error('sidebarRight: assistant provider is unavailable')
+    const selected = await this.assistantOpener(sessionId)
+    if (selected !== undefined) onSelected?.(selected)
+  }
 
   /**
    * Register resource cleanup before explicit removal. Failure preserves the tab.

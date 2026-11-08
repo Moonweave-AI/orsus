@@ -1,4 +1,5 @@
-import type { ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
+import type { ProductEvent } from '@moonweaveai/dsh-client-product-analytics/types'
+import type { WelcomeModel, WelcomeProvider } from './welcome-api.ts'
 /** Native welcome operations using the shared Web authentication and RPC APIs. */
 
 import { randomUUID } from 'node:crypto'
@@ -28,10 +29,30 @@ export interface DesktopWelcomeBackend {
    * @returns A safe write outcome without provider diagnostics.
    */
   save(apiKey: string): Promise<{ ok: boolean }>
+  /** @returns Providers the welcome form can configure. */
+  providers(): Promise<readonly WelcomeProvider[]>
+  /**
+   * @param providerId - route chosen in the form.
+   * @param apiKey - key used only for this lookup.
+   * @returns models that route can call.
+   */
+  models(providerId: string, apiKey: string): Promise<readonly WelcomeModel[]>
+  /**
+   * @param providerId - route chosen in the form.
+   * @param apiKey - validated API key.
+   * @returns whether the provider key was stored.
+   */
+  saveProvider(providerId: string, apiKey: string): Promise<{ ok: boolean }>
 }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Directory row kept on the host; the renderer receives only id and name. */
+interface WelcomeDirectoryProvider extends WelcomeProvider {
+  readonly settingsNs: string
+  readonly settingsPath: readonly string[]
 }
 
 /**
@@ -72,10 +93,10 @@ export async function connectDesktopWelcome(
   const settingsAndReference = async () => {
     const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
     if (!record(settings) || !Array.isArray(settings.namespaces)) throw new Error('desktop welcome: missing settings namespaces')
-    const official: unknown = settings.namespaces.find((item: unknown) => record(item) && item.ns === 'llm-deepseek')
+    const official: unknown = settings.namespaces.find((item: unknown) => record(item) && item.ns === 'llm-cantilune')
     if (official === undefined) return { settings: { namespaces: settings.namespaces }, ref: undefined }
     if (!record(official) || !record(official.value) || typeof official.value.apiKeyEnv !== 'string') {
-      throw new Error('desktop welcome: missing official DeepSeek credential reference')
+      throw new Error('desktop welcome: missing official Cantilune credential reference')
     }
     return { settings: { namespaces: settings.namespaces }, ref: official.value.apiKeyEnv }
   }
@@ -146,5 +167,112 @@ export async function connectDesktopWelcome(
         return { ok: false }
       }
     },
+    providers,
+    models,
+    async saveProvider(providerId, apiKey) {
+      if (!/^[\x21-\x7e]+$/.test(apiKey)) return { ok: false }
+      try {
+        const directory = await providerDirectory()
+        const provider = directory.find(item => item.id === providerId)
+        if (provider === undefined) return { ok: false }
+        const ref = provider.settingsPath.length === 0
+          ? (await settingsAndReference()).ref
+          : `${provider.id.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_API_KEY`
+        if (ref === undefined) return { ok: false }
+        if (provider.settingsPath.length > 0) {
+          await invoke({
+            namespace: 'settings', method: 'mutate', args: {
+              ns: provider.settingsNs,
+              ops: [{ op: 'set', path: [...provider.settingsPath, 'apiKeyEnv'], value: ref }],
+            },
+          })
+        }
+        await invoke({ namespace: 'credentials', method: 'set', args: { ref, value: apiKey } })
+        const listed = await models(provider.id, apiKey)
+        const model = listed[0]
+        if (model !== undefined) {
+          try {
+            await invoke({
+              namespace: 'settings', method: 'mutate', args: {
+                ns: 'agent-default-model',
+                ops: [
+                  { op: 'set', path: ['provider'], value: provider.id },
+                  { op: 'set', path: ['model'], value: model.id },
+                ],
+              },
+            })
+          } catch {
+            // The key is already stored. A missing default-model section does not undo it.
+          }
+        }
+        return { ok: true }
+      } catch {
+        return { ok: false }
+      }
+    },
+  }
+
+  async function providerDirectory(): Promise<WelcomeDirectoryProvider[]> {
+    const listed = await invoke({ namespace: 'llm', method: 'listConfigurableProviders', args: {} })
+    if (!Array.isArray(listed)) throw new Error('desktop welcome: invalid provider directory')
+    const rows: WelcomeDirectoryProvider[] = []
+    for (const item of listed) {
+      if (!record(item) || typeof item.provider !== 'string' || typeof item.displayName !== 'string'
+        || typeof item.settingsNs !== 'string' || !Array.isArray(item.settingsPath)) {
+        throw new Error('desktop welcome: invalid provider directory')
+      }
+      const settingsPath: string[] = []
+      for (const part of item.settingsPath) {
+        if (typeof part !== 'string') throw new Error('desktop welcome: invalid provider directory')
+        settingsPath.push(part)
+      }
+      rows.push({
+        id: item.provider,
+        name: item.displayName,
+        settingsNs: item.settingsNs,
+        settingsPath,
+      })
+    }
+    const hasDirect = rows.some(row => row.id === 'cantilune-official')
+    return rows
+      .filter(row => !(hasDirect && row.id === 'deepseek'))
+      .sort((left, right) => left.name.localeCompare(right.name))
+  }
+
+  function readModelList(value: unknown): WelcomeModel[] {
+    if (!Array.isArray(value)) return []
+    const models: WelcomeModel[] = []
+    for (const item of value) {
+      if (!record(item) || typeof item.id !== 'string' || item.id.length === 0) continue
+      models.push({ id: item.id, name: typeof item.name === 'string' && item.name.length > 0 ? item.name : item.id })
+    }
+    return models
+  }
+
+  async function providers(): Promise<readonly WelcomeProvider[]> {
+    return (await providerDirectory()).map(({ id, name }) => ({ id, name }))
+  }
+
+  async function models(providerId: string, apiKey: string): Promise<readonly WelcomeModel[]> {
+    const provider = (await providerDirectory()).find(item => item.id === providerId)
+    if (provider === undefined) return []
+    try {
+      const discovered = await invoke({
+        namespace: 'llm', method: 'discoverModels', args: {
+          settingsNs: provider.settingsNs,
+          request: { provider: provider.id, ...apiKey.length === 0 ? {} : { apiKey } },
+        },
+      })
+      const listed = readModelList(discovered)
+      if (listed.length > 0) return listed
+    } catch {
+      // A refused lookup still falls through to models already stored for the route.
+    }
+    const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
+    if (!record(settings) || !Array.isArray(settings.namespaces)) return []
+    const namespace: unknown = settings.namespaces.find((item: unknown) => record(item) && item.ns === provider.settingsNs)
+    let node: unknown = record(namespace) ? namespace.value : undefined
+    for (const key of provider.settingsPath) node = record(node) ? node[key] : undefined
+    return readModelList(record(node) ? node.models : undefined)
   }
 }

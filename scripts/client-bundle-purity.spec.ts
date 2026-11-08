@@ -2,10 +2,13 @@
  * Pins shared client-bundle preset rules: module-edge purity, source-map
  * chaining, and physical watch dependencies hidden behind virtual CSS Modules.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { createRequire } from 'node:module'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
+import { ClientModuleSystem, type ClientModuleLoaderTarget } from '@moonweaveai/dsh-client-modules/client'
 import { build, type Rolldown, type TsdownBundle, type UserConfig } from 'tsdown'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { clientBundle, requestedExternals, staticLinked } from '../packages/client/tsdown.client.ts'
@@ -40,7 +43,7 @@ function packageDir(packagePath: string): string {
 }
 
 /** A representative dynamic bundle using the shared client baseline. */
-const REQUESTING_PACKAGE = '@deepseek-ai/dsh-client-ui-conversation'
+const REQUESTING_PACKAGE = '@moonweaveai/dsh-client-ui-conversation'
 const REQUESTING_PACKAGE_DIR = packageDir('client/ui-conversation')
 
 function clientConfigs(dir = REQUESTING_PACKAGE_DIR) {
@@ -53,17 +56,18 @@ describe('client bundle build faces', () => {
   it('names both configs and the loader registration after the package directory manifest', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-client-manifest-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-client-fixture' }))
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@moonweaveai/dsh-client-fixture' }))
     const configs = clientBundle(root, ['lib/types/index.js'])({ env: { DSH_BUILD_FACE: 'client' } })
     expect(configs.map(config => config.name)).toEqual([
-      '@deepseek-ai/dsh-client-fixture', '@deepseek-ai/dsh-client-fixture/client',
+      '@moonweaveai/dsh-client-fixture', '@moonweaveai/dsh-client-fixture/client',
     ])
     const outputOptions = configs[1]?.outputOptions
     if (typeof outputOptions !== 'object' || typeof outputOptions.banner !== 'function') {
       throw new Error('client banner missing')
     }
-    expect(outputOptions.banner({ isEntry: true, fileName: 'client.js' } as Rolldown.RenderedChunk))
-      .toBe('window.__ModuleLoader__.load({ id: "@deepseek-ai/dsh-client-fixture", factory: (require) => {')
+    expect(outputOptions.banner({ type: 'chunk', isEntry: true, isDynamicEntry: false, fileName: 'client.js', imports: [],
+      name: 'client', facadeModuleId: null, moduleIds: [], exports: [], dynamicImports: [], modules: {} } satisfies Rolldown.RenderedChunk))
+      .toBe('window.__ModuleLoader__.load({ id: "@moonweaveai/dsh-client-fixture", factory: (require, module = { exports: {} }) => {')
   })
 
   it('rejects a package directory without a named manifest', () => {
@@ -121,6 +125,253 @@ function dynamicImportFixture(prefix: string): string {
 }
 
 describe('client bundle dynamic imports', () => {
+  it.each(['browser', 'dual-browser', 'node'] as const)('prunes obsolete %s chunks without deleting sibling artifacts', async (face) => {
+    const root = dynamicImportFixture('dsh-client-chunk-pruning-')
+    const node = face === 'node'
+    const dualClient = face !== 'browser'
+    const preserved = ['lib/index.js', 'lib/index.js.map', 'lib/types/client/index.js',
+      ...node ? ['lib/client.js', 'lib/client.js.map', 'lib/client.browser.js', 'lib/client.browser.js.map',
+        'lib/client.browser.shared.js', 'lib/client.browser.shared.js.map']
+        : ['lib/client.node.js', 'lib/client.node.js.map', 'lib/client.node.shared.js', 'lib/client.node.shared.js.map']]
+    for (const file of preserved.filter(file => !file.startsWith('lib/types/'))) {
+      writeFileSync(join(root, file), 'sibling artifact\n')
+    }
+    const configs = clientBundle(root, ['lib/types/index.js'], { dualClient })({ env: { DSH_BUILD_FACE: 'client' } })
+    const config = configs.find(candidate => node ? candidate.name?.endsWith('/client-node') : candidate.platform === 'browser')
+    if (config === undefined) throw new Error('client config missing')
+    const prefix = node ? 'client.node' : dualClient ? 'client.browser' : 'client'
+    const obsolete = [`lib/${prefix}.obsolete.js`, `lib/${prefix}.obsolete.js.map`]
+    for (const file of obsolete) writeFileSync(join(root, file), 'obsolete chunk\n')
+    const first = await build({ ...config, cwd: root, config: false, tsconfig: false,
+      exports: false, report: false, logLevel: 'silent' })
+    let previousChunks: string[]
+    try {
+      previousChunks = first.flatMap(bundle => bundle.chunks)
+        .filter(chunk => chunk.type === 'chunk' && !chunk.isEntry).map(chunk => chunk.fileName)
+      expect(previousChunks.length).toBeGreaterThan(0)
+      for (const file of obsolete) expect(existsSync(join(root, file))).toBe(false)
+    } finally {
+      for (const bundle of first) await bundle[Symbol.asyncDispose]()
+    }
+    writeFileSync(join(root, 'lib/types/client/index.js'), 'export const marker = "no lazy chunk";\n')
+    const second = await build({ ...config, cwd: root, config: false, tsconfig: false,
+      exports: false, report: false, logLevel: 'silent' })
+    try {
+      for (const file of previousChunks) {
+        expect(existsSync(join(root, 'lib', file))).toBe(false)
+        expect(existsSync(join(root, 'lib', `${file}.map`))).toBe(false)
+      }
+      for (const file of preserved) expect(existsSync(join(root, file))).toBe(true)
+      expect(existsSync(join(root, 'lib', `${prefix}.js`))).toBe(true)
+    } finally {
+      for (const bundle of second) await bundle[Symbol.asyncDispose]()
+    }
+  })
+
+  it('resolves browser conditions for CommonJS factory output and keeps lazy YAML free of Node imports', async () => {
+    const root = dynamicImportFixture('dsh-client-browser-conditions-')
+    const dependency = join(root, 'node_modules/browser-conditional')
+    mkdirSync(dependency, { recursive: true })
+    writeFileSync(join(dependency, 'package.json'), JSON.stringify({ name: 'browser-conditional', type: 'module',
+      exports: { node: './node.js', default: './browser.js' } }))
+    writeFileSync(join(dependency, 'node.js'), 'throw new Error("Node condition selected"); export const marker = "node";')
+    writeFileSync(join(dependency, 'browser.js'), 'export const marker = "browser";')
+    const yamlManifest = createRequire(join(packageDir('client/ui-space'), 'package.json')).resolve('yaml/package.json')
+    symlinkSync(dirname(yamlManifest), join(root, 'node_modules/yaml'), 'dir')
+    writeFileSync(join(root, 'lib/types/client/index.js'),
+      'export { marker } from "browser-conditional"; export const load = () => import("yaml");')
+    const config = clientConfigs(root)[0]
+    if (config === undefined) throw new Error('client config missing')
+    const builds = await build({ ...config, cwd: root, config: false, tsconfig: false,
+      write: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+    try {
+      const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
+      const output = chunks.map(chunk => chunk.code).join('\n')
+      expect(output).toContain('"browser"')
+      expect(output).not.toContain('Node condition selected')
+      expect(output).not.toMatch(/require\(["'](?:node:)?(?:process|buffer)["']\)/)
+      expect(chunks.some(chunk => Object.keys(chunk.modules).some(module => module.includes('/yaml/browser/')))).toBe(true)
+      expect(chunks.some(chunk => Object.keys(chunk.modules).some(module => module.includes('/yaml/dist/')))).toBe(false)
+    } finally {
+      for (const bundle of builds) await bundle[Symbol.asyncDispose]()
+    }
+  })
+
+  it('keeps optimized self imports and lazy CommonJS namespace conversion loadable', async () => {
+    const root = dynamicImportFixture('dsh-client-interop-chunk-')
+    const sources = join(root, 'lib/types/client')
+    writeFileSync(join(sources, 'shared.js'), 'export const marker = "shared";\n')
+    writeFileSync(join(sources, 'legacy.cjs'), 'module.exports = { marker: "legacy" };\n')
+    writeFileSync(join(sources, 'index.js'), [
+      'export { marker } from "./shared.js";',
+      'export const loadSelf = () => import("./shared.js");',
+      'export const loadLegacy = () => import("./legacy.cjs");',
+    ].join('\n'))
+    const config = clientConfigs(root)[0]
+    if (config === undefined) throw new Error('client config missing')
+    const builds = await build({ ...config, cwd: root, config: false, tsconfig: false,
+      write: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+    try {
+      const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
+      const registrations = new Map<string, { factory: (require: object) => object }>()
+      for (const chunk of chunks) runInNewContext(chunk.code, { window: { __ModuleLoader__: {
+        load(registration: { chunk?: string; factory: (require: object) => object }) {
+          registrations.set(registration.chunk ?? 'client.js', registration)
+        },
+      } } })
+      const loaded = new Map<string, object>()
+      const load = (name: string): object => {
+        const filename = name.replace(/^\.\//, '')
+        const existing = loaded.get(filename)
+        if (existing !== undefined) return existing
+        const registration = registrations.get(filename)
+        if (registration === undefined) throw new Error(`missing compiled chunk ${filename}`)
+        const value = registration.factory(Object.assign(load, { async: async (target: string) => load(target) }))
+        loaded.set(filename, value)
+        return value
+      }
+      const entry = load('client.js') as { marker: string; loadSelf: () => Promise<object>; loadLegacy: () => Promise<object> }
+      expect(entry.marker).toBe('shared')
+      expect(await entry.loadSelf()).toMatchObject({ marker: 'shared' })
+      expect(await entry.loadLegacy()).toMatchObject({ default: { marker: 'legacy' } })
+      expect(await entry.loadLegacy()).toMatchObject({ marker: 'legacy' })
+    } finally {
+      for (const bundle of builds) await bundle[Symbol.asyncDispose]()
+    }
+  })
+
+  it.each([false, true])('loads compiled shared chunks with circular grouping %s, lazy identity, reload, and missing-chunk retry', async (cyclic) => {
+    const root = dynamicImportFixture('dsh-client-shared-chunk-')
+    const sources = join(root, 'lib/types/client')
+    writeFileSync(join(sources, 'shared.js'),
+      'import { read } from "./reader.js"; export const state = { count: 0 }; export const increment = () => ++state.count; export const readThrough = () => read();\n')
+    writeFileSync(join(sources, 'reader.js'), 'import { state } from "./shared.js"; export const read = () => state.count;\n')
+    writeFileSync(join(sources, 'index.js'),
+      'export { increment, readThrough } from "./shared.js"; export const load = () => import("./terminal.js");\n')
+    writeFileSync(join(sources, 'terminal.js'), 'export { increment } from "./shared.js";\n')
+    const config = clientConfigs(root)[0]
+    if (config === undefined) throw new Error('client config missing')
+    const outputOptions = config.outputOptions
+    if (typeof outputOptions !== 'object') throw new Error('client output options missing')
+    const builds = await build({ ...config, cwd: root, config: false, tsconfig: false,
+      ...(cyclic ? { outputOptions: { ...outputOptions, codeSplitting: { groups: [
+        { name: 'shared', test: /shared\.js$/, includeDependenciesRecursively: false },
+        { name: 'reader', test: /reader\.js$/, includeDependenciesRecursively: false },
+      ] } } } : {}),
+      write: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+    try {
+      const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
+      const entry = chunks.find(chunk => chunk.fileName === 'client.js')
+      if (entry === undefined) throw new Error('entry missing')
+      expect(entry.imports.length).toBeGreaterThan(0)
+      if (cyclic) {
+        expect(chunks.find(chunk => chunk.name === 'shared')?.imports).toContain(chunks.find(chunk => chunk.name === 'reader')?.fileName)
+        expect(chunks.find(chunk => chunk.name === 'reader')?.imports).toContain(chunks.find(chunk => chunk.name === 'shared')?.fileName)
+      }
+      const scripts = new Map(chunks.map(chunk => [chunk.fileName, chunk.code]))
+      const fetched: string[] = []
+      const target: ClientModuleLoaderTarget = { mode: 'queue', pendingQueue: [],
+        load(registration) { this.pendingQueue.push(registration) },
+        create() { throw new Error('the test constructs the actual module system directly') } }
+      const loader = new ClientModuleSystem({
+        manifest: { rev: 'initial', release: { version: 'test', commit: 'test' }, plugins: [], modules: [{
+          id: REQUESTING_PACKAGE, url: `plugins/??${REQUESTING_PACKAGE}/client.js&rev=initial`,
+          initialUrl: `plugins/??${REQUESTING_PACKAGE}/client.js&rev=initial`,
+          rev: 'initial', inject: [], external: [],
+        }] },
+        staticModules: {}, bootstrapModule: { id: '@moonweaveai/dsh-client-modules', exports: {} }, registrationTarget: target,
+        async loadBundle(url) {
+          fetched.push(url)
+          const fileName = url.includes('/??') ? 'client.js' : new URL(url, 'https://client.test/').pathname.split('/').at(-1)
+          const script = fileName === undefined ? undefined : scripts.get(fileName)
+          if (script === undefined) throw new Error(`missing compiled chunk: ${fileName}`)
+          runInNewContext(script, { window: { __ModuleLoader__: target } })
+        },
+      })
+      const assertExports = (value: unknown): { increment: () => number; readThrough: () => number; load: () => Promise<unknown> } => {
+        if (typeof value !== 'object' || value === null || !('increment' in value) || typeof value.increment !== 'function'
+          || !('readThrough' in value) || typeof value.readThrough !== 'function'
+          || !('load' in value) || typeof value.load !== 'function') throw new Error('compiled entry exports missing')
+        return value as { increment: () => number; readThrough: () => number; load: () => Promise<unknown> }
+      }
+      const first = assertExports(await loader.import(REQUESTING_PACKAGE))
+      expect(first.increment()).toBe(1)
+      expect(first.readThrough()).toBe(1)
+      expect(fetched).toHaveLength(chunks.length - 1)
+      const [lazy, repeated] = await Promise.all([first.load(), first.load()])
+      expect(lazy).toBe(repeated)
+      if (typeof lazy !== 'object' || lazy === null || !('increment' in lazy) || typeof lazy.increment !== 'function') {
+        throw new Error('compiled lazy exports missing')
+      }
+      expect(lazy.increment).toBe(first.increment)
+      const increment = lazy.increment as () => number
+      expect(increment()).toBe(2)
+      expect(first.readThrough()).toBe(2)
+      expect(fetched).toHaveLength(chunks.length)
+      loader.invalidate(REQUESTING_PACKAGE, 'next')
+      const next = assertExports(await loader.import(REQUESTING_PACKAGE))
+      expect(next.increment()).toBe(1)
+      expect(fetched.slice(chunks.length).every(url => url.includes('rev=next'))).toBe(true)
+      const shared = entry.imports[0]
+      if (shared === undefined) throw new Error('shared chunk missing')
+      const sharedCode = scripts.get(shared)
+      if (sharedCode === undefined) throw new Error('shared output missing')
+      scripts.delete(shared)
+      loader.invalidate(REQUESTING_PACKAGE, 'missing')
+      await expect(loader.import(REQUESTING_PACKAGE)).rejects.toThrow('missing compiled chunk')
+      expect(loader.loadCache.has(REQUESTING_PACKAGE)).toBe(false)
+      scripts.set(shared, sharedCode)
+      expect(assertExports(await loader.import(REQUESTING_PACKAGE)).increment()).toBe(1)
+    } finally {
+      for (const bundle of builds) await bundle[Symbol.asyncDispose]()
+    }
+  })
+
+  it('loads colliding dependency basenames through declared asynchronous chunks', async () => {
+    const root = dynamicImportFixture('dsh-client-colliding-chunks-')
+    const sources = join(root, 'lib/types/client')
+    for (const name of ['diagram', 'parser', 'sanitizer']) {
+      mkdirSync(join(sources, name))
+      writeFileSync(join(sources, name, 'dist.js'), `export const name = ${JSON.stringify(name)};`)
+    }
+    writeFileSync(join(sources, 'index.js'),
+      'export const load = () => Promise.all([import("./diagram/dist.js"), import("./parser/dist.js"), import("./sanitizer/dist.js")]);')
+    const config = clientConfigs(root)[0]
+    if (config === undefined) throw new Error('client config missing')
+    const builds = await build({ ...config, cwd: root, config: false, tsconfig: false,
+      write: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+    try {
+      const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
+      expect(chunks).toHaveLength(4)
+      expect(chunks.every(chunk => /^client(?:\.[\w.-]+)?\.js$/.test(chunk.fileName))).toBe(true)
+      const scripts = new Map(chunks.map(chunk => [chunk.fileName, chunk.code]))
+      const target: ClientModuleLoaderTarget = { mode: 'queue', pendingQueue: [],
+        load(registration) { this.pendingQueue.push(registration) },
+        create() { throw new Error('the test constructs the actual module system directly') } }
+      const loader = new ClientModuleSystem({
+        manifest: { rev: 'test', release: { version: 'test', commit: 'test' }, plugins: [], modules: [{
+          id: REQUESTING_PACKAGE, url: `plugins/??${REQUESTING_PACKAGE}/client.js&rev=test`,
+          initialUrl: `plugins/??${REQUESTING_PACKAGE}/client.js&rev=test`,
+          rev: 'test', inject: [], external: [],
+        }] }, staticModules: {}, bootstrapModule: { id: '@moonweaveai/dsh-client-modules', exports: {} }, registrationTarget: target,
+        async loadBundle(url) {
+          const fileName = url.includes('/??') ? 'client.js' : new URL(url, 'https://client.test/').pathname.split('/').at(-1)
+          const script = fileName === undefined ? undefined : scripts.get(fileName)
+          if (script === undefined) throw new Error(`missing compiled chunk: ${fileName}`)
+          runInNewContext(script, { window: { __ModuleLoader__: target } })
+        },
+      })
+      const result = await loader.import(REQUESTING_PACKAGE)
+      if (typeof result !== 'object' || result === null || !('load' in result) || typeof result.load !== 'function') {
+        throw new Error('compiled entry exports missing')
+      }
+      const load = result.load as () => Promise<unknown>
+      expect(await load()).toEqual([{ name: 'diagram' }, { name: 'parser' }, { name: 'sanitizer' }])
+    } finally {
+      for (const bundle of builds) await bundle[Symbol.asyncDispose]()
+    }
+  })
+
   it('keeps a dual Client browser chunk disjoint from its Node output', async () => {
     const root = dynamicImportFixture('dsh-dual-client-chunk-')
     const configs = clientBundle(root, ['lib/types/index.js'], { dualClient: true })(
@@ -136,7 +387,7 @@ describe('client bundle dynamic imports', () => {
       try {
         const names = builds.flatMap(bundle => bundle.chunks).map(chunk => chunk.fileName)
         expect(names).toContain(platform === 'node' ? 'client.node.js' : 'client.browser.js')
-        expect(names).toContain(platform === 'node' ? 'client.node.terminal.js' : 'client.browser.terminal.js')
+        expect(names.some(name => platform === 'node' ? name === 'client.node.terminal.js' : /^client\.browser\.terminal-[\w-]+\.js$/.test(name))).toBe(true)
       } finally {
         for (const bundle of builds) await bundle[Symbol.asyncDispose]()
       }
@@ -156,8 +407,8 @@ describe('client bundle dynamic imports', () => {
       })
       const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
       const output = chunks.find(chunk => chunk.fileName === 'client.js')?.code
-      expect(output).toContain('require.async("./client.terminal.js")')
-      expect(output).not.toContain('Promise.resolve().then(() => require("./client.terminal.js"))')
+      expect(output).toMatch(/require\.async\("\.\/client\.terminal-[\w-]+\.js"\)/)
+      expect(output).not.toMatch(/Promise\.resolve\(\)\.then\(\(\) => require\("\.\/client\.terminal-/)
     } finally {
       for (const bundle of builds) await bundle[Symbol.asyncDispose]()
     }
@@ -198,64 +449,77 @@ describe('client bundle purity gate', () => {
   const resolveId = purityResolveId()
 
   it('leaves default externals and non-scoped specifiers alone', () => {
-    expect(resolveId('@deepseek-ai/dsh-client-store')).toBeNull()
-    expect(resolveId('@deepseek-ai/dsh-client-ui-slots')).toBeNull()
-    expect(resolveId('@deepseek-ai/dsh-client-ui-primitives')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-client-store')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-client-ui-slots')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-client-ui-primitives')).toBeNull()
     expect(resolveId('react')).toBeNull()
     expect(resolveId('zod')).toBeNull()
   })
 
   it('rejects the retired web-react platform package', () => {
-    expect(() => resolveId('@deepseek-ai/dsh-client-web-react')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-client-web-react/store')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-client-web-react')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-client-web-react/store')).toThrow(/purity/)
   })
 
   it('lets inline-safe libraries inline', () => {
-    expect(resolveId('@deepseek-ai/dsh-session/surface')).toBeNull()
-    expect(resolveId('@deepseek-ai/dsh-brand')).toBeNull()
-    expect(resolveId('@deepseek-ai/dsh-deque')).toBeNull()
-    expect(resolveId('@deepseek-ai/dsh-util-values')).toBeNull()
-    expect(resolveId('@deepseek-ai/dsh-token-meter/client')).toBeNull()
-    expect(() => resolveId('@deepseek-ai/dsh-token-meter')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-token-meter/client/internal')).toThrow(/purity/)
-    expect(resolveId('@deepseek-ai/dsh-host-open-in-app/shared')).toBeNull()
-    expect(resolveId('@deepseek-ai/dsh-native-command/types')).toBeNull()
-    expect(() => resolveId('@deepseek-ai/dsh-native-command')).toThrow('client bundle purity')
-    expect(() => resolveId('@deepseek-ai/dsh-host-open-in-app')).toThrow(/purity/)
-    expect(resolveId('@deepseek-ai/dsh-plugin-manager/registry')).toBeNull()
-    expect(() => resolveId('@deepseek-ai/dsh-plugin-manager')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-plugin-manager/registry/internal')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/dsh-session/surface')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-brand')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-deque')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-util-values')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-token-meter/client')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-token-meter')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-token-meter/client/internal')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/dsh-host-open-in-app/shared')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-native-command/types')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-native-command')).toThrow('client bundle purity')
+    expect(() => resolveId('@moonweaveai/dsh-host-open-in-app')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/dsh-plugin-manager/registry')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-plugin-manager')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-plugin-manager/registry/internal')).toThrow(/purity/)
+  })
+
+  it('inlines the browser-safe space validator without admitting its ledger service', () => {
+    expect(resolveId('@moonweaveai/dsh-space/types')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-space')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-space/types/internal')).toThrow(/purity/)
+  })
+
+  it('inlines only the public space reference codec leaf', () => {
+    expect(resolveId('@moonweaveai/dsh-space/references')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-space/references/internal')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-space/references/root')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-space')).toThrow(/purity/)
   })
 
   it('admits only the pure spill notice entry, not its Host policy', () => {
-    expect(resolveId('@deepseek-ai/dsh-spill-policy/notice')).toBeNull()
-    expect(resolveId('@deepseek-ai/dsh-output-retention')).toBeNull()
-    expect(() => resolveId('@deepseek-ai/dsh-spill-policy')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-spill-policy/notice/internal')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/dsh-spill-policy/notice')).toBeNull()
+    expect(resolveId('@moonweaveai/dsh-output-retention')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-spill-policy')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-spill-policy/notice/internal')).toThrow(/purity/)
   })
 
   it('lets exact generated Remote contributions inline without admitting their package implementation', () => {
-    expect(resolveId('@deepseek-ai/dsh-goal/remote')).toBeNull()
-    expect(() => resolveId('@deepseek-ai/dsh-goal')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-goal/client')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-goal/remote/nested')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/dsh-goal/remote')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-goal')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-goal/client')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-goal/remote/nested')).toThrow(/purity/)
   })
 
-  it('throws on any other @deepseek-ai leak', () => {
-    expect(() => resolveId('@deepseek-ai/dsh-agent')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-client-web')).toThrow(/purity/)
+  it('throws on any other @moonweaveai leak', () => {
+    expect(() => resolveId('@moonweaveai/dsh-agent')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-client-web')).toThrow(/purity/)
   })
 
   it('throws on cross-plugin value imports — bare plugin names and /client subpaths alike', () => {
-    expect(() => resolveId('@deepseek-ai/dsh-client-connection')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-client-ui-session')).toThrow(/purity/)
-    expect(() => resolveId('@deepseek-ai/dsh-client-ui-layout/client')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-client-connection')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-client-ui-session')).toThrow(/purity/)
+    expect(() => resolveId('@moonweaveai/dsh-client-ui-layout/client')).toThrow(/purity/)
   })
 
   it('admits package-specific requests only for the declaring bundle', () => {
     const requesting = purityResolveId(packageDir('api/session-controller'))
-    expect(requesting('@deepseek-ai/dsh-api-gateway/client')).toBeNull()
-    expect(() => resolveId('@deepseek-ai/dsh-api-gateway/client')).toThrow(/purity/)
+    expect(requesting('@moonweaveai/dsh-api-gateway/client')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-api-gateway/client')).toThrow(/purity/)
   })
 
   it('externalizes the baseline independently of each package manifest', () => {
@@ -265,7 +529,7 @@ describe('client bundle purity gate', () => {
     }
 
     for (const bundle of [requesting, plain]) {
-      for (const specifier of ['react', 'zod', '@tanstack/react-virtual', '@deepseek-ai/dsh-client-store']) {
+      for (const specifier of ['react', 'zod', '@tanstack/react-virtual', '@moonweaveai/dsh-client-store']) {
         expect(bundle.neverBundle(specifier)).toBe(true)
       }
       expect(bundle.neverBundle('zod/v3')).toBe(false)
@@ -274,7 +538,7 @@ describe('client bundle purity gate', () => {
 })
 
 describe('client bundle experimental input isolation', () => {
-  const experimental = '@deepseek-ai/dsh-experimental-client-ui-agent-team'
+  const experimental = '@moonweaveai/dsh-experimental-client-ui-agent-team'
   const experimentalDir = packageDir('experimental/client-ui-agent-team')
 
   function fixture() {
@@ -354,7 +618,7 @@ describe('client bundle experimental input isolation', () => {
 
   it.each(['static', 'dynamic'] as const)('keeps retained-name experimental %s inputs outside ordinary artifacts', async (kind) => {
     const { root, owner, entry, prototype } = fixture()
-    const name = '@deepseek-ai/dsh-tool-terminal'
+    const name = '@moonweaveai/dsh-tool-terminal'
     writeFileSync(join(root, 'prototype/package.json'), JSON.stringify({ name, type: 'module' }))
     writeFileSync(entry, `export { marker } from ${JSON.stringify(importPath(entry, prototype))}\n`)
     await expect(bundle(owner, config(kind))).rejects.toThrow(/client bundle isolation.*experimental/)
@@ -454,21 +718,21 @@ describe('client bundle experimental input isolation', () => {
 
 describe('client bundle module requests', () => {
   it('requests what the declaration lists', () => {
-    const requests = requestedExternals('@deepseek-ai/dsh-client-fixture', {
-      external: ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-slots'],
+    const requests = requestedExternals('@moonweaveai/dsh-client-fixture', {
+      external: ['react', 'react/jsx-runtime', '@moonweaveai/dsh-client-ui-slots'],
     })
 
     expect([...requests].sort()).toEqual([
-      '@deepseek-ai/dsh-client-ui-slots', 'react', 'react/jsx-runtime',
+      '@moonweaveai/dsh-client-ui-slots', 'react', 'react/jsx-runtime',
     ])
   })
 
   it('requests nothing when the declaration is absent', () => {
-    expect(requestedExternals('@deepseek-ai/dsh-client-fixture', {}).size).toBe(0)
+    expect(requestedExternals('@moonweaveai/dsh-client-fixture', {}).size).toBe(0)
   })
 
   it('rejects a malformed declaration instead of reading past it', () => {
-    expect(() => requestedExternals('@deepseek-ai/dsh-client-fixture', { external: 'react' }))
+    expect(() => requestedExternals('@moonweaveai/dsh-client-fixture', { external: 'react' }))
       .toThrow(/dsh\.client\.external must be a string array/)
   })
 })
@@ -510,7 +774,7 @@ describe('client bundle debug artifacts', () => {
 
     const source = transform('../src/client/GoalBar.tsx', clientSourceMapPath('client/ui-goal'))
     expect(source).toBe('../../../packages/client/ui-goal/src/client/GoalBar.tsx')
-    const resolved = new URL(source, 'https://dsh.test/plugins/@deepseek-ai/dsh-client-ui-goal/client.js.map')
+    const resolved = new URL(source, 'https://dsh.test/plugins/@moonweaveai/dsh-client-ui-goal/client.js.map')
     expect(resolved.pathname).toBe('/packages/client/ui-goal/src/client/GoalBar.tsx')
   })
 
@@ -535,7 +799,7 @@ describe('client bundle debug artifacts', () => {
     const sourceMapPath = clientSourceMapPath('client/connection')
     const workspaceSource = transform('../src/rpc.ts', sourceMapPath)
     expect(workspaceSource).toBe('../../../packages/client/connection/src/rpc.ts')
-    const resolved = new URL(workspaceSource, 'https://dsh.test/plugins/@deepseek-ai/dsh-client-connection/client.js.map')
+    const resolved = new URL(workspaceSource, 'https://dsh.test/plugins/@moonweaveai/dsh-client-connection/client.js.map')
     expect(resolved.pathname).toBe('/packages/client/connection/src/rpc.ts')
 
     const dependencySource = '../../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/index.js'

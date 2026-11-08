@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
-import { LspConnection } from '@deepseek-ai/dsh-lsp-stdio'
-import type { ConnectionWriter } from '@deepseek-ai/dsh-lsp-stdio/src/connection.ts'
-import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
-import { spawnSubprocess } from '@deepseek-ai/dsh-subprocess-local/src/spawn.ts'
+import { LspConnection } from '@moonweaveai/dsh-lsp-stdio'
+import type { ConnectionWriter } from '@moonweaveai/dsh-lsp-stdio/src/connection.ts'
+import { scrubbedParentEnv } from '@moonweaveai/dsh-subprocess'
+import { spawnSubprocess } from '@moonweaveai/dsh-subprocess-local/src/spawn.ts'
 
 const fixtureServer = fileURLToPath(new URL('./fixture-server.ts', import.meta.url))
 

@@ -1,8 +1,8 @@
 /** Persist an injected consumer's final event during provider-only unload. */
-import type { Context } from '@deepseek-ai/cordis'
-import type { Session } from '@deepseek-ai/dsh-session'
-import type {} from '@deepseek-ai/cordis-plugin-loader'
-import type {} from '@deepseek-ai/dsh-tool-todo'
+import type { Context } from '@moonweaveai/cordis'
+import type { Session } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/cordis-plugin-loader'
+import type {} from '@moonweaveai/dsh-tool-todo'
 import { scheduler } from 'node:timers/promises'
 
 export const name = 'snapshot-persistence-provider-unload'

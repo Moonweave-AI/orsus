@@ -47,6 +47,30 @@
   text-underline-offset: 4px;
 }
 
+.tabs[data-appearance='line'] {
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  background: transparent;
+}
+
+.tabs[data-appearance='line'] .indicator {
+  display: none;
+}
+
+.tabs[data-appearance='line'] .tab {
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.tabs[data-appearance='line'] .tab[aria-selected='true'] {
+  font-weight: 500;
+  box-shadow: inset 0 -1px 0 currentColor;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .indicator,
   .tab {

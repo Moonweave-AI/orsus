@@ -186,6 +186,30 @@ function elevatedRungs(): Set<string> {
 
 const elevatedSurfaces = new Set([...elevatedRungs(), ...TRANSLUCENT_ELEVATED_SURFACES])
 
+/** Decorations that contain a glyph, initials or cover text rather than a scrolling content area. */
+const NON_SCROLLING_DECORATIONS = [
+  { file: '/client/ui-space/src/client/SpaceAgentWorkspace.module.css', selector: '.runIdentity > span:last-child',
+    geometry: [['position', 'absolute'], ['width', '17px'], ['height', '17px'], ['border-radius', '50%']] },
+  { file: '/client/ui-space/src/client/SpaceNavigation.module.css', selector: '.spaceIcon',
+    geometry: [['display', 'grid'], ['width', '24px'], ['height', '24px'], ['flex', 'none']] },
+  { file: '/client/ui-space/src/client/SpacePage.module.css', selector: '.avatar',
+    geometry: [['display', 'inline-grid'], ['width', '28px'], ['height', '28px'], ['overflow', 'hidden']] },
+  { file: '/client/ui-space/src/client/SpacePage.module.css', selector: '.cover',
+    geometry: [['height', '140px'], ['border-radius', '0']] },
+] as const
+
+/** Keep the exact decoration geometry and reject a scrolling rule on it, its states or descendants. */
+function isNonScrollingDecoration(file: string, rule: CssRule, rules: readonly CssRule[]): boolean {
+  const decoration = NON_SCROLLING_DECORATIONS.find(candidate => file.endsWith(candidate.file)
+    && rule.selectors.length === 1 && rule.selectors[0] === candidate.selector)
+  if (decoration === undefined) return false
+  const declarations = new Map(rules.filter(candidate => candidate.selectors.includes(decoration.selector))
+    .flatMap(candidate => candidate.declarations))
+  return decoration.geometry.every(([name, value]) => declarations.get(name) === value)
+    && !rules.some(candidate => candidate.selectors.some(selector => selector.includes(decoration.selector))
+      && candidate.declarations.some(([name, value]) => OVERFLOW_PROPERTIES.includes(name) && /\b(?:auto|scroll)\b/.test(value)))
+}
+
 for (const file of packageStylesheets()) {
   const rules = parseRules(readFileSync(file, 'utf8'))
   const surfaces: SheetSurfaces = { elevated: new Set(), scrolls: false, rebindsElevation: false }
@@ -206,7 +230,7 @@ for (const file of packageStylesheets()) {
       }
     }
     for (const token of ruleSurfaces) {
-      if (elevatedSurfaces.has(token)) surfaces.elevated.add(token)
+      if (elevatedSurfaces.has(token) && !isNonScrollingDecoration(file, rule, rules)) surfaces.elevated.add(token)
     }
     if (rebinds) rebindRules.push({ file, rule })
     if (rebindsElevation) surfaces.rebindsElevation = true
@@ -424,6 +448,38 @@ describe('scrollbar.css rendering paths', () => {
 })
 
 describe('elevated surface rebinds', () => {
+  it('excludes only pinned decorations and retains resized, scrolling or other surfaces', () => {
+    const fixtures = [
+      ['/client/ui-space/src/client/SpaceAgentWorkspace.module.css', '.runIdentity > span:last-child',
+        'position: absolute; width: 17px; height: 17px; border-radius: 50%;', 'height: 17px'],
+      ['/client/ui-space/src/client/SpaceNavigation.module.css', '.spaceIcon',
+        'display: grid; width: 24px; height: 24px; flex: none;', 'height: 24px'],
+      ['/client/ui-space/src/client/SpacePage.module.css', '.avatar',
+        'display: inline-grid; width: 28px; height: 28px; overflow: hidden;', 'height: 28px'],
+      ['/client/ui-space/src/client/SpacePage.module.css', '.cover',
+        'height: 140px; border-radius: 0; margin: -48px -40px 0;', 'height: 140px'],
+    ] as const
+    for (const [file, selector, declarations, height] of fixtures) {
+      const css = `${selector} { ${declarations} }`
+      const rules = parseRules(css)
+      expect(isNonScrollingDecoration(file, rules[0]!, rules), selector).toBe(true)
+      if (selector === '.cover') {
+        const tablet = `${css} @media (max-width: 800px) { .cover { margin: -28px -20px 0; } }`
+        const responsive = parseRules(`${tablet} @media (max-width: 520px) { .cover { margin: -24px -24px 0; } }`)
+        expect(isNonScrollingDecoration(file, responsive[0]!, responsive), selector).toBe(true)
+      }
+      const resized = parseRules(css.replace(height, 'height: 400px'))
+      expect(isNonScrollingDecoration(file, resized[0]!, resized), selector).toBe(false)
+      const scrolled = parseRules(`${css} ${selector} { overflow: auto; }`)
+      expect(isNonScrollingDecoration(file, scrolled[0]!, scrolled), selector).toBe(false)
+      const child = parseRules(`${css} ${selector} > .body { overflow-y: auto; }`)
+      expect(isNonScrollingDecoration(file, child[0]!, child), selector).toBe(false)
+      expect(isNonScrollingDecoration('/other/Decoration.module.css', rules[0]!, rules), selector).toBe(false)
+      const other = parseRules(css.replace(selector, '.other'))
+      expect(isNonScrollingDecoration(file, other[0]!, other), selector).toBe(false)
+    }
+  })
+
   it('at least one surface rebinds the indirection', () => {
     expect(rebindRules.length).toBeGreaterThan(0)
   })

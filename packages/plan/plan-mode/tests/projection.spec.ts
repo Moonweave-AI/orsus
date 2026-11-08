@@ -1,17 +1,17 @@
 /** Plan projection behavior. */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import SessionStore from '@deepseek-ai/dsh-session'
-import type { Session } from '@deepseek-ai/dsh-session'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import UserQuestionService from '@deepseek-ai/dsh-user-questions'
-import { CommandId } from '@deepseek-ai/dsh-commands/brand'
-import PlanModeController from '@deepseek-ai/dsh-plan-mode'
+import { Context } from '@moonweaveai/cordis'
+import AgentRegistry from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import SessionStore from '@moonweaveai/dsh-session'
+import type { Session } from '@moonweaveai/dsh-session'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import UserQuestionService from '@moonweaveai/dsh-user-questions'
+import { CommandId } from '@moonweaveai/dsh-commands/brand'
+import PlanModeController from '@moonweaveai/dsh-plan-mode'
 
 interface Bench {
   ctx: Context

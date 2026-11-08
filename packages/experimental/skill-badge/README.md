@@ -3,13 +3,13 @@ description: "The bundled 'powered by dsh' badge skill for users and maintainers
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-skill-badge
+# @moonweaveai/dsh-skill-badge
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-Agents can load the official "powered by dsh" badge skill from this bundled provider and follow its instructions for adding attribution badges to documents, PRs, and other content produced with DeepSeek Harness. The provider has no configuration; deployments install it and insert its plugin row explicitly. The skill ships both Markdown snippets and a packaged PNG for systems that cannot reliably import remote images.
+Agents can load the official "powered by dsh" badge skill from this bundled provider and follow its instructions for adding attribution badges to documents, PRs, and other content produced with Cantilune. The provider has no configuration; deployments install it and insert its plugin row explicitly. The skill ships both Markdown snippets and a packaged PNG for systems that cannot reliably import remote images.
 
 ## Table of Contents
 
@@ -31,16 +31,16 @@ In Plugins, this component is named **DSH** and uses the DSH tag icon. Its skill
 
 ### When to choose it
 
-Choose this provider when content produced with DeepSeek Harness should carry official attribution badges, and the deployment wants the badge skill available to agents without storing it in a local skill directory. Skip it when the badge is irrelevant to the deployment. The default composition omits the plugin; installation and an explicit active row are required.
+Choose this provider when content produced with Cantilune should carry official attribution badges, and the deployment wants the badge skill available to agents without storing it in a local skill directory. Skip it when the badge is irrelevant to the deployment. The default composition omits the plugin; installation and an explicit active row are required.
 
 ### Enable the plugin
 
-Install `@deepseek-ai/dsh-skill-badge` into the profile and insert its plugin row. The default composition does not declare it.
+Install `@moonweaveai/dsh-skill-badge` into the profile and insert its plugin row. The default composition does not declare it.
 
 ```yaml
 - insert:
     - id: skill-badge
-      name: '@deepseek-ai/dsh-skill-badge'
+      name: '@moonweaveai/dsh-skill-badge'
 ```
 
 After enabling, `dsh-badge` appears in the available skills of the session catalog. The skill covers remote Markdown badges (Shields.io-based) and a packaged PNG badge asset for targets that cannot fetch remote images reliably.

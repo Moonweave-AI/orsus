@@ -3,8 +3,8 @@ import { once } from 'node:events'
 import { chmod, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { createConnection, type Socket } from 'node:net'
 import { PassThrough } from 'node:stream'
-import { Context } from '@deepseek-ai/cordis'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
+import { Context } from '@moonweaveai/cordis'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessTerminalHandle } from '@moonweaveai/dsh-subprocess'
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
 import type { SshProcessId, SshStreamEndpoint } from '../src/schemas.ts'
@@ -200,11 +200,13 @@ describe.skipIf(process.platform === 'win32')('SSH helper process settlement', (
 
   it('rolls back a listener path that exceeds the operating system socket limit', async () => {
     const root = await mkdtemp('/tmp/dsh-ssh-long-')
-    const longRoot = `${root}/${'x'.repeat(140)}`
-    await mkdir(longRoot)
+    // Newer libuv releases allow macOS socket paths up to SOCK_MAXADDRLEN; both components are valid filesystem names.
+    const longRoot = `${root}/${'x'.repeat(140)}/${'y'.repeat(140)}`
+    await mkdir(longRoot, { recursive: true })
     const owner = new RemoteProcesses(new Context(), longRoot, 1, 5000)
     try {
       await expect(owner.prepare(ordinaryRequest)).rejects.toThrow()
+      expect(await readdir(longRoot)).toEqual([])
     } finally { await owner.close(); await rm(root, { recursive: true, force: true }) }
   })
 

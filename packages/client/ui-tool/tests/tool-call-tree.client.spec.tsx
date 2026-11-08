@@ -2,16 +2,16 @@
 /** ToolCallTree-owned root/subcall markers and keyed Tool dispatch. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { bindDisclosure, useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { bindDisclosure, useDisclosure } from '@moonweaveai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
+import type { SessionSnapshot } from '@moonweaveai/dsh-api-session-controller/client'
+import type { ToolCallBlock, ToolResultNode } from '@moonweaveai/dsh-client-ui-chat/client'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
 import type { ToolCallOwnerProps, ToolTreeProps } from '../src/client/contract/slots.ts'
 import { ToolCallTree } from '../src/client/tool/ToolCallTree.tsx'
-import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
-import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import { zh } from '@moonweaveai/dsh-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@moonweaveai/dsh-util-values'
 
 afterEach(cleanup)
 

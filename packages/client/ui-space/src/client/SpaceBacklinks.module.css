@@ -1,0 +1,8 @@
+.backlinks { margin-top: 32px; padding-top: 16px; border-top: 0.5px solid var(--dsw-alias-border-l2); font-size: 13px; }
+.heading, .sourceHeading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.heading h2 { margin: 0; font-size: inherit; font-weight: 500; }
+.heading h2 span, .empty { color: var(--dsw-alias-label-secondary); }
+.source { padding-block: 4px; }
+.sourceHeading > :first-child { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.versions { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 12px; }
+.error { color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }

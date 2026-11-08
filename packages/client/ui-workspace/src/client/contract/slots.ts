@@ -40,19 +40,20 @@
  */
 import type {
   HostObservable, InjectFace, PropsHooks, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, SlotHookFactory,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@moonweaveai/dsh-client-ui-slots'
 // Type-only: pull the owner SlotMap merges into programs that resolve the
 // runtime shares below.
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
-import type { SessionActivity, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type { SessionSearchResultItem } from '@moonweaveai/dsh-api-session-controller/client'
+import type { RemoteHostFacts } from '@moonweaveai/dsh-api-remotes/client'
+import type { SessionActivity, WorkspaceId, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
 import type { StartSessionOptions } from '../navigation.ts'
+import type { SessionHierarchyState } from '../session-hierarchy.ts'
 import type {} from './toast.ts'
 import type { createWorkspaceViewStore } from '../stores.ts'
 
@@ -104,21 +105,22 @@ export const menuOpenStateFactory: SlotHookFactory<'sidebar.workspaces.session.m
   (_standard, state) => () => state
 
 /**
- * Owner share of the two Session-row schedule seats. Both receive only the
- * row's Session identity: the occupant reads that Session's own scheduled
- * tasks, and reading them activates nothing.
+ * Session address shared by row decorations and identity contributions.
+ * Reading an occupant's data does not activate or retain the Session.
  */
 export interface SessionRowScheduleOwnerProps {
   /** Session this row shows; the occupant addresses its own data by this id. */
   readonly sessionId: SessionId
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotMap {
     /** Directory-flow hole under the conversation empty-state picker (declared by the WorkspacePicker entry). */
     'conversation.hero.workspace.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
     /** Directory-flow hole under the sidebar browsing region (declared by the WorkspaceBrowser entry). */
     'sidebar.workspaces.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
+    /** Agent identity before the topic title, retained beside every activity state and in archived rows. */
+    'sidebar.session.row.identity': { kind: 'list'; scope: 'root'; owner: SessionRowScheduleOwnerProps }
     /**
      * Leading decoration of one Session row, in the 16px cell before the title
      * that the row's own state dot otherwise occupies. A higher-priority state
@@ -219,6 +221,8 @@ export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']
  */
 export type WorkspaceBrowserInjected = {
   hooks: DirectoryPickingInjected['hooks'] & {
+    /** Authorized plugin-contributed grouping without domain-specific sidebar dependencies. */
+    sessionHierarchy: HostObservable<SessionHierarchyState>
     /**
      * Fixed Host facts, reached through a hook rather than injected as values:
      * the renderer memoizes an entry's inject result for the registration's
@@ -229,6 +233,8 @@ export type WorkspaceBrowserInjected = {
     workspaceShortcuts: HostObservable<WorkspaceShortcutState>
     shortcuts: HostObservable<readonly ShortcutCatalogEntry[]>
   }
+  /** Retry failed domain hierarchy authorization reads. */
+  retrySessionHierarchy: () => void
   /** Open the browser search and focus its input. */
   requestSearch: () => void
   /** Request the existing directory picker. */
@@ -471,7 +477,8 @@ export type WorkspaceBrowserProps =
     | 'sidebar.workspaces.directoryFlow'
     | 'sidebar.workspaces.session.menu.item'
     | 'sidebar.workspaces.session.row.action'
-    | 'sidebar.session.row.leading'
+    | 'sidebar.session.row.identity'
+  | 'sidebar.session.row.leading'
     | 'sidebar.session.row.hover'
   >
   & PropsStore<WorkspaceViewStoreHandle>

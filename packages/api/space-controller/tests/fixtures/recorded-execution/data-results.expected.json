@@ -1,0 +1,36 @@
+{
+  "roots": {
+    "kinds": [
+      "session",
+      "space"
+    ],
+    "scopeMatchesTask": true
+  },
+  "query": {
+    "inputPresent": true,
+    "meta": {
+      "summary": "5 data items · complete"
+    }
+  },
+  "resolved": {
+    "status": "resolved",
+    "targetMatchesInput": true,
+    "versionMatchesInput": true,
+    "availability": "readable",
+    "meta": {
+      "summary": "Data version · readable"
+    }
+  },
+  "read": {
+    "status": "resolved",
+    "versionMatchesInput": true,
+    "text": "The measured values are 7 and 11. Their sum is 18.",
+    "encoding": "base64",
+    "offset": 0,
+    "totalBytes": 50,
+    "truncated": false,
+    "meta": {
+      "summary": "50 content bytes"
+    }
+  }
+}

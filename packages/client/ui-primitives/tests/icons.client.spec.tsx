@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
+import * as primitives from '@moonweaveai/dsh-client-ui-primitives'
 import {
   IconAlarmClockOutlineRegular, IconApiOutlineRegular, IconArchiveOutlineRegular, IconFolderCloseRegular,
   IconGoalOutlineRegular, IconSendOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@moonweaveai/dsh-client-ui-primitives'
 
 afterEach(cleanup)
 
@@ -123,28 +123,25 @@ describe('product icon set', () => {
   })
 })
 
-describe('FishLogo', () => {
-  it('renders the fish path in currentColor at the native ratio', () => {
-    const { container } = render(<primitives.FishLogo />)
+describe('CantiluneMark', () => {
+  it('renders the crescent mark at the requested size', () => {
+    const { container } = render(<primitives.CantiluneMark />)
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('24')
-    expect(Number(svg.getAttribute('height'))).toBeCloseTo(17.66, 1)
-    expect(svg.getAttribute('viewBox')).toBe('0 0 23.16 17.04')
-    expect(container.querySelectorAll('path')).toHaveLength(1)
-    expect(container.innerHTML).toContain('currentColor')
-    expect(container.innerHTML).not.toContain('M0 0L23.16')
+    expect(svg.getAttribute('height')).toBe('18.065928')
+    expect(svg.getAttribute('viewBox')).toBe('0 0 120.00 90.33')
+    expect(container.querySelectorAll('path')).toHaveLength(8)
   })
 })
 
 describe('BrandWordmark', () => {
-  it('can render the name artwork with or without its leading mark', () => {
-    const view = render(<primitives.BrandWordmark />)
-    const svg = view.container.querySelector('svg')!
-    expect(svg.getAttribute('width')).toBe('182')
-    expect(svg.getAttribute('viewBox')).toBe('0 0 182 24')
+  it('renders the supplied name with or without its leading mark', () => {
+    const view = render(<primitives.BrandWordmark label="Test name" />)
+    expect(view.container.textContent).toBe('Test name')
+    expect(view.container.querySelectorAll('svg')).toHaveLength(1)
 
-    view.rerender(<primitives.BrandWordmark includeMark={false} />)
-    expect(svg.getAttribute('width')).toBe('156')
-    expect(svg.getAttribute('viewBox')).toBe('26 0 156 24')
+    view.rerender(<primitives.BrandWordmark label="Updated name" includeMark={false} />)
+    expect(view.container.textContent).toBe('Updated name')
+    expect(view.container.querySelector('svg')).toBeNull()
   })
 })

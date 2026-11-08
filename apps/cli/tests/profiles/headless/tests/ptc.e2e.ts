@@ -2,33 +2,33 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import { createUserMessage, ToolCallId, HarnessError } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { RUN_CODE_NAME, defineTool } from '@deepseek-ai/dsh-tools'
-import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import { Context } from '@moonweaveai/cordis'
+import { createUserMessage, ToolCallId, HarnessError } from '@moonweaveai/dsh-llm'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { RUN_CODE_NAME, defineTool } from '@moonweaveai/dsh-tools'
+import type { ToolExecutionResult } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/dsh-agent'
 
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { LocalBashExecutor } from '@deepseek-ai/dsh-bash-local'
-import * as BashEnvPlugin from '@deepseek-ai/dsh-shell-env'
-import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
-import * as ToolBash from '@deepseek-ai/dsh-tool-bash'
-import * as LlmDeepSeek from '@deepseek-ai/dsh-llm-deepseek-api-key'
-import NodeRuntime from '@deepseek-ai/dsh-ptc-runtime-node'
-import Sandbox from '@deepseek-ai/dsh-sandbox-local'
-import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
-import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
-import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
-import * as AgentInstructions from '@deepseek-ai/dsh-agent-instructions'
-import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
-import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
-import CordisHostRunner from '@deepseek-ai/dsh-cordis-host-runner'
-import * as ToolCordis from '@deepseek-ai/dsh-tool-cordis'
-import * as CordisInspectProviders from '@deepseek-ai/dsh-tool-cordis/host'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import { LocalBashExecutor } from '@moonweaveai/dsh-bash-local'
+import * as BashEnvPlugin from '@moonweaveai/dsh-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+import * as ToolBash from '@moonweaveai/dsh-tool-bash'
+import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import NodeRuntime from '@moonweaveai/dsh-ptc-runtime-node'
+import Sandbox from '@moonweaveai/dsh-sandbox-local'
+import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
+import LocalFileSystem from '@moonweaveai/dsh-fs-local'
+import * as ToolFs from '@moonweaveai/dsh-tool-fs'
+import * as AgentInstructions from '@moonweaveai/dsh-agent-instructions'
+import LocalJobRegistry from '@moonweaveai/dsh-jobs-local'
+import * as ToolJobs from '@moonweaveai/dsh-tool-jobs'
+import CordisHostRunner from '@moonweaveai/dsh-cordis-host-runner'
+import * as ToolCordis from '@moonweaveai/dsh-tool-cordis'
+import * as CordisInspectProviders from '@moonweaveai/dsh-tool-cordis/host'
 
 /**
  * With-key PTC mode proof: a real model receives only `run_code`, composes two
@@ -61,7 +61,7 @@ async function ptcModeHarness(cwd: string): Promise<Context> {
     tools: { mode: 'ptc' },
   })
   await harness.plugin(AgentLoop, { agents: [] })
-  await harness.plugin(LlmDeepSeek)
+  await harness.plugin(LlmCantilune)
   if (harness.get('subprocess') === undefined) await harness.plugin(LocalSubprocessRuntime)
   await harness.plugin(BashEnvPlugin)
   await harness.plugin(LocalBashExecutor, { cwd, timeoutMs: 30_000 })
@@ -81,7 +81,7 @@ async function workspacePtcModeHarness(): Promise<Context> {
   await harness.plugin(ToolFs)
   await harness.plugin(AgentInstructions, { maxBytes: 65536 })
   await harness.plugin(AgentLoop, { agents: [] })
-  await harness.plugin(LlmDeepSeek, { models: [{ id: 'deepseek-v4-flash' }] })
+  await harness.plugin(LlmCantilune, { models: [{ id: 'deepseek-flash' }] })
   await mountRuntime(harness)
   return harness
 }
@@ -323,11 +323,11 @@ function waitForIdle(harness: Context, agent: Agent): Promise<void> {
   })
 }
 
-describe.skipIf(!process.env.DEEPSEEK_API_KEY)('PTC mode: real model writes a program over real tools', () => {
+describe.skipIf(!process.env.CANTILUNE_API_KEY)('PTC mode: real model writes a program over real tools', () => {
   it('collapses the wire tool list to [run_code], bridges sub-calls, and returns curated output', async () => {
     workdir = await mkdtemp(join(tmpdir(), 'dsh-ptc-e2e-'))
     ctx = await ptcModeHarness(workdir)
-    const agent = await ctx.agentLoop.create(SessionId('e2e-ptc'), { provider: 'deepseek-official', model: 'deepseek-v4-flash' }, { cwd: workdir })
+    const agent = await ctx.agentLoop.create(SessionId('e2e-ptc'), { provider: 'cantilune-official', model: 'deepseek-flash' }, { cwd: workdir })
 
     agent.followup(createUserMessage({
       content: [{
@@ -379,7 +379,7 @@ describe.skipIf(!process.env.DEEPSEEK_API_KEY)('PTC mode: real model writes a pr
     const handle = await ctx.agents.create({
       sessionId: SessionId('e2e-ptc-workspace-session'),
       meta: { cwd: workdir },
-      agentOptions: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      agentOptions: { provider: 'cantilune-official', model: 'deepseek-flash' },
     })
 
     handle.agent.followup(createUserMessage({

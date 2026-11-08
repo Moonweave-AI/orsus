@@ -67,7 +67,7 @@ interface Paste {
 
 /** One package's catalog entry. */
 export interface CatalogEntry {
-  /** npm package name, e.g. `@deepseek-ai/dsh-agent-loop`. */
+  /** npm package name, e.g. `@moonweaveai/dsh-agent-loop`. */
   pkg: string
   /** Repo-relative package dir, e.g. `packages/core/agent-loop`. */
   dir: string
@@ -396,6 +396,16 @@ function declForTypeName(world: World, ctx: FileCtx, name: string): { decl: Type
 /** Utility wrappers that pass a member lookup through to their type argument. */
 const PASSTHROUGH_WRAPPERS = new Set(['Partial', 'Required', 'Readonly', 'NonNullable'])
 
+/** Return the configuration value type carried by an imported Cordis live handle. */
+function volatileValueType(ctx: FileCtx, type: ts.TypeReferenceNode): ts.TypeNode | undefined {
+  if (!ts.isIdentifier(type.typeName) || type.typeArguments?.length !== 1) return undefined
+  const imp = ctx.imports.get(type.typeName.text)
+  if (imp?.imported === 'Volatile' && (imp.specifier === '@moonweaveai/cordis' || imp.specifier === '@moonweaveai/cosmokit')) {
+    return type.typeArguments[0]
+  }
+  return undefined
+}
+
 /**
  * Walk a schema key path against a declared type. This is a PRESENCE check,
  * not a runtime value check: it answers "does the declared config type have a member
@@ -476,6 +486,8 @@ function lookupPath(world: World, ctx: FileCtx, node: ts.Node, steps: PathStep[]
     return 'unknown'
   }
   if (ts.isTypeReferenceNode(node)) {
+    const volatileValue = volatileValueType(ctx, node)
+    if (volatileValue) return lookupPath(world, ctx, volatileValue, steps, seen)
     let head: ts.EntityName = node.typeName
     while (ts.isQualifiedName(head)) head = head.left
     const name = head.text
@@ -765,11 +777,15 @@ export function collectConfigCatalog(scanRoot: string = root): CatalogEntry[] {
     if (kind !== 'config' || !configParam) continue
 
     // Resolve the config type and paste its package-local transitive closure.
-    if (!configParam.type || !ts.isTypeReferenceNode(configParam.type) || !ts.isIdentifier(configParam.type.typeName)) {
+    const parameterType = configParam.type
+    const configType = parameterType && ts.isTypeReferenceNode(parameterType)
+      ? volatileValueType(ctx, parameterType) ?? parameterType
+      : parameterType
+    if (!configType || !ts.isTypeReferenceNode(configType) || !ts.isIdentifier(configType.typeName) || configType.typeArguments?.length) {
       violations.push(`${pkg}: config parameter type (${pointer(entryRel, ctx.sf, configParam)}) is not a plain type-name reference; declare a named config type.`)
       continue
     }
-    const typeName = configParam.type.typeName.text
+    const typeName = configType.typeName.text
     entry.configTypeName = typeName
     const pastes: Paste[] = []
     const refs = new Map<string, TypeRef>()
@@ -913,7 +929,7 @@ const TEXT: Record<Locale, {
     switcher: [],
     intro: [
       'Every `config:` block a `cordis.yml` entry can set: for each loadable harness package, the verbatim config declaration (JSDoc included) its `apply` function or service constructor receives, with every referenced type pasted alongside (package-local types) or linked (everything else). The paste is the plugin\'s full declared config type — a field the runtime schema deliberately excludes is a runtime-only seam (its own JSDoc says so) and is not settable from `cordis.yml`. This is the **deployment**-axis reference — the wiring a plugin author works against is the generated Cordis API region on each [subsystem page](subsystems/core.md), the model-facing tool schemas are the [tool catalog](tool-catalog.md), and [subsystems/](subsystems/core.md) documents the types these declarations reference.',
-      'Both language versions of this file are GENERATED from source (`scripts/gen-config-catalog.ts`) and verified fresh by `pnpm run verify-config-catalog` (part of `doc-sync`) — do not edit them by hand. Declaration blocks use a `ts config-catalog` fence (skipped by doc-typecheck, since a lone declaration referencing imports is not standalone-compilable). The generator also cross-checks the runtime schemastery schema against the pasted declaration — every schema-validated key, nested keys included, must be locatable on the declared config type — so the paste cannot hide a loader-accepted field.',
+      'Both language versions of this file are GENERATED from source (`scripts/gen-config-catalog.ts`) and verified fresh by `pnpm run verify-config-catalog` (part of `doc-sync`) — do not edit them by hand. Declaration blocks use a `ts config-catalog` fence (skipped by doc-typecheck, since a lone declaration referencing imports is not standalone-compilable). The generator checks the runtime Schemastery schema against the pasted declaration. When a plugin receives a Cordis `Volatile<Config>` handle for its whole configuration, this catalog documents the underlying `Config` fields. The same schema key checks apply.',
       'Each package entry labels its data with three identifiers: `inject` lists the service keys the plugin injects, so its `cordis.yml` tree must also load providers for those services; `refs` lists the referenced types that are not pasted here; `source` links the file that declares the config. Scope is the harness tier (`packages/`); the vendored cordis plugins a config tree may also load (the console logger, …) are pinned upstream source ([vendoring policy](../vendor/README.md)) and not catalogued here.',
     ],
     noConfig: [
@@ -938,7 +954,7 @@ const TEXT: Record<Locale, {
     switcher: ['[English](config-catalog.md) | 中文', ''],
     intro: [
       '每个 `config:` 块均可由 `cordis.yml` 条目设置：针对每个可加载的 harness 包，原样列出其 `apply` 函数或服务构造函数接收的配置声明（包括 JSDoc），并附上所有引用类型——包内类型直接粘贴，其他类型则提供链接。粘贴的内容是插件声明的完整配置类型——运行时 schema 有意排除的字段是仅供运行时使用的 seam（其自身的 JSDoc 会如此说明），不能通过 `cordis.yml` 设置。这是以**部署**为轴的参考文档——插件作者所依据的连接方式请参阅各[子系统页面](subsystems/core.md)中的生成 `cordis-surface` 区域，面向模型的工具 schema 请参阅[工具目录](tool-catalog.md)，而 [subsystems/](subsystems/core.md) 则记录了这些声明所引用的类型。',
-      '本文件的两种语言版本都由源代码（`scripts/gen-config-catalog.ts`）生成，并通过 `pnpm run verify-config-catalog`（`doc-sync` 的一部分）验证新鲜度——请勿手工编辑。声明块使用 `ts config-catalog` 围栏（doc-typecheck 会跳过它，因为单独引用导入项的声明无法独立编译）。生成器还会将运行时 schemastery schema 与粘贴的声明进行交叉核对——每个经 schema 验证的键（包括嵌套键）都必须能在声明的配置类型中找到——因此，粘贴内容无法隐藏加载器接受的字段。',
+      '本文件的两种语言版本都由源代码（`scripts/gen-config-catalog.ts`）生成，并通过 `pnpm run verify-config-catalog`（`doc-sync` 的一部分）检查是否最新，请勿手工编辑。声明块使用 `ts config-catalog` 围栏（doc-typecheck 会跳过它，因为引用导入项的声明无法独立编译）。生成器将运行时 Schemastery schema 与所列声明进行核对。当插件通过 Cordis 的 `Volatile<Config>` 句柄接收整份配置时，目录列出底层 `Config` 的字段，仍执行相同的 schema 键检查。',
       '每个包的条目用三个标识符标注：`inject` 列出插件注入的服务键，其 `cordis.yml` 树还必须加载这些服务的提供者；`refs` 列出声明引用、但未粘贴在此处的类型；`source` 链接到声明配置的源文件。范围限定为 harness 层级（`packages/`）；配置树还可能加载的 vendored cordis 插件（控制台日志记录器等）固定为上游源代码（参见 [vendoring policy](../vendor/README.md)），未收录于此目录。',
     ],
     noConfig: [

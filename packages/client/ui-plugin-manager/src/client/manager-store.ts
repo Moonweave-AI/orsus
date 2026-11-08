@@ -6,9 +6,9 @@ import { sanitizeInstallInput } from './sanitize-install-input.ts'
  * after each action and after every `plugin-manager/changed` event, so a
  * change made on another surface shows here without a manual refresh.
  */
-import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@moonweaveai/dsh-client-product-analytics/client'
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {
   BundleInfo,
   ChangeResult,
@@ -26,12 +26,12 @@ import type {
   ReadOnlyReason,
   Registry,
   RestartReason,
-} from '@deepseek-ai/dsh-api-remotes/client'
-import { normalizeRegistry, NPMMIRROR_REGISTRY, OFFICIAL_NPM_REGISTRY, REGISTRY_URL } from '@deepseek-ai/dsh-plugin-manager/registry'
-import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
-import type { LocalizedText, PluginLocalizedMeta } from '@deepseek-ai/dsh-package-manifest'
-import type { SettingsDescribeFace, ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
+} from '@moonweaveai/dsh-api-remotes/client'
+import { normalizeRegistry, NPMMIRROR_REGISTRY, OFFICIAL_NPM_REGISTRY, REGISTRY_URL } from '@moonweaveai/dsh-plugin-manager/registry'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import type { LocalizedText, PluginLocalizedMeta } from '@moonweaveai/dsh-package-manifest'
+import type { SettingsDescribeFace, ConfigForms } from '@moonweaveai/dsh-client-ui-settings/client'
 import type { ConfigLedger } from './config-ledger.ts'
 import type { PluginTabInstall } from './slot-contract.ts'
 import type { PluginTab } from './tab-ledger.ts'
@@ -311,6 +311,8 @@ export interface PluginManagerState {
    */
   readonly refreshStatus: 'idle' | 'refreshing' | 'failed'
   readonly packages: readonly PackageView[]
+  /** Package-owned artwork from the last successful inventory, keyed by the exact module specifier. */
+  readonly moduleIcons: Readonly<Record<string, string>>
   /** Package names and row keys with an action crossing the wire. */
   readonly busy: readonly string[]
   readonly notice: ManagerNotice | null
@@ -576,7 +578,7 @@ export class PluginManagerController {
     private readonly ctx: ClientContext,
   ) {
     this.store = createSnapshotStore<PluginManagerState>({
-      status: 'idle', refreshStatus: 'idle', packages: [], busy: [], notice: null,
+      status: 'idle', refreshStatus: 'idle', packages: [], moduleIcons: {}, busy: [], notice: null,
       install: IDLE_INSTALL, confirm: null, highlight: null,
     })
   }
@@ -876,6 +878,8 @@ export class PluginManagerController {
           this.patch({ status: 'error' })
           continue
         }
+        this.patch({ moduleIcons: Object.fromEntries(inventory.value.entries.flatMap(entry =>
+          entry.meta?.icon === undefined ? [] : [[entry.moduleName, entry.meta.icon]])) })
         if (inventory.value.managementAvailable !== true) {
           this.hasCachedInventory = false
           this.patch({ status: 'unavailable', packages: [] })

@@ -1,0 +1,39 @@
+.page {
+  padding: 24px;
+  overflow: auto;
+  height: 100%;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+  overflow-wrap: anywhere;
+}
+.page a { color: var(--dsw-alias-link); }
+.columns { display: flex; gap: 24px; align-items: flex-start; }
+.sources { display: flex; flex-direction: column; gap: 8px; flex: 0 1 260px; min-width: 0; }
+.sourceList { display: flex; flex-direction: column; gap: 4px; max-height: 65vh; overflow: auto; }
+.sourceList button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; white-space: normal; }
+.sourceList button[aria-pressed='true'], .flows button[aria-pressed='true'], .views button[aria-pressed='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-color: var(--dsw-alias-state-business-primary);
+}
+.sourceList button > span:last-child, .metadata { color: var(--dsw-alias-label-secondary); }
+.reader { flex: 1; min-width: 0; }
+.flows, .actions, .form, .views { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.flows, .actions, .search { margin-block: 16px; }
+.authorizationQr { display: block; inline-size: min(100%, 14rem); height: auto; }
+.flows button, .actions button, .views button { height: auto; min-height: 36px; max-width: 100%; text-align: left; white-space: normal; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
+.form .field { flex: 1 1 180px; }
+.filter { display: flex; align-items: center; gap: 4px; flex: 1 0 100%; }
+.items { list-style: none; padding: 0; }
+.items li { border-bottom: 0.5px solid var(--dsw-alias-border-l2); padding-block: 12px; }
+.items h3, .detail h4 { margin-block: 0 4px; font-weight: 500; }
+.metadata { margin-block: 0; }
+.detail p { white-space: pre-wrap; }
+@media (max-width: 600px) {
+  .columns { flex-direction: column; align-items: stretch; }
+  .sources { flex: auto; }
+  .sourceList { max-height: 30vh; }
+}
+
+.nativeVerification { display: block; inline-size: 100%; min-block-size: 340px; border: 0; }
+.yangshipinVerification { min-block-size: 420px; }

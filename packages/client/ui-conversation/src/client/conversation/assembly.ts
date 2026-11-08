@@ -1,14 +1,14 @@
 /** Per-Session target-neutral Conversation assembly. */
-import { Service, type Context } from '@deepseek-ai/cordis'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { Service, type Context } from '@moonweaveai/cordis'
+import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
 import type {
   ISessions, SessionBinding, SessionEventSource, SessionEventWindow,
-} from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session/types'
-import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
+} from '@moonweaveai/dsh-api-session-controller/client'
+import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session/types'
+import { WeakMapWithValues } from '@moonweaveai/dsh-util-values'
 import {
   createSnapshotStore, type ObservableSnapshot, type SnapshotStore,
-} from '@deepseek-ai/dsh-client-store'
+} from '@moonweaveai/dsh-client-store'
 import type {
   ConversationPublication, ConversationViewSnapshotMap,
   ConversationViewSnapshotStore,
@@ -25,6 +25,7 @@ import { HistoricalImageCache } from './historical-images.ts'
 import { ConversationViewRegistry } from './view-registry.ts'
 import { ConversationGroupRegistry } from './group-registry.ts'
 import { UserTextRegistry } from './user-text-registry.ts'
+import type { ConversationViewRequest } from '../contract/views.ts'
 
 /** Observable faces published for one Session's Conversation assembly. */
 export interface ConversationBinding {
@@ -185,6 +186,43 @@ interface BindingRecord {
 
 /** Root service owning Conversation registries and per-Session bindings. */
 export class UiConversation extends Service {
+  /**
+   * Address a View before or after its Session body mounts.
+   * @param sessionId - authorized destination Session.
+   * @param request - registered View and its opaque focus identity.
+   */
+  requestView(sessionId: SessionId, request: ConversationViewRequest): void {
+    this.viewRequestStore(sessionId).set(request)
+  }
+
+  /**
+   * Observe pending external navigation for one Session body.
+   * @param sessionId - displayed Session.
+   * @returns stable source for the shell's framework hook.
+   */
+  viewRequestSource(sessionId: SessionId): ObservableSnapshot<ConversationViewRequest | null> {
+    return this.viewRequestStore(sessionId)
+  }
+
+  /**
+   * Retire an external request after the shell adopts it.
+   * @param sessionId - displayed Session.
+   * @param request - exact adopted request; a newer request remains pending.
+   */
+  acknowledgeViewRequest(sessionId: SessionId, request: ConversationViewRequest): void {
+    const source = this.viewRequestStore(sessionId)
+    if (source.getSnapshot() === request) source.set(null)
+  }
+
+  private viewRequestStore(sessionId: SessionId): SnapshotStore<ConversationViewRequest | null> {
+    let source = this.viewRequests.get(sessionId)
+    if (source === undefined) {
+      source = createSnapshotStore<ConversationViewRequest | null>(null)
+      this.viewRequests.set(sessionId, source)
+    }
+    return source
+  }
+
   /** Registry of event matchers and target snapshot builders. */
   readonly events: ConversationEventRegistry
   /** Registry of target View definitions. */
@@ -195,6 +233,7 @@ export class UiConversation extends Service {
   readonly userText: UserTextRegistry
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
   private readonly images: HistoricalImageCache
+  private readonly viewRequests = new Map<SessionId, SnapshotStore<ConversationViewRequest | null>>()
 
   /**
    * @param ctx - owning Client context.
@@ -202,6 +241,7 @@ export class UiConversation extends Service {
    */
   constructor(ctx: Context, private readonly sessions: ISessions) {
     super(ctx, 'uiConversation')
+    ctx.effect(() => () => { this.viewRequests.clear() })
     this.events = new ConversationEventRegistry(ctx)
     this.views = new ConversationViewRegistry(ctx)
     this.groups = new ConversationGroupRegistry(ctx, this.views)

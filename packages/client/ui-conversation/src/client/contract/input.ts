@@ -6,12 +6,12 @@
  * and its reference chips live in the shell's Lexical editor; the machine
  * here is the submit plane (phase, claim, attempt) alone.
  */
-import type { Context } from '@deepseek-ai/cordis'
-import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { InboxState } from '@deepseek-ai/dsh-agent/types'
-import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { ArbitrateKey, ArbitrateOutcome, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
+import type { Context } from '@moonweaveai/cordis'
+import type { SessionBinding } from '@moonweaveai/dsh-api-session-controller/client'
+import type { InboxState } from '@moonweaveai/dsh-agent/types'
+import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { Branded } from '@moonweaveai/dsh-brand'
+import type { ArbitrateKey, ArbitrateOutcome, DraftReference, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission } from './composer-submission.ts'
 
 /** Attachment payload passed to a claimed command submission. */
@@ -57,7 +57,12 @@ export interface CommandClaim {
 export type PickOutcome =
   | { readonly claim: CommandClaim }
   | { readonly insert: ReferenceInsert }
-  | { readonly text: string; readonly continue?: boolean }
+  | {
+    readonly text: string
+    readonly continue?: boolean
+    /** Source-owned menu destination; never part of the draft or model input. */
+    readonly navigation?: { readonly value: string; readonly label: string }
+  }
   | 'handled'
   | undefined
 
@@ -113,6 +118,8 @@ export interface InputTriggerController {
   onSpace(): boolean
   /** @param source - reference source. @param ref - source-local id. @param signal - submit cancellation. @returns model text. */
   serializeReference(source: string, ref: string, signal: AbortSignal): Promise<string>
+  /** @param text - copied text. @returns explicit references recognized by installed sources. */
+  parseReferences?(text: string): readonly DraftReference[]
   /** @param line - trimmed draft. @param signal - submit cancellation. @param envelope - attachment count. @returns winning result. */
   adjudicate(
     line: string,
@@ -136,7 +143,7 @@ export interface InputTriggerController {
   toggleSource(source: string, hit: InputTriggerHit): void
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Events {
     /**
      * Claim a command token for the scoped input machine.

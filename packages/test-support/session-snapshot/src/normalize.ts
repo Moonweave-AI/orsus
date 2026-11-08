@@ -3,13 +3,13 @@
  * timestamps, goal lifecycle clocks, and hook duration while preserving semantic payload values.
  * The prompt-text and tool-schema scrubbers stay composable so one scenario per header class can
  * pin prompt and tool-schema sidecars.
- * @module @deepseek-ai/dsh-session-snapshot/normalize
+ * @module @moonweaveai/dsh-session-snapshot/normalize
  */
 
 import {
   decodeSeqRanges,
-} from '@deepseek-ai/dsh-session'
-import { prepareSessionSnapshotFixtureForComparison } from '@deepseek-ai/dsh-llm-replay'
+} from '@moonweaveai/dsh-session'
+import { prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/dsh-llm-replay'
 import { redactSessionSnapshotIds } from './identity.ts'
 import { sessionHeaderVersion } from './session-files.ts'
 
@@ -504,6 +504,7 @@ export function normalizeSessionSnapshots(
 /**
  * Omit the artifact header generation after official migration for comparison.
  * An explicit source version tokenizes only delivery markers for that original input generation.
+ * Historical and current delivery event types retain their identities.
  * Other delivery generations and every captured-source generation retain their recorded values.
  * @param rawLog - Session records or events as compact JSON lines.
  * @param sourceVersion - original generation of strictly validated native writer output; otherwise omit.
@@ -515,7 +516,8 @@ export function normalizeSessionFormatMetadata(rawLog: string, sourceVersion?: n
     const record = JSON.parse(line) as Record<string, unknown>
     if (record.type === 'session' && Object.hasOwn(record, 'version')) {
       delete record.version
-    } else if (sourceVersion !== undefined && record.type === 'session-log-deepseek/delivery-accepted') {
+    } else if (sourceVersion !== undefined
+      && (record.type === 'session-log-cantilune/delivery-accepted' || record.type === 'session-log-deepseek/delivery-accepted')) {
       const data = record.data as Record<string, unknown> | undefined
       if (data?.sessionFormatVersion !== sourceVersion) return line
       data.sessionFormatVersion = SOURCE_SESSION_FORMAT

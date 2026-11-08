@@ -1,0 +1,42 @@
+{
+  "hasMore": 1,
+  "newCursor": "native-new-cursor",
+  "oldCursor": "native-old-cursor",
+  "restCount": 2,
+  "newCnt": 2,
+  "hiddenTime": 0,
+  "vecItem": [
+    {
+      "feedId": 732449,
+      "bizId": 105533297,
+      "bizType": 20,
+      "content": "新一轮巡演，分享今天的歌。",
+      "topicName": "",
+      "pubUser": {
+        "uin": "4294967955",
+        "nick": "Fixture musician"
+      },
+      "track": {
+        "track": {
+          "name": "你害怕被谁听见"
+        }
+      }
+    },
+    {
+      "feedId": 732450,
+      "bizId": 201,
+      "bizType": 20,
+      "content": "",
+      "topicName": "",
+      "pubUser": {
+        "uin": "4294967956",
+        "nick": "Fixture curator"
+      },
+      "songList": {
+        "header": {
+          "name": "夜间歌单"
+        }
+      }
+    }
+  ]
+}

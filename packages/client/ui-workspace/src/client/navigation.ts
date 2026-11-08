@@ -1,7 +1,7 @@
 /** Workspace archive and directory UI capability. */
 
-import { Service, type Context } from '@deepseek-ai/cordis'
-import type { ClientRemote, DirectoryListing, RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
+import { Service, type Context } from '@moonweaveai/cordis'
+import type { ClientRemote, DirectoryListing, RemoteFailure } from '@moonweaveai/dsh-api-remotes/client'
 import type {
   ISessions,
   SessionCreateError,
@@ -9,19 +9,20 @@ import type {
   SessionReference,
   SessionTarget,
   SessionListState,
-} from '@deepseek-ai/dsh-api-session-controller/client'
+} from '@moonweaveai/dsh-api-session-controller/client'
 // Type-only: pulls the `agentPreset` Session projection value into this program.
-import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
+import type {} from '@moonweaveai/dsh-agent-preset-registry/types'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { SubagentAddress } from '@moonweaveai/dsh-subagent/client'
 import type {
   IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
-} from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { DraftInitializationOptions } from '@deepseek-ai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type { DraftInitializationOptions } from '@moonweaveai/dsh-client-ui-conversation/client'
 import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
+import { SessionHierarchyRegistry } from './session-hierarchy.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
 
 interface MainSelection {
@@ -37,6 +38,8 @@ export interface StartSessionOptions extends DraftInitializationOptions {
 
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
+  /** Domain-owned, authorized sidebar group paths. */
+  readonly sessionHierarchy: SessionHierarchyRegistry
   /**
    * Select a Session and show its Conversation as one UI navigation action.
    * @param target - known Session identity or durable direct-parent subagent address to display.
@@ -131,7 +134,7 @@ export interface UiWorkspace {
   createDirectory(path: string, name: string): Promise<string>
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     /** Cross-Controller Workspace navigation and directory UI capability. */
     uiWorkspace: UiWorkspace
@@ -150,12 +153,15 @@ export class DirectoryBrowseError extends Error {
 
 /** Implements Workspace archive and directory UI operations. */
 class UiWorkspaceService extends Service implements UiWorkspace {
+  readonly sessionHierarchy: SessionHierarchyRegistry = new SessionHierarchyRegistry()
   /** The latest in-flight connection per Workspace; a request joins it only when both name the same preset. */
   private readonly connecting = new Map<WorkspaceId, {
     readonly agentPreset: string | undefined
     readonly attempt: Promise<SessionId>
   }>()
   private readonly lifetime = new AbortController()
+  /** Session ids in the last ready catalog. An open Session leaves when a later catalog drops it. */
+  private listedIds = new Set<SessionId>()
   private readonly selection = createSnapshotStore<MainSelection>(
     {}, { persist: { name: 'dsh.sessions.current' } },
   )
@@ -410,9 +416,18 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const reconcile = (): void => {
       if (this.lifetime.signal.aborted) return
       if (this.clearArchivedCurrent()) return
+      const sessions = this.sessions.list.getSnapshot()
+      const released = this.releaseUnlistedCurrent()
+      if (released && sessions.ids.length === 0) {
+        initial = 'done'
+        return
+      }
+      if (released) initial = 'waiting'
+      else if (initial === 'done' && this.mainReference === undefined && sessions.phase === 'ready' && sessions.ids.length > 0) {
+        initial = 'waiting'
+      }
       if (initial !== 'waiting') return
       const workspace = this.workspaces.list.getSnapshot()
-      const sessions = this.sessions.list.getSnapshot()
       if (workspace.phase !== 'ready' || sessions.phase !== 'ready') return
       if (this.mainReference !== undefined) {
         initial = 'done'
@@ -477,6 +492,25 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       if (!signal.aborted) this.notify({ kind: 'defaultWorkspaceFailed' })
       return undefined
     }
+  }
+
+  /**
+   * Drop the open Session once a ready catalog that used to list it no longer does.
+   * The first ready catalog only records membership, so a Session opened before that catalog is kept.
+   * @returns true when the open Session was released.
+   */
+  private releaseUnlistedCurrent(): boolean {
+    const sessions = this.sessions.list.getSnapshot()
+    if (sessions.phase !== 'ready') return false
+    const current = this.mainReference?.sessionId
+    const address = current === undefined ? undefined : this.sessions.subagentAddress(current)
+    const anchor = address?.parentSessionId ?? current
+    const known = anchor !== undefined && this.listedIds.has(anchor)
+    const stillListed = anchor !== undefined && sessions.byId[anchor] !== undefined
+    this.listedIds = new Set(sessions.ids)
+    if (!known || stillListed) return false
+    this.clearMain()
+    return true
   }
 
   /** @returns true when an archived current selection was cleared. */

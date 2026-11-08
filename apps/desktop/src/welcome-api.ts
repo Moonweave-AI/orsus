@@ -1,12 +1,17 @@
 /** Operations available to the isolated native welcome renderer. */
 
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
+import type { AccountAuthIntent, AccountOAuthProvider, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { ProductEventMap } from '@moonweaveai/dsh-client-product-analytics/types'
 import type { DesktopLocale } from './locale.ts'
 
 /** Private native welcome channels, installed only while its window exists. */
 export const WELCOME_IPC = {
   saveApiKey: 'dsh-welcome:save-api-key',
+  register: 'dsh-welcome:register',
+  password: 'dsh-welcome:password',
+  oauth: 'dsh-welcome:oauth',
+  providers: 'dsh-welcome:providers',
+  models: 'dsh-welcome:models',
   analytics: 'dsh-welcome:analytics',
   analyticsEnabled: 'dsh-welcome:analytics-enabled',
   skip: 'dsh-welcome:skip',
@@ -19,6 +24,22 @@ export const WELCOME_IPC = {
 
 /** Credential writes return a safe outcome without exposing Host diagnostics. */
 export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
+
+/** One provider the welcome form can store a key for. */
+export interface WelcomeProvider {
+  /** Route id used by model requests. */
+  readonly id: string
+  /** Name shown in the provider list. */
+  readonly name: string
+}
+
+/** One model a selected provider can call. */
+export interface WelcomeModel {
+  /** Model id sent in requests. */
+  readonly id: string
+  /** Name shown beside the id. */
+  readonly name: string
+}
 
 /** One-time notification retained by the main process until Welcome receives it. */
 export type WelcomeNotice = 'session-expired'
@@ -35,17 +56,36 @@ export interface WelcomeOperations {
   takeNotice(): Promise<WelcomeNotice | undefined>
   /** @returns account state after starting a login attempt. */
   startSignIn(): Promise<AccountView>
+  /** @param email - new account address. @param password - chosen secret. */
+  register(email: string, password: string): Promise<AccountView>
+  /** @param email - existing account address. @param password - account secret. */
+  signInWithPassword(email: string, password: string): Promise<AccountView>
+  /** @param provider - external account provider. @param intent - create an account or enter one. */
+  startOAuth(provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView>
   /** @param id - attempt to cancel. @returns the settled state. */
   cancelSignIn(id: SignInAttemptId): Promise<AccountView>
   /** @param id - current waiting attempt whose authorization URL is copied to the system clipboard. */
   copySignInLink(id: SignInAttemptId): Promise<void>
 
   /**
-   * Store the official provider's key before entering the workspace.
+   * Providers the welcome form can configure, in display order.
+   * @returns directory rows without credentials.
+   */
+  listProviders(): Promise<readonly WelcomeProvider[]>
+  /**
+   * Models the selected provider can call.
+   * @param providerId - route chosen in the form.
+   * @param apiKey - key typed for this lookup; it is not stored.
+   * @returns advertised models, or an empty list when the provider lists none.
+   */
+  listModels(providerId: string, apiKey: string): Promise<readonly WelcomeModel[]>
+  /**
+   * Store the chosen provider's key before entering the workspace.
+   * @param providerId - route chosen in the form.
    * @param value - validated, trimmed API key.
    * @returns whether the write completed, without private error details.
    */
-  saveApiKey(value: string): Promise<WelcomeSaveResult>
+  saveApiKey(providerId: string, value: string): Promise<WelcomeSaveResult>
   /**
    * Enter the workspace without writing an onboarding-completion setting.
    * @returns completion after the workspace opens.

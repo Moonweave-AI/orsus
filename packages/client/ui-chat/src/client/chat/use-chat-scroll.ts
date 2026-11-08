@@ -30,6 +30,7 @@ interface ChatScrollState extends ChatReadingState {
   readonly columnRef: RefObject<HTMLDivElement>
   readonly busyTurn: number | null
   readonly navigateToTurn: ChatNavigation['navigateToTurn']
+  readonly navigateToMessage: (key: string) => boolean
   readonly loadEarlier: ChatNavigation['loadEarlier']
   readonly returnToBottom: () => void
   readonly motion: FlowMotionRows
@@ -172,7 +173,17 @@ export function useChatScroll(input: ChatScrollInput): ChatScrollState {
     reading.followTail()
   }, [navigation, reading, cancelPendingFollow])
 
+  const navigateToMessage = useCallback((key: string): boolean => {
+    cancelPendingFollow()
+    navigation.cancel()
+    const landing = viewport.scrollToMessage(key)
+    if (landing === null) return false
+    reading.acceptNavigation(landing)
+    return true
+  }, [cancelPendingFollow, navigation, reading, viewport])
+
   return {
+    navigateToMessage,
     listRef, columnRef, ...state, busyTurn, motion: viewport.motion,
     navigateToTurn: navigation.navigateToTurn,
     loadEarlier: navigation.loadEarlier,

@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 /** Document extension registration and dispatch through the production Sidebar and Slot renderer. */
+import type { Context } from '@moonweaveai/cordis'
 import { byteResult } from './fixtures.client.ts'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
-import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { absoluteFileAddress, sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
-import { apply as resourcesApply, inject as resourcesInject } from '@deepseek-ai/dsh-client-resources/src/client/index.ts'
-import { apply as sidebarApply, inject as sidebarInject } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/index.ts'
+import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { absoluteFileAddress, sessionFileAddress } from '@moonweaveai/dsh-util-workspace-path'
+import { apply as resourcesApply, inject as resourcesInject } from '@moonweaveai/dsh-client-resources/src/client/index.ts'
+import { apply as sidebarApply, inject as sidebarInject } from '@moonweaveai/dsh-client-ui-sidebar-right/src/client/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import type { DocumentPreviewProps } from '../src/client/document/contract.ts'
 import type { DocumentLoadMode } from '../src/client/document/registry.ts'
@@ -45,6 +46,13 @@ async function boot() {
   const locale = new LocaleRuntime(rt.ctx)
   rt.ctx.provide('locale', locale)
   rt.slots.installLocale(locale)
+  // Resource-tab cases leave the assistant Conversation body unmounted.
+  rt.ctx.provide('conversation', {})
+  rt.ctx.provide('uiConversation', {})
+  const hierarchy = createSnapshotStore<ReturnType<Context['uiWorkspace']['sessionHierarchy']['getSnapshot']>>({
+    pending: false, error: null, paths: new Map(), hidden: new Set(), executions: new Set(),
+  })
+  rt.ctx.provide('uiWorkspace', { sessionHierarchy: hierarchy })
   await rt.declare({
     rightbar: { kind: 'single', scope: 'root' },
     'conversation.session.header.corner': { kind: 'single', scope: 'session' },

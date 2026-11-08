@@ -1,0 +1,68 @@
+{
+  "name": "@moonweaveai/dsh-client-ui-feed",
+  "description": "Feed source catalog and reader",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/client/ui-feed"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
+    "@moonweaveai/dsh-feed-collector": "workspace:*",
+    "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/dsh-client-ui-layout": "workspace:*",
+    "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "react": "^18.2.0",
+    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
+    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "react-dom": "^18.2.0"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@moonweaveai/dsh-api-remotes",
+        "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-layout",
+        "@moonweaveai/dsh-client-ui-sidebar",
+        "@moonweaveai/dsh-client-ui-primitives"
+      ],
+      "platform": "web"
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ]
+}

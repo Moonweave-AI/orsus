@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+/** Bounded project exploration retains source versions and distinct execution and acceptance facts. */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ComponentProps } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
+import type { ProjectGraphEdgeId, ProjectGraphNode, ProjectGraphNodeId, ProjectGraphResult } from '@moonweaveai/dsh-project-graph/types'
+import type { DataObject, DataReference } from '@moonweaveai/dsh-data-tree/types'
+import { parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { SpaceProjectGraph } from '../src/client/SpaceProjectGraph.tsx'
+import { projectGraphFileReference, projectGraphModel, projectGraphNodeLabel, projectGraphReference } from '../src/client/project-graph-presentation.ts'
+import { en, type SpaceKey } from '../src/client/locales.ts'
+
+vi.mock('../src/client/SpaceProjectForceGraph.tsx', () => ({ SpaceProjectForceGraph: () => null }))
+afterEach(cleanup)
+const id = (value: string): ProjectGraphNodeId => value as ProjectGraphNodeId
+const edgeId = (value: string): ProjectGraphEdgeId => value as ProjectGraphEdgeId
+const node = (key: string, kind: ProjectGraphNode['kind'], details: ProjectGraphNode['details'] = {}): ProjectGraphNode => ({
+  id: id(key), entityId: key, kind, title: key, sourceRevision: 'source:1', state: kind === 'task' ? 'done' : null, details,
+})
+function graph(): ProjectGraphResult {
+  return { projectId: 'project', graphRevision: 'g:1' as ProjectGraphResult['graphRevision'],
+    projection: { status: 'current', consistency: 'observed', observedAt: '2026-10-01T00:00:00Z', sourceWatermarks: { project: '1' } },
+    nodes: [node('Task', 'task', { recheckRequired: true, acceptedAt: '2026-09-30' }), node('Review', 'review'),
+      { ...node('Evidence', 'data-reference'), reference: { target: { sourceKind: 'space', scopeId: 'space', objectId: 'output' },
+        selection: { mode: 'pinned', versionId: 'exact-revision' } } }],
+    edges: [{ id: edgeId('review-task'), kind: 'REVIEWS', source: id('Review'), target: id('Task'), details: {} },
+      { id: edgeId('review-evidence'), kind: 'SUPPORTED_BY', source: id('Review'), target: id('Evidence'), details: {} }],
+    totalNodes: 300, totalEdges: 500, nextCursor: 'next' as ProjectGraphResult['nextCursor'], truncated: true, unchanged: false, summary: {} }
+}
+function t(key: SpaceKey, values?: Record<string, string | number>): string {
+  let text = en[key]
+  for (const [name, value] of Object.entries(values ?? {})) text = text.replaceAll(`{${name}}`, String(value))
+  return text
+}
+function props(snapshot: ResourceSnapshot<ProjectGraphResult>): ComponentProps<typeof SpaceProjectGraph> {
+  return { spaceId: 'space', actorId: 'owner', projectId: 'project', t,
+    useResource: vi.fn().mockReturnValue(snapshot),
+    actions: { refresh: vi.fn().mockResolvedValue(undefined) },
+    openPage: vi.fn(), openSession: vi.fn(), openContentReference: vi.fn().mockResolvedValue(undefined), onTask: vi.fn() }
+}
+
+it('draws source query results and typed evidence links without changing exact revisions', () => {
+  const result = graph()
+  const projected = projectGraphModel(result, t)
+  expect(projected.nodes.map(item => item.id)).toEqual(['Task', 'Review', 'Evidence'])
+  expect(projected.edges.map(item => item.kind)).toEqual(['REVIEWS', 'SUPPORTED_BY'])
+  expect(projectGraphReference(result.nodes[2]!)).toEqual({ type: 'page', spaceId: 'space', pageId: 'output', revisionId: 'exact-revision' })
+  expect(projectGraphReference(result.nodes[0]!)).toBeNull()
+})
+
+it('shows source freshness, execution and acceptance separately, and expands one neighborhood at a time', () => {
+  const input = props({ status: 'live', value: graph(), failure: undefined })
+  render(<SpaceProjectGraph {...input} />)
+  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
+  expect({ task: screen.getByText('Task state: Done').textContent,
+    acceptance: screen.getByText('Acceptance: Needs attention').textContent }).toMatchInlineSnapshot(`
+      {
+        "acceptance": "Acceptance: Needs attention",
+        "task": "Task state: Done",
+      }
+    `)
+  expect(screen.getByText(/Showing 3 of 300 items/)).toBeTruthy()
+  expect(screen.getByText(/Sources checked/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.expand'] }))
+  expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('focus=Task'))
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.nextPage'] }))
+  expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('cursor=next'))
+})
+
+it('opens the fixed evidence version and hides retained data after access rejection', () => {
+  const input = props({ status: 'live', value: graph(), failure: undefined })
+  const view = render(<SpaceProjectGraph {...input} />)
+  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Evidence' } })
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.openEvidence'] }))
+  expect(input.openContentReference).toHaveBeenCalledWith(expect.stringContaining('exact-revision'))
+  view.rerender(<SpaceProjectGraph {...props({ status: 'failed', value: graph(),
+    failure: new RemoteError('data/forbidden', 'Access withdrawn', {}) })} />)
+  expect(screen.queryByRole('combobox', { name: en['projectGraph.items'] })).toBeNull()
+  expect(screen.queryByText('Evidence')).toBeNull()
+  expect(screen.getByRole('alert').textContent).toContain(en['projectGraph.failed'])
+})
+
+it('queries unloaded project facts and preserves the focused search while the new batch loads', () => {
+  const input = props({ status: 'live', value: graph(), failure: undefined })
+  const view = render(<SpaceProjectGraph {...input} />)
+  const search = screen.getByRole('textbox', { name: en['projectGraph.search'] })
+  search.focus()
+  fireEvent.change(search, { target: { value: 'unloaded task' } })
+  expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('query=unloaded+task'))
+  view.rerender(<SpaceProjectGraph {...props({ status: 'loading', value: undefined, failure: undefined })} />)
+  expect(screen.getByRole('textbox', { name: en['projectGraph.search'] })).toBe(search)
+  expect(search).toHaveProperty('value', 'unloaded task')
+  expect(document.activeElement).toBe(search)
+})
+
+it('labels current independent acceptance separately from completed execution', () => {
+  const result = graph()
+  const accepted: ProjectGraphResult = { ...result, nodes: [node('Task', 'task', {
+    acceptance: { current: true, reason: null }, recheckRequired: true,
+  })] }
+  render(<SpaceProjectGraph {...props({ status: 'live', value: accepted, failure: undefined })} />)
+  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
+  expect(screen.getByText('Task state: Done')).toBeTruthy()
+  expect(screen.getByText('Acceptance: Accepted')).toBeTruthy()
+})
+
+it('retains historical acceptance while naming why current output versions need review', () => {
+  const result = graph()
+  const historical: ProjectGraphResult = { ...result, nodes: [node('Task', 'task', {
+    acceptance: { current: false, reason: 'artifact_changed' },
+    historicalAcceptance: { accepted: true, acceptedAt: '2026-09-30', acceptedBy: 'Reviewer', decisionId: 'retained-review' },
+  })] }
+  render(<SpaceProjectGraph {...props({ status: 'live', value: historical, failure: undefined })} />)
+  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
+  expect(screen.getByText('Task state: Done')).toBeTruthy()
+  expect(screen.getByText('Acceptance: Previously accepted; current version awaits review')).toBeTruthy()
+  expect(screen.getByText(en['teams.acceptance.artifact_changed']).getAttribute('role')).toBe('status')
+})
+
+it('labels generated verification roles without reclassifying unmarked tasks by their title', () => {
+  const result = graph()
+  const verification = node('Task', 'task', { taskRole: 'verification', verificationFor: {
+    projectRunId: 'project-run', projectId: 'project', kind: 'delivery', milestoneId: null,
+  } })
+  const source = { ...result, nodes: [verification], edges: [] }
+  expect(projectGraphModel(source, t).nodes[0]?.title).toBe('Task · Delivery verification')
+  expect(projectGraphNodeLabel(node('Delivery verification', 'task'), t)).toBe(en['projectGraph.kind.task'])
+  render(<SpaceProjectGraph {...props({ status: 'live', value: source, failure: undefined })} />)
+  expect(screen.getByRole('option', { name: 'Task · Delivery verification' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
+  expect(screen.getByText('Delivery verification · Done')).toBeTruthy()
+})
+
+it('opens a current mounted root through the existing directory destination', () => {
+  const result = graph()
+  const root: ProjectGraphNode = { ...node('Source folder', 'data-reference'), reference: {
+    target: { sourceKind: 'files', scopeId: 'mounted-source', objectId: 'root' }, selection: { mode: 'current' } } }
+  const input = props({ status: 'live', value: { ...result, nodes: [root], edges: [] }, failure: undefined })
+  render(<SpaceProjectGraph {...input} />)
+  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: root.id } })
+  fireEvent.click(screen.getByRole('button', { name: en['reference.openSource'] }))
+  expect(vi.mocked(input.openContentReference).mock.calls.map(([url]) => parseContentReferenceLink(url))).toEqual([
+    { type: 'project', spaceId: 'space', mountId: 'mounted-source', path: '', kind: 'directory' },
+  ])
+})
+
+it('resolves stable file metadata to its current location without replacing pinned selections', () => {
+  const reference: DataReference = { target: { sourceKind: 'files', scopeId: 'mounted-source', objectId: 'stable-file' },
+    selection: { mode: 'current' } }
+  const object: DataObject = { target: reference.target, name: 'report.md', kind: 'file', path: 'renamed/report.md',
+    version: { target: reference.target, versionId: 'file-version', createdAt: 1, availability: 'readable', retention: 'source' } }
+  expect(projectGraphFileReference('space', reference, object)).toEqual({ type: 'project', spaceId: 'space',
+    mountId: 'mounted-source', path: 'renamed/report.md', kind: 'file' })
+  expect(projectGraphFileReference('space', { ...reference, selection: { mode: 'pinned', versionId: 'older' } }, object)).toBeNull()
+  expect(projectGraphFileReference('space', reference, { ...object, deleted: true })).toBeNull()
+  expect(projectGraphFileReference('space', reference, { ...object, target: { ...object.target, objectId: 'replacement' } })).toBeNull()
+})
+
+it('keeps an unavailable pinned mounted version explicit and never opens the current file', async () => {
+  const result = graph()
+  const pinned: ProjectGraphNode = { ...node('Historical file', 'data-reference'), reference: {
+    target: { sourceKind: 'files', scopeId: 'mounted-source', objectId: 'stable-file' }, selection: { mode: 'pinned', versionId: 'old-file-version' } } }
+  const input = { ...props({ status: 'live', value: { ...result, nodes: [pinned], edges: [] }, failure: undefined }),
+    openGraphDataReference: vi.fn().mockRejectedValue(new Error(en['projectGraph.versionUnavailable'])) }
+  render(<SpaceProjectGraph {...input} />)
+  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: pinned.id } })
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.openEvidence'] }))
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['projectGraph.versionUnavailable']) })
+  expect(input.openGraphDataReference).toHaveBeenCalledWith(pinned.reference)
+  expect(input.openContentReference).not.toHaveBeenCalled()
+})
+
+
+it('reports a missing graph provider instead of leaving the project loading', () => {
+  const view = props({ status: 'none', value: undefined, failure: undefined })
+  render(<SpaceProjectGraph {...view} />)
+  expect(screen.getByRole('alert').textContent).toContain(t('projectGraph.failed'))
+  fireEvent.click(screen.getByRole('button', { name: t('reference.retry') }))
+  expect(view.actions.refresh).toHaveBeenCalledOnce()
+})

@@ -1,3 +1,5 @@
+export { SESSION_REPLAY_CARRIER_VERSIONS } from '../../../../scripts/session-fixture-layout.ts'
+
 /** Exact historical conversion refusals; current-generation fixtures never qualify. */
 export const expectedUnsupported: Readonly<Partial<Record<string, { sourceVersion: number; reason: string }>>> = {
   'packages/experimental/webworker-runtime/tests/fixtures/vfs-example/home/sessions/--dsh-workspace--/preview-architecture-review/session.v2.jsonl': {

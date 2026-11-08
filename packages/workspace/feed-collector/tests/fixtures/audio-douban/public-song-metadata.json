@@ -1,0 +1,106 @@
+{
+  "id": 105533297,
+  "type": 1,
+  "mid": "004esALW0S0t0F",
+  "name": "你害怕被谁听见",
+  "title": "你害怕被谁听见",
+  "subtitle": "",
+  "singer": [
+    {
+      "id": 172491,
+      "mid": "00466y4X2NcFv9",
+      "name": "玛啡因",
+      "title": "玛啡因",
+      "type": 2,
+      "uin": 0
+    }
+  ],
+  "album": {
+    "id": 1162361,
+    "mid": "001MdYNH2WJrV0",
+    "name": "纺织人",
+    "title": "纺织人",
+    "subtitle": "",
+    "time_public": "2015-04-24",
+    "pmid": "001MdYNH2WJrV0_1"
+  },
+  "mv": {
+    "id": 0,
+    "vid": "",
+    "name": "",
+    "title": ""
+  },
+  "interval": 261,
+  "isonly": 0,
+  "language": 0,
+  "genre": 36,
+  "index_cd": 0,
+  "index_album": 9,
+  "time_public": "2015-04-24",
+  "status": 0,
+  "fnote": 4009,
+  "file": {
+    "media_mid": "003S7dU41Q5AGd",
+    "size_24aac": 0,
+    "size_48aac": 1591307,
+    "size_96aac": 3187308,
+    "size_192ogg": 5647319,
+    "size_192aac": 6324609,
+    "size_128mp3": 4188153,
+    "size_320mp3": 10470079,
+    "size_ape": 0,
+    "size_flac": 53711796,
+    "size_dts": 0,
+    "size_try": 960887,
+    "try_begin": 70821,
+    "try_end": 90359,
+    "url": "",
+    "size_hires": 0,
+    "hires_sample": 0,
+    "hires_bitdepth": 0,
+    "b_30s": 0,
+    "e_30s": 60000,
+    "size_360ra": [],
+    "size_96ogg": 2920903
+  },
+  "pay": {
+    "pay_month": 1,
+    "price_track": 200,
+    "price_album": 0,
+    "pay_play": 0,
+    "pay_down": 1,
+    "pay_status": 0,
+    "time_free": 0,
+    "pay_mode": 2
+  },
+  "action": {
+    "switch": 112387,
+    "msgid": 503,
+    "alert": 21,
+    "icons": 543170684,
+    "msgshare": 0,
+    "msgfav": 0,
+    "msgdown": 1003,
+    "msgpay": 6,
+    "switch2": 0,
+    "icon2": 0
+  },
+  "ksong": {
+    "id": 770165,
+    "mid": "003SfEcC1sLxzt"
+  },
+  "volume": {
+    "gain": -5.96,
+    "peak": 0.964,
+    "lra": 6.505
+  },
+  "label": "0",
+  "url": "",
+  "bpm": 0,
+  "version": 0,
+  "trace": "",
+  "data_type": 0,
+  "modify_stamp": 0,
+  "tj_report": "",
+  "sa": 0
+}

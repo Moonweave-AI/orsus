@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/airbnb-shared-trips/guide.md
+/:
+  en: e7281197644ab72b
+  zh: d3923e0390906714
+/airbnb-f2-defaults-to-shared-trips:
+  en: bb5ce39a5c82abcd
+  zh: e701b9f9494c2362
+/airbnb-f2-defaults-to-shared-trips/change:
+  en: c8fbf8cc87adf96b
+  zh: ccb5ea28a55a1f8b
+/airbnb-f2-defaults-to-shared-trips/migration:
+  en: 394e7442dea3abd7
+  zh: 20192bd8233a292a

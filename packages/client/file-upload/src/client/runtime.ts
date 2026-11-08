@@ -1,10 +1,10 @@
 /** Background browser upload implementation for Blob and byte-stream bodies. */
 
-import { Service, type Context } from '@deepseek-ai/cordis'
-import { bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { Service, type Context } from '@moonweaveai/cordis'
+import { bytesToBase64 } from '@moonweaveai/dsh-util-crypto'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { FILE_UPLOAD_ROUTE } from '../protocol.ts'
 import type {
   ClientFileUploadHooks, EncodedFileUploadRequest, FileUploadFetch, FileUploadValue,

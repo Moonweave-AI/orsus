@@ -1,4 +1,4 @@
-- id: llm-deepseek
+- id: llm-cantilune
   disabled: true
 
 - id: llm-pi-ai

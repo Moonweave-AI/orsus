@@ -8,6 +8,14 @@
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'assistant.open': 'AI 助手',
+  'assistant.failed': '无法打开对话，请重试',
+  'assistant.choose': '选择已有对话',
+  'assistant.search': '搜索对话',
+  'assistant.loading': '正在加载对话',
+  'assistant.unavailable': '无法读取对话列表，请稍后重试',
+  'assistant.noMatches': '没有匹配的对话',
+  'assistant.more': '显示更多',
   'command.close': '关闭当前页面／窗口',
   'command.refresh': '刷新当前页面',
   'command.noRefresh': '当前页面不支持刷新',
@@ -49,6 +57,14 @@ export type SidebarRightKey = keyof typeof zh
 
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
+  'assistant.open': 'AI assistant',
+  'assistant.failed': 'Could not open the conversation. Try again.',
+  'assistant.choose': 'Choose an existing conversation',
+  'assistant.search': 'Search conversations',
+  'assistant.loading': 'Loading conversations',
+  'assistant.unavailable': 'Could not load conversations. Try again shortly.',
+  'assistant.noMatches': 'No matching conversations',
+  'assistant.more': 'Show more',
   'command.close': 'Close current page or window',
   'command.refresh': 'Refresh current page',
   'command.noRefresh': 'This page cannot be refreshed',

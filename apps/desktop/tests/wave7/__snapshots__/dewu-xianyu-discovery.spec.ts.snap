@@ -1,0 +1,38 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`loads ordinary browser recommendations and retains the same native product for collected search and summary read 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "summary",
+    "text": "得物 · 相关推荐 · 商品 27297525",
+  },
+  "items": [
+    {
+      "id": "27297526",
+      "summary": "得物 · 相关推荐 · 商品 27297525",
+      "title": "Related native product",
+      "url": "https://fast.dewu.com/page/productDetail?spuId=27297526",
+    },
+  ],
+  "read": "ok",
+  "search": "ok",
+}
+`;
+
+exports[`passes the normal Host account and selected-resource path into retained search and same-product summary reads 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "summary",
+    "text": "得物 · 相关推荐 · 商品 27297525",
+  },
+  "item": {
+    "id": "27297526",
+    "summary": "得物 · 相关推荐 · 商品 27297525",
+    "title": "Related native product",
+  },
+  "read": "ok",
+  "search": "ok",
+}
+`;

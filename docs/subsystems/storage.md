@@ -112,6 +112,20 @@ interface Domain<S extends DomainSpec> {
   table<N extends keyof S['tables'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>
 
   /**
+   * Evaluate preconditions and stage writes at one slot on the domain's write
+   * chain. The callback must be synchronous and pure apart from its staged
+   * writes; its handles expire on return. Throwing aborts without writing.
+   * All staged records become durable together, then all live values update
+   * before change notifications. Unsupported layouts reject with
+   * `atomic-unsupported` before invoking the callback; there is no fallback.
+   * A `commit-uncertain` failure disables reads and writes until close/reopen;
+   * a quarantined shared backend must also be reopened.
+   * @param fn - Synchronous callback, reading fresh state and staging changes.
+   * @returns the callback's result after durability and notifications.
+   */
+  transaction<T>(fn: (transaction: DomainTransaction<S>) => T & (T extends PromiseLike<unknown> ? never : unknown)): Promise<T>
+
+  /**
    * Close this domain: reject new writes immediately, drain already-queued
    * writes (their events still emit), release the backend unit, then free
    * the domain name for a later open. Idempotent — repeated calls share one
@@ -122,6 +136,8 @@ interface Domain<S extends DomainSpec> {
   close(): Promise<void>
 }
 ```
+
+`Domain.transaction` validates staged values, reads its own writes, and publishes every cache update before emitting changes. SQLite and single-file JSON support atomic batches; per-record JSON rejects `atomic-unsupported` before running the callback. A failed batch leaves cached state unchanged. A JSON directory-sync failure after file replacement has an unknown durable outcome: `commit-uncertain` quarantines the domain until reopen. Callers must reconcile receipts rather than replay untrusted operations. A failed SQLite rollback quarantines every unit sharing that backend connection; recovery requires remounting the backend. Transactions cover one domain and do not include external files or Session logs.
 
 Reads are synchronous from authoritative in-memory state: `KvTable` exposes `get`/`entries`/`keys`/`size` (snapshot iterators that stay stable while queued writes land), and the global handle's `get()` serves the spec's `initial` until the first `set` materializes the slot on the medium. Every write — `put`, `delete`, `update`, `global.set` — queues on one per-domain chain and reaches backend durability first, then mutates memory, then emits `domain/changed`; a rejected backend write leaves memory untouched, so reads never diverge from the medium. `update(key, fn)` is an atomic read-modify-write at its chain slot (a missing key rejects `missing-key`); `delete` of an absent key resolves `false` with no write and no event. Returned records are the stored objects themselves, not copies — replace via `put`/`update`, never mutate in place.
 
@@ -210,9 +226,10 @@ The mounted domain facility. Opens declared domains over routed backends; one fa
  * facility does not tie the domain to any consumer fiber. Domains still
  * open when the facility unmounts are closed by the plugin disposer.
  * @param spec - The domain declaration, typically from `defineDomain`.
+ * @param migration - Optional exact predecessor transformation; all successor records validate before atomic publication.
  * @returns the opened domain handle, typed by the spec.
  */
-async open<S extends DomainSpec>(spec: S): Promise<Domain<S>>
+async open<S extends DomainSpec>(spec: S, migration?: KvMigration): Promise<Domain<S>>
 
 /**
  * Look up an open domain by name, untyped. Diagnostic surface; typed
@@ -230,6 +247,8 @@ get(name: string): DomainImpl | undefined
  */
 async closeAll(): Promise<void>
 ```
+
+Types: [KvMigration](../../packages/storage/storage/README.md#the-backend-contract)
 
 Source: [`packages/storage/storage-domain/src/index.ts`](../../packages/storage/storage-domain/src/index.ts)
 

@@ -3,7 +3,7 @@ description: "浏览器 UI 渲染器：普通 Slot 与可复用 Component Factor
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-client-ui-renderer
+# @moonweaveai/dsh-client-ui-renderer
 
 [English](README.md) | 中文
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ### 挂载做什么
 
-`mount(container)` 会安装 slot 渲染器、在存在时 hydrate 现有启动 DOM、在下一次绘制前把组装后的应用渲染进容器，并返回一个卸载 React 根的 disposer。渲染器执行全程序唯一一次上下文级 `renderSlot('root')` 调用；注册的根占用方拥有产品布局与文档元数据。
+`mount(container)` 会安装 slot 渲染器、在存在时 hydrate 现有启动 DOM、在下一次绘制前把组装后的应用渲染进容器，并返回一个卸载 React 根的 disposer。渲染器执行全程序唯一一次上下文级 `renderSlot('root')` 调用；注册的根占用方拥有产品布局与文档元数据。 首次挂载缺少 root 注册仍会报告组装失败。运行中的布局在异步代码替换时注销后，根出口保留注册订阅并展示根布局不可用的诊断；替代布局完成注册后自动恢复渲染，不再调用已释放的组件或作用域绑定。首次成功挂载后，会话作用域的临时撤销会暂停外壳渲染，适配器恢复后继续；初次组装缺少适配器仍会失败。
 
 ### 对业务插件
 
@@ -47,7 +47,7 @@ kind: "package-reference"
 
 ### 激活与挂载
 
-插件在 `slots`、`sessions` 与 `layout` 就绪后激活；它安装 `createSlotRenderer()` 并 reflect `uiRenderer` 服务。`mountApp` 会查找启动内核的 `[data-dsh-boot]` 元素：存在时经 `BootHandoff`（一个保留加载 DOM 的单帧透传）hydrate，否则创建全新的根节点并同步提交渲染。
+插件提供 Slot 注册表与 `uiRenderer` 挂载服务，不依赖业务服务。启动内核在客户端名册稳定后执行挂载。`mountApp` 会查找启动内核的 `[data-dsh-boot]` 元素：存在时经 `BootHandoff`（一个保留加载 DOM 的单帧透传）hydrate，否则创建全新的根节点并同步提交渲染。
 
 ### Slot 绑定
 

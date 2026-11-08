@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The workspace family lets a host product keep an ordered list of named projects and group each project's sessions by directory. Users can browse those projects and sessions, hide a session from the grouping without deleting it, and remove a project without deleting its folder or session history. Hidden or removed sessions remain available as ungrouped history. Choose this family for a persistent project surface; it requires session storage and a persistence backend, and it does not expose tools, prompts, or session events to the model.
+The workspace family keeps directory-backed projects and independent logical spaces. Users can browse directory projects and their sessions without deleting folders or history when a project is removed. Logical spaces organize pages, tasks, agents, and projects without requiring a directory. Authorized Agents use the Cantilune tool adapter to operate those same application services. Persistent directory grouping requires session storage and a persistence backend.
 
 ## Table of Contents
 
@@ -25,6 +25,11 @@ The workspace family lets a host product keep an ordered list of named projects 
 | Package | Role | ctx key |
 |---|---|---|
 | [`workspace`](workspace/README.md) | Provides named, ordered projects with the sessions that ran in each directory | `ctx.workspaceRegistry` |
+| [`space`](space/README.md) | Stores product-space pages, agents, and comments, and records which project files have been adopted | `ctx.spaceRegistry` |
+| [`data-tree`](data-tree/README.md) | Coordinates stable identities, versions, references, bounded snapshots, and durable source changes | `ctx.dataTree` |
+| [`data-sources`](data-sources/README.md) | Adapts authorized space pages and visible Session content to Data Tree | — |
+| [`data-files`](data-files/README.md) | Adapts mounted files with stable system moves, retained versions, and recoverable writes | — |
+| [`cantilune-tools`](cantilune-tools/README.md) | Exposes Agent-scoped semantic space, content, work, and native execution tools over trusted application operations | — |
 
 -----
 

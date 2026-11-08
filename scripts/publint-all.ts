@@ -10,9 +10,9 @@ import { dirname, posix, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { publint, type Message, type PackFile } from 'publint'
 import { formatMessage } from 'publint/utils'
-import ts from 'typescript'
 import { defaultParallelism } from './parallelism.ts'
 import { isBrowserBundleFormatFalsePositive } from './publint-browser-format.ts'
+import { publicationImports } from './publication-imports.ts'
 
 const CONCURRENCY_ENV = 'DSH_PUBLINT_CONCURRENCY'
 const repositoryRoot = resolve(import.meta.dirname, '..')
@@ -118,11 +118,6 @@ function addPath(path: string, paths: Set<string>): void {
   }
 }
 
-interface RelativeImport {
-  specifier: string
-  line: number
-}
-
 /** Return relative imports whose targets are absent from the publication view. */
 function publicationClosureViolations(target: PackageTarget, files: readonly PackFile[]): string[] {
   const published = new Set(files.map(file => file.name))
@@ -131,7 +126,7 @@ function publicationClosureViolations(target: PackageTarget, files: readonly Pac
     if (!/\.(?:js|mjs|cjs)$/.test(file.name)) continue
     const bytes = file.data instanceof ArrayBuffer ? new Uint8Array(file.data) : file.data
     const source = typeof bytes === 'string' ? bytes : Buffer.from(bytes).toString('utf8')
-    for (const imported of relativeImports(file.name, source)) {
+    for (const imported of publicationImports(file.name, source)) {
       const resolved = posix.normalize(posix.join(posix.dirname(file.name), imported.specifier))
       if (resolutionCandidates(resolved).some(candidate => published.has(candidate))) continue
       violations.push(
@@ -151,31 +146,6 @@ function resolutionCandidates(target: string): string[] {
     target,
     ...['.js', '.mjs', '.cjs', '/index.js', '/index.mjs', '/index.cjs'].map(suffix => base + suffix),
   ]
-}
-
-/** Extract relative static imports, re-exports, dynamic imports, and requires. */
-function relativeImports(file: string, sourceText: string): RelativeImport[] {
-  const source = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
-  const imports: RelativeImport[] = []
-  const record = (node: ts.Node, literal: ts.Expression | undefined): void => {
-    if (literal === undefined || !ts.isStringLiteralLike(literal) || !literal.text.startsWith('.')) return
-    imports.push({
-      specifier: literal.text,
-      line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
-    })
-  }
-  const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      record(node, node.moduleSpecifier)
-    } else if (ts.isCallExpression(node)
-      && (node.expression.kind === ts.SyntaxKind.ImportKeyword
-        || ts.isIdentifier(node.expression) && node.expression.text === 'require')) {
-      record(node, node.arguments[0])
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(source)
-  return imports
 }
 
 async function runPublint(target: PackageTarget): Promise<PublintResult> {

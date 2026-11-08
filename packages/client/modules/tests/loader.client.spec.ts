@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { removeOwnedStyles } from '../src/client/entry-lifecycle.ts'
 import { readRelease } from '../src/client/manifest.ts'
-import { Context } from '@deepseek-ai/cordis'
+import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   apply, createClientModuleSystem, parseBootManifest,
@@ -9,7 +9,7 @@ import {
   type ClientModuleLoader, type ClientModuleLoaderTarget, type DshWindow,
 } from '../src/client/index.ts'
 
-const MODULES_ID = '@deepseek-ai/dsh-client-modules'
+const MODULES_ID = '@moonweaveai/dsh-client-modules'
 
 // The host composes graph rows and batch descriptors as app-directory-relative
 // browser references, so these fixtures carry the same form.
@@ -880,6 +880,40 @@ describe('style claiming', () => {
     const b = bench([row('a')], { a: () => { document.head.appendChild(leaked); throw new Error('factory exploded') } })
     await expect(b.loader.import('a', '', {})).rejects.toThrow('factory exploded')
     expect(leaked.isConnected).toBe(false)
+  })
+
+  it('keeps entry and completed sibling styles when a lazy factory fails, then retries without duplicates', async () => {
+    const entryStyle = document.createElement('style')
+    const siblingStyle = document.createElement('style')
+    let attempts = 0
+    const b = bench([row('a')], {
+      a: (req) => {
+        entryStyle.dataset.plugin = 'a'
+        entryStyle.dataset.pluginCss = 'entry'
+        document.head.appendChild(entryStyle)
+        return { load: () => req.async('./client.lazy.js') }
+      },
+    }, { pending: [{ id: 'a', chunk: 'client.sibling.js', factory: () => {
+      siblingStyle.dataset.plugin = 'a'
+      siblingStyle.dataset.pluginCss = 'sibling'
+      document.head.appendChild(siblingStyle)
+      return {}
+    } }], chunks: { 'a/client.lazy.js': (req) => {
+      const partial = document.createElement('style')
+      partial.dataset.plugin = 'a'
+      partial.dataset.pluginCss = 'lazy'
+      document.head.appendChild(partial)
+      req('./client.sibling.js')
+      if (++attempts === 1) throw new Error('lazy factory failed')
+      return { ready: true }
+    } } })
+    const entry = await b.loader.import('a', '', {}) as { load: () => Promise<unknown> }
+    await expect(entry.load()).rejects.toThrow('lazy factory failed')
+    expect(entryStyle.isConnected).toBe(true)
+    expect(siblingStyle.isConnected).toBe(true)
+    expect(document.querySelector('style[data-plugin-css="lazy"]')).toBeNull()
+    await expect(entry.load()).resolves.toEqual({ ready: true })
+    expect(document.querySelectorAll('style[data-plugin="a"]')).toHaveLength(3)
   })
 
   it('materialization without a document skips the style inventory', async () => {

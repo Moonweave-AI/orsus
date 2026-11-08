@@ -2,11 +2,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import { SESSION_FORMAT_VERSION, SessionSeq } from '@deepseek-ai/dsh-session'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { CompactionId } from '@deepseek-ai/dsh-compaction'
-import DeepSeekLlmApiExtensionRegistry from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
+import { Context } from '@moonweaveai/cordis'
+import { SESSION_FORMAT_VERSION, SessionSeq } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { CompactionId } from '@moonweaveai/dsh-compaction'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
 import LlmRuntime, {
   AssistantStreamAccumulator,
   BlockAssembler,
@@ -18,7 +18,7 @@ import LlmRuntime, {
   LlmAdapter,
   StreamChunk,
   type ToolResultMessage,
-} from '@deepseek-ai/dsh-llm'
+} from '@moonweaveai/dsh-llm'
 import {
   type Config,
   type ReplayEntry,
@@ -36,8 +36,8 @@ import {
   resolveScriptedEntry,
 } from '../src/index.ts'
 
-declare module '@deepseek-ai/dsh-deepseek-llm-api-extensions/types' {
-  interface DeepSeekLlmApiExtensionMap {
+declare module '@moonweaveai/dsh-cantilune-llm-api-extensions/types' {
+  interface CantiluneLlmApiExtensionMap {
     test_replay: { readonly version: 1 }
   }
 }
@@ -232,8 +232,8 @@ async function drain(iter: AsyncIterable<StreamChunk>): Promise<StreamChunk[]> {
 describe('Session format package parity', () => {
   it('refuses catalog and Session version skew at module load', async () => {
     vi.resetModules()
-    vi.doMock('@deepseek-ai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@deepseek-ai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
       return {
         ...actual,
         sessionFormatCatalog: {
@@ -246,7 +246,7 @@ describe('Session format package parity', () => {
       await expect(import('../src/index.ts'))
         .rejects.toThrow(`format catalog v${SESSION_FORMAT_VERSION + 1} does not match Session v${SESSION_FORMAT_VERSION}`)
     } finally {
-      vi.doUnmock('@deepseek-ai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
       vi.resetModules()
     }
   })
@@ -255,8 +255,8 @@ describe('Session format package parity', () => {
 describe('fixture format diagnostics', () => {
   it('attaches the header line to a restore-construction failure', async () => {
     vi.resetModules()
-    vi.doMock('@deepseek-ai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@deepseek-ai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
       return {
         ...actual,
         createSessionFormatCatalogWithChildren: () => ({
@@ -274,15 +274,15 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl([])))
         .toThrow('session snapshot line 1: decoder exploded')
     } finally {
-      vi.doUnmock('@deepseek-ai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
       vi.resetModules()
     }
   })
 
   it('attaches the header line to a restore-finalization failure', async () => {
     vi.resetModules()
-    vi.doMock('@deepseek-ai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@deepseek-ai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
       return {
         ...actual,
         createSessionFormatCatalogWithChildren: () => ({
@@ -305,15 +305,15 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl([])))
         .toThrow('session snapshot line 1: Session event 99 restore finalization failed')
     } finally {
-      vi.doUnmock('@deepseek-ai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
       vi.resetModules()
     }
   })
 
   it('falls back to the header when a source-range diagnostic has no matching physical prefix', async () => {
     vi.resetModules()
-    vi.doMock('@deepseek-ai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@deepseek-ai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
       return {
         ...actual,
         createSessionFormatCatalogWithChildren: () => ({
@@ -336,15 +336,15 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl([])))
         .toThrow('session snapshot line 1: sourceEventSeqs synthetic unmatched failure')
     } finally {
-      vi.doUnmock('@deepseek-ai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
       vi.resetModules()
     }
   })
 
   it('maps a non-Error row failure to its physical row', async () => {
     vi.resetModules()
-    vi.doMock('@deepseek-ai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@deepseek-ai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
       let row = 0
       return {
         ...actual,
@@ -373,7 +373,7 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl(events)))
         .toThrow('session snapshot line 3: row decoder exploded')
     } finally {
-      vi.doUnmock('@deepseek-ai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
       vi.resetModules()
     }
   })
@@ -387,8 +387,8 @@ describe('fixture format diagnostics', () => {
     ['out-of-range logical event', 'Session event 99 is malformed', 1],
   ])('maps a %s finalization diagnostic to its source line', async (_label, message, line) => {
     vi.resetModules()
-    vi.doMock('@deepseek-ai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@deepseek-ai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
       return {
         ...actual,
         createSessionFormatCatalogWithChildren: () => ({
@@ -410,7 +410,7 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl([event])))
         .toThrow(`session snapshot line ${line}: ${message}`)
     } finally {
-      vi.doUnmock('@deepseek-ai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
       vi.resetModules()
     }
   })
@@ -427,7 +427,7 @@ describe('parseSessionLog', () => {
       message: {
         id: expect.stringMatching(/^v2-to-v3-system-/) as unknown,
         role: 'system',
-        source: { kind: 'plugin', plugin: '@deepseek-ai/dsh-system-prompt' },
+        source: { kind: 'plugin', plugin: '@moonweaveai/dsh-system-prompt' },
         content: [],
       },
     },
@@ -1400,8 +1400,8 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
       file,
       providers: [
         {
-          id: 'deepseek',
-          name: 'DeepSeek',
+          id: 'cantilune',
+          name: 'Cantilune',
           retryPolicy: {
             mode: 'normal',
             maxRetries: 2,
@@ -1426,15 +1426,15 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
     })
 
     expect(ctx.llm.listProviders()).toEqual([
-      { id: 'deepseek', name: 'DeepSeek' },
+      { id: 'cantilune', name: 'Cantilune' },
       { id: 'empty', name: 'empty' },
     ])
-    await expect(ctx.llm.listModels('deepseek')).resolves.toEqual([
-      { provider: 'deepseek', id: 'flash', name: 'flash', inputModalities: ['text', 'image'] },
-      { provider: 'deepseek', id: 'pro', name: 'Pro', description: 'Larger model' },
+    await expect(ctx.llm.listModels('cantilune')).resolves.toEqual([
+      { provider: 'cantilune', id: 'flash', name: 'flash', inputModalities: ['text', 'image'] },
+      { provider: 'cantilune', id: 'pro', name: 'Pro', description: 'Larger model' },
     ])
     await expect(ctx.llm.listModels('empty')).resolves.toEqual([])
-    await expect(ctx.llm.resolveModelInfo('deepseek', 'flash')).resolves.toMatchObject({
+    await expect(ctx.llm.resolveModelInfo('cantilune', 'flash')).resolves.toMatchObject({
       context: { contextWindow: 128_000 },
       inputModalities: ['text', 'image'],
       defaultMaxTokens: 64_000,
@@ -1445,18 +1445,18 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
       systemPromptUpdate: 'in-history',
       toolUpdate: 'addition-only',
     })
-    await expect(ctx.llm.resolveModelInfo('deepseek', 'pro')).resolves.not.toHaveProperty('systemPromptUpdate')
-    await expect(ctx.llm.resolveModelInfo('deepseek', 'pro')).resolves.not.toHaveProperty('toolUpdate')
-    await expect(ctx.llm.resolveModelInfo('deepseek', 'pro')).resolves.not.toHaveProperty('inputModalities')
-    await expect(ctx.llm.resolveModelInfo('deepseek', 'pro')).resolves.not.toHaveProperty('context')
+    await expect(ctx.llm.resolveModelInfo('cantilune', 'pro')).resolves.not.toHaveProperty('systemPromptUpdate')
+    await expect(ctx.llm.resolveModelInfo('cantilune', 'pro')).resolves.not.toHaveProperty('toolUpdate')
+    await expect(ctx.llm.resolveModelInfo('cantilune', 'pro')).resolves.not.toHaveProperty('inputModalities')
+    await expect(ctx.llm.resolveModelInfo('cantilune', 'pro')).resolves.not.toHaveProperty('context')
     // Efforts without a configured default preserve the provider's own default.
-    await expect(ctx.llm.resolveModelInfo('deepseek', 'pro')).resolves.toMatchObject({
+    await expect(ctx.llm.resolveModelInfo('cantilune', 'pro')).resolves.toMatchObject({
       reasoning: { efforts: [{ id: 'high', name: 'high' }] },
     })
-    await expect(ctx.llm.resolveModelInfo('deepseek', 'pro')).resolves.not.toHaveProperty('defaultMaxTokens')
-    await expect(ctx.llm.resolveModelInfo('deepseek', 'unlisted')).resolves.not.toHaveProperty('context')
+    await expect(ctx.llm.resolveModelInfo('cantilune', 'pro')).resolves.not.toHaveProperty('defaultMaxTokens')
+    await expect(ctx.llm.resolveModelInfo('cantilune', 'unlisted')).resolves.not.toHaveProperty('context')
     await expect(ctx.llm.resolveModelInfo('empty', 'unlisted')).resolves.not.toHaveProperty('context')
-    expect(ctx.llm.providerRetryPolicy('deepseek')).toMatchObject({
+    expect(ctx.llm.providerRetryPolicy('cantilune')).toMatchObject({
       mode: 'normal',
       maxRetries: 2,
       initialDelayMs: 1,
@@ -1471,7 +1471,7 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
       jitterRatio: 0.1,
     })
     const prepared = await ctx.llm.prepareCall({
-      provider: 'deepseek', model: 'flash',
+      provider: 'cantilune', model: 'flash',
     }, undefined, (controls, model) => ({ ...controls, reasoningEffort: model.reasoning!.efforts[0]!.id }))
     expect(prepared.config.reasoningEffort).toBe('off')
     expect(await drain(prepared.stream({ ...prepared.config, messages: [] }))).toEqual(TEXT_CHUNKS)
@@ -1488,9 +1488,9 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
     expect(() => {
       installLlmReplay(ctx, {
         file,
-        providers: [{ id: 'deepseek', retryPolicy: { mode: 'normal', maxRetries: -1 } }],
+        providers: [{ id: 'cantilune', retryPolicy: { mode: 'normal', maxRetries: -1 } }],
       })
-    }).toThrow(/llm-replay: provider "deepseek" retryPolicy\.maxRetries/)
+    }).toThrow(/llm-replay: provider "cantilune" retryPolicy\.maxRetries/)
   })
 
   it('serves the Nth call the Nth derived entry (positional)', async () => {
@@ -1507,22 +1507,22 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
     expect(await drain(ctx.llm.stream({ provider: 'm', model: 'm', messages: [] }))).toEqual(second)
   })
 
-  it('settles official DeepSeek request extensions before replayed chunks', async () => {
+  it('settles official Cantilune request extensions before replayed chunks', async () => {
     writeLog(TEXT_CHUNKS, TEXT_CHUNKS, TEXT_CHUNKS)
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
-    await ctx.plugin(DeepSeekLlmApiExtensionRegistry)
+    await ctx.plugin(CantiluneLlmApiExtensionRegistry)
     const accepted = vi.fn()
-    ctx.deepseekLlmApiExtensions.register('test_replay', {
+    ctx.cantiluneLlmApiExtensions.register('test_replay', {
       prepare: () => ({ value: { version: 1 }, accept: accepted }),
     })
     installLlmReplay(ctx, { file })
 
-    const sessionId = 'deepseek-replay' as NonNullable<GenerateOptions['sessionId']>
-    await drain(ctx.llm.stream({ provider: 'deepseek-official', model: 'm', messages: [], sessionId }))
+    const sessionId = 'cantilune-replay' as NonNullable<GenerateOptions['sessionId']>
+    await drain(ctx.llm.stream({ provider: 'cantilune-official', model: 'm', messages: [], sessionId }))
     expect(accepted).toHaveBeenCalledOnce()
     await drain(ctx.llm.stream({
-      provider: 'deepseek-official',
+      provider: 'cantilune-official',
       model: 'm',
       messages: [],
       sessionId,
@@ -1538,19 +1538,19 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
     writeLog(TEXT_CHUNKS)
     const withRegistry = new Context()
     await withRegistry.plugin(LlmRuntime)
-    await withRegistry.plugin(DeepSeekLlmApiExtensionRegistry)
+    await withRegistry.plugin(CantiluneLlmApiExtensionRegistry)
     const accepted = vi.fn()
-    withRegistry.deepseekLlmApiExtensions.register('test_replay', {
+    withRegistry.cantiluneLlmApiExtensions.register('test_replay', {
       prepare: () => ({ value: { version: 1 }, accept: accepted }),
     })
     installLlmReplay(withRegistry, { file })
-    await drain(withRegistry.llm.stream({ provider: 'deepseek-official', model: 'm', messages: [] }))
+    await drain(withRegistry.llm.stream({ provider: 'cantilune-official', model: 'm', messages: [] }))
     expect(accepted).toHaveBeenCalledOnce()
 
     const withoutRegistry = new Context()
     await withoutRegistry.plugin(LlmRuntime)
     installLlmReplay(withoutRegistry, { file })
-    await expect(drain(withoutRegistry.llm.stream({ provider: 'deepseek-official', model: 'm', messages: [] })))
+    await expect(drain(withoutRegistry.llm.stream({ provider: 'cantilune-official', model: 'm', messages: [] })))
       .resolves.toEqual(TEXT_CHUNKS)
   })
 
@@ -1564,13 +1564,13 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
     ]), 'utf8')
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
-    await ctx.plugin(DeepSeekLlmApiExtensionRegistry)
+    await ctx.plugin(CantiluneLlmApiExtensionRegistry)
     const accepted = vi.fn()
-    ctx.deepseekLlmApiExtensions.register('test_replay', {
+    ctx.cantiluneLlmApiExtensions.register('test_replay', {
       prepare: () => ({ value: { version: 1 }, accept: accepted }),
     })
     installLlmReplay(ctx, { file, overrideFile })
-    const request = { provider: 'deepseek-official', model: 'm', messages: [] }
+    const request = { provider: 'cantilune-official', model: 'm', messages: [] }
 
     await expect(drain(ctx.llm.stream(request))).rejects.toThrow('partial')
     expect(accepted).toHaveBeenCalledOnce()
@@ -2182,14 +2182,14 @@ describe('apply (the plugin entry)', () => {
     installLlmReplay(ctx, {
       file,
       providers: [{
-        id: 'deepseek',
+        id: 'cantilune',
         models: [
           { id: 'vision', inputModalities: ['text', 'image'], imageRequestTokens: 384 },
           { id: 'plain' },
         ],
       }],
     })
-    const pricing = ctx.llm.imageRequestPricing('deepseek', 'vision')
+    const pricing = ctx.llm.imageRequestPricing('cantilune', 'vision')
     expect(pricing).toBeDefined()
     const ref = {
       attachmentId: 'sha256:aaaaaaaa',
@@ -2205,7 +2205,7 @@ describe('apply (the plugin entry)', () => {
     expect(priced?.map(price => price.visualTokens)).toEqual([384, 0])
     expect(priced?.[0]?.text).toContain('640x480px')
     expect(priced?.[1]?.text).toContain('image omitted to fit request image limits')
-    expect(ctx.llm.imageRequestPricing('deepseek', 'plain')).toBeUndefined()
+    expect(ctx.llm.imageRequestPricing('cantilune', 'plain')).toBeUndefined()
   })
 
   it('rejects imageRequestTokens on a model without the image modality during load', () => {

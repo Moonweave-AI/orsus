@@ -1,7 +1,10 @@
 /** Document renderer slot: the owner supplies shared file state, renderers own their presentation. */
-import type { PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots'
-import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { PropsRuntime, SlotHookFactory } from '@moonweaveai/dsh-client-ui-slots'
+import type { UseSidebarRightTabInfo } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type { RefCallback } from 'react'
+import type { ExcelFormat } from '../excel/format.ts'
+import type { ExcelLimits } from '../excel/model.ts'
+import type {} from '../excel/locales.ts'
 
 /** One loaded text window, retaining source line positions. */
 export interface DocumentTextPage {
@@ -45,7 +48,17 @@ export interface DocumentBodyOwner {
   readonly scrollportRef: RefCallback<HTMLElement>
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface SlotFactoryMap {
+    /** Shared workbook presentation for authorized bytes, independent of a Session or Sidebar tab. */
+    'document.spreadsheet': {
+      scope: 'root'
+      props: { readonly data: Uint8Array<ArrayBuffer>; readonly format: ExcelFormat }
+      inject: { readonly limits: ExcelLimits }
+      locale: 'sidebarExcel'
+    }
+  }
+
   interface SlotMap {
     /** Document body selected by a registered implementation id. */
     'sidebar.right.tab.document': {

@@ -11,18 +11,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render } from '@testing-library/react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Context } from '@deepseek-ai/cordis'
-import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import { Context } from '@moonweaveai/cordis'
+import type { SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
+import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import {
   SlotOwnershipError, StaleAuthorizationError,
   type ActionsDecl, type SessionProviderComponent, type SlotEntryDef,
   type SlotSpec, type StoreHandle, type StoredEntry,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@moonweaveai/dsh-client-ui-slots'
 import type {
   RenderOpts, ScopedStandardSourceBinding, SlotRendererHost, SlotScopeAdapter,
   StandardSourceBinding, StoreInstanceLike,
-} from '@deepseek-ai/dsh-client-ui-renderer/client'
+} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { createSlotRenderer } from '../src/client/scoped-slots.tsx'
 
 type AnyProps = Record<string, unknown>
@@ -123,7 +123,7 @@ function makeHost() {
       : <>{children}</>,
   }
   const scopeRevision = observable(0)
-  let activeScopeAdapter = sessionAdapter
+  let activeScopeAdapter: SlotScopeAdapter | undefined = sessionAdapter
 
   const bump = (key: string) => {
     versions.set(key, (versions.get(key) ?? 0) + 1)
@@ -242,7 +242,7 @@ function makeHost() {
       if (source === undefined) throw new Error(`unknown test session: ${id}`)
       source.set(snapshot)
     },
-    replaceScope: (adapter: SlotScopeAdapter) => {
+    replaceScope: (adapter: SlotScopeAdapter | undefined) => {
       activeScopeAdapter = adapter
       scopeRevision.set(scopeRevision.getSnapshot() + 1)
     },
@@ -302,6 +302,32 @@ function mountChainRoot(
 }
 
 describe('root outlet', () => {
+  it('rejects initial assembly without a Session adapter', () => {
+    const h = makeHost()
+    h.add('root', { component: () => <b>shell</b> })
+    h.replaceScope(undefined)
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(() => render(<>{createSlotRenderer().renderRoot(h.host, {})}</>))
+        .toThrow(/without an installed adapter/)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('resumes the shell after a previously installed scope is withdrawn and replaced', () => {
+    const h = makeHost()
+    h.add('root', { component: () => <b>shell</b> })
+    const adapter = h.host.scope('session-maybe')
+    const view = render(<>{createSlotRenderer().renderRoot(h.host, {})}</>)
+    expect(view.container.textContent).toBe('shell')
+    act(() => { h.replaceScope(undefined) })
+    expect(view.container.querySelector('[data-slot-pending="root"]')).not.toBeNull()
+    expect(view.container.textContent).toBe('')
+    act(() => { h.replaceScope(adapter) })
+    expect(view.container.textContent).toBe('shell')
+  })
+
   it('renders the root registration and fails loud when root is unregistered (boot order)', () => {
     const h = makeHost()
     h.add('root', { component: () => <b>shell</b> })

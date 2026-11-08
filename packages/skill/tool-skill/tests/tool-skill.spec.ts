@@ -1,23 +1,23 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { Context } from '@deepseek-ai/cordis'
-import { createUserMessage, ToolCallId, type Message } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed, MessageSource } from '@deepseek-ai/dsh-llm'
-import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
+import { Context } from '@moonweaveai/cordis'
+import { createUserMessage, ToolCallId, type Message } from '@moonweaveai/dsh-llm'
+import type { ContextFormed, MessageSource } from '@moonweaveai/dsh-llm'
+import { createScope, type Scope } from '@moonweaveai/dsh-scope'
 import {
   SESSION_FORMAT_VERSION, Session, SessionId, type SessionEvent, type UserMessage,
-} from '@deepseek-ai/dsh-session'
-import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@deepseek-ai/dsh-tools'
-import AgentRegistry, { agentEvents, type Agent, type PreStepDecision } from '@deepseek-ai/dsh-agent'
-import SkillRegistry from '@deepseek-ai/dsh-skill'
-import * as SkillFileSystem from '@deepseek-ai/dsh-skill-filesystem'
-import * as toolSkill from '@deepseek-ai/dsh-tool-skill'
+} from '@moonweaveai/dsh-session'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
+import AgentRegistry, { agentEvents, type Agent, type PreStepDecision } from '@moonweaveai/dsh-agent'
+import SkillRegistry from '@moonweaveai/dsh-skill'
+import * as SkillFileSystem from '@moonweaveai/dsh-skill-filesystem'
+import * as toolSkill from '@moonweaveai/dsh-tool-skill'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'dsh-tool-skill': { kind: 'dsh-tool-skill' } & ContextFormed
     'later-contribution': { kind: 'later-contribution' } & ContextFormed

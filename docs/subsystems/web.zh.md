@@ -2,7 +2,7 @@
 
 [English](web.md) | 中文
 
-Web 访问 seam 是一个[能力 seam](../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md)，在同一个 `ctx.web` 服务上横跨**两项操作**（search 与 fetch），并拆分到多个包：Service Definition（[dsh-web](../../packages/web/web)，`ctx.web` + 提供方注册表）、Service Provider（[dsh-web-search-exa](../../packages/web/web-search-exa)、[dsh-web-search-perplexity](../../packages/web/web-search-perplexity)、[dsh-web-search-deepseek](../../packages/web/web-search-deepseek)、[dsh-web-deepseek-api](../../packages/web/web-deepseek-api)、[dsh-web-fetch-http](../../packages/web/web-fetch-http)）与 Consumer（[dsh-tool-web](../../packages/web/tool-web)，即 `web_search`/`web_fetch` 工具 schema）。Web 是**一项可选能力**，不属于 agent loop（智能体循环）主干，因此其词汇定义在此而非 [core.md](core.zh.md) 中。更换 search 提供方不会改变模型提交查询的方式，更换 fetch 提供方也不会改变模型请求 URL 的方式。
+Web 访问 seam 是一个[能力 seam](../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md)，在同一个 `ctx.web` 服务上横跨**两项操作**（search 与 fetch），并拆分到多个包：Service Definition（[dsh-web](../../packages/web/web)，`ctx.web` + 提供方注册表）、Service Provider（[dsh-web-search-exa](../../packages/web/web-search-exa)、[dsh-web-search-perplexity](../../packages/web/web-search-perplexity)、[dsh-web-search-cantilune](../../packages/web/web-search-cantilune)、[dsh-web-cantilune-api](../../packages/web/web-cantilune-api)、[dsh-web-fetch-http](../../packages/web/web-fetch-http)）与 Consumer（[dsh-tool-web](../../packages/web/tool-web)，即 `web_search`/`web_fetch` 工具 schema）。Web 是**一项可选能力**，不属于 agent loop（智能体循环）主干，因此其词汇定义在此而非 [core.md](core.zh.md) 中。更换 search 提供方不会改变模型提交查询的方式，更换 fetch 提供方也不会改变模型请求 URL 的方式。
 
 源码：[`packages/web/web/src/types.ts`](../../packages/web/web/src/types.ts)
 
@@ -31,14 +31,18 @@ interface WebSearchRequest {
    * regardless.
    */
   readonly maxResults?: number
+  /** Do not attach any implicit conversation text to this query. */
+  readonly queryOnly?: true
+  /** Named upstream engines for a provider that supports per-request selection. */
+  readonly engines?: readonly string[]
 }
 ```
 
 ```ts type-equiv
 /**
  * Normalized search outcome. `content` is optional provider-generated answer
- * text or summary (Exa and DeepSeek return none; Perplexity returns a
- * generated answer).
+ * text or summary (Exa and Cantilune Messages return none; Perplexity returns a
+ * generated answer, and SearXNG returns one when the instance supplies answers).
  * `sources[]` is the portable citation shape. `truncated` is set by the seam
  * when it cut `sources[]` down to `maxResults`.
  */
@@ -49,6 +53,8 @@ interface WebSearchResult {
   readonly sources: readonly WebSearchSource[]
   /** True when the seam dropped sources to honor `maxResults`. */
   readonly truncated: boolean
+  /** One or more upstream engines reported a failure. */
+  readonly partial?: true
 }
 ```
 
@@ -187,9 +193,10 @@ registerFetchProvider(provider: WebFetchProvider): () => void
  * if the provider over-returns, `sources[]` is truncated and `truncated` set.
  * @param request - the query and optional result limit.
  * @param signal - optional cancellation signal forwarded to the provider.
+ * @param selection - explicit provider for a caller that requires a particular transport.
  * @returns the provider's results, capped to `request.maxResults`.
  */
-async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>
+async search(request: WebSearchRequest, signal?: AbortSignal, selection?: { readonly provider: string }): Promise<WebSearchResult>
 
 /**
  * Retrieve one URL through the selected provider. Resolves the provider at

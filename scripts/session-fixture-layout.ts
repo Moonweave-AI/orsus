@@ -8,13 +8,13 @@ import {
   decodeSeqRanges,
   SessionLogOffset,
   type SessionEvent,
-} from '@deepseek-ai/dsh-session'
-import type { SessionLogOffset as SessionLogOffsetType } from '@deepseek-ai/dsh-session'
-import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
-import { SessionFormatEventCollector, type SessionFormatArtifactDecoder, type SessionFormatCodec } from '@deepseek-ai/dsh-session-format'
-import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec } from '@deepseek-ai/dsh-session-format-v0-to-v1'
-import { releasedV2SessionFormatCodec } from '@deepseek-ai/dsh-session-format-v1-to-v2'
-import { releasedV3SessionFormatCodec } from '@deepseek-ai/dsh-session-format-v2-to-v3'
+} from '@moonweaveai/dsh-session'
+import type { SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/dsh-session'
+import { sessionFormatCatalog } from '@moonweaveai/dsh-session-format-catalog'
+import { SessionFormatEventCollector, type SessionFormatArtifactDecoder, type SessionFormatCodec } from '@moonweaveai/dsh-session-format'
+import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec } from '@moonweaveai/dsh-session-format-v0-to-v1'
+import { releasedV2SessionFormatCodec } from '@moonweaveai/dsh-session-format-v1-to-v2'
+import { releasedV3SessionFormatCodec } from '@moonweaveai/dsh-session-format-v2-to-v3'
 
 const historicalCodecs: readonly SessionFormatCodec[] = [
   releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, releasedV2SessionFormatCodec,
@@ -28,6 +28,23 @@ const WEBWORKER_PHYSICAL_SESSION_FIXTURE_ROOT =
 /** Installed-runtime snapshots that preserve the JSONL writer's physical encoding. */
 const PYTHON_RUNTIME_PHYSICAL_SESSION_FIXTURE_ROOT =
   'scripts/snapshots/python-sdk-single-exe/'
+
+/** Host replay inputs whose scenario carrier filenames do not identify physical Session generations. */
+export const SESSION_REPLAY_CARRIER_VERSIONS: Readonly<Record<string, number>> = {
+  'packages/api/space-controller/tests/fixtures/recorded-conversation/session.jsonl': 4,
+  'packages/api/space-controller/tests/fixtures/recorded-execution/session.jsonl': 4,
+  'packages/api/space-controller/tests/fixtures/recorded-input-execution/session.jsonl': 4,
+  'packages/api/space-controller/tests/fixtures/recorded-mention/session.jsonl': 4,
+}
+
+/**
+ * Whether a recording is read by the Host conversation or execution replay fixtures.
+ * @param path - Repository-relative path with `/` separators.
+ * @returns Whether the exact scenario carrier keeps its recorded envelopes.
+ */
+export function isSessionReplayCarrier(path: string): boolean {
+  return Object.hasOwn(SESSION_REPLAY_CARRIER_VERSIONS, path)
+}
 
 /** One repository session fixture and its canonical projected representation. */
 export interface SessionFixtureLayout {
@@ -286,7 +303,7 @@ function discoverJsonlFiles(root: string): string[] {
  */
 export function inspectSessionFixtureLayouts(root: string): SessionFixtureLayout[] {
   return discoverJsonlFiles(root).flatMap((path) => {
-    if (isPhysicalSessionFixture(path)) return []
+    if (isPhysicalSessionFixture(path) || isSessionReplayCarrier(path)) return []
     const source = readFileSync(resolve(root, path), 'utf8')
     const canonical = canonicalSessionFixture(source, path)
     return canonical === undefined ? [] : [{ path, source, canonical }]

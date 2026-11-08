@@ -1,6 +1,6 @@
 /** Browser-safe formatting and recognition of persisted spill-policy notices. */
-import { describeOmitted, type Omitted } from '@deepseek-ai/dsh-output-retention'
-import type { SpillRef } from '@deepseek-ai/dsh-spill'
+import { describeOmitted, type Omitted } from '@moonweaveai/dsh-output-retention'
+import type { SpillRef } from '@moonweaveai/dsh-spill'
 
 const OPEN = '('
 const CLOSE = ')'

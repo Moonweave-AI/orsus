@@ -1,0 +1,9 @@
+- id: llm-cantilune
+  config:
+    models:
+      - id: cantilune-v4-flash
+        systemPromptUpdate: in-history
+
+- insert:
+    - id: prompt-update
+      name: '../../../packages/test-support/session-snapshot/tests/fixtures/in-history-prompt-update.ts'

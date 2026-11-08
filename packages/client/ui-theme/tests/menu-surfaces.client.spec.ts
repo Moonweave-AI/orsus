@@ -11,9 +11,22 @@ const packages = fileURLToPath(new URL('../../../', import.meta.url))
 function menuViolations(source: string): string[] {
   const ast = ts.createSourceFile('menu.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const failures: string[] = []
+  // The public Menu paints MenuSurface around its supplied listbox content.
+  const importedMenus = new Set<string>()
+  for (const statement of ast.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
+      || statement.moduleSpecifier.text !== '@moonweaveai/dsh-client-ui-primitives' || statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) continue
+    const bindings = statement.importClause?.namedBindings
+    if (bindings !== undefined && ts.isNamedImports(bindings)) {
+      for (const binding of bindings.elements) {
+        if (!binding.isTypeOnly && (binding.propertyName?.text ?? binding.name.text) === 'Menu') importedMenus.add(binding.name.text)
+      }
+    }
+  }
   const visit = (node: ts.Node, insideSurface: boolean): void => {
     const opening = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : undefined
-    const surface = opening?.tagName.getText(ast) === 'MenuSurface'
+    const tag = opening?.tagName.getText(ast)
+    const surface = tag === 'MenuSurface' || tag !== undefined && importedMenus.has(tag)
     if (opening !== undefined) {
       const role = opening.attributes.properties.find(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(ast) === 'role')
       if (role !== undefined && ts.isJsxAttribute(role) && role.initializer !== undefined
@@ -60,6 +73,9 @@ describe('shared menu material', () => {
     expect(menuViolations('<section><div role="listbox" /></section>')).toEqual(['listbox'])
     expect(menuViolations('<MenuSurface role="menu" />')).toEqual([])
     expect(menuViolations('<MenuSurface><div role="listbox" /></MenuSurface>')).toEqual([])
+    expect(menuViolations('import { Menu as SharedMenu } from "@moonweaveai/dsh-client-ui-primitives"; <SharedMenu><div role="listbox" /></SharedMenu>')).toEqual([])
+    expect(menuViolations('<Menu><div role="listbox" /></Menu>')).toEqual(['listbox'])
+    expect(menuViolations('import { Menu } from "./local-menu.tsx"; <Menu><div role="listbox" /></Menu>')).toEqual(['listbox'])
   })
 
   it('requires shared material outside the schedule-owned menu and clock picker', () => {

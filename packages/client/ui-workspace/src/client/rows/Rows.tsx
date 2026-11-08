@@ -13,16 +13,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import clsx from 'clsx'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import {
   HoverCard, IconArchiveOutlineRegular, IconEditOutlineRegular,
   IconEllipsisOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
   IconNewChatOutlineRegular, IconPinFillRegular, IconTrashOutlineRegular,
   IconTriangleRightFillRegular, IconUnarchiveOutlineRegular, Menu, relativeTime, StateDot, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
-import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
+} from '@moonweaveai/dsh-client-ui-primitives'
+import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
+import type { StateDotState } from '@moonweaveai/dsh-client-ui-primitives'
+import { abbreviateHomePath } from '@moonweaveai/dsh-util-workspace-path'
 import type { MenuOpenState, WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import css from './Rows.module.css'
@@ -40,6 +40,7 @@ type RowTranslate = WorkspaceBrowserProps['t']
 type RowRenderSlots = PropsRenderSlots<
   | 'sidebar.workspaces.session.menu.item'
   | 'sidebar.workspaces.session.row.action'
+  | 'sidebar.session.row.identity'
   | 'sidebar.session.row.leading'
   | 'sidebar.session.row.hover'
 >['renderSlot']
@@ -467,15 +468,16 @@ function SessionHoverContent({ node, now, renderSlot, t }: {
  * @param props.onOpen - open the selected session.
  * @param props.onUnarchive - unarchive an archived result row.
  * @param props.t - Workspace-browser translation seat.
+ * @param props.renderSlot - identity contribution for this result’s Session.
  * @returns the result row.
  */
-export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t }: {
+export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t, renderSlot }: {
   result: SearchResultNode
   currentId: string | undefined
   onOpen: (id: SearchResultNode['id']) => void
   onUnarchive: (id: SearchResultNode['id']) => void
   t: RowTranslate
-}) {
+} & PropsRenderSlots<'sidebar.session.row.identity'>) {
   const selected = result.id === currentId
   const statuses = sessionStatuses(result, t)
   const primaryStatus = statuses[0]
@@ -496,6 +498,7 @@ export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t }: 
             <SessionStatusDots statuses={statuses} />
           )}
         </span>
+        {renderSlot('sidebar.session.row.identity', { sessionId: result.id })}
         <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
         {result.archived && (
           <span className={css.rowActions}>
@@ -543,9 +546,11 @@ export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t }: 
  * @returns the session row.
  */
 export function SessionNodeItem({
-  node, currentId, now, onOpen, onRenameRequest, renderSlot, onReveal, drag, t,
+  node, currentId, now, onOpen, onRenameRequest, renderSlot, onReveal, drag, showIdentity = true, t,
 }: {
   node: SessionNode
+  /** An enclosing identity group already names the agent; ordinary and search rows keep their badge. */
+  showIdentity?: boolean
   currentId: string | undefined
   now: number
   onOpen: (id: SessionNode['id']) => void
@@ -559,6 +564,7 @@ export function SessionNodeItem({
 } & PropsRenderSlots<
   | 'sidebar.workspaces.session.menu.item'
   | 'sidebar.workspaces.session.row.action'
+  | 'sidebar.session.row.identity'
   | 'sidebar.session.row.leading'
   | 'sidebar.session.row.hover'
 >) {
@@ -595,6 +601,7 @@ export function SessionNodeItem({
       )}
       role="treeitem"
       aria-selected={selected}
+      style={node.depth === undefined || node.depth === 0 ? undefined : { paddingLeft: `${12 + node.depth * 16}px` }}
       aria-description={row.archived ? t('toast.archivedNotOpenable') : undefined}
       onClick={() => { onOpen(node.id) }}
       onPointerEnter={marquee.enter}
@@ -634,6 +641,7 @@ export function SessionNodeItem({
           ? <SessionStatusDots statuses={statuses} />
           : renderSlot('sidebar.session.row.leading', { sessionId: node.id }))}
       </span>
+      {showIdentity && !row.blank && renderSlot('sidebar.session.row.identity', { sessionId: node.id })}
       <span
         ref={titleRef}
         className={css.title}

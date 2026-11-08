@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/platform-password-sign-in/guide.md
+/:
+  en: 1f642f3c8cf47653
+  zh: 10c3b838578594c6
+/sign-in-through-the-platform-provider:
+  en: a26f1b860c57e1da
+  zh: 3bee69089202c63f
+/sign-in-through-the-platform-provider/change:
+  en: 9ae6ea905f3ccd2c
+  zh: 2e05b126a29cc4db
+/sign-in-through-the-platform-provider/migration:
+  en: f562f156ea9654e8
+  zh: cba4ce7a0c9770a0

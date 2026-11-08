@@ -1,8 +1,11 @@
-/** Official DeepSeek Harness occupants for the generic browser-brand slots. */
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import { OfficialBrandMark, OfficialBrandName } from './Brand.tsx'
+/** Official Cantilune occupants for the generic browser-brand slots. */
+import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import { BrandWordmark } from '@moonweaveai/dsh-client-ui-primitives'
+import { createElement } from 'react'
+import { OfficialBrandMark } from './Brand.tsx'
 
 /** Required service: the UI slot registry. */
 export const inject = ['slots']
@@ -18,6 +21,7 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.brand.mark', () =>
     ctx.slots.inject('sidebar.brand.name', function* () {
       yield ctx.slots.register({ name: 'sidebar.brand.mark' }, OfficialBrandMark)
-      yield ctx.slots.register({ name: 'sidebar.brand.name' }, OfficialBrandName)
+      yield ctx.slots.register({ name: 'sidebar.brand.name', locale: 'common' }, ({ t }) =>
+        createElement(BrandWordmark, { label: t('brand.officialWordmark'), includeMark: false }))
     }))
 }

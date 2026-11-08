@@ -1,94 +1,99 @@
 /** Platform-neutral assembly of generated Host Remote contributions. */
 
-import type { Context } from '@deepseek-ai/cordis'
-import productAnalyticsRemote from '@deepseek-ai/dsh-client-product-analytics/remote'
-export type {} from '@deepseek-ai/dsh-client-product-analytics/remote'
-import agentPresetsRemote from '@deepseek-ai/dsh-agent-preset-registry/remote'
-import userQuestionsRemote from '@deepseek-ai/dsh-user-questions/remote'
-import commandsRemote from '@deepseek-ai/dsh-commands/remote'
-import accountRemote from '@deepseek-ai/dsh-api-account-controller/remote'
-import settingsControllerRemote from '@deepseek-ai/dsh-api-settings-controller/remote'
-import officeToPdfRemote from '@deepseek-ai/dsh-office-to-pdf/remote'
-import goalsRemote from '@deepseek-ai/dsh-goal/remote'
-import scheduleRemote from '@deepseek-ai/dsh-schedule/remote'
-import llmRemote from '@deepseek-ai/dsh-llm/remote'
-import dynamicRemote from '@deepseek-ai/dsh-cordis-host-runner/remote'
-import pluginManagerRemote from '@deepseek-ai/dsh-plugin-manager/remote'
-import pluginRegistryProbeRemote from '@deepseek-ai/dsh-client-ui-plugin-manager/remote'
-import pluginMarketRemote from '@deepseek-ai/dsh-plugin-market/remote'
-import pluginInventoryRemote from '@deepseek-ai/dsh-host-plugin-inventory/remote'
-import messageFeedbackRemote from '@deepseek-ai/dsh-message-feedback/remote'
-import permissionPresetsRemote from '@deepseek-ai/dsh-permission-presets/remote'
-import sessionFeedbackRemote from '@deepseek-ai/dsh-command-feedback/remote'
-import fileUploadsRemote from '@deepseek-ai/dsh-client-file-upload/remote'
-import sessionReferencesRemote from '@deepseek-ai/dsh-session-reference/remote'
-import subagentsRemote from '@deepseek-ai/dsh-subagent/remote'
-import sessionRemote from '@deepseek-ai/dsh-api-session-controller/remote'
-import jobRemote from '@deepseek-ai/dsh-api-job-controller/remote'
-import workspaceRemote from '@deepseek-ai/dsh-api-workspace-controller/remote'
-import terminalRemote from '@deepseek-ai/dsh-api-terminal-controller/remote'
-import workspaceFilesRemote from '@deepseek-ai/dsh-api-workspace-files/remote'
-import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
+import type { Context } from '@moonweaveai/cordis'
+import productAnalyticsRemote from '@moonweaveai/dsh-client-product-analytics/remote'
+export type {} from '@moonweaveai/dsh-client-product-analytics/remote'
+import agentPresetsRemote from '@moonweaveai/dsh-agent-preset-registry/remote'
+import userQuestionsRemote from '@moonweaveai/dsh-user-questions/remote'
+import commandsRemote from '@moonweaveai/dsh-commands/remote'
+import accountRemote from '@moonweaveai/dsh-api-account-controller/remote'
+import settingsControllerRemote from '@moonweaveai/dsh-api-settings-controller/remote'
+import officeToPdfRemote from '@moonweaveai/dsh-office-to-pdf/remote'
+import goalsRemote from '@moonweaveai/dsh-goal/remote'
+import scheduleRemote from '@moonweaveai/dsh-schedule/remote'
+import feedRemote from '@moonweaveai/dsh-feed-collector/remote'
+import llmRemote from '@moonweaveai/dsh-llm/remote'
+import dynamicRemote from '@moonweaveai/dsh-cordis-host-runner/remote'
+import pluginManagerRemote from '@moonweaveai/dsh-plugin-manager/remote'
+import pluginRegistryProbeRemote from '@moonweaveai/dsh-client-ui-plugin-manager/remote'
+import pluginMarketRemote from '@moonweaveai/dsh-plugin-market/remote'
+import pluginInventoryRemote from '@moonweaveai/dsh-host-plugin-inventory/remote'
+import messageFeedbackRemote from '@moonweaveai/dsh-message-feedback/remote'
+import permissionPresetsRemote from '@moonweaveai/dsh-permission-presets/remote'
+import sessionFeedbackRemote from '@moonweaveai/dsh-command-feedback/remote'
+import fileUploadsRemote from '@moonweaveai/dsh-client-file-upload/remote'
+import sessionReferencesRemote from '@moonweaveai/dsh-session-reference/remote'
+import subagentsRemote from '@moonweaveai/dsh-subagent/remote'
+import sessionRemote from '@moonweaveai/dsh-api-session-controller/remote'
+import jobRemote from '@moonweaveai/dsh-api-job-controller/remote'
+import workspaceRemote from '@moonweaveai/dsh-api-workspace-controller/remote'
+import spaceRemote from '@moonweaveai/dsh-api-space-controller/remote'
+import terminalRemote from '@moonweaveai/dsh-api-terminal-controller/remote'
+import workspaceFilesRemote from '@moonweaveai/dsh-api-workspace-files/remote'
+import type { ClientRemote } from '@moonweaveai/dsh-api-gateway/client'
 
-export type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
+export type { ClientRemote } from '@moonweaveai/dsh-api-gateway/client'
 export type {
   BundleInfo, BundleRowInfo, ChangeResult, IncompatiblePlugin, InspectOptions, InstallBundleOptions, InstallSpecKind, ManagementError,
   PackageResult,
   PluginChange, PluginEntryId, PluginInfo, PluginInspectProblem, PluginInstallCancellation, PluginInstallFailureKind,
   PluginInstallLogChunk, PluginInstallProgress, PluginInstallRequestId, PluginRegistries, PluginSpecInspection,
   ReadOnlyReason, Registry, RestartReason,
-} from '@deepseek-ai/dsh-plugin-manager/types'
-export type {} from '@deepseek-ai/dsh-plugin-manager/remote'
-export type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/remote'
-export type {} from '@deepseek-ai/dsh-plugin-market/remote'
+} from '@moonweaveai/dsh-plugin-manager/types'
+export type {} from '@moonweaveai/dsh-plugin-manager/remote'
+export type {} from '@moonweaveai/dsh-client-ui-plugin-manager/remote'
+export type {} from '@moonweaveai/dsh-plugin-market/remote'
 export type {
   MarketCompatibility, MarketIndexSummary, MarketInstallation, MarketInstallationStatus, MarketListingEntry, MarketListingVersion,
   MarketQuery, MarketSearchResult, MarketSort,
-} from '@deepseek-ai/dsh-plugin-market/types'
-export type { PluginInventorySnapshot } from '@deepseek-ai/dsh-host-plugin-inventory/types'
-export type {} from '@deepseek-ai/dsh-agent-preset-registry/remote'
-export type {} from '@deepseek-ai/dsh-user-questions/remote'
-export type {} from '@deepseek-ai/dsh-commands/remote'
-export type {} from '@deepseek-ai/dsh-api-settings-controller/remote'
-export type {} from '@deepseek-ai/dsh-api-account-controller/remote'
-export type {} from '@deepseek-ai/dsh-goal/remote'
-export type {} from '@deepseek-ai/dsh-schedule/remote'
-export type {} from '@deepseek-ai/dsh-office-to-pdf/remote'
-export type {} from '@deepseek-ai/dsh-llm/remote'
-export type {} from '@deepseek-ai/dsh-host-plugin-inventory/remote'
-export type {} from '@deepseek-ai/dsh-message-feedback/remote'
-export type {} from '@deepseek-ai/dsh-permission-presets/remote'
-export type {} from '@deepseek-ai/dsh-command-feedback/remote'
-export type {} from '@deepseek-ai/dsh-client-file-upload/remote'
-export type {} from '@deepseek-ai/dsh-session-reference/remote'
-export type {} from '@deepseek-ai/dsh-subagent/remote'
-export type * from '@deepseek-ai/dsh-subagent/client'
-export type {} from '@deepseek-ai/dsh-api-session-controller/remote'
-export type * from '@deepseek-ai/dsh-api-session-controller/types'
-export type {} from '@deepseek-ai/dsh-api-job-controller/remote'
-export type * from '@deepseek-ai/dsh-api-job-controller/types'
-export type {} from '@deepseek-ai/dsh-api-workspace-controller/remote'
-export type * from '@deepseek-ai/dsh-api-workspace-controller/types'
-export type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
-export type * from '@deepseek-ai/dsh-api-workspace-files/types'
-export type {} from '@deepseek-ai/dsh-api-terminal-controller/remote'
-export type * from '@deepseek-ai/dsh-api-terminal-controller/types'
+} from '@moonweaveai/dsh-plugin-market/types'
+export type { PluginInventorySnapshot } from '@moonweaveai/dsh-host-plugin-inventory/types'
+export type {} from '@moonweaveai/dsh-agent-preset-registry/remote'
+export type {} from '@moonweaveai/dsh-user-questions/remote'
+export type {} from '@moonweaveai/dsh-commands/remote'
+export type {} from '@moonweaveai/dsh-api-settings-controller/remote'
+export type {} from '@moonweaveai/dsh-api-account-controller/remote'
+export type {} from '@moonweaveai/dsh-goal/remote'
+export type {} from '@moonweaveai/dsh-schedule/remote'
+export type {} from '@moonweaveai/dsh-feed-collector/remote'
+export type {} from '@moonweaveai/dsh-office-to-pdf/remote'
+export type {} from '@moonweaveai/dsh-llm/remote'
+export type {} from '@moonweaveai/dsh-host-plugin-inventory/remote'
+export type {} from '@moonweaveai/dsh-message-feedback/remote'
+export type {} from '@moonweaveai/dsh-permission-presets/remote'
+export type {} from '@moonweaveai/dsh-command-feedback/remote'
+export type {} from '@moonweaveai/dsh-client-file-upload/remote'
+export type {} from '@moonweaveai/dsh-session-reference/remote'
+export type {} from '@moonweaveai/dsh-subagent/remote'
+export type * from '@moonweaveai/dsh-subagent/client'
+export type {} from '@moonweaveai/dsh-api-session-controller/remote'
+export type * from '@moonweaveai/dsh-api-session-controller/types'
+export type {} from '@moonweaveai/dsh-api-job-controller/remote'
+export type * from '@moonweaveai/dsh-api-job-controller/types'
+export type {} from '@moonweaveai/dsh-api-workspace-controller/remote'
+export type * from '@moonweaveai/dsh-api-workspace-controller/types'
+export type {} from '@moonweaveai/dsh-api-space-controller/remote'
+export type * from '@moonweaveai/dsh-api-space-controller/types'
+export type {} from '@moonweaveai/dsh-api-workspace-files/remote'
+export type * from '@moonweaveai/dsh-api-workspace-files/types'
+export type {} from '@moonweaveai/dsh-api-terminal-controller/remote'
+export type * from '@moonweaveai/dsh-api-terminal-controller/types'
 // The forwarded-event allowlist's selection seat: without it in the consumer's
 // compilation face `TypertRemoteEvent` is `never` and every `$on` call fails.
 export type { ApiRemoteForwardedEvent } from '../types.ts'
 // The owner packages' client-safe `./types` exports supply the `Events`
 // signatures `$on` hands to a listener, so a consumer reads the very
 // declaration the Host emits rather than a flattened restatement of it.
-export type {} from '@deepseek-ai/dsh-commands/types'
-export type {} from '@deepseek-ai/dsh-cordis-host-runner/types'
-export type {} from '@deepseek-ai/dsh-credentials/types'
-export type {} from '@deepseek-ai/dsh-llm/types'
-export type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
-export type {} from '@deepseek-ai/dsh-permission-presets/types'
-export type {} from '@deepseek-ai/dsh-settings/types'
-export type {} from '@deepseek-ai/dsh-user-approval/types'
-export type {} from '@deepseek-ai/dsh-user-questions/types'
-export type {} from '@deepseek-ai/dsh-api-session-controller/types'
+export type {} from '@moonweaveai/dsh-commands/types'
+export type {} from '@moonweaveai/dsh-cordis-host-runner/types'
+export type {} from '@moonweaveai/dsh-credentials/types'
+export type {} from '@moonweaveai/dsh-llm/types'
+export type {} from '@moonweaveai/dsh-agent-preset-registry/types'
+export type {} from '@moonweaveai/dsh-permission-presets/types'
+export type {} from '@moonweaveai/dsh-settings/types'
+export type {} from '@moonweaveai/dsh-user-approval/types'
+export type {} from '@moonweaveai/dsh-user-questions/types'
+export type {} from '@moonweaveai/dsh-api-session-controller/types'
 
 /**
  * The carrier's Client-facing types, re-exported so a business package names one
@@ -100,9 +105,9 @@ export type {
   MessageId,
   RpcId, RpcRequest, RpcResponse, RpcResult, SessionId,
   StreamChunk,
-} from '@deepseek-ai/dsh-client-connection/client'
-export type {} from '@deepseek-ai/dsh-api-gateway/client'
-export type {} from '@deepseek-ai/dsh-cordis-host-runner/remote'
+} from '@moonweaveai/dsh-client-connection/client'
+export type {} from '@moonweaveai/dsh-api-gateway/client'
+export type {} from '@moonweaveai/dsh-cordis-host-runner/remote'
 
 // The payload vocabulary of the selected namespaces, re-exported so a Client
 // contribution can name what it sends and receives without importing a Host
@@ -140,23 +145,23 @@ export type {
   DynamicCordisStopResponse,
   DynamicCordisUndefineReceipt,
   RequestRunOutcome,
-} from '@deepseek-ai/dsh-cordis-host-runner/types'
+} from '@moonweaveai/dsh-cordis-host-runner/types'
 // Credential state vocabulary for the credentials namespace (values never ride it).
-export type { CredentialInfo } from '@deepseek-ai/dsh-credentials/types'
+export type { CredentialInfo } from '@moonweaveai/dsh-credentials/types'
 // Redacted namespace vocabulary for the settings namespace (secrets never ride
 // it). It travels with its seam, whose `./types` the Client face already reads.
 export type {
   SettingsDescribeValue, SettingsNamespaceView, SettingsPathOpView, SettingsSecretView,
-} from '@deepseek-ai/dsh-settings/types'
+} from '@moonweaveai/dsh-settings/types'
 // Provider registry and discovery vocabulary for the llm namespace.
 export type {
   LlmConfigurableProvider, LlmDiscoveredModel,
   LlmModelDiscoveryRequest, LlmNativeAuth, LlmProviderInfo,
-} from '@deepseek-ai/dsh-llm/types'
+} from '@moonweaveai/dsh-llm/types'
 // Reference-discovery result vocabulary for the fileReferences and
 // sessionReferenceResolver namespaces.
-export type { FileReferenceCandidate } from '@deepseek-ai/dsh-file-reference/types'
-export type { SessionReferenceMentionCandidate } from '@deepseek-ai/dsh-session-reference/types'
+export type { FileReferenceCandidate } from '@moonweaveai/dsh-file-reference/types'
+export type { SessionReferenceMentionCandidate } from '@moonweaveai/dsh-session-reference/types'
 
 // The Remote failure vocabulary, re-exported so business packages keep naming
 // this assembly alone. Types only: a value export would make spec imports load
@@ -164,10 +169,10 @@ export type { SessionReferenceMentionCandidate } from '@deepseek-ai/dsh-session-
 // dsh-client-test-runtime instead.
 export type {
   RemoteErrorCode, RemoteErrorDetailsMap, RemoteFailure, RemoteResult,
-} from '@deepseek-ai/dsh-typert-protocol'
-export type { RemoteHostFacts } from '@deepseek-ai/dsh-api-gateway/client'
+} from '@moonweaveai/dsh-typert-protocol'
+export type { RemoteHostFacts } from '@moonweaveai/dsh-api-gateway/client'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     /** Generated Remote namespaces selected by this Client assembly. */
     remote: ClientRemote
@@ -187,11 +192,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   try {
     for (const contribution of [
       productAnalyticsRemote, agentPresetsRemote, commandsRemote, settingsControllerRemote, accountRemote,
-      goalsRemote, llmRemote, dynamicRemote, scheduleRemote,
+      goalsRemote, llmRemote, dynamicRemote, scheduleRemote, feedRemote,
       pluginInventoryRemote, pluginManagerRemote, pluginMarketRemote, pluginRegistryProbeRemote,
       messageFeedbackRemote, sessionFeedbackRemote,
       fileUploadsRemote, sessionReferencesRemote,
-      permissionPresetsRemote, subagentsRemote, sessionRemote, jobRemote, workspaceRemote, workspaceFilesRemote, terminalRemote,
+      permissionPresetsRemote, subagentsRemote, sessionRemote, jobRemote, workspaceRemote, spaceRemote, workspaceFilesRemote,
+      terminalRemote,
       officeToPdfRemote, userQuestionsRemote,
     ]) {
       disposers.push(await ctx.remote.$mount(contribution))

@@ -3,12 +3,12 @@ import {
   RemoteStream,
   RemoteStreamCarrierError,
   type RemoteStreamOptions,
-} from '@deepseek-ai/dsh-api-gateway/client'
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { streamHandle } from '@deepseek-ai/dsh-remote-mock'
-import { LlmAttemptId } from '@deepseek-ai/dsh-llm'
-import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session/types'
-import type { RemoteResult, RemoteStreamHandle } from '@deepseek-ai/dsh-typert-protocol'
+} from '@moonweaveai/dsh-api-gateway/client'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { streamHandle } from '@moonweaveai/dsh-remote-mock'
+import { LlmAttemptId } from '@moonweaveai/dsh-llm'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session/types'
+import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/dsh-typert-protocol'
 import {
   createSessionControlStream,
   SessionEventStream,

@@ -15,7 +15,7 @@
       "path": "../../../vendor/cordis"
     },
     {
-      "path": "../../credentials/deepseek-account"
+      "path": "../../credentials/cantilune-account"
     },
     {
       "path": "../../typert/protocol"

@@ -1,0 +1,47 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`maimai normal Host retained read denies a credential snapshot that outlives disconnect 1`] = `
+{
+  "operation": "read",
+  "provider": "maimai",
+  "result": {
+    "status": "unavailable",
+  },
+}
+`;
+
+exports[`maimai normal Host retained search denies a credential snapshot that outlives disconnect 1`] = `
+{
+  "operation": "search",
+  "provider": "maimai",
+  "result": {
+    "items": [],
+    "mode": "collected",
+    "status": "ok",
+    "truncated": false,
+  },
+}
+`;
+
+exports[`yangshipin normal Host retained read denies a credential snapshot that outlives disconnect 1`] = `
+{
+  "operation": "read",
+  "provider": "yangshipin",
+  "result": {
+    "status": "unavailable",
+  },
+}
+`;
+
+exports[`yangshipin normal Host retained search denies a credential snapshot that outlives disconnect 1`] = `
+{
+  "operation": "search",
+  "provider": "yangshipin",
+  "result": {
+    "items": [],
+    "mode": "collected",
+    "status": "ok",
+    "truncated": false,
+  },
+}
+`;

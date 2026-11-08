@@ -1,0 +1,16 @@
+{
+  "source": "feed-0e75df1e2a4bbd21",
+  "flow": "F4",
+  "item": {
+    "id": "jdft",
+    "title": "焦点访谈",
+    "url": "https://tv.cctv.com/lm/jdft/index.shtml",
+    "ref": "35accce63a6afa185f2b27fccd37fb3b6993f56e3b7cde4d0644ea245523db3f"
+  },
+  "content": {
+    "kind": "summary",
+    "origin": "native",
+    "text": "节目介绍",
+    "format": "text"
+  }
+}

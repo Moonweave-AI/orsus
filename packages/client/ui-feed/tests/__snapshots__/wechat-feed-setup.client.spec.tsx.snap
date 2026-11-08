@@ -1,0 +1,5 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`reports a saved selection without claiming connection and invalidates the previously displayed account > configured source awaiting reader connection 1`] = `"The selected source configuration was saved, but its reader is not connected. Find accounts again to check its current state."`;
+
+exports[`uses Plugins enablement without installing packages and reads only after the selected local account is verified > bundled provider disabled 1`] = `"FeedSearch saved itemsSearchOnly the selected source and flowSearch sources微信公众号订阅News微信公众号订阅NewsConnect an existing local WeChat account using supported authorization. If macOS asks, approve access to its existing Keychain credentials.Find WeChat accountsEnable bundled WeChat collectionEnable the bundled WeChat provider to discover and authorize local accounts.F2 Following or subscriptions · UnavailableConnect a supported local WeChat account above, then retry. RetryThis platform has no live search in Feed."`;

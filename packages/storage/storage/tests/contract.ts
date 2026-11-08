@@ -71,6 +71,65 @@ export function runKvBackendContract(label: string, create: () => Promise<KvBack
       await backend.close()
     })
 
+    it('commits a batch across tables and global durably in array order', async () => {
+      const harness = await create()
+      const unit = await harness.backend.kv!.open(DESCRIPTOR)
+      expect(typeof unit.batch).toBe('function')
+      await unit.putRecord('alpha', 'old', { n: 0 })
+      await unit.batch!([
+        { operation: 'put', table: 'alpha', key: 'a', value: { n: 1 } },
+        { operation: 'delete', table: 'alpha', key: 'old' },
+        { operation: 'put', table: 'beta', key: 'b', value: { n: 2 } },
+        { operation: 'global', value: { counter: 3 } },
+        { operation: 'put', table: 'alpha', key: 'a', value: { n: 4 } },
+      ])
+      await harness.backend.close()
+      const reopened = await harness.reopen()
+      try {
+        const snapshot = await (await reopened.kv!.open(DESCRIPTOR)).loadAll()
+        expect(snapshot).toEqual({ tables: { alpha: { a: { n: 4 } }, beta: { b: { n: 2 } } }, global: { counter: 3 } })
+      } finally {
+        await reopened.close()
+      }
+    })
+
+    it('rolls back preceding batch mutations when a later mutation fails', async () => {
+      const { backend } = await create()
+      try {
+        const unit = await backend.kv!.open(DESCRIPTOR)
+        await unit.putRecord('alpha', 'old', { n: 0 })
+        const before = await unit.loadAll()
+        await expect(unit.batch!([
+          { operation: 'delete', table: 'alpha', key: 'old' },
+          { operation: 'global', value: { counter: 99 } },
+          { operation: 'put', table: 'undeclared', key: 'bad', value: {} },
+        ])).rejects.toThrow(/table/)
+        expect(await unit.loadAll()).toEqual(before)
+        await unit.putRecord('beta', 'after', { n: 1 })
+        expect((await unit.loadAll()).tables['alpha']).toEqual({ old: { n: 0 } })
+      } finally {
+        await backend.close()
+      }
+    })
+
+    it('leaves a failed serialization batch intact and permits the next write', async () => {
+      const { backend } = await create()
+      try {
+        const unit = await backend.kv!.open(DESCRIPTOR)
+        await unit.putRecord('alpha', 'old', { n: 0 })
+        await expect(unit.batch!([
+          { operation: 'put', table: 'alpha', key: 'old', value: { n: 99 } },
+          { operation: 'put', table: 'beta', key: 'bad', value: { toJSON() { throw new Error('serialization failed') } } },
+        ])).rejects.toThrow('serialization failed')
+        expect((await unit.loadAll()).tables).toEqual({ alpha: { old: { n: 0 } }, beta: {} })
+        await unit.batch!([])
+        await unit.putRecord('beta', 'after', {})
+        expect((await unit.loadAll()).tables['alpha']).toEqual({ old: { n: 0 } })
+      } finally {
+        await backend.close()
+      }
+    })
+
     it('rejects a version mismatch on reopen without touching the data', async () => {
       const harness = await create()
       const unit = await harness.backend.kv!.open(DESCRIPTOR)
@@ -95,6 +154,7 @@ export function runKvBackendContract(label: string, create: () => Promise<KvBack
       await unit.close()
       await expect(unit.putRecord('alpha', 'k', {})).rejects.toMatchObject({ code: 'closed' })
       await expect(unit.loadAll()).rejects.toMatchObject({ code: 'closed' })
+      await expect(unit.batch!([])).rejects.toMatchObject({ code: 'closed' })
       await backend.close()
       await backend.close()
     })

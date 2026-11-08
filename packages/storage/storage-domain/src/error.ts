@@ -1,12 +1,16 @@
 /**
  * Error vocabulary of the domain data form.
- * @module @deepseek-ai/dsh-storage-domain/src/error
+ * @module @moonweaveai/dsh-storage-domain/src/error
  */
 
 /** Discriminant codes carried by every {@link DomainError}. */
 export type DomainErrorCode =
   | 'already-open'
   | 'facet-unsupported'
+  | 'atomic-unsupported'
+  | 'migration-unsupported'
+  | 'version-mismatch'
+  | 'commit-uncertain'
   | 'invalid-record'
   | 'missing-key'
   | 'closed'

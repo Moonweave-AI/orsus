@@ -1,7 +1,7 @@
-- id: llm-deepseek
+- id: llm-cantilune
   config:
     models:
-      - id: deepseek-v4-flash
+      - id: cantilune-v4-flash
         toolUpdate: in-history
 
 - insert:

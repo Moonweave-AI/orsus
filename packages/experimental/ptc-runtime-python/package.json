@@ -1,10 +1,10 @@
 {
-  "name": "@deepseek-ai/dsh-experimental-ptc-runtime-python",
-  "description": "CPython subprocess implementation of the DeepSeek Harness PTC execution seam",
+  "name": "@moonweaveai/dsh-experimental-ptc-runtime-python",
+  "description": "CPython subprocess implementation of the Cantilune PTC execution seam",
   "version": "0.2.1-rc.2",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/experimental/ptc-runtime-python"
   },
   "type": "module",
@@ -24,26 +24,26 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/dsh-ptc-runtime": "workspace:*",
-    "@deepseek-ai/dsh-timeout": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-util-values": "workspace:*",
-    "@deepseek-ai/dsh-sandbox": "workspace:*",
-    "@deepseek-ai/dsh-sandbox-policy": "workspace:*"
+    "@moonweaveai/dsh-ptc-runtime": "workspace:*",
+    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-sandbox-policy": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-ptc-runtime": "workspace:*",
-    "@deepseek-ai/dsh-timeout": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-util-values": "workspace:*",
-    "@deepseek-ai/dsh-sandbox": "workspace:*",
-    "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
-    "@deepseek-ai/dsh-sandbox-local": "workspace:*",
-    "@deepseek-ai/dsh-session-projection": "workspace:*",
-    "@deepseek-ai/dsh-session": "workspace:*"
+    "@moonweaveai/dsh-ptc-runtime": "workspace:*",
+    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
+    "@moonweaveai/dsh-sandbox-local": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@moonweaveai/schemastery": "workspace:~"
   },
   "publishConfig": {
     "access": "public"

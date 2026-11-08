@@ -1,13 +1,13 @@
 {
-  "name": "@deepseek-ai/dsh-session-persistence-jsonl",
-  "description": "JSONL durable session persistence backend for the DeepSeek Harness",
+  "name": "@moonweaveai/dsh-session-persistence-jsonl",
+  "description": "JSONL durable session persistence backend for the Cantilune",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/session/session-persistence-jsonl"
   },
   "type": "module",
@@ -30,24 +30,24 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/dsh-session": "workspace:*",
-    "@deepseek-ai/dsh-session-persistence": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~"
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-llm": "workspace:*",
-    "@deepseek-ai/dsh-session-format": "workspace:*",
-    "@deepseek-ai/dsh-session-format-catalog": "workspace:*",
-    "@deepseek-ai/dsh-session-format-v3-to-v4": "workspace:*",
-    "@deepseek-ai/node-addon-system": "workspace:~",
-    "@deepseek-ai/schemastery": "workspace:~",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session-format": "workspace:*",
+    "@moonweaveai/dsh-session-format-catalog": "workspace:*",
+    "@moonweaveai/dsh-session-format-v3-to-v4": "workspace:*",
+    "@moonweaveai/node-addon-system": "workspace:~",
+    "@moonweaveai/schemastery": "workspace:~",
     "koffi": "3.1.1",
     "p-limit": "7.3.3"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-session": "workspace:*",
-    "@deepseek-ai/dsh-session-format-v0-to-v1": "workspace:*",
-    "@deepseek-ai/dsh-session-persistence": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~"
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-format-v0-to-v1": "workspace:*",
+    "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~"
   }
 }

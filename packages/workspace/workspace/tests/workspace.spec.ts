@@ -3,15 +3,15 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
-import Storage from '@deepseek-ai/dsh-storage'
-import type { StorageBackend } from '@deepseek-ai/dsh-storage'
-import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
-import type { DomainChanged } from '@deepseek-ai/dsh-storage-domain'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionHeader } from '@deepseek-ai/dsh-session'
-import { SessionPersistenceRevision } from '@deepseek-ai/dsh-session-persistence'
-import type { SessionPersistenceSnapshot } from '@deepseek-ai/dsh-session-persistence'
+import { Context } from '@moonweaveai/cordis'
+import Storage from '@moonweaveai/dsh-storage'
+import type { StorageBackend } from '@moonweaveai/dsh-storage'
+import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import type { DomainChanged } from '@moonweaveai/dsh-storage-domain'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session'
+import type { SessionHeader } from '@moonweaveai/dsh-session'
+import { SessionPersistenceRevision } from '@moonweaveai/dsh-session-persistence'
+import type { SessionPersistenceSnapshot } from '@moonweaveai/dsh-session-persistence'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import WorkspaceRegistry, {
   WorkspaceId,
@@ -1538,7 +1538,7 @@ describe('first-use Workspace preparation', () => {
 })
 
 // The registry knows no family: the providers merge theirs, and this suite merges its own.
-declare module '@deepseek-ai/dsh-workspace/types' {
+declare module '@moonweaveai/dsh-workspace/types' {
   interface SessionActivityKindMap {
     probe: true
     'probe-items': true

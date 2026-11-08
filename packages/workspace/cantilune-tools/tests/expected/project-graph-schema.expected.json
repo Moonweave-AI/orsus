@@ -1,0 +1,427 @@
+[
+  {
+    "name": "project_graph_overview",
+    "description": "Read the authorized project overview first. Returns source revision watermarks, current plan, progress and bounded navigation nodes. Summaries are navigation facts, not acceptance evidence. Follow continuation when complete coverage is needed.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Include retained historical nodes and versions; overview defaults to current facts."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum combined records, 1–100."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "description": "Complete UTF-8 JSON response budget, including metadata."
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "ifRevision": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "nodeKinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "project",
+              "plan",
+              "phase",
+              "milestone",
+              "task",
+              "member",
+              "project-role",
+              "run",
+              "review",
+              "data-reference",
+              "checkpoint",
+              "decision"
+            ]
+          }
+        },
+        "edgeKinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "CONTAINS",
+              "PART_OF",
+              "DEPENDS_ON",
+              "DELIVERS_TO",
+              "ASSIGNED_TO",
+              "HAS_ROLE",
+              "EXECUTED_BY",
+              "USES",
+              "PRODUCES",
+              "REVIEWS",
+              "SUPPORTED_BY",
+              "BLOCKED_BY",
+              "SUPERSEDES"
+            ]
+          }
+        },
+        "ownerId": {
+          "type": "string"
+        },
+        "phaseId": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "spaceId",
+        "projectId"
+      ]
+    }
+  },
+  {
+    "name": "project_graph_expand",
+    "description": "Expand only relevant graph neighbors using node IDs, direction, types and bounded depth. Current permission and graph revision bind every page; restart after revision conflicts. No document bodies or new access.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Include retained historical nodes and versions; overview defaults to current facts."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum combined records, 1–100."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "description": "Complete UTF-8 JSON response budget, including metadata."
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "ifRevision": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "string"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out",
+            "both"
+          ]
+        },
+        "depth": {
+          "type": "integer"
+        },
+        "nodeKinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "project",
+              "plan",
+              "phase",
+              "milestone",
+              "task",
+              "member",
+              "project-role",
+              "run",
+              "review",
+              "data-reference",
+              "checkpoint",
+              "decision"
+            ]
+          }
+        },
+        "edgeKinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "CONTAINS",
+              "PART_OF",
+              "DEPENDS_ON",
+              "DELIVERS_TO",
+              "ASSIGNED_TO",
+              "HAS_ROLE",
+              "EXECUTED_BY",
+              "USES",
+              "PRODUCES",
+              "REVIEWS",
+              "SUPPORTED_BY",
+              "BLOCKED_BY",
+              "SUPERSEDES"
+            ]
+          }
+        }
+      },
+      "required": [
+        "spaceId",
+        "projectId",
+        "focus"
+      ]
+    }
+  },
+  {
+    "name": "project_graph_path",
+    "description": "Find a bounded typed relationship path between visible graph nodes. No returned path within these bounds does not establish absence in the complete graph.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Include retained historical nodes and versions; overview defaults to current facts."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum combined records, 1–100."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "description": "Complete UTF-8 JSON response budget, including metadata."
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "ifRevision": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out",
+            "both"
+          ]
+        },
+        "edgeKinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "CONTAINS",
+              "PART_OF",
+              "DEPENDS_ON",
+              "DELIVERS_TO",
+              "ASSIGNED_TO",
+              "HAS_ROLE",
+              "EXECUTED_BY",
+              "USES",
+              "PRODUCES",
+              "REVIEWS",
+              "SUPPORTED_BY",
+              "BLOCKED_BY",
+              "SUPERSEDES"
+            ]
+          }
+        },
+        "maxDepth": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "spaceId",
+        "projectId",
+        "from",
+        "to"
+      ]
+    }
+  },
+  {
+    "name": "project_graph_changes",
+    "description": "Compare the current authorized projection to a retained graph revision. Returns bounded changed records; an expired baseline requires a fresh overview. Permission revocation never reveals former hidden nodes.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Include retained historical nodes and versions; overview defaults to current facts."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum combined records, 1–100."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "description": "Complete UTF-8 JSON response budget, including metadata."
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "ifRevision": {
+          "type": "string"
+        },
+        "since": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "spaceId",
+        "projectId",
+        "since"
+      ]
+    }
+  },
+  {
+    "name": "project_graph_inspect",
+    "description": "Inspect one visible project graph node and its authoritative revision, typed references, and available operations. Read original evidence through Data Tree; graph summaries cannot accept a task.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Include retained historical nodes and versions; overview defaults to current facts."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum combined records, 1–100."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "description": "Complete UTF-8 JSON response budget, including metadata."
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "ifRevision": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "spaceId",
+        "projectId",
+        "nodeId"
+      ]
+    }
+  },
+  {
+    "name": "project_execution_next",
+    "description": "Explain next work and blockers from current project records and dependencies without starting anything. Admission rechecks current permissions, reviewer independence, execution scope and limits; candidates are not authorization.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Include retained historical nodes and versions; overview defaults to current facts."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum combined records, 1–100."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "description": "Complete UTF-8 JSON response budget, including metadata."
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "ifRevision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "spaceId",
+        "projectId"
+      ]
+    }
+  },
+  {
+    "name": "project_checkpoint",
+    "description": "Retain an idempotent project observation or read an existing checkpoint. Captures graph revision and references only, not atomic content snapshots or execution rollback. Existing checkpoint IDs never authorize restoring tasks or acceptance.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "spaceId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Include retained historical nodes and versions; overview defaults to current facts."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum combined records, 1–100."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "description": "Complete UTF-8 JSON response budget, including metadata."
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "ifRevision": {
+          "type": "string"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "checkpointId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "spaceId",
+        "projectId"
+      ]
+    }
+  }
+]

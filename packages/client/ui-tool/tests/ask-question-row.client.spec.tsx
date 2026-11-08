@@ -9,17 +9,17 @@
  * results.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
+import { useDisclosure } from '@moonweaveai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import type { ToolCallBlock, ToolResultNode } from '@moonweaveai/dsh-client-ui-chat/client'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
 // Export discipline: packages/client/AGENTS.md.
 import { AskQuestionRow, askQuestionToolview } from '../src/client/tool/toolviews/ask-question-row.tsx'
 import type { UserQuestionPanels } from '../src/client/contract/slots.ts'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
-import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { zh } from '@moonweaveai/dsh-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@moonweaveai/dsh-util-values'
 
 afterEach(cleanup)
 
@@ -387,7 +387,7 @@ describe('AskQuestionRow', () => {
 
   it('expands a successful result as paired questions and readable answer lines', () => {
     render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, answers([
-      { id: 'scope', selected: ['deepseek-harness'] },
+      { id: 'scope', selected: ['cantilune'] },
       { id: 'goal', selected: ['Develop a feature'], custom: 'Keep the API small' },
       { id: 'notes', selected: [] },
     ])))} />)
@@ -398,7 +398,7 @@ describe('AskQuestionRow', () => {
     expect(screen.getByText('Develop a feature')).toBeTruthy()
     expect(screen.getByText('Keep the API small')).toBeTruthy()
     expect(screen.getByText('Which project should this apply to?')).toBeTruthy()
-    expect(screen.getByText('deepseek-harness')).toBeTruthy()
+    expect(screen.getByText('cantilune')).toBeTruthy()
     expect(screen.getByText('Anything else?')).toBeTruthy()
     expect(screen.getByText('未回答')).toBeTruthy()
     expect(screen.queryByText(/"questions"/)).toBeNull()
@@ -493,7 +493,7 @@ describe('AskQuestionRow', () => {
   it('keeps generic diagnostics when a valid answer result includes a non-text block', () => {
     const resultText = answers([
       { id: 'goal', selected: ['Develop a feature'] },
-      { id: 'scope', selected: ['deepseek-harness'] },
+      { id: 'scope', selected: ['cantilune'] },
       { id: 'notes', selected: [] },
     ])
     const view = render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, resultText, {

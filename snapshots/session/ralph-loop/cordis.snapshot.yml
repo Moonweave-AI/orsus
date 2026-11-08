@@ -1,24 +1,24 @@
 # Keyless replay for the `ralph` composition. The shared replay patch in
 # `text-turn/cordis.snapshot.yml` applies only to the `default` composition, so
 # a sibling composition restates those swaps and adds its own rows.
-- id: llm-deepseek
-  name: '@deepseek-ai/dsh-llm-deepseek-api-key'
+- id: llm-cantilune
+  name: '@moonweaveai/dsh-llm-cantilune-api-key'
   disabled: true
 
-- id: plugin-package-inventory-deepseek
+- id: plugin-package-inventory-cantilune
   disabled: true
 
 - id: session-title-llm
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@deepseek-ai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/dsh-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: sandbox
-  name: '@deepseek-ai/dsh-sandbox-local'
+  name: '@moonweaveai/dsh-sandbox-local'
   config:
     runnerCommand:
       - bash
@@ -30,23 +30,23 @@
 
 - insert:
     - id: llm-replay
-      name: '@deepseek-ai/dsh-llm-replay'
+      name: '@moonweaveai/dsh-llm-replay'
       config:
         providers:
-          - id: deepseek-official
-            name: DeepSeek
+          - id: cantilune-official
+            name: Cantilune
             models:
-              - id: deepseek-v4-flash
+              - id: cantilune-v4-flash
               - id: deepseek-v4-pro
-          - id: deepseek-messages
-            name: DeepSeek Messages
+          - id: cantilune-messages
+            name: Cantilune Messages
             models:
-              - id: deepseek-v4-flash
+              - id: cantilune-v4-flash
               - id: deepseek-v4-pro
 
 - insert:
     - id: tool-ralph
-      name: '@deepseek-ai/dsh-tool-ralph'
+      name: '@moonweaveai/dsh-tool-ralph'
       config:
         subagentProvider: spawn
         maxRounds: 64

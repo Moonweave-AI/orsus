@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/boss-employer-selection/guide.md
+/:
+  en: 35d829904f7bbe15
+  zh: f4d760cbea8e6e1c
+/select-a-company-for-boss-f5:
+  en: 03fe9da32f5c8d06
+  zh: 993b895b1ef1c065
+/select-a-company-for-boss-f5/change:
+  en: 36ac02a48d179eaf
+  zh: df73c71714decf96
+/select-a-company-for-boss-f5/migration:
+  en: 00772b59843c764b
+  zh: 99097ebd7d4d9256

@@ -5,60 +5,60 @@
 /:
   en: 860509fb08c860f4
   zh: b2c4448e8afc1f12
-/deepseek-ai-dsh-llm:
-  en: 919467ab4b4ef583
-  zh: cb5752f140e58813
-/deepseek-ai-dsh-llm/summary:
-  en: 9b9ea6fea3088244
-  zh: 09f2eb6606a030da
-/deepseek-ai-dsh-llm/table-of-contents:
+/moonweaveai-dsh-llm:
+  en: 2d765d0419410e91
+  zh: 48f84599a7c8a439
+/moonweaveai-dsh-llm/summary:
+  en: 104c603a97a909ef
+  zh: b47a6827a5b36e67
+/moonweaveai-dsh-llm/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/deepseek-ai-dsh-llm/use-this-package:
+/moonweaveai-dsh-llm/use-this-package:
   en: 33738e61ce410ac0
   zh: 363760460f4d4bed
-/deepseek-ai-dsh-llm/use-this-package/when-to-choose-it:
-  en: c3ecb5a1421f27db
-  zh: 4bbd3c0e513845e1
-/deepseek-ai-dsh-llm/use-this-package/minimal-composition:
+/moonweaveai-dsh-llm/use-this-package/when-to-choose-it:
+  en: 4bfa8657bfa679b6
+  zh: 42c0e9c279dfd378
+/moonweaveai-dsh-llm/use-this-package/minimal-composition:
   en: 9d481d19dc52e404
   zh: aa09cf4462e93ba6
-/deepseek-ai-dsh-llm/use-this-package/what-you-can-do:
+/moonweaveai-dsh-llm/use-this-package/what-you-can-do:
   en: dc61eb86585f6e0d
   zh: 9c0d6b240dfd2cda
-/deepseek-ai-dsh-llm/use-this-package/failures-and-recovery:
+/moonweaveai-dsh-llm/use-this-package/failures-and-recovery:
   en: 311d8c92447b7094
   zh: 68cf5cb1c3853cc1
-/deepseek-ai-dsh-llm/understand-the-implementation:
+/moonweaveai-dsh-llm/understand-the-implementation:
   en: 9630d7e26193a512
   zh: 94222c2a487c4b8c
-/deepseek-ai-dsh-llm/understand-the-implementation/design-philosophy:
+/moonweaveai-dsh-llm/understand-the-implementation/design-philosophy:
   en: 12d0444c18a397c7
   zh: 9d4a5468b4bb7fcd
-/deepseek-ai-dsh-llm/understand-the-implementation/source-map:
+/moonweaveai-dsh-llm/understand-the-implementation/source-map:
   en: ae1618577f4e8364
   zh: a6e8ab1563c08dfb
-/deepseek-ai-dsh-llm/understand-the-implementation/main-flow:
+/moonweaveai-dsh-llm/understand-the-implementation/main-flow:
   en: c95d4947745e39bb
   zh: ec37b969f27629e2
-/deepseek-ai-dsh-llm/understand-the-implementation/invariants:
+/moonweaveai-dsh-llm/understand-the-implementation/invariants:
   en: 0163a050239248e5
   zh: 885c95bedcbe2ff4
-/deepseek-ai-dsh-llm/further-exploration:
-  en: 37e1d696afef8a88
-  zh: 81f99c4507663cad
-/deepseek-ai-dsh-llm/model-experience:
+/moonweaveai-dsh-llm/further-exploration:
+  en: 2d02e9ebd15ea87d
+  zh: 723a5abb9bd6a44a
+/moonweaveai-dsh-llm/model-experience:
   en: fa5677003ad6bc0a
   zh: ba33cfc860d9c37c
-/deepseek-ai-dsh-llm/model-experience/kv-cache-effect:
+/moonweaveai-dsh-llm/model-experience/kv-cache-effect:
   en: a81634136baef72f
   zh: b92dda883986b0e1
-/deepseek-ai-dsh-llm/known-limitations-and-deferred-work:
-  en: d60b9121545c99ec
-  zh: 3d4434a0e427470b
-/deepseek-ai-dsh-llm/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-dsh-llm/known-limitations-and-deferred-work:
+  en: 222508c1841c21cb
+  zh: 7decf3c48cfa898d
+/moonweaveai-dsh-llm/known-limitations-and-deferred-work/dev-note:
   en: ecbc333b88e14d88
   zh: 77c725d92efd8646
-/deepseek-ai-dsh-llm/known-limitations-and-deferred-work/dev-note/open-items:
+/moonweaveai-dsh-llm/known-limitations-and-deferred-work/dev-note/open-items:
   en: 6b1a7e903e13ee21
   zh: bb62f2b1cc484bd5

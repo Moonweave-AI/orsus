@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/whatsapp-channel-updates/guide.md
+/:
+  en: d66db1f71aaf94ca
+  zh: d636d90c2e5a443a
+/whatsapp-channels-f2-defaults-to-updates:
+  en: 227e12de63be4090
+  zh: f86d8e772dc727b0
+/whatsapp-channels-f2-defaults-to-updates/change:
+  en: 6bb5351076d8a3b2
+  zh: 018b7092d3de34d0
+/whatsapp-channels-f2-defaults-to-updates/migration:
+  en: 4510386f47c4e1f5
+  zh: 0c0aa87c8d547ea6

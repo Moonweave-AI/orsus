@@ -9,7 +9,7 @@
  * the same AST walk as docs/cordis-catalog, so this data and the rendered
  * docs cannot diverge.
  *
- * @module @deepseek-ai/dsh-tool-cordis/api-catalog
+ * @module @moonweaveai/dsh-tool-cordis/api-catalog
  */
 
 /* jscpd:ignore-start */
@@ -224,7 +224,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'agents',
     summary: 'Agent service (`ctx.agents`): tracks live agents and carries the initiating Agent through one process-local asynchronous driver chain.',
-    description: 'Agent service (`ctx.agents`): tracks live agents and carries the initiating Agent through one process-local asynchronous driver chain. Agent *creation* is provided by whichever plugin implements the AgentFactory (`@deepseek-ai/dsh-agent-loop`), registered via setFactory.\n\nInitiator methods provide same-process causal attribution only. Ambient presence is neither liveness proof nor authorization; subjects and owners remain explicit, as does identity at worker, process, persistence, and wire boundaries. Returned Promise boundaries drain during teardown, except a nested lineage that starts an owning-fiber unload is excluded from its own drain.',
+    description: 'Agent service (`ctx.agents`): tracks live agents and carries the initiating Agent through one process-local asynchronous driver chain. Agent *creation* is provided by whichever plugin implements the AgentFactory (`@moonweaveai/dsh-agent-loop`), registered via setFactory.\n\nInitiator methods provide same-process causal attribution only. Ambient presence is neither liveness proof nor authorization; subjects and owners remain explicit, as does identity at worker, process, persistence, and wire boundaries. Returned Promise boundaries drain during teardown, except a nested lineage that starts an owning-fiber unload is excluded from its own drain.',
     methods: [
       {
         signature: 'currentInitiator(): Agent | undefined',
@@ -558,6 +558,170 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Reserve the sole provider slot until the contribution is disposed. A second registration fails even when it repeats the current name. Providers must stop their tools and await owned work before releasing this registration.',
         parameters: [{ name: 'name', description: 'provider-owned name used in registration diagnostics.' }],
         returns: 'the effect disposer for this exact registration.',
+      },
+    ],
+  },
+  {
+    key: 'cantiluneAccount',
+    summary: 'Account operations; only Host consumers can obtain a request credential.',
+    description: 'Account operations; only Host consumers can obtain a request credential.',
+    methods: [
+      {
+        signature: 'abstract getState(): Promise<AccountView>',
+        description: 'Read stored-account presence and the latest login attempt.',
+        parameters: [],
+        returns: 'a snapshot without credentials or PKCE secrets.',
+      },
+      {
+        signature: 'abstract getProfile(client: AccountClientMetadata): Promise<AccountDetails[\'profile\'] | null>',
+        description: 'Query Platform profile independently of wallet balances. A ready result whose stable profile ID first becomes available or changes notifies identity-enabled watch consumers, so they re-read getPlatformSession; repeated IDs stay silent.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
+        returns: 'profile outcome, or null if signed out or the grant changed during the query.',
+      },
+      {
+        signature: 'abstract getBalance(client: AccountClientMetadata): Promise<AccountDetails[\'balance\'] | null>',
+        description: 'Query Platform recharge and bonus wallet balances independently of profile data.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
+        returns: 'balance outcome, or null if signed out or the grant changed during the query.',
+      },
+      {
+        signature: 'abstract getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null>',
+        description: 'Query the granted bonuses Platform has not yet recorded as displayed.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call; its language selects the server-authored message.' }],
+        returns: 'bonuses with their account, or null if signed out or the grant changed during the query.',
+      },
+      {
+        signature: 'abstract ackBonusNotified(accountId: AccountUserId, orderId: AccountBonusOrderId, client: AccountClientMetadata): Promise<boolean>',
+        description: 'Record one displayed bonus as notified for the account it belongs to.',
+        parameters: [{ name: 'accountId', description: 'account the notification was read for; a different current account is never acknowledged.' }, { name: 'orderId', description: 'granted bonus order the user saw.' }, { name: 'client', description: 'identity of the requesting UI for this call.' }],
+        returns: 'true once Platform records the acknowledgement; false if signed out or the account changed.',
+      },
+      {
+        signature: 'abstract startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\'): Promise<AccountView>',
+        description: 'Join an active attempt or start browser authorization.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI; a new attempt captures it, and joining retains the original attempt\'s identity.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin, including any SSH local port.' }, { name: 'loginSource', description: 'initiating UI, used to return from a failed exchange.' }],
+        returns: 'the initial snapshot without waiting for browser approval.',
+      },
+      {
+        signature: 'register(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', email: string, password: string): Promise<AccountView>',
+        description: 'Create an email account, then continue with the same browser grant used by startSignIn. Product features keep using that grant.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'email', description: 'address for the new account.' }, { name: 'password', description: 'secret chosen for the new account.' }],
+        returns: 'the login snapshot. The default service has no directory and rejects the call.',
+      },
+      {
+        signature: 'signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', email: string, password: string): Promise<AccountView>',
+        description: 'Check an email and password, then continue with the same browser grant used by startSignIn.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'email', description: 'address of an existing account.' }, { name: 'password', description: 'secret for that account.' }],
+        returns: 'the login snapshot. The default service has no directory and rejects the call.',
+      },
+      {
+        signature: 'startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', provider: \'google\' | \'github\' | \'apple\', intent: \'login\' | \'register\'): Promise<AccountView>',
+        description: 'Prove an account with Google, GitHub, or Apple, then continue with the same browser grant.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'provider', description: 'external account provider.' }, { name: 'intent', description: 'create an account, or enter an existing one.' }],
+        returns: 'the login snapshot. The default service has no provider clients and rejects the call.',
+      },
+      {
+        signature: 'abstract cancelSignIn(id: SignInAttemptId): Promise<AccountView>',
+        description: 'Cancel only the named attempt; committing attempts settle before returning.',
+        parameters: [{ name: 'id', description: 'attempt identity from this Host.' }],
+        returns: 'state after cancellation or an already-started commit.',
+      },
+      {
+        signature: 'abstract signOut(client: AccountClientMetadata): Promise<AccountView>',
+        description: 'Remove the local grant while retaining API keys; the provider revokes it in the background.',
+        parameters: [{ name: 'client', description: 'identity of the requesting UI, captured for the background revocation retries.' }],
+        returns: 'the signed-out state after local removal; remote failures never restore the grant.',
+      },
+      {
+        signature: 'abstract watch(signal: AbortSignal, includeIdentityChanges?: boolean): AsyncIterable<AccountView>',
+        description: 'Subscribe to snapshots including a complete initial state.',
+        parameters: [{ name: 'signal', description: 'subscription lifetime; ending it never cancels login.' }, { name: 'includeIdentityChanges', description: 'also notify when cached Platform identity changes; defaults to false.' }],
+        returns: 'complete snapshots as account state changes.',
+      },
+      {
+        signature: 'abstract resolveToken(url: string): Promise<string | undefined>',
+        description: 'Resolve a credential only for the inference origin allowed by the provider.',
+        parameters: [{ name: 'url', description: 'actual request destination or API base URL.' }],
+        returns: 'stored token, or undefined for other origins or a signed-out account.',
+      },
+      {
+        signature: 'abstract rejectToken(token: string): Promise<void>',
+        description: 'Remove an inference-rejected token only while it still matches the stored login.',
+        parameters: [{ name: 'token', description: 'token captured by the rejected inference request.' }],
+        returns: 'after matching credentials are removed and the expiry notification is emitted.',
+      },
+      {
+        signature: 'abstract getPlatformSession(): Promise<PlatformSession | null>',
+        description: 'Read credentials for the configured Platform origin, bound to their issuing environment, and pair them with the account ID from the last successful profile read; no profile request is made.',
+        parameters: [],
+        returns: 'a Host-only snapshot, or null while signed out or when the credential changed during the read.',
+      },
+      {
+        signature: 'abstract getDeviceIdentity(): Promise<{ deviceId?: string; userId?: AccountUserId; osVersion: string }>',
+        description: 'Read existing login identity without creating a device or returning credentials.',
+        parameters: [],
+        returns: 'optional device/account identifiers and the provider\'s OS version string.',
+      },
+      {
+        signature: 'sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>',
+        description: 'Sessions the signed-in person may see. The default keeps every session.',
+        parameters: [{ name: 'ids', description: 'session ids being listed.' }],
+        returns: 'the visible subset.',
+      },
+      {
+        signature: 'noteSession(_id: string): Promise<void>',
+        description: 'Remember which account created a session. The default records nothing.',
+        parameters: [{ name: '_id', description: 'new session id.' }],
+      },
+      {
+        signature: 'updateLocalProfile(_name: string | null | undefined, _avatar: string | null | undefined): Promise<AccountDetails[\'profile\'] | null>',
+        description: 'Change the Cantilune display name or picture without changing the bound provider account.',
+        parameters: [{ name: '_name', description: 'replacement name, or null to show the provider name again.' }, { name: '_avatar', description: 'data URL, null to show the provider picture, or undefined to leave the picture.' }],
+        returns: 'the profile after the change, or null when nobody is signed in.',
+      },
+    ],
+  },
+  {
+    key: 'cantiluneLlmApiExtensions',
+    summary: 'Registry of independently owned top-level fields for official Cantilune requests.',
+    description: 'Registry of independently owned top-level fields for official Cantilune requests.',
+    methods: [
+      {
+        signature: 'register<K extends keyof CantiluneLlmApiExtensionMap>( field: K, provider: CantiluneLlmApiExtensionProvider<CantiluneLlmApiExtensionMap[K]>, ): () => Promise<void>',
+        description: 'Register the sole provider of one top-level request field. Registration is effect-scoped.',
+        parameters: [{ name: 'field', description: 'declaration-merged field owned by the provider.' }, { name: 'provider', description: 'request-time field preparation and optional acceptance behavior.' }],
+        returns: 'disposer that releases the field.',
+      },
+      {
+        signature: 'async prepare(request: CantiluneLlmApiExtensionRequest): Promise<PreparedCantiluneLlmApiExtensions>',
+        description: 'Prepare every currently registered field from one immutable base request. A provider whose preparation throws, or whose value cannot be cloned, is omitted from this request; the first such failure per field is logged. Only cancellation rejects. Field values are cloned and frozen; providers retain no mutable alias to the outgoing request.',
+        parameters: [{ name: 'request', description: 'exact serialized request facts before extension fields.' }],
+        returns: 'detached fields and their idempotent joint acceptance transaction.',
+      },
+    ],
+  },
+  {
+    key: 'cantiluneTools',
+    summary: 'Own native group availability independently from each authenticated Agent scope.',
+    description: 'Own native group availability independently from each authenticated Agent scope. Group providers are ordinary Loader plugins; they contribute no global tools.',
+    methods: [
+      {
+        signature: 'register(group: CantiluneToolGroup): () => Promise<void>',
+        description: 'Activate one group for existing and future selected Agent installations. Provider disposal removes its tools from every live installation.',
+        parameters: [{ name: 'group', description: 'Unique semantic group owned by the calling plugin.' }],
+        returns: 'Provider-owned disposer that withdraws that group.',
+      },
+      {
+        signature: 'groups(): readonly CantiluneToolGroup[]',
+        description: 'Read currently active providers in semantic group order.',
+        parameters: [],
+        returns: 'Groups whose Loader-owned provider is active.',
+      },
+      {
+        signature: 'install(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[] = GROUPS): () => Promise<void>',
+        description: 'Install active selected groups for one authenticated Agent. Disabled groups stay absent; subsequent provider enablement or HMR updates this same scope. Callers must dispose the installation before releasing its trusted callbacks.',
+        parameters: [{ name: 'agent', description: 'Exact Agent owning all tool registrations and cleanup.' }, { name: 'execution', description: 'Trusted application operations retaining current authorization.' }, { name: 'groups', description: 'Explicit selected groups; omission selects all four providers.' }],
+        returns: 'Agent-owned disposer removing this installation and its registrations.',
       },
     ],
   },
@@ -911,106 +1075,154 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'deepseekAccount',
-    summary: 'Account operations; only Host consumers can obtain a request credential.',
-    description: 'Account operations; only Host consumers can obtain a request credential.',
+    key: 'dataTree',
+    summary: 'Durable source-neutral catalog, exact references, bounded snapshots, and individually receipted writes.',
+    description: 'Durable source-neutral catalog, exact references, bounded snapshots, and individually receipted writes.',
     methods: [
       {
-        signature: 'abstract getState(): Promise<AccountView>',
-        description: 'Read stored-account presence and the latest login attempt.',
-        parameters: [],
-        returns: 'a snapshot without credentials or PKCE secrets.',
+        signature: 'register(adapter: DataAdapter): () => Promise<void>',
+        description: 'Register one authoritative source kind. Duplicate kinds reject. The owner attaches the disposer to ctx.effect; disposal removes the registration and waits for already admitted operations before releasing the provider.',
+        parameters: [{ name: 'adapter', description: 'Source provider whose permissions are checked on every call.' }],
+        returns: 'asynchronous disposer for this exact registration.',
       },
       {
-        signature: 'abstract getProfile(client: AccountClientMetadata): Promise<AccountDetails[\'profile\'] | null>',
-        description: 'Query Platform profile independently of wallet balances. A ready result whose stable profile ID first becomes available or changes notifies identity-enabled watch consumers, so they re-read getPlatformSession; repeated IDs stay silent.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
-        returns: 'profile outcome, or null if signed out or the grant changed during the query.',
+        signature: 'registerRetentionRoots(provider: (access: DataAccess) => Promise<readonly DataReference[]>): () => Promise<void>',
+        description: 'Register durable task, candidate, acceptance, and other external fixed-reference roots. Providers enumerate only currently authorized metadata; the service checks each returned target again before using or counting it.',
+        parameters: [{ name: 'provider', description: 'Current external retention roots for the trusted caller.' }],
+        returns: 'disposer which removes this provider and drains admitted requests before releasing its dependencies.',
       },
       {
-        signature: 'abstract getBalance(client: AccountClientMetadata): Promise<AccountDetails[\'balance\'] | null>',
-        description: 'Query Platform recharge and bonus wallet balances independently of profile data.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
-        returns: 'balance outcome, or null if signed out or the grant changed during the query.',
+        signature: 'registerBacklinks(provider: (access: DataAccess, target: DataTarget) => Promise<readonly DataBacklink[]>): () => Promise<void>',
+        description: 'Register a rebuildable authoritative reference projection. Query results are deduplicated with manually retained index entries and reauthorized at both endpoints; providers cannot grant access by returning a record.',
+        parameters: [{ name: 'provider', description: 'Currently observed source references for one logical target.' }],
+        returns: 'disposer that removes the provider and drains admitted queries before releasing source dependencies.',
       },
       {
-        signature: 'abstract getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null>',
-        description: 'Query the granted bonuses Platform has not yet recorded as displayed.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI for this call; its language selects the server-authored message.' }],
-        returns: 'bonuses with their account, or null if signed out or the grant changed during the query.',
+        signature: 'resolve(access: DataAccess, reference: DataReference): Promise<DataResult<DataObject>>',
+        description: 'Resolve current or exact historical metadata. A fixed version is never replaced with current metadata.',
+        parameters: [{ name: 'access', description: 'Trusted, fresh caller permissions.' }, { name: 'reference', description: 'Logical object and current or pinned selection.' }],
+        returns: 'metadata or an explicit permission, source, identity, or version failure.',
       },
       {
-        signature: 'abstract ackBonusNotified(accountId: AccountUserId, orderId: AccountBonusOrderId, client: AccountClientMetadata): Promise<boolean>',
-        description: 'Record one displayed bonus as notified for the account it belongs to.',
-        parameters: [{ name: 'accountId', description: 'account the notification was read for; a different current account is never acknowledged.' }, { name: 'orderId', description: 'granted bonus order the user saw.' }, { name: 'client', description: 'identity of the requesting UI for this call.' }],
-        returns: 'true once Platform records the acknowledgement; false if signed out or the account changed.',
+        signature: 'query(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataObject>>>',
+        description: 'List one source container level; permissions are rechecked for every returned child.',
+        parameters: [{ name: 'access', description: 'Trusted caller permissions.' }, { name: 'target', description: 'Container identity.' }, { name: 'options', description: 'Finite page size and optional source cursor; omission starts at the first page.' }],
+        returns: 'bounded metadata with truthful completeness and an opaque cursor.',
       },
       {
-        signature: 'abstract startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\'): Promise<AccountView>',
-        description: 'Join an active attempt or start browser authorization.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI; a new attempt captures it, and joining retains the original attempt\'s identity.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin, including any SSH local port.' }, { name: 'loginSource', description: 'initiating UI, used to return from a failed exchange.' }],
-        returns: 'the initial snapshot without waiting for browser approval.',
+        signature: 'read(access: DataAccess, reference: DataReference, options: DataReadOptions): Promise<DataResult<DataContent>>',
+        description: 'Read exact source bytes with finite offset and byte budget. Snapshot retention never bypasses current authorization.',
+        parameters: [{ name: 'access', description: 'Trusted caller permissions.' }, { name: 'reference', description: 'Current or exact version selection.' }, { name: 'options', description: 'Explicit byte offset and maximum bytes.' }],
+        returns: 'bounded content or a typed failure; truncated source reads retain their total byte count.',
       },
       {
-        signature: 'abstract cancelSignIn(id: SignInAttemptId): Promise<AccountView>',
-        description: 'Cancel only the named attempt; committing attempts settle before returning.',
-        parameters: [{ name: 'id', description: 'attempt identity from this Host.' }],
-        returns: 'state after cancellation or an already-started commit.',
+        signature: 'retain(access: DataAccess, reference: DataReference): Promise<DataResult<DataObject>>',
+        description: 'Retain one exact source version through its adapter without copying bytes into execution metadata. Unsupported capture and exceeded source budgets remain explicit failures.',
+        parameters: [{ name: 'access', description: 'Current exact-version reader and source scopes.' }, { name: 'reference', description: 'Pinned version actually observed by the caller.' }],
+        returns: 'Retained source metadata, or a precise availability or capture failure.',
       },
       {
-        signature: 'abstract signOut(client: AccountClientMetadata): Promise<AccountView>',
-        description: 'Remove the local grant while retaining API keys; the provider revokes it in the background.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI, captured for the background revocation retries.' }],
-        returns: 'the signed-out state after local removal; remote failures never restore the grant.',
+        signature: 'history(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataVersion>>>',
+        description: 'Query source revisions without treating observed digests as retained content.',
+        parameters: [{ name: 'access', description: 'Trusted caller permissions.' }, { name: 'target', description: 'Stable object identity.' }, { name: 'options', description: 'Finite page size and optional cursor.' }],
+        returns: 'available and metadata-only versions, or an explicit failure.',
       },
       {
-        signature: 'abstract watch(signal: AbortSignal, includeIdentityChanges?: boolean): AsyncIterable<AccountView>',
-        description: 'Subscribe to snapshots including a complete initial state.',
-        parameters: [{ name: 'signal', description: 'subscription lifetime; ending it never cancels login.' }, { name: 'includeIdentityChanges', description: 'also notify when cached Platform identity changes; defaults to false.' }],
-        returns: 'complete snapshots as account state changes.',
+        signature: 'apply(access: DataAccess, request: DataChangeRequest): Promise<DataResult<DataChangeReceipt>>',
+        description: 'Apply an ordered request with a durable intent before each source write. Reusing a request with different fields rejects. Interrupted writes require adapter reconciliation; the coordinator never blindly replays an ambiguous operation.',
+        parameters: [{ name: 'access', description: 'Fresh trusted identity and scope permissions.' }, { name: 'request', description: 'Stable request id and ordered source operations; partial completion remains durable.' }],
+        returns: 'durable receipt or an admission failure. Receipt status describes actual source progress.',
       },
       {
-        signature: 'abstract resolveToken(url: string): Promise<string | undefined>',
-        description: 'Resolve a credential only for the inference origin allowed by the provider.',
-        parameters: [{ name: 'url', description: 'actual request destination or API base URL.' }],
-        returns: 'stored token, or undefined for other origins or a signed-out account.',
+        signature: 'snapshot(access: DataAccess, request: DataSnapshotRequest): Promise<DataResult<DataSnapshot>>',
+        description: 'Capture a fixed bounded scope, optionally retaining exact bytes. Verified means the enumerated source revisions were reread unchanged after capture; it does not promise a transaction across sources. Missing children and exceeded budgets produce a partial snapshot. requireVerified returns a conflict when verification fails, without publishing a snapshot.',
+        parameters: [{ name: 'access', description: 'Trusted caller permissions used throughout capture.' }, { name: 'request', description: 'Explicit roots and finite metadata/content budgets.' }],
+        returns: 'a durable snapshot whose coverage, consistency, and recoverability are independent facts.',
       },
       {
-        signature: 'abstract rejectToken(token: string): Promise<void>',
-        description: 'Remove an inference-rejected token only while it still matches the stored login.',
-        parameters: [{ name: 'token', description: 'token captured by the rejected inference request.' }],
-        returns: 'after matching credentials are removed and the expiry notification is emitted.',
+        signature: 'getSnapshot(access: DataAccess, snapshotId: DataSnapshotId): Promise<DataResult<DataSnapshot>>',
+        description: 'Read retained snapshot metadata and bytes after reauthorizing every member and root. Unauthorized members are removed and completeness is downgraded; a revoked root refuses the entire read.',
+        parameters: [{ name: 'access', description: 'Current trusted caller permissions.' }, { name: 'snapshotId', description: 'Durable capture identity.' }],
+        returns: 'the currently authorized snapshot view or an explicit failure.',
       },
       {
-        signature: 'abstract getPlatformSession(): Promise<PlatformSession | null>',
-        description: 'Read credentials for the configured Platform origin, bound to their issuing environment, and pair them with the account ID from the last successful profile read; no profile request is made.',
-        parameters: [],
-        returns: 'a Host-only snapshot, or null while signed out or when the credential changed during the read.',
+        signature: 'observe(access: DataAccess, target: DataTarget, options: { readonly after: number; readonly limit: number }): Promise<DataResult<DataPage<DataChangeEvent>>>',
+        description: 'Observe durable invalidations after a sequence; watch notifications require source re-reading before deletion claims.',
+        parameters: [{ name: 'access', description: 'Current trusted caller permissions.' }, { name: 'target', description: 'Scope root; events for its exact scope are filtered by object permissions.' }, { name: 'options', description: 'Exclusive sequence and finite page size.' }],
+        returns: 'permission-filtered events and a next sequence cursor when more events remain.',
       },
       {
-        signature: 'abstract getDeviceIdentity(): Promise<{ deviceId?: string; userId?: AccountUserId; osVersion: string }>',
-        description: 'Read existing login identity without creating a device or returning credentials.',
-        parameters: [],
-        returns: 'optional device/account identifiers and the provider\'s OS version string.',
+        signature: 'getRef(access: DataAccess, refId: string): Promise<DataResult<DataRef>>',
+        description: 'Resolve a named pointer after checking its current target permissions.',
+        parameters: [{ name: 'access', description: 'Current trusted permissions.' }, { name: 'refId', description: 'Durable named pointer id.' }],
+        returns: 'the authorized pointer or an explicit miss/denial.',
+      },
+      {
+        signature: 'updateRef(access: DataAccess, input: Omit<DataRef, \'revision\' | \'updatedAt\' | \'updatedBy\'>, expectedRevision: number): Promise<DataResult<DataRef>>',
+        description: 'Create or replace a named pointer using an exact revision. Accepted pointers identify evidence and never complete a task.',
+        parameters: [{ name: 'access', description: 'Current trusted permissions; write permission on all referenced roots is required.' }, { name: 'input', description: 'Exactly one reference or snapshot target with its pointer metadata.' }, { name: 'expectedRevision', description: 'Zero for creation, otherwise the currently observed pointer revision.' }],
+        returns: 'durable pointer or a conflict; existing state remains unchanged on rejection.',
+      },
+      {
+        signature: 'putBacklink(access: DataAccess, backlink: DataBacklink): Promise<DataResult<DataBacklink>>',
+        description: 'Add or replace a rebuildable backlink after checking current read permissions on both endpoints and write permission on the owning source. The index does not confer access or pin a dynamic target.',
+        parameters: [{ name: 'access', description: 'Trusted caller permissions.' }, { name: 'backlink', description: 'Stable index record and its reference endpoints.' }],
+        returns: 'the durable index entry or a permission failure.',
+      },
+      {
+        signature: 'backlinks(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataBacklink> & { readonly indexState: \'observed\' }>>',
+        description: 'Query the currently authorized part of the rebuildable backlink index.',
+        parameters: [{ name: 'access', description: 'Current trusted permissions for the target and each source.' }, { name: 'target', description: 'Exact logical target identity.' }, { name: 'options', description: 'Finite page size and optional numeric index cursor.' }],
+        returns: 'visible backlinks and an explicit observed index state; absence never establishes no references exist.',
+      },
+      {
+        signature: 'retentionPlan(access: DataAccess, options: { readonly before: number; readonly limit: number }): Promise<DataResult<{ readonly candidates: readonly DataVersion[]; readonly protectedCount: number }>>',
+        description: 'Plan unreferenced catalog versions for review. Every snapshot, pinned backlink, named reference, and recent observation protects its versions. Registered external roots protect task inputs and candidate/accepted evidence. Source-owned and retained content remain protected unconditionally; only obsolete metadata-only observations are candidates. This method deletes neither retained bytes nor user files.',
+        parameters: [{ name: 'access', description: 'Trusted permissions, rechecked for every candidate.' }, { name: 'options', description: 'Minimum retention timestamp and bounded result limit.' }],
+        returns: 'permission-filtered candidates and protected version count; no purge side effects occur.',
       },
     ],
   },
   {
-    key: 'deepseekLlmApiExtensions',
-    summary: 'Registry of independently owned top-level fields for official DeepSeek requests.',
-    description: 'Registry of independently owned top-level fields for official DeepSeek requests.',
+    key: 'desktopFeedProvider',
+    summary: 'Desktop Host collection and explicit native authorization.',
+    description: 'Desktop Host collection and explicit native authorization. Only the Electron shell opens sign-in windows.',
     methods: [
       {
-        signature: 'register<K extends keyof DeepSeekLlmApiExtensionMap>( field: K, provider: DeepSeekLlmApiExtensionProvider<DeepSeekLlmApiExtensionMap[K]>, ): () => Promise<void>',
-        description: 'Register the sole provider of one top-level request field. Registration is effect-scoped.',
-        parameters: [{ name: 'field', description: 'declaration-merged field owned by the provider.' }, { name: 'provider', description: 'request-time field preparation and optional acceptance behavior.' }],
-        returns: 'disposer that releases the field.',
+        signature: 'authorizeDouban?(url: string, signal?: AbortSignal): Promise<string | null>',
+        description: 'Open a dedicated trusted Douban login window and observe its first-party callback.',
+        parameters: [{ name: 'url', description: 'Exact bundled native public-client authorization URL.' }, { name: 'signal', description: 'Owner cancellation and authorization deadline.' }],
+        returns: 'Callback navigation observed by that window, or null when it closes without authorization.',
       },
       {
-        signature: 'async prepare(request: DeepSeekLlmApiExtensionRequest): Promise<PreparedDeepSeekLlmApiExtensions>',
-        description: 'Prepare every currently registered field from one immutable base request. A provider whose preparation throws, or whose value cannot be cloned, is omitted from this request; the first such failure per field is logged. Only cancellation rejects. Field values are cloned and frozen; providers retain no mutable alias to the outgoing request.',
-        parameters: [{ name: 'request', description: 'exact serialized request facts before extension fields.' }],
-        returns: 'detached fields and their idempotent joint acceptance transaction.',
+        signature: 'catalog(): readonly DesktopFeedSource[]',
+        description: 'List operations that the shell can run for this Host generation.',
+        parameters: [],
+        returns: 'The shell\'s advertised sources and capabilities.',
+      },
+      {
+        signature: 'accountKey(source: FeedSourceId, flow: FeedFlow, signal?: AbortSignal, scope?: DesktopFeedNativeScope, resource?: string): Promise<string | null>',
+        description: 'Identify the retained browser session that authorizes an operation.',
+        parameters: [{ name: 'source', description: 'Source advertised by the shell.' }, { name: 'flow', description: 'Read operation whose session authorizes access.' }, { name: 'signal', description: 'Cancellation of the lookup. Omission uses the provider lifetime.' }, { name: 'scope', description: 'Native command whose credential authorizes access. Omission selects the flow reader.' }, { name: 'resource', description: 'Selected instance origin for an instance flow. Omit for fixed providers.' }],
+        returns: 'Opaque account scope, or null when this flow has no verified browser identity.',
+      },
+      {
+        signature: 'read(source: FeedSourceId, flow: FeedFlow, input?: string, signal?: AbortSignal, expectedAccountKey?: string): Promise<DesktopFeedReadResult>',
+        description: 'Collect the selected feed through a shell adapter.',
+        parameters: [{ name: 'source', description: 'Source advertised by the shell.' }, { name: 'flow', description: 'Read operation advertised for the source.' }, { name: 'input', description: 'Resource required by the operation, omitted for fixed feeds.' }, { name: 'signal', description: 'Cancellation of the read. Omission uses the provider lifetime.' }, { name: 'expectedAccountKey', description: 'Account scope already selected by the Host, when the flow is private.' }],
+        returns: 'The collected snapshot or a collection status. Cancellation rejects.',
+      },
+      {
+        signature: 'search(source: FeedSourceId, query: string, signal?: AbortSignal, expectedAccountKey?: string): Promise<DesktopFeedReadResult>',
+        description: 'Search the provider through the shell adapter.',
+        parameters: [{ name: 'source', description: 'Source with an advertised native search.' }, { name: 'query', description: 'Text submitted to the source\'s fixed search operation.' }, { name: 'signal', description: 'Cancellation of the search. Omission uses the provider lifetime.' }, { name: 'expectedAccountKey', description: 'Account scope selected by the Host for private search.' }],
+        returns: 'Raw bounded items for Host retention, or a collection status. Cancellation rejects.',
+      },
+      {
+        signature: 'readItem(source: FeedSourceId, flow: FeedFlow, item: DesktopFeedDetailItem, signal?: AbortSignal, expectedAccountKey?: string): Promise<DesktopFeedReadResult>',
+        description: 'Retrieve a Host-retained item through its provider detail adapter.',
+        parameters: [{ name: 'source', description: 'Source of the Host-retained item.' }, { name: 'flow', description: 'Flow that supplied the retained item.' }, { name: 'item', description: 'Trusted selector fields from the retained result.' }, { name: 'signal', description: 'Cancellation of the read. Omission uses the provider lifetime.' }, { name: 'expectedAccountKey', description: 'Account scope of the retained item for private detail.' }],
+        returns: 'Detail returned by the fixed source operation, or a collection status. Cancellation rejects.',
       },
     ],
   },
@@ -1049,6 +1261,403 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create one child directory for a Remote caller\'s in-app browser.',
         parameters: [{ name: 'path', description: 'absolute existing parent directory.' }, { name: 'name', description: 'single non-blank path segment.' }],
         returns: 'the created directory\'s absolute path.',
+      },
+    ],
+  },
+  {
+    key: 'feedController',
+    summary: 'Serve the catalog and coalesce bounded reads of the same public stream.',
+    description: 'Serve the catalog and coalesce bounded reads of the same public stream.',
+    methods: [
+      {
+        signature: '@Remote async listSubscriptions(): Promise<FeedSubscriptionList>',
+        description: 'List the Host owner\'s saved subscriptions and latest outcomes.',
+        parameters: [],
+        returns: 'Saved subscriptions.',
+      },
+      {
+        signature: '@Remote async upsertSubscription(request: FeedSubscriptionRequest): Promise<void>',
+        description: 'Save a supported subscription for automatic refresh.',
+        parameters: [{ name: 'request', description: 'Source, flow, optional resource, and enabled state.' }],
+        returns: 'Resolution after durable storage.',
+      },
+      {
+        signature: '@Remote async removeSubscription(request: FeedSubscriptionRequest): Promise<boolean>',
+        description: 'Remove a saved subscription.',
+        parameters: [{ name: 'request', description: 'Subscription identity.' }],
+        returns: 'Whether a subscription was removed.',
+      },
+      {
+        signature: '@Remote catalog(): FeedSource[]',
+        description: 'List candidate sources and the subset of their flows available to read.',
+        parameters: [],
+        returns: 'Registry rows with collection availability.',
+      },
+      {
+        signature: '@Remote async read(source: FeedSourceId, flow: FeedFlow): Promise<FeedReadResult>',
+        description: 'Read a stream that does not require a caller-supplied resource.',
+        parameters: [{ name: 'source', description: 'Catalog source identifier.' }, { name: 'flow', description: 'A flow type advertised for this source.' }],
+        returns: 'The bounded snapshot, or the absence or failure of its adapter.',
+      },
+      {
+        signature: '@Remote async readInput(source: FeedSourceId, flow: FeedFlow, input: string): Promise<FeedReadResult>',
+        description: 'Read a caller-selected feed over HTTPS. Caller-selected public hosts require address pinning.',
+        parameters: [{ name: 'source', description: 'Catalog source that accepts the selected resource.' }, { name: 'flow', description: 'Flow type advertised by the source.' }, { name: 'input', description: 'Selected resource accepted by the adapter.' }],
+        returns: 'A bounded snapshot or a classified collection failure. Publisher views are display only.',
+      },
+      {
+        signature: '@Remote async search(request: FeedSearchRequest): Promise<FeedSearchResult>',
+        description: 'Search the owner\'s collected feeds, one platform, or a public index for one source.',
+        parameters: [{ name: 'request', description: 'Text, explicit search mode, and the source and selection applicable to that mode.' }],
+        returns: 'Search hits or an explicit unavailable or failed outcome.',
+      },
+      {
+        signature: '@Remote async readItem(ref: FeedItemRef): Promise<FeedItemResult>',
+        description: 'Read a retained item visible to the Host owner.',
+        parameters: [{ name: 'ref', description: 'Reference returned by a feed read or search.' }],
+        returns: 'Retained body or summary coverage, or unavailable when the item is no longer visible.',
+      },
+      {
+        signature: '@Remote async mastodonConnection(): Promise<MastodonConnection | null>',
+        description: 'Get the Host owner\'s connected Mastodon identity.',
+        parameters: [],
+        returns: 'Connected account identity, or null.',
+      },
+      {
+        signature: '@Remote async beginMastodon(site: string, reconnect?: boolean): Promise<MastodonAuthorization | null>',
+        description: 'Open a Mastodon authorization attempt for the Host owner.',
+        parameters: [{ name: 'site', description: 'HTTPS Mastodon instance origin.' }, { name: 'reconnect', description: 'Whether to replace the existing connection.' }],
+        returns: 'Browser authorization view, or null.',
+      },
+      {
+        signature: '@Remote async finishMastodon(id: MastodonAttemptId, code: string): Promise<MastodonConnection | null>',
+        description: 'Finish a Mastodon authorization attempt for the Host owner.',
+        parameters: [{ name: 'id', description: 'Pending authorization identifier.' }, { name: 'code', description: 'Code shown by the authorization page.' }],
+        returns: 'Connected account identity, or null.',
+      },
+      {
+        signature: '@Remote async finishMastodonResult(id: MastodonAttemptId): Promise<FeedAccountResult<MastodonConnection>>',
+        description: 'Complete the Host owner\'s Mastodon authorization after the browser callback.',
+        parameters: [{ name: 'id', description: 'Pending authorization identifier.' }],
+        returns: 'Verified account, pending consent, or a classified failure.',
+      },
+      {
+        signature: '@Remote async disconnectMastodon(): Promise<boolean>',
+        description: 'Revoke the Host owner\'s Mastodon connection.',
+        parameters: [],
+        returns: 'Whether the connection is removed.',
+      },
+      {
+        signature: '@Remote async issuerConnections(): Promise<IssuerConnection[]>',
+        description: 'List issuer accounts connected by the Host owner.',
+        parameters: [],
+        returns: 'Connected accounts. The access token stays on the broker.',
+      },
+      {
+        signature: '@Remote async beginIssuer(provider: IssuerProviderId, hint?: string): Promise<IssuerAuthorization | null>',
+        description: 'Start issuer consent for the Host owner.',
+        parameters: [{ name: 'provider', description: 'Issuer application id.' }, { name: 'hint', description: 'Account handle or supported server origin required before consent.' }],
+        returns: 'Browser authorization view, or null.',
+      },
+      {
+        signature: '@Remote async beginIssuerResult(provider: IssuerProviderId, hint?: string, reconnect?: boolean): Promise<FeedAccountResult<IssuerAuthorization>>',
+        description: 'Begin issuer consent for the owner, preserving provider and connection failures.',
+        parameters: [{ name: 'provider', description: 'Issuer application.' }, { name: 'hint', description: 'Account hint when required by the issuer.' }, { name: 'reconnect', description: 'Whether to replace the existing connection.' }],
+        returns: 'Consent URL or a classified failure.',
+      },
+      {
+        signature: '@Remote async finishIssuer(state: string): Promise<IssuerConnection | null>',
+        description: 'Confirm the broker stored the issuer session.',
+        parameters: [{ name: 'state', description: 'Pending state from {@link beginIssuer}.' }],
+        returns: 'Connected account, or null.',
+      },
+      {
+        signature: '@Remote async finishIssuerResult(state: string): Promise<IssuerCompletionResult>',
+        description: 'Finish a pending issuer consent attempt for the owner.',
+        parameters: [{ name: 'state', description: 'Pending authorization state.' }],
+        returns: 'Connected account, the next verification page, or a classified failure.',
+      },
+      {
+        signature: '@Remote async disconnectIssuer(provider: IssuerProviderId, mode?: \'workspace\'): Promise<boolean>',
+        description: 'Remove one issuer connection for the Host owner.',
+        parameters: [{ name: 'provider', description: 'Issuer application id.' }, { name: 'mode', description: 'Feishu workspace authorization when the selected resource uses OpenAPI.' }],
+        returns: 'Whether the connection is removed.',
+      },
+      {
+        signature: '@Remote async mailboxConnection(provider?: MailboxProviderId): Promise<MailboxConnection | null>',
+        description: 'Saved mailbox address for the Host owner.',
+        parameters: [{ name: 'provider', description: 'Fixed mailbox provider, or GMX for older clients.' }],
+        returns: 'The address, or null.',
+      },
+      {
+        signature: '@Remote async connectMailbox(address: string, password: string, provider?: MailboxProviderId): Promise<MailboxConnection | null>',
+        description: 'Store a mailbox app password for the Host owner.',
+        parameters: [{ name: 'address', description: 'Mailbox address.' }, { name: 'password', description: 'App password. It is stored in credentials and not returned.' }, { name: 'provider', description: 'Fixed mailbox provider, or GMX for older clients.' }],
+        returns: 'The stored address, or null.',
+      },
+      {
+        signature: '@Remote async connectMailboxResult(address: string, password: string, provider?: MailboxProviderId): Promise<FeedAccountResult<MailboxConnection>>',
+        description: 'Store a validated mailbox app password for the owner.',
+        parameters: [{ name: 'address', description: 'Mailbox address.' }, { name: 'password', description: 'App password.' }, { name: 'provider', description: 'Fixed mailbox provider, or GMX for older clients.' }],
+        returns: 'Connected identity or a classified failure.',
+      },
+      {
+        signature: '@Remote async disconnectMailbox(provider?: MailboxProviderId): Promise<boolean>',
+        description: 'Remove the Host owner\'s mailbox app password.',
+        parameters: [{ name: 'provider', description: 'Fixed mailbox provider, or GMX for older clients.' }],
+        returns: 'Whether the credential is gone.',
+      },
+      {
+        signature: '@Remote async lizhiNativeConnection(): Promise<FeedAccountResult<LizhiNativeConnection | null>>',
+        description: 'Read the verified Lizhi FM identity without its native service credentials.',
+        parameters: [],
+        returns: 'Safe account identity or a classified owner-access failure.',
+      },
+      {
+        signature: '@Remote async connectLizhiNative(countryCode: string, phone: string, password: string, reconnect: boolean, signal: AbortSignal): Promise<FeedAccountResult<LizhiNativeConnection>>',
+        description: 'Verify the owner\'s registered Lizhi account and native subscription session before saving a grant.',
+        parameters: [{ name: 'countryCode', description: 'Country calling code without a plus prefix.' }, { name: 'phone', description: 'National phone number.' }, { name: 'password', description: 'Transient provider password; neither password nor digest is stored.' }, { name: 'reconnect', description: 'Preserve the current grant until a replacement is verified.' }, { name: 'signal', description: 'Owner cancellation before the credential commit.' }],
+        returns: 'Verified account, or a classified failure retaining the previous grant.',
+      },
+      {
+        signature: '@Remote async disconnectLizhiNative(): Promise<FeedAccountResult<boolean>>',
+        description: 'Revoke the local Lizhi grant and hide retained private subscription updates.',
+        parameters: [],
+        returns: 'Whether revocation was persisted; unknown outcomes require a connection recheck.',
+      },
+      {
+        signature: '@Remote async doubanNativeConnection(): Promise<FeedAccountResult<DoubanNativeConnection | null>>',
+        description: 'Read the verified Douban FM account without native music credentials.',
+        parameters: [],
+        returns: 'Safe display identity or a classified owner-access failure.',
+      },
+      {
+        signature: '@Remote async connectDoubanNative(reconnect: boolean, signal: AbortSignal): Promise<FeedAccountResult<DoubanNativeConnection>>',
+        description: 'Sign in through the trusted Desktop window and verify the native music account before saving it.',
+        parameters: [{ name: 'reconnect', description: 'Preserve the current grant until a replacement is verified.' }, { name: 'signal', description: 'Owner cancellation, propagated to the dedicated authorization window.' }],
+        returns: 'Verified account; closing or cancelling retains the previous grant.',
+      },
+      {
+        signature: '@Remote async disconnectDoubanNative(): Promise<FeedAccountResult<boolean>>',
+        description: 'Revoke only the local Douban FM grant and hide its retained private queue and saved songs.',
+        parameters: [],
+        returns: 'Whether revocation was persisted; unknown mutation outcomes require a connection recheck.',
+      },
+      {
+        signature: '@Remote async yangshipinNativeConnection(): Promise<FeedAccountResult<YangshipinNativeConnection | null>>',
+        description: 'Read the verified Yangshipin account without native access tokens.',
+        parameters: [],
+        returns: 'Confirmed display identity or a classified owner-access failure.',
+      },
+      {
+        signature: '@Remote async beginYangshipinNative(countryCode: string, phone: string, reconnect?: boolean): Promise<FeedAccountResult<YangshipinNativeAuthorization>>',
+        description: 'Request an SMS code for the owner\'s mainland-China phone number.',
+        parameters: [{ name: 'countryCode', description: 'Supported native calling code, 86.' }, { name: 'phone', description: 'Owner-entered national phone number.' }, { name: 'reconnect', description: 'Preserve the current grant until another account is verified.' }],
+        returns: 'Expiring attempt, accepted SMS request, or the required official interactive challenge.',
+      },
+      {
+        signature: '@Remote async answerYangshipinNativeChallenge(state: YangshipinNativeAuthorizationState, answer: YangshipinNativeChallengeAnswer): Promise<FeedAccountResult<YangshipinNativeAuthorization>>',
+        description: 'Submit the official interactive challenge result through the original SMS request.',
+        parameters: [{ name: 'state', description: 'Active native authorization identifier.' }, { name: 'answer', description: 'Ticket and random value produced by the official widget, never manually entered.' }],
+        returns: 'Accepted code request or another provider challenge; delivery is never retried automatically.',
+      },
+      {
+        signature: '@Remote async finishYangshipinNative(state: YangshipinNativeAuthorizationState, code: string): Promise<FeedAccountResult<YangshipinNativeCompletion>>',
+        description: 'Verify the owner-entered SMS code and persist only a complete current-account grant.',
+        parameters: [{ name: 'state', description: 'Active native authorization identifier.' }, { name: 'code', description: 'Owner-entered SMS verification code.' }],
+        returns: 'Verified connection or an explicit first-party registration/verification requirement.',
+      },
+      {
+        signature: '@Remote async cancelYangshipinNative(state: YangshipinNativeAuthorizationState): Promise<FeedAccountResult<boolean>>',
+        description: 'Cancel a pending Yangshipin attempt while retaining the connected account.',
+        parameters: [{ name: 'state', description: 'Exact pending authorization identifier.' }],
+        returns: 'Whether the attempt was cancelled before its credential commit.',
+      },
+      {
+        signature: '@Remote async disconnectYangshipinNative(): Promise<FeedAccountResult<boolean>>',
+        description: 'Revoke the local Yangshipin grant and fence private followed-channel snapshots.',
+        parameters: [],
+        returns: 'Whether no grant remains, or a classified storage/access failure.',
+      },
+      {
+        signature: '@Remote async beRealNativeConnection(): Promise<FeedAccountResult<BeRealNativeConnection | null>>',
+        description: 'Read the verified BeReal native account without access tokens.',
+        parameters: [],
+        returns: 'Current confirmed account or a classified owner-access failure.',
+      },
+      {
+        signature: '@Remote async beginBeRealNative(phone: string, reconnect?: boolean): Promise<FeedAccountResult<BeRealNativeAuthorization>>',
+        description: 'Prepare a first-party interactive BeReal verification challenge; this action sends no SMS.',
+        parameters: [{ name: 'phone', description: 'Owner-entered E.164 phone number.' }, { name: 'reconnect', description: 'Allow replacing the saved account only after successful verification.' }],
+        returns: 'Expiring verification attempt and official widget configuration.',
+      },
+      {
+        signature: '@Remote async completeBeRealNativeChallenge(state: BeRealNativeAuthorizationState, validation: string): Promise<FeedAccountResult<BeRealNativeAuthorization>>',
+        description: 'Submit the official widget result and request one SMS for that attempt.',
+        parameters: [{ name: 'state', description: 'Active local authorization identifier.' }, { name: 'validation', description: 'Result returned by the official interactive widget.' }],
+        returns: 'Accepted OTP request or a classified failure; failed delivery is never automatically repeated.',
+      },
+      {
+        signature: '@Remote async finishBeRealNative(state: BeRealNativeAuthorizationState, code: string): Promise<FeedAccountResult<BeRealNativeCompletion>>',
+        description: 'Verify an SMS code and commit only the provider-confirmed existing account.',
+        parameters: [{ name: 'state', description: 'Active local authorization identifier.' }, { name: 'code', description: 'User-entered six-digit SMS code.' }],
+        returns: 'Connected account or a registration requirement; no account is created automatically.',
+      },
+      {
+        signature: '@Remote async cancelBeRealNative(state: BeRealNativeAuthorizationState): Promise<FeedAccountResult<boolean>>',
+        description: 'Cancel one uncommitted BeReal attempt while retaining the saved account.',
+        parameters: [{ name: 'state', description: 'Exact attempt to cancel.' }],
+        returns: 'Whether that attempt was cancelled before its credential commit.',
+      },
+      {
+        signature: '@Remote async disconnectBeRealNative(): Promise<FeedAccountResult<boolean>>',
+        description: 'Revoke the local BeReal native grant and fence retained private posts.',
+        parameters: [],
+        returns: 'Whether no grant remains; storage errors do not claim disconnection.',
+      },
+      {
+        signature: '@Remote async appleNewsLocalConnection(): Promise<FeedAccountResult<AppleNewsNativeConnection>>',
+        description: 'Check the owner\'s local Saved Stories grant without reading Apple cloud identity.',
+        parameters: [],
+        returns: 'The last verified local state, or a classified access/storage failure.',
+      },
+      {
+        signature: '@Remote async connectAppleNewsLocal(): Promise<FeedAccountResult<AppleNewsNativeConnection>>',
+        description: 'Authorize the fixed macOS user\'s native Saved Stories store after an explicit owner action.',
+        parameters: [],
+        returns: 'Connection or permission state; no OS privacy setting is changed.',
+      },
+      {
+        signature: '@Remote async disconnectAppleNewsLocal(): Promise<FeedAccountResult<boolean>>',
+        description: 'Revoke the owner\'s local Saved Stories grant and fence its retained snapshots.',
+        parameters: [],
+        returns: 'Whether the revocation was saved, or a classified failure.',
+      },
+      {
+        signature: '@Remote async appleNewsEditorialCacheConnection(): Promise<FeedAccountResult<AppleNewsEditorialCacheConnection>>',
+        description: 'Read the independent cached editorial-list authorization without inferring the active News region.',
+        parameters: [],
+        returns: 'Local consent, native availability or explicitly ambiguous cached configuration.',
+      },
+      {
+        signature: '@Remote async connectAppleNewsEditorialCache(signal: AbortSignal): Promise<FeedAccountResult<AppleNewsEditorialCacheConnection>>',
+        description: 'Authorize uniquely identifiable cached editorial lists, independently of all other local News scopes.',
+        parameters: [{ name: 'signal', description: 'Owner cancellation before the grant commit.' }],
+        returns: 'Local cached-list consent or typed permission/ambiguity failure.',
+      },
+      {
+        signature: '@Remote async disconnectAppleNewsEditorialCache(): Promise<FeedAccountResult<boolean>>',
+        description: 'Revoke only editorial-cache consent and hide retained Top Stories and configured Trending summaries.',
+        parameters: [],
+        returns: 'Whether the independent revocation was saved; unknown outcomes require a connection recheck.',
+      },
+      {
+        signature: '@Remote async appleNewsFollowingCacheConnection(): Promise<FeedAccountResult<AppleNewsNativeConnection>>',
+        description: 'Read the independent local following-cache grant without claiming an Apple cloud login.',
+        parameters: [],
+        returns: 'Current local following-cache authorization and native-store availability.',
+      },
+      {
+        signature: '@Remote async connectAppleNewsFollowingCache(signal: AbortSignal): Promise<FeedAccountResult<AppleNewsNativeConnection>>',
+        description: 'Authorize native following membership and selected cached channel metadata independently of other News scopes.',
+        parameters: [{ name: 'signal', description: 'Owner cancellation before the grant commit.' }],
+        returns: 'Verified local-store consent or an explicit permission/availability state.',
+      },
+      {
+        signature: '@Remote async disconnectAppleNewsFollowingCache(): Promise<FeedAccountResult<boolean>>',
+        description: 'Revoke only the local following-cache consent and hide its retained channel snapshots.',
+        parameters: [],
+        returns: 'Whether revocation was persisted; storage uncertainty requires a connection recheck.',
+      },
+      {
+        signature: '@Remote async appleNewsCacheConnection(): Promise<FeedAccountResult<AppleNewsNativeConnection>>',
+        description: 'Read only the separate local News channel-cache authorization state.',
+        parameters: [],
+        returns: 'Current OS cache grant state; Saved Stories authorization does not grant this scope.',
+      },
+      {
+        signature: '@Remote async connectAppleNewsCache(signal: AbortSignal): Promise<FeedAccountResult<AppleNewsNativeConnection>>',
+        description: 'Authorize fixed-container cached channel stories after an explicit owner action.',
+        parameters: [{ name: 'signal', description: 'Owner cancellation before the cache authorization commits.' }],
+        returns: 'Verified cache permission state, without reading Apple cloud account identity or modifying Saved Stories consent.',
+      },
+      {
+        signature: '@Remote async disconnectAppleNewsCache(): Promise<FeedAccountResult<boolean>>',
+        description: 'Revoke only the local cached-channel consent.',
+        parameters: [],
+        returns: 'Whether that grant is gone; the separate Saved Stories authorization is preserved.',
+      },
+      {
+        signature: '@Remote async maimaiNativeConnection(): Promise<FeedAccountResult<MaimaiNativeConnection | null>>',
+        description: 'Read the verified native Maimai connection without credentials.',
+        parameters: [],
+        returns: 'Owner-safe account identity or a classified failure.',
+      },
+      {
+        signature: '@Remote async beginMaimaiNative(countryCode: string, phone: string, reconnect?: boolean): Promise<FeedAccountResult<MaimaiNativeAuthorization>>',
+        description: 'Request one SMS code after an explicit owner action.',
+        parameters: [{ name: 'countryCode', description: 'Phone calling code without a plus sign.' }, { name: 'phone', description: 'National phone number.' }, { name: 'reconnect', description: 'Keep the previous grant until replacement succeeds.' }],
+        returns: 'Expiring OTP or provider challenge view; delivery is never retried automatically.',
+      },
+      {
+        signature: '@Remote async answerMaimaiNativeChallenge(state: MaimaiNativeAuthorizationState, answer: string): Promise<FeedAccountResult<MaimaiNativeAuthorization>>',
+        description: 'Submit the owner\'s image challenge text through the original OTP attempt.',
+        parameters: [{ name: 'state', description: 'Opaque active attempt identifier.' }, { name: 'answer', description: 'User-entered image text, never a technical verification token.' }],
+        returns: 'Updated delivery or challenge view. Widget completion uses completeMaimaiNativeWidget.',
+      },
+      {
+        signature: '@Remote async completeMaimaiNativeWidget(state: MaimaiNativeAuthorizationState, validation: string): Promise<FeedAccountResult<MaimaiNativeAuthorization>>',
+        description: 'Submit the official widget\'s completed verification to the native OTP attempt.',
+        parameters: [{ name: 'state', description: 'Opaque active attempt identifier.' }, { name: 'validation', description: 'Result emitted by the official interactive widget, never manually entered.' }],
+        returns: 'Updated delivery or challenge view; the provider verifies the widget result before accepting delivery.',
+      },
+      {
+        signature: '@Remote async cancelMaimaiNative(state: MaimaiNativeAuthorizationState): Promise<FeedAccountResult<boolean>>',
+        description: 'Cancel one pending OTP attempt while preserving the saved native account.',
+        parameters: [{ name: 'state', description: 'Opaque attempt being closed.' }],
+        returns: 'Whether that attempt was active and cancelled.',
+      },
+      {
+        signature: '@Remote async finishMaimaiNative(state: MaimaiNativeAuthorizationState, code: string): Promise<FeedAccountResult<MaimaiNativeCompletion>>',
+        description: 'Verify the owner-entered SMS code and persist only a complete existing-account grant.',
+        parameters: [{ name: 'state', description: 'Opaque active attempt identifier.' }, { name: 'code', description: 'Numeric SMS verification code.' }],
+        returns: 'Connection or a first-party registration/verification requirement; neither requirement saves a grant.',
+      },
+      {
+        signature: '@Remote async disconnectMaimaiNative(): Promise<FeedAccountResult<boolean>>',
+        description: 'Cancel pending native Maimai work and clear its local grant.',
+        parameters: [],
+        returns: 'Whether the credential is gone, or a classified failure. Browser and issuer grants are independent.',
+      },
+      {
+        signature: '@Remote async discoverWechatFeedAccounts(signal: AbortSignal): Promise<WechatSetupState>',
+        description: 'Discover local WeChat account candidates through the bundled provider.',
+        parameters: [{ name: 'signal', description: 'Client cancellation, forwarded to fixed-location discovery.' }],
+        returns: 'Safe account candidates or an actionable state. Only the Host owner can enumerate local accounts.',
+      },
+      {
+        signature: '@Remote async connectWechatFeedAccount(candidate: WechatSetupCandidateId, signal: AbortSignal): Promise<WechatSetupState>',
+        description: 'Authorize one discovered local WeChat account without accepting paths, helper hashes or developer settings.',
+        parameters: [{ name: 'candidate', description: 'Opaque candidate from the active provider\'s discovery.' }, { name: 'signal', description: 'Client cancellation; the provider owns its configuration commit point.' }],
+        returns: 'Verified connection or an actionable state. Preflight failures preserve settings; committed selections may be disconnected.',
+      },
+      {
+        signature: '@Remote async platformConnections(): Promise<PlatformAccountConnection[]>',
+        description: 'List the Host owner\'s legacy, unverified saved account names for cleanup.',
+        parameters: [],
+        returns: 'Legacy saved account names without passwords; these do not indicate sign-in.',
+      },
+      {
+        signature: '@Remote async connectPlatformAccount( source: FeedSourceId, account: string, password: string, ): Promise<FeedAccountResult<PlatformAccountConnection>>',
+        description: 'Reject unsupported generic password sign-in without changing legacy saved credentials.',
+        parameters: [{ name: 'source', description: 'Catalog source identifier.' }, { name: 'account', description: 'Username, email, phone, or handle for the platform.' }, { name: 'password', description: 'Password or token for the platform.' }],
+        returns: 'Unavailable for valid input; use the platform browser or provider authorization flow.',
+      },
+      {
+        signature: '@Remote async disconnectPlatformAccount(source: FeedSourceId): Promise<boolean>',
+        description: 'Remove the Host owner\'s saved platform account and password.',
+        parameters: [{ name: 'source', description: 'Catalog source identifier.' }],
+        returns: 'Whether the credential is gone.',
       },
     ],
   },
@@ -1560,6 +2169,92 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'messageController',
+    summary: 'The runtime owns authorization, storage, and source jobs; this service owns the Remote methods.',
+    description: 'The runtime owns authorization, storage, and source jobs; this service owns the Remote methods.',
+    methods: [
+      {
+        signature: '@Remote async authorizeSource(source: string, epoch: NativeMessageEpoch): Promise<void>',
+        description: 'Authorizes a paused source without accepting executable paths from the browser.',
+        parameters: [{ name: 'source', description: 'accepted source identifier.' }, { name: 'epoch', description: 'current native connection shown by the settings page.' }],
+      },
+      {
+        signature: '@Remote async authorizeCredentials(home: string, sha256: string): Promise<void>',
+        description: 'Authorizes the accepted native storage only after a user presses its settings action.',
+        parameters: [{ name: 'home', description: 'accepted storage directory shown by the settings form.' }, { name: 'sha256', description: 'accepted native executable digest shown by the settings form.' }],
+      },
+      {
+        signature: '@Remote status(): Promise<CaptureSnapshot>',
+        description: 'Read runtime availability and configured source health without reading message bodies.',
+        parameters: [],
+        returns: 'current source states, counts, last-success times, and refusal codes.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<CaptureSnapshot>',
+        description: 'Observe source health independently of model Sessions and source worker lifetimes.',
+        parameters: [{ name: 'signal', description: 'browser observation or Remote withdrawal lifetime.' }],
+        returns: 'complete content-free snapshots until cancelled.',
+      },
+      {
+        signature: '@Remote async sync(source: string, epoch: NativeMessageEpoch): Promise<void>',
+        description: 'Request a bounded historical sweep without granting new accounts or changing automatic capture intent.',
+        parameters: [{ name: 'source', description: 'configuration name of an already authorized source.' }, { name: 'epoch', description: 'current native connection shown by the settings page.' }],
+        returns: 'after the request is admitted; completion appears in status.',
+      },
+      {
+        signature: '@Remote async cancelSync(source: string, epoch: NativeMessageEpoch): Promise<void>',
+        description: 'Cancel an admitted historical sweep; continuous capture remains controlled by accepted source settings.',
+        parameters: [{ name: 'source', description: 'configuration name of the authorized source.' }, { name: 'epoch', description: 'current native connection shown by the settings page.' }],
+        returns: 'after pending work is cancelled and a one-shot reader exits.',
+      },
+      {
+        signature: '@Remote async qq(account: string, epoch: NativeMessageEpoch, action: \'prepare\' | \'start\' | \'stop\' | \'status\' | \'login\'): Promise<string>',
+        description: 'Prepare, start, stop, or inspect the profile-owned QQ provider.',
+        parameters: [{ name: 'account', description: 'account accepted by the QQ provider configuration.' }, { name: 'action', description: 'fixed provider operation; QQ sending and arbitrary URLs are unavailable.' }, { name: 'epoch', description: 'current native connection shown by the settings page.' }],
+        returns: 'content-free provider status or an ephemeral login QR image.',
+      },
+      {
+        signature: '@Remote async qqAuthorize(account: string, epoch: NativeMessageEpoch, token: string): Promise<void>',
+        description: 'Store the provider signature-service token in the native OS credential store.',
+        parameters: [{ name: 'account', description: 'account accepted by the QQ provider configuration.' }, { name: 'token', description: 'write-only masked input; never part of settings or a response.' }, { name: 'epoch', description: 'current native connection shown by the settings page.' }],
+        returns: 'after native credential storage confirms the write; provider validation is reported by login status.',
+      },
+      {
+        signature: '@Remote async beginImport(account: string, records: number, epoch: NativeMessageEpoch): Promise<MessageImportJobId>',
+        description: 'Begin a bounded native text import for an already authorized account.',
+        parameters: [{ name: 'account', description: 'target account, also required in the archive header.' }, { name: 'records', description: 'exact archive row count.' }, { name: 'epoch', description: 'accepted native connection.' }],
+        returns: 'opaque staging job ID; no messages are committed yet.',
+      },
+      {
+        signature: '@Remote async appendImport(job: MessageImportJobId, lines: string, epoch: NativeMessageEpoch): Promise<void>',
+        description: 'Stage complete JSONL rows without committing records.',
+        parameters: [{ name: 'job', description: 'native staging job ID.' }, { name: 'lines', description: 'complete rows within the native page limit.' }, { name: 'epoch', description: 'native connection which created the job.' }],
+      },
+      {
+        signature: '@Remote async finishImport(account: string, job: MessageImportJobId, epoch: NativeMessageEpoch): Promise<void>',
+        description: 'Commit a complete archive; the target\'s collectors must be paused.',
+        parameters: [{ name: 'account', description: 'authorized target account.' }, { name: 'job', description: 'native staging job ID.' }, { name: 'epoch', description: 'native connection which created the job.' }],
+      },
+      {
+        signature: '@Remote async cancelImport(job: MessageImportJobId, epoch: NativeMessageEpoch): Promise<void>',
+        description: 'Discard uncommitted import rows; committed messages are unaffected.',
+        parameters: [{ name: 'job', description: 'native staging job ID.' }, { name: 'epoch', description: 'native connection which created the job.' }],
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *exportMessages(account: string, epoch: NativeMessageEpoch, signal: AbortSignal): AsyncIterable<string>',
+        description: 'Stream an immutable account-scoped JSONL snapshot; cancellation releases the native memory snapshot.',
+        parameters: [{ name: 'account', description: 'account already granted by the message runtime.' }, { name: 'signal', description: 'browser download or Remote lifetime.' }, { name: 'epoch', description: 'current native connection shown by the settings page.' }],
+        returns: 'a header followed by every captured message, with no credentials or raw inbox envelopes.',
+      },
+      {
+        signature: '@Remote async deleteMessages(account: string, confirmation: string, epoch: NativeMessageEpoch): Promise<void>',
+        description: 'Delete authorized local records only after all capture for the account is paused.',
+        parameters: [{ name: 'account', description: 'account already granted by the runtime.' }, { name: 'confirmation', description: 'exact account confirmation entered in the settings page.' }, { name: 'epoch', description: 'current native connection shown by the settings page.' }],
+        returns: 'after deletion and consumer revocation commit; original client databases are not accessed.',
+      },
+    ],
+  },
+  {
     key: 'messageFeedback',
     summary: 'Session-log service; cold operations never construct a Session or Agent.',
     description: 'Session-log service; cold operations never construct a Session or Agent.',
@@ -1581,6 +2276,167 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Delete one item after checking its version; absence succeeds without an event.',
         parameters: [{ name: 'request', description: 'Session, message, and observed item version.' }],
         returns: 'the stable absent postcondition or an explicit failure.',
+      },
+    ],
+  },
+  {
+    key: 'nativeProjectRuns',
+    summary: 'Event-driven project scheduler; startup reuses retained authority, while status reads never admit work.',
+    description: 'Event-driven project scheduler; startup reuses retained authority, while status reads never admit work.',
+    methods: [
+      {
+        signature: 'autoState(projectId: string): NativeAutoVerificationState | null',
+        description: 'Read retained automatic verification admission without starting work.',
+        parameters: [{ name: 'projectId', description: 'logical project identity.' }],
+        returns: 'current admission facts; a valid delivery receipt takes precedence over execution admission failures.',
+      },
+      {
+        signature: 'continueProducerTurn(runId: string, turn: number, reason: TurnEndReason): Promise<boolean>',
+        description: 'Reserve a bounded continuation of the exact project-owned producer after a truncated model response.',
+        parameters: [{ name: 'runId', description: 'actual native attempt.' }, { name: 'turn', description: 'durable Session terminal turn.' }, { name: 'reason', description: 'actual terminal reason.' }],
+        returns: 'true when continuation delivery or its visible failure was handled durably.',
+      },
+      {
+        signature: 'get(id: string): ProjectRunRecord',
+        description: 'Read one persisted project execution without starting work.',
+        parameters: [{ name: 'id', description: 'durable project execution identity.' }],
+        returns: 'recorded execution state.',
+      },
+      {
+        signature: 'list(projectId: string, actorId: string): ProjectRunRecord[]',
+        description: 'List project executions owned by the current reader.',
+        parameters: [{ name: 'projectId', description: 'readable logical project.' }, { name: 'actorId', description: 'current reader and recorded authorizer.' }],
+        returns: 'authorized execution history, newest first.',
+      },
+      {
+        signature: 'assertReviewRecoveryAuthorization(id: string, taskId: string, reviewerAgentId: string, reviewId: string): void',
+        description: 'Authorize bounded resubmission only by an exact failed reviewer of the retained accepted source version.',
+        parameters: [{ name: 'id', description: 'original project execution and unchanged attempt budget.' }, { name: 'taskId', description: 'task retained in that delegation\'s review scope.' }, { name: 'reviewerAgentId', description: 'originally authorized independent member.' }, { name: 'reviewId', description: 'exact rejected revalidation with no unknown pending decision.' }],
+      },
+      {
+        signature: 'assertReviewAuthorization(id: string, taskId: string, reviewerAgentId: string, admittedReviewId?: string): void',
+        description: 'Recheck the persisted project delegation before every independent decision.',
+        parameters: [{ name: 'id', description: 'project execution.' }, { name: 'taskId', description: 'reviewed task.' }, { name: 'reviewerAgentId', description: 'independently executing member.' }, { name: 'admittedReviewId', description: 'exact retained review allowed to finish while a sibling blocks scheduling.' }],
+      },
+      {
+        signature: 'async startProject(input: { projectId: string; reviewerAgentId: string; deliveryAgentId: string; requestId: string }, authorization: NativeProjectAuthorization, authorize: () => void): Promise<ProjectRunRecord>',
+        description: 'Start a bounded project execution after the ordinary caller has validated user authority. Historical generated verification tasks are excluded from the admitted business task set.',
+        parameters: [{ name: 'input', description: 'project, reviewer, delivery member and stable command key.' }, { name: 'authorization', description: 'trusted current conversation scope.' }, { name: 'authorize', description: 'current caller permission checked before durable admission.' }],
+        returns: 'durable execution, with no assumed completion.',
+      },
+      {
+        signature: 'async control(id: string, action: \'pause\' | \'resume\' | \'cancel\', expectedRevision: number, authorize: () => void): Promise<ProjectRunRecord>',
+        description: 'Control an existing project execution; cancellation stops its current workers, without undoing prior effects. Startup, scheduling recovery, and explicit resume reconcile known historical generated tasks after current checks pass.',
+        parameters: [{ name: 'id', description: 'selected execution.' }, { name: 'action', description: 'explicit lifecycle command.' }, { name: 'expectedRevision', description: 'observed durable revision.' }, { name: 'authorize', description: 'current caller permission.' }],
+        returns: 'committed state.',
+      },
+    ],
+  },
+  {
+    key: 'nativeReviews',
+    summary: 'Independent review admission and decisions; no ordinary conversation receives review authority.',
+    description: 'Independent review admission and decisions; no ordinary conversation receives review authority.',
+    methods: [
+      {
+        signature: 'async reconcileCommittedAcceptance(event: AcceptanceEvent): Promise<void>',
+        description: 'Reconcile one exact committed acceptance before dependent scheduling and durable acknowledgment. Manual decisions are unaffected; unmatched native decisions reject without granting approval.',
+        parameters: [{ name: 'event', description: 'Trusted notification committed atomically with its immutable receipt.' }],
+        returns: 'completion after matching native review state is durably approved; repeated delivery is idempotent.',
+      },
+      {
+        signature: 'autoState(taskId: string): NativeAutoReviewState | null',
+        description: 'Read retained background admission progress without starting review work.',
+        parameters: [{ name: 'taskId', description: 'Task whose latest automatic submission is requested.' }],
+        returns: 'Current submitted attempt progress, or latest retained progress when no submission remains; null before automatic inspection.',
+      },
+      {
+        signature: 'activeCount(): number',
+        description: 'Count reviews occupying automatic admission capacity.',
+        parameters: [],
+        returns: 'Number of retained reviews still starting, reviewing, or committing a decision.',
+      },
+      {
+        signature: 'get(id: string): NativeReviewRecord | undefined',
+        description: 'Read one persisted independent review.',
+        parameters: [{ name: 'id', description: 'review identity.' }],
+        returns: 'detached persisted review, when present.',
+      },
+      {
+        signature: 'list(taskId: string): NativeReviewRecord[]',
+        description: 'List the retained independent reviews of one task.',
+        parameters: [{ name: 'taskId', description: 'task identity.' }],
+        returns: 'detached retained independent review attempts for the task.',
+      },
+      {
+        signature: 'forSession(sessionId: string): NativeReviewRecord | undefined',
+        description: 'Find the review assigned to one exact reviewer Session.',
+        parameters: [{ name: 'sessionId', description: 'reviewer Session identity.' }],
+        returns: 'its detached independent review receipt, including a terminal decision when present.',
+      },
+      {
+        signature: 'baselineVersion(taskId: string, sourceRunId: string, authorizer: string, projectId: string): string',
+        description: 'Identify current criteria and the selected immutable evidence for bounded review admission.',
+        parameters: [{ name: 'taskId', description: 'Reviewed task.' }, { name: 'sourceRunId', description: 'Retained execution attempt, including an ended accepted attempt.' }, { name: 'authorizer', description: 'Trusted current evidence reader.' }, { name: 'projectId', description: 'Associated project whose criteria apply.' }],
+        returns: 'Digest shared by reviewers of this exact evidence version.',
+      },
+      {
+        signature: 'reviewMatchesSelectedCandidate(id: NativeReviewId): boolean',
+        description: 'Check a retained verdict against the exact selected evidence without creating a review or approval.',
+        parameters: [{ name: 'id', description: 'retained review whose findings may authorize scoped correction.' }],
+        returns: 'whether current requirements, exact candidate evidence, and readable digests still match.',
+      },
+      {
+        signature: 'async request(request: NativeReviewRequest, authorize: () => void): Promise<NativeReviewRecord>',
+        description: 'Start one bounded independent reviewer over the task\'s selected immutable evidence.',
+        parameters: [{ name: 'request', description: 'Trusted caller and requested independent member.' }, { name: 'authorize', description: 'Current initiating scope checked before and after queued admission.' }],
+        returns: 'Detached durable review receipt; replay never starts a second Session.',
+      },
+      {
+        signature: 'async resumeRejectedDecision(id: string, requestId: string, authorize: () => void): Promise<NativeReviewRecord>',
+        description: 'Resume a rejected read-only revalidation decision in its original Session under a new explicit bounded authorization. Each unique request consumes one remaining admission for this project authority and exact evidence version. Unknown decisions, changed evidence or authority, and exhausted admission or continuation policy reject without granting work.',
+        parameters: [{ name: 'id', description: 'Failed independent revalidation whose prior decision did not commit.' }, { name: 'requestId', description: 'Durable explicit recovery identity; replay never grants another continuation.' }, { name: 'authorize', description: 'Current owner or retained project recovery authority.' }],
+        returns: 'Detached review with a durable continuation reservation; previous counts and evidence remain intact.',
+      },
+      {
+        signature: 'producerEvidenceReads(sessionId: string): readonly TaskEvidenceRead[]',
+        description: 'Resolve only source observations frozen in the candidate of this authorized reviewer Session.',
+        parameters: [{ name: 'sessionId', description: 'actual readonly independent reviewer.' }],
+        returns: 'detached original producer observations; no source root or working-version authority is granted.',
+      },
+      {
+        signature: 'async recordEvidenceRead(sessionId: string, observation: NativeReadObservation, call: CantiluneCallContext, readIndex: number): Promise<NativeReviewReadId>',
+        description: 'Record metadata from a successful exact read by the actual independently authorized reviewer Session. Validation obtains fresh synchronous authority after the queue wait; the scope ends before durable persistence.',
+        parameters: [{ name: 'sessionId', description: 'trusted tool caller, never a producer identity supplied by model arguments.' }, { name: 'observation', description: 'returned source metadata and optional exact capture, without content bytes.' }, { name: 'call', description: 'committed tool-call identity and tool name supplied by the execution pipeline.' }, { name: 'readIndex', description: 'position within this tool call\'s successful source reads.' }],
+        returns: 'stable read identity; replay requires identical observed facts and never changes the candidate.',
+      },
+      {
+        signature: 'observedReads(id: string, actorId: string): readonly NativeReviewRead[]',
+        description: 'Query actual successful reviewer reads without changing producer evidence or the review version.',
+        parameters: [{ name: 'id', description: 'retained independent review identity.' }, { name: 'actorId', description: 'current review authorizer and exact evidence reader.' }],
+        returns: 'detached readable observations; legacy reviews have no fabricated read history.',
+      },
+      {
+        signature: 'withReadObservation<T>(sessionId: string, read: () => T): T',
+        description: 'Validate review authority once during one synchronous metadata observation; no grant crosses an async continuation. Any Space, review, Session-permission or service change invalidates reuse; exact pin and page ACL checks remain live.',
+        parameters: [{ name: 'sessionId', description: 'Actual independent reviewer Session.' }, { name: 'read', description: 'Synchronous observation callback, without model or tool execution.' }],
+        returns: 'The callback result; exceptions propagate after the observation scope is released.',
+      },
+      {
+        signature: 'readRevision(sessionId: string, pageId: string, revisionId?: string): RevisionRecord & { id: string }',
+        description: 'Resolve one fixed readable input of the current independent review.',
+        parameters: [{ name: 'sessionId', description: 'Reviewer Session.' }, { name: 'pageId', description: 'Allowed input.' }, { name: 'revisionId', description: 'Explicit admitted version, or the candidate/admission baseline when omitted.' }],
+        returns: 'Fixed readable revision.',
+      },
+      {
+        signature: 'async decideForSession(sessionId: string, args: CantiluneArguments<\'reviewDecide\'>, signal: AbortSignal): Promise<JsonValue>',
+        description: 'Commit a decision only from its exact independent reviewer Session and fixed evidence. Valid findings persist independently of execution budgets and never dispatch a producer.',
+        parameters: [{ name: 'sessionId', description: 'Actual calling Session, never supplied by model JSON.' }, { name: 'args', description: 'Validated decision, current task revision, and structured findings.' }, { name: 'signal', description: 'Calling tool cancellation.' }],
+        returns: 'Decision and retained review identity.',
+      },
+      {
+        signature: 'async cancel(id: string, authorize: () => void): Promise<void>',
+        description: 'Cancel an independent review under current cancellation authority.',
+        parameters: [{ name: 'id', description: 'review identity.' }, { name: 'authorize', description: 'current project or caller cancellation authority.' }],
       },
     ],
   },
@@ -1888,6 +2744,61 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'projectGraph',
+    summary: 'Replaceable query service.',
+    description: 'Replaceable query service. All mutations remain with the owning project, task and review modules.',
+    methods: [
+      {
+        signature: 'registerSource(name: string, source: ProjectGraphSource): () => void',
+        description: 'Register current metadata from an owning business module; callers own the returned disposer with ctx.effect.',
+        parameters: [{ name: 'name', description: 'Unique source name, also used for its watermark.' }, { name: 'source', description: 'Synchronous metadata observation; must check record and exact-evidence authorization.' }],
+        returns: 'Disposer removing these facts from subsequent graph reads.',
+      },
+      {
+        signature: 'overview(access: ProjectGraphAccess, request: ProjectGraphOverviewRequest = {}): Promise<ProjectGraphResult>',
+        description: 'Read initial project, phase, milestone and attention-task metadata under current permissions.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Full-project metadata filters, response limits and continuation.' }],
+        returns: 'Fresh projection metadata and a bounded initial graph page.',
+      },
+      {
+        signature: 'expand(access: ProjectGraphAccess, request: ProjectGraphExpandRequest): Promise<ProjectGraphResult>',
+        description: 'Traverse visible adjacent relations without crossing filtered nodes.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Focus, direction, kinds, depth and complete-result limits.' }],
+        returns: 'Bounded neighborhood; cursors are bound to the entire query.',
+      },
+      {
+        signature: 'inspect(access: ProjectGraphAccess, request: ProjectGraphInspectRequest): Promise<ProjectGraphResult>',
+        description: 'Inspect one visible node and immediate relations.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Node and response limits.' }],
+        returns: 'Current node metadata and its bounded one-hop neighborhood.',
+      },
+      {
+        signature: 'path(access: ProjectGraphAccess, request: ProjectGraphPathRequest): Promise<ProjectGraphResult>',
+        description: 'Find a shortest visible relation path within the configured hop limit.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Endpoints, relation filter and limits.' }],
+        returns: 'Path nodes and edges, or empty arrays when no visible path exists.',
+      },
+      {
+        signature: 'changes(access: ProjectGraphAccess, request: ProjectGraphChangesRequest): Promise<ProjectGraphResult>',
+        description: 'Compare currently readable metadata with a retained observation from the same actor and scope.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Previously observed revision and response limits.' }],
+        returns: 'Added or updated visible nodes. Removed identities are suppressed because current visibility cannot authorize them.',
+      },
+      {
+        signature: 'executionNext(access: ProjectGraphAccess, options: ProjectGraphOptions = {}): Promise<ProjectGraphResult>',
+        description: 'Explain task readiness from current domain facts; dispatch still performs its authoritative checks.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'options', description: 'Complete result limits.' }],
+        returns: 'Task candidates with unmet dependencies and explicit dispatch obligations.',
+      },
+      {
+        signature: 'checkpoint(access: ProjectGraphAccess, request: ProjectGraphCheckpointRequest): Promise<ProjectGraphResult>',
+        description: 'Create or read an idempotent metadata-only project checkpoint after current authorization.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Existing checkpoint id, or stable request id and title for creation.' }],
+        returns: 'Durable observed watermarks; no file snapshot, execution resume, or rollback is implied.',
+      },
+    ],
+  },
+  {
     key: 'ptcRuntime',
     summary: 'Registers one `ctx.ptcRuntime` implementation.',
     description: 'Registers one `ctx.ptcRuntime` implementation. Program, budget, abort, and substrate failures resolve in PtcRunResult; only Service Definition contract misuse rejects. Implementations bridge structured-cloneable bindings, materialize each declared namespace rejection class, treat programs as hostile peers, isolate distinct state owners, and terminate and await in-flight runs during disposal.',
@@ -2069,6 +2980,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Inspect one attached or persisted Session without activating its Agent.',
         parameters: [{ name: 'sessionId', description: 'durable Session identity.' }, { name: 'signal', description: 'optional caller cancellation for persistence reads.' }],
         returns: 'the current attached state or persisted header and event prefix.',
+      },
+      {
+        signature: '@Remote(\'usageReport\') async usageReport(_request: { readonly now: number }, signal: AbortSignal): Promise<UsageReport>',
+        description: 'Fold token, cache, tool, and message usage from recent local sessions.',
+        parameters: [{ name: '_request', description: 'window end in Unix milliseconds.' }, { name: 'signal', description: 'cancellation for the session listing and each log read.' }],
+        returns: 'usage from the last 30 days.',
       },
       {
         signature: '@Remote(\'list\') async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue>',
@@ -2807,6 +3724,2113 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'spaceController',
+    summary: 'Remote namespace `space`.',
+    description: 'Remote namespace `space`. Disk writes happen on this host, which owns the mounted directory.',
+    methods: [
+      {
+        signature: 'readonly dispatchDecisions: DispatchDecisions',
+        description: 'Durable Agent-authored node scheduling decisions.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly executionSessions: ExecutionSessions',
+        description: 'Project-owned execution adapter; native delegation remains owned by subagents.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote(\'listSpaces\') listSpaces(request: { readonly actorId: string | null }): SpaceListValue',
+        description: 'List spaces visible to the requested actor.',
+        parameters: [{ name: 'request', description: 'actor whose memberships determine visibility.' }],
+        returns: 'stored spaces.',
+      },
+      {
+        signature: '@Remote(\'graphOverview\') graphOverview(request: ProjectGraphOverviewRequest & { readonly spaceId: string; readonly projectId: string }) : Promise<ProjectGraphResult>',
+        description: 'Read a bounded current project overview.',
+        parameters: [{ name: 'request', description: 'Project identity and bounded query.' }],
+        returns: 'current authorized graph records and source revision watermarks.',
+      },
+      {
+        signature: '@Remote(\'graphExpand\') graphExpand(request: ProjectGraphExpandRequest & { readonly spaceId: string; readonly projectId: string }) : Promise<ProjectGraphResult>',
+        description: 'Expand a bounded neighborhood of authorized project relationships.',
+        parameters: [{ name: 'request', description: 'Project identity and bounded query.' }],
+        returns: 'current authorized graph records and source revision watermarks.',
+      },
+      {
+        signature: '@Remote(\'graphInspect\') graphInspect(request: ProjectGraphInspectRequest & { readonly spaceId: string; readonly projectId: string }) : Promise<ProjectGraphResult>',
+        description: 'Inspect one authorized graph node.',
+        parameters: [{ name: 'request', description: 'Project identity and bounded query.' }],
+        returns: 'current authorized graph records and source revision watermarks.',
+      },
+      {
+        signature: '@Remote(\'graphPath\') graphPath(request: ProjectGraphPathRequest & { readonly spaceId: string; readonly projectId: string }) : Promise<ProjectGraphResult>',
+        description: 'Find a bounded visible relationship path.',
+        parameters: [{ name: 'request', description: 'Project identity and bounded query.' }],
+        returns: 'current authorized graph records and source revision watermarks.',
+      },
+      {
+        signature: '@Remote(\'graphChanges\') graphChanges(request: ProjectGraphChangesRequest & { readonly spaceId: string; readonly projectId: string }) : Promise<ProjectGraphResult>',
+        description: 'Read changes since a retained scoped graph observation.',
+        parameters: [{ name: 'request', description: 'Project identity and bounded query.' }],
+        returns: 'current authorized graph records and source revision watermarks.',
+      },
+      {
+        signature: '@Remote(\'graphExecutionNext\') graphExecutionNext(request: ProjectGraphOptions & { readonly spaceId: string; readonly projectId: string }) : Promise<ProjectGraphResult>',
+        description: 'Explain candidate work and current execution blockers.',
+        parameters: [{ name: 'request', description: 'Project identity and bounded query.' }],
+        returns: 'current authorized graph records and source revision watermarks.',
+      },
+      {
+        signature: '@Remote(\'graphCheckpoint\') graphCheckpoint(request: ProjectGraphCheckpointRequest & { readonly spaceId: string; readonly projectId: string }) : Promise<ProjectGraphResult>',
+        description: 'Retain or read a metadata-only project checkpoint.',
+        parameters: [{ name: 'request', description: 'Project identity and bounded query.' }],
+        returns: 'current authorized graph records and source revision watermarks.',
+      },
+      {
+        signature: '@Remote(\'dataRoots\') dataRoots(request: { readonly spaceId: string }): { items: { name: string; target: DataTarget }[] }',
+        description: 'List independently authorized data roots.',
+        parameters: [{ name: 'request', description: 'Active logical space.' }],
+        returns: 'independently browsable source roots.',
+      },
+      {
+        signature: '@Remote(\'dataQuery\') dataQuery( request: { readonly target: DataTarget; readonly limit: number; readonly cursor?: string }, ): Promise<DataResult<DataPage<DataObject>>>',
+        description: 'List one authorized data container.',
+        parameters: [{ name: 'request', description: 'Container and finite page.' }],
+        returns: 'authorized children and continuation.',
+      },
+      {
+        signature: '@Remote(\'dataRead\') dataRead( request: { readonly reference: DataReference; readonly offset: number; readonly maxBytes: number }, ): Promise<DataResult<DataContent>>',
+        description: 'Read an exact bounded byte window.',
+        parameters: [{ name: 'request', description: 'Exact reference and byte window.' }],
+        returns: 'bytes or an explicit unavailable result.',
+      },
+      {
+        signature: '@Remote(\'dataResolve\') dataResolve(request: { readonly reference: DataReference }): Promise<DataResult<DataObject>>',
+        description: 'Resolve an authorized object reference.',
+        parameters: [{ name: 'request', description: 'Exact reference.' }],
+        returns: 'current authorized metadata without substituting a newer version.',
+      },
+      {
+        signature: '@Remote(\'dataHistory\') dataHistory( request: { readonly target: DataTarget; readonly limit: number; readonly cursor?: string }, ): Promise<DataResult<DataPage<DataVersion>>>',
+        description: 'List authorized source versions.',
+        parameters: [{ name: 'request', description: 'Object and finite history page.' }],
+        returns: 'source versions and availability.',
+      },
+      {
+        signature: '@Remote(\'dataSnapshot\') dataSnapshot(request: DataSnapshotRequest & { readonly spaceId: string }): Promise<DataResult<DataSnapshot>>',
+        description: 'Retain bounded evidence with explicit consistency.',
+        parameters: [{ name: 'request', description: 'Bounded roots and consistency requirement.' }],
+        returns: 'retained snapshot with per-entry outcomes.',
+      },
+      {
+        signature: '@Remote(\'dataApply\') dataApply(request: DataChangeRequest & { readonly spaceId: string }): Promise<DataResult<DataChangeReceipt>>',
+        description: 'Apply idempotent source changes.',
+        parameters: [{ name: 'request', description: 'Idempotent source-native changes under the current product principal.' }],
+        returns: 'durable partial or complete receipt.',
+      },
+      {
+        signature: '@Remote(\'visitPage\') async visitPage(request: { readonly pageId: string readonly principalId: string }): Promise<{ pageId: string }>',
+        description: 'Record explicit human navigation without modifying page content.',
+        parameters: [{ name: 'request', description: 'page opened by the current desktop actor.' }],
+        returns: 'the recorded page id.',
+      },
+      {
+        signature: '@Remote(\'createSpace\') async createSpace(request: SpaceCreateRequest): Promise<SpaceValue>',
+        description: 'Create a space.',
+        parameters: [{ name: 'request', description: 'title and optional directory workspace.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: '@Remote(\'renameSpace\') async renameSpace(request: SpaceRenameRequest): Promise<SpaceValue>',
+        description: 'Rename a space.',
+        parameters: [{ name: 'request', description: 'space and title.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: '@Remote(\'setMount\') async setMount(request: SpaceMountRequest): Promise<SpaceValue>',
+        description: 'Change the directory a space mounts.',
+        parameters: [{ name: 'request', description: 'space and workspace id, or null to clear it.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: '@Remote(\'snapshot\') async snapshot(request: SpaceSnapshotRequest): Promise<SpaceSnapshot>',
+        description: 'Read one space.',
+        parameters: [{ name: 'request', description: 'space id.' }],
+        returns: 'the durable projection.',
+      },
+      {
+        signature: '@Remote(\'applyProject\') async applyProject(request: Omit<ProjectApplyRequest, \'actorId\'>): Promise<{ project: ProjectOverview }>',
+        description: 'Apply logical project metadata as the authenticated local space owner.',
+        parameters: [{ name: 'request', description: 'project operation, stable request identity, and displayed revision.' }],
+        returns: 'the committed authorized project overview.',
+      },
+      {
+        signature: '@Remote(\'applyStructuredPlan\') async applyStructuredPlan(request: Omit<PlanApplyRequest, \'actorId\'>): Promise<{ plan: StructuredPlanState }>',
+        description: 'Apply a formal plan lifecycle operation as the authenticated local space owner.',
+        parameters: [{ name: 'request', description: 'plan owner page, operation, and displayed plan revision.' }],
+        returns: 'immutable plan versions and their activation and acceptance facts.',
+      },
+      {
+        signature: '@Remote(\'relateTask\') async relateTask(request: Omit<TaskRelationsRequest, \'actorId\'>): Promise<{ relations: TaskRelations }>',
+        description: 'Replace task project links or predecessor tasks as the authenticated local space owner.',
+        parameters: [{ name: 'request', description: 'task, explicit association sets, and displayed relation revision.' }],
+        returns: 'the committed authorized task relations.',
+      },
+      {
+        signature: '@Remote(\'selectConversationContext\') selectConversationContext(request: { readonly sessionId: string readonly spaceId: string readonly projectId?: string | null readonly pageId?: string | null }): { spaceId: string; projectId: string | null; pageId: string | null }',
+        description: 'Queue an explicit product location for the next ordinary conversation request. The selection grants no native permissions and never changes an execution work set.',
+        parameters: [{ name: 'request', description: 'Live root Session and an explicitly selected logical location.' }],
+        returns: 'The location queued for the next prompt.',
+      },
+      {
+        signature: '@Remote(\'nativeReviewState\') nativeReviewState(request: { readonly taskId: string }): SpaceReviewState',
+        description: 'Read actual review progress and independent candidates for the local product owner.',
+        parameters: [{ name: 'request', description: 'task whose submitted attempt is being inspected.' }],
+        returns: 'candidates and retained review outcomes, newest first.',
+      },
+      {
+        signature: '@Remote(\'requestNativeReview\') async requestNativeReview(request: { readonly taskId: string readonly reviewerAgentId: string readonly requestId: string readonly evidence?: \'selected\' | \'working\' readonly expectedCandidateId?: string }): Promise<SpaceReviewState>',
+        description: 'Authorize an independent AI reviewer from the local task surface.',
+        parameters: [{ name: 'request', description: 'submitted task, distinct reviewer, and stable admission identity.' }],
+        returns: 'retained review admission; approval is decided later by its scoped reviewer.',
+      },
+      {
+        signature: '@Remote(\'nativeProjectState\') nativeProjectState(request: { readonly projectId: string }): SpaceProjectExecutionState',
+        description: 'Inspect project executions without starting or accepting work.',
+        parameters: [{ name: 'request', description: 'project selected by the local product owner.' }],
+        returns: 'bounded-role candidates and retained project execution states.',
+      },
+      {
+        signature: '@Remote(\'controlNativeProject\') async controlNativeProject(request: { readonly projectId: string readonly action: \'start\' | \'pause\' | \'resume\' | \'cancel\' readonly reviewerAgentId?: string readonly deliveryAgentId?: string readonly requestId: string readonly projectRunId?: string readonly expectedRevision?: number }): Promise<SpaceProjectExecutionState>',
+        description: 'Start or control project execution from an explicit local product action.',
+        parameters: [{ name: 'request', description: 'selected role identities for start, or current execution identity and revision for control.' }],
+        returns: 'current project execution states; no submission is accepted merely by starting.',
+      },
+      {
+        signature: '@Remote(\'createPage\') async createPage(request: SpacePageCreateRequest): Promise<SpacePageValue>',
+        description: 'Create a page.',
+        parameters: [{ name: 'request', description: 'page fields.' }],
+        returns: 'the page and its first revision.',
+      },
+      {
+        signature: '@Remote(\'updatePage\') async updatePage(request: SpacePageUpdateRequest): Promise<SpacePageMutationValue>',
+        description: 'Update page fields that are not the body.',
+        parameters: [{ name: 'request', description: 'page id and fields.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: '@Remote(\'saveText\') async saveText(request: SpaceSaveTextRequest): Promise<SpaceRevisionValue>',
+        description: 'Save prose in the ledger.',
+        parameters: [{ name: 'request', description: 'page, expected head, and text.' }],
+        returns: 'the new revision.',
+      },
+      {
+        signature: '@Remote(\'saveMount\') async saveMount(request: SpaceSaveMountRequest): Promise<SpaceRevisionValue>',
+        description: 'Write a mounted file on this host, then append a revision. A digest that no longer matches the file is a conflict and does not write.',
+        parameters: [{ name: 'request', description: 'page, expected head, and text.' }],
+        returns: 'the new revision.',
+      },
+      {
+        signature: '@Remote(\'pageRevisions\') pageRevisions(request: { readonly pageId: string; readonly actorId: string; readonly beforeSequence?: number | null }): PageRevisionsPage',
+        description: 'Read a bounded page of historical metadata under the viewer\'s current grants.',
+        parameters: [{ name: 'request', description: 'page, actor, and exclusive sequence cursor; omission starts at the latest revision.' }],
+        returns: 'metadata without historical text or blocks, plus the next cursor.',
+      },
+      {
+        signature: '@Remote(\'taskOutputHistory\') taskOutputHistory(request: { readonly taskId: string; readonly actorId: string; readonly cursor?: string | null }): TaskOutputHistoryPage',
+        description: 'Page historical task outputs without replacing fixed evidence with working copies.',
+        parameters: [{ name: 'request', description: 'task, current actor and optional history cursor.' }],
+        returns: 'authorized exact output versions with a bounded continuation cursor.',
+      },
+      {
+        signature: '@Remote(\'referenceSources\') referenceSources(request: { readonly pageId: string; readonly actorId: string; readonly history: boolean }): readonly ReferenceSourceGroup[]',
+        description: 'Read grouped current or historical reference registrations after current permission checks.',
+        parameters: [{ name: 'request', description: 'target page and explicit reader.' }],
+        returns: 'visible source groups.',
+      },
+      {
+        signature: '@Remote(\'verificationTargets\') verificationTargets(request: { readonly projectId: string; readonly actorId: string }): readonly VerificationTargetView[]',
+        description: 'Read stable project verification targets under the authenticated actor\'s access.',
+        parameters: [{ name: 'request', description: 'logical project identity.' }],
+        returns: 'authorized targets without executing or scheduling verification.',
+      },
+      {
+        signature: '@Remote(\'verificationHistory\') verificationHistory(request: { readonly targetId: string; readonly actorId: string; readonly cursor?: string; readonly limit?: number }): VerificationHistory',
+        description: 'Read a bounded page of retained verification cases and exact report references.',
+        parameters: [{ name: 'request', description: 'target identity and optional continuation cursor.' }],
+        returns: 'authorized historical cases without changing their acceptance.',
+      },
+      {
+        signature: '@Remote(\'pageRevision\') pageRevision(request: { readonly pageId: string; readonly revisionId: string; readonly actorId: string }): { revision: RevisionRecord & { id: string } }',
+        description: 'Load one historical body only after the reader requests its details.',
+        parameters: [{ name: 'request', description: 'page, exact revision, and current viewing person.' }],
+        returns: 'the retained authorized revision; unavailable and forbidden revisions fail identically.',
+      },
+      {
+        signature: '@Remote(\'readBody\') async readBody(request: SpacePageRequest & { readonly revisionId?: string }): Promise<SpaceBodyValue>',
+        description: 'Read the body a renderer should show.',
+        parameters: [{ name: 'request', description: 'page id.' }],
+        returns: 'text, bytes, or a reason not to inline the file.',
+      },
+      {
+        signature: '@Remote(\'readCommentAttachment\') async readCommentAttachment(request: { readonly pageId: string; readonly revisionId: string; readonly actorId: string }): Promise<SpaceBodyValue>',
+        description: 'Read a comment attachment\'s fixed revision under the viewer\'s current permission.',
+        parameters: [{ name: 'request', description: 'attachment page, immutable revision, and viewing principal.' }],
+        returns: 'the authorized text or original file bytes with any available preview.',
+      },
+      {
+        signature: '@Remote(\'uploadCommentAttachment\') async uploadCommentAttachment(request: { readonly pageId: string readonly actorId: string readonly fileName: string readonly mediaType: string readonly data: string }): Promise<{ pageId: string; revisionId: string; title: string; mediaType: string }>',
+        description: 'Upload one file under a discussion page using comment permission.',
+        parameters: [{ name: 'request', description: 'explicit file bytes, display metadata, and the authorizing commenter.' }],
+        returns: 'the attachment\'s immutable page/revision reference and display metadata.',
+      },
+      {
+        signature: '@Remote(\'deletePage\') async deletePage(request: SpacePageRequest): Promise<SpaceDeletedValue>',
+        description: 'Delete a page. A mounted file\'s bytes stay on disk.',
+        parameters: [{ name: 'request', description: 'page id.' }],
+        returns: 'whether a page was stored.',
+      },
+      {
+        signature: '@Remote(\'addComment\') async addComment(request: SpaceCommentRequest): Promise<SpaceCommentValue>',
+        description: 'Store an authorized comment and any explicitly selected mention or attachment.',
+        parameters: [{ name: 'request', description: 'comment fields.' }],
+        returns: 'the comment and whether a mention was found.',
+      },
+      {
+        signature: '@Remote(\'upsertAgent\') async upsertAgent(request: SpaceAgentRequest): Promise<SpaceAgentValue>',
+        description: 'Create or update an agent and its page.',
+        parameters: [{ name: 'request', description: 'agent settings.' }],
+        returns: 'the stored agent.',
+      },
+      {
+        signature: '@Remote(\'deleteAgent\') async deleteAgent(request: SpaceAgentIdRequest): Promise<SpaceDeletedValue>',
+        description: 'Delete an agent and its page. The session it already started stays.',
+        parameters: [{ name: 'request', description: 'agent id.' }],
+        returns: 'whether an agent was stored.',
+      },
+      {
+        signature: '@Remote(\'transitionTask\') async transitionTask(request: SpaceTransitionRequest): Promise<SpacePageOnlyValue>',
+        description: 'Move a task.',
+        parameters: [{ name: 'request', description: 'page, status, and actor.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: '@Remote(\'putBlob\') async putBlob(request: SpaceBlobRequest): Promise<SpaceBlobIdValue>',
+        description: 'Store an avatar image.',
+        parameters: [{ name: 'request', description: 'media type and base64 payload.' }],
+        returns: 'the blob id.',
+      },
+      {
+        signature: '@Remote(\'blob\') blob(request: SpaceBlobReadRequest): SpaceBlobValue | null',
+        description: 'Read an avatar image.',
+        parameters: [{ name: 'request', description: 'blob id.' }],
+        returns: 'the bytes, or null when the blob is gone.',
+      },
+      {
+        signature: '@Remote(\'adopt\') async adopt(request: SpaceAdoptRequest): Promise<SpacePageValue>',
+        description: 'Adopt one project file as a page without copying its bytes.',
+        parameters: [{ name: 'request', description: 'space, relative path, and title.' }],
+        returns: 'the page and its first revision.',
+      },
+      {
+        signature: '@Remote(\'project\') async project(request: SpaceProjectRequest): Promise<SpaceProjectValue>',
+        description: 'List project files and mark those that are already pages.',
+        parameters: [{ name: 'request', description: 'space id.' }],
+        returns: 'relative paths and page ids.',
+      },
+      {
+        signature: '@Remote(\'browseProject\') async browseProject(request: SpaceProjectPathRequest): Promise<SpaceProjectDirectoryValue>',
+        description: 'Browse one linked project directory without creating workspace pages.',
+        parameters: [{ name: 'request', description: 'authorized mount and directory; an empty path selects its root.' }],
+        returns: 'bounded direct entries and whether additional entries were omitted.',
+      },
+      {
+        signature: '@Remote(\'readProject\') async readProject(request: SpaceProjectPathRequest): Promise<SpaceProjectFileValue>',
+        description: 'Read one project source directly, retaining its original bytes and exact loaded digest.',
+        parameters: [{ name: 'request', description: 'authorized mount and file path.' }],
+        returns: 'bounded content, an optional Office preview, and the save precondition.',
+      },
+      {
+        signature: '@Remote(\'saveProject\') async saveProject(request: SpaceProjectSaveRequest): Promise<SpaceProjectSavedValue>',
+        description: 'Save an existing UTF-8 project source only while its loaded digest still matches.',
+        parameters: [{ name: 'request', description: 'authorized source, loaded digest, and complete replacement text.' }],
+        returns: 'the committed bytes\' digest and size; no page is created.',
+      },
+      {
+        signature: '@Remote(\'resolveContentReference\') async resolveContentReference(request: SpaceResolveContentReferenceRequest): Promise<SpaceResolvedContentReference>',
+        description: 'Resolve an authorized page, source file, or conversation without materializing a copied page.',
+        parameters: [{ name: 'request', description: 'caller and durable target, with a revision or digest for selected content.' }],
+        returns: 'exact target bytes and validated selection for display or an explicit quote.',
+      },
+      {
+        signature: '@Remote(\'referenceCandidates\') async referenceCandidates(request: SpaceReferenceCandidatesRequest): Promise<SpaceReferenceCandidatesValue>',
+        description: 'Discover readable pages and sessions, or browse exact page blocks, project children, and messages.',
+        parameters: [{ name: 'request', description: 'current caller, search text, and optional parent to browse without recursive filesystem scans.' }],
+        returns: 'bounded authorized references and an explicit truncation flag.',
+      },
+      {
+        signature: '@Remote(\'search\') async search(request: SpaceSearchRequest): Promise<SpaceSearchValue>',
+        description: 'Search page titles and head text.',
+        parameters: [{ name: 'request', description: 'space and query.' }],
+        returns: 'hits.',
+      },
+      {
+        signature: '@Remote(\'grant\') async grant(request: SpaceGrantRequest): Promise<{ granted: true }>',
+        description: 'Grant an agent access to a page.',
+        parameters: [{ name: 'request', description: 'page, agent, and level.' }],
+        returns: 'after the grant is stored.',
+      },
+      {
+        signature: '@Remote(\'revoke\') async revoke(request: SpaceRevokeRequest): Promise<{ revoked: boolean }>',
+        description: 'Remove an agent grant.',
+        parameters: [{ name: 'request', description: 'page and agent.' }],
+        returns: 'whether a grant was stored.',
+      },
+      {
+        signature: '@Remote(\'setMember\') async setMember(request: SpaceMemberRequest): Promise<{ recorded: true }>',
+        description: 'Record a space member.',
+        parameters: [{ name: 'request', description: 'space, principal, and role.' }],
+        returns: 'after the member is stored.',
+      },
+      {
+        signature: '@Remote(\'restore\') async restore(request: SpaceRestoreRequest): Promise<SpaceRevisionValue>',
+        description: 'Copy an older revision forward.',
+        parameters: [{ name: 'request', description: 'page and revision.' }],
+        returns: 'the new head.',
+      },
+      {
+        signature: '@Remote(\'trashPage\') async trashPage(request: SpacePageRequest): Promise<SpacePageOnlyValue>',
+        description: 'Move a page to the trash.',
+        parameters: [{ name: 'request', description: 'page id.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: '@Remote(\'untrashPage\') async untrashPage(request: SpacePageRequest): Promise<SpacePageOnlyValue>',
+        description: 'Restore a trashed page.',
+        parameters: [{ name: 'request', description: 'page id.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: '@Remote(\'duplicatePage\') async duplicatePage(request: SpacePageRequest): Promise<SpacePageValue>',
+        description: 'Copy a page under a new id.',
+        parameters: [{ name: 'request', description: 'page id.' }],
+        returns: 'the copy.',
+      },
+      {
+        signature: '@Remote(\'setArchived\') async setArchived(request: { readonly spaceId: string; readonly archived: boolean }): Promise<SpaceValue>',
+        description: 'Archive or reopen a space.',
+        parameters: [{ name: 'request', description: 'space id and archive flag.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: '@Remote(\'inviteMember\') async inviteMember(request: { readonly spaceId: string readonly actorId: string | null readonly name: string readonly role: \'owner\' | \'admin\' | \'member\' | \'guest\' readonly password: string }): Promise<{ member: Pick<CredentialRecord, \'spaceId\' | \'principalId\' | \'name\' | \'role\'> & { id: string } }>',
+        description: 'Create a password credential after checking the inviting member.',
+        parameters: [{ name: 'request', description: 'inviting actor, name, role, and password.' }],
+        returns: 'the member without the password.',
+      },
+      {
+        signature: '@Remote(\'login\') async login(request: { readonly spaceId: string; readonly name: string; readonly password: string }): Promise<{ token: string principalId: string role: CredentialRecord[\'role\'] name: string }>',
+        description: 'Authenticate a space member and issue a session token.',
+        parameters: [{ name: 'request', description: 'space, name, and password.' }],
+        returns: 'a sign-in token.',
+      },
+      {
+        signature: '@Remote(\'whoami\') whoami(request: { readonly token: string }): { member: { spaceId: string principalId: string role: CredentialRecord[\'role\'] name: string } | null }',
+        description: 'Resolve a space login token without returning credential material.',
+        parameters: [{ name: 'request', description: 'token from login.' }],
+        returns: 'the member, or null.',
+      },
+      {
+        signature: 'async restoreProducerSession(sessionId: string): Promise<void>',
+        description: 'Restore a retained producer Session without admitting a turn or extending its work set.',
+        parameters: [{ name: 'sessionId', description: 'existing producer Session; the project owner rechecks authorization before continuation.' }],
+      },
+      {
+        signature: 'async continueExecution(sessionId: string, message: import(\'@moonweaveai/dsh-llm\').UserMessage): Promise<void>',
+        description: 'Continue an explicitly authorized retained execution through its native owner.',
+        parameters: [{ name: 'sessionId', description: 'Existing execution identity.' }, { name: 'message', description: 'Durable continuation instruction from the owning project or reviewer.' }],
+      },
+      {
+        signature: '@Remote(\'openAgentConversation\') async openAgentConversation(request: { readonly agentId: string; readonly actorId: string }): Promise<{ sessionId: string }>',
+        description: 'Open the AI member\'s own conversation without borrowing a task session or implicit page access.',
+        parameters: [{ name: 'request', description: 'AI member and the person allowed to interact with it.' }],
+        returns: 'the real, live Session identity, restored from storage when necessary.',
+      },
+      {
+        signature: '@Remote(\'startRun\') async startRun(request: { readonly taskPageId: string readonly ownerPrincipalId: string readonly actorId?: string readonly sessionId?: string | null readonly readablePageIds: readonly string[] readonly toolPreset: string readonly pinRanges?: readonly { pageId: string start: number end: number unit: string blockId?: string expectedRevisionId?: string }[] }): Promise<{ run: RunRecord & { id: string }; workSet: WorkSetRecord & { id: string } }>',
+        description: 'Start a confined session against the task agreement and pinned input revisions.',
+        parameters: [{ name: 'request', description: 'task and the pages this attempt may read.' }],
+        returns: 'the run and work set.',
+      },
+      {
+        signature: '@Remote(\'prepareRecordRun\') async prepareRecordRun(request: SpaceRecordRunRequest): Promise<SpaceRecordRunValue>',
+        description: 'Review the current record and explicitly authorize its fixed inputs for execution.',
+        parameters: [{ name: 'request', description: 'record, authorizer, loaded body head, and the preview being confirmed.' }],
+        returns: 'the exact review or the real task attempt started on that same page.',
+      },
+      {
+        signature: '@Remote(\'taskSessions\') async taskSessions(request: { readonly agentId: string; readonly actorId: string }): Promise<SpaceTaskSessionsValue>',
+        description: 'Read real conversation choices without opening or replacing their agents.',
+        parameters: [{ name: 'request', description: 'AI member and the person who owns the conversation history.' }],
+        returns: 'persisted session titles and current execution availability.',
+      },
+      {
+        signature: 'async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSetRecord & { id: string } }, execution: { title: string objective: string acceptanceCriteria: string owner: Pick<AgentRecord, \'instructions\' | \'instructionsRevision\' | \'modelId\'> | undefined unmountedCwd?: string initiatorSessionId?: string | null mode?: \'spawn\' | \'fork\' }, existingSessionId: string | null): Promise<{ run: RunRecord & { id: string }; workSet: WorkSetRecord & { id: string } }>',
+        description: 'Execute a held durable attempt through the ordinary session and goal lifecycle.',
+        parameters: [{ name: 'started', description: 'persisted run and its fixed work set.' }, { name: 'execution', description: 'Task agreement, AI configuration, and optional trusted directory for a new unmounted Session.' }, { name: 'existingSessionId', description: 'idle authorized conversation, or null for a new session.' }],
+        returns: 'the admitted native run; throws after recording execution failure.',
+      },
+      {
+        signature: '@Remote(\'submitRun\') async submitRun(request: { readonly runId: string }): Promise<{ run: RunRecord & { id: string } }>',
+        description: 'Submit the current attempt for independent acceptance.',
+        parameters: [{ name: 'request', description: 'run id.' }],
+        returns: 'the submitted run.',
+      },
+      {
+        signature: '@Remote(\'sweepTrash\') async sweepTrash(request: { readonly spaceId: string; readonly now: string }): Promise<{ purged: number }>',
+        description: 'Purge retained pages whose trash period has expired.',
+        parameters: [{ name: 'request', description: 'space and the instant used to expire trash older than 30 days.' }],
+        returns: 'how many pages were purged.',
+      },
+      {
+        signature: '@Remote(\'setProperty\') async setProperty(request: { readonly pageId: string readonly propertyId: string readonly text: string readonly actorId: string readonly expectedText: string | null readonly previewId?: string | null }): Promise<PropertyValueResult>',
+        description: 'Store a page property with value comparison and execute configured database triggers.',
+        parameters: [{ name: 'request', description: 'page, property, next text, actor, and displayed value.' }],
+        returns: 'the stored outcome or pending edit preview.',
+      },
+      {
+        signature: '@Remote(\'executePropertyButton\') async executePropertyButton(request: { readonly pageId: string readonly propertyId: string readonly actorId: string }): Promise<{ queued: true }>',
+        description: 'Execute the configured operation for a database button.',
+        parameters: [{ name: 'request', description: 'row, button property, and invoking principal.' }],
+        returns: 'whether all configured operations were queued.',
+      },
+      {
+        signature: '@Remote(\'resolveConflict\') async resolveConflict(request: { readonly conflictId: string readonly choice: \'keep\' | \'append\' | \'copy\' readonly authorId: string }): Promise<{ pageId: string | null }>',
+        description: 'Resolve a stale write using the selected conflict action.',
+        parameters: [{ name: 'request', description: 'conflict and the chosen outcome.' }],
+        returns: 'the page that holds the caller\'s text, if one was written.',
+      },
+      {
+        signature: '@Remote(\'saveTask\') async saveTask(request: { readonly pageId: string readonly expectedRevision: number readonly objective?: string readonly acceptanceCriteria?: string readonly priority?: number | null readonly budget?: { currency: string amount: number } | null readonly collaboratorIds?: readonly string[] readonly outputPageId?: string | null readonly cancelReason?: string | null readonly reopenReason?: string | null readonly failedChecks?: readonly { code: string message: string }[] }): Promise<{ objective: string revision: number }>',
+        description: 'Replace the task agreement used by future runs.',
+        parameters: [{ name: 'request', description: 'task agreement with the revision read by the caller.' }],
+        returns: 'the stored objective and acknowledged agreement revision.',
+      },
+      {
+        signature: '@Remote(\'editBlocks\') async editBlocks(request: { readonly pageId: string readonly expectedHeadId: string readonly blocks: readonly ProseBlock[] readonly previewId?: string | null readonly authorId: string }): Promise<{ revisionId: string; previewId: null } | { revisionId: null; previewId: string }>',
+        description: 'Replace the prose blocks using an expected head revision.',
+        parameters: [{ name: 'request', description: 'blocks that replace the prose head.' }],
+        returns: 'the new revision id.',
+      },
+      {
+        signature: '@Remote(\'acceptRun\') async acceptRun(request: { readonly runId: string readonly acceptedBy: string readonly basis: string readonly ruleId?: string | null }): Promise<{ acceptance: AcceptanceRecord & { id: string } }>',
+        description: 'Record acceptance by an authorized principal other than the assignee.',
+        parameters: [{ name: 'request', description: 'run, acceptor, and basis.' }],
+        returns: 'the acceptance.',
+      },
+      {
+        signature: '@Remote(\'defineDatabase\') async defineDatabase(request: { readonly pageId: string readonly actorId: string readonly properties: readonly { name: string type: \'text\' | \'number\' | \'select\' | \'date\' | \'person\' | \'checkbox\' }[] }): Promise<{ database: DatabaseRecord view: ViewRecord & { id: string } }>',
+        description: 'Create database properties and the initial saved view.',
+        parameters: [{ name: 'request', description: 'database page and properties.' }],
+        returns: 'the database and its first view.',
+      },
+      {
+        signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: \'table\' | \'board\' | \'calendar\' | \'list\' | \'gallery\' | \'timeline\' | \'chart\' | \'form\' | \'dashboard\' readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
+        description: 'Create or update a named view without replacing other views.',
+        parameters: [{ name: 'request', description: 'view fields.' }],
+        returns: 'the stored view.',
+      },
+      {
+        signature: '@Remote(\'submitForm\') async submitForm(request: { readonly databasePageId: string readonly title: string readonly values: readonly { propertyId: string text: string }[] readonly actorId: string | null }): Promise<{ page: PageRecord & { id: string } }>',
+        description: 'Create a database row from submitted form values.',
+        parameters: [{ name: 'request', description: 'database, title, and cell text.' }],
+        returns: 'the new row.',
+      },
+      {
+        signature: '@Remote(\'cite\') async cite(request: { readonly spaceId: string readonly sessionId: string | null readonly pageId: string | null readonly revisionId: string | null readonly relativePath: string | null readonly purpose: \'read\' | \'search-hit\' | \'input\' | \'output-check\' readonly includedInPrompt: boolean readonly range?: { start: number end: number unit: string } | null }): Promise<{ citation: CitationRecord & { id: string } }>',
+        description: 'Record a page use. Passing a session id also appends `page/used` when that session is live.',
+        parameters: [{ name: 'request', description: 'citation fields.' }],
+        returns: 'the stored citation.',
+      },
+      {
+        signature: '@Remote(\'bindings\') async bindings(request: { readonly actorId: string }): Promise<SpaceBindingsValue>',
+        description: 'Agents assigned to conversations visible to the requesting person.',
+        parameters: [{ name: 'request', description: 'person whose private conversations and readable tasks are selected.' }],
+        returns: 'session bindings.',
+      },
+      {
+        signature: '@Remote(\'savePlan\') async savePlan(request: { readonly taskPageId: string readonly items: readonly { title: string weight: number countable: boolean parentIndex: number | null orderKey: string }[] readonly dependsOn: readonly string[] }): Promise<{ planRevision: number }>',
+        description: 'Replace the task plan and its dependency graph.',
+        parameters: [{ name: 'request', description: 'plan items and the tasks they wait on.' }],
+        returns: 'the new plan revision.',
+      },
+      {
+        signature: '@Remote(\'acceptPlanItem\') async acceptPlanItem(request: { readonly itemId: string readonly acceptedBy: string }): Promise<{ itemId: string }>',
+        description: 'Accept one plan item against the current plan revision.',
+        parameters: [{ name: 'request', description: 'plan item to accept.' }],
+        returns: 'the item id.',
+      },
+      {
+        signature: '@Remote(\'dropPlanItem\') async dropPlanItem(request: { readonly itemId: string }): Promise<{ itemId: string }>',
+        description: 'Remove a plan item from progress accounting with an explanation.',
+        parameters: [{ name: 'request', description: 'plan item to drop from the denominator.' }],
+        returns: 'the item id.',
+      },
+      {
+        signature: '@Remote(\'cancelTask\') async cancelTask(request: { readonly pageId: string readonly reason: string readonly actorId: string }): Promise<{ pageId: string }>',
+        description: 'Cancel the task and stop its active session attempt.',
+        parameters: [{ name: 'request', description: 'task and a non-blank reason.' }],
+        returns: 'the page id.',
+      },
+      {
+        signature: '@Remote(\'reopenTask\') async reopenTask(request: { readonly pageId: string readonly reason: string }): Promise<{ pageId: string }>',
+        description: 'Reopen an accepted task with a recorded explanation.',
+        parameters: [{ name: 'request', description: 'done task and a non-blank reason.' }],
+        returns: 'the page id.',
+      },
+      {
+        signature: '@Remote(\'setAudience\') async setAudience(request: { readonly pageId: string readonly audience: \'space\' | \'private\' | \'team\' readonly actorId: string | null }): Promise<{ stored: true }>',
+        description: 'Change the principals permitted to discover a page.',
+        parameters: [{ name: 'request', description: 'who may see the page in lists.' }],
+        returns: 'the stored-change receipt.',
+      },
+      {
+        signature: '@Remote(\'editComment\') async editComment(request: { readonly commentId: string readonly body: string readonly actorId: string readonly expectedBody: string }): Promise<{ commentId: string }>',
+        description: 'Replace a comment body while preserving its anchor.',
+        parameters: [{ name: 'request', description: 'comment text.' }],
+        returns: 'the comment id.',
+      },
+      {
+        signature: '@Remote(\'resolveComment\') async resolveComment(request: { readonly commentId: string; readonly resolved: boolean; readonly actorId: string }): Promise<{ commentId: string }>',
+        description: 'Resolve or reopen the discussion containing a comment.',
+        parameters: [{ name: 'request', description: 'comment identity, desired state, and authorized principal.' }],
+        returns: 'the root discussion identity.',
+      },
+      {
+        signature: '@Remote(\'deleteComment\') async deleteComment(request: { readonly commentId: string; readonly actorId: string }): Promise<{ commentId: string }>',
+        description: 'Delete comment content while retaining its child replies.',
+        parameters: [{ name: 'request', description: 'comment identity and current author or administrator.' }],
+        returns: 'the retained comment identity.',
+      },
+      {
+        signature: '@Remote(\'setBlockColor\') async setBlockColor(request: { readonly pageId: string readonly blockId: string readonly color: string readonly backgroundColor?: string }): Promise<{ stored: true }>',
+        description: 'Store foreground and optional background colors in page presentation metadata.',
+        parameters: [{ name: 'request', description: 'block color.' }],
+        returns: 'the stored-change receipt.',
+      },
+      {
+        signature: '@Remote(\'markNotices\') async markNotices(request: { readonly spaceId: string; readonly archived: boolean; readonly actorId: string }): Promise<{ count: number }>',
+        description: 'Mark or archive the selected inbox notices.',
+        parameters: [{ name: 'request', description: 'mark or archive inbox rows.' }],
+        returns: 'how many changed.',
+      },
+      {
+        signature: '@Remote(\'setDisplayName\') async setDisplayName(request: { readonly spaceId: string readonly principalId: string readonly displayName: string }): Promise<{ stored: true }>',
+        description: 'Change a member display name without changing its principal id.',
+        parameters: [{ name: 'request', description: 'member display name.' }],
+        returns: 'the stored-change receipt.',
+      },
+      {
+        signature: '@Remote(\'resetPassword\') async resetPassword(request: { readonly spaceId: string readonly actorId: string readonly principalId: string readonly password: string }): Promise<{ stored: true }>',
+        description: 'Replace the selected credential password after owner authorization.',
+        parameters: [{ name: 'request', description: 'replacement password.' }],
+        returns: 'the stored-change receipt.',
+      },
+      {
+        signature: '@Remote(\'acquireLease\') async acquireLease(request: { readonly spaceId: string }): Promise<{ expiresAt: string }>',
+        description: 'Acquire a time-limited writer lease for the requested host.',
+        parameters: [{ name: 'request', description: 'host that may write until the lease expires.' }],
+        returns: 'the expiry.',
+      },
+      {
+        signature: '@Remote(\'attachMount\') async attachMount(request: { readonly spaceId: string readonly directoryWorkspaceId: string readonly label: string | null readonly beforeMountId?: string | null }): Promise<{ mount: { id: string writerHost: string } }>',
+        description: 'Attach a directory with this host as its file writer.',
+        parameters: [{ name: 'request', description: 'space and directory.' }],
+        returns: 'the mount.',
+      },
+      {
+        signature: '@Remote(\'detachMount\') async detachMount(request: { readonly mountId: string }): Promise<{ mountId: string }>',
+        description: 'Detach a mount while retaining adopted page history.',
+        parameters: [{ name: 'request', description: 'mount id.' }],
+        returns: 'the detached mount.',
+      },
+      {
+        signature: '@Remote(\'updateSettings\') async updateSettings(request: { readonly spaceId: string readonly expectedRevision: number readonly memberCanReadInherited?: boolean readonly memberCanWriteOwn?: boolean readonly orgStructureMinRole?: \'admin\' | \'owner\' readonly agentMayStartRuns?: boolean readonly residency?: string readonly samlMetadataUrl?: string readonly scimEndpoint?: string readonly auditEnabled?: boolean readonly directoryUrl?: string readonly inputUsdPerMillion?: number readonly outputUsdPerMillion?: number readonly confirm?: { purge: \'auto\' | \'confirm\' share: \'auto\' | \'confirm\' publish: \'auto\' | \'confirm\' crossSpace: \'auto\' | \'confirm\' edit: \'auto\' | \'confirm\' move: \'auto\' | \'confirm\' restore: \'auto\' | \'confirm\' } }): Promise<{ revision: number }>',
+        description: 'Apply settings with optimistic revision checking.',
+        parameters: [{ name: 'request', description: 'settings patch.' }],
+        returns: 'the new revision.',
+      },
+      {
+        signature: '@Remote(\'removeMember\') async removeMember(request: { readonly spaceId: string readonly actorId: string readonly principalId: string }): Promise<{ principalId: string }>',
+        description: 'Remove a member and revoke its space membership.',
+        parameters: [{ name: 'request', description: 'member to remove.' }],
+        returns: 'the principal id.',
+      },
+      {
+        signature: '@Remote(\'setRole\') async setRole(request: { readonly spaceId: string readonly actorId: string readonly principalId: string readonly role: \'owner\' | \'admin\' | \'member\' | \'guest\' }): Promise<{ principalId: string }>',
+        description: 'Change a member role after owner authorization.',
+        parameters: [{ name: 'request', description: 'role change.' }],
+        returns: 'the principal id.',
+      },
+      {
+        signature: '@Remote(\'setCursor\') async setCursor(request: { readonly spaceId: string readonly principalId: string readonly pageId: string readonly unit: string readonly anchor: string }): Promise<{ stored: true }>',
+        description: 'Persist a reader cursor for incremental event consumption.',
+        parameters: [{ name: 'request', description: 'cursor.' }],
+        returns: 'after it is stored.',
+      },
+      {
+        signature: '@Remote(\'addTrigger\') async addTrigger(request: { readonly spaceId: string readonly databasePageId: string readonly propertyId: string readonly agentId: string readonly authorizedBy: string }): Promise<{ triggerId: string }>',
+        description: 'Register a property trigger under the current actor authorization.',
+        parameters: [{ name: 'request', description: 'database automation.' }],
+        returns: 'the trigger id.',
+      },
+      {
+        signature: '@Remote(\'addProperty\') async addProperty(request: { readonly pageId: string readonly actorId: string readonly expectedRevision: number readonly previewId?: string | null readonly name: string readonly type: \'text\' | \'number\' | \'select\' | \'multi-select\' | \'status\' | \'date\' | \'person\' | \'file\' | \'checkbox\' | \'url\' | \'email\' | \'phone\' | \'formula\' | \'relation\' | \'rollup\' | \'created-time\' | \'created-by\' | \'last-edited\' | \'unique-id\' | \'button\' }): Promise<{ count: number | null; previewId: string | null }>',
+        description: 'Append a database property definition.',
+        parameters: [{ name: 'request', description: 'property to add.' }],
+        returns: 'the property count or pending edit preview.',
+      },
+      {
+        signature: '@Remote(\'savePropertyDefinition\') async savePropertyDefinition(request: PropertyDefinitionRequest): Promise<PropertyDefinitionResult>',
+        description: 'Save a page-owned property or a database column without replacing other definitions.',
+        parameters: [{ name: 'request', description: 'owning page, definition fields, actor, and displayed schema revision.' }],
+        returns: 'the committed definition fields or pending edit preview.',
+      },
+      {
+        signature: '@Remote(\'removePropertyDefinition\') async removePropertyDefinition(request: RemovePropertyDefinitionRequest): Promise<RemovePropertyDefinitionResult>',
+        description: 'Delete a property definition and its values after checking the displayed revision.',
+        parameters: [{ name: 'request', description: 'owning page, scope, definition, and actor.' }],
+        returns: 'the new definition revision or pending edit preview.',
+      },
+      {
+        signature: '@Remote(\'watchMount\') async watchMount(request: { readonly spaceId: string }): Promise<{ changed: number }>',
+        description: 'Observe every locally owned mount and reconcile adopted files.',
+        parameters: [{ name: 'request', description: 'adopted pages to compare with disk.' }],
+        returns: 'how many revisions were appended.',
+      },
+      {
+        signature: '@Remote(\'setDirty\') setDirty(request: { readonly pageId: string readonly dirty: boolean }): { dirty: boolean }',
+        description: 'Track unsaved editor state to prevent automatic replacement.',
+        parameters: [{ name: 'request', description: 'page the editor has changed and not saved.' }],
+        returns: 'the current dirty state.',
+      },
+      {
+        signature: '@Remote(\'scimProvision\') async scimProvision(request: { readonly spaceId: string readonly token: string readonly userName: string readonly active: boolean readonly externalId: string readonly displayName: string readonly password: string }): Promise<{ principalId: string }>',
+        description: 'Provision a member from a SCIM request. The token must equal the space setting.',
+        parameters: [{ name: 'request', description: 'token and user fields.' }],
+        returns: 'the principal id.',
+      },
+      {
+        signature: '@Remote(\'spawnAgent\') async spawnAgent(request: { readonly parentAgentId: string readonly name: string readonly duty: string }): Promise<{ agentId: string }>',
+        description: 'Create an AI member with the selected parent relationship.',
+        parameters: [{ name: 'request', description: 'parent agent and the new agent\'s name.' }],
+        returns: 'the new agent id.',
+      },
+      {
+        signature: '@Remote(\'sendAgentMessage\') async sendAgentMessage(request: { readonly fromAgentId: string readonly toAgentId: string readonly text: string }): Promise<{ delivered: boolean }>',
+        description: 'Deliver text between explicitly selected collaborators using the sender’s current authorized Session.',
+        parameters: [{ name: 'request', description: 'sender, target, and text.' }],
+        returns: 'whether the session message was delivered.',
+      },
+      {
+        signature: '@Remote(\'loginSaml\') async loginSaml(request: { readonly spaceId: string; readonly samlResponse: string }): Promise<{ token: string; principalId: string }>',
+        description: 'Authenticate a signed assertion against the configured SAML trust.',
+        parameters: [{ name: 'request', description: 'signed SAML response.' }],
+        returns: 'a space login.',
+      },
+      {
+        signature: '@Remote(\'syncDirectory\') async syncDirectory(request: { readonly spaceId: string }): Promise<{ count: number }>',
+        description: 'Fetch and apply the configured directory membership.',
+        parameters: [{ name: 'request', description: 'space whose directory URL is pulled.' }],
+        returns: 'how many rows were applied.',
+      },
+      {
+        signature: '@Remote(\'rejectPreview\') async rejectPreview(request: { readonly spaceId: string readonly previewId: string readonly actorId: string }): Promise<{ previewId: string }>',
+        description: 'Reject an open preview without performing its proposed mutation.',
+        parameters: [{ name: 'request', description: 'preview and the actor who requested it.' }],
+        returns: 'the rejected preview id.',
+      },
+      {
+        signature: '@Remote(\'sharePage\') async sharePage(request: { readonly pageId: string readonly granteePrincipalId: string readonly level: \'interact\' | \'edit\' | \'full\' readonly expiresAt: string | null readonly pinRevisionId: string | null readonly actorId: string readonly previewId: string | null }): Promise<{ previewId: string | null }>',
+        description: 'Preview or confirm a page access change.',
+        parameters: [{ name: 'request', description: 'share fields.' }],
+        returns: 'a preview id when confirmation is still required.',
+      },
+      {
+        signature: '@Remote(\'uploadPage\') async uploadPage(request: { readonly spaceId: string readonly parentId: string | null readonly fileName: string readonly mediaType: string readonly data: string readonly actorId: string | null }): Promise<{ pageId: string }>',
+        description: 'Store uploaded bytes and create their content page.',
+        parameters: [{ name: 'request', description: 'file bytes to store as a page.' }],
+        returns: 'the page id.',
+      },
+      {
+        signature: '@Remote(\'convertPage\') async convertPage(request: { readonly pageId: string readonly expectedHeadId: string readonly mediaType: string readonly actorId: string readonly previewId?: string | null }): Promise<{ revisionId: string | null; previewId: string | null }>',
+        description: 'Append a converted body to an existing page.',
+        parameters: [{ name: 'request', description: 'page and target media type.' }],
+        returns: 'the new revision id.',
+      },
+      {
+        signature: '@Remote(\'uncite\') async uncite(request: { readonly referenceId: string; readonly actorId: string }): Promise<{ removed: boolean }>',
+        description: 'Remove a page reference without deleting its target.',
+        parameters: [{ name: 'request', description: 'reference to remove.' }],
+        returns: 'whether it was stored.',
+      },
+      {
+        signature: '@Remote(\'crossSpaceCopy\') async crossSpaceCopy(request: { readonly pageId: string readonly targetSpaceId: string readonly parentId: string | null readonly actorId: string readonly previewId: string | null }): Promise<{ previewId: string | null; pageId: string | null }>',
+        description: 'Preview or confirm a page copy into another space.',
+        parameters: [{ name: 'request', description: 'copy into another space.' }],
+        returns: 'a preview id or the new page id.',
+      },
+      {
+        signature: '@Remote(\'deleteOriginal\') async deleteOriginal(request: { readonly pageId: string readonly actorId: string readonly previewId: string | null }): Promise<{ previewId: string | null }>',
+        description: 'Preview or confirm deletion of a mounted source file.',
+        parameters: [{ name: 'request', description: 'mounted original to delete after confirmation.' }],
+        returns: 'the preview id, or null after the file is removed.',
+      },
+      {
+        signature: '@Remote(\'bindWorkSet\') async bindWorkSet(request: { readonly actorId: string readonly executionRootPageId?: string | null readonly spaceId: string readonly agentId: string readonly readablePageIds: readonly string[] readonly writablePageIds: readonly string[] readonly searchRootIds: readonly string[] readonly includeChildren: boolean readonly followReferences: boolean readonly toolPreset: string readonly maxTokens: number | null readonly instruction: string | null }): Promise<{ workSetId: string }>',
+        description: 'Bind explicit page capabilities using configured permission intersection.',
+        parameters: [{ name: 'request', description: 'agent work set.' }],
+        returns: 'the work set id.',
+      },
+      {
+        signature: '@Remote(\'batch\') async batch(request: { readonly spaceId: string readonly actorId: string readonly ops: readonly { kind: \'trash\' | \'uncite\' | \'convert\' pageId: string referenceId?: string mediaType?: string }[] }): Promise<{ status: \'succeeded\' | \'partial\' | \'failed\' items: { targetId: string; status: \'succeeded\' | \'failed\'; message: string }[] receiptIds: string[] }>',
+        description: 'Run several page operations and keep going after one of them fails.',
+        parameters: [{ name: 'request', description: 'operations.' }],
+        returns: 'one result per operation.',
+      },
+      {
+        signature: '@Remote(\'syncExternal\') async syncExternal(request: { readonly pageId: string; readonly expectedHeadId: string }): Promise<{ revisionId: string | null }>',
+        description: 'Fetch an external page and commit it only if the displayed head is current.',
+        parameters: [{ name: 'request', description: 'external page and the head displayed before refresh.' }],
+        returns: 'the committed revision, or null on conflict.',
+      },
+    ],
+  },
+  {
+    key: 'spaceRegistry',
+    summary: 'Durable pages, revisions, comments, agents, grants, and blobs for product spaces.',
+    description: 'Durable pages, revisions, comments, agents, grants, and blobs for product spaces.',
+    methods: [
+      {
+        signature: 'async createSpace(title: string, mountWorkspaceId: string | null = null, createdBy: string | null = null, titleSource: SpaceRecord[\'titleSource\'] = \'manual\'): Promise<Stored<SpaceRecord>>',
+        description: 'Create a space. One directory workspace mounts into at most one space.',
+        parameters: [{ name: 'title', description: 'display title.' }, { name: 'mountWorkspaceId', description: 'existing directory workspace, or null.' }, { name: 'createdBy', description: 'creating principal, or null for the host.' }, { name: 'titleSource', description: 'whether the title follows the interface language.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: 'listSpaces(): Stored<SpaceRecord>[]',
+        description: 'List spaces.',
+        parameters: [],
+        returns: 'stored spaces.',
+      },
+      {
+        signature: 'getSpace(spaceId: string): Stored<SpaceRecord> | undefined',
+        description: 'Read one space.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }],
+        returns: 'the space, or undefined.',
+      },
+      {
+        signature: 'async renameSpace(spaceId: string, title: string, preconditions: SpaceWritePreconditions = {}): Promise<Stored<SpaceRecord>>',
+        description: 'Rename a space.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'title', description: 'next title.' }, { name: 'preconditions', description: 'optional current-authority and displayed-revision checks.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: 'async setSpaceHome(spaceId: string, pageId: string, actorId: string, preconditions: SpaceWritePreconditions = {}): Promise<Stored<SpaceRecord>>',
+        description: 'Retain a space\'s default home identity independently of the page\'s title or parent.',
+        parameters: [{ name: 'spaceId', description: 'containing logical space.' }, { name: 'pageId', description: 'active readable home page in that space.' }, { name: 'actorId', description: 'current space owner or administrator.' }, { name: 'preconditions', description: 'optional logical revision and current delegation checks.' }],
+        returns: 'the stored logical space with its advanced revision.',
+      },
+      {
+        signature: 'async setMount(spaceId: string, mountWorkspaceId: string | null): Promise<Stored<SpaceRecord>>',
+        description: 'Point a space at a directory workspace, or clear the mount.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'mountWorkspaceId', description: 'directory workspace, or null.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: 'async createPage( input: CreatePageInput, authorize?: () => void, ): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }>',
+        description: 'Create a page and its first revision. A mount-file page records the project-relative path and does not copy bytes. Initial task agreements and database definitions become visible with the page; request ids make retries idempotent. Creation checks destination permissions before preparation and publication; omitted actors retain trusted-host authority.',
+        parameters: [{ name: 'input', description: 'page identity and first body.' }, { name: 'authorize', description: 'optional live delegation check before preparation and publication.' }],
+        returns: 'the page and its head revision.',
+      },
+      {
+        signature: 'listPages(spaceId: string): Stored<PageRecord>[]',
+        description: 'List pages in one space.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }],
+        returns: 'pages.',
+      },
+      {
+        signature: 'getPage(pageId: string): Stored<PageRecord> | undefined',
+        description: 'Read one page.',
+        parameters: [{ name: 'pageId', description: 'page id.' }],
+        returns: 'the page, or undefined.',
+      },
+      {
+        signature: 'async updatePage(pageId: string, input: UpdatePageInput, expectedHeadId?: string, expectedTitle?: string, preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>>',
+        description: 'Change page fields that are not the body.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'input', description: 'fields to replace.' }, { name: 'expectedHeadId', description: 'confirmed head, when the update follows a preview.' }, { name: 'expectedTitle', description: 'title displayed when editing; checked independently from the body head.' }, { name: 'preconditions', description: 'optional complete-state revision and live authorization checks inside the write queue.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: 'async trashPage(pageId: string, preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>>',
+        description: 'Hide a page in the trash without deleting its bytes or history.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'preconditions', description: 'optional complete-state revision and live authorization checks.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: 'async untrashPage(pageId: string, preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>>',
+        description: 'Return a trashed page to the tree.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'preconditions', description: 'optional complete-state revision and live authorization checks.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: 'async duplicatePage(pageId: string): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }>',
+        description: 'Copy a page under a new id. A mounted file becomes a prose snapshot so the path stays unique.',
+        parameters: [{ name: 'pageId', description: 'page to copy.' }],
+        returns: 'the new page and its first revision.',
+      },
+      {
+        signature: 'async setArchived(spaceId: string, archived: boolean, preconditions: SpaceWritePreconditions = {}): Promise<Stored<SpaceRecord>>',
+        description: 'Archive or reopen a space. Pages stay stored.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'archived', description: 'whether the space leaves the ordinary list.' }, { name: 'preconditions', description: 'optional current-authority and displayed-revision checks.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: 'async appendRevision( pageId: string, expectedHeadId: string, body: { text?: string | null; digest?: string | null }, options: RevisionOptions = {}, ): Promise<Stored<RevisionRecord>>',
+        description: 'Append a revision when the caller still sees the current head.',
+        parameters: [{ name: 'pageId', description: 'page to revise.' }, { name: 'expectedHeadId', description: 'head the caller read.' }, { name: 'body', description: 'next text or digest.' }, { name: 'options', description: 'revision metadata and optional serialized filesystem writer.' }],
+        returns: 'the new revision.',
+      },
+      {
+        signature: 'async restoreRevision(pageId: string, revisionId: string, options: Pick<RevisionOptions, \'writeMountedFile\' | \'mountId\' | \'preconditions\' | \'authorPrincipalId\'> & { expectedHeadId?: string } = {}): Promise<Stored<RevisionRecord>>',
+        description: 'Copy an older revision forward as a new head. The caller may supply a mount writer, executed after checking the head under the page write queue.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'revisionId', description: 'revision to copy.' }, { name: 'options', description: 'optional mount writer and active mount id; omitted restores ledger content only.' }],
+        returns: 'the new head.',
+      },
+      {
+        signature: 'async purgePage(pageId: string, expectedHeadId?: string): Promise<Stored<PageRecord>>',
+        description: 'Keep the page and drop its body. A mount path is kept and the file is not deleted.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'expectedHeadId', description: 'confirmed head; omitted permits purging the current head.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: 'async deletePage(pageId: string): Promise<boolean>',
+        description: 'Delete a page, its revisions, comments, and links. Disk bytes are not deleted.',
+        parameters: [{ name: 'pageId', description: 'page id.' }],
+        returns: 'whether a page was stored.',
+      },
+      {
+        signature: 'listRevisions(pageId: string): Stored<RevisionRecord>[]',
+        description: 'Revisions of one page, oldest first.',
+        parameters: [{ name: 'pageId', description: 'page id.' }],
+        returns: 'revisions.',
+      },
+      {
+        signature: 'pageRevisions(pageId: string, actorId: string, limit: number, beforeSequence: number | null): PageRevisionsPage',
+        description: 'Read historical revision metadata without copying document bodies into a workspace refresh.',
+        parameters: [{ name: 'pageId', description: 'page whose history is requested.' }, { name: 'actorId', description: 'viewer whose current grants filter every historical revision.' }, { name: 'limit', description: 'positive page size supplied by the owning controller configuration.' }, { name: 'beforeSequence', description: 'exclusive sequence cursor; null begins with the latest revision.' }],
+        returns: 'authorized metadata, newest first, and the next exclusive sequence cursor.',
+      },
+      {
+        signature: 'async transitionTask(pageId: string, status: TaskStatus, actorId: string, preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>>',
+        description: 'Move a task. Completing children does not complete the parent. The assignee cannot move their own task from review to done.',
+        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'status', description: 'next status.' }, { name: 'actorId', description: 'who asked. Compared with the assignee for acceptance.' }, { name: 'preconditions', description: 'optional current-state comparison and authority checked at the page commit point.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: 'humanTaskActions(pageId: string, actorId: string): readonly (\'start\' | \'submit\' | \'accept\')[]',
+        description: 'List manual actions for a human assignment under current membership and page access. Assignment delegates status updates only; explicit restrictions and revoked membership still apply.',
+        parameters: [{ name: 'pageId', description: 'visible human-owned task without a native execution history.' }, { name: 'actorId', description: 'assigned person or independent reviewer.' }],
+        returns: 'actions permitted by the current task stage and permissions.',
+      },
+      {
+        signature: 'async advanceHumanTask(input: { pageId: string; actorId: string; action: \'start\' | \'submit\' | \'accept\'; note?: string }, authorize?: () => void): Promise<Stored<PageRecord>>',
+        description: 'Advance a human assignment without creating a model Session or native run. Submission and independent acceptance retain their exact notes and actors in task metadata.',
+        parameters: [{ name: 'input', description: 'task, current actor, requested action, and required submission or acceptance note.' }, { name: 'authorize', description: 'optional current tool permission checked after serialization.' }],
+        returns: 'the durably updated task page.',
+      },
+      {
+        signature: 'classifyProjectPaths(spaceId: string, relativePaths: readonly string[]): PathMembership[]',
+        description: 'Classify project paths against adopted pages.',
+        parameters: [{ name: 'spaceId', description: 'space whose mount-file pages form the intersection.' }, { name: 'relativePaths', description: 'paths the filesystem owner listed.' }],
+        returns: 'each path with its page id when adopted.',
+      },
+      {
+        signature: 'async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }>',
+        description: 'Store text or attachments on an authorized page revision, optionally within a discussion. Explicit directory mentions take precedence over legacy `@name` matching.',
+        parameters: [{ name: 'input', description: 'comment, fixed attachment revisions, and optional parent/selection.' }],
+        returns: 'the stored comment and whether an AI reply was requested.',
+      },
+      {
+        signature: 'async addReply(parentId: string, body: string, sessionId: string): Promise<Stored<CommentRecord>>',
+        description: 'Store a nonblank model reply as a child comment without scanning it for a further @-mention.',
+        parameters: [{ name: 'parentId', description: 'comment that was mentioned.' }, { name: 'body', description: 'assistant text from the session.' }, { name: 'sessionId', description: 'session that produced it.' }],
+        returns: 'the reply comment.',
+      },
+      {
+        signature: 'async markReply( commentId: string, replyState: \'pending\' | \'failed\', replyError: string | null, sessionId: string | null = null, ): Promise<Stored<CommentRecord>>',
+        description: 'Record that a mention is waiting, answered, or failed.',
+        parameters: [{ name: 'commentId', description: 'mention comment.' }, { name: 'replyState', description: 'next state.' }, { name: 'replyError', description: 'failure text, or null.' }, { name: 'sessionId', description: 'session bound to the attempt, when one exists.' }],
+        returns: 'the stored comment.',
+      },
+      {
+        signature: 'listComments(pageId: string): Stored<CommentRecord>[]',
+        description: 'List comments on one page.',
+        parameters: [{ name: 'pageId', description: 'page id.' }],
+        returns: 'comments in insertion order.',
+      },
+      {
+        signature: 'async upsertAgent(input: UpsertAgentInput, authorize?: () => void): Promise<Stored<AgentRecord>>',
+        description: 'Create or update an agent and its page. Name and avatar changes do not rewrite past session turns.',
+        parameters: [{ name: 'input', description: 'agent settings.' }, { name: 'authorize', description: 'optional current authority checked inside the settings queue and before publishing writes.' }],
+        returns: 'the stored agent.',
+      },
+      {
+        signature: 'async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string, actorId: string, settings: { roleDescription?: string; collaboratorIds?: readonly string[]; displayName?: string; avatar?: AgentRecord[\'avatar\'] } = {}): Promise<MemberRecord>',
+        description: 'Save an existing human member\'s responsibility without creating another identity.',
+        parameters: [{ name: 'spaceId', description: 'space containing the member.' }, { name: 'principalId', description: 'existing active human.' }, { name: 'responsibility', description: 'member\'s role description.' }, { name: 'actorId', description: 'member editing themselves, or a space administrator.' }, { name: 'settings', description: 'optional description and selected collaborators; omitted fields retain their current values.' }],
+        returns: 'the saved membership.',
+      },
+      {
+        signature: 'teamActivity(request: { spaceId: string; actorId: string; memberId?: string; limit: number; cursor: string | null }): TeamActivityPage',
+        description: 'Read durable operations with current page permissions applied before pagination.',
+        parameters: [{ name: 'request', description: 'viewer, optional member filter, page size, and last returned activity id.' }],
+        returns: 'newest activity with readable page and project-file targets.',
+      },
+      {
+        signature: 'async notifyTeamMember(spaceId: string, senderId: string, recipientId: string, pageId: string, text: string): Promise<void>',
+        description: 'Deliver an in-product message to a human who can read its linked page.',
+        parameters: [{ name: 'spaceId', description: 'shared space.' }, { name: 'senderId', description: 'AI collaborator.' }, { name: 'recipientId', description: 'existing active human member.' }, { name: 'pageId', description: 'task or member page providing the discussion location.' }, { name: 'text', description: 'model-authored message text.' }],
+      },
+      {
+        signature: 'async recordTeamActivity(spaceId: string, actorId: string, action: string, pageId: string | null, detail: string): Promise<void>',
+        description: 'Record an operation after its owning implementation establishes the resulting state.',
+        parameters: [{ name: 'spaceId', description: 'current space.' }, { name: 'actorId', description: 'principal performing the operation.' }, { name: 'action', description: 'stable operation name.' }, { name: 'pageId', description: 'affected page, or null for member configuration.' }, { name: 'detail', description: 'concrete operation details.' }],
+      },
+      {
+        signature: 'async reserveTeamDispatch(input: TeamMessageRequest): Promise<TeamDispatchRecord & { id: string }>',
+        description: 'Reserve one committed Send and reject reuse of its id with different message contents.',
+        parameters: [{ name: 'input', description: 'explicit member mention and unmodified user message.' }],
+        returns: 'the durable existing or newly reserved send receipt.',
+      },
+      {
+        signature: 'async prepareTeamTask(dispatchId: string): Promise<string>',
+        description: 'Publish the idempotent task page for a previously committed Send.',
+        parameters: [{ name: 'dispatchId', description: 'reserved send receipt.' }],
+        returns: 'task page identity, also persisted on the receipt.',
+      },
+      {
+        signature: 'getTeamDispatch(id: string): TeamDispatchRecord & { id: string }',
+        description: 'Read one durable Send receipt; callers must separately check its author and page access.',
+        parameters: [{ name: 'id', description: 'receipt identity.' }],
+        returns: 'stored Send receipt.',
+      },
+      {
+        signature: 'async updateTeamDispatch(id: string, patch: Partial<Pick<TeamDispatchRecord, \'taskPageId\' | \'runId\' | \'state\' | \'error\' | \'attachmentPageIds\'>>): Promise<TeamDispatchRecord & { id: string }>',
+        description: 'Record a dispatch stage before or after native execution; a reserved run is never replayed.',
+        parameters: [{ name: 'id', description: 'send receipt identity.' }, { name: 'patch', description: 'committed task/run identities and admission outcome.' }],
+        returns: 'updated receipt.',
+      },
+      {
+        signature: 'assertCollaborator(fromAgentId: string, targetPrincipalId: string, authorizedBy: string): void',
+        description: 'Require an explicit collaboration choice and the sending person\'s current access to both members.',
+        parameters: [{ name: 'fromAgentId', description: 'calling AI member, resolved from its session work set.' }, { name: 'targetPrincipalId', description: 'active human or AI collaborator.' }, { name: 'authorizedBy', description: 'human authorizing the sending session.' }],
+      },
+      {
+        signature: 'getAgent(agentId: string): Stored<AgentRecord> | undefined',
+        description: 'Read one agent.',
+        parameters: [{ name: 'agentId', description: 'agent id.' }],
+        returns: 'the agent, or undefined.',
+      },
+      {
+        signature: 'listAgents(spaceId: string): Stored<AgentRecord>[]',
+        description: 'Agents in one space.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }],
+        returns: 'agents.',
+      },
+      {
+        signature: 'async attachAgentSession(agentId: string, sessionId: string): Promise<Stored<AgentRecord>>',
+        description: 'Bind the owner conversation used to display the AI member in chat.',
+        parameters: [{ name: 'agentId', description: 'agent id.' }, { name: 'sessionId', description: 'session id.' }],
+        returns: 'the stored agent.',
+      },
+      {
+        signature: 'async deleteAgent(agentId: string): Promise<boolean>',
+        description: 'Delete an agent and its page. Sessions already started are not deleted.',
+        parameters: [{ name: 'agentId', description: 'agent id.' }],
+        returns: 'whether the agent was stored.',
+      },
+      {
+        signature: 'sessionBindings(actorId: string): SessionBinding[]',
+        description: 'Session identities visible to one person across spaces. Conversation history requires its recorded author, including sessions continued by tasks.',
+        parameters: [{ name: 'actorId', description: 'person viewing the conversation.' }],
+        returns: 'current and sequence-assigned agent identities for each accessible session; unreadable historical agents are null.',
+      },
+      {
+        signature: 'sessionCatalog(actorId: string): { bindings: SessionBinding[]; managedSessionIds: string[] }',
+        description: 'Read visible locations and the identities owned by this ledger without disclosing hidden metadata.',
+        parameters: [{ name: 'actorId', description: 'person viewing the sidebar.' }],
+        returns: 'bindings and an exclusion set for ordinary conversation grouping.',
+      },
+      {
+        signature: 'sessionExecutionOrigins(actorId: string): { sessionId: string; seqFrom: number }[]',
+        description: 'Read the first execution binding without interpreting Session history.',
+        parameters: [{ name: 'actorId', description: 'Person authorized to inspect the task and its execution.' }],
+        returns: 'The earliest recorded execution prefix for each visible Session.',
+      },
+      {
+        signature: 'agentMayReadPage(agentId: string, pageId: string): boolean',
+        description: 'Whether an explicit page grant permits this agent to read a revision.',
+        parameters: [{ name: 'agentId', description: 'agent id.' }, { name: 'pageId', description: 'page id.' }],
+        returns: 'whether the agent has a readable revision.',
+      },
+      {
+        signature: 'async grant(pageId: string, agentId: string, level: GrantRecord[\'level\']): Promise<GrantRecord>',
+        description: 'Grant an agent view or edit on one page.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'agentId', description: 'agent id.' }, { name: 'level', description: 'view or edit.' }],
+        returns: 'the stored grant.',
+      },
+      {
+        signature: 'async revoke(pageId: string, agentId: string): Promise<boolean>',
+        description: 'Remove one agent grant.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'agentId', description: 'agent id.' }],
+        returns: 'whether a grant was stored.',
+      },
+      {
+        signature: 'grantsFor(pageId: string): (GrantRecord & { readonly id: string })[]',
+        description: 'Grants on one page.',
+        parameters: [{ name: 'pageId', description: 'page id.' }],
+        returns: 'grants.',
+      },
+      {
+        signature: 'async setMember(spaceId: string, principalId: string, role: MemberRecord[\'role\']): Promise<MemberRecord>',
+        description: 'Record a space role. The desktop owner remains the remote caller; this roster is the space\'s own membership.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'principalId', description: 'member id.' }, { name: 'role', description: 'owner, member, or viewer.' }],
+        returns: 'the stored membership.',
+      },
+      {
+        signature: 'getPrincipal(principalId: string): (PrincipalRecord & { id: string }) | undefined',
+        description: 'One principal.',
+        parameters: [{ name: 'principalId', description: 'principal id.' }],
+        returns: 'the stored principal, or undefined.',
+      },
+      {
+        signature: 'listMembers(spaceId: string): MemberRecord[]',
+        description: 'Members of one space.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }],
+        returns: 'members.',
+      },
+      {
+        signature: 'async putBlob(mediaType: string, data: string): Promise<string>',
+        description: 'Store an avatar or other small blob.',
+        parameters: [{ name: 'mediaType', description: 'media type.' }, { name: 'data', description: 'base64 payload.' }],
+        returns: 'the blob id.',
+      },
+      {
+        signature: 'getBlob(blobId: string): (BlobRecord & { readonly id: string }) | undefined',
+        description: 'Read one blob.',
+        parameters: [{ name: 'blobId', description: 'blob id.' }],
+        returns: 'the blob, or undefined.',
+      },
+      {
+        signature: 'backlinks(pageId: string): string[]',
+        description: 'Pages in this space whose body links to the page.',
+        parameters: [{ name: 'pageId', description: 'target page.' }],
+        returns: 'source page ids.',
+      },
+      {
+        signature: 'listReferences(spaceId: string, actorId: string, query: ReferenceQuery = {}): ReferenceView[]',
+        description: 'Read unique canonical relations after exact version and source-owner visibility checks.',
+        parameters: [{ name: 'spaceId', description: 'owning source or destination space.' }, { name: 'actorId', description: 'current principal; reference existence never grants access.' }, { name: 'query', description: 'current owner selections by default; explicit history includes inactive claims.' }],
+        returns: 'detached relation views, each retaining all authorized independent assertions.',
+      },
+      {
+        signature: 'referenceSources(pageId: string, actorId: string, query: Pick<ReferenceQuery, \'history\'> = {}): ReferenceSourceGroup[]',
+        description: 'Read incoming relations grouped by source page rather than by assertion or revision.',
+        parameters: [{ name: 'pageId', description: 'authorized target page.' }, { name: 'actorId', description: 'actual current viewer.' }, { name: 'query', description: 'current links by default; history is explicit and remains permission filtered.' }],
+        returns: 'one visible source/target group, with exact roles, versions and authorized-only counts.',
+      },
+      {
+        signature: 'search(spaceId: string, query: string, actorId: string | null = null, filter: { createdBy?: string | null parentId?: string | null since?: string | null } = {}): { pageId: string; title: string; inTitle: boolean }[]',
+        description: 'Pages whose title or head text contains the query. Title matches come first. A member id hides pages that member cannot read.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'query', description: 'case-insensitive substring. Blank returns nothing.' }, { name: 'actorId', description: 'member id, or null for the host.' }, { name: 'filter', description: 'optional page kind, parent, and tag constraints.' }],
+        returns: 'matching pages.',
+      },
+      {
+        signature: 'async setCursor(spaceId: string, principalId: string, pageId: string, unit: string, anchor: string): Promise<void>',
+        description: 'Record where a member is looking.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'principalId', description: 'member id.' }, { name: 'pageId', description: 'open page.' }, { name: 'unit', description: 'selection unit.' }, { name: 'anchor', description: 'selection text.' }],
+        returns: 'after the cursor is stored.',
+      },
+      {
+        signature: 'async recordVisit(spaceId: string, pageId: string, principalId: string): Promise<void>',
+        description: 'Record an explicit human page navigation without changing page metadata or revisions.',
+        parameters: [{ name: 'spaceId', description: 'containing space.' }, { name: 'pageId', description: 'visited page.' }, { name: 'principalId', description: 'viewer whose current permission allows the visit.' }],
+      },
+      {
+        signature: 'listCursors(spaceId: string): Stored<CursorRecord>[]',
+        description: 'Cursors in one space.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }],
+        returns: 'stored cursors.',
+      },
+      {
+        signature: 'async addTrigger(spaceId: string, databasePageId: string, propertyId: string, agentId: string, authorizedBy: string = \'owner\'): Promise<string>',
+        description: 'Run an agent when a database property changes.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'databasePageId', description: 'page owning the database or page-local property definition.' }, { name: 'propertyId', description: 'watched property.' }, { name: 'agentId', description: 'agent to mention.' }, { name: 'authorizedBy', description: 'principal whose current permissions authorize each execution.' }],
+        returns: 'the trigger id.',
+      },
+      {
+        signature: 'listChecks(runId: string): Stored<CheckReportRecord>[]',
+        description: 'Check reports for one run.',
+        parameters: [{ name: 'runId', description: 'run id.' }],
+        returns: 'reports, oldest first.',
+      },
+      {
+        signature: 'listReceipts(spaceId: string): Stored<ReceiptRecord>[]',
+        description: 'Receipts written for one space, oldest first.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }],
+        returns: 'stored receipts.',
+      },
+      {
+        signature: 'async inviteMember( spaceId: string, actorId: string | null, name: string, role: CredentialRecord[\'role\'], password: string, ): Promise<Pick<CredentialRecord, \'spaceId\' | \'principalId\' | \'name\' | \'role\'> & { id: string }>',
+        description: 'Add a person who can sign in. The first owner can be created by the host. Later invitations require an owner.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'inviting principal, or null for the host.' }, { name: 'name', description: 'unique name in the space.' }, { name: 'role', description: 'owner, member, or viewer.' }, { name: 'password', description: 'at least 4 characters.' }],
+        returns: 'the stored credential without its hash.',
+      },
+      {
+        signature: 'async login(spaceId: string, name: string, password: string): Promise<{ token: string principalId: string role: CredentialRecord[\'role\'] name: string }>',
+        description: 'Sign a member in.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'name', description: 'member name.' }, { name: 'password', description: 'password.' }],
+        returns: 'a token that later calls can pass as the actor.',
+      },
+      {
+        signature: 'whoami(token: string): { spaceId: string; principalId: string; role: CredentialRecord[\'role\']; name: string } | undefined',
+        description: 'Resolve a login token.',
+        parameters: [{ name: 'token', description: 'token returned by {@link login}.' }],
+        returns: 'the member, or undefined.',
+      },
+      {
+        signature: 'requireEditor(spaceId: string, actorId: string | null): void',
+        description: 'Refuse viewers. A null actor is the host owner.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'principal id, or null.' }],
+      },
+      {
+        signature: 'async prepareRecordRun(input: { pageId: string actorId: string expectedHeadId: string previewId: string | null executionRootPageId?: string | null toolPreset: string command?: { mountId: string; command: string } | null instruction: string inputPageIds: readonly string[] sessionId: string | null pinRanges?: readonly { pageId: string; start: number; end: number; unit: string; blockId?: string; expectedRevisionId?: string }[] }): Promise<RecordRunPreparation>',
+        description: 'Confirm an existing record\'s content and start its first or next task attempt. The first request writes only a preview; confirmation retains the page identity, parent, body, and properties. Failed preparation removes its unstarted run and restores the record; retry requires a fresh preview. Recovery failures retain a partial receipt and report both failures.',
+        parameters: [{ name: 'input', description: 'record, authorizer, loaded head, confirmed preset, and optional prior preview.' }],
+        returns: 'a preview or the held run together with its immutable execution inputs.',
+      },
+      {
+        signature: 'getRecordRunExecution(runId: string): RecordExecutionSnapshot | null',
+        description: 'Read the immutable member and record inputs confirmed for a run.',
+        parameters: [{ name: 'runId', description: 'persisted run identity.' }],
+        returns: 'the confirmed snapshot, or null for an ordinary task run.',
+      },
+      {
+        signature: 'taskOutputPageIds(taskPageId: string, actorId: string): string[]',
+        description: 'Read explicit task output destinations without granting access to them. Revision-pinned or anchored output references remain evidence only.',
+        parameters: [{ name: 'taskPageId', description: 'task whose primary output and whole-page head references declare destinations.' }, { name: 'actorId', description: 'current reader of the task and every destination.' }],
+        returns: 'distinct active destination page identities in this space.',
+      },
+      {
+        signature: 'async startRun(input: { executionResource?: RunExecutionResource | null maxTokens?: number | null taskPageId: string ownerPrincipalId: string actorId?: string writablePageIds?: readonly string[] spaceReadable?: boolean spaceWritable?: boolean sessionId?: string | null readablePageIds: readonly string[] /** Explicit source revisions, including bound project pages and multiple versions; omitted inputs resolve through current ACLs. */ inputRevisionIds?: readonly { pageId: string; revisionId: string }[] /** Only explicit accepted upstream contributions follow later approved output versions. */ inputBindings?: readonly TaskEvidenceInputBinding[] /** Trusted project orchestration\'s exact context baseline; never converts anchored or resource-bound evidence. */ projectContextPageId?: string /** Trusted bounded case admission; ordinary model JSON cannot supply it. */ verificationAttemptId?: VerificationAttemptId toolPreset: string instruction?: string | null pinRanges?: readonly { pageId: string; start: number; end: number; unit: string; blockId?: string; expectedRevisionId?: string }[] /** Leave the run at `starting` until the caller attaches a session and calls {@link activateRun}. */ hold?: boolean }, authorize?: () => void): Promise<{ run: Stored<RunRecord>; workSet: WorkSetRecord & { id: string } }>',
+        description: 'Start a task attempt and bind its first work set.',
+        parameters: [{ name: 'input', description: 'task, owner, and the pages this attempt may read.' }, { name: 'authorize', description: 'current delegated permission checked after waiting for the run queue.' }],
+        returns: 'the run and work set.',
+      },
+      {
+        signature: 'async activateRun(runId: string, seqFrom: number | null = null): Promise<Stored<RunRecord>>',
+        description: 'Move a held run from starting to running and the task with it.',
+        parameters: [{ name: 'runId', description: 'run id.' }, { name: 'seqFrom', description: 'first session-log sequence for this run, or null.' }],
+        returns: 'the stored run.',
+      },
+      {
+        signature: 'async reworkTask(pageId: string, actorId: string, authorize?: () => void): Promise<Stored<PageRecord>>',
+        description: 'Return a failed or submitted task for another attempt, retaining its previous outputs. A submitted attempt closes without acceptance and cannot be resumed or accepted afterward.',
+        parameters: [{ name: 'pageId', description: 'task whose current attempt needs rework.' }, { name: 'actorId', description: 'person authorized to edit the task.' }, { name: 'authorize', description: 'optional current delegation checked after serialization.' }],
+        returns: 'the task in rework.',
+      },
+      {
+        signature: 'async cancelTask(pageId: string, reason: string, actorId: string, authorize?: () => void): Promise<Stored<PageRecord>>',
+        description: 'Cancel a task. The reason is required and does not undo earlier writes.',
+        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'reason', description: 'why it stopped.' }, { name: 'actorId', description: 'who cancelled.' }, { name: 'authorize', description: 'optional current delegation checked by queued agreement and status writers.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: 'async submitRun(runId: string, seqTo: number | null = null, note: string | null = null, preconditions: RunWritePreconditions = {}): Promise<Stored<RunRecord>>',
+        description: 'Mark a run ready for acceptance. Every declared output destination must have a retained candidate on that exact page.',
+        parameters: [{ name: 'runId', description: 'run id.' }, { name: 'seqTo', description: 'last session sequence included in the submission.' }, { name: 'note', description: 'the assignee explanation of completed checks and outputs.' }, { name: 'preconditions', description: 'optional attempt revision and current authority checked inside the run queue.' }],
+        returns: 'the stored run.',
+      },
+      {
+        signature: 'getTaskEvidenceCandidate(taskId: string, actorId: string, candidateId?: TaskEvidenceCandidateId): TaskEvidenceCandidate | undefined',
+        description: 'Read selected or retained immutable evidence under current exact-revision permissions.',
+        parameters: [{ name: 'taskId', description: 'task owning the evidence.' }, { name: 'actorId', description: 'current reader.' }, { name: 'candidateId', description: 'retained version; omission reads the task\'s selection.' }],
+        returns: 'detached identified evidence, or undefined when no matching candidate exists.',
+      },
+      {
+        signature: 'taskOutputViews(spaceId: string, actorId: string): TaskOutputView[]',
+        description: 'Read selected output versions without following working heads or historical references.',
+        parameters: [{ name: 'spaceId', description: 'owning space.' }, { name: 'actorId', description: 'current exact-version reader.' }],
+        returns: 'readable selected versions from candidate and acceptance ledgers.',
+      },
+      {
+        signature: 'taskOutputHistory(taskId: string, actorId: string, limit: number, cursor: string | null): TaskOutputHistoryPage',
+        description: 'Read a bounded page of historical output versions under current permissions.',
+        parameters: [{ name: 'taskId', description: 'owning task.' }, { name: 'actorId', description: 'current exact-version reader.' }, { name: 'limit', description: 'positive page size chosen by the owning provider.' }, { name: 'cursor', description: 'final version key from the previous page, or null.' }],
+        returns: 'historical versions and the next opaque cursor.',
+      },
+      {
+        signature: 'getTaskWorkingCopyDrift(taskId: string, actorId: string): TaskWorkingCopyDrift | null',
+        description: 'Read working-page drift separately from selected-version acceptance.',
+        parameters: [{ name: 'taskId', description: 'task whose immutable candidate is displayed.' }, { name: 'actorId', description: 'current exact-evidence reader.' }],
+        returns: 'changed output and frozen input page identities, or null without a selected candidate.',
+      },
+      {
+        signature: 'recordTaskEvidenceRead(input: TaskEvidenceReadRequest): Promise<TaskEvidenceReadId>',
+        description: 'Record metadata after a successful bounded producer tool read, without approving or selecting its content.',
+        parameters: [{ name: 'input', description: 'exact returned source metadata, active producer Session, tool-call identity and optional verified capture; no body.' }],
+        returns: 'stable read identity; exact replay preserves original availability and retention, including after a later capability upgrade.',
+      },
+      {
+        signature: 'getTaskEvidenceReads(runId: string, actorId: string): readonly TaskEvidenceRead[]',
+        description: 'Read authorized producer observations separately from declared inputs and independent reviewer activity.',
+        parameters: [{ name: 'runId', description: 'producer execution owning the successful reads.' }, { name: 'actorId', description: 'current task reader; non-Space source metadata is restricted to its retained authorizer.' }],
+        returns: 'detached original observations, not a current source assessment or source-access grant.',
+      },
+      {
+        signature: 'refreshTaskEvidenceDependencies(runId: string, actorId: string, selection: Pick<TaskEvidenceCandidateSelection, \'expectedCandidateId\'>, preconditions: RunWritePreconditions = {}): Promise<TaskEvidenceCandidate>',
+        description: 'Refresh only declared upstream contributions while retaining selected outputs and other frozen input revisions.',
+        parameters: [{ name: 'runId', description: 'submitted execution whose dependencies changed.' }, { name: 'actorId', description: 'current evidence reader and task editor.' }, { name: 'selection', description: 'displayed candidate selector checked again at publication.' }, { name: 'preconditions', description: 'current delegation and execution revision.' }],
+        returns: 'explicitly selected successor evidence; unchanged upstream versions reuse the existing candidate.',
+      },
+      {
+        signature: 'async selectTaskEvidenceCandidate(runId: string, actorId: string, selection: TaskEvidenceCandidateSelection, preconditions: RunWritePreconditions = {}): Promise<TaskEvidenceCandidate>',
+        description: 'Select exact evidence before independent review, without approving it or resolving mutable heads.',
+        parameters: [{ name: 'runId', description: 'submitted execution owning the candidate outputs.' }, { name: 'actorId', description: 'currently authorized task editor and evidence reader.' }, { name: 'selection', description: 'exact supplied revisions and displayed candidate selector.' }, { name: 'preconditions', description: 'current delegation and execution revision, rechecked after serialization.' }],
+        returns: 'retained canonical evidence; identical selection preserves its first publication time.',
+      },
+      {
+        signature: 'async adoptAcceptedTaskEvidenceCandidate(runId: string, actorId: string, selection: TaskEvidenceCandidateAdoption, preconditions: RunWritePreconditions = {}): Promise<TaskEvidenceCandidate | undefined>',
+        description: 'Adopt exact evidence from a rich, independently validated retained receipt without creating an approval.',
+        parameters: [{ name: 'runId', description: 'execution whose selected historical decision is being retained.' }, { name: 'actorId', description: 'current task editor and exact evidence reader.' }, { name: 'selection', description: 'displayed candidate and historical decision selectors.' }, { name: 'preconditions', description: 'current delegation and execution revision.' }],
+        returns: 'adopted evidence, or undefined when the historical receipt lacks independently verifiable detail.',
+      },
+      {
+        signature: 'async acceptRun(runId: string, acceptedBy: string, basis: string, ruleId: string | null = null, preconditions: RunWritePreconditions = {}): Promise<AcceptanceRecord & { id: string }>',
+        description: 'Accept a submitted run. The AI member who owns the run cannot accept it.',
+        parameters: [{ name: 'runId', description: 'run id.' }, { name: 'acceptedBy', description: 'person or other principal.' }, { name: 'basis', description: 'why it was accepted.' }, { name: 'ruleId', description: 'pre-authorized rule, or null.' }, { name: 'preconditions', description: 'optional current run revision and review authority checked after serialization.' }],
+        returns: 'the acceptance.',
+      },
+      {
+        signature: 'getAcceptanceDecision(runId: string): Stored<AcceptanceRecord> | undefined',
+        description: 'Read the selected decision for a run, or its original receipt when a legacy association is missing.',
+        parameters: [{ name: 'runId', description: 'retained execution identity.' }],
+        returns: 'immutable receipt and decision identity, when present.',
+      },
+      {
+        signature: 'async revalidateRunAcceptance(runId: string, acceptedBy: string, basis: string, ruleId: string, preconditions: RunRevalidationPreconditions): Promise<Stored<AcceptanceRecord>>',
+        description: 'Commit a successor acceptance for reviewed current candidates without reopening or altering execution history.',
+        parameters: [{ name: 'runId', description: 'previously accepted, ended execution.' }, { name: 'acceptedBy', description: 'currently authorized independent acceptance caller.' }, { name: 'basis', description: 'substantive independent review conclusion.' }, { name: 'ruleId', description: 'preauthorized independent review identity, also the idempotent decision key.' }, { name: 'preconditions', description: 'exact candidates, input versions, predecessor and live authorization.' }],
+        returns: 'the immutable successor decision, or the identical previously committed decision.',
+      },
+      {
+        signature: 'async restoreAcceptanceAssociation(runId: string, preconditions: RunWritePreconditions): Promise<boolean>',
+        description: 'Restore a uniquely committed legacy decision whose task selector was lost in an interrupted write.',
+        parameters: [{ name: 'runId', description: 'original accepted execution verified by its independent review owner.' }, { name: 'preconditions', description: 'current caller authorization and expected execution revision.' }],
+        returns: 'whether a missing historical association was restored; never approves a newer version.',
+      },
+      {
+        signature: 'registerAcceptanceConsumer(consumerId: AcceptanceConsumerId, handler: (event: AcceptanceEvent) => Promise<void>): () => Promise<void>',
+        description: 'Register a durable acceptance consumer; unacknowledged events replay after restart.',
+        parameters: [{ name: 'consumerId', description: 'stable identity owned by the receiving plugin.' }, { name: 'handler', description: 'idempotent handler resolving only after its scheduling or projection state is durable.' }],
+        returns: 'disposer that stops admission and waits for the current delivery and acknowledgment.',
+      },
+      {
+        signature: 'async reopenTask(pageId: string, reason: string, actorId: string = \'owner\', authorize?: () => void): Promise<Stored<PageRecord>>',
+        description: 'Queue a finished or canceled task again. The old runs and acceptances stay stored.',
+        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'reason', description: 'why it was reopened.' }, { name: 'actorId', description: 'current writer; omitted for trusted local-owner calls.' }, { name: 'authorize', description: 'optional current delegation checked inside the run and page queues.' }],
+        returns: 'the page.',
+      },
+      {
+        signature: 'async bindWorkSet(input: { spaceId: string authorizedBy: string runId: string | null sessionId?: string | null purpose?: WorkSetRecord[\'purpose\'] executionRootPageId?: string | null spaceReadable?: boolean spaceWritable?: boolean aiMemberId: string | null readablePageIds: readonly string[] writablePageIds: readonly string[] searchRootIds: readonly string[] includeChildren: boolean followReferences: boolean toolPreset: string maxTokens: number | null instruction: string | null }): Promise<WorkSetRecord & { id: string }>',
+        description: 'Append a work-set revision, monotonic for its run, Session, member, or unbound space. Older revisions stay stored.',
+        parameters: [{ name: 'input', description: 'the new range.' }],
+        returns: 'the stored revision.',
+      },
+      {
+        signature: 'listWorkSetPages(workSetId: string, parentId: string | null): { pageId: string parentId: string | null title: string revisionId: string writable: boolean }[]',
+        description: 'Enumerate the authorized entry pages or direct children of a work-set page. Scope follows the live tree and never exposes inaccessible descendant names.',
+        parameters: [{ name: 'workSetId', description: 'durable delegation used by the calling session.' }, { name: 'parentId', description: 'parent to browse, or null for entry pages.' }],
+        returns: 'readable pages and their current write permission.',
+      },
+      {
+        signature: 'resolveWorkSetRevision(workSetId: string, pageId: string, preferredRevisionId?: string): Stored<RevisionRecord> | undefined',
+        description: 'Resolve fixed task inputs and discussion revisions, or the current head of other delegated pages. Writable pages use their current readable head, including inputs also delegated as outputs, so CAS conflicts can be recovered.',
+        parameters: [{ name: 'workSetId', description: 'exact session or run delegation.' }, { name: 'pageId', description: 'page to read.' }, { name: 'preferredRevisionId', description: 'optional retained input version; read-only inputs default to their first pin and reject unpinned versions.' }],
+        returns: 'the readable revision, or undefined when the scope or revision is no longer authorized.',
+      },
+      {
+        signature: 'assertWorkSetPage(workSetId: string, pageId: string, action: \'read\' | \'write\'): void',
+        description: 'Check a live delegation, current ancestry, lifecycle, and the authorizer\'s page permissions.',
+        parameters: [{ name: 'workSetId', description: 'exact session or run work set.' }, { name: 'pageId', description: 'page being accessed.' }, { name: 'action', description: 'required read or write capability.' }],
+      },
+      {
+        signature: 'assertWorkSetRestorablePage(workSetId: string, pageId: string): void',
+        description: 'Authorize restoration of one trashed page under its current delegation and ACL. This permits lifecycle restoration only; ordinary work-set reads and writes still require active pages.',
+        parameters: [{ name: 'workSetId', description: 'exact active execution delegation.' }, { name: 'pageId', description: 'trashed page retained in that delegation.' }],
+      },
+      {
+        signature: 'withWorkSetPage<T>(workSetId: string, pageId: string, action: \'read\' | \'write\', operation: () => Promise<T>): Promise<T>',
+        description: 'Keep subtree membership stable during a page operation; tree moves wait for its completion.',
+        parameters: [{ name: 'workSetId', description: 'exact delegation.' }, { name: 'pageId', description: 'accessed page.' }, { name: 'action', description: 'required capability.' }, { name: 'operation', description: 'operation using the validated page.' }],
+        returns: 'the operation result.',
+      },
+      {
+        signature: 'createWorkSetPage(workSetId: string, parentId: string, title: string, text: string, authorize?: () => void): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }>',
+        description: 'Create beneath a delegated page, checking scope inside the page-tree transaction.',
+        parameters: [{ name: 'workSetId', description: 'calling session\'s durable delegation.' }, { name: 'parentId', description: 'authorized destination.' }, { name: 'title', description: 'output title.' }, { name: 'text', description: 'initial Markdown body.' }, { name: 'authorize', description: 'optional trusted policy check repeated inside the creation queue; omission uses work-set authorization alone.' }],
+        returns: 'the published page and revision.',
+      },
+      {
+        signature: 'uploadWorkSetFile(workSetId: string, parentId: string, file: { fileName: string; mediaType: string; data: string }): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }>',
+        description: 'Retain selected file bytes beneath an authorized delegated destination.',
+        parameters: [{ name: 'workSetId', description: 'current execution work set.' }, { name: 'parentId', description: 'writable task or content destination.' }, { name: 'file', description: 'selected file metadata and base64 bytes.' }],
+        returns: 'the retained file page and immutable revision.',
+      },
+      {
+        signature: 'latestWorkSet(agentId: string, authorizedBy?: string): (WorkSetRecord & { id: string }) | undefined',
+        description: 'The newest work set for an agent.',
+        parameters: [{ name: 'agentId', description: 'agent id.' }, { name: 'authorizedBy', description: 'optionally restrict templates to one authorizing person.' }],
+        returns: 'the work set, or undefined.',
+      },
+      {
+        signature: 'getAgentConversation(agentId: string, actorId: string): string | null',
+        description: 'Find a private AI conversation owned by the requesting person.',
+        parameters: [{ name: 'agentId', description: 'AI member.' }, { name: 'actorId', description: 'person who opened the conversation.' }],
+        returns: 'the durable Session identity, or null when this person has not opened one.',
+      },
+      {
+        signature: 'taskSessions(agentId: string, actorId: string): { sessionId: string; activeRunId: string | null }[]',
+        description: 'List conversations this person may reuse with the same AI member.',
+        parameters: [{ name: 'agentId', description: 'member whose conversation history must be preserved.' }, { name: 'actorId', description: 'original authorizer of each conversation or task session.' }],
+        returns: 'distinct session identities and their current attempt, if any.',
+      },
+      {
+        signature: 'assertTaskSession(sessionId: string, agentId: string, actorId: string): void',
+        description: 'Authorize reuse of an existing conversation for the same member and person, with no active task.',
+        parameters: [{ name: 'sessionId', description: 'actual existing conversation identity.' }, { name: 'agentId', description: 'selected AI member.' }, { name: 'actorId', description: 'original authorizing person.' }],
+      },
+      {
+        signature: 'getSessionRun(sessionId: string): Stored<RunRecord> | undefined',
+        description: 'Find the current attempt for a conversation, or its latest historical attempt.',
+        parameters: [{ name: 'sessionId', description: 'conversation identity.' }],
+        returns: 'the active attempt when present; otherwise the latest stored attempt.',
+      },
+      {
+        signature: 'getSessionWorkSet(sessionId: string): (WorkSetRecord & { id: string }) | undefined',
+        description: 'Read the latest scope explicitly bound to one conversation.',
+        parameters: [{ name: 'sessionId', description: 'durable conversation identity.' }],
+        returns: 'the bound scope, or undefined when authorization has not been recorded.',
+      },
+      {
+        signature: 'getRunWorkSet(runId: string): WorkSetRecord & { id: string }',
+        description: 'Resolve the work set bound to this attempt, independently of the owner\'s conversations.',
+        parameters: [{ name: 'runId', description: 'attempt whose current work set is required.' }],
+        returns: 'the exact recorded work-set revision.',
+      },
+      {
+        signature: 'workSetAllows(agentId: string, pageId: string): boolean',
+        description: 'A work set limits an agent who has one. An agent with no work set is unchanged.',
+        parameters: [{ name: 'agentId', description: 'agent id.' }, { name: 'pageId', description: 'page id.' }],
+        returns: 'whether this work set allows the page.',
+      },
+      {
+        signature: 'async savePlan( taskPageId: string, items: readonly { title: string; weight: number; countable: boolean; parentIndex: number | null; orderKey: string }[], dependsOn: readonly string[], ): Promise<number>',
+        description: 'Replace one task\'s plan and dependencies. A dependency cycle is refused.',
+        parameters: [{ name: 'taskPageId', description: 'task page.' }, { name: 'items', description: 'plan items for the next revision.' }, { name: 'dependsOn', description: 'tasks that must finish first.' }],
+        returns: 'the new plan revision.',
+      },
+      {
+        signature: 'async acceptPlanItem(itemId: string, acceptedBy: string): Promise<Stored<PlanItemRecord>>',
+        description: 'Accept one plan item.',
+        parameters: [{ name: 'itemId', description: 'plan item id.' }, { name: 'acceptedBy', description: 'principal.' }],
+        returns: 'the stored item.',
+      },
+      {
+        signature: 'async dropPlanItem(itemId: string): Promise<Stored<PlanItemRecord>>',
+        description: 'Drop a plan item out of the progress denominator.',
+        parameters: [{ name: 'itemId', description: 'plan item id.' }],
+        returns: 'the stored item.',
+      },
+      {
+        signature: 'async cite(input: { spaceId: string sessionId: string | null sessionSeq?: number | null pageId: string | null revisionId: string | null relativePath: string | null purpose: CitationRecord[\'purpose\'] includedInPrompt: boolean }): Promise<Stored<CitationRecord>>',
+        description: 'Record that a session considered a page. Opening a page uses `includedInPrompt: false`.',
+        parameters: [{ name: 'input', description: 'citation fields.' }],
+        returns: 'the stored citation.',
+      },
+      {
+        signature: 'async defineDatabase( pageId: string, properties: readonly { name: string; type: DatabaseRecord[\'properties\'][number][\'type\'] }[], actorId: string, ): Promise<{ database: DatabaseRecord; view: Stored<ViewRecord> }>',
+        description: 'Declare a database on an organization page and its first table view.',
+        parameters: [{ name: 'pageId', description: 'organization page.' }, { name: 'properties', description: 'column definitions.' }, { name: 'actorId', description: 'principal authorized to edit this page.' }],
+        returns: 'the database and view.',
+      },
+      {
+        signature: 'async saveView(input: Omit<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\'> & Partial<Pick<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>',
+        description: 'Save one database view. Filtering and sorting do not change page status.',
+        parameters: [{ name: 'input', description: 'view fields.' }, { name: 'viewId', description: 'existing view to update; omitted creates a view.' }, { name: 'actorId', description: 'explicit remote writer; omitted only by already-authorized compound operations.' }],
+        returns: 'the stored view.',
+      },
+      {
+        signature: 'async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null, previewId: string | null = null): Promise<PropertyValueResult>',
+        description: 'Set a page property after checking current authorization and the displayed value.',
+        parameters: [{ name: 'pageId', description: 'page with an own or inherited property.' }, { name: 'propertyId', description: 'definition id.' }, { name: 'text', description: 'next stored value; an empty string clears its visible content.' }, { name: 'actorId', description: 'principal writing the value.' }, { name: 'expectedText', description: 'displayed value, or null when no value has been stored.' }, { name: 'previewId', description: 'reviewed operation, or null to request a preview when required.' }],
+        returns: 'the stored outcome or pending preview.',
+      },
+      {
+        signature: 'async savePropertyDefinition(input: PropertyDefinitionRequest): Promise<PropertyDefinitionResult>',
+        description: 'Create or update a page-owned definition or an inherited database column.',
+        parameters: [{ name: 'input', description: 'owning page, schema revision, authorization, and replacement fields.' }],
+        returns: 'the stable property id and new schema revision, or a preview without a mutation.',
+      },
+      {
+        signature: 'async removePropertyDefinition(input: RemovePropertyDefinitionRequest): Promise<RemovePropertyDefinitionResult>',
+        description: 'Remove a definition, its values, and database view or automation references.',
+        parameters: [{ name: 'input', description: 'owning page, definition, authorization, and displayed schema revision.' }],
+        returns: 'the new schema revision, or a preview without a mutation.',
+      },
+      {
+        signature: 'async executePropertyButton(pageId: string, propertyId: string, actorId: string): Promise<void>',
+        description: 'Dispatch a configured button operation after checking the invoking principal.',
+        parameters: [{ name: 'pageId', description: 'database row.' }, { name: 'propertyId', description: 'button property with a preauthorized trigger.' }, { name: 'actorId', description: 'principal invoking the operation.' }],
+      },
+      {
+        signature: 'databaseRows(viewId: string): Stored<PageRecord>[]',
+        description: 'Child pages of a database after the view\'s filter and sort.',
+        parameters: [{ name: 'viewId', description: 'view id.' }],
+        returns: 'matching pages.',
+      },
+      {
+        signature: 'databaseCounts(viewId: string, propertyId: string): { text: string; count: number }[]',
+        description: 'Count row text for a chart. The chart does not edit rows.',
+        parameters: [{ name: 'viewId', description: 'view id.' }, { name: 'propertyId', description: 'property to count.' }],
+        returns: 'text and count pairs.',
+      },
+      {
+        signature: 'async submitForm( databasePageId: string, title: string, values: readonly { propertyId: string; text: string }[], actorId: string | null, ): Promise<Stored<PageRecord>>',
+        description: 'Create a row from a form view.',
+        parameters: [{ name: 'databasePageId', description: 'database page.' }, { name: 'title', description: 'row title.' }, { name: 'values', description: 'property text.' }, { name: 'actorId', description: 'signed-in principal, or null.' }],
+        returns: 'the new page.',
+      },
+      {
+        signature: 'async setPageMeta(pageId: string, verified: boolean, createdBy: string | null): Promise<PageMetaRecord & { pageId: string }>',
+        description: 'Mark a wiki page verified.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'verified', description: 'whether a person has checked it.' }, { name: 'createdBy', description: 'principal, or null.' }],
+        returns: 'the stored meta.',
+      },
+      {
+        signature: 'runNativeCommand(input: NativeCommandRequest, authorize: (cachedResult?: JsonValue) => void, execute: () => Promise<JsonValue>, precondition?: () => void | Promise<void>): Promise<JsonValue>',
+        description: 'Execute one authorized command with a durable exact-result receipt. Authorization is rechecked on replay; an interrupted or failed pending command is never repeated automatically.',
+        parameters: [{ name: 'input', description: 'trusted command scope and stable request identity.' }, { name: 'authorize', description: 'current permissions and access to a supplied cached result; must not mutate state or compare old revisions.' }, { name: 'execute', description: 'mutation producing a lossless JSON result.' }, { name: 'precondition', description: 'first-attempt validation before reservation; omitted on committed replay.' }],
+        returns: 'the committed result; a pending outcome rejects with `command/outcome-unknown`.',
+      },
+      {
+        signature: 'nativeCommandReceipt(input: Pick<NativeCommandRequest, \'spaceId\' | \'actorId\' | \'requestId\'>): NativeCommandRecord | undefined',
+        description: 'Inspect an exact native command receipt from trusted Host orchestration without executing work.',
+        parameters: [{ name: 'input', description: 'retained space, authorizing actor, and request identity.' }],
+        returns: 'detached receipt; undefined means unreserved, while pending retains an unknown outcome.',
+      },
+      {
+        signature: 'applyProject(input: ProjectApplyRequest, authorize?: () => void): Promise<ProjectOverview>',
+        description: 'Apply one logical project mutation; request retries do not repeat the mutation.',
+        parameters: [{ name: 'input', description: 'project mutation with durable request identity.' }, { name: 'authorize', description: 'optional live delegation check; omitted for trusted host calls.' }],
+        returns: 'current authorized project overview.',
+      },
+      {
+        signature: 'projectOverview(projectId: string, actorId: string, scope?: (pageId: string) => boolean): ProjectOverview',
+        description: 'Read a logical project using current page access.',
+        parameters: [{ name: 'projectId', description: 'project page identity.' }, { name: 'actorId', description: 'authenticated principal.' }, { name: 'scope', description: 'optional additional current page restriction for delegated callers.' }],
+        returns: 'authorized project overview.',
+      },
+      {
+        signature: 'listProjects(spaceId: string, actorId: string, scope?: (pageId: string) => boolean): ProjectOverview[]',
+        description: 'List logical projects independently of directory mounts.',
+        parameters: [{ name: 'spaceId', description: 'containing space.' }, { name: 'actorId', description: 'authenticated principal.' }, { name: 'scope', description: 'optional additional current page restriction for delegated callers.' }],
+        returns: 'currently readable logical projects.',
+      },
+      {
+        signature: 'applyPlan(input: PlanApplyRequest, authorize?: () => void): Promise<StructuredPlanState>',
+        description: 'Mutate a formal plan without creating tasks or starting execution.',
+        parameters: [{ name: 'input', description: 'formal plan action and expected revision.' }, { name: 'authorize', description: 'optional live delegation check; omitted for trusted host calls.' }],
+        returns: 'current authorized plan history; unchanged content and repeated activation retain its revision.',
+      },
+      {
+        signature: 'structuredPlan(ownerPageId: string, actorId: string): StructuredPlanState',
+        description: 'Read a formal plan with its immutable content and activation history.',
+        parameters: [{ name: 'ownerPageId', description: 'project or task page.' }, { name: 'actorId', description: 'authenticated principal.' }],
+        returns: 'formal plan state, initially revision zero.',
+      },
+      {
+        signature: 'structuredPlanRequestReceipt(ownerPageId: string, actorId: string, requestId: string): StructuredPlanRequestReceipt | undefined',
+        description: 'Read the caller\'s retained receipt without exposing other plan request identities.',
+        parameters: [{ name: 'ownerPageId', description: 'task or project page, checked for current read access.' }, { name: 'actorId', description: 'authenticated principal recorded on the mutation.' }, { name: 'requestId', description: 'exact durable mutation identity.' }],
+        returns: 'a detached receipt, or undefined when no caller-owned receipt exists.',
+      },
+      {
+        signature: 'relateTask(input: TaskRelationsRequest, authorize?: () => void): Promise<TaskRelations>',
+        description: 'Replace task project associations or explicit prerequisite requirements after DAG validation.',
+        parameters: [{ name: 'input', description: 'task association replacement and expected revision.' }, { name: 'authorize', description: 'optional live delegation check; omitted for trusted host calls.' }],
+        returns: 'authorized task associations.',
+      },
+      {
+        signature: 'isTaskDependencySatisfied(dependency: TaskDependency, actorId: string): boolean',
+        description: 'Evaluate the same current prerequisite facts used at task launch. Native acceptance requires matching committed run, acceptance and task facts with current retained candidates. Tasks without native execution history retain manual completion semantics.',
+        parameters: [{ name: 'dependency', description: 'prerequisite task and required completion stage.' }, { name: 'actorId', description: 'principal allowed to read the prerequisite task.' }],
+        returns: 'whether the current task state and run satisfy the requirement.',
+      },
+      {
+        signature: 'registerAcceptanceBaseline(resolver: TaskAcceptanceBaselineResolver): () => void',
+        description: 'Register authoritative independent-review input baselines for derived current acceptance. The resolver reads retained records directly and must not call snapshot or task/project projections.',
+        parameters: [{ name: 'resolver', description: 'validated approved-receipt reader; undefined retains conservative invalidation.' }],
+        returns: 'disposer that removes the reader and refreshes affected space projections.',
+      },
+      {
+        signature: 'async markVerificationTask(taskId: string, classification: NonNullable<TaskMetaRecord[\'verificationFor\']>): Promise<void>',
+        description: 'Retain generated verification ownership established by the project execution ledger.',
+        parameters: [{ name: 'taskId', description: 'existing generated task identity; names never establish ownership.' }, { name: 'classification', description: 'exact retained execution and milestone or delivery coordinates.' }],
+        returns: 'when the immutable classification is durable; conflicting ownership is rejected.',
+      },
+      {
+        signature: 'ensureVerificationCase(input: EnsureVerificationCase, authorize: () => void): Promise<VerificationAttachmentRecord & { readonly id: VerificationAttachmentId }>',
+        description: 'Allocate stable verification work atomically.',
+        parameters: [{ name: 'input', description: 'Exact source case and attachment request.' }, { name: 'authorize', description: 'Current queued delegation checks.' }],
+        returns: 'committed allocation receipt.',
+      },
+      {
+        signature: 'verificationAllocationReceipt(projectRunId: string, actorId: string, requestId: string): (VerificationAttachmentRecord & { readonly id: VerificationAttachmentId }) | undefined',
+        description: 'Reconcile a known allocation.',
+        parameters: [{ name: 'projectRunId', description: 'Optional execution whose subscription must select the current case.' }, { name: 'actorId', description: 'Current authorizer.' }, { name: 'requestId', description: 'Exact request.' }],
+        returns: 'its committed receipt, if present.',
+      },
+      {
+        signature: 'assertVerificationCase(projectRunId: string, taskId: string, actorId: string): (VerificationCaseRecord & { readonly id: VerificationCaseId }) | undefined',
+        description: 'Check a target\'s current case.',
+        parameters: [{ name: 'projectRunId', description: 'Retained execution.' }, { name: 'taskId', description: 'Canonical task.' }, { name: 'actorId', description: 'Current authorizer.' }],
+        returns: 'the exact case or undefined for legacy executions.',
+      },
+      {
+        signature: 'assertVerificationTaskCase(taskId: string, actorId: string, expectedCaseId?: string): void',
+        description: 'Check exact frozen verifier evidence.',
+        parameters: [{ name: 'taskId', description: 'Verification task.' }, { name: 'actorId', description: 'Current authorizer.' }, { name: 'expectedCaseId', description: 'Admitted reviewer case, when present.' }],
+        returns: 'when the current case and source evidence match.',
+      },
+      {
+        signature: 'activeVerificationCaseId(taskId: string): VerificationCaseId | undefined',
+        description: 'Read a versioned task\'s active case without changing legacy receipts.',
+        parameters: [{ name: 'taskId', description: 'Canonical target task.' }],
+        returns: 'selected case identity, if allocated.',
+      },
+      {
+        signature: 'isCanonicalVerificationTask(taskId: string): boolean',
+        description: 'Identify a canonical verification task.',
+        parameters: [{ name: 'taskId', description: 'Task identity.' }],
+        returns: 'whether a stable target owns this task.',
+      },
+      {
+        signature: 'isVerificationMilestoneCurrent(projectId: string, milestoneId: string, actorId: string, projectRunId?: string): boolean',
+        description: 'Check exact milestone applicability without disclosing hidden task metadata.',
+        parameters: [{ name: 'projectId', description: 'Current project.' }, { name: 'milestoneId', description: 'Logical milestone identity.' }, { name: 'actorId', description: 'Current authorizer.' }, { name: 'projectRunId', description: 'Optional execution whose current case attachment must match.' }],
+        returns: 'whether the current target proof is applicable, or no target exists.',
+      },
+      {
+        signature: 'adoptLegacyVerification(input: LegacyVerificationMapping): Promise<void>',
+        description: 'Preserve proven old ownership without changing task criteria.',
+        parameters: [{ name: 'input', description: 'Exact historical project mapping.' }],
+        returns: 'when its additive association is durable.',
+      },
+      {
+        signature: 'reserveVerificationAttempt(input: VerificationProducerAdmission, authorize: () => void): Promise<VerificationAttemptId | null>',
+        description: 'Admit one bounded producer attempt.',
+        parameters: [{ name: 'input', description: 'Retained execution request.' }, { name: 'authorize', description: 'Current queued delegation checks.' }],
+        returns: 'the stable attempt identity or null for legacy work.',
+      },
+      {
+        signature: 'bindVerificationAttempt(attemptId: VerificationAttemptId, runId: string, authorize: () => void): Promise<void>',
+        description: 'Bind a case producer admission to its run.',
+        parameters: [{ name: 'attemptId', description: 'Reserved slot.' }, { name: 'runId', description: 'Allocated run.' }, { name: 'authorize', description: 'Current checks.' }],
+        returns: 'when binding is durable.',
+      },
+      {
+        signature: 'verificationAttemptOwner(runId: string): { readonly projectRunId: string; readonly actorId: string } | undefined',
+        description: 'Resolve an exact producer owner.',
+        parameters: [{ name: 'runId', description: 'Existing producer run.' }],
+        returns: 'retained project execution metadata, if present.',
+      },
+      {
+        signature: 'completeVerificationAttachments(projectRunId: string, actorId: string, authorize: () => void): Promise<void>',
+        description: 'Retain successful case references.',
+        parameters: [{ name: 'projectRunId', description: 'Delivered execution.' }, { name: 'actorId', description: 'Current authorizer.' }, { name: 'authorize', description: 'Current caller checks.' }],
+        returns: 'when subscriptions are completed.',
+      },
+      {
+        signature: 'verificationAttemptCount(projectRunId: string, taskId: string, actorId: string): number | null',
+        description: 'Read consumed case budget.',
+        parameters: [{ name: 'projectRunId', description: 'Retained execution.' }, { name: 'taskId', description: 'Target task.' }, { name: 'actorId', description: 'Current authorizer.' }],
+        returns: 'cumulative producer admissions or null for legacy work.',
+      },
+      {
+        signature: 'cancelVerificationAttachments(projectRunId: string, actorId: string, authorize: () => void): Promise<readonly string[]>',
+        description: 'Cancel only this execution\'s subscriptions.',
+        parameters: [{ name: 'projectRunId', description: 'Selected execution.' }, { name: 'actorId', description: 'Current authorizer.' }, { name: 'authorize', description: 'Current caller checks.' }],
+        returns: 'task IDs with no active subscribers.',
+      },
+      {
+        signature: 'verificationTargets(projectId: string, actorId: string): readonly VerificationTargetView[]',
+        description: 'List authorized targets without expanding history.',
+        parameters: [{ name: 'projectId', description: 'Current project.' }, { name: 'actorId', description: 'Current reader.' }],
+        returns: 'stable current target summaries.',
+      },
+      {
+        signature: 'verificationHistory(targetId: VerificationTargetId, actorId: string, options: { limit: number; cursor?: string }): VerificationHistory',
+        description: 'Read bounded exact case history.',
+        parameters: [{ name: 'targetId', description: 'Stable target.' }, { name: 'actorId', description: 'Current reader.' }, { name: 'options', description: 'Validated page size and opaque cursor.' }],
+        returns: 'authorized case records and next cursor.',
+      },
+      {
+        signature: 'ordinaryNavigationPageIds(spaceId: string, actorId: string): readonly string[]',
+        description: 'Ordinary navigation excludes generated verification ancestry before reader filtering.',
+        parameters: [{ name: 'spaceId', description: 'Owning space.' }, { name: 'actorId', description: 'Current reader.' }],
+        returns: 'only authorized ordinary page IDs.',
+      },
+      {
+        signature: 'captureDeliveryBaseline(projectId: string, actorId: string, businessTaskIds: readonly string[], authorize?: () => void): Promise<DeliveryBaselineRecord & { readonly id: DeliveryBaselineId }>',
+        description: 'Fix the current accepted business evidence as an immutable candidate delivery.',
+        parameters: [{ name: 'projectId', description: 'project identity.' }, { name: 'actorId', description: 'current project authorizer.' }, { name: 'businessTaskIds', description: 'required business scope, excluding generated validation attempts.' }, { name: 'authorize', description: 'current execution-specific authorization.' }],
+        returns: 'the deduplicated immutable candidate baseline.',
+      },
+      {
+        signature: 'bindDeliveryVerification(baselineId: DeliveryBaselineId, deliveryTaskId: string, actorId: string, authorize?: () => void): Promise<void>',
+        description: 'Bind final verification requirements to an exact candidate before execution or independent review.',
+        parameters: [{ name: 'baselineId', description: 'current immutable candidate.' }, { name: 'deliveryTaskId', description: 'final verification task outside the business scope.' }, { name: 'actorId', description: 'current project authorizer.' }, { name: 'authorize', description: 'current execution-specific authorization.' }],
+        returns: 'when the durable version binding is committed.',
+      },
+      {
+        signature: 'acceptDeliveryBaseline(baselineId: DeliveryBaselineId, deliveryTaskId: string, actorId: string, authorize?: () => void): Promise<DeliveryAcceptanceRecord & { readonly id: DeliveryAcceptanceId }>',
+        description: 'Commit a project completion for the exact independently reviewed delivery.',
+        parameters: [{ name: 'baselineId', description: 'immutable candidate identity.' }, { name: 'deliveryTaskId', description: 'final independent verification task.' }, { name: 'actorId', description: 'current project authorizer.' }, { name: 'authorize', description: 'current execution-specific authorization.' }],
+        returns: 'the retained idempotent project completion decision.',
+      },
+      {
+        signature: 'deliveryBaselineState(projectId: string, actorId: string): ProjectDeliveryState',
+        description: 'Read candidate and accepted project versions without changing working content.',
+        parameters: [{ name: 'projectId', description: 'authorized project identity.' }, { name: 'actorId', description: 'current viewer.' }],
+        returns: 'selected candidate and accepted delivery summaries.',
+      },
+      {
+        signature: 'currentDeliveryAcceptance(projectId: string, actorId: string): (DeliveryAcceptanceRecord & { readonly id: DeliveryAcceptanceId }) | null',
+        description: 'Read a delivery receipt only while its exact selected evidence remains currently accepted, including archived projects.',
+        parameters: [{ name: 'projectId', description: 'readable logical project.' }, { name: 'actorId', description: 'current reader of all selected evidence.' }],
+        returns: 'current completion proof, or null when evidence changed; never admits execution.',
+      },
+      {
+        signature: 'deliveryRetentionPins(spaceId: string, actorId: string): readonly { readonly pageId: string; readonly revisionId: string }[]',
+        description: 'Enumerate readable fixed evidence retained by every historical delivery.',
+        parameters: [{ name: 'spaceId', description: 'owning logical space.' }, { name: 'actorId', description: 'current reader whose exact revision access is rechecked.' }],
+        returns: 'deduplicated authorized page and revision references.',
+      },
+      {
+        signature: 'taskEvidenceRetentionPins(spaceId: string, actorId: string): readonly { readonly pageId: string; readonly revisionId: string }[]',
+        description: 'Enumerate exact readable revisions retained by every historical task candidate, including unapproved selections.',
+        parameters: [{ name: 'spaceId', description: 'owning logical space.' }, { name: 'actorId', description: 'current reader of the owning task and exact retained evidence.' }],
+        returns: 'deduplicated authorized input and output revisions across candidate history.',
+      },
+      {
+        signature: 'taskEvidenceReadReferences(spaceId: string, actorId: string): readonly DataReference[]',
+        description: 'Enumerate authorized exact source references observed by producer tools without treating observed bytes as retained.',
+        parameters: [{ name: 'spaceId', description: 'owning execution space.' }, { name: 'actorId', description: 'current owning-task reader; non-Space observations require their retained authorizer.' }],
+        returns: 'detached generic references for source retention planning; availability remains in the read records.',
+      },
+      {
+        signature: 'validateTaskRelations(input: TaskRelationsRequest): void',
+        description: 'Validate an exact task relation proposal without changing or reserving it. The writer repeats these checks when its serialized mutation executes.',
+        parameters: [{ name: 'input', description: 'proposed relation replacements and displayed relation revision.' }],
+      },
+      {
+        signature: 'taskRelations(taskPageId: string, actorId: string): TaskRelations',
+        description: 'Read task links without disclosing inaccessible related page IDs.',
+        parameters: [{ name: 'taskPageId', description: 'existing task page.' }, { name: 'actorId', description: 'authenticated principal.' }],
+        returns: 'current readable task associations.',
+      },
+      {
+        signature: 'snapshot(spaceId: string, viewerPrincipalId: string = \'owner\'): SpaceSnapshot',
+        description: 'Read the durable projection of one space.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'viewerPrincipalId', description: 'principal whose current grants filter the returned records.' }],
+        returns: 'pages, their readable heads and displayed pins, agents, comments, links, and task progress. Full history is paged separately.',
+      },
+      {
+        signature: 'async setAudience(pageId: string, audience: \'space\' | \'private\' | \'team\', actorId: string | null): Promise<void>',
+        description: 'Hide private pages from other members. Missing meta stays visible to the space.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'audience', description: 'who can see it in lists.' }, { name: 'actorId', description: 'editor.' }],
+      },
+      {
+        signature: 'async editComment(commentId: string, body: string, actorId: string, expectedBody: string): Promise<Stored<CommentRecord>>',
+        description: 'Edit one\'s own comment or moderate it as a space administrator without triggering another AI reply.',
+        parameters: [{ name: 'commentId', description: 'existing comment.' }, { name: 'body', description: 'next text; an attached file permits empty text.' }, { name: 'actorId', description: 'current author or administrator.' }, { name: 'expectedBody', description: 'exact text loaded before editing.' }],
+        returns: 'the committed comment with its original revision and attachments.',
+      },
+      {
+        signature: 'async resolveComment(commentId: string, resolved: boolean, actorId: string): Promise<Stored<CommentRecord>>',
+        description: 'Resolve or reopen the root discussion without changing its revision anchor.',
+        parameters: [{ name: 'commentId', description: 'any comment in the discussion.' }, { name: 'resolved', description: 'whether the discussion is complete.' }, { name: 'actorId', description: 'principal with comment access.' }],
+        returns: 'the updated root comment.',
+      },
+      {
+        signature: 'async deleteComment(commentId: string, actorId: string): Promise<Stored<CommentRecord>>',
+        description: 'Remove a comment\'s content while retaining the thread identity and child replies.',
+        parameters: [{ name: 'commentId', description: 'comment to delete.' }, { name: 'actorId', description: 'current author or space administrator.' }],
+        returns: 'the retained tombstone.',
+      },
+      {
+        signature: 'async setBlockColor(pageId: string, blockId: string, color: string, backgroundColor?: string): Promise<void>',
+        description: 'Set foreground and optional background colors, preserving an omitted background.',
+        parameters: [{ name: 'pageId', description: 'containing page.' }, { name: 'blockId', description: 'block identity.' }, { name: 'color', description: 'CSS foreground color; inherit clears the explicit color.' }, { name: 'backgroundColor', description: 'optional CSS background; transparent clears the fill.' }],
+      },
+      {
+        signature: 'async markNotices(spaceId: string, archived: boolean, actorId: string): Promise<number>',
+        description: 'Mark active notices as read and optionally archive them.',
+        parameters: [{ name: 'spaceId', description: 'containing space.' }, { name: 'archived', description: 'whether to archive the open notices.' }, { name: 'actorId', description: 'recipient whose visible notifications are being marked.' }],
+        returns: 'the number of notices updated.',
+      },
+      {
+        signature: 'async rebuildIndex(spaceId: string): Promise<void>',
+        description: 'Refresh derived search and lookup rows atomically from committed pages and references; equal rows write nothing. A failure preserves the prior index without rolling back its authoritative page changes.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }],
+      },
+      {
+        signature: 'async acquireLease(spaceId: string, holder: string, ttlMs: number): Promise<string>',
+        description: 'Record the host allowed to write this space until the lease expires.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'holder', description: 'hostname.' }, { name: 'ttlMs', description: 'how long the lease lasts.' }],
+        returns: 'the expiry.',
+      },
+      {
+        signature: 'async stampAssignment(sessionId: string, agentId: string, seqFrom: number): Promise<void>',
+        description: 'Record the agent assigned from a session sequence onward.',
+        parameters: [{ name: 'sessionId', description: 'session identity.' }, { name: 'agentId', description: 'assigned agent.' }, { name: 'seqFrom', description: 'first sequence carrying the assignment.' }],
+      },
+      {
+        signature: 'async setDisplayName(spaceId: string, principalId: string, displayName: string): Promise<void>',
+        description: 'Change a member\'s display name.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'principalId', description: 'member.' }, { name: 'displayName', description: 'next name.' }],
+      },
+      {
+        signature: 'async resetPassword(spaceId: string, actorId: string, principalId: string, password: string): Promise<void>',
+        description: 'Replace a member password. The caller must already be that member or an owner.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'who asked.' }, { name: 'principalId', description: 'whose password changes.' }, { name: 'password', description: 'next password.' }],
+      },
+      {
+        signature: 'getRun(runId: string): RunRecord & { id: string }',
+        description: 'Read one task execution.',
+        parameters: [{ name: 'runId', description: 'run identity.' }],
+        returns: 'the stored run.',
+      },
+      {
+        signature: 'visibleSpaces(actorId: string | null): Stored<SpaceRecord>[]',
+        description: 'Spaces the actor may list. A null actor is the host and sees every space that is not archived.',
+        parameters: [{ name: 'actorId', description: 'principal id, or null for the host.' }],
+        returns: 'spaces.',
+      },
+      {
+        signature: 'async ensureDefaultSpace(language: \'zh\' | \'en\'): Promise<Stored<SpaceRecord>>',
+        description: 'Create the automatic space once.',
+        parameters: [{ name: 'language', description: '`zh` or `en`, used only while the title source stays automatic.' }],
+        returns: 'the existing or new space.',
+      },
+      {
+        signature: 'async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord[\'settings\'], \'memberCanReadInherited\' | \'memberCanWriteOwn\' | \'orgStructureMinRole\' | \'agentMayStartRuns\' | \'confirm\' | \'residency\' | \'samlMetadataUrl\' | \'scimEndpoint\' | \'scimToken\' | \'directoryUrl\' | \'inputUsdPerMillion\' | \'outputUsdPerMillion\' | \'auditEnabled\'>>): Promise<Stored<SpaceRecord>>',
+        description: 'Replace settings when the caller still has the current revision.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'expectedRevision', description: 'revision the caller read.' }, { name: 'patch', description: 'fields that can change. Agent and guest default read stay `none`.' }],
+        returns: 'the stored space.',
+      },
+      {
+        signature: 'async attachMount(spaceId: string, directoryWorkspaceId: string, label: string | null, beforeMountId: string | null, writerHost: string = \'\'): Promise<Stored<MountRecord>>',
+        description: 'Mount another directory into a space. An active directory mounts into at most one space.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'directoryWorkspaceId', description: 'directory workspace.' }, { name: 'label', description: 'optional label.' }, { name: 'beforeMountId', description: 'mount to insert before, or null to append.' }, { name: 'writerHost', description: 'host authorized to modify mounted file bytes.' }],
+        returns: 'the stored mount.',
+      },
+      {
+        signature: 'authorizeProject(spaceId: string, mountId: string | null, actorId: string): Stored<MountRecord>',
+        description: 'Authorize direct project access independently of any adopted page.',
+        parameters: [{ name: 'spaceId', description: 'containing space.' }, { name: 'mountId', description: 'selected mount, or null for the primary linked project.' }, { name: 'actorId', description: 'current owner or administrator; project files do not inherit page grants.' }],
+        returns: 'the active linked mount.',
+      },
+      {
+        signature: 'authorizeMount(mountId: string, actorId: string): Stored<MountRecord>',
+        description: 'Resolve an active mount under the principal\'s current space role.',
+        parameters: [{ name: 'mountId', description: 'linked project identity.' }, { name: 'actorId', description: 'current principal; project reads require a space administrator.' }],
+        returns: 'the authorized mount, including its containing space.',
+      },
+      {
+        signature: 'listMounts(spaceId: string, viewerPrincipalId: string = \'owner\'): readonly Stored<MountRecord>[]',
+        description: 'Read mount metadata under the snapshot\'s current space-role visibility, without projecting pages or task acceptance. Listing a mount does not authorize directory access; callers still use authorizeMount for its bytes.',
+        parameters: [{ name: 'spaceId', description: 'existing logical space.' }, { name: 'viewerPrincipalId', description: 'current principal whose active membership filters the result.' }],
+        returns: 'detached visible mounts, including detached entries; unknown, revoked and guest principals receive none.',
+      },
+      {
+        signature: 'assertMountWriter(mountId: string, hostId: string): void',
+        description: 'Require an active mount owned by the calling host before touching directory bytes.',
+        parameters: [{ name: 'mountId', description: 'mount whose bytes will change.' }, { name: 'hostId', description: 'stable identity of the host performing the filesystem operation.' }],
+      },
+      {
+        signature: 'async detachMount(mountId: string): Promise<Stored<MountRecord>>',
+        description: 'Detach a mount. The directory workspace and running tasks stay.',
+        parameters: [{ name: 'mountId', description: 'mount id.' }],
+        returns: 'the stored mount.',
+      },
+      {
+        signature: 'async removeMember(spaceId: string, actorId: string, principalId: string): Promise<MemberRecord>',
+        description: 'Remove a member without deleting the row.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'owner or admin.' }, { name: 'principalId', description: 'member to remove.' }],
+        returns: 'the stored membership.',
+      },
+      {
+        signature: 'async setRole(spaceId: string, actorId: string, principalId: string, role: MemberRecord[\'role\']): Promise<MemberRecord>',
+        description: 'Change a member\'s role. An agent cannot become owner, and the space keeps one owner.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'owner.' }, { name: 'principalId', description: 'member.' }, { name: 'role', description: 'next role.' }],
+        returns: 'the stored membership.',
+      },
+      {
+        signature: 'async editBlocks(pageId: string, expectedHeadId: string, blocks: readonly ProseBlock[], authorId: string, preconditions: PageWritePreconditions = {}): Promise<Stored<RevisionRecord>>',
+        description: 'Append a prose revision made of blocks.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'expectedHeadId', description: 'head the caller read.' }, { name: 'blocks', description: 'paragraph, heading, list, code, and reference blocks.' }, { name: 'authorId', description: 'author.' }, { name: 'preconditions', description: 'optional complete-state revision and live delegation checks inside the page write queue.' }],
+        returns: 'the new revision.',
+      },
+      {
+        signature: 'async upload(input: { spaceId: string parentId: string | null fileName: string mediaType: string data: string authorId: string | null }): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }>',
+        description: 'Store bytes, then create a file page that points at the blob.',
+        parameters: [{ name: 'input', description: 'parent, file name, media type, and base64 bytes.' }],
+        returns: 'the page and revision.',
+      },
+      {
+        signature: 'async uploadCommentAttachment(pageId: string, actorId: string, file: { fileName: string; mediaType: string; data: string }): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }>',
+        description: 'Upload a file for an authorized commenter without granting page-edit rights.',
+        parameters: [{ name: 'pageId', description: 'discussion page that contains the attachment.' }, { name: 'actorId', description: 'commenter whose permission is rechecked at publication.' }, { name: 'file', description: 'exact selected file bytes and display metadata.' }],
+        returns: 'the file page and its immutable revision.',
+      },
+      {
+        signature: 'async convertPage(pageId: string, expectedHeadId: string, mediaType: string, authorId: string): Promise<Stored<RevisionRecord>>',
+        description: 'Append a revision with a new media type. The previous bytes stay addressable.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'expectedHeadId', description: 'head the caller read.' }, { name: 'mediaType', description: 'target media type.' }, { name: 'authorId', description: 'author.' }],
+        returns: 'the new revision.',
+      },
+      {
+        signature: 'async movePage(pageId: string, parentId: string | null, beforePageId: string | null, actorId: string, preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>>',
+        description: 'Move a page under a parent and optionally before a sibling.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'parentId', description: 'new parent, or null.' }, { name: 'beforePageId', description: 'sibling to insert before, or null.' }, { name: 'actorId', description: 'actor.' }, { name: 'preconditions', description: 'optional complete-state revision and live destination checks inside the write queue.' }],
+        returns: 'the stored page.',
+      },
+      {
+        signature: 'async addReference(input: { fromPageId: string fromSpaceId: string toPageId: string toSpaceId: string kind: ReferenceRecord[\'kind\'] pin: string anchor: string | null createdBy: string | null anchorKind?: ReferenceRelationRecord[\'anchorKind\'] }, preconditions: PageWritePreconditions = {}): Promise<ReferenceView>',
+        description: 'Store one reference. A run\'s input pins are a separate copy.',
+        parameters: [{ name: 'input', description: 'reference fields.' }, { name: 'preconditions', description: 'optional source page revision and live target authorization checks.' }],
+        returns: 'the stored reference.',
+      },
+      {
+        signature: 'async writeReferences(input: { fromPageId: string fromSpaceId: string actorId: string kind: ReferenceRecord[\'kind\'] mode: \'retain\' | \'replace\' owner?: Extract<ReferenceOwner, { kind: \'declaration\' | \'run\' }> references: readonly { toPageId: string toSpaceId: string pin: string anchor: string | null anchorKind?: ReferenceRelationRecord[\'anchorKind\'] }[] }, preconditions: PageWritePreconditions = {}): Promise<readonly ReferenceView[]>',
+        description: 'Retain or replace one explicitly owned declaration group atomically; protected evidence claims are never replaced.',
+        parameters: [{ name: 'input', description: 'Exact scoped targets and server-validated ownership; omitted owners resolve to the caller\'s task declaration group.' }, { name: 'preconditions', description: 'Source revision and delegated authority repeated inside the queued transaction.' }],
+        returns: 'detached exact relation views identifying the caller\'s claims; hidden assertions are omitted.',
+      },
+      {
+        signature: 'async uncite(referenceId: string, actorId: string, preconditions: PageWritePreconditions = {}): Promise<boolean>',
+        description: 'Delete one reference row.',
+        parameters: [{ name: 'referenceId', description: 'reference id.' }, { name: 'actorId', description: 'principal authorized to edit the source page.' }, { name: 'preconditions', description: 'optional source page revision and live authorization checks.' }],
+        returns: 'whether a row was stored.',
+      },
+      {
+        signature: 'async executeBatch(input: { spaceId: string actorId: string ops: readonly { kind: \'trash\' | \'uncite\' | \'convert\'; pageId: string; referenceId?: string; mediaType?: string }[] }): Promise<{ status: \'succeeded\' | \'partial\' | \'failed\' items: { targetId: string; status: \'succeeded\' | \'failed\'; message: string }[] receiptIds: string[] }>',
+        description: 'Execute independent page mutations with one durable aggregate receipt and per-item authorization.',
+        parameters: [{ name: 'input', description: 'containing space, authorizer, and ordered operations.' }],
+        returns: 'item outcomes and the persisted aggregate receipt identity.',
+      },
+      {
+        signature: 'async syncExternal(pageId: string, expectedHeadId: string, uri: string, cursor: string | null, digest: string, authorId: string, text: string): Promise<Stored<RevisionRecord> | null>',
+        description: 'Commit fetched external content only while the expected page head and cursor match. Retrieval happens before this operation; a conflict preserves the current head.',
+        parameters: [{ name: 'pageId', description: 'external page to refresh.' }, { name: 'expectedHeadId', description: 'revision the caller read before retrieval.' }, { name: 'uri', description: 'final retrieved address.' }, { name: 'cursor', description: 'cursor from the caller\'s revision, or null before the first sync.' }, { name: 'digest', description: 'digest computed from the retrieved content.' }, { name: 'authorId', description: 'actor authorized to write the page.' }, { name: 'text', description: 'complete retrieved content; never a truncated response or error page.' }],
+        returns: 'the appended revision, or null after retaining a conflicting edit.',
+      },
+      {
+        signature: 'async share(input: { pageId: string granteePrincipalId: string actions: readonly GrantAction[] expiresAt: string | null pinRevisionId?: string | null actorId: string previewId: string | null }): Promise<string | null>',
+        description: 'Share a page. The default policy writes a preview until `previewId` is consumed.',
+        parameters: [{ name: 'input', description: 'grantee and actions.' }],
+        returns: 'the preview id when confirmation is still required, or null after the grant is stored.',
+      },
+      {
+        signature: 'async crossSpaceCopy(input: { pageId: string targetSpaceId: string parentId: string | null actorId: string previewId: string | null }): Promise<{ previewId: string | null; page: Stored<PageRecord> | null }>',
+        description: 'Copy a page into another space. The default policy asks first.',
+        parameters: [{ name: 'input', description: 'source page, target space, and parent.' }],
+        returns: 'a preview id, or the new page after confirmation.',
+      },
+      {
+        signature: 'async purgeConfirmed(pageId: string, actorId: string, previewId: string | null): Promise<string | null>',
+        description: 'Permanently delete a page body. Confirmation comes from the space policy.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'actorId', description: 'actor.' }, { name: 'previewId', description: 'preview from the previous call, or null.' }],
+        returns: 'the preview id, or null after the page is purged.',
+      },
+      {
+        signature: 'async deleteExternalOriginal(pageId: string, actorId: string, previewId: string | null, deleteOriginal?: () => Promise<void>): Promise<string | null>',
+        description: 'Record a second confirmation before a caller deletes bytes on disk.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'actorId', description: 'actor.' }, { name: 'previewId', description: 'preview, or null to open one.' }, { name: 'deleteOriginal', description: 'mounted filesystem operation, executed under the page write queue after confirmation.' }],
+        returns: 'the preview id, or null when the caller may delete the original.',
+      },
+      {
+        signature: 'async spawnAgent(parentAgentId: string, name: string, duty: string): Promise<Stored<AgentRecord>>',
+        description: 'Create an agent from another agent in the same space.',
+        parameters: [{ name: 'parentAgentId', description: 'agent that is creating.' }, { name: 'name', description: 'new agent name.' }, { name: 'duty', description: 'one-line duty.' }],
+        returns: 'the stored agent.',
+      },
+      {
+        signature: 'async admitSaml(spaceId: string, nameId: string): Promise<{ token: string principalId: string role: CredentialRecord[\'role\'] name: string }>',
+        description: 'Issue a session for a subject a verified SAML assertion already named.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'nameId', description: 'verified subject.' }],
+        returns: 'the login token.',
+      },
+      {
+        signature: 'async applyDirectory(spaceId: string, users: readonly { externalId: string; displayName: string; active: boolean }[]): Promise<number>',
+        description: 'Create, rename, or remove members from a directory payload.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'users', description: 'directory rows.' }],
+        returns: 'how many rows were applied.',
+      },
+      {
+        signature: 'async resolveConflict(conflictId: string, choice: \'keep\' | \'append\' | \'copy\', authorId: string): Promise<Stored<PageRecord> | null>',
+        description: 'Keep the current head, append the caller\'s text, or copy that text to a new page.',
+        parameters: [{ name: 'conflictId', description: 'open conflict.' }, { name: 'choice', description: 'one of the three outcomes.' }, { name: 'authorId', description: 'author.' }],
+        returns: 'the page that now holds the caller\'s text, or null when the head was kept.',
+      },
+      {
+        signature: 'readFor(pageId: string, actorId: string | null, range: { start: number; end: number } | null): ReadResult',
+        description: 'Read a page for one actor. A missing page and a cross-space denial use the same sentence.',
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'actorId', description: 'principal, or null for the host.' }, { name: 'range', description: 'optional character range.' }],
+        returns: 'the read result.',
+      },
+      {
+        signature: 'async observeDigest(pageId: string, digest: string, byteSize: number, dirty: boolean): Promise<\'appended\' | \'unchanged\' | \'conflict\'>',
+        description: 'Record a disk digest. A dirty editor opens a conflict instead of appending.',
+        parameters: [{ name: 'pageId', description: 'mount-file page.' }, { name: 'digest', description: 'sha256 of the bytes on disk.' }, { name: 'byteSize', description: 'byte length.' }, { name: 'dirty', description: 'whether the editor has text that is not in the head revision.' }],
+        returns: '`appended`, `unchanged`, or `conflict`.',
+      },
+      {
+        signature: 'async sweepTrash(spaceId: string, now: string): Promise<number>',
+        description: 'Purge trash older than 30 days, preserving retained task-candidate, acceptance, and delivery evidence.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'now', description: 'comparison instant.' }],
+        returns: 'how many pages were purged.',
+      },
+      {
+        signature: 'async saveTask(pageId: string, expectedRevision: number, patch: Partial<Pick<TaskMetaRecord, \'objective\' | \'acceptanceCriteria\' | \'expectedOutputs\' | \'acceptanceRuleId\' | \'ownerPrincipalId\' | \'collaboratorIds\' | \'priority\' | \'budget\' | \'outputPageId\' | \'cancelReason\' | \'reopenReason\' | \'failedChecks\'>>, authorize?: () => void): Promise<TaskMetaRecord>',
+        description: 'Replace the task agreement. The task revision must match.',
+        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'patch', description: 'agreement fields.' }, { name: 'authorize', description: 'optional current delegation checked inside the agreement writer.' }],
+        returns: 'the stored agreement.',
+      },
+      {
+        signature: 'async reserveRunControl(runId: string, preconditions: RunWritePreconditions): Promise<Stored<RunRecord>>',
+        description: 'Reserve one control against the displayed attempt revision before an external runtime side effect. The caller retains its durable command receipt when the external outcome is unknown.',
+        parameters: [{ name: 'runId', description: 'existing native attempt.' }, { name: 'preconditions', description: 'displayed revision and live delegated authority checked inside the run queue.' }],
+        returns: 'the attempt with its control revision advanced.',
+      },
+      {
+        signature: 'async registerRunArtifacts(runId: string, actorId: string, items: readonly RunArtifactInput[], preconditions: RunWritePreconditions = {}): Promise<Stored<RunRecord>>',
+        description: 'Register existing immutable content revisions as candidate artifacts in one run record update. All candidates and their source digests are validated before publication; acceptance stays independent.',
+        parameters: [{ name: 'runId', description: 'existing native attempt.' }, { name: 'actorId', description: 'principal with current task-write and source-revision read permission.' }, { name: 'items', description: 'exact retained revisions and explicit provider versions.' }, { name: 'preconditions', description: 'optional run revision and live delegation checked inside the run queue.' }],
+        returns: 'the updated run with a higher revision, or the unchanged run when every candidate already exists.',
+      },
+      {
+        signature: 'validateRunArtifacts(runId: string, actorId: string, items: readonly RunArtifactInput[]): void',
+        description: 'Validate candidate registration before a command reserves any side effects; the writer repeats these checks.',
+        parameters: [{ name: 'runId', description: 'existing attempt receiving candidate revisions.' }, { name: 'actorId', description: 'current task writer and source reader.' }, { name: 'items', description: 'exact retained candidate sources and evidence.' }],
+      },
+      {
+        signature: 'async appendOutput(runId: string, revisionId: string): Promise<Stored<RunRecord>>',
+        description: 'Append a revision id produced by a run.',
+        parameters: [{ name: 'runId', description: 'run id.' }, { name: 'revisionId', description: 'revision the run wrote.' }],
+        returns: 'the stored run.',
+      },
+      {
+        signature: 'async setRunPhase(runId: string, phase: RunRecord[\'phase\'], label: string | null, failure: { code: string message: string } | null, preconditions: RunWritePreconditions = {}): Promise<Stored<RunRecord>>',
+        description: 'Move a run between phases and store the stage label and failure.',
+        parameters: [{ name: 'runId', description: 'run id.' }, { name: 'phase', description: 'next phase.' }, { name: 'label', description: 'text shown in the collaboration strip.' }, { name: 'failure', description: 'required when the phase is failed.' }, { name: 'preconditions', description: 'optional displayed run revision and live authority checked after serialization.' }],
+        returns: 'the stored run.',
+      },
+      {
+        signature: 'async pinSessionRange(runId: string, from: number, to: number): Promise<Stored<RunRecord>>',
+        description: 'Point a run at the session-log sequences written for it.',
+        parameters: [{ name: 'runId', description: 'run id.' }, { name: 'from', description: 'first sequence.' }, { name: 'to', description: 'last sequence.' }],
+        returns: 'the stored run.',
+      },
+      {
+        signature: 'async addProperty(pageId: string, name: string, type: DatabaseRecord[\'properties\'][number][\'type\'], actorId: string, expectedRevision: number, previewId: string | null = null): Promise<{ database: DatabaseRecord | null; previewId: string | null }>',
+        description: 'Add a database column using the displayed schema revision.',
+        parameters: [{ name: 'pageId', description: 'database page.' }, { name: 'name', description: 'property name.' }, { name: 'type', description: 'property type.' }, { name: 'actorId', description: 'principal editing the schema.' }, { name: 'expectedRevision', description: 'displayed database schema revision.' }, { name: 'previewId', description: 'reviewed operation, or null to request confirmation.' }],
+        returns: 'the stored database or pending preview.',
+      },
+      {
+        signature: 'async attachRunSession(runId: string, sessionId: string): Promise<Stored<RunRecord>>',
+        description: 'Attach the session created for a run.',
+        parameters: [{ name: 'runId', description: 'run id.' }, { name: 'sessionId', description: 'session id.' }],
+        returns: 'the stored run.',
+      },
+      {
+        signature: 'async statsFor(spaceId: string, viewerPrincipalId: string, now: string): Promise<SpaceStats>',
+        description: 'Recompute permission-filtered statistics while retaining the recorded provider usage.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'viewerPrincipalId', description: 'viewer. `owner` sees every task.' }, { name: 'now', description: 'comparison instant for overdue tasks.' }],
+        returns: 'the projection.',
+      },
+      {
+        signature: 'async recordUsage(spaceId: string, viewerPrincipalId: string, usage: { calls: number | null tokens: number | null cost: number | null }): Promise<void>',
+        description: 'Record provider usage. A missing field stays unknown.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'viewerPrincipalId', description: 'viewer the cache belongs to.' }, { name: 'usage', description: 'calls, tokens, and cost. Null keeps that field unknown.' }],
+      },
+      {
+        signature: 'async setAgentStatus(agentId: string, status: AgentRecord[\'status\']): Promise<Stored<AgentRecord>>',
+        description: 'Change agent availability and notify space observers after the status is durable. Archived agents cannot own new runs.',
+        parameters: [{ name: 'agentId', description: 'agent id.' }, { name: 'status', description: 'next status.' }],
+        returns: 'the stored agent.',
+      },
+      {
+        signature: 'async bindAccount(principalId: string, displayName: string, accountId: string): Promise<PrincipalRecord & { id: string }>',
+        description: 'Bind an account id on a principal. This does not read an account directory.',
+        parameters: [{ name: 'principalId', description: 'principal id.' }, { name: 'displayName', description: 'display name.' }, { name: 'accountId', description: 'account id.' }],
+        returns: 'the stored principal.',
+      },
+      {
+        signature: 'searchForAgent(agentId: string, query: string): { pageId: string; title: string }[]',
+        description: 'Search inside an agent\'s work set. Roots limit the hits.',
+        parameters: [{ name: 'agentId', description: 'agent id.' }, { name: 'query', description: 'substring.' }],
+        returns: 'hits the work set allows.',
+      },
+      {
+        signature: 'assertPageAction(pageId: string, actorId: string, action: GrantAction, revisionId?: string): void',
+        description: 'Require the requested page action, including inherited grants and active membership. A revision pin permits reads of that revision only and never grants mutation rights.',
+        parameters: [{ name: 'pageId', description: 'page to access.' }, { name: 'actorId', description: 'principal, or `owner` for the trusted host.' }, { name: 'action', description: 'required permission.' }, { name: 'revisionId', description: 'exact revision being read; omitted means the current head.' }],
+      },
+      {
+        signature: 'resolveReadableRevision(pageId: string, actorId: string | null, preferredRevisionId?: string): Stored<RevisionRecord> | undefined',
+        description: 'Resolve one readable revision without replacing a fixed grant with the page head. Missing pages, removed members, and denied revisions return undefined.',
+        parameters: [{ name: 'pageId', description: 'page to read.' }, { name: 'actorId', description: 'principal, or null for the trusted host.' }, { name: 'preferredRevisionId', description: 'exact revision required by a citation or run pin.' }],
+        returns: 'the authorized revision, or undefined.',
+      },
+      {
+        signature: 'async rejectPreview(spaceId: string, previewId: string, actorId: string): Promise<void>',
+        description: 'Reject an open preview belonging to the caller without performing its operation.',
+        parameters: [{ name: 'spaceId', description: 'containing space.' }, { name: 'previewId', description: 'preview being declined.' }, { name: 'actorId', description: 'principal who requested the preview.' }],
+      },
+      {
+        signature: 'async previewOperation(input: { pageId: string op: \'edit\' | \'move\' | \'restore\' actorId: string expectedHeadId: string payload: PreviewRecord[\'payload\'] previewId: string | null }): Promise<string | null>',
+        description: 'Check a mutation and bind confirmation to its exact payload and current metadata.',
+        parameters: [{ name: 'input', description: 'operation, authorizer, expected head, payload, and prior preview.' }],
+        returns: 'a new preview id, or null when the caller may commit using the same expected head.',
+      },
+    ],
+  },
+  {
     key: 'speechController',
     summary: 'Speech calls never activate or submit to an Agent.',
     description: 'Speech calls never activate or submit to an Agent.',
@@ -2980,9 +6004,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'The mounted domain facility. Opens declared domains over routed backends; one facility instance owns the open-domain table and enforces single-open per domain name.',
     methods: [
       {
-        signature: 'async open<S extends DomainSpec>(spec: S): Promise<Domain<S>>',
+        signature: 'async open<S extends DomainSpec>(spec: S, migration?: KvMigration): Promise<Domain<S>>',
         description: 'Open one declared domain. Steps, each failing the whole call: reject a name that is already open (`already-open`); resolve the backend route (`backend-not-found` passes through from the hub); require its `kv` facet (`facet-unsupported`); open the unit projected from the spec (backend `version-mismatch`/`malformed-medium` pass through); load and validate every stored record against the spec\'s zod schemas (`invalid-record` with the offending table and key — unless the spec declares `invalidRecords: \'backup-and-skip\'` and the unit can move documents aside, in which case the failing record is backed up, logged, and skipped); construct the domain.\n\nLifecycle: the CALLER owns the returned handle and closes it via `Domain.close()` (typically as its own `ctx.effect` disposer) — the facility does not tie the domain to any consumer fiber. Domains still open when the facility unmounts are closed by the plugin disposer.',
-        parameters: [{ name: 'spec', description: 'The domain declaration, typically from `defineDomain`.' }],
+        parameters: [{ name: 'spec', description: 'The domain declaration, typically from `defineDomain`.' }, { name: 'migration', description: 'Optional exact predecessor transformation; all successor records validate before atomic publication.' }],
         returns: 'the opened domain handle, typed by the spec.',
       },
       {
@@ -3206,6 +6230,67 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Assemble global and scoped providers, detach tool parameters, apply canonical ordering, then run the assembly waterfall. Scoped sections and variables shadow globals. The returned waterfall value is authoritative except that an effective complete section is restored afterwards as the sole prompt section.',
         parameters: [{ name: 'context', description: 'the optional scope and plugin-defined assembly fields.' }],
         returns: 'the post-waterfall assembly with any complete prompt enforced.',
+      },
+    ],
+  },
+  {
+    key: 'teamController',
+    summary: 'Owns member projections and committed message dispatch; reads never start execution.',
+    description: 'Owns member projections and committed message dispatch; reads never start execution.',
+    methods: [
+      {
+        signature: '@Remote(\'overview\') overview(request: { readonly spaceId: string; readonly actorId: string }): TeamOverview',
+        description: 'Read actual people, AI members, tasks, and activity in the currently authorized space.',
+        parameters: [{ name: 'request', description: 'space and authenticated product person selected by the local owner.' }],
+        returns: 'overview with bounded group and activity pages.',
+      },
+      {
+        signature: '@Remote(\'tasks\') tasks(request: { readonly spaceId: string readonly actorId: string readonly group: TeamTaskGroup readonly memberId?: string readonly query?: string readonly cursor?: string | null }): TeamTaskPage',
+        description: 'Continue one deterministically ordered task group after current access filtering.',
+        parameters: [{ name: 'request', description: 'group, optional member, search, and last returned task id.' }],
+        returns: 'bounded task page.',
+      },
+      {
+        signature: '@Remote(\'task\') task(request: { readonly spaceId: string; readonly actorId: string; readonly pageId: string }): { task: TeamTask | null }',
+        description: 'Read one current task, including manual action permissions, outside initial group pages.',
+        parameters: [{ name: 'request', description: 'authorized space, person, and task identity.' }],
+        returns: 'the readable task or null when it is unavailable.',
+      },
+      {
+        signature: '@Remote(\'humanTask\') async humanTask(request: { readonly pageId: string; readonly actorId: string; readonly action: \'start\' | \'submit\' | \'accept\'; readonly note?: string }): Promise<{ pageId: string }>',
+        description: 'Start, submit, or independently accept an explicitly assigned human task.',
+        parameters: [{ name: 'request', description: 'task, acting person, action, and required submission or acceptance note.' }],
+        returns: 'the saved task identity after durable state and activity writes.',
+      },
+      {
+        signature: '@Remote(\'history\') history(request: { readonly spaceId: string readonly actorId: string readonly memberId?: string readonly status?: \'done\' | \'cancelled\' readonly query?: string readonly cursor?: string | null }): TeamTaskPage',
+        description: 'Search canceled and accepted history without placing it in the four default work groups.',
+        parameters: [{ name: 'request', description: 'current space, optional member/status/search, and last returned task id.' }],
+        returns: 'historical task page with group history and original task statuses.',
+      },
+      {
+        signature: '@Remote(\'activity\') activity(request: { readonly spaceId: string readonly actorId: string readonly memberId?: string readonly cursor?: string | null }): TeamActivityPage',
+        description: 'Read the global or member activity log without exposing currently inaccessible targets.',
+        parameters: [{ name: 'request', description: 'current space, viewer, optional member, and last returned activity id.' }],
+        returns: 'bounded durable activity page.',
+      },
+      {
+        signature: '@Remote(\'saveHuman\') async saveHuman(request: { readonly spaceId: string; readonly actorId: string; readonly principalId: string; readonly responsibility: string; readonly roleDescription?: string; readonly collaboratorIds?: readonly string[]; readonly displayName?: string; readonly avatar?: AgentRecord[\'avatar\'] }): Promise<{ principalId: string }>',
+        description: 'Save responsibility on an existing person, retaining their people-directory identity.',
+        parameters: [{ name: 'request', description: 'existing member and their responsibility.' }],
+        returns: 'the member id after a durable save.',
+      },
+      {
+        signature: '@Remote(\'sendMessage\') async sendMessage(request: TeamMessageRequest): Promise<TeamDispatchRecord & { id: string }>',
+        description: 'Commit Send exactly once: humans receive a queued task, AI members receive a native run. A failed or interrupted receipt is returned on replay and never silently starts another run.',
+        parameters: [{ name: 'request', description: 'stable request identity and original message payload.' }],
+        returns: 'durable task/run receipt; sent means admission, never completion or human acceptance.',
+      },
+      {
+        signature: 'async dispatch(request: TeamMessageRequest, fromPrincipalId?: string): Promise<TeamDispatchRecord & { id: string }>',
+        description: 'Dispatch a message already authorized by a live AI work set.',
+        parameters: [{ name: 'request', description: 'authorizing person and exact current context subset.' }, { name: 'fromPrincipalId', description: 'originating AI member for delegation; its live work set caps the new task.' }],
+        returns: 'durable send receipt.',
       },
     ],
   },
@@ -3630,9 +6715,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the disposer that unregisters the provider.',
       },
       {
-        signature: 'async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>',
+        signature: 'async search(request: WebSearchRequest, signal?: AbortSignal, selection?: { readonly provider: string }): Promise<WebSearchResult>',
         description: 'Run one search through the selected provider. Resolves the provider at call time with the selection rules above; throws WebError when the capability cannot run. The seam enforces `request.maxResults` on the result: if the provider over-returns, `sources[]` is truncated and `truncated` set.',
-        parameters: [{ name: 'request', description: 'the query and optional result limit.' }, { name: 'signal', description: 'optional cancellation signal forwarded to the provider.' }],
+        parameters: [{ name: 'request', description: 'the query and optional result limit.' }, { name: 'signal', description: 'optional cancellation signal forwarded to the provider.' }, { name: 'selection', description: 'explicit provider for a caller that requires a particular transport.' }],
         returns: 'the provider\'s results, capped to `request.maxResults`.',
       },
       {
@@ -3728,6 +6813,56 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Render one index.html body: the structured injection table first, then the raw `tapIndex` transforms over the result.',
         parameters: [{ name: 'html', description: 'the raw index.html body.' }],
         returns: 'the transformed body.',
+      },
+    ],
+  },
+  {
+    key: 'wechatFeedOnboarding',
+    summary: 'Bundled provider\'s host-only management.',
+    description: 'Bundled provider\'s host-only management. The implementation owns OS discovery, grants and configuration transactions.',
+    methods: [
+      {
+        signature: 'discover(signal: AbortSignal): Promise<WechatSetupState>',
+        description: 'Discover fixed-location OS accounts without accepting caller-supplied paths.',
+        parameters: [{ name: 'signal', description: 'Cancellation of account discovery.' }],
+        returns: 'Safe candidates, current verified selection, or an actionable unavailable state.',
+      },
+      {
+        signature: 'connect(candidate: WechatSetupCandidateId, signal: AbortSignal): Promise<WechatSetupState>',
+        description: 'Verify supported authorization, then persist the selected article source without disabling other captures or clearing grants.',
+        parameters: [{ name: 'candidate', description: 'Opaque identifier from current discovery.' }, { name: 'signal', description: 'Cancellation before the configuration commit; a committed selection is retained.' }],
+        returns: 'Connected only with a matching runtime key; failures preserve settings before commit or report configured-not-connected.',
+      },
+    ],
+  },
+  {
+    key: 'wechatMessageFeedProvider',
+    summary: 'The provider selects a single currently authorized local WeChat source.',
+    description: 'The provider selects a single currently authorized local WeChat source.',
+    methods: [
+      {
+        signature: 'available(): boolean',
+        description: 'Check whether the active native runtime can query delivered articles.',
+        parameters: [],
+        returns: 'Whether the native reader and an unambiguous source selection are present.',
+      },
+      {
+        signature: 'accountKey(signal: AbortSignal): Promise<string | null>',
+        description: 'Resolve the current source and grants for retained-snapshot access.',
+        parameters: [{ name: 'signal', description: 'cancellation for this scope check.' }],
+        returns: 'an opaque account key, or null if article capture is unavailable.',
+      },
+      {
+        signature: 'read(limit: number, signal: AbortSignal, accountKey: string): Promise<ParsedFeedItem[] | undefined>',
+        description: 'Read the newest received articles in the current scope.',
+        parameters: [{ name: 'limit', description: 'maximum number of articles to read.' }, { name: 'signal', description: 'cancellation for this collection.' }, { name: 'accountKey', description: 'expected source and grants from the collector\'s authorization check.' }],
+        returns: 'received article metadata, or undefined if the source is unavailable or its scope changed.',
+      },
+      {
+        signature: 'readPublisher?(publisher: WechatPublisherId, limit: number, signal: AbortSignal, accountKey: string): Promise<ParsedFeedItem[] | undefined>',
+        description: 'Read recent delivered articles from one publisher within the same authorized source.',
+        parameters: [{ name: 'publisher', description: 'Exact WeChat publisher identifier, not its display name.' }, { name: 'limit', description: 'Maximum number of articles to read.' }, { name: 'signal', description: 'Cancellation for this collection.' }, { name: 'accountKey', description: 'Expected source and grants from the collector\'s authorization check.' }],
+        returns: 'Matching received articles, or undefined if the source is unavailable or its scope changed.',
       },
     ],
   },
@@ -4019,7 +7154,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/assistant-stream\'(this: Scoped<Agent>, payload: { agent: Agent; frame: AssistantStreamFrame }): void',
     summary: 'Process-local assistant-stream publication.',
     description: 'Process-local assistant-stream publication. Chunk frames are transient; the loop appends one final v2 `assistant/message` or `assistant/attempt` with the same stream before a committed end frame.',
-    parameters: [{ name: 'payload', description: '.frame - one ordered start, chunk, or end publication. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.frame - one ordered start, chunk, or end publication. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/created',
@@ -4027,7 +7162,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/created\'(this: Scoped<Agent>, payload: { agent: Agent; source: SessionStartSource; signal?: AbortSignal }): undefined | Promise<undefined>',
     summary: 'An entered agent is ready for per-agent initialization after factory setup.',
     description: 'An entered agent is ready for per-agent initialization after factory setup. Listeners run in order and are awaited before creation resolves. AgentLoop holds queued input until all listeners finish. A throw or rejection fails creation and skips later listeners. Disposal retains the scope and session until dispatch settles; listeners must not await agent.whenIdle() or their own owner\'s disposal.',
-    parameters: [{ name: 'payload', description: '.signal - factory initialization cancellation signal, when provided. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - factory initialization cancellation signal, when provided. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/disposed',
@@ -4035,7 +7170,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/disposed\'(this: Scoped<Agent>, payload: { agent: Agent }): void',
     summary: 'An agent left the registry; AgentLoop emits this after driver quiescence and scoped-registration unwind, but before session detachment.',
     description: 'An agent left the registry; AgentLoop emits this after driver quiescence and scoped-registration unwind, but before session detachment. Custom registry users own their driver-ordering contract.',
-    parameters: [{ name: 'payload', description: '.agent - the exact agent removed from the registry. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.agent - the exact agent removed from the registry. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/error',
@@ -4043,7 +7178,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/error\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; error: unknown }): void',
     summary: 'A step or turn errored.',
     description: 'A step or turn errored. The machine reports a failure here even when the error has no in-turn position for a durable record.',
-    parameters: [{ name: 'payload', description: '.error - the failure, verbatim. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.error - the failure, verbatim. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/inbox/claimed',
@@ -4051,7 +7186,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/inbox/claimed\'(this: Scoped<Agent>, payload: { agent: Agent; message: UserMessage; turn: number }): void',
     summary: 'One message left the inbox inside its open turn.',
     description: 'One message left the inbox inside its open turn. If the proposed step is rejected, the claimed message ends here: it is neither discarded nor re-emitted as a user/message, and the turn closes without a step.',
-    parameters: [{ name: 'payload', description: '.turn - the owning turn. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.turn - the owning turn. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/inbox/discarded',
@@ -4059,7 +7194,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/inbox/discarded\'(this: Scoped<Agent>, payload: { agent: Agent; message: UserMessage }): void',
     summary: 'One message was discarded from the live inbox.',
     description: 'One message was discarded from the live inbox.',
-    parameters: [{ name: 'payload', description: '.message - the discarded message. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.message - the discarded message. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/inbox/inserted',
@@ -4067,7 +7202,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/inbox/inserted\'(this: Scoped<Agent>, payload: { agent: Agent; message: UserMessage }): void',
     summary: 'One message entered the live inbox.',
     description: 'One message entered the live inbox.',
-    parameters: [{ name: 'payload', description: '.message - the inserted message. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.message - the inserted message. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/pre-step',
@@ -4075,7 +7210,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/pre-step\'(this: Scoped<Agent>, payload: { agent: Agent; messages: UserMessage[]; turn: number; step: number; signal: AbortSignal }, next: () => Promise<PreStepDecision>): Promise<PreStepDecision>',
     summary: 'Reject a proposed step or replace the messages that enter it.',
     description: 'Reject a proposed step or replace the messages that enter it. Calling `next()` preserves the current messages.',
-    parameters: [{ name: 'payload', description: '.signal - the current turn\'s cancellation signal. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - the current turn\'s cancellation signal. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/request',
@@ -4083,7 +7218,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/request\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; signal: AbortSignal }, next: () => Promise<LlmCallConfig>): Promise<LlmCallConfig>',
     summary: 'Replace the frozen call configuration.',
     description: 'Replace the frozen call configuration. `await next()` yields the config the machine would use (agent options on the first request, the logged header afterwards); return a replacement to switch. On step admission, this runs after assembly and `step/start`, before the system prompt and accepted user batch are committed. Cancellation here or during subsequent `prepareCall()` resolution commits neither. The prepared call capability governs prompt admission. Model-visible content must use logged channels; this waterfall cannot mutate messages.',
-    parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/request-error',
@@ -4091,7 +7226,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/request-error\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; provider: string; failure: LlmFailure; retryPolicy: ResolvedRetryPolicy | undefined; signal: AbortSignal }, next: () => Promise<RequestErrorAction>): Promise<RequestErrorAction>',
     summary: 'Handle one failed model-request attempt before the loop retries or closes its step.',
     description: 'Handle one failed model-request attempt before the loop retries or closes its step. A listener returns `{ kind: \'retry\' }` without calling `next()` when it owns recovery, or calls `next()` to delegate. The default `undefined` leaves the failure terminal.',
-    parameters: [{ name: 'payload', description: '.signal - the turn abort signal. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - the turn abort signal. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/status',
@@ -4099,7 +7234,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/status\'(this: Scoped<Agent>, payload: { agent: Agent; status: AgentStatus }): void',
     summary: 'Agent status changed (`idle` ⇄ `running`).',
     description: 'Agent status changed (`idle` ⇄ `running`). A waking delivery enters `running` synchronously after reserving cancellation; `idle` means no driver remains scheduled or active.',
-    parameters: [{ name: 'payload', description: '.status - the status just entered (the transition\'s destination). Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.status - the status just entered (the transition\'s destination). Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/turn-stopping',
@@ -4107,7 +7242,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'agent/turn-stopping\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; signal: AbortSignal }): Promise<void> | void',
     summary: 'The turn is about to close: the model owes no response (no live tool calls, no fresh steering).',
     description: 'The turn is about to close: the model owes no response (no live tool calls, no fresh steering). Awaited before the boundary commits — a listener that objects steers (`agent.steer(...)`) and the machine re-reads its inbox: fresh steering runs another step, none closes the turn. Data decides, so listener order cannot change the outcome. The inverse control (stop a tool loop early) is data too: a tool result carrying `concludesTurn` ends the turn at its step. The conclusion never short-circuits already-submitted next-step work: same-step `additionalContexts` or racing steering still runs, and the turn closes only when that inbox drains.',
-    parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'api-session/activity',
@@ -4162,7 +7297,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'approval/request\'( this: Scoped<Agent>, req: ApprovalRequestEvent, next: () => Promise<ApprovalOutcome>, ): Promise<ApprovalOutcome>',
     summary: 'Ask composed answerers for one decision.',
-    description: 'Ask composed answerers for one decision. Return an outcome to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.',
+    description: 'Ask composed answerers for one decision. Return an outcome to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.',
     parameters: [{ name: 'req', description: 'pending approval request.' }],
   },
   {
@@ -4172,6 +7307,30 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'One authorization attempt has finished and released its key.',
     description: 'One authorization attempt has finished and released its key. Fires for every terminal outcome, failures included, so a surface watching a key it did not start (a second browser tab) learns the attempt is over.',
     parameters: [{ name: 'key', description: 'the credential record the finished attempt was authorizing.' }, { name: 'settlement', description: 'how it ended, including the `failed` case its caller sees as a thrown error.' }],
+  },
+  {
+    name: 'cantilune-account/model-sign-in-required',
+    mode: 'emit',
+    signature: '\'cantilune-account/model-sign-in-required\'(): void',
+    summary: 'An account model request requires the user to sign in.',
+    description: 'An account model request requires the user to sign in.',
+    parameters: [],
+  },
+  {
+    name: 'cantilune-account/session-expired',
+    mode: 'emit',
+    signature: '\'cantilune-account/session-expired\'(): void',
+    summary: 'Server rejection removed the current account credential; this notification is not replayed.',
+    description: 'Server rejection removed the current account credential; this notification is not replayed.',
+    parameters: [],
+  },
+  {
+    name: 'cantilune-account/signed-out',
+    mode: 'emit',
+    signature: '\'cantilune-account/signed-out\'(): void',
+    summary: 'Local grant removal has completed.',
+    description: 'Local grant removal has completed.',
+    parameters: [],
   },
   {
     name: 'commands/change',
@@ -4262,30 +7421,6 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'ref', description: 'the reference whose stored value changed.' }],
   },
   {
-    name: 'deepseek-account/model-sign-in-required',
-    mode: 'emit',
-    signature: '\'deepseek-account/model-sign-in-required\'(): void',
-    summary: 'An account model request requires the user to sign in.',
-    description: 'An account model request requires the user to sign in.',
-    parameters: [],
-  },
-  {
-    name: 'deepseek-account/session-expired',
-    mode: 'emit',
-    signature: '\'deepseek-account/session-expired\'(): void',
-    summary: 'Server rejection removed the current account credential; this notification is not replayed.',
-    description: 'Server rejection removed the current account credential; this notification is not replayed.',
-    parameters: [],
-  },
-  {
-    name: 'deepseek-account/signed-out',
-    mode: 'emit',
-    signature: '\'deepseek-account/signed-out\'(): void',
-    summary: 'Local grant removal has completed.',
-    description: 'Local grant removal has completed.',
-    parameters: [],
-  },
-  {
     name: 'domain/changed',
     mode: 'emit',
     signature: '\'domain/changed\'(change: DomainChanged): void',
@@ -4336,9 +7471,9 @@ export const EVENT_API: readonly EventApiEntry[] = [
   {
     name: 'goal/changed',
     mode: 'emit',
-    signature: '\'goal/changed\'(this: import(\'@deepseek-ai/dsh-scope\').Scoped<Agent>, payload: { agent: Agent; change: GoalChanged }): void',
+    signature: '\'goal/changed\'(this: import(\'@moonweaveai/dsh-scope\').Scoped<Agent>, payload: { agent: Agent; change: GoalChanged }): void',
     summary: 'Goal mutation accepted by one live agent.',
-    description: 'Goal mutation accepted by one live agent. The matching `goal/change` session event has already committed. Listener failures are contained. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.',
+    description: 'Goal mutation accepted by one live agent. The matching `goal/change` session event has already committed. Listener failures are contained. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.',
     parameters: [{ name: 'payload', description: '.change - fresh current projection or clear tombstone.' }],
   },
   {
@@ -4434,7 +7569,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'session/created\'(this: Scoped<Session>, session: Session): void',
     summary: 'Creation announcement during session publication.',
-    description: 'Creation announcement during session publication. A synchronous throw vetoes and rolls back with a paired disposal; detach requested during dispatch is deferred. A returned-promise rejection is logged but cannot retroactively veto this synchronous boundary. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only sessions entered through that agent\'s context.',
+    description: 'Creation announcement during session publication. A synchronous throw vetoes and rolls back with a paired disposal; detach requested during dispatch is deferred. A returned-promise rejection is logged but cannot retroactively veto this synchronous boundary. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only sessions entered through that agent\'s context.',
     parameters: [{ name: 'session', description: 'the session just entered and announced.' }],
   },
   {
@@ -4442,7 +7577,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'session/disposed\'(this: Scoped<Session>, session: Session): void',
     summary: 'Emitted once when an announced session leaves the store, including publication rollback, but never for an entry whose creation announcement did not begin.',
-    description: 'Emitted once when an announced session leaves the store, including publication rollback, but never for an entry whose creation announcement did not begin. Listener failures are logged and contained. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`) reuses the owner scope.',
+    description: 'Emitted once when an announced session leaves the store, including publication rollback, but never for an entry whose creation announcement did not begin. Listener failures are logged and contained. Scope-filtered dispatch (`@moonweaveai/dsh-scope`) reuses the owner scope.',
     parameters: [{ name: 'session', description: 'the session that is no longer live in the store.' }],
   },
   {
@@ -4450,7 +7585,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'session/event\'(this: Scoped<Session>, session: Session, event: SessionEvent): void',
     summary: 'Post-commit, fire-and-forget append feed.',
-    description: 'Post-commit, fire-and-forget append feed. The listener snapshot resolves before the log push, but callbacks run after it; observer failures are logged and contained without making the committed append fail. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only events from sessions entered through that agent\'s context.',
+    description: 'Post-commit, fire-and-forget append feed. The listener snapshot resolves before the log push, but callbacks run after it; observer failures are logged and contained without making the committed append fail. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only events from sessions entered through that agent\'s context.',
     parameters: [{ name: 'session', description: 'the session whose log grew.' }, { name: 'event', description: 'the appended event, exactly as recorded.' }],
   },
   {
@@ -4458,7 +7593,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'parallel',
     signature: '\'session/flush\'(this: Scoped<Session>, session: Session): Promise<void> | void',
     summary: 'Awaited parallel durability checkpoint: every listener runs and the caller awaits all of them, with no waterfall veto.',
-    description: 'Awaited parallel durability checkpoint: every listener runs and the caller awaits all of them, with no waterfall veto. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`) reuses the session\'s owner scope.',
+    description: 'Awaited parallel durability checkpoint: every listener runs and the caller awaits all of them, with no waterfall veto. Scope-filtered dispatch (`@moonweaveai/dsh-scope`) reuses the session\'s owner scope.',
     parameters: [{ name: 'session', description: 'the session whose buffered events must reach durable storage.' }],
   },
   {
@@ -4476,6 +7611,30 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'A skill provider, runtime contribution, or provider-backed catalog may have changed.',
     description: 'A skill provider, runtime contribution, or provider-backed catalog may have changed. This is an unfiltered invalidation notification; consumers refetch the catalog for their own lookup options. Listener failures are contained and cannot veto the registry mutation.',
     parameters: [],
+  },
+  {
+    name: 'space/changed',
+    mode: 'emit',
+    signature: '\'space/changed\'(payload: { readonly spaceId: string; readonly reason: string }): void',
+    summary: 'A space record changed after a durable write.',
+    description: 'A space record changed after a durable write.',
+    parameters: [{ name: 'payload', description: 'the space and why it changed.' }],
+  },
+  {
+    name: 'space/changed',
+    mode: 'emit',
+    signature: '\'space/changed\'(payload: { readonly spaceId: string; readonly reason: string }): void',
+    summary: 'A space record changed after a durable write.',
+    description: 'A space record changed after a durable write.',
+    parameters: [{ name: 'payload', description: 'the space and why it changed.' }],
+  },
+  {
+    name: 'space/comment-mentioned',
+    mode: 'emit',
+    signature: '\'space/comment-mentioned\'(payload: CommentMentioned): void',
+    summary: 'A comment @-mentioned an agent.',
+    description: 'A comment @-mentioned an agent. The ledger writes no reply text.',
+    parameters: [{ name: 'payload', description: 'the stored comment, agent, and page.' }],
   },
   {
     name: 'subagent/end',
@@ -4514,7 +7673,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'system-prompt/assemble\'(this: Scoped<SystemPrompt>, assembly: PromptAssembly, context: AssembleContext, next: () => Promise<PromptAssembly>): Promise<PromptAssembly>',
     summary: 'Expert waterfall over the assembled sections, contexts, tools, and variables.',
-    description: 'Expert waterfall over the assembled sections, contexts, tools, and variables. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): scoped listeners receive only that scope\'s assemblies. The returned value is authoritative. A supplied signal controls only this explicit assembly request and must not be retained to control later turns. A registered complete section is restored after this waterfall, so listeners cannot add to or replace that scope\'s system prompt.',
+    description: 'Expert waterfall over the assembled sections, contexts, tools, and variables. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): scoped listeners receive only that scope\'s assemblies. The returned value is authoritative. A supplied signal controls only this explicit assembly request and must not be retained to control later turns. A registered complete section is restored after this waterfall, so listeners cannot add to or replace that scope\'s system prompt.',
     parameters: [{ name: 'assembly', description: 'the mutable assembly built from registered providers.' }, { name: 'context', description: 'the caller\'s per-assembly context.' }],
   },
   {
@@ -4538,7 +7697,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'tools/execute\'(this: Scoped<ToolRuntime>, exec: ToolDispatchExecution, next: () => Promise<ToolExecutionResult>): Promise<ToolExecutionResult>',
     summary: 'Around-dispatch waterfall for timeout, retry, or metrics.',
-    description: 'Around-dispatch waterfall for timeout, retry, or metrics. `next()` returns a normalized result; wrappers may change only `exec.signal`, while call identity remains immutable. The registry re-fuses the original caller signal before the body, so replacement cannot detach caller cancellation; wrappers must still restore their signal and reach quiescence. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent\'s calls.',
+    description: 'Around-dispatch waterfall for timeout, retry, or metrics. `next()` returns a normalized result; wrappers may change only `exec.signal`, while call identity remains immutable. The registry re-fuses the original caller signal before the body, so replacement cannot detach caller cancellation; wrappers must still restore their signal and reach quiescence. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent\'s calls.',
     parameters: [{ name: 'exec', description: 'the allowed call about to dispatch (name, parsed arguments, caller agent, signal).' }],
   },
   {
@@ -4546,7 +7705,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'tools/post-execute\'(this: Scoped<ToolRuntime>, exec: ToolExecution, result: Readonly<ToolExecutionResult>, next: () => Promise<PostToolDecision>): Promise<PostToolDecision>',
     summary: 'Accept, replace, enrich, or block a normalized dispatch result.',
-    description: 'Accept, replace, enrich, or block a normalized dispatch result. `next()` accepts it unchanged; thrown tools still reach this waterfall as errors. Async listeners must observe `exec.signal`; after they settle, caller cancellation replaces only a successful accepted outcome with the code selected by whether the tool body was invoked. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent\'s calls.',
+    description: 'Accept, replace, enrich, or block a normalized dispatch result. `next()` accepts it unchanged; thrown tools still reach this waterfall as errors. Async listeners must observe `exec.signal`; after they settle, caller cancellation replaces only a successful accepted outcome with the code selected by whether the tool body was invoked. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent\'s calls.',
     parameters: [{ name: 'exec', description: 'the call that just ran (name, parsed arguments, caller agent).' }, { name: 'result', description: 'the dispatch outcome a listener may accept, replace, or block.' }],
   },
   {
@@ -4554,7 +7713,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'tools/pre-execute\'(this: Scoped<ToolRuntime>, exec: ToolExecution, next: () => Promise<PreToolDecision>): Promise<PreToolDecision>',
     summary: 'Allow, deny, cancel, or ask before dispatch.',
-    description: 'Allow, deny, cancel, or ask before dispatch. `next()` delegates to allow; `cancel` selects the canonical pre-dispatch cancellation result, and missing approval support turns `ask` into denial. Async gates must observe `exec.signal`; the registry rechecks cancellation after they settle but never abandons their promise. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent\'s calls.',
+    description: 'Allow, deny, cancel, or ask before dispatch. `next()` delegates to allow; `cancel` selects the canonical pre-dispatch cancellation result, and missing approval support turns `ask` into denial. Async gates must observe `exec.signal`; the registry rechecks cancellation after they settle but never abandons their promise. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent\'s calls.',
     parameters: [{ name: 'exec', description: 'the pending call (name, parsed arguments, caller agent).' }],
   },
   {
@@ -4562,7 +7721,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'tools/ptc-dispatch-log\'(this: Scoped<ToolRuntime>, dispatch: PtcDispatchLog, next: () => Promise<ContentBlock[]>): Promise<ContentBlock[]>',
     summary: 'Allow a listener to replace content in the DURABLE LOG COPY of one `run_code` sub-dispatch outcome before the bridge appends its `tool/ptc-dispatch` event.',
-    description: 'Allow a listener to replace content in the DURABLE LOG COPY of one `run_code` sub-dispatch outcome before the bridge appends its `tool/ptc-dispatch` event. `next()` keeps the content unchanged; a listener may return replacement blocks (e.g. the spill policy\'s preview + locator for an oversized text result). Only the logged copy is affected — the program already received the complete value, and the model sees neither. A throwing listener is contained: the bridge falls back to logging the original settled content. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent\'s dispatches.',
+    description: 'Allow a listener to replace content in the DURABLE LOG COPY of one `run_code` sub-dispatch outcome before the bridge appends its `tool/ptc-dispatch` event. `next()` keeps the content unchanged; a listener may return replacement blocks (e.g. the spill policy\'s preview + locator for an oversized text result). Only the logged copy is affected — the program already received the complete value, and the model sees neither. A throwing listener is contained: the bridge falls back to logging the original settled content. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent\'s dispatches.',
     parameters: [{ name: 'dispatch', description: 'the parent execution, sub-call identity, and the settled content to log.' }],
   },
   {
@@ -4570,7 +7729,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'tools/result\'(this: Scoped<ToolRuntime>, exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): undefined',
     summary: 'Observe the frozen, lossless-JSON final outcome.',
-    description: 'Observe the frozen, lossless-JSON final outcome. Listener failures are contained. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): keyed by `exec.agent`.',
+    description: 'Observe the frozen, lossless-JSON final outcome. Listener failures are contained. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): keyed by `exec.agent`.',
     parameters: [{ name: 'exec', description: 'the execution object that traversed the pipeline.' }, { name: 'result', description: 'a deep-frozen snapshot of the final returned result.' }],
   },
   {
@@ -4578,7 +7737,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'user-questions/request\'( this: Scoped<Agent>, request: AskUserQuestionRequestEvent, next: () => Promise<AskUserQuestionAnswer>, ): Promise<AskUserQuestionAnswer>',
     summary: 'Ask composed answerers for structured user input.',
-    description: 'Ask composed answerers for structured user input. Return an answer to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.',
+    description: 'Ask composed answerers for structured user input. Return an answer to claim the request or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.',
     parameters: [{ name: 'request', description: 'pending user-question request.' }],
   },
   {
@@ -4658,6 +7817,26 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'AcceptanceConsumerId',
+    declaration: 'export type AcceptanceConsumerId = Branded<\'AcceptanceConsumerId\'>;',
+  },
+  {
+    name: 'AcceptanceEvent',
+    declaration: 'export type AcceptanceEvent = AcceptanceEventRecord & {\n    readonly id: AcceptanceEventId;\n};',
+  },
+  {
+    name: 'AcceptanceEventId',
+    declaration: 'export type AcceptanceEventId = Branded<\'AcceptanceEventId\'>;',
+  },
+  {
+    name: 'AcceptanceEventRecord',
+    declaration: 'export type AcceptanceEventRecord = z.infer<typeof acceptanceEventRecord>;',
+  },
+  {
+    name: 'AcceptanceRecord',
+    declaration: 'export type AcceptanceRecord = z.infer<typeof acceptanceRecord>;',
+  },
+  {
     name: 'AccountBonusBatch',
     declaration: 'export interface AccountBonusBatch {\n    readonly accountId: AccountUserId;\n    readonly bonuses: readonly AccountBonusNotification[];\n}',
   },
@@ -4700,6 +7879,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
+  },
+  {
+    name: 'AddCommentInput',
+    declaration: 'export interface AddCommentInput {\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly anchor: string;\n    readonly anchorUnit?: CommentRecord[\'anchorUnit\'];\n    readonly body: string;\n    readonly authorId: string;\n    readonly parentId?: string | null;\n    readonly attachments?: readonly CommentRecord[\'attachments\'][number][];\n    readonly mentionedPrincipalIds?: readonly string[];\n    readonly selection?: {\n        readonly quote: string;\n        readonly ranges: readonly {\n            readonly blockId: string;\n            readonly start: number;\n            readonly end: number;\n        }[];\n    } | null | undefined;\n}',
   },
   {
     name: 'AdmittedPromptContentPart',
@@ -4754,6 +7937,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AgentPresetRow {\n    readonly id: string;\n    readonly isDefault: boolean;\n    readonly name?: string;\n    readonly description?: string;\n    readonly broken?: string;\n}',
   },
   {
+    name: 'AgentRecord',
+    declaration: 'export type AgentRecord = z.infer<typeof agentRecord>;',
+  },
+  {
     name: 'AgentResolver',
     declaration: 'export type AgentResolver = (sessionId: SessionId) => Promise<Agent>;',
   },
@@ -4782,16 +7969,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AnyHook = ModHook<unknown, unknown>;',
   },
   {
-    name: 'ApiKeyRecord',
-    declaration: 'export interface ApiKeyRecord {\n    readonly kind: \'api-key\';\n    readonly key?: string;\n    readonly env?: Readonly<Record<string, string>>;\n}',
-  },
-  {
     name: 'ApiSessionAgentError',
     declaration: 'export type ApiSessionAgentError = RemoteError<\'session/not-found\' | \'session/agent-busy\' | \'session/writer-held\' | \'gateway/internal\'>;',
   },
   {
     name: 'ApiSessionAgentResult',
     declaration: 'export type ApiSessionAgentResult = {\n    readonly agent: Agent;\n} | {\n    readonly error: ApiSessionAgentError;\n};',
+  },
+  {
+    name: 'AppleNewsEditorialCacheConnection',
+    declaration: 'export type AppleNewsEditorialCacheConnection = AppleNewsNativeConnection | \'ambiguous-cache\';',
+  },
+  {
+    name: 'AppleNewsNativeConnection',
+    declaration: 'export type AppleNewsNativeConnection = \'disconnected\' | \'connected\' | \'unsupported\' | \'permission-required\' | \'missing\' | \'invalid-store\' | \'failed\';',
   },
   {
     name: 'ApprovalOutcome',
@@ -4962,6 +8153,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BashEnvVariableInfo extends BashEnvVariable {\n    contributor: string;\n    key: DshEnvironmentKey;\n}',
   },
   {
+    name: 'BeRealNativeAuthorization',
+    declaration: 'export interface BeRealNativeAuthorization {\n    readonly state: BeRealNativeAuthorizationState;\n    readonly expiresAt: string;\n    readonly status: \'challenge\' | \'otp-sent\';\n    readonly challenge?: BeRealNativeChallenge;\n}',
+  },
+  {
+    name: 'BeRealNativeAuthorizationState',
+    declaration: 'export type BeRealNativeAuthorizationState = Branded<\'BeRealNativeAuthorizationState\'>;',
+  },
+  {
+    name: 'BeRealNativeChallenge',
+    declaration: 'export interface BeRealNativeChallenge {\n    readonly kind: \'prelude\';\n    readonly sdkKey: string;\n}',
+  },
+  {
+    name: 'BeRealNativeCompletion',
+    declaration: 'export type BeRealNativeCompletion = {\n    readonly kind: \'connected\';\n    readonly connection: BeRealNativeConnection;\n} | {\n    readonly kind: \'registration-required\';\n} | {\n    readonly kind: \'verification-required\';\n};',
+  },
+  {
+    name: 'BeRealNativeConnection',
+    declaration: 'export interface BeRealNativeConnection {\n    readonly account: string;\n}',
+  },
+  {
+    name: 'BlobRecord',
+    declaration: 'export type BlobRecord = z.infer<typeof blobRecord>;',
+  },
+  {
     name: 'BoxProps',
     declaration: 'export interface BoxProps {\n    readonly flexDirection?: \'row\' | \'column\' | undefined;\n    readonly paddingX?: number | undefined;\n    readonly paddingY?: number | undefined;\n    readonly padding?: number | undefined;\n    readonly gap?: number | undefined;\n    readonly border?: boolean | string | undefined;\n    readonly borderColor?: string | undefined;\n    readonly children?: UiNode | undefined;\n}',
   },
@@ -4990,8 +8205,60 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
   },
   {
+    name: 'CantiluneArguments',
+    declaration: 'export type CantiluneArguments<K extends CantiluneOperation> = InferArgs<(typeof parameters)[K]>;',
+  },
+  {
+    name: 'CantiluneCallContext',
+    declaration: 'export type CantiluneCallContext = Pick<ToolRunContext, \'callId\' | \'name\'>;',
+  },
+  {
+    name: 'CantiluneExecution',
+    declaration: 'export type CantiluneExecution = {\n    [K in CantiluneOperation]: (args: CantiluneArguments<K>, signal: AbortSignal, call?: CantiluneCallContext) => Promise<JsonValue>;\n};',
+  },
+  {
+    name: 'CantiluneLlmApiExtensionMap',
+    declaration: 'export interface CantiluneLlmApiExtensionMap {\n}',
+  },
+  {
+    name: 'CantiluneLlmApiExtensionProvider',
+    declaration: 'export interface CantiluneLlmApiExtensionProvider<T extends CantiluneLlmApiJson> {\n    prepare(request: CantiluneLlmApiExtensionRequest): PreparedCantiluneLlmApiExtension<T> | undefined | Promise<PreparedCantiluneLlmApiExtension<T> | undefined>;\n}',
+  },
+  {
+    name: 'CantiluneLlmApiExtensionRequest',
+    declaration: 'export interface CantiluneLlmApiExtensionRequest {\n    readonly body: Readonly<Record<string, CantiluneLlmApiJson>>;\n    readonly sessionId?: string;\n    readonly purpose?: \'compaction\' | \'session-title\';\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'CantiluneLlmApiJson',
+    declaration: 'export type CantiluneLlmApiJson = null | boolean | number | string | CantiluneLlmApiJson[] | {\n    [key: string]: CantiluneLlmApiJson;\n};',
+  },
+  {
+    name: 'CantiluneOperation',
+    declaration: 'export type CantiluneOperation = keyof typeof parameters;',
+  },
+  {
+    name: 'CantiluneToolGroup',
+    declaration: 'export type CantiluneToolGroup = \'space\' | \'content\' | \'work\' | \'agency\';',
+  },
+  {
+    name: 'CaptureSnapshot',
+    declaration: 'export interface CaptureSnapshot {\n    readonly runtime: \'disabled\' | \'ready\' | \'unavailable\';\n    readonly sources: readonly SourceHealth[];\n    readonly bundledNativeSha256?: string;\n    readonly epoch?: NativeMessageEpoch;\n    readonly qq?: QQHealth;\n}',
+  },
+  {
+    name: 'CaptureState',
+    declaration: 'export type CaptureState = \'starting\' | \'scanning\' | \'waiting\' | \'paused\' | \'error\' | \'blocked\';',
+  },
+  {
     name: 'ChangeResult',
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    restartReason?: RestartReason;\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
+  },
+  {
+    name: 'CheckReportRecord',
+    declaration: 'export type CheckReportRecord = z.infer<typeof checkReportRecord>;',
+  },
+  {
+    name: 'CitationRecord',
+    declaration: 'export type CitationRecord = z.infer<typeof citationRecord>;',
   },
   {
     name: 'ClientArtifactBaseline',
@@ -5056,6 +8323,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CommandSubmitAttachment',
     declaration: 'export type CommandSubmitAttachment = ({\n    readonly type: \'image\';\n} & EncodedImageAttachment) | {\n    readonly type: \'file\';\n    readonly receiptId: string;\n};',
+  },
+  {
+    name: 'CommentMentioned',
+    declaration: 'export interface CommentMentioned {\n    readonly comment: CommentRecord & {\n        readonly id: string;\n    };\n    readonly agent: AgentRecord & {\n        readonly id: string;\n    };\n    readonly page: PageRecord & {\n        readonly id: string;\n    };\n}',
+  },
+  {
+    name: 'CommentRecord',
+    declaration: 'export type CommentRecord = z.infer<typeof commentRecord>;',
   },
   {
     name: 'CompactionAgentContext',
@@ -5262,6 +8537,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CreateGoalResult {\n    readonly ref: GoalRef;\n}',
   },
   {
+    name: 'CreatePageInput',
+    declaration: 'export interface CreatePageInput {\n    readonly initialProject?: Omit<ProjectRecord, \'pageId\' | \'createdAt\' | \'updatedAt\'>;\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n    };\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly text?: string | null;\n    readonly digest?: string | null;\n    readonly parentId?: string | null;\n    readonly status?: TaskStatus;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly actorId?: string;\n    readonly sourcePageId?: string | null;\n    readonly sourceRevisionId?: string | null;\n    readonly origin?: RevisionRecord[\'origin\'];\n    readonly blocks?: readonly ProseBlock[];\n    readonly fileName?: string | null;\n    readonly byteSize?: number | null;\n    readonly language?: string | null;\n    readonly blobId? /* …truncated — full shape in source */',
+  },
+  {
     name: 'CreateSessionOptions',
     declaration: 'export interface CreateSessionOptions {\n    readonly seed?: readonly SessionEvent[];\n    readonly inheritedEventCount?: SessionLogOffset;\n    readonly meta?: {\n        readonly cwd?: string;\n        readonly parentSession?: SessionId;\n        readonly createdAt?: number;\n        readonly isSeeded?: boolean;\n        readonly origin?: \'subagent\';\n        readonly delegationDepth?: number;\n        readonly agentPreset?: string;\n    };\n}',
   },
@@ -5280,10 +8559,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CredentialKey',
     declaration: 'export type CredentialKey = Branded<\'CredentialKey\'>;',
-  },
-  {
-    name: 'CredentialRecord',
-    declaration: 'export type CredentialRecord = ApiKeyRecord | GrantRecord;',
   },
   {
     name: 'CredentialRecordEntry',
@@ -5306,6 +8581,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CronScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'cron\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly expression: string;\n    readonly timeZone: string;\n    readonly scheduledAt: string;\n}',
   },
   {
+    name: 'CursorRecord',
+    declaration: 'export type CursorRecord = z.infer<typeof cursorRecord>;',
+  },
+  {
     name: 'DailyInput',
     declaration: 'export interface DailyInput {\n    readonly time: string;\n    readonly time_zone: string;\n}',
   },
@@ -5314,24 +8593,164 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DailyScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'daily\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly time: string;\n    readonly timeZone: string;\n    readonly scheduledAt: string;\n}',
   },
   {
-    name: 'DeepSeekLlmApiExtensionMap',
-    declaration: 'export interface DeepSeekLlmApiExtensionMap {\n}',
+    name: 'DataAccess',
+    declaration: 'export interface DataAccess {\n    readonly actorId: string;\n    readonly scopes: readonly {\n        readonly sourceKind: string;\n        readonly scopeId: string;\n    }[];\n    readonly workingSet?: readonly DataTarget[] | undefined;\n    readonly sessionId?: string | undefined;\n    readonly runId?: string | undefined;\n    readonly workSetId?: string | undefined;\n    readonly authorizeSync?: ((target: DataTarget, action: \'read\' | \'write\') => void) | undefined;\n    readonly selectVersion?: ((target: DataTarget, preferredVersionId?: string) => string | undefined) | undefined;\n    readonly authorize?: ((target: DataTarget, action: \'read\' | \'write\') => Promise<boolean>) | undefined;\n}',
   },
   {
-    name: 'DeepSeekLlmApiExtensionProvider',
-    declaration: 'export interface DeepSeekLlmApiExtensionProvider<T extends DeepSeekLlmApiJson> {\n    prepare(request: DeepSeekLlmApiExtensionRequest): PreparedDeepSeekLlmApiExtension<T> | undefined | Promise<PreparedDeepSeekLlmApiExtension<T> | undefined>;\n}',
+    name: 'DataAdapter',
+    declaration: 'export interface DataAdapter {\n    readonly sourceKind: string;\n    readonly capabilities: DataCapabilities;\n    authorize(access: DataAccess, target: DataTarget, action: \'read\' | \'write\'): Promise<boolean>;\n    stat(access: DataAccess, reference: DataReference): Promise<DataResult<DataObject>>;\n    list(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataObject>>>;\n    read(access: DataAccess, reference: DataReference, options: DataReadOptions): Promise<DataResult<DataContent>>;\n    history(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataVersion>>>;\n    apply?(access: DataAccess, operation: DataOperation, requestId: string): Promise<DataOperationReceipt>;\n    reconcile?(access: DataAccess, operation: DataOperation, requestId: string): Promise<DataOperationReceipt>;\n    retain?(access: DataAccess, reference: DataReference, options?: {\n        readonly maxBytes: number;\n    }): Promise<DataResult<DataObject>>;\n    observe?(listener: (observation: DataObservation) => void): () => void;\n}',
   },
   {
-    name: 'DeepSeekLlmApiExtensionRequest',
-    declaration: 'export interface DeepSeekLlmApiExtensionRequest {\n    readonly body: Readonly<Record<string, DeepSeekLlmApiJson>>;\n    readonly sessionId?: string;\n    readonly purpose?: \'compaction\' | \'session-title\';\n    readonly signal: AbortSignal;\n}',
+    name: 'DataBacklink',
+    declaration: 'export interface DataBacklink {\n    readonly linkId: string;\n    readonly source: DataReference;\n    readonly target: DataReference;\n    readonly purpose: string;\n}',
   },
   {
-    name: 'DeepSeekLlmApiJson',
-    declaration: 'export type DeepSeekLlmApiJson = null | boolean | number | string | DeepSeekLlmApiJson[] | {\n    [key: string]: DeepSeekLlmApiJson;\n};',
+    name: 'DatabaseRecord',
+    declaration: 'export type DatabaseRecord = z.infer<typeof databaseRecord>;',
+  },
+  {
+    name: 'DataCapabilities',
+    declaration: 'export interface DataCapabilities {\n    readonly read: boolean;\n    readonly write: boolean;\n    readonly atomicReplace: boolean;\n    readonly conditionalWrite: boolean;\n    readonly rename: boolean;\n    readonly watch: boolean;\n    readonly historicalRead: boolean;\n    readonly contentSnapshot: boolean;\n    readonly stableIdentity: boolean;\n    readonly streaming: boolean;\n}',
+  },
+  {
+    name: 'DataChangeEvent',
+    declaration: 'export interface DataChangeEvent {\n    readonly sequence: number;\n    readonly target: DataTarget;\n    readonly kind: \'changed\' | \'rescan-required\';\n    readonly at: number;\n}',
+  },
+  {
+    name: 'DataChangeId',
+    declaration: 'export type DataChangeId = Branded<\'DataChangeId\'>;',
+  },
+  {
+    name: 'DataChangeReceipt',
+    declaration: 'export interface DataChangeReceipt {\n    readonly changeId: DataChangeId;\n    readonly request: DataChangeRequest;\n    readonly actorId: string;\n    readonly sessionId?: string | undefined;\n    readonly runId?: string | undefined;\n    readonly fingerprint: string;\n    readonly status: \'prepared\' | \'source_write_started\' | \'complete\' | \'partial\' | \'failed\' | \'unknown_outcome\';\n    readonly operations: readonly DataOperationReceipt[];\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'DataChangeRequest',
+    declaration: 'export interface DataChangeRequest {\n    readonly requestId: string;\n    readonly operations: readonly DataOperation[];\n    readonly taskId?: string | undefined;\n    readonly projectId?: string | undefined;\n    readonly sessionEventSeq?: number | undefined;\n}',
+  },
+  {
+    name: 'DataContent',
+    declaration: 'export interface DataContent {\n    readonly object: DataObject;\n    readonly content: string;\n    readonly encoding: \'utf8\' | \'base64\';\n    readonly offset: number;\n    readonly totalBytes: number;\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'DataFailure',
+    declaration: 'export interface DataFailure {\n    readonly status: DataFailureCode;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'DataFailureCode',
+    declaration: 'export type DataFailureCode = \'forbidden\' | \'not_found\' | \'version_unavailable\' | \'source_unavailable\' | \'ambiguous_identity\' | \'conflict\' | \'unsupported\' | \'invalid_request\' | \'unknown_outcome\';',
+  },
+  {
+    name: 'DataListOptions',
+    declaration: 'export interface DataListOptions {\n    readonly limit: number;\n    readonly cursor?: string | undefined;\n}',
+  },
+  {
+    name: 'DataObject',
+    declaration: 'export interface DataObject {\n    readonly target: DataTarget;\n    readonly name: string;\n    readonly kind: \'container\' | \'document\' | \'file\' | \'session\' | \'event\' | \'database\' | \'row\' | \'link\';\n    readonly version: DataVersion;\n    readonly parent?: DataTarget | undefined;\n    readonly path?: string | undefined;\n    readonly mediaType?: string | undefined;\n    readonly deleted?: boolean | undefined;\n    readonly canHaveChildren?: boolean | undefined;\n    readonly stateRevision?: string | undefined;\n    readonly sourceCapabilities?: DataCapabilities | undefined;\n    readonly identityConfidence?: \'confirmed\' | \'observed\' | \'ambiguous\' | undefined;\n}',
+  },
+  {
+    name: 'DataObservation',
+    declaration: 'export interface DataObservation {\n    readonly target: DataTarget;\n    readonly kind: \'changed\' | \'rescan-required\';\n    readonly sourceCursor?: string | undefined;\n}',
+  },
+  {
+    name: 'DataOperation',
+    declaration: 'export interface DataOperation {\n    readonly operationId: string;\n    readonly type: \'create\' | \'edit\' | \'move\' | \'rename\' | \'delete\' | \'restore\' | \'link\' | \'unlink\' | \'import\';\n    readonly target: DataTarget;\n    readonly expectedStateRevision?: string | undefined;\n    readonly expectedVersion?: string | undefined;\n    readonly destination?: DataTarget | undefined;\n    readonly name?: string | undefined;\n    readonly content?: string | undefined;\n    readonly encoding?: \'utf8\' | \'base64\' | undefined;\n    readonly restoreVersionId?: string | undefined;\n    readonly objectKind?: \'file\' | \'container\' | undefined;\n}',
+  },
+  {
+    name: 'DataOperationReceipt',
+    declaration: 'export interface DataOperationReceipt {\n    readonly operationId: string;\n    readonly status: \'complete\' | \'failed\' | \'unknown_outcome\';\n    readonly object?: DataObject | undefined;\n    readonly resultReference?: DataReference | undefined;\n    readonly failure?: DataFailure | undefined;\n}',
+  },
+  {
+    name: 'DataPage',
+    declaration: 'export interface DataPage<T> {\n    readonly items: readonly T[];\n    readonly nextCursor?: string | undefined;\n    readonly revision?: string | undefined;\n    readonly completeness: \'complete\' | \'partial\';\n    readonly sourceCapabilities?: DataCapabilities | undefined;\n    readonly rescanRequired?: boolean | undefined;\n}',
+  },
+  {
+    name: 'DataReadOptions',
+    declaration: 'export interface DataReadOptions {\n    readonly offset: number;\n    readonly maxBytes: number;\n}',
+  },
+  {
+    name: 'DataRef',
+    declaration: 'export interface DataRef {\n    readonly refId: string;\n    readonly name: string;\n    readonly kind: \'current\' | \'checkpoint\' | \'candidate\' | \'accepted\' | \'bookmark\';\n    readonly reference?: DataReference | undefined;\n    readonly snapshotId?: DataSnapshotId | undefined;\n    readonly revision: number;\n    readonly updatedAt: number;\n    readonly updatedBy: string;\n}',
+  },
+  {
+    name: 'DataReference',
+    declaration: 'export interface DataReference {\n    readonly target: DataTarget;\n    readonly selection: DataSelection;\n    readonly anchor?: {\n        readonly kind: string;\n        readonly value: string;\n    } | undefined;\n}',
+  },
+  {
+    name: 'DataResult',
+    declaration: 'export type DataResult<T> = {\n    readonly status: \'resolved\';\n    readonly value: T;\n} | DataFailure;',
+  },
+  {
+    name: 'DataSelection',
+    declaration: 'export type DataSelection = {\n    readonly mode: \'current\';\n} | {\n    readonly mode: \'pinned\';\n    readonly versionId: string;\n};',
+  },
+  {
+    name: 'DataSnapshot',
+    declaration: 'export interface DataSnapshot {\n    readonly snapshotId: DataSnapshotId;\n    readonly actorId: string;\n    readonly roots: readonly DataTarget[];\n    readonly entries: readonly DataSnapshotEntry[];\n    readonly coverage: \'complete\' | \'partial\';\n    readonly consistency: \'verified\' | \'observed\';\n    readonly recoverability: \'complete\' | \'partial\' | \'metadata-only\';\n    readonly createdAt: number;\n    readonly completedAt: number;\n}',
+  },
+  {
+    name: 'DataSnapshotEntry',
+    declaration: 'export interface DataSnapshotEntry {\n    readonly reference: DataReference;\n    readonly object?: DataObject | undefined;\n    readonly failure?: DataFailure | undefined;\n    readonly content?: DataContent | undefined;\n}',
+  },
+  {
+    name: 'DataSnapshotId',
+    declaration: 'export type DataSnapshotId = Branded<\'DataSnapshotId\'>;',
+  },
+  {
+    name: 'DataSnapshotRequest',
+    declaration: 'export interface DataSnapshotRequest {\n    readonly roots: readonly DataTarget[];\n    readonly maxEntries: number;\n    readonly maxBytes: number;\n    readonly retainContent: boolean;\n    readonly requireVerified: boolean;\n}',
+  },
+  {
+    name: 'DataTarget',
+    declaration: 'export interface DataTarget {\n    readonly sourceKind: string;\n    readonly scopeId: string;\n    readonly objectId: string;\n}',
+  },
+  {
+    name: 'DataVersion',
+    declaration: 'export interface DataVersion {\n    readonly versionId: string;\n    readonly target: DataTarget;\n    readonly createdAt: number;\n    readonly availability: \'readable\' | \'metadata-only\' | \'unavailable\';\n    readonly retention: \'source\' | \'retained\' | \'observed\';\n    readonly digest?: string | undefined;\n    readonly byteLength?: number | undefined;\n    readonly parentVersionId?: string | undefined;\n}',
+  },
+  {
+    name: 'DeliveryAcceptanceId',
+    declaration: 'export type DeliveryAcceptanceId = Branded<\'DeliveryAcceptanceId\'>;',
+  },
+  {
+    name: 'DeliveryAcceptanceRecord',
+    declaration: 'export type DeliveryAcceptanceRecord = z.infer<typeof deliveryAcceptanceRecord>;',
+  },
+  {
+    name: 'DeliveryBaselineId',
+    declaration: 'export type DeliveryBaselineId = Branded<\'DeliveryBaselineId\'>;',
+  },
+  {
+    name: 'DeliveryBaselineRecord',
+    declaration: 'export type DeliveryBaselineRecord = z.infer<typeof deliveryBaselineRecord>;',
   },
   {
     name: 'DeliveryRetentionBounds',
     declaration: 'export interface DeliveryRetentionBounds {\n    readonly days: number;\n    readonly records: number;\n}',
+  },
+  {
+    name: 'DesktopFeedDetailItem',
+    declaration: 'export type DesktopFeedDetailItem = Pick<ParsedFeedItem, \'id\' | \'url\'>;',
+  },
+  {
+    name: 'DesktopFeedNativeScope',
+    declaration: 'export type DesktopFeedNativeScope = \'search\' | \'detail\';',
+  },
+  {
+    name: 'DesktopFeedReadResult',
+    declaration: 'export type DesktopFeedReadResult = FeedReadResult | {\n    status: \'auth-required\';\n} | {\n    status: \'verification-required\';\n};',
+  },
+  {
+    name: 'DesktopFeedSource',
+    declaration: 'export interface DesktopFeedSource {\n    id: FeedSourceId;\n    flows: readonly FeedFlow[];\n    inputFlows?: Partial<Record<FeedFlow, FeedInputKind>>;\n    optionalInputFlows?: readonly FeedFlow[];\n    inputChoices?: Partial<Record<FeedFlow, readonly DesktopFeedView[]>>;\n    publicFlows?: readonly FeedFlow[];\n    autoFlows?: readonly FeedFlow[];\n    loginFlows?: readonly FeedFlow[];\n    instanceFlows?: readonly FeedFlow[];\n    canConnect?: boolean;\n    canVerifyPublic?: boolean;\n    nativeSearch?: boolean;\n    nativeSearchFlow?: FeedFlow;\n    nativeSearchPublic?: boolean;\n    nativeDetail?: boolean;\n    nativeDetailPublic?: boolean;\n}',
+  },
+  {
+    name: 'DesktopFeedView',
+    declaration: 'export type DesktopFeedView = typeof desktopFeedViews[number];',
+  },
+  {
+    name: 'DetailedBuckets',
+    declaration: 'export interface DetailedBuckets {\n    readonly start: number;\n    readonly active: number;\n    readonly waiting: number;\n    readonly paused: number;\n    readonly failed: number;\n    readonly review: number;\n    readonly done: number;\n    readonly cancelled: number;\n}',
   },
   {
     name: 'DeveloperMessage',
@@ -5374,8 +8793,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DirectoryRegistrationHandle {\n    (): void;\n    replace(entries: readonly LlmConfigurableProvider[]): void;\n}',
   },
   {
+    name: 'DispatchChoice',
+    declaration: 'export type DispatchChoice = z.infer<typeof choice>;',
+  },
+  {
+    name: 'DispatchDecisionRequest',
+    declaration: 'export interface DispatchDecisionRequest extends Omit<ExecutionSessionRequest, \'mode\' | \'prepare\'> {\n    readonly context: string;\n    readonly authorize: () => void;\n}',
+  },
+  {
+    name: 'DispatchDecisions',
+    declaration: 'export class DispatchDecisions {\n    constructor(private readonly ctx: Context, private readonly sessions: ExecutionSessions, private readonly timeoutMs: number);\n    dispose(): Promise<void>;\n    decide(request: DispatchDecisionRequest): Promise<DispatchChoice>;\n}',
+  },
+  {
     name: 'Domain',
-    declaration: 'export interface Domain<S extends DomainSpec> {\n    readonly name: string;\n    readonly global: DomainGlobalHandleOf<S>;\n    table<N extends keyof S[\'tables\'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>;\n    close(): Promise<void>;\n}',
+    declaration: 'export interface Domain<S extends DomainSpec> {\n    readonly name: string;\n    readonly global: DomainGlobalHandleOf<S>;\n    table<N extends keyof S[\'tables\'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>;\n    transaction<T>(fn: (transaction: DomainTransaction<S>) => T & (T extends PromiseLike<unknown> ? never : unknown)): Promise<T>;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'DomainChanged',
@@ -5407,7 +8838,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DomainImpl',
-    declaration: 'export class DomainImpl {\n    readonly name: string;\n    constructor(private readonly ctx: Context, spec: DomainSpec, private readonly unit: KvUnit, records: Map<string, Map<string, unknown>>, globalValue: unknown, private readonly onClosed: () => void);\n    get global(): DomainGlobal<unknown>;\n    table(name: string): KvTable<string, unknown>;\n    close(): Promise<void>;\n}',
+    declaration: 'export class DomainImpl {\n    readonly name: string;\n    constructor(private readonly ctx: Context, spec: DomainSpec, private readonly unit: KvUnit, records: Map<string, Map<string, unknown>>, globalValue: unknown, private readonly onClosed: () => void);\n    get global(): DomainGlobal<unknown>;\n    table(name: string): KvTable<string, unknown>;\n    transaction<T>(fn: (transaction: TransactionRuntime) => T): Promise<T>;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'DomainSpec',
@@ -5416,6 +8847,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DomainTableSpec',
     declaration: 'export interface DomainTableSpec<K extends string = string, V = unknown> {\n    readonly valueSchema: ZodType<V>;\n    readonly __key?: K;\n}',
+  },
+  {
+    name: 'DomainTransaction',
+    declaration: 'export interface DomainTransaction<S extends DomainSpec> {\n    readonly global: S extends {\n        readonly global: DomainGlobalSpec<infer G>;\n    } ? DomainTransactionGlobal<G> : never;\n    table<N extends keyof S[\'tables\'] & string>(name: N): DomainTransactionTable<TableKeyOf<S, N>, TableValueOf<S, N>>;\n}',
+  },
+  {
+    name: 'DomainTransactionGlobal',
+    declaration: 'export interface DomainTransactionGlobal<G> {\n    get(): G;\n    set(value: G): void;\n}',
+  },
+  {
+    name: 'DomainTransactionTable',
+    declaration: 'export interface DomainTransactionTable<K extends string, V> extends Pick<KvTable<K, V>, \'get\' | \'entries\' | \'keys\' | \'size\'> {\n    put(key: K, value: V): void;\n    delete(key: K): boolean;\n}',
+  },
+  {
+    name: 'DoubanNativeConnection',
+    declaration: 'export interface DoubanNativeConnection {\n    account: string;\n    actor: string;\n}',
   },
   {
     name: 'DshEnvironment',
@@ -5458,6 +8905,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EncodedImageAttachment {\n    mediaType: ImageMediaType;\n    data: string;\n    name?: string;\n}',
   },
   {
+    name: 'EnsureVerificationCase',
+    declaration: 'export interface EnsureVerificationCase {\n    readonly projectId: string;\n    readonly milestoneId: string | null;\n    readonly projectRunId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly title: string;\n    readonly spec: VerificationCaseSpec;\n    readonly maxAttempts: number;\n    readonly resumeCancelled?: boolean;\n    readonly allowLegacyReuse?: boolean;\n}',
+  },
+  {
     name: 'EpochHeader',
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
@@ -5474,8 +8925,92 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'every\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}',
   },
   {
+    name: 'ExecutionSession',
+    declaration: 'export type ExecutionSession = z.infer<typeof ownership>;',
+  },
+  {
+    name: 'ExecutionSessionRequest',
+    declaration: 'export interface ExecutionSessionRequest {\n    readonly key: string;\n    readonly spaceId: string;\n    readonly projectId: string;\n    readonly taskId: string;\n    readonly actorId: string;\n    readonly memberId: string;\n    readonly parentSessionId: string | null;\n    readonly mode: \'spawn\' | \'fork\';\n    readonly label: string;\n    readonly cwd: string | null;\n    readonly prepare: (agent: Agent) => Promise<SessionPromptRequest[\'content\']>;\n}',
+  },
+  {
+    name: 'ExecutionSessions',
+    declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'FeedAccountFailureCode',
+    declaration: 'export type FeedAccountFailureCode = \'invalid-input\' | \'already-connected\' | \'busy\' | \'expired\' | \'pending\' | \'reconnect-required\' | \'unavailable\' | \'denied\' | \'protocol\' | \'rate-limited\' | \'storage\';',
+  },
+  {
+    name: 'FeedAccountResult',
+    declaration: 'export type FeedAccountResult<T> = {\n    ok: true;\n    value: T;\n} | {\n    ok: false;\n    code: FeedAccountFailureCode;\n};',
+  },
+  {
     name: 'FeedbackCategory',
     declaration: 'export type FeedbackCategory = \'task-result\' | \'instruction-following\' | \'product-interaction\' | \'service-stability\' | \'resource-cost\' | \'security-privacy-permission\' | \'other\';',
+  },
+  {
+    name: 'FeedFlow',
+    declaration: 'export type FeedFlow = \'F1\' | \'F2\' | \'F3\' | \'F4\' | \'F5\' | \'F6\';',
+  },
+  {
+    name: 'FeedIndexProvider',
+    declaration: 'export type FeedIndexProvider = \'crossref\';',
+  },
+  {
+    name: 'FeedInputKind',
+    declaration: 'export type FeedInputKind = \'url\' | \'repository\' | \'channel\' | \'site\' | \'account\' | \'actor\' | \'community\' | \'query\';',
+  },
+  {
+    name: 'FeedItemBody',
+    declaration: 'export interface FeedItemBody {\n    text: string;\n    format: \'text\' | \'html\';\n    truncated?: true;\n}',
+  },
+  {
+    name: 'FeedItemRef',
+    declaration: 'export type FeedItemRef = Branded<\'FeedItemRef\'>;',
+  },
+  {
+    name: 'FeedItemResult',
+    declaration: 'export type FeedItemResult = {\n    status: \'ok\';\n    hit: FeedSearchHit;\n    content: (({\n        kind: \'full\' | \'summary\';\n        origin?: \'native\';\n    } & FeedItemBody) | ({\n        kind: \'summary\';\n        origin: \'public-article\' | \'web-index\' | FeedIndexProvider;\n    } & FeedItemBody) | {\n        kind: \'unavailable\';\n        reason?: \'account-access\';\n    });\n} | {\n    status: \'unavailable\';\n};',
+  },
+  {
+    name: 'FeedReadResult',
+    declaration: 'export type FeedReadResult = {\n    status: \'ok\';\n    items: ParsedFeedItem[];\n    fetchedAt: string;\n} | {\n    status: \'unavailable\';\n} | {\n    status: \'failed\';\n};',
+  },
+  {
+    name: 'FeedSearchHit',
+    declaration: 'export interface FeedSearchHit {\n    ref: FeedItemRef;\n    source: FeedSourceId;\n    flow?: FeedFlow;\n    origin?: \'web\' | FeedIndexProvider;\n    item: Omit<ParsedFeedItem, \'content\'>;\n    fetchedAt: string;\n}',
+  },
+  {
+    name: 'FeedSearchRequest',
+    declaration: 'export interface FeedSearchRequest {\n    query: string;\n    mode: \'collected\' | \'native\' | \'web\' | \'index\';\n    source?: FeedSourceId;\n    flow?: FeedFlow;\n    resource?: string;\n    limit?: number;\n}',
+  },
+  {
+    name: 'FeedSearchResult',
+    declaration: 'export type FeedSearchResult = {\n    status: \'ok\';\n    mode: FeedSearchRequest[\'mode\'];\n    items: FeedSearchHit[];\n    truncated: boolean;\n    partial?: true;\n} | {\n    status: \'unavailable\';\n    reason?: \'web-provider\' | \'web-site\';\n} | {\n    status: \'failed\';\n    reason?: \'web-upstream\';\n};',
+  },
+  {
+    name: 'FeedSource',
+    declaration: 'export interface FeedSource {\n    id: FeedSourceId;\n    name: string;\n    category: string;\n    flows: FeedFlow[];\n    available: FeedFlow[];\n    capabilities?: {\n        collectedSearch: boolean;\n        collectedRead: boolean;\n        nativeSearch: boolean;\n        nativeRead?: boolean;\n        publicArticleRead?: boolean;\n    };\n    nativeSearchFlows?: FeedFlow[];\n    nativeSearchInputByFlow?: Partial<Record<FeedFlow, FeedInputKind>>;\n    webSearch?: \'fixed\' | \'site\';\n    indexSearch?: FeedIndexProvider;\n    indexRead?: FeedIndexProvider;\n    unavailableReasons?: Partial<Record<FeedFlow, FeedUnavailableReason>>;\n    input?: FeedInputKind;\n    inputFlows?: FeedFlow[];\n    fixedFlows?: FeedFlow[];\n    inputByFlow?: Partial<Record<FeedFlow, FeedInputKind>>;\n    ephemeralFlows?: FeedFlow[];\n    accountFlows?: FeedFlow[];\n    nativeMaimaiFlows?: FeedFlow[];\n    nativeBeRealFlows?: FeedFlow[];\n    nativeYangshipinFlows?: FeedFlow[];\n    nativeDoubanFlows?: FeedFlow[];\n    nativeLizhiFlows?: FeedFlow[];\n    nativeAppleNewsCacheFlows?: FeedFlow[];\n    nativeAppleNewsFollowingCacheFlows?: FeedFlow[];\n    nativeAppleNewsEditorialCacheFlows?: FeedFlow[];\n    nativeAccount?: \'maimai\' | \'apple-news-local\' | \'bereal\' | \'yangshipin\' | \'douban\' | \'lizhi\';\n    localWechatSetup?: true;\n    issuer?: IssuerProviderId;\n    issuerHint?: \'handle\';\n    issuerSites?: readonly string[];\n    mailbox?: true;\n    mailboxProvider?: MailboxProviderId;\n    mastodon?: true;\n}',
+  },
+  {
+    name: 'FeedSourceId',
+    declaration: 'export type FeedSourceId = Branded<\'FeedSourceId\'>;',
+  },
+  {
+    name: 'FeedSubscription',
+    declaration: 'export interface FeedSubscription extends FeedSubscriptionRequest {\n    snapshot?: {\n        items: ParsedFeedItem[];\n        fetchedAt: string;\n    } | undefined;\n    lastStatus?: \'ok\' | \'failed\' | \'unavailable\' | undefined;\n    lastAttempt?: string | undefined;\n}',
+  },
+  {
+    name: 'FeedSubscriptionList',
+    declaration: 'export interface FeedSubscriptionList {\n    items: FeedSubscription[];\n    refreshIntervalMs: number;\n}',
+  },
+  {
+    name: 'FeedSubscriptionRequest',
+    declaration: 'export interface FeedSubscriptionRequest {\n    source: FeedSourceId;\n    flow: FeedFlow;\n    resource?: string | undefined;\n    enabled: boolean;\n}',
+  },
+  {
+    name: 'FeedUnavailableReason',
+    declaration: 'export type FeedUnavailableReason = \'registration-missing\' | \'auth-required\' | \'desktop-only\' | \'input-required\' | \'paid-access\' | \'scope-mismatch\' | \'local-source-unavailable\';',
   },
   {
     name: 'FiberState',
@@ -5618,8 +9153,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface GoalView extends GoalSnapshot {\n    readonly roundsStarted: number;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly activation: GoalActivation;\n}',
   },
   {
-    name: 'GrantRecord',
-    declaration: 'export interface GrantRecord {\n    readonly kind: \'grant\';\n    readonly payload: unknown;\n}',
+    name: 'GrantAction',
+    declaration: 'export type GrantAction = z.infer<typeof grantAction>;',
   },
   {
     name: 'HookBudget',
@@ -5690,6 +9225,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type IndexInjectionPlacement = \'head\' | \'body\';',
   },
   {
+    name: 'InferArgs',
+    declaration: 'export type InferArgs<S> = InferProperties<S, [\n]>;',
+  },
+  {
     name: 'InspectOptions',
     declaration: 'export interface InspectOptions {\n    readonly registry?: Registry;\n}',
   },
@@ -5752,6 +9291,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InvokeRemoteRequest',
     declaration: 'export interface InvokeRemoteRequest {\n    readonly namespace: string;\n    readonly method: string;\n    readonly args: Readonly<Record<string, unknown>>;\n    readonly uplink?: AsyncIterable<unknown>;\n    readonly uplinkWindow?: RemoteUplinkWindow | undefined;\n    readonly peer: PeerScope;\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'IssuerAuthorization',
+    declaration: 'export interface IssuerAuthorization {\n    provider: IssuerProviderId;\n    state: string;\n    url: string;\n    expiresAt: string;\n    mode?: \'workspace\';\n    stage?: \'registration\' | \'consent\';\n    qrImage?: string;\n}',
+  },
+  {
+    name: 'IssuerCompletionResult',
+    declaration: 'export type IssuerCompletionResult = {\n    ok: true;\n    value: IssuerConnection;\n} | {\n    ok: false;\n    code: FeedAccountFailureCode;\n    authorization?: IssuerAuthorization;\n};',
+  },
+  {
+    name: 'IssuerConnection',
+    declaration: 'export interface IssuerConnection {\n    provider: IssuerProviderId;\n    account: string;\n    mode?: \'workspace\';\n    workspaceAccess?: (\'records\' | \'record-history\' | \'document-history\')[];\n}',
+  },
+  {
+    name: 'IssuerProviderId',
+    declaration: 'export type IssuerProviderId = \'github\' | \'codeberg\' | \'spotify\' | \'vimeo\' | \'google\' | \'jira\' | \'slack\' | \'microsoft\' | \'zoho\' | \'notion\' | \'linear\' | \'asana\' | \'bluesky\' | \'tumblr\' | \'disqus\' | \'stocktwits\' | \'roboflow\' | \'blockworks\' | \'clickup\' | \'feishu\' | \'ebay\' | \'wordpress\' | \'eventbrite\' | \'confluence\' | \'producthunt\' | \'discord\' | \'aliexpress\' | \'vk\' | \'nextdoor\' | \'soundcloud\' | \'myanimelist\' | \'deviantart\' | \'nexusmods\' | \'outlook\' | \'pleroma\' | \'plurk\' | \'kugou\';',
   },
   {
     name: 'JobAppendOptions',
@@ -5883,7 +9438,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KvFacet',
-    declaration: 'export interface KvFacet {\n    open(descriptor: KvUnitDescriptor): Promise<KvUnit>;\n}',
+    declaration: 'export interface KvFacet {\n    open(descriptor: KvUnitDescriptor): Promise<KvUnit>;\n    migrate?(descriptor: KvUnitDescriptor, migration: KvMigration): Promise<KvUnit>;\n}',
+  },
+  {
+    name: 'KvMigration',
+    declaration: 'export interface KvMigration {\n    readonly fromVersion: number;\n    readonly prepare: (snapshot: KvSnapshot) => readonly KvMutation[];\n}',
+  },
+  {
+    name: 'KvMutation',
+    declaration: 'export type KvMutation = {\n    readonly operation: \'put\';\n    readonly table: string;\n    readonly key: string;\n    readonly value: unknown;\n} | {\n    readonly operation: \'delete\';\n    readonly table: string;\n    readonly key: string;\n} | {\n    readonly operation: \'global\';\n    readonly value: unknown;\n};',
+  },
+  {
+    name: 'KvSnapshot',
+    declaration: 'export interface KvSnapshot {\n    readonly tables: Record<string, Record<string, unknown>>;\n    readonly global: unknown;\n}',
   },
   {
     name: 'KvTable',
@@ -5891,11 +9458,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KvUnit',
-    declaration: 'export interface KvUnit {\n    loadAll(): Promise<{\n        tables: Record<string, Record<string, unknown>>;\n        global: unknown;\n    }>;\n    putRecord(table: string, key: string, value: unknown): Promise<void>;\n    deleteRecord(table: string, key: string): Promise<void>;\n    backupRecord?(table: string, key: string): Promise<string>;\n    setGlobal(value: unknown): Promise<void>;\n    close(): Promise<void>;\n}',
+    declaration: 'export interface KvUnit {\n    batch?(mutations: readonly KvMutation[]): Promise<void>;\n    loadAll(): Promise<{\n        tables: Record<string, Record<string, unknown>>;\n        global: unknown;\n    }>;\n    putRecord(table: string, key: string, value: unknown): Promise<void>;\n    deleteRecord(table: string, key: string): Promise<void>;\n    backupRecord?(table: string, key: string): Promise<string>;\n    setGlobal(value: unknown): Promise<void>;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'KvUnitDescriptor',
     declaration: 'export interface KvUnitDescriptor {\n    readonly name: string;\n    readonly version: number;\n    readonly tables: readonly string[];\n    readonly hasGlobal: boolean;\n    readonly layout?: \'single\' | \'per-record\';\n    readonly compatibleVersions?: readonly number[];\n}',
+  },
+  {
+    name: 'LegacyVerificationMapping',
+    declaration: 'export interface LegacyVerificationMapping {\n    readonly projectId: string;\n    readonly milestoneId: string | null;\n    readonly projectRunId: string;\n    readonly taskId: string;\n    readonly planVersion: number;\n    readonly maxAttempts: number;\n    readonly actorId: string;\n    readonly state: \'active\' | \'cancelled\' | \'completed\';\n}',
+  },
+  {
+    name: 'LizhiNativeConnection',
+    declaration: 'export interface LizhiNativeConnection {\n    actor: string;\n    account: string;\n}',
   },
   {
     name: 'LlmAdapter',
@@ -6026,6 +9601,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LspRange {\n    readonly start: LspPosition;\n    readonly end: LspPosition;\n}',
   },
   {
+    name: 'MailboxConnection',
+    declaration: 'export interface MailboxConnection {\n    account: string;\n}',
+  },
+  {
+    name: 'MailboxProviderId',
+    declaration: 'export type MailboxProviderId = (typeof providers)[number][\'id\'];',
+  },
+  {
+    name: 'MaimaiNativeAuthorization',
+    declaration: 'export interface MaimaiNativeAuthorization {\n    state: MaimaiNativeAuthorizationState;\n    expiresAt: string;\n    status: \'otp-sent\' | \'challenge\';\n    challenge?: MaimaiNativeChallenge;\n}',
+  },
+  {
+    name: 'MaimaiNativeAuthorizationState',
+    declaration: 'export type MaimaiNativeAuthorizationState = Branded<\'MaimaiNativeAuthorizationState\'>;',
+  },
+  {
+    name: 'MaimaiNativeChallenge',
+    declaration: 'export type MaimaiNativeChallenge = {\n    kind: \'image\';\n    image: string;\n    placeholder?: string;\n} | {\n    kind: \'yidun\';\n    captchaId: string;\n};',
+  },
+  {
+    name: 'MaimaiNativeCompletion',
+    declaration: 'export type MaimaiNativeCompletion = {\n    kind: \'connected\';\n    connection: MaimaiNativeConnection;\n} | {\n    kind: \'registration-required\';\n} | {\n    kind: \'verification-required\';\n};',
+  },
+  {
+    name: 'MaimaiNativeConnection',
+    declaration: 'export interface MaimaiNativeConnection {\n    account: string;\n}',
+  },
+  {
     name: 'ManagementError',
     declaration: 'export interface ManagementError {\n    code: ReadOnlyReason | \'unknown-plugin\' | \'invalid-spec\' | \'already-installed\' | \'ambiguous-install\' | \'not-bundle\' | \'not-removable\' | \'stop-profile\' | \'bundle-in-use\' | \'stale-approval\' | \'incompatible-version\' | \'operation-error\';\n    diagnostic?: string;\n    incompatible?: IncompatiblePlugin[];\n}',
   },
@@ -6110,6 +9713,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MarketVersion {\n    readonly version: string;\n    readonly publishTimestamp: number;\n    readonly source: MarketSource;\n    readonly engines: MarketEngines;\n}',
   },
   {
+    name: 'MastodonAttemptId',
+    declaration: 'export type MastodonAttemptId = Branded<\'MastodonAttemptId\'>;',
+  },
+  {
+    name: 'MastodonAuthorization',
+    declaration: 'export interface MastodonAuthorization {\n    completion?: \'automatic\';\n    id: MastodonAttemptId;\n    url: string;\n    expiresAt: string;\n}',
+  },
+  {
+    name: 'MastodonConnection',
+    declaration: 'export interface MastodonConnection {\n    origin: string;\n    accountId: string;\n}',
+  },
+  {
     name: 'MatcherValue',
     declaration: 'export type MatcherValue = string | number | boolean | null | RegExp | readonly (string | number | boolean | null)[];',
   },
@@ -6120,6 +9735,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'McpResourceRequest',
     declaration: 'export type McpResourceRequest = {\n    method: \'resources/list\' | \'resources/templates/list\';\n    cursor?: string;\n} | {\n    method: \'resources/read\';\n    uri: string;\n};',
+  },
+  {
+    name: 'MemberRecord',
+    declaration: 'export type MemberRecord = z.infer<typeof memberRecord>;',
+  },
+  {
+    name: 'MemberRole',
+    declaration: 'export type MemberRole = z.infer<typeof memberRole>;',
   },
   {
     name: 'Message',
@@ -6206,6 +9829,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MessageId = Branded<\'MessageId\'>;',
   },
   {
+    name: 'MessageImportJobId',
+    declaration: 'export type MessageImportJobId = Branded<\'MessageImportJobId\'>;',
+  },
+  {
     name: 'MessageRoleMap',
     declaration: 'export interface MessageRoleMap {\n    system: SystemMessage;\n    developer: DeveloperMessage;\n    user: UserMessage;\n    assistant: AssistantMessage;\n    tool: ToolResultMessage;\n}',
   },
@@ -6278,8 +9905,64 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ModTier = \'prepend\' | \'user\' | \'append\' | \'builtin\' | \'core\';',
   },
   {
+    name: 'MountRecord',
+    declaration: 'export type MountRecord = z.infer<typeof mountRecord>;',
+  },
+  {
+    name: 'NativeAutoReviewState',
+    declaration: 'export type NativeAutoReviewState = z.infer<typeof automaticReviewRecord>;',
+  },
+  {
+    name: 'NativeAutoVerificationState',
+    declaration: 'export type NativeAutoVerificationState = z.infer<typeof automaticVerificationRecord>;',
+  },
+  {
+    name: 'NativeCommandRecord',
+    declaration: 'export type NativeCommandRecord = z.infer<typeof nativeCommandRecord>;',
+  },
+  {
+    name: 'NativeCommandRequest',
+    declaration: 'export interface NativeCommandRequest {\n    readonly spaceId: string;\n    readonly actorId: string;\n    readonly operation: string;\n    readonly requestId: string;\n    readonly input: JsonValue;\n}',
+  },
+  {
     name: 'NativeFileApplication',
     declaration: 'export interface NativeFileApplication {\n    readonly id: string;\n    readonly name: string;\n    readonly default: boolean;\n    readonly icon: string | null;\n}',
+  },
+  {
+    name: 'NativeMessageEpoch',
+    declaration: 'export type NativeMessageEpoch = Branded<\'NativeMessageEpoch\'>;',
+  },
+  {
+    name: 'NativeProjectAuthorization',
+    declaration: 'export interface NativeProjectAuthorization {\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly initiatorRequestId: string | null;\n    readonly workSetId: string;\n    readonly toolPreset: string;\n    readonly cwd: string | null;\n}',
+  },
+  {
+    name: 'NativeReadObservation',
+    declaration: 'export interface NativeReadObservation {\n    readonly reference: DataReference;\n    readonly digest: string | null;\n    readonly range: {\n        readonly unit: string;\n        readonly start: number;\n        readonly end: number;\n    } | null;\n    readonly truncated: boolean;\n    readonly availability: DataVersion[\'availability\'];\n    readonly retention: DataVersion[\'retention\'];\n    readonly capture?: {\n        readonly versionId: string;\n        readonly availability: \'readable\';\n        readonly retention: \'source\' | \'retained\';\n    };\n}',
+  },
+  {
+    name: 'NativeReviewFailureCode',
+    declaration: 'export type NativeReviewFailureCode = z.infer<typeof nativeReviewFailureCode>;',
+  },
+  {
+    name: 'NativeReviewId',
+    declaration: 'export type NativeReviewId = Branded<\'NativeReviewId\'>;',
+  },
+  {
+    name: 'NativeReviewRead',
+    declaration: 'export type NativeReviewRead = z.infer<typeof reviewReadRecord> & {\n    readonly id: NativeReviewReadId;\n};',
+  },
+  {
+    name: 'NativeReviewReadId',
+    declaration: 'export type NativeReviewReadId = Branded<\'NativeReviewReadId\'>;',
+  },
+  {
+    name: 'NativeReviewRecord',
+    declaration: 'export type NativeReviewRecord = z.infer<typeof reviewRecord>;',
+  },
+  {
+    name: 'NativeReviewRequest',
+    declaration: 'export interface NativeReviewRequest {\n    readonly taskId: string;\n    readonly reviewerAgentId: string;\n    readonly requestId: string;\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly toolPreset: string;\n    readonly projectId?: string;\n    readonly authorizationId?: string;\n    readonly sourceRunId?: string;\n    readonly candidateId?: TaskEvidenceCandidateId;\n    readonly evidence?: \'selected\' | \'working\';\n    readonly expectedCandidateId?: TaskEvidenceCandidateId;\n}',
   },
   {
     name: 'NotFutureError',
@@ -6342,8 +10025,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PackageResult {\n    exitCode: number;\n    output: string;\n    truncated: boolean;\n    logPath: string;\n    kind?: PluginInstallFailureKind;\n    timedOut?: boolean;\n    incompatible?: IncompatiblePlugin[];\n}',
   },
   {
+    name: 'PageMetaRecord',
+    declaration: 'export type PageMetaRecord = z.infer<typeof pageMetaRecord>;',
+  },
+  {
+    name: 'PageRecord',
+    declaration: 'export type PageRecord = z.infer<typeof pageRecord>;',
+  },
+  {
+    name: 'PageRevisionsPage',
+    declaration: 'export interface PageRevisionsPage {\n    readonly items: readonly PageRevisionSummary[];\n    readonly nextBeforeSequence: number | null;\n}',
+  },
+  {
+    name: 'PageRevisionSummary',
+    declaration: 'export type PageRevisionSummary = Omit<RevisionRecord, \'text\' | \'blocks\'> & {\n    readonly id: string;\n};',
+  },
+  {
+    name: 'PageWritePreconditions',
+    declaration: 'export interface PageWritePreconditions {\n    readonly expectedStateRevision?: string;\n    readonly authorize?: () => void;\n}',
+  },
+  {
     name: 'PaidTranslationProvider',
-    declaration: 'export type PaidTranslationProvider = \'deepseek-account\' | \'deepseek-official\';',
+    declaration: 'export type PaidTranslationProvider = \'cantilune-account\' | \'cantilune-official\';',
   },
   {
     name: 'PaidTranslationSpec',
@@ -6356,6 +10059,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PaneOpenResult',
     declaration: 'export interface PaneOpenResult {\n    id: string;\n    isPlaced: boolean;\n    reason?: string;\n}',
+  },
+  {
+    name: 'ParsedFeedItem',
+    declaration: 'export interface ParsedFeedItem {\n    id: string;\n    title: string;\n    url?: string;\n    publishedAt?: string;\n    summary?: string;\n    ref?: FeedItemRef;\n    content?: FeedItemBody;\n}',
+  },
+  {
+    name: 'PathMembership',
+    declaration: 'export interface PathMembership {\n    readonly relativePath: string;\n    readonly pageId: string | null;\n}',
   },
   {
     name: 'PeerAdmission',
@@ -6376,6 +10087,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PermissionCatalog',
     declaration: 'export interface PermissionCatalog {\n    options: PresetOption[];\n    defaultOptions: PresetOption[];\n    defaultPreset: string;\n}',
+  },
+  {
+    name: 'PlanApplyRequest',
+    declaration: 'export interface PlanApplyRequest {\n    readonly ownerPageId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly expectedRevision: number;\n    readonly action: \'create_draft\' | \'revise_draft\' | \'activate\' | \'accept_milestone\';\n    readonly plan?: StructuredPlan;\n    readonly milestoneId?: string;\n    readonly basis?: string;\n}',
+  },
+  {
+    name: 'PlanItemRecord',
+    declaration: 'export type PlanItemRecord = z.infer<typeof planItemRecord>;',
+  },
+  {
+    name: 'PlatformAccountConnection',
+    declaration: 'export interface PlatformAccountConnection {\n    source: FeedSourceId;\n    account: string;\n}',
   },
   {
     name: 'PlatformSession',
@@ -6454,12 +10177,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PreparedAdapterCall {\n    readonly model: LlmResolvedModelInfo;\n    stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
   },
   {
-    name: 'PreparedDeepSeekLlmApiExtension',
-    declaration: 'export interface PreparedDeepSeekLlmApiExtension<T extends DeepSeekLlmApiJson> {\n    readonly value: T;\n    accept?(): void | Promise<void>;\n}',
+    name: 'PreparedCantiluneLlmApiExtension',
+    declaration: 'export interface PreparedCantiluneLlmApiExtension<T extends CantiluneLlmApiJson> {\n    readonly value: T;\n    accept?(): void | Promise<void>;\n}',
   },
   {
-    name: 'PreparedDeepSeekLlmApiExtensions',
-    declaration: 'export interface PreparedDeepSeekLlmApiExtensions {\n    readonly fields: Readonly<Partial<DeepSeekLlmApiExtensionMap>>;\n    accept(): Promise<void>;\n}',
+    name: 'PreparedCantiluneLlmApiExtensions',
+    declaration: 'export interface PreparedCantiluneLlmApiExtensions {\n    readonly fields: Readonly<Partial<CantiluneLlmApiExtensionMap>>;\n    accept(): Promise<void>;\n}',
   },
   {
     name: 'PreparedLlmCall',
@@ -6494,12 +10217,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PreToolDecision = {\n    kind: \'allow\';\n} | {\n    kind: \'deny\';\n    reason: string;\n    info?: ToolErrorInfo;\n} | {\n    kind: \'cancel\';\n} | {\n    kind: \'ask\';\n    reason?: string;\n    displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n};',
   },
   {
+    name: 'PreviewRecord',
+    declaration: 'export type PreviewRecord = z.infer<typeof previewRecord>;',
+  },
+  {
     name: 'Principal',
     declaration: 'export type Principal = PrincipalMap[keyof PrincipalMap];',
   },
   {
     name: 'PrincipalMap',
     declaration: 'export interface PrincipalMap {\n    owner: {\n        readonly kind: \'owner\';\n    };\n}',
+  },
+  {
+    name: 'PrincipalRecord',
+    declaration: 'export type PrincipalRecord = z.infer<typeof principalRecord>;',
   },
   {
     name: 'ProductEvent',
@@ -6522,6 +10253,114 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProfileReconciliation {\n    warnings: string[];\n    pending: PendingModule[];\n    restartReason?: \'module-comparison\' | \'package-moved\';\n}',
   },
   {
+    name: 'ProjectApplyRequest',
+    declaration: 'export interface ProjectApplyRequest {\n    readonly spaceId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly action: \'create\' | \'update\' | \'bind_resource\' | \'unbind_resource\' | \'archive\' | \'restore\';\n    readonly projectId?: string;\n    readonly expectedRevision?: number;\n    readonly project?: ProjectFields;\n    readonly resource?: ProjectResourceRef;\n    readonly resourceId?: string;\n}',
+  },
+  {
+    name: 'ProjectDeliveryRefs',
+    declaration: 'export type ProjectDeliveryRefs = z.infer<typeof projectDeliveryRefs>;',
+  },
+  {
+    name: 'ProjectDeliveryState',
+    declaration: 'export interface ProjectDeliveryState {\n    readonly refs: ProjectDeliveryRefs | null;\n    readonly candidate: (DeliveryBaselineRecord & {\n        readonly id: DeliveryBaselineId;\n    }) | null;\n    readonly accepted: (DeliveryAcceptanceRecord & {\n        readonly id: DeliveryAcceptanceId;\n    }) | null;\n    readonly baselines: readonly (DeliveryBaselineRecord & {\n        readonly id: DeliveryBaselineId;\n    })[];\n    readonly acceptances: readonly (DeliveryAcceptanceRecord & {\n        readonly id: DeliveryAcceptanceId;\n    })[];\n}',
+  },
+  {
+    name: 'ProjectDeliverySummary',
+    declaration: 'export interface ProjectDeliverySummary {\n    readonly candidate: {\n        readonly baselineId: DeliveryBaselineId;\n        readonly planVersion: number;\n        readonly businessTaskCount: number;\n    } | null;\n    readonly accepted: {\n        readonly id: DeliveryAcceptanceId;\n        readonly baselineId: DeliveryBaselineId;\n        readonly planVersion: number;\n        readonly businessTaskCount: number;\n        readonly deliveryTaskId: string;\n        readonly deliveryDecisionId: string;\n        readonly acceptedAt: string;\n    } | null;\n    readonly candidateMatchesAccepted: boolean;\n}',
+  },
+  {
+    name: 'ProjectFields',
+    declaration: 'export interface ProjectFields {\n    readonly title?: string;\n    readonly description?: string;\n    readonly health?: ProjectRecord[\'health\'];\n    readonly leadPersonId?: string | null;\n    readonly memberPersonIds?: readonly string[];\n    readonly agentBindings?: readonly {\n        readonly agentId: string;\n        readonly role: string;\n    }[];\n}',
+  },
+  {
+    name: 'ProjectGraphAccess',
+    declaration: 'export interface ProjectGraphAccess {\n    readonly spaceId: string;\n    readonly projectId: string;\n    readonly actorId: string;\n    readonly scopeKey?: string;\n    readonly withObservation?: <T>(read: (scoped: ProjectGraphAccess) => T) => T;\n    readonly canRead?: (pageId: string) => boolean;\n    readonly canWrite?: (pageId: string) => boolean;\n    readonly selectVersion?: (pageId: string) => string | undefined;\n    readonly canReadVersion?: (pageId: string, revisionId: string) => boolean;\n}',
+  },
+  {
+    name: 'ProjectGraphChangesRequest',
+    declaration: 'export interface ProjectGraphChangesRequest extends ProjectGraphOptions {\n    readonly since: string;\n}',
+  },
+  {
+    name: 'ProjectGraphCheckpoint',
+    declaration: 'export interface ProjectGraphCheckpoint {\n    readonly history?: boolean;\n    readonly id: ProjectGraphCheckpointId;\n    readonly title: string;\n    readonly createdAt: string;\n    readonly graphRevision: ProjectGraphRevision;\n    readonly consistency: \'observed\';\n    readonly recoverability: \'metadata-only\';\n    readonly sourceWatermarks: Readonly<Record<string, string>>;\n}',
+  },
+  {
+    name: 'ProjectGraphCheckpointId',
+    declaration: 'export type ProjectGraphCheckpointId = Branded<\'ProjectGraphCheckpointId\'>;',
+  },
+  {
+    name: 'ProjectGraphCheckpointRequest',
+    declaration: 'export interface ProjectGraphCheckpointRequest extends ProjectGraphOptions {\n    readonly checkpointId?: string;\n    readonly requestId?: string;\n    readonly title?: string;\n}',
+  },
+  {
+    name: 'ProjectGraphCursor',
+    declaration: 'export type ProjectGraphCursor = Branded<\'ProjectGraphCursor\'>;',
+  },
+  {
+    name: 'ProjectGraphEdge',
+    declaration: 'export interface ProjectGraphEdge {\n    readonly id: ProjectGraphEdgeId;\n    readonly kind: ProjectGraphEdgeKind;\n    readonly source: ProjectGraphNodeId;\n    readonly target: ProjectGraphNodeId;\n    readonly details: Readonly<Record<string, JsonValue>>;\n}',
+  },
+  {
+    name: 'ProjectGraphEdgeId',
+    declaration: 'export type ProjectGraphEdgeId = Branded<\'ProjectGraphEdgeId\'>;',
+  },
+  {
+    name: 'ProjectGraphEdgeKind',
+    declaration: 'export type ProjectGraphEdgeKind = \'CONTAINS\' | \'PART_OF\' | \'DEPENDS_ON\' | \'DELIVERS_TO\' | \'ASSIGNED_TO\' | \'HAS_ROLE\' | \'EXECUTED_BY\' | \'USES\' | \'PRODUCES\' | \'REVIEWS\' | \'SUPPORTED_BY\' | \'BLOCKED_BY\' | \'SUPERSEDES\';',
+  },
+  {
+    name: 'ProjectGraphExpandRequest',
+    declaration: 'export interface ProjectGraphExpandRequest extends ProjectGraphOptions {\n    readonly focus: string;\n    readonly direction?: \'in\' | \'out\' | \'both\';\n    readonly depth?: number;\n    readonly nodeKinds?: readonly ProjectGraphNodeKind[];\n    readonly edgeKinds?: readonly ProjectGraphEdgeKind[];\n}',
+  },
+  {
+    name: 'ProjectGraphInspectRequest',
+    declaration: 'export interface ProjectGraphInspectRequest extends ProjectGraphOptions {\n    readonly nodeId: string;\n}',
+  },
+  {
+    name: 'ProjectGraphNode',
+    declaration: 'export interface ProjectGraphNode {\n    readonly id: ProjectGraphNodeId;\n    readonly kind: ProjectGraphNodeKind;\n    readonly entityId: string;\n    readonly title: string;\n    readonly sourceRevision: string;\n    readonly state: string | null;\n    readonly details: Readonly<Record<string, JsonValue>>;\n    readonly reference?: DataReference;\n}',
+  },
+  {
+    name: 'ProjectGraphNodeId',
+    declaration: 'export type ProjectGraphNodeId = Branded<\'ProjectGraphNodeId\'>;',
+  },
+  {
+    name: 'ProjectGraphNodeKind',
+    declaration: 'export type ProjectGraphNodeKind = \'project\' | \'plan\' | \'phase\' | \'milestone\' | \'task\' | \'member\' | \'project-role\' | \'run\' | \'review\' | \'data-reference\' | \'checkpoint\' | \'decision\';',
+  },
+  {
+    name: 'ProjectGraphOptions',
+    declaration: 'export interface ProjectGraphOptions {\n    readonly history?: boolean;\n    readonly limit?: number;\n    readonly maxBytes?: number;\n    readonly cursor?: string;\n    readonly ifRevision?: string;\n}',
+  },
+  {
+    name: 'ProjectGraphOverviewRequest',
+    declaration: 'export interface ProjectGraphOverviewRequest extends ProjectGraphOptions {\n    readonly query?: string;\n    readonly nodeKinds?: readonly ProjectGraphNodeKind[];\n    readonly edgeKinds?: readonly ProjectGraphEdgeKind[];\n    readonly ownerId?: string;\n    readonly phaseId?: string;\n    readonly state?: string;\n}',
+  },
+  {
+    name: 'ProjectGraphPathRequest',
+    declaration: 'export interface ProjectGraphPathRequest extends ProjectGraphOptions {\n    readonly from: string;\n    readonly to: string;\n    readonly direction?: \'in\' | \'out\' | \'both\';\n    readonly edgeKinds?: readonly ProjectGraphEdgeKind[];\n    readonly maxDepth?: number;\n}',
+  },
+  {
+    name: 'ProjectGraphResult',
+    declaration: 'export interface ProjectGraphResult {\n    readonly projectId: string;\n    readonly graphRevision: ProjectGraphRevision;\n    readonly projection: {\n        readonly status: \'current\';\n        readonly consistency: \'observed\';\n        readonly observedAt: string;\n        readonly sourceWatermarks: Readonly<Record<string, string>>;\n    };\n    readonly nodes: readonly ProjectGraphNode[];\n    readonly edges: readonly ProjectGraphEdge[];\n    readonly totalNodes: number;\n    readonly totalEdges: number;\n    readonly nextCursor: ProjectGraphCursor | null;\n    readonly truncated: boolean;\n    readonly unchanged: boolean;\n    readonly summary: Readonly<Record<string, JsonValue>>;\n    readonly requiresRefresh?: boolean;\n    readonly changes?: readonly {\n        readonly kind: \'added\' | \'updated\';\n        readonly nodeId: ProjectGraphNodeId;\n    }[];\n    readonly checkpoint?: ProjectGraphCheckpoint;\n}',
+  },
+  {
+    name: 'ProjectGraphRevision',
+    declaration: 'export type ProjectGraphRevision = Branded<\'ProjectGraphRevision\'>;',
+  },
+  {
+    name: 'ProjectGraphSource',
+    declaration: 'export type ProjectGraphSource = (access: ProjectGraphAccess) => ProjectGraphSourceResult;',
+  },
+  {
+    name: 'ProjectGraphSourceNode',
+    declaration: 'export interface ProjectGraphSourceNode extends ProjectGraphNode {\n    readonly ownerPageId: string;\n}',
+  },
+  {
+    name: 'ProjectGraphSourceResult',
+    declaration: 'export interface ProjectGraphSourceResult {\n    readonly nodes: readonly ProjectGraphSourceNode[];\n    readonly edges: readonly ProjectGraphEdge[];\n    readonly watermark: string;\n}',
+  },
+  {
     name: 'ProjectionChangeListener',
     declaration: 'export type ProjectionChangeListener = (session: Session, key: Extract<keyof SessionProjectionMap, string>, value: unknown, seq: SessionSeq) => void;',
   },
@@ -6540,6 +10379,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProjectionSnapshot',
     declaration: 'export interface ProjectionSnapshot {\n    asOfSeq: SessionSeqCursor;\n    values: Partial<SessionProjectionMap>;\n}',
+  },
+  {
+    name: 'ProjectOverview',
+    declaration: 'export interface ProjectOverview extends Omit<ProjectRecord, \'requests\'> {\n    readonly delivery?: ProjectDeliverySummary;\n    readonly projectId: string;\n    readonly title: string;\n    readonly taskIds: readonly string[];\n    readonly attentionTaskIds: readonly string[];\n    readonly taskCounts: {\n        readonly total: number;\n        readonly needsAttention: number;\n        readonly inProgress: number;\n        readonly notStarted: number;\n        readonly completed: number;\n        readonly cancelled: number;\n    };\n    readonly participants: readonly {\n        readonly principalId: string;\n        readonly kind: \'human\' | \'ai\';\n        readonly roles: readonly (\'lead\' | \'member\' | \'agent_binding\' | \'assignee\' | \'collaborator\' | \'executor\')[];\n        readonly taskIds: readonly string[];\n        readonly projectRole: string | null;\n    }[];\n    readonly participantCounts: {\n        readonly total: number;\n        readonly human: number;\n        readonly ai: number;\n    };\n    readonly phases: readonly {\n        readonly id: string;\n        readonly title: string;\n        readonly taskIds: readonly string[];\n        readonly taskCounts: ProjectOverview[\'taskCounts\'];\n        readonly state: \'unmapped\' | \'not_started\' | \'in_progress\' | \'needs_attention\' | \'completed\';\n    }[];\n    readonly milestones: readonly {\n        readonly id: string;\n        readonly title: string;\n        readonly acceptedAt: string | null;\n        readonly taskIds: readonly string[];\n        reado /* …truncated — full shape in source */',
+  },
+  {
+    name: 'ProjectRecord',
+    declaration: 'export type ProjectRecord = z.infer<typeof projectRecord>;',
+  },
+  {
+    name: 'ProjectResourceRef',
+    declaration: 'export type ProjectResourceRef = z.infer<typeof projectResourceRef>;',
+  },
+  {
+    name: 'ProjectRunId',
+    declaration: 'export type ProjectRunId = Branded<\'ProjectRunId\'>;',
+  },
+  {
+    name: 'ProjectRunLimits',
+    declaration: 'export interface ProjectRunLimits {\n    readonly maxParallel: number;\n    readonly maxAttemptsPerTask: number;\n    readonly maxTasks: number;\n}',
+  },
+  {
+    name: 'ProjectRunRecord',
+    declaration: 'export interface ProjectRunRecord {\n    readonly id: ProjectRunId;\n    readonly projectId: string;\n    readonly spaceId: string;\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly initiatorRequestId: string | null;\n    readonly workSetId: string;\n    readonly cwd: string | null;\n    readonly toolPreset: string;\n    readonly reviewerAgentId: string;\n    readonly deliveryAgentId: string;\n    readonly planVersion: number;\n    readonly taskIds: readonly string[];\n    readonly taskAttemptBaselines?: Readonly<Record<string, number>>;\n    readonly contractDigests: Readonly<Record<string, string>>;\n    readonly sourceRepairReceipts?: readonly string[];\n    readonly verificationOnly?: boolean;\n    readonly verificationSourceDigest?: string | null;\n    readonly verificationSources?: Readonly<Record<string, string>>;\n    readonly deliveryTaskId: string | null;\n    readonly milestoneTasks: Readonly<Record<string, string>>;\n    readonly limits: ProjectRunLimits;\n    readonly phase: \'running\' | \'waiting\' | \'paused\' | \'blocked\' | \'completed\' | \'cancelled\';\n    readonly revision: number;\n    readonly reason: string | null;\n    readonly pending: {\n        readonly taskId: string;\n        readonly kind: \'execute\' | \'repair\' | \'review\' | \'delivery\' | \'complete\' | \'milestone_create\' | \'milestone_accept\';\n        readonly key: string;\n    } | null;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
   },
   {
     name: 'PromptAssembly',
@@ -6580,6 +10443,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PromptSubmitResult',
     declaration: 'export type PromptSubmitResult = {\n    text: string;\n    context?: readonly string[];\n    drop?: undefined;\n} | {\n    drop: string;\n    text?: undefined;\n    context?: undefined;\n};',
+  },
+  {
+    name: 'PropertyDefinitionRequest',
+    declaration: 'export interface PropertyDefinitionRequest {\n    readonly icon?: string | null;\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId?: string;\n    readonly name: string;\n    readonly type: DatabaseRecord[\'properties\'][number][\'type\'];\n}',
+  },
+  {
+    name: 'PropertyDefinitionResult',
+    declaration: 'export type PropertyDefinitionResult = {\n    readonly previewId: string;\n    readonly propertyId: null;\n    readonly revision: null;\n} | {\n    readonly previewId: null;\n    readonly propertyId: string;\n    readonly revision: number;\n};',
+  },
+  {
+    name: 'PropertyValueResult',
+    declaration: 'export type PropertyValueResult = {\n    readonly previewId: string;\n    readonly stored: false;\n} | {\n    readonly previewId: null;\n    readonly stored: true;\n};',
+  },
+  {
+    name: 'ProseBlock',
+    declaration: 'export type ProseBlock = z.infer<typeof proseBlock>;',
   },
   {
     name: 'ProviderRequestId',
@@ -6634,6 +10513,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PtcRunSpec extends PtcRunRequest {\n    cwd: string;\n    timeoutMs: number | null;\n}',
   },
   {
+    name: 'QQDownloadHealth',
+    declaration: 'export interface QQDownloadHealth {\n    readonly submitted: number;\n    readonly rejected: number;\n    readonly expired: number;\n    readonly callbackWithPath: number;\n    readonly callbackWithoutPath: number;\n    readonly pending: number;\n}',
+  },
+  {
+    name: 'QQHealth',
+    declaration: 'export interface QQHealth {\n    state: \'stopped\' | \'starting\' | \'running\' | \'exited\' | \'unavailable\';\n    authorization?: \'idle\' | \'validating\' | \'valid\' | \'invalid\' | \'error\';\n    online: boolean;\n    qrPngBase64?: string;\n}',
+  },
+  {
     name: 'QueueAction',
     declaration: 'export type QueueAction = {\n    readonly kind: \'edit\';\n    readonly content: readonly TextBlock[];\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
   },
@@ -6644,6 +10531,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReadOnlyReason',
     declaration: 'export type ReadOnlyReason = \'management-required\' | \'unaddressable\';',
+  },
+  {
+    name: 'ReadResult',
+    declaration: 'export interface ReadResult {\n    readonly status: \'full\' | \'partial\' | \'denied\' | \'missing\';\n    readonly message: string | null;\n    readonly pageId: string | null;\n    readonly revisionId: string | null;\n    readonly path: string | null;\n    readonly range: {\n        readonly start: number;\n        readonly end: number;\n    } | null;\n    readonly text: string | null;\n}',
   },
   {
     name: 'ReadResultView',
@@ -6658,12 +10549,68 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ReasoningEffortId = Branded<\'ReasoningEffortId\'>;',
   },
   {
+    name: 'ReceiptRecord',
+    declaration: 'export type ReceiptRecord = z.infer<typeof receiptRecord>;',
+  },
+  {
+    name: 'RecordExecutionSnapshot',
+    declaration: 'export type RecordExecutionSnapshot = z.infer<typeof recordExecutionSnapshot>;',
+  },
+  {
+    name: 'RecordRunPreparation',
+    declaration: 'export type RecordRunPreparation = {\n    review: RecordRunReview;\n} & ({\n    previewId: string;\n    run: null;\n    workSet: null;\n    execution: null;\n} | {\n    previewId: null;\n    run: RunRecord & {\n        id: string;\n    };\n    workSet: WorkSetRecord & {\n        id: string;\n    };\n    execution: RecordExecutionSnapshot;\n});',
+  },
+  {
+    name: 'RecordRunReview',
+    declaration: 'export interface RecordRunReview {\n    executionRoot: {\n        pageId: string;\n        title: string;\n    } | null;\n    command: {\n        mountId: string;\n        command: string;\n    } | null;\n    title: string;\n    agentId: string;\n    agentName: string;\n    instruction: string;\n    inputs: {\n        pageId: string;\n        revisionId: string;\n        title: string;\n        mediaType: string;\n    }[];\n    sessionId: string | null;\n}',
+  },
+  {
     name: 'RecurringScheduleRecord',
     declaration: 'export type RecurringScheduleRecord = EveryScheduleRecord | DailyScheduleRecord | WeeklyScheduleRecord | CronScheduleRecord;',
   },
   {
     name: 'RedactedSecret',
     declaration: 'export interface RedactedSecret {\n    path: string[];\n    set: boolean;\n}',
+  },
+  {
+    name: 'ReferenceClaimId',
+    declaration: 'export type ReferenceClaimId = Branded<\'ReferenceClaimId\'>;',
+  },
+  {
+    name: 'ReferenceClaimRecord',
+    declaration: 'export type ReferenceClaimRecord = z.infer<typeof referenceClaimRecord>;',
+  },
+  {
+    name: 'ReferenceClaimView',
+    declaration: 'export type ReferenceClaimView = ReferenceClaimRecord & {\n    readonly id: ReferenceClaimId;\n    readonly current: boolean;\n    readonly canRetract: boolean;\n};',
+  },
+  {
+    name: 'ReferenceOwner',
+    declaration: 'export type ReferenceOwner = z.infer<typeof referenceOwner>;',
+  },
+  {
+    name: 'ReferenceQuery',
+    declaration: 'export interface ReferenceQuery {\n    readonly fromPageId?: string;\n    readonly toPageId?: string;\n    readonly kind?: ReferenceRelationRecord[\'kind\'];\n    readonly history?: boolean;\n}',
+  },
+  {
+    name: 'ReferenceRecord',
+    declaration: 'export type ReferenceRecord = z.infer<typeof referenceRecord>;',
+  },
+  {
+    name: 'ReferenceRelationId',
+    declaration: 'export type ReferenceRelationId = Branded<\'ReferenceRelationId\'>;',
+  },
+  {
+    name: 'ReferenceRelationRecord',
+    declaration: 'export type ReferenceRelationRecord = z.infer<typeof referenceRelationRecord>;',
+  },
+  {
+    name: 'ReferenceSourceGroup',
+    declaration: 'export interface ReferenceSourceGroup {\n    readonly fromPageId: string;\n    readonly fromSpaceId: string;\n    readonly toPageId: string;\n    readonly title: string;\n    readonly relations: readonly ReferenceView[];\n    readonly claimCount: number;\n    readonly versionCount: number;\n}',
+  },
+  {
+    name: 'ReferenceView',
+    declaration: 'export type ReferenceView = z.infer<typeof referenceRecord> & {\n    readonly id: ReferenceClaimId;\n    readonly relationId: ReferenceRelationId;\n    readonly anchorKind: ReferenceRelationRecord[\'anchorKind\'];\n    readonly claims: readonly ReferenceClaimView[];\n};',
   },
   {
     name: 'Registry',
@@ -6754,6 +10701,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RemoteUplinkWindow {\n    readonly maxBytes: number;\n    readonly frameOverheadBytes: number;\n}',
   },
   {
+    name: 'RemovePropertyDefinitionRequest',
+    declaration: 'export interface RemovePropertyDefinitionRequest {\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId: string;\n}',
+  },
+  {
+    name: 'RemovePropertyDefinitionResult',
+    declaration: 'export type RemovePropertyDefinitionResult = {\n    readonly previewId: string;\n    readonly revision: null;\n} | {\n    readonly previewId: null;\n    readonly revision: number;\n};',
+  },
+  {
     name: 'RenderedDocumentBytes',
     declaration: 'export interface RenderedDocumentBytes extends WorkspaceFileBytes {\n    readonly missingFonts: string[];\n    readonly generation: OfficeToPdfGeneration;\n}',
   },
@@ -6826,12 +10781,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly parentAgent?: Agent;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
   },
   {
+    name: 'RevisionRecord',
+    declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
+  },
+  {
     name: 'RpcId',
     declaration: 'export type RpcId = Branded<\'rpc-id\'>;',
   },
   {
+    name: 'RunArtifactInput',
+    declaration: 'export interface RunArtifactInput {\n    readonly kind: RunArtifactRecord[\'kind\'];\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly version: string;\n    readonly evidence: string | null;\n    readonly sourceRef?: RunArtifactRecord[\'sourceRef\'];\n}',
+  },
+  {
+    name: 'RunArtifactRecord',
+    declaration: 'export type RunArtifactRecord = z.infer<typeof runArtifactRecord>;',
+  },
+  {
+    name: 'RunExecutionResource',
+    declaration: 'export type RunExecutionResource = z.infer<typeof runExecutionResource>;',
+  },
+  {
     name: 'RunnerFailureRule',
     declaration: 'export interface RunnerFailureRule {\n    allowedExitCodes?: readonly number[];\n    fatalSignatures: readonly string[];\n    informationalLines?: readonly string[];\n}',
+  },
+  {
+    name: 'RunRecord',
+    declaration: 'export type RunRecord = z.infer<typeof runRecord>;',
+  },
+  {
+    name: 'RunRevalidationPreconditions',
+    declaration: 'export interface RunRevalidationPreconditions extends RunWritePreconditions {\n    readonly artifacts: readonly RunArtifactRecord[];\n    readonly expectedAcceptanceDecisionId: string | null;\n}',
+  },
+  {
+    name: 'RunWritePreconditions',
+    declaration: 'export interface RunWritePreconditions {\n    readonly candidateId?: TaskEvidenceCandidateId;\n    readonly expectedRevision?: number;\n    readonly authorize?: () => void;\n    readonly reviewInputPins?: readonly {\n        readonly pageId: string;\n        readonly revisionId: string;\n    }[];\n}',
   },
   {
     name: 'SandboxEnforcement',
@@ -6995,7 +10978,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Session',
-    declaration: 'export class Session {\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    static create(id: SessionId, seed?: readonly SessionEvent[], header?: SessionHeader, inheritedEventCount?: SessionLogOffset, projections?: readonly SessionMessageProjection[]): Session;\n    static fromRestore(id: SessionId, seed: readonly SessionEvent[], header: SessionHeader, inheritedEventCount: SessionLogOffset, eventState: SessionSeedEventState, projections?: readonly SessionMessageProjection[]): Session;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [\n        opts: SurfaceIntent<T>\n    ] : [\n    ]): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | undefined;\n    toolHistory(): ToolHistory;\n    deriveMessages(): Message[];\n    deriveEventMessage(event: SessionEvent): Message | null;\n}',
+    declaration: 'export class Session {\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    static create(id: SessionId, seed?: readonly SessionEvent[], header?: SessionHeader, inheritedEventCount?: SessionLogOffset, projections?: readonly SessionMessageProjection[]): Session;\n    static fromRestore(id: SessionId, seed: readonly SessionEvent[], header: SessionHeader, inheritedEventCount: SessionLogOffset, eventState: SessionSeedEventState, projections?: readonly SessionMessageProjection[]): Session;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SurfaceEventType>(type: T, data: SessionEventMap[T], opts: SurfaceIntent<T>): SessionEvent<T>;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], opts?: {\n        readonly ignorable?: true;\n    }): SessionEvent<T>;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], opts?: SurfaceIntent | {\n        readonly ignorable?: true;\n    }): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | unde /* …truncated — full shape in source */',
   },
   {
     name: 'SessionAccess',
@@ -7048,6 +11031,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionAvailability',
     declaration: 'export type SessionAvailability = \'live\' | \'persisted\';',
+  },
+  {
+    name: 'SessionBinding',
+    declaration: 'export interface SessionBinding {\n    readonly pageId: string;\n    readonly purpose: \'conversation\' | \'mention\' | \'task\' | \'legacy\';\n    readonly sessionId: string;\n    readonly agentId: string;\n    readonly spaceId: string;\n    readonly name: string;\n    readonly avatar: AgentRecord[\'avatar\'];\n    readonly identityHistory?: readonly {\n        readonly seqFrom: number;\n        readonly agent: {\n            readonly id: string;\n            readonly name: string;\n            readonly avatar: AgentRecord[\'avatar\'];\n        } | null;\n    }[];\n    readonly location: SessionLocation;\n}',
   },
   {
     name: 'SessionCancelRequest',
@@ -7702,6 +11689,242 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
   },
   {
+    name: 'SourceHealth',
+    declaration: 'export interface SourceHealth {\n    readonly id: string;\n    readonly enabled: boolean;\n    readonly state: CaptureState;\n    readonly observations: number | null;\n    readonly lastSuccessMs: string | null;\n    readonly error: string | null;\n    readonly syncPending?: boolean;\n    readonly mediaDownloads?: QQDownloadHealth | undefined;\n}',
+  },
+  {
+    name: 'SpaceAdoptRequest',
+    declaration: 'export interface SpaceAdoptRequest {\n    readonly actorId: string;\n    readonly mountId?: string | null;\n    readonly spaceId: string;\n    readonly relativePath: string;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'SpaceAgentIdRequest',
+    declaration: 'export interface SpaceAgentIdRequest {\n    readonly agentId: string;\n}',
+  },
+  {
+    name: 'SpaceAgentRequest',
+    declaration: 'export interface SpaceAgentRequest {\n    readonly spaceId: string;\n    readonly actorId: string;\n    readonly agentId?: string;\n    readonly expectedName?: string;\n    readonly name: string;\n    readonly duty: string;\n    readonly instructions: string;\n    readonly modelId: string;\n    readonly toolPreset: string;\n    readonly mayOwnTasks: boolean;\n    readonly readableScope?: AgentRecord[\'readableScope\'];\n    readonly writableScope?: AgentRecord[\'writableScope\'];\n    readonly collaboratorIds?: readonly string[];\n    readonly access?: AgentRecord[\'access\'];\n    readonly avatar: AgentRecord[\'avatar\'];\n    readonly shareLevel?: AgentRecord[\'shareLevel\'];\n}',
+  },
+  {
+    name: 'SpaceAgentValue',
+    declaration: 'export interface SpaceAgentValue {\n    readonly agent: AgentRecord & {\n        readonly id: string;\n    };\n}',
+  },
+  {
+    name: 'SpaceBindingsValue',
+    declaration: 'export interface SpaceBindingsValue {\n    readonly executionSessionIds?: readonly string[];\n    readonly bindings: SessionBinding[];\n    readonly managedSessionIds: string[];\n}',
+  },
+  {
+    name: 'SpaceBlobIdValue',
+    declaration: 'export interface SpaceBlobIdValue {\n    readonly blobId: string;\n}',
+  },
+  {
+    name: 'SpaceBlobReadRequest',
+    declaration: 'export interface SpaceBlobReadRequest {\n    readonly blobId: string;\n}',
+  },
+  {
+    name: 'SpaceBlobRequest',
+    declaration: 'export interface SpaceBlobRequest {\n    readonly mediaType: string;\n    readonly data: string;\n}',
+  },
+  {
+    name: 'SpaceBlobValue',
+    declaration: 'export interface SpaceBlobValue {\n    readonly mediaType: string;\n    readonly data: string;\n}',
+  },
+  {
+    name: 'SpaceBodyValue',
+    declaration: 'export type SpaceBodyValue = {\n    readonly kind: \'text\';\n    readonly text: string;\n    readonly mediaType: string;\n} | {\n    readonly kind: \'bytes\';\n    readonly mediaType: string;\n    readonly data: string;\n    readonly preview?: {\n        readonly mediaType: string;\n        readonly data: string;\n    };\n    readonly previewError?: string;\n} | {\n    readonly kind: \'unavailable\';\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'SpaceCommentRequest',
+    declaration: 'export interface SpaceCommentRequest {\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly anchor: string;\n    readonly anchorUnit?: \'block\' | \'char\' | \'line\' | \'cell\' | \'rect\' | \'page\' | \'time\' | \'none\';\n    readonly body: string;\n    readonly authorId: string;\n    readonly parentId?: string | null;\n    readonly attachments?: readonly CommentRecord[\'attachments\'][number][];\n    readonly mentionedPrincipalIds?: readonly string[];\n    readonly selection?: {\n        readonly quote: string;\n        readonly ranges: readonly {\n            readonly blockId: string;\n            readonly start: number;\n            readonly end: number;\n        }[];\n    } | null | undefined;\n}',
+  },
+  {
+    name: 'SpaceCommentValue',
+    declaration: 'export interface SpaceCommentValue {\n    readonly comment: CommentRecord & {\n        readonly id: string;\n    };\n    readonly mentioned: boolean;\n}',
+  },
+  {
+    name: 'SpaceContentReference',
+    declaration: 'export type SpaceContentReference = z.infer<typeof spaceContentReference>;',
+  },
+  {
+    name: 'SpaceCreateRequest',
+    declaration: 'export interface SpaceCreateRequest {\n    readonly title: string;\n    readonly mountWorkspaceId?: string | null;\n}',
+  },
+  {
+    name: 'SpaceDeletedValue',
+    declaration: 'export interface SpaceDeletedValue {\n    readonly deleted: boolean;\n}',
+  },
+  {
+    name: 'SpaceGrantRequest',
+    declaration: 'export interface SpaceGrantRequest {\n    readonly pageId: string;\n    readonly agentId: string;\n    readonly level: \'view\' | \'edit\';\n}',
+  },
+  {
+    name: 'SpaceListValue',
+    declaration: 'export interface SpaceListValue {\n    readonly spaces: (SpaceRecord & {\n        readonly id: string;\n    })[];\n}',
+  },
+  {
+    name: 'SpaceMemberRequest',
+    declaration: 'export interface SpaceMemberRequest {\n    readonly spaceId: string;\n    readonly principalId: string;\n    readonly role: \'owner\' | \'admin\' | \'member\' | \'guest\';\n}',
+  },
+  {
+    name: 'SpaceMountRequest',
+    declaration: 'export interface SpaceMountRequest {\n    readonly spaceId: string;\n    readonly mountWorkspaceId: string | null;\n}',
+  },
+  {
+    name: 'SpacePageCreateRequest',
+    declaration: 'export interface SpacePageCreateRequest {\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n    };\n    readonly actorId?: string;\n    readonly assigneeAgentId?: string | null;\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly externalUri?: string | null;\n    readonly mountId?: string | null;\n    readonly text?: string | null;\n    readonly parentId?: string | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n}',
+  },
+  {
+    name: 'SpacePageMutationValue',
+    declaration: 'export type SpacePageMutationValue = {\n    readonly page: PageRecord & {\n        readonly id: string;\n    };\n    readonly previewId: null;\n} | {\n    readonly page: null;\n    readonly previewId: string;\n};',
+  },
+  {
+    name: 'SpacePageOnlyValue',
+    declaration: 'export interface SpacePageOnlyValue {\n    readonly page: PageRecord & {\n        readonly id: string;\n    };\n}',
+  },
+  {
+    name: 'SpacePageRequest',
+    declaration: 'export interface SpacePageRequest {\n    readonly pageId: string;\n}',
+  },
+  {
+    name: 'SpacePageUpdateRequest',
+    declaration: 'export interface SpacePageUpdateRequest {\n    readonly expectedHeadId: string;\n    readonly actorId: string;\n    readonly previewId?: string | null;\n    readonly pageId: string;\n    readonly expectedTitle?: string;\n    readonly title?: string;\n    readonly parentId?: string | null;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly favorite?: boolean;\n    readonly dueAt?: string | null;\n    readonly tags?: readonly string[];\n    readonly aclMode?: PageRecord[\'aclMode\'];\n    readonly cover?: string | null;\n    readonly icon?: string | null;\n    readonly locked?: boolean;\n    readonly fullWidth?: boolean;\n    readonly smallText?: boolean;\n    readonly beforePageId?: string | null;\n}',
+  },
+  {
+    name: 'SpacePageValue',
+    declaration: 'export interface SpacePageValue {\n    readonly page: PageRecord & {\n        readonly id: string;\n    };\n    readonly revision: RevisionRecord & {\n        readonly id: string;\n    };\n}',
+  },
+  {
+    name: 'SpaceProjectDirectoryValue',
+    declaration: 'export interface SpaceProjectDirectoryValue {\n    readonly relativePath: string;\n    readonly entries: readonly {\n        readonly name: string;\n        readonly relativePath: string;\n        readonly kind: \'file\' | \'directory\' | \'other\';\n        readonly byteSize: number | null;\n        readonly mediaType: string | null;\n    }[];\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'SpaceProjectExecutionState',
+    declaration: 'export interface SpaceProjectExecutionState {\n    readonly automatic: NativeAutoVerificationState | null;\n    readonly reviewerIds: readonly string[];\n    readonly deliveryIds: readonly string[];\n    readonly items: readonly {\n        id: string;\n        revision: number;\n        phase: \'running\' | \'waiting\' | \'paused\' | \'blocked\' | \'completed\' | \'cancelled\';\n        reason: string | null;\n        reviewerAgentId: string;\n        deliveryAgentId: string;\n        deliveryTaskId: string | null;\n    }[];\n}',
+  },
+  {
+    name: 'SpaceProjectFileValue',
+    declaration: 'export interface SpaceProjectFileValue {\n    readonly relativePath: string;\n    readonly body: SpaceBodyValue;\n    readonly digest: string;\n    readonly byteSize: number;\n    readonly mediaType: string;\n    readonly writable: boolean;\n}',
+  },
+  {
+    name: 'SpaceProjectPathRequest',
+    declaration: 'export interface SpaceProjectPathRequest {\n    readonly spaceId: string;\n    readonly mountId: string | null;\n    readonly relativePath: string;\n    readonly actorId: string;\n}',
+  },
+  {
+    name: 'SpaceProjectRequest',
+    declaration: 'export interface SpaceProjectRequest {\n    readonly actorId: string;\n    readonly mountId?: string | null;\n    readonly spaceId: string;\n}',
+  },
+  {
+    name: 'SpaceProjectSavedValue',
+    declaration: 'export interface SpaceProjectSavedValue {\n    readonly digest: string;\n    readonly byteSize: number;\n}',
+  },
+  {
+    name: 'SpaceProjectSaveRequest',
+    declaration: 'export interface SpaceProjectSaveRequest extends SpaceProjectPathRequest {\n    readonly expectedDigest: string;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'SpaceProjectValue',
+    declaration: 'export interface SpaceProjectValue {\n    readonly paths: {\n        readonly relativePath: string;\n        readonly pageId: string | null;\n    }[];\n}',
+  },
+  {
+    name: 'SpaceRecord',
+    declaration: 'export type SpaceRecord = z.infer<typeof spaceRecord>;',
+  },
+  {
+    name: 'SpaceRecordRunRequest',
+    declaration: 'export interface SpaceRecordRunRequest {\n    readonly executionRootPageId?: string | null;\n    readonly command?: {\n        readonly mountId: string;\n        readonly command: string;\n    } | null;\n    readonly pageId: string;\n    readonly actorId: string;\n    readonly expectedHeadId: string;\n    readonly previewId: string | null;\n    readonly instruction: string;\n    readonly inputPageIds: readonly string[];\n    readonly sessionId: string | null;\n    readonly pinRanges?: readonly {\n        pageId: string;\n        start: number;\n        end: number;\n        unit: string;\n        blockId?: string;\n        expectedRevisionId?: string;\n    }[];\n}',
+  },
+  {
+    name: 'SpaceRecordRunReview',
+    declaration: 'export interface SpaceRecordRunReview {\n    readonly executionRoot: {\n        readonly pageId: string;\n        readonly title: string;\n    } | null;\n    readonly command: {\n        readonly mountId: string;\n        readonly command: string;\n    } | null;\n    readonly title: string;\n    readonly agentId: string;\n    readonly agentName: string;\n    readonly instruction: string;\n    readonly inputs: readonly {\n        readonly pageId: string;\n        readonly revisionId: string;\n        readonly title: string;\n        readonly mediaType: string;\n    }[];\n    readonly sessionId: string | null;\n}',
+  },
+  {
+    name: 'SpaceRecordRunValue',
+    declaration: 'export type SpaceRecordRunValue = {\n    readonly review: SpaceRecordRunReview;\n    readonly previewId: string;\n    readonly run: null;\n    readonly workSet: null;\n} | {\n    readonly previewId: null;\n    readonly review: SpaceRecordRunReview;\n    readonly run: RunRecord & {\n        readonly id: string;\n    };\n    readonly workSet: WorkSetRecord & {\n        readonly id: string;\n    };\n};',
+  },
+  {
+    name: 'SpaceReferenceCandidate',
+    declaration: 'export interface SpaceReferenceCandidate {\n    readonly label: string;\n    readonly url: string;\n    readonly description?: string;\n    readonly kind: \'page\' | \'project\' | \'session\';\n}',
+  },
+  {
+    name: 'SpaceReferenceCandidatesRequest',
+    declaration: 'export interface SpaceReferenceCandidatesRequest {\n    readonly actorId: string;\n    readonly query: string;\n    readonly spaceId?: string;\n    readonly parent?: SpaceContentReference;\n    readonly beforeSeq?: number;\n}',
+  },
+  {
+    name: 'SpaceReferenceCandidatesValue',
+    declaration: 'export interface SpaceReferenceCandidatesValue {\n    readonly candidates: readonly SpaceReferenceCandidate[];\n    readonly truncated: boolean;\n    readonly nextBeforeSeq?: number;\n}',
+  },
+  {
+    name: 'SpaceRenameRequest',
+    declaration: 'export interface SpaceRenameRequest {\n    readonly spaceId: string;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'SpaceResolveContentReferenceRequest',
+    declaration: 'export interface SpaceResolveContentReferenceRequest {\n    readonly actorId: string;\n    readonly reference: SpaceContentReference;\n}',
+  },
+  {
+    name: 'SpaceResolvedContentReference',
+    declaration: 'export type SpaceResolvedContentReference = {\n    readonly kind: \'page\';\n    readonly pinned: boolean;\n    readonly reference: Extract<SpaceContentReference, {\n        type: \'page\';\n    }>;\n    readonly url: string;\n    readonly title: string;\n    readonly location?: string;\n    readonly agent?: Pick<AgentRecord, \'name\' | \'avatar\' | \'duty\'> | null;\n    readonly agentAvatarUrl?: string;\n    readonly task?: {\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n    } | null;\n    readonly project?: {\n        readonly description: string;\n        readonly health: string;\n        readonly activePlanVersion: number | null;\n        readonly goal: string;\n        readonly taskTitles: readonly string[];\n    };\n    readonly page: PageRecord & {\n        readonly id: string;\n    };\n    readonly revision: RevisionRecord & {\n        readonly id: string;\n    };\n    readonly body: SpaceBodyValue;\n    readonly selectedText: string | null;\n} | {\n    readonly kind: \'project\';\n    readonly pinned: boolean;\n    readonly reference: Extract<SpaceContentReference, {\n        type: \'project\';\n    }>;\n    readonly url: string;\n    readonly title: string;\n    readonly location?: string;\n    readonly body: SpaceBodyValue | null;\n    readonly digest: string | null;\n    readonly writable: boolean;\n    readonly selectedText: string | null;\n} | {\n    readonly kind: \'session\';\n    readonly reference: Extract<SpaceContentReference, {\n        type: \'session\';\n    }>;\n    readonly url /* …truncated — full shape in source */',
+  },
+  {
+    name: 'SpaceRestoreRequest',
+    declaration: 'export interface SpaceRestoreRequest {\n    readonly expectedHeadId: string;\n    readonly actorId: string;\n    readonly previewId?: string | null;\n    readonly pageId: string;\n    readonly revisionId: string;\n}',
+  },
+  {
+    name: 'SpaceReviewState',
+    declaration: 'export interface SpaceReviewState {\n    readonly automatic: NativeAutoReviewState | null;\n    readonly reviewerIds: readonly string[];\n    readonly submitted: boolean;\n    readonly items: readonly {\n        id: string;\n        candidateId?: string;\n        criterionSummary?: {\n            readonly total: number;\n            readonly passed: number;\n            readonly failed: number;\n            readonly undetermined: number;\n        };\n        reviewerAgentId: string;\n        reviewerSessionId: string | null;\n        phase: \'starting\' | \'reviewing\' | \'deciding\' | \'approved\' | \'changes_requested\' | \'failed\' | \'cancelled\';\n        error: string | null;\n        failureCode: NativeReviewFailureCode | null;\n        continuationCount: number;\n        recoveryPending: boolean;\n        basis: string | null;\n        findings: readonly {\n            readonly code: string;\n            readonly message: string;\n        }[];\n    }[];\n}',
+  },
+  {
+    name: 'SpaceRevisionValue',
+    declaration: 'export type SpaceRevisionValue = {\n    readonly revision: RevisionRecord & {\n        readonly id: string;\n    };\n    readonly previewId: null;\n} | {\n    readonly revision: null;\n    readonly previewId: string;\n};',
+  },
+  {
+    name: 'SpaceRevokeRequest',
+    declaration: 'export interface SpaceRevokeRequest {\n    readonly pageId: string;\n    readonly agentId: string;\n}',
+  },
+  {
+    name: 'SpaceSaveMountRequest',
+    declaration: 'export interface SpaceSaveMountRequest {\n    readonly actorId: string;\n    readonly previewId?: string | null;\n    readonly pageId: string;\n    readonly expectedHeadId: string;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'SpaceSaveTextRequest',
+    declaration: 'export interface SpaceSaveTextRequest {\n    readonly actorId: string;\n    readonly previewId?: string | null;\n    readonly pageId: string;\n    readonly expectedHeadId: string;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'SpaceSearchRequest',
+    declaration: 'export interface SpaceSearchRequest {\n    readonly spaceId: string;\n    readonly query: string;\n    readonly actorId?: string | null;\n    readonly createdBy?: string | null;\n    readonly parentId?: string | null;\n    readonly since?: string | null;\n}',
+  },
+  {
+    name: 'SpaceSearchValue',
+    declaration: 'export interface SpaceSearchValue {\n    readonly hits: {\n        readonly pageId: string;\n        readonly title: string;\n        readonly inTitle: boolean;\n    }[];\n}',
+  },
+  {
+    name: 'SpaceSnapshot',
+    declaration: 'export interface SpaceSnapshot {\n    readonly taskOutputs?: readonly TaskOutputView[];\n    readonly projects: readonly ProjectOverview[];\n    readonly structuredPlans: readonly StructuredPlanState[];\n    readonly taskRelations: readonly TaskRelations[];\n    readonly space: SpaceRecord & {\n        readonly id: string;\n    };\n    readonly pages: (PageRecord & {\n        readonly id: string;\n    })[];\n    readonly navigationPageIds?: readonly string[];\n    readonly revisions: (RevisionRecord & {\n        readonly id: string;\n    })[];\n    readonly agents: (AgentRecord & {\n        readonly id: string;\n    })[];\n    readonly comments: (CommentRecord & {\n        readonly id: string;\n    })[];\n    readonly references: ReferenceView[];\n    readonly referenceSources?: readonly ReferenceSourceGroup[];\n    readonly grants: (GrantRecord & {\n        readonly id: string;\n    })[];\n    readonly members: MemberRecord[];\n    readonly progress: TaskProgress;\n    readonly buckets: TaskBuckets;\n    readonly receipts: (ReceiptRecord & {\n        readonly id: string;\n    })[];\n    readonly runs: (RunRecord & {\n        readonly id: string;\n    })[];\n    readonly acceptances: (AcceptanceRecord & {\n        readonly id: string;\n    })[];\n    readonly workSets: (WorkSetRecord & {\n        readonly id: string;\n    })[];\n    readonly citations: (CitationRecord & {\n        readonly id: string;\n    })[];\n    readonly databases: DatabaseRecord[];\n    readonly views: (ViewRecord & {\n        readonly id: string;\n /* …truncated — full shape in source */',
+  },
+  {
+    name: 'SpaceSnapshotRequest',
+    declaration: 'export interface SpaceSnapshotRequest {\n    readonly spaceId: string;\n    readonly actorId?: string | null;\n}',
+  },
+  {
+    name: 'SpaceStats',
+    declaration: 'export interface SpaceStats {\n    readonly buckets: DetailedBuckets;\n    readonly progress: TaskProgress | null;\n    readonly overdue: number;\n    readonly recheck: number;\n    readonly durationMs: number;\n    readonly usageCalls: number | null;\n    readonly usageTokens: number | null;\n    readonly usageCost: number | null;\n}',
+  },
+  {
+    name: 'SpaceTaskSessionsValue',
+    declaration: 'export interface SpaceTaskSessionsValue {\n    readonly sessions: readonly {\n        readonly sessionId: string;\n        readonly title: string;\n        readonly updatedAt: number;\n        readonly activeRunId: string | null;\n        readonly running: boolean;\n    }[];\n}',
+  },
+  {
+    name: 'SpaceTransitionRequest',
+    declaration: 'export interface SpaceTransitionRequest {\n    readonly pageId: string;\n    readonly status: TaskStatus;\n    readonly actorId: string;\n}',
+  },
+  {
+    name: 'SpaceValue',
+    declaration: 'export interface SpaceValue {\n    readonly space: SpaceRecord & {\n        readonly id: string;\n    };\n}',
+  },
+  {
+    name: 'SpaceWritePreconditions',
+    declaration: 'export interface SpaceWritePreconditions {\n    readonly expectedRevision?: number;\n    readonly authorize?: () => void;\n}',
+  },
+  {
     name: 'SpawnTeammateRequest',
     declaration: 'export interface SpawnTeammateRequest {\n    readonly name: string;\n    readonly description: string;\n    readonly prompt: ContentBlock[];\n    readonly context: \'fresh\' | \'fork\';\n    readonly provider: string;\n    readonly signal: AbortSignal;\n}',
   },
@@ -7816,6 +12039,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StreamChunk',
     declaration: 'export type StreamChunk = {\n    type: \'block-start\';\n    index: number;\n    blockType: ContentBlockType;\n} | {\n    type: \'text-delta\';\n    index: number;\n    text: string;\n} | {\n    type: \'reasoning-delta\';\n    index: number;\n    text: string;\n} | {\n    type: \'tool-call-delta\';\n    index: number;\n    id: ToolCallId;\n    name?: string;\n    argumentsDelta: string;\n} | {\n    type: \'block-end\';\n    index: number;\n    block: ContentBlock;\n} | {\n    type: \'usage\';\n    usage: TokenUsage;\n} | {\n    type: \'finish\';\n    reason: FinishReason;\n    replayState?: ReplayEnvelope;\n};',
+  },
+  {
+    name: 'StructuredPlan',
+    declaration: 'export type StructuredPlan = z.infer<typeof structuredPlan>;',
+  },
+  {
+    name: 'StructuredPlanRecord',
+    declaration: 'export type StructuredPlanRecord = z.infer<typeof structuredPlanRecord>;',
+  },
+  {
+    name: 'StructuredPlanRequestReceipt',
+    declaration: 'export type StructuredPlanRequestReceipt = Readonly<z.infer<typeof mutationRequest>>;',
+  },
+  {
+    name: 'StructuredPlanState',
+    declaration: 'export interface StructuredPlanState extends Omit<StructuredPlanRecord, \'requests\' | \'versions\'> {\n    readonly versions: readonly (StructuredPlanRecord[\'versions\'][number] & {\n        readonly status: \'draft\' | \'active\' | \'superseded\';\n    })[];\n}',
   },
   {
     name: 'SubagentActivation',
@@ -8022,8 +12261,124 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
   },
   {
+    name: 'TaskAcceptanceBaseline',
+    declaration: 'export type TaskAcceptanceBaseline = readonly {\n    readonly pageId: string;\n    readonly revisionId: string;\n}[];',
+  },
+  {
+    name: 'TaskAcceptanceBaselineResolver',
+    declaration: 'export type TaskAcceptanceBaselineResolver = (run: RunRecord & {\n    readonly id: string;\n}, acceptance: AcceptanceRecord, meta: TaskMetaRecord) => TaskAcceptanceBaseline | null | undefined;',
+  },
+  {
+    name: 'TaskAcceptanceReason',
+    declaration: 'export type TaskAcceptanceReason = \'recheck_required\' | \'artifact_changed\' | \'evidence_missing\';',
+  },
+  {
+    name: 'TaskBuckets',
+    declaration: 'export interface TaskBuckets {\n    readonly start: number;\n    readonly active: number;\n    readonly review: number;\n    readonly done: number;\n}',
+  },
+  {
+    name: 'TaskDependency',
+    declaration: 'export type TaskDependency = z.infer<typeof taskDependency>;',
+  },
+  {
+    name: 'TaskEvidenceCandidate',
+    declaration: 'export type TaskEvidenceCandidate = TaskEvidenceCandidateRecord & {\n    readonly id: TaskEvidenceCandidateId;\n};',
+  },
+  {
+    name: 'TaskEvidenceCandidateAdoption',
+    declaration: 'export interface TaskEvidenceCandidateAdoption {\n    readonly expectedCandidateId: TaskEvidenceCandidateId | null;\n    readonly expectedAcceptanceDecisionId: string;\n}',
+  },
+  {
+    name: 'TaskEvidenceCandidateId',
+    declaration: 'export type TaskEvidenceCandidateId = Branded<\'TaskEvidenceCandidateId\'>;',
+  },
+  {
+    name: 'TaskEvidenceCandidateRecord',
+    declaration: 'export type TaskEvidenceCandidateRecord = z.infer<typeof taskEvidenceCandidateRecord>;',
+  },
+  {
+    name: 'TaskEvidenceCandidateSelection',
+    declaration: 'export interface TaskEvidenceCandidateSelection {\n    readonly expectedCandidateId: TaskEvidenceCandidateId | null;\n    readonly artifacts?: readonly TaskEvidenceCandidateRecord[\'artifacts\'][number][];\n    readonly inputPins?: readonly {\n        readonly pageId: string;\n        readonly revisionId: string;\n    }[];\n    readonly inputBindings?: readonly TaskEvidenceInputBinding[];\n}',
+  },
+  {
+    name: 'TaskEvidenceInputBinding',
+    declaration: 'export type TaskEvidenceInputBinding = z.infer<typeof taskEvidenceInputBinding>;',
+  },
+  {
+    name: 'TaskEvidenceRead',
+    declaration: 'export type TaskEvidenceRead = TaskEvidenceReadRecord & {\n    readonly id: TaskEvidenceReadId;\n};',
+  },
+  {
+    name: 'TaskEvidenceReadId',
+    declaration: 'export type TaskEvidenceReadId = Branded<\'TaskEvidenceReadId\'>;',
+  },
+  {
+    name: 'TaskEvidenceReadRecord',
+    declaration: 'export type TaskEvidenceReadRecord = z.infer<typeof taskEvidenceReadRecord>;',
+  },
+  {
+    name: 'TaskEvidenceReadRequest',
+    declaration: 'export type TaskEvidenceReadRequest = Omit<TaskEvidenceReadRecord, \'recordedAt\' | \'reference\'> & {\n    readonly reference: DataReference;\n};',
+  },
+  {
+    name: 'TaskHistoricalAcceptanceState',
+    declaration: 'export interface TaskHistoricalAcceptanceState {\n    readonly accepted: boolean;\n    readonly acceptedAt: string | null;\n    readonly acceptedBy: string | null;\n    readonly decisionId: string | null;\n}',
+  },
+  {
+    name: 'TaskMetaRecord',
+    declaration: 'export type TaskMetaRecord = z.infer<typeof taskMetaRecord>;',
+  },
+  {
+    name: 'TaskOutputHistoryPage',
+    declaration: 'export interface TaskOutputHistoryPage {\n    readonly items: readonly TaskOutputView[];\n    readonly nextCursor: string | null;\n}',
+  },
+  {
+    name: 'TaskOutputView',
+    declaration: 'export interface TaskOutputView {\n    readonly taskId: string;\n    readonly spaceId: string;\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly title: string;\n    readonly kind: RunArtifactRecord[\'kind\'];\n    readonly selected: boolean;\n    readonly accepted: boolean;\n    readonly submittedAt: string;\n    readonly workingCopyChanged: boolean;\n}',
+  },
+  {
+    name: 'TaskProgress',
+    declaration: 'export interface TaskProgress {\n    readonly accepted: number;\n    readonly planned: number;\n    readonly ratio: number | null;\n}',
+  },
+  {
+    name: 'TaskRelations',
+    declaration: 'export type TaskRelations = Omit<TaskRelationsRecord, \'requests\' | \'dependencies\'> & {\n    readonly dependencies: readonly TaskDependency[];\n};',
+  },
+  {
+    name: 'TaskRelationsRecord',
+    declaration: 'export type TaskRelationsRecord = z.infer<typeof taskRelationsRecord>;',
+  },
+  {
+    name: 'TaskRelationsRequest',
+    declaration: 'export interface TaskRelationsRequest {\n    readonly taskPageId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly expectedRevision: number;\n    readonly projectIds?: readonly string[];\n    readonly primaryProjectId?: string | null;\n    readonly dependencyTaskIds?: readonly string[];\n    readonly dependencies?: readonly TaskDependency[];\n}',
+  },
+  {
+    name: 'TaskStatus',
+    declaration: 'export type TaskStatus = typeof TASK_STATUSES[number];',
+  },
+  {
+    name: 'TaskVerificationFor',
+    declaration: 'export type TaskVerificationFor = NonNullable<TaskMetaRecord[\'verificationFor\']>;',
+  },
+  {
+    name: 'TaskWorkingCopyDrift',
+    declaration: 'export interface TaskWorkingCopyDrift {\n    readonly candidateId: TaskEvidenceCandidateId;\n    readonly changed: boolean;\n    readonly outputPageIds: readonly string[];\n    readonly inputPageIds: readonly string[];\n}',
+  },
+  {
+    name: 'TeamActivityPage',
+    declaration: 'export interface TeamActivityPage {\n    readonly items: readonly TeamActivity[];\n    readonly nextCursor: string | null;\n}',
+  },
+  {
+    name: 'TeamDispatchRecord',
+    declaration: 'export type TeamDispatchRecord = z.infer<typeof teamDispatchRecord>;',
+  },
+  {
     name: 'TeamId',
     declaration: 'export type TeamId = Branded<\'TeamId\'>;',
+  },
+  {
+    name: 'TeamMember',
+    declaration: 'export interface TeamMember {\n    readonly id: string;\n    readonly kind: \'human\' | \'ai\';\n    readonly name: string;\n    readonly avatar: AgentRecord[\'avatar\'];\n    readonly responsibility: string;\n    readonly roleDescription: string;\n    readonly instructions: string | null;\n    readonly modelId: string | null;\n    readonly status: \'active\' | \'paused\' | \'archived\';\n    readonly collaboratorIds: readonly string[];\n    readonly permissions: {\n        readonly readableScope: \'space\' | \'selected\';\n        readonly writableScope: \'space\' | \'selected\';\n        readonly toolPreset: string | null;\n        readonly role: MemberRole | null;\n    };\n}',
   },
   {
     name: 'TeamMembership',
@@ -8034,12 +12389,36 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TeamMemberView {\n    readonly id: SessionId;\n    readonly name: string;\n    readonly role: \'lead\' | \'teammate\';\n    readonly status: \'running\' | \'inactive\' | \'provisioning\' | \'failed\';\n    readonly description?: string;\n    readonly provider?: string;\n    readonly context?: \'fresh\' | \'fork\';\n    readonly model?: string;\n    readonly diagnostics: string[];\n}',
   },
   {
+    name: 'TeamMessageAttachment',
+    declaration: 'export type TeamMessageAttachment = z.infer<typeof teamMessageAttachment>;',
+  },
+  {
+    name: 'TeamMessageRequest',
+    declaration: 'export interface TeamMessageRequest {\n    readonly spaceId: string;\n    readonly requestId: string;\n    readonly actorId: string;\n    readonly targetPrincipalId: string;\n    readonly text: string;\n    readonly sourceSessionId?: string | null;\n    readonly contextPageIds?: readonly string[];\n    readonly attachments?: readonly import(\'./spec.ts\').TeamMessageAttachment[];\n}',
+  },
+  {
+    name: 'TeamOverview',
+    declaration: 'export interface TeamOverview {\n    readonly attentionTaskIds: readonly string[];\n    readonly members: readonly (import(\'./teams.ts\').TeamMember & {\n        readonly recentActivity: readonly TeamActivity[];\n    })[];\n    readonly groups: readonly import(\'./teams.ts\').TeamTaskPage[];\n    readonly activity: TeamActivityPage;\n}',
+  },
+  {
+    name: 'TeamTask',
+    declaration: 'export interface TeamTask {\n    readonly id: string;\n    readonly title: string;\n    readonly assigneeId: string | null;\n    readonly human: boolean;\n    readonly humanSubmission: NonNullable<TaskMetaRecord[\'humanTask\']>[\'submission\'];\n    readonly humanActions: readonly (\'start\' | \'submit\' | \'accept\')[];\n    readonly group: TeamTaskGroup | \'history\';\n    readonly status: NonNullable<PageRecord[\'status\']>;\n    readonly stage: string | null;\n    readonly activeRunCount: number;\n    readonly runIds: readonly string[];\n    readonly sessionIds: readonly string[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n    readonly startedAt: string | null;\n    readonly acceptedAt: string | null;\n    readonly acceptanceReason?: TaskAcceptanceReason | null;\n    readonly historicalAcceptance?: TaskHistoricalAcceptanceState;\n    readonly workingCopy?: NonNullable<SpaceSnapshot[\'taskMeta\'][number][\'workingCopy\']>;\n    readonly verificationFor?: TaskVerificationFor;\n    readonly attentionAt: string | null;\n}',
+  },
+  {
     name: 'TeamTaskAction',
     declaration: 'export type TeamTaskAction = \'claim\' | \'release\' | \'edit\' | \'set_dependencies\' | \'complete\' | \'reopen\' | \'reassign\' | \'delete\';',
   },
   {
+    name: 'TeamTaskGroup',
+    declaration: 'export type TeamTaskGroup = \'needsAttention\' | \'inProgress\' | \'notStarted\' | \'recentComplete\';',
+  },
+  {
     name: 'TeamTaskId',
     declaration: 'export type TeamTaskId = Branded<\'TeamTaskId\'>;',
+  },
+  {
+    name: 'TeamTaskPage',
+    declaration: 'export interface TeamTaskPage {\n    readonly group: TeamTaskGroup | \'history\';\n    readonly items: readonly TeamTask[];\n    readonly total: number;\n    readonly nextCursor: string | null;\n}',
   },
   {
     name: 'TeamTaskStatus',
@@ -8187,7 +12566,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TokenUsage',
-    declaration: 'export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n}',
+    declaration: 'export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    costUsd?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n}',
   },
   {
     name: 'ToolAdditionBlock',
@@ -8542,16 +12921,68 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type UiRenderResult = UiNode;',
   },
   {
+    name: 'UpdatePageInput',
+    declaration: 'export interface UpdatePageInput {\n    readonly title?: string;\n    readonly parentId?: string | null;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly favorite?: boolean;\n    readonly dueAt?: string | null;\n    readonly aclMode?: PageRecord[\'aclMode\'];\n    readonly tags?: readonly string[];\n    readonly orderKey?: string;\n    readonly cover?: string | null;\n    readonly icon?: string | null;\n    readonly locked?: boolean;\n    readonly fullWidth?: boolean;\n    readonly smallText?: boolean;\n    readonly beforePageId?: string | null;\n}',
+  },
+  {
     name: 'UpdateTeamTaskRequest',
     declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: string;\n}',
+  },
+  {
+    name: 'UpsertAgentInput',
+    declaration: 'export interface UpsertAgentInput {\n    readonly spaceId: string;\n    readonly actorId?: string;\n    readonly agentId?: string;\n    readonly expectedName?: string;\n    readonly name: string;\n    readonly duty: string;\n    readonly instructions: string;\n    readonly modelId: string;\n    readonly toolPreset: string;\n    readonly mayOwnTasks: boolean;\n    readonly readableScope?: AgentRecord[\'readableScope\'];\n    readonly writableScope?: AgentRecord[\'writableScope\'];\n    readonly collaboratorIds?: readonly string[];\n    readonly access?: AgentRecord[\'access\'];\n    readonly shareLevel?: AgentRecord[\'shareLevel\'];\n    readonly avatar: AgentRecord[\'avatar\'];\n}',
   },
   {
     name: 'UserMessage',
     declaration: 'export interface UserMessage extends MessageBase {\n    readonly role: \'user\';\n}',
   },
   {
+    name: 'VerificationAttachmentId',
+    declaration: 'export type VerificationAttachmentId = Branded<\'VerificationAttachmentId\'>;',
+  },
+  {
+    name: 'VerificationAttachmentRecord',
+    declaration: 'export type VerificationAttachmentRecord = z.infer<typeof verificationAttachmentRecord>;',
+  },
+  {
+    name: 'VerificationAttemptId',
+    declaration: 'export type VerificationAttemptId = Branded<\'VerificationAttemptId\'>;',
+  },
+  {
+    name: 'VerificationCaseId',
+    declaration: 'export type VerificationCaseId = Branded<\'VerificationCaseId\'>;',
+  },
+  {
+    name: 'VerificationCaseRecord',
+    declaration: 'export type VerificationCaseRecord = z.infer<typeof verificationCaseRecord>;',
+  },
+  {
+    name: 'VerificationCaseSpec',
+    declaration: 'export type VerificationCaseSpec = z.infer<typeof verificationCaseSpec>;',
+  },
+  {
+    name: 'VerificationHistory',
+    declaration: 'export interface VerificationHistory {\n    readonly items: readonly {\n        readonly id: VerificationCaseId;\n        readonly planVersion: number;\n        readonly taskId: string;\n        readonly legacy: boolean;\n        readonly createdAt: string;\n        readonly decisionId: string | null;\n        readonly reportRefs: readonly {\n            readonly pageId: string;\n            readonly revisionId: string;\n        }[];\n    }[];\n    readonly nextCursor: string | null;\n}',
+  },
+  {
+    name: 'VerificationProducerAdmission',
+    declaration: 'export interface VerificationProducerAdmission {\n    readonly projectRunId: string;\n    readonly taskId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n}',
+  },
+  {
+    name: 'VerificationTargetId',
+    declaration: 'export type VerificationTargetId = Branded<\'VerificationTargetId\'>;',
+  },
+  {
+    name: 'VerificationTargetView',
+    declaration: 'export interface VerificationTargetView {\n    readonly id: VerificationTargetId;\n    readonly projectId: string;\n    readonly kind: \'milestone\' | \'delivery\';\n    readonly milestoneId: string | null;\n    readonly pageId: string;\n    readonly title: string;\n    readonly currentCaseId: VerificationCaseId | null;\n    readonly currentCase: {\n        readonly id: VerificationCaseId;\n        readonly state: \'unverified\' | \'approved\' | \'blocked\';\n        readonly historicallyApproved: boolean;\n        readonly planVersion: number;\n        readonly decisionId: string | null;\n        readonly reportRefs: readonly {\n            readonly pageId: string;\n            readonly revisionId: string;\n        }[];\n    } | null;\n}',
+  },
+  {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'ViewRecord',
+    declaration: 'export type ViewRecord = z.infer<typeof viewRecord>;',
   },
   {
     name: 'WebBootBatch',
@@ -8643,11 +13074,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebSearchRequest',
-    declaration: 'export interface WebSearchRequest {\n    readonly query: string;\n    readonly maxResults?: number;\n}',
+    declaration: 'export interface WebSearchRequest {\n    readonly query: string;\n    readonly maxResults?: number;\n    readonly queryOnly?: true;\n    readonly engines?: readonly string[];\n}',
   },
   {
     name: 'WebSearchResult',
-    declaration: 'export interface WebSearchResult {\n    readonly content?: string;\n    readonly sources: readonly WebSearchSource[];\n    readonly truncated: boolean;\n}',
+    declaration: 'export interface WebSearchResult {\n    readonly content?: string;\n    readonly sources: readonly WebSearchSource[];\n    readonly truncated: boolean;\n    readonly partial?: true;\n}',
   },
   {
     name: 'WebSearchResultView',
@@ -8672,6 +13103,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WebUpgradeRoute',
     declaration: 'export interface WebUpgradeRoute {\n    path: string;\n    handler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void | Promise<void>;\n}',
+  },
+  {
+    name: 'WechatPublisherId',
+    declaration: 'export type WechatPublisherId = Branded<\'WechatPublisherId\'>;',
+  },
+  {
+    name: 'WechatSetupCandidate',
+    declaration: 'export interface WechatSetupCandidate {\n    id: WechatSetupCandidateId;\n    label: string;\n}',
+  },
+  {
+    name: 'WechatSetupCandidateId',
+    declaration: 'export type WechatSetupCandidateId = Branded<\'WechatSetupCandidateId\'>;',
+  },
+  {
+    name: 'WechatSetupState',
+    declaration: 'export type WechatSetupState = {\n    status: \'ready\';\n    candidates: readonly WechatSetupCandidate[];\n    connected?: WechatSetupCandidateId;\n} | {\n    status: \'unavailable\';\n    reason: WechatSetupUnavailableReason;\n};',
+  },
+  {
+    name: 'WechatSetupUnavailableReason',
+    declaration: 'export type WechatSetupUnavailableReason = \'unsupported-host\' | \'native-runtime-missing\' | \'permission-required\' | \'no-local-account\' | \'setup-failed\' | \'authorization-required\' | \'provider-disabled\' | \'restart-required\' | \'profile-read-only\' | \'profile-conflict\' | \'needs-supported-authorization\' | \'configured-not-connected\';',
   },
   {
     name: 'WeeklyInput',
@@ -8728,6 +13179,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkflowStopReason',
     declaration: 'export type WorkflowStopReason = \'completed\' | \'cancelled\' | \'error\';',
+  },
+  {
+    name: 'WorkSetRecord',
+    declaration: 'export type WorkSetRecord = z.infer<typeof workSetRecord>;',
   },
   {
     name: 'Workspace',
@@ -8868,6 +13323,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceView',
     declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'YangshipinNativeAuthorization',
+    declaration: 'export interface YangshipinNativeAuthorization {\n    state: YangshipinNativeAuthorizationState;\n    expiresAt: string;\n    status: \'otp-sent\' | \'challenge\';\n    challenge?: YangshipinNativeChallenge;\n}',
+  },
+  {
+    name: 'YangshipinNativeAuthorizationState',
+    declaration: 'export type YangshipinNativeAuthorizationState = Branded<\'YangshipinNativeAuthorizationState\'>;',
+  },
+  {
+    name: 'YangshipinNativeChallenge',
+    declaration: 'export interface YangshipinNativeChallenge {\n    kind: \'tencent\';\n    captchaId: \'2041992472\';\n}',
+  },
+  {
+    name: 'YangshipinNativeChallengeAnswer',
+    declaration: 'export interface YangshipinNativeChallengeAnswer {\n    kind: \'tencent\';\n    ticket: string;\n    randStr: string;\n}',
+  },
+  {
+    name: 'YangshipinNativeCompletion',
+    declaration: 'export type YangshipinNativeCompletion = {\n    kind: \'connected\';\n    connection: YangshipinNativeConnection;\n} | {\n    kind: \'registration-required\';\n} | {\n    kind: \'verification-required\';\n};',
+  },
+  {
+    name: 'YangshipinNativeConnection',
+    declaration: 'export interface YangshipinNativeConnection {\n    account: string;\n}',
   },
 ]
 

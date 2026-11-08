@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { SessionListState, SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
 import type {
   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
-} from '@deepseek-ai/dsh-api-workspace-controller/client'
+} from '@moonweaveai/dsh-api-workspace-controller/client'
 import type {
   SessionPendingInteraction, SessionStatus, SessionStatusSnapshot,
-} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+} from '@moonweaveai/dsh-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
 import type { DirectoryFlowOwnerProps, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
 import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
@@ -137,6 +137,8 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     createWorkspace: vi.fn(async () => workspace('created', [])),
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
     useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
+    useSessionHierarchy: selector => selector({ paths: new Map(), executions: new Set(), hidden: new Set(), pending: false, error: null }),
+    retrySessionHierarchy: () => { throw new Error('No hierarchy retry requested') },
     renderSlot: renderDirectoryFlowOnly,
     t,
     ...overrides,
@@ -440,7 +442,7 @@ describe('WorkspaceBrowser', () => {
       useSessions: hook(sessions),
       useWorkspaces: hook(workspaceState([workspace('alpha', ['alpha-s']), workspace('beta', ['beta-s'])])),
     })
-    expect(screen.getByText('工作区')).toBeTruthy()
+    expect(screen.getByText('工作')).toBeTruthy()
     expect(screen.getByText('alpha')).toBeTruthy()
     // Sessions hidden while their group is folded.
     expect(screen.queryByText('alpha-s')).toBeNull()
@@ -466,7 +468,7 @@ describe('WorkspaceBrowser', () => {
     expect(screen.getByRole('menuitem', { name: '手动排序' }).hasAttribute('disabled')).toBe(false)
     fireEvent.click(screen.getByRole('menuitem', { name: '按工作区' }))
     expect(b.store.getSnapshot().groupBy).toBe('workspace')
-    expect(screen.getByText('工作区')).toBeTruthy()
+    expect(screen.getByText('工作')).toBeTruthy()
 
     // Escape closes the menu without picking.
     fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
@@ -2654,4 +2656,21 @@ describe('Workspace tree grouping', () => {
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledOnce()
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledWith(wid('alpha'), wid('gamma'))
   })
+})
+
+it('keeps project executions out of root conversations while retaining authorized search access', async () => {
+  localStorage.clear()
+  createWorkspaceViewStore().create().actions.setGroupBy('flat')
+  const entries = sessionState([
+    summary('conversation', 1, { displayTitle: 'Research conversation' }),
+    summary('execution', 2, { displayTitle: 'Research execution' }),
+    summary('private', 3, { displayTitle: 'Research private' }),
+  ])
+  mount({ useSessions: hook(entries), useSessionHierarchy: selector => selector({ paths: new Map(),
+    executions: new Set([sid('execution')]), hidden: new Set([sid('private')]), pending: false, error: null }) })
+  expect(screen.getByText('Research conversation')).toBeTruthy()
+  expect(screen.queryByText('Research execution')).toBeNull()
+  fireEvent.change(screen.getByPlaceholderText('搜索会话名称'), { target: { value: 'Research' } })
+  await waitFor(() => { expect(screen.getByText('Research execution')).toBeTruthy() })
+  expect(screen.queryByText('Research private')).toBeNull()
 })

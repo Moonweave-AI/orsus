@@ -3,7 +3,7 @@ description: "领域数据形式（ctx.storageDomain）：面向在存储后端�
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-storage-domain
+# @moonweaveai/dsh-storage-domain
 
 [English](README.md) | 中文
 
@@ -55,6 +55,8 @@ const record = domain.table('workspaces').get(id) // synchronous, from memory
 domain.table('workspaces').update(id, (r) => ({ ...r, path: newPath }))
 ```
 
+`domain.transaction(tx => ...)` 在写入链上自己的槽位，针对当时的状态同步检查前置条件。使用 `tx.table(name).get/entries/keys/size` 读取暂存值，以 `put/delete` 暂存记录变更，以 `tx.global.get/set` 操作单例。抛出异常可在写入前中止；回调返回后句柄即失效。后端会一起提交所有变更记录，随后先更新全部实时值，再发出通知；对同一记录的多次写入只发出最终变更。SQLite 与 JSON `single` 支持事务；其他布局在调用回调前以 `atomic-unsupported` 拒绝。
+
 调用方拥有句柄的生命周期，并在功能关闭时用 `domain.close()` 释放它（通常作为其自身的 `ctx.effect` 资源释放函数）；插件卸载时，设施会关闭仍处于打开状态的领域。
 
 ### 把领域路由到后端
@@ -66,11 +68,11 @@ domain.table('workspaces').update(id, (r) => ({ ...r, path: newPath }))
 | `backend` | 必填 | 未显式路由的每个领域的默认后端名称 |
 | `routes` | `{}` | 逐领域覆盖：领域名称 → 后端名称 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-storage-domain)是所有受支持字段及其 JSDoc 的完整真源。
+生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-storage-domain)是所有受支持字段及其 JSDoc 的完整真源。
 
 ### 可观察行为与失败
 
-每次写入都要等后端确认已持久化后才完成，并按写入顺序各发出一次 `domain/changed` 事件。失败携带稳定的 `DomainError` 代码：`already-open`（名称已打开或仍在关闭）、`facet-unsupported`（已路由后端不提供 `kv` 分面）、`invalid-record`（已存记录或全局不符合其 schema，并指明表与键）、`missing-key`（对不存在的记录执行 `update`）与 `closed`（关闭后的任何使用）。`version-mismatch` 等后端失败会原样透传。
+每次写入都要等后端确认已持久化后才完成，并按写入顺序各发出一次 `domain/changed` 事件。失败携带稳定的 `DomainError` 代码：`already-open`（名称已打开或仍在关闭）、`facet-unsupported`（已路由后端不提供 `kv` 分面）、`invalid-record`（已存记录或全局不符合其 schema，并指明表与键）、`missing-key`（对不存在的记录执行 `update`）与 `closed`（关闭后的任何使用）。后端失败会原样透传。观察到 `version-mismatch` 后，陈旧领域缓存及已排队或新发起的写入会被禁用，直到关闭并重新打开。提交结果无法确认时，`commit-uncertain` 会禁用读取及已排队或新发起的写入，并记录失败；恢复前必须关闭并重新打开。
 
 -----
 
@@ -85,13 +87,13 @@ domain.table('workspaces').update(id, (r) => ({ ...r, path: newPath }))
 ### 设计理念
 
 - **spec 对象是唯一真源。** `defineDomain` 固定 spec 的字面类型，并在所属包的模块加载时、任何介质被触碰之前校验其字段。记录 schema 使用 zod，因此 `z.infer` 可避免重复定义消费方类型；插件 `Config` 仍由 schemastery 负责。
-- **内存具有最终决定权；介质是持久投影。** 读取同步取自经过校验的内存状态。每次写入都在每个领域一条的写入链上排队：先到达后端持久状态，再变更内存，然后发出 `domain/changed`——被拒绝的后端写入不会触碰内存，因此读取永远不会与介质分叉。
-- **每个领域一条写入链。** `put`、`delete`、`update` 与 `global.set` 都在其上排队；`update` 的变换在链上自己的槽位运行，因此并发更新绝不会交错。记录是普通不可变数据——返回值就是已存对象本身，绝不能原地修改。
+- **内存具有最终决定权；介质是持久投影。** 读取同步取自经过校验的内存状态。每次写入都在每个领域一条的写入链上排队：先到达后端持久状态，再变更内存，然后发出 `domain/changed`——被拒绝的后端写入不会触碰内存。提交结果无法确认时，关闭并重新打开前禁用访问。
+- **每个领域一条写入链。** `put`、`delete`、`update`、`global.set` 与 `transaction` 都在其上排队；`update` 的变换在链上自己的槽位运行，因此并发更新绝不会交错。记录是普通不可变数据——返回值就是已存对象本身，绝不能原地修改。
 - **写入在提交点之后发出。** `domain/changed` 是通知，不是事务参与者：监听器抛出异常时，系统会隔离该异常并记录警告，而不会让已经持久的写入被拒绝。
 
 ### 打开顺序
 
-`DomainFacility.open(spec)` 按严格顺序执行，任一步骤失败都会让整个调用失败：拒绝已打开或仍在关闭的名称（`already-open`）；解析路由（`backend-not-found`）；要求 `kv` 分面（`facet-unsupported`）；打开单元（后端 `version-mismatch`／`malformed-medium` 透传）；加载并根据 spec 的 schema 校验每条已存记录与全局（`invalid-record`）；构造领域。调用方持有句柄；设施会在卸载时关闭任何仍打开的领域，已关闭领域的名称只在资源销毁完成后才能重新打开。
+`DomainFacility.open(spec, migration?)` 接受显式的精确前代迁移；提供方原子发布数据及版本前，领域先根据 schema 校验完整暂存后继。不支持迁移的提供方拒绝 `migration-unsupported`。打开按严格顺序执行，任一步骤失败都会让整个调用失败：拒绝已打开或仍在关闭的名称（`already-open`）；解析路由（`backend-not-found`）；要求 `kv` 分面（`facet-unsupported`）；打开单元（后端 `version-mismatch`／`malformed-medium` 透传）；加载并根据 spec 的 schema 校验每条已存记录与全局（`invalid-record`）；构造领域。调用方持有句柄；设施会在卸载时关闭任何仍打开的领域，已关闭领域的名称只在资源销毁完成后才能重新打开。
 
 ### 源码地图
 
@@ -144,8 +146,8 @@ domain.table('workspaces').update(id, (r) => ({ ...r, path: newPath }))
 这些限制说明领域层何时不合适，或何时需要特别的运维注意。它们是当前包约束，不是任务积压。
 
 - **变更只在单进程内可见**——`domain/changed` 是进程内事件；在跨进程修订模式落地前，第二个主机进程或重新连接的 GUI 无法观察变更（[Agent Note](../../../.agents/notes/proposed/architecture/2026-07-24-domain-kv-storage-and-workspace.zh.md)）。
-- **没有跨表事务、二级索引或多段键**——每次写入只触碰一条记录；这些扩展列在 Agent Note 的范围外清单中。
-- **没有数据迁移**——领域的已存版本与 spec 不同时，打开操作会被拒绝（`version-mismatch`）；修改 schema 需要手工迁移已存数据。
+- **没有二级索引、多段键或跨领域事务**——原子事务仅限一个领域单元，且后端必须支持批量操作。
+- **仅支持显式原子迁移**——无法识别的前代拒绝 `version-mismatch`；不具备原子迁移能力的提供方拒绝 `migration-unsupported`。所有者提供并维护每个受支持的前代转换。
 
 <a id="dev-note"></a>
 ### 开发备注

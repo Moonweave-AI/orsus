@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
-import FsLocal from '@deepseek-ai/dsh-fs-local'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
-import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
+import { Context } from '@moonweaveai/cordis'
+import FsLocal from '@moonweaveai/dsh-fs-local'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { Session, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+import { renderPrompt } from '@moonweaveai/dsh-system-prompt'
 import {
   createInboxStub,
   mountAgentLoopTestDependencies,

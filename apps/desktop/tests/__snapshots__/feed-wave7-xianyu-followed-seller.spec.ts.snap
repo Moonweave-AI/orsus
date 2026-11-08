@@ -1,0 +1,34 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`keeps the normal browser actor and exact product through Host collection, retained search and summary read 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "summary",
+    "text": "闲鱼 · 已关注卖家 2202457090693 · 在售商品",
+  },
+  "id": "795847015648",
+  "read": "ok",
+  "search": "ok",
+  "summary": "闲鱼 · 已关注卖家 2202457090693 · 在售商品",
+}
+`;
+
+exports[`runs the registered command, then searches and reads the same retained native publication 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "summary",
+    "text": "闲鱼 · 已关注卖家 2202457090693 · 在售商品",
+  },
+  "items": [
+    {
+      "id": "795847015648",
+      "summary": "闲鱼 · 已关注卖家 2202457090693 · 在售商品",
+      "title": "Native seller publication",
+    },
+  ],
+  "read": "ok",
+  "search": "ok",
+}
+`;

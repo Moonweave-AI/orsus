@@ -1,15 +1,15 @@
 /** Command identity and localized input spelling over the effective Host catalog. */
-import type { CommandDescriptor } from '@deepseek-ai/dsh-commands/types'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
+import type { CommandDescriptor } from '@moonweaveai/dsh-commands/types'
+import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
 import { en, zh } from './locales.ts'
 
 const BUILTINS = {
-  goal: '@deepseek-ai/dsh-command-goal',
-  plan: '@deepseek-ai/dsh-plan-mode',
-  feedback: '@deepseek-ai/dsh-command-feedback',
-  compact: '@deepseek-ai/dsh-command-compact',
-  permission: '@deepseek-ai/dsh-permission-presets',
-  export: '@deepseek-ai/dsh-session-log-export',
+  goal: '@moonweaveai/dsh-command-goal',
+  plan: '@moonweaveai/dsh-plan-mode',
+  feedback: '@moonweaveai/dsh-command-feedback',
+  compact: '@moonweaveai/dsh-command-compact',
+  permission: '@moonweaveai/dsh-permission-presets',
+  export: '@moonweaveai/dsh-session-log-export',
 } as const
 
 /** Names whose first-party definitions have localized client presentation. */

@@ -1,0 +1,56 @@
+{
+  "name": "@moonweaveai/dsh-space",
+  "description": "Product space ledger: pages, revisions, comments, and AI agents over the domain store, intersecting mounted project files without copying them.",
+  "version": "0.2.1-rc.2",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/public-types.d.ts",
+      "default": "./lib/types/public-types.js"
+    },
+    "./references": {
+      "types": "./lib/types/references.d.ts",
+      "default": "./lib/types/references.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*"
+  },
+  "dependencies": {
+    "@moonweaveai/dsh-data-tree": "workspace:*",
+    "zod": "4.4.3",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-storage-sqlite": "workspace:*",
+    "@moonweaveai/dsh-storage-json": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/workspace/space"
+  }
+}

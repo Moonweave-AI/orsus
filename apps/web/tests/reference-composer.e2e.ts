@@ -8,16 +8,18 @@ import { join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { abbreviateHomePath } from '@moonweaveai/dsh-util-workspace-path'
 import {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   SessionSeq,
-} from '@deepseek-ai/dsh-session'
-import type {} from '@deepseek-ai/dsh-session-reference/types'
-import type {} from '@deepseek-ai/dsh-session-title'
+} from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-session-reference/types'
+import type {} from '@moonweaveai/dsh-session-title'
+import type {} from '@moonweaveai/dsh-api-space-controller'
+import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import {
   assertFixtureInventory,
   captureStableAria,
@@ -422,3 +424,75 @@ describe.skipIf(MODE === 'record')('web e2e: file and session references through
     await assertFixtureInventory(SNAPSHOT_DIR, ['menu.expected.md', 'order.expected.md'])
   })
 })
+
+
+it('boots the shipped chat services and submits pasted workspace links with their authorized contents', async () => {
+  const scaffold = await launchWebScaffold({
+    replayFixture: fileURLToPath(new URL('../../../snapshots/web/cantilune-messages-chat/session.v4.jsonl', import.meta.url)),
+    compareReplaySession: false,
+  })
+  const browser = await chromium.launch()
+  const failures: unknown[] = []
+  let livePage: Page | undefined
+  try {
+    const space = await scaffold.ctx.spaceRegistry.createSpace('Clipboard library')
+    const source = await scaffold.ctx.spaceRegistry.createPage({ spaceId: space.id, title: 'Clipboard evidence',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Verified workspace source body' })
+    const url = contentReferenceLink({ type: 'page', spaceId: space.id, pageId: source.page.id,
+      revisionId: source.revision.id })
+    const projectRoot = join(scaffold.workspaceCwd, 'linked-project')
+    await mkdir(join(projectRoot, 'first', 'second'), { recursive: true })
+    await writeFile(join(projectRoot, 'first', 'second', 'evidence.txt'), 'Nested project evidence')
+    const project = await scaffold.ctx.workspaceRegistry.create(projectRoot, 'Reference project')
+    await scaffold.ctx.spaceController.attachMount({ spaceId: space.id, directoryWorkspaceId: project.id,
+      label: 'Reference project', beforeMountId: null })
+    const pasted = `Before [Clipboard evidence](${url}) after\n\`[literal](${url})\``
+    const page = await newEnglishPage(browser)
+    livePage = page
+    const tripwire = watchConsole(page)
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-workspace-reference-paste'))
+    await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
+    const input = page.locator('[data-composer-input]').first()
+    await input.waitFor({ state: 'visible' })
+    const menu = page.getByRole('listbox', { name: 'Trigger suggestions' })
+    await writeComposerDraft(page, input, '@Reference')
+    await menu.getByRole('option', { name: /Reference project/ }).getByRole('button', { name: 'Browse folder' }).click()
+    await expect.poll(() => input.textContent()).toBe('@')
+    await menu.getByRole('option', { name: /first/ }).getByRole('button', { name: 'Browse folder' }).click()
+    await expect.poll(() => input.textContent()).toBe('@')
+    await menu.getByRole('option', { name: /second/ }).getByRole('button', { name: 'Browse folder' }).click()
+    await expect.poll(() => input.textContent()).toBe('@')
+    await menu.getByRole('option', { name: /evidence.txt/ }).waitFor()
+    await page.keyboard.press('Escape')
+    expect(await input.textContent()).toBe('@')
+    await writeComposerDraft(page, input, '')
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.evaluate(text => navigator.clipboard.writeText(text), pasted)
+    await input.click()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V')
+    await expect.poll(() => input.locator('[data-composer-chip="workspace-content"]').count()).toBe(1)
+    expect(await input.innerText()).toContain('Before')
+    expect(await input.innerText()).toContain('after')
+    expect(await input.innerText()).toContain(`[literal](${url})`)
+    const settled = scaffold.whenTurnSettled()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Enter')
+    const sessionId = await settled
+    const messages = (await readPersistedEvents(scaffold, sessionId))
+      .filter(event => event.type === 'user/message')
+      .flatMap(event => event.data.content.filter(part => part.type === 'text').map(part => part.text))
+    expect(messages.some(text => text.includes('Before @[Clipboard evidence](')
+      && text.includes('Verified workspace source body') && text.includes(' after'))).toBe(true)
+    expect(messages.some(text => text.includes(`\`[literal](${url})\``))).toBe(true)
+    expect(scaffold.ctx.spaceRegistry.snapshot(space.id).pages).toHaveLength(1)
+    expect(tripwire.pageErrors).toEqual([])
+  } catch (error) {
+    failures.push(error)
+    if (livePage !== undefined) await saveFailureShot(livePage, 'web-e2e-workspace-reference-paste')
+  } finally {
+    await browser.close()
+    try { await scaffold.close() } catch (error) { failures.push(error) }
+    if (failures.length > 0) throw new AggregateError(failures, 'Workspace reference browser scenario failed')
+  }
+}, 120_000)

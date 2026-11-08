@@ -205,8 +205,11 @@ export function probeFreePort(): Promise<number> {
  * @param page - the page under test.
  * @param root - host directory the workspace folder is staged in (the scaffold's `workspaceCwd`).
  * @param name - folder name staged and adopted as the workspace.
+ * @param composerRoot - owning conversation occurrence; defaults to the page for a single main conversation.
  */
-export async function connectFreshWorkspace(page: Page, root: string, name = 'workspace'): Promise<void> {
+export async function connectFreshWorkspace(
+  page: Page, root: string, name = 'workspace', composerRoot: Page | Locator = page,
+): Promise<void> {
   mkdirSync(join(root, name), { recursive: true })
   await page.getByRole('textbox', { name: 'Choose workspace' }).click()
   const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
@@ -218,7 +221,7 @@ export async function connectFreshWorkspace(page: Page, root: string, name = 'wo
   await dialog.getByRole('button', { name: 'Open', exact: true }).click()
   // The pick connected the workspace: the blank session's live composer
   // replaces the locked placeholder and enables.
-  await page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Describe what you want to build, / commands, @ files or sessions"]')
+  await composerRoot.locator('[data-composer-input][contenteditable="true"][data-placeholder="Describe what you want to build, / commands, @ files or sessions"]:visible')
     .waitFor({ timeout: 15_000 })
 }
 

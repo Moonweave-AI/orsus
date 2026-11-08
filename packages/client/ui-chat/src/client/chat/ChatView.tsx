@@ -1,22 +1,23 @@
 // An enclosing `[data-conversation-scroll]` owns scrolling when present;
 // otherwise this view owns it. Each row subscribes to one stable node key.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   NodeKey, RenderEntry,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InboxState } from '@deepseek-ai/dsh-agent/types'
-import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { InboxState } from '@moonweaveai/dsh-agent/types'
+import type { PendingSubmission } from '@moonweaveai/dsh-api-session-controller/client'
 import {
   Button, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@moonweaveai/dsh-client-ui-primitives'
 import { isAtOrOutside } from '../contract/group-tree.ts'
 import type { ChatFlowHookContext, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
+import { findMessageNode, type ChatMessageDestination } from '../navigation.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { TurnNavigator } from './TurnNavigator.tsx'
 import { mergeTurnRailItems } from './turn-rail-items.ts'
 import { useChatScroll } from './use-chat-scroll.ts'
-import { fileMediaUrl, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileMediaUrl, resolveWorkspacePath } from '@moonweaveai/dsh-util-workspace-path'
 import css from './ChatView.module.css'
 
 /** Host/OS refusal text for the file-open dialog; empty throws keep a locale fallback. */
@@ -59,9 +60,12 @@ const MOTION_TAIL_MS = 800
  */
 export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
-  sessionId, openFile, openExternalLink, loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, fileMentions,
-  usePresentation, useProjection, t,
+  sessionId, openFile, openExternalLink, openInternalLink, loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, fileMentions,
+  usePresentation, useProjection, useMessageNavigation, acknowledgeNavigation, actions, t,
 }: ChatViewSlotProps) {
+  const destination = useMessageNavigation(value => value)
+  const [loadedDestination, setLoadedDestination] = useState<ChatMessageDestination | null>(null)
+  const [navigationError, setNavigationError] = useState<string | null>(null)
   const order = useChat(s => s.order)
   const groupedEntries = useConversation(snapshot => snapshot.views.grouped('chat')?.entries)
   const entries = useMemo<readonly RenderEntry[]>(() => groupedEntries
@@ -109,6 +113,26 @@ export function ChatView({
   const openError = useSession(s => s.openError)
   const hasMore = useSession(s => s.hasMore)
   const loadingOlder = useSession(s => s.loadingOlder)
+  const navigationAttempt = useRef<ChatMessageDestination | null>(null)
+  const desiredNavigation = useRef<ChatMessageDestination | null>(null)
+  useEffect(() => {
+    desiredNavigation.current = openState === 'open' ? destination : null
+    navigationAttempt.current = null
+    setLoadedDestination(null)
+    setNavigationError(null)
+    return () => { desiredNavigation.current = null }
+  }, [destination, openState])
+  useEffect(() => {
+    if (destination === null || openState !== 'open' || loadingOlder || navigationAttempt.current === destination) return
+    navigationAttempt.current = destination
+    void loadThrough(destination.seq).then(() => {
+      if (desiredNavigation.current === destination) setLoadedDestination(destination)
+    }, (error: unknown) => {
+      if (desiredNavigation.current !== destination) return
+      setNavigationError(openFailureMessage(error, t('navigation.failed')))
+      acknowledgeNavigation(destination)
+    })
+  }, [destination, openState, loadingOlder, loadThrough, acknowledgeNavigation, t])
   const [fileOpenError, setFileOpenError] = useState<{ path: string; message: string } | null>(null)
   const [fileOpenBusy, setFileOpenBusy] = useState(false)
   // Close/retry must ignore a settlement that started before the latest
@@ -192,10 +216,27 @@ export function ChatView({
     loadedTurns: turnNavigationItems,
     transcriptView,
   })
+  useLayoutEffect(() => {
+    if (destination === null || loadedDestination !== destination || !scroll.initialized) return
+    const node = findMessageNode(nodeStore.values(), destination.seq)
+    if (node === undefined) {
+      setNavigationError(t('navigation.unavailable'))
+      acknowledgeNavigation(destination)
+      return
+    }
+    const process = nodeStore.processSource(node.key).getSnapshot()
+    if (process !== undefined) actions.setTurnProcessOpen(process.spec.turn, process.spec.answerStep ?? 0, true)
+    const frame = requestAnimationFrame(() => {
+      if (!scroll.navigateToMessage(node.key)) setNavigationError(t('navigation.unavailable'))
+      acknowledgeNavigation(destination)
+    })
+    return () => { cancelAnimationFrame(frame) }
+  }, [destination, loadedDestination, scroll.initialized, scroll.navigateToMessage, nodeStore, order, actions, acknowledgeNavigation, t])
   const flowContext = useMemo<ChatFlowHookContext>(() => ({ motion: scroll.motion }), [scroll.motion])
 
   return (
     <div className={css.frame}>
+      {navigationError === null ? null : <p role="alert">{navigationError}</p>}
       {scroll.initialized && (
         <TurnNavigator
           items={railItems}
@@ -223,7 +264,8 @@ export function ChatView({
                 </button>
               </div>
             )}
-            <MarkdownDelegateProvider openFile={requestOpenFile} openExternalLink={openExternalLink} fileImages={fileImages}>
+            <MarkdownDelegateProvider openFile={requestOpenFile} openExternalLink={openExternalLink}
+              openInternalLink={openInternalLink} fileImages={fileImages}>
               {renderSlot('conversation.chat.flow', {
                 entries, pendingInputs, lastInputTurn, deferCollapse,
                 cwd, openFile: requestOpenFile, inspectCall, forkAt, loadImage, fileMentions,

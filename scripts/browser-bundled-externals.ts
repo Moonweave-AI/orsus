@@ -36,6 +36,13 @@ function recorder(seen: Set<string>, workspaceNames: ReadonlySet<string>, follow
   return {
     name: 'dsh-browser-direct-dependencies',
     enforce: 'pre' as const,
+    buildEnd(this: Pick<Rolldown.PluginContext, 'getModuleIds' | 'getModuleInfo'>) {
+      for (const id of this.getModuleIds()) {
+        if (this.getModuleInfo(id)?.isEntry !== true) continue
+        const owner = browserPackageOfFile(id)
+        if (owner !== undefined && !workspaceNames.has(owner)) seen.add(owner)
+      }
+    },
     resolveId: {
       order: 'pre' as const,
       async handler(this: ResolveContext, source: string, importer: string | undefined) {
@@ -96,6 +103,7 @@ async function collectClientBundles(
     const client = configs.find(config => config.name === `${manifest.name}/client`)
     if (client === undefined) throw new Error(`browser notices: ${manifest.name} has no browser build config`)
     if (typeof client.inputOptions === 'function') throw new Error(`browser notices: ${manifest.name} needs resolved input options`)
+    if (typeof client.outputOptions === 'function') throw new Error(`browser notices: ${manifest.name} needs resolved output options`)
     const bundle = await Rolldown.rolldown({
       ...client.inputOptions,
       cwd: dir,
@@ -106,7 +114,7 @@ async function collectClientBundles(
       tsconfig: resolve(root, 'tsconfig.base.client.json'),
     })
     try {
-      await bundle.generate({ format: 'cjs', sourcemap: false })
+      await bundle.generate({ ...client.outputOptions, format: 'cjs', sourcemap: false })
     } finally {
       await bundle.close()
     }

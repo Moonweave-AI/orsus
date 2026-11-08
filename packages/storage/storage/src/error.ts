@@ -1,6 +1,6 @@
 /**
  * Error vocabulary for the storage hub and its backends.
- * @module @deepseek-ai/dsh-storage/src/error
+ * @module @moonweaveai/dsh-storage/src/error
  */
 
 /** Discriminant codes carried by every {@link StorageError}. */
@@ -10,7 +10,9 @@ export type StorageErrorCode =
   | 'duplicate-backend'
   | 'duplicate-mount'
   | 'version-mismatch'
+  | 'migration-unsupported'
   | 'malformed-medium'
+  | 'commit-uncertain'
   | 'closed'
 
 /**

@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": "11111111111111111111111111111111",
+      "title": "Ranked headline 1",
+      "url": "https://apnews.com/article/selected-story-11111111111111111111111111111111",
+      "publishedAt": "2026-11-07T01:37:52.000Z",
+      "summary": "AP Most Read · #1\nNative synopsis 1"
+    },
+    {
+      "id": "22222222222222222222222222222222",
+      "title": "Ranked headline 2",
+      "url": "https://apnews.com/article/selected-story-22222222222222222222222222222222",
+      "publishedAt": "2026-11-07T01:37:52.000Z",
+      "summary": "AP Most Read · #2\nNative synopsis 2"
+    }
+  ],
+  "content": {
+    "kind": "summary",
+    "text": "AP Most Read · #1\nNative synopsis 1",
+    "format": "text"
+  }
+}

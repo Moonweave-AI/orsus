@@ -57,7 +57,7 @@ export class AnimatedRows extends Component<AnimatedRowsProps> {
       || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
 
     const viewport = list.getBoundingClientRect()
-    const positions = this.readPositions()
+    const positions = this.readPositions(previous.rowKeys)
     const nextKeys = new Set(this.props.rowKeys)
     const removed = new Map<string, RowPosition>()
     for (const [key, row] of positions) {
@@ -127,9 +127,12 @@ export class AnimatedRows extends Component<AnimatedRowsProps> {
     this.clear()
   }
 
-  private readPositions(): Map<string, RowPosition> {
+  private readPositions(keys: readonly string[] = this.props.rowKeys): Map<string, RowPosition> {
     const list = this.list.current as HTMLDivElement
-    const rows = list.querySelectorAll<HTMLElement>('[data-row-key]')
+    const tracked = new Set(keys)
+    // A grouped row may contain its own keyed children; only the owner's keys participate in this animation.
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-row-key]'))
+      .filter(element => tracked.has(element.dataset.rowKey as string))
     return new Map(Array.from(rows, element => [element.dataset.rowKey as string, {
       element,
       rect: element.getBoundingClientRect(),

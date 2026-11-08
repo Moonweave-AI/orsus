@@ -1,9 +1,10 @@
 import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { join, relative, sep } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import { SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox'
-import LocalSandbox from '@deepseek-ai/dsh-sandbox-local'
+import { Context } from '@moonweaveai/cordis'
+import { SandboxUnavailableError, writableRoots } from '@moonweaveai/dsh-sandbox'
+import LocalSandbox from '@moonweaveai/dsh-sandbox-local'
 import { filterCommand, git, harness, repository, testAgent } from './harness.ts'
 
 let ctx: Context | undefined
@@ -32,7 +33,7 @@ afterEach(async () => {
 })
 
 // The local sandbox's POSIX kernel runners are covered here; Windows ACL enforcement has its own native lane.
-// Source-tree repositories stay outside the temporary directories independently writable under workspace-write.
+// Shared Git state in the denial case stays outside the independently writable temporary areas.
 describe.skipIf(!sandboxUsable)('worktree standing sandbox policy', () => {
   it('refuses creation under read-only policy without changing the Session directory', async () => {
     root = await repository(process.cwd())
@@ -75,8 +76,12 @@ describe.skipIf(!sandboxUsable)('worktree standing sandbox policy', () => {
   })
 
   it('does not widen a linked-checkout grant to the shared Git administration directory', async () => {
-    root = await repository(process.cwd())
+    root = await repository(homedir())
     const linked = join(root, 'linked')
+    const sharedGit = join(root, '.git')
+    const grants = writableRoots({ mode: 'workspace-write', workspaceRoot: linked })
+    expect(grants.every(path => relative(path, sharedGit).split(sep)[0] === '..'),
+      'Shared Git administration must be outside the existing write grants').toBe(true)
     await git(root, 'worktree', 'add', '-b', 'linked', linked)
     ctx = await harness(linked, {}, 'workspace-write')
     const agent = testAgent(ctx, linked)

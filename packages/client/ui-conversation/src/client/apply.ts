@@ -1,18 +1,18 @@
 /** Registers the target-neutral Conversation assembly, shell, input, and docks. */
-import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
-import type { Context } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
-import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
-import { IconPaperclipOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { createSnapshotStore, type BoundActions } from '@deepseek-ai/dsh-client-store'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@moonweaveai/dsh-client-product-analytics/client'
+import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
+import type { ISessions, SessionBinding } from '@moonweaveai/dsh-api-session-controller/client'
+import { IconPaperclipOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { createSnapshotStore, type BoundActions } from '@moonweaveai/dsh-client-store'
+import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 // Type-only service and declaration merges used by this assembly.
-import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { ShortcutCommandId, ShortcutFixedCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/dsh-client-ui-settings/client'
+import type { ShortcutCommandId, ShortcutFixedCommand } from '@moonweaveai/dsh-client-shortcuts/client'
 import { UiConversation } from './conversation/assembly.ts'
 import { UserText, PlainUserText, SessionReference } from './user-text/UserText.tsx'
 import { sessionReferenceRule } from './user-text/session-reference-rule.ts'
@@ -25,8 +25,8 @@ import type {
 import type { InputNotice } from './contract/input.ts'
 import type { ReferenceInsert } from './contract/draft-editor.ts'
 import { createConversationStore, readConversationViewPreference } from './stores.ts'
-import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
-import { relativizeToCwd, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { formatFileMention } from '@moonweaveai/dsh-file-reference/grammar'
+import { relativizeToCwd, workspaceTitleOf } from '@moonweaveai/dsh-util-workspace-path'
 import { ConversationController, UnsupportedImageMediaTypeError, isImageMediaType } from './service.ts'
 import type { IConversation } from './service.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
@@ -48,7 +48,7 @@ import { TRAJECTORY_VIEW_ID, resolveActiveView } from './view-selection.ts'
 import { en, NS, zh, type ConversationKey } from './locales.ts'
 import { CONVERSATION_SETTINGS_NAMESPACE, type ConversationSettings } from '../submission-settings.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Conversation shell, composer, queue, and dock copy. */
     conversation: ConversationKey
@@ -217,12 +217,12 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     }
     return tabs
   }
-  const activateView = (sessionId: SessionId, preferred: string | null): void => {
+  const activateView = (source: SessionBinding | SessionId, preferred: string | null): void => {
     const active = resolveActiveView(viewTabs(), preferred)
-    if (active !== undefined) uiConversation.binding(sessionId).activate(active.id)
+    if (active !== undefined) uiConversation.binding(source).activate(active.id)
   }
-  const restoreView = (sessionId: SessionId): void => {
-    activateView(sessionId, readConversationViewPreference(sessionId))
+  const restoreView = (binding: SessionBinding): void => {
+    activateView(binding, readConversationViewPreference(binding.sessionId))
   }
   const conversationViews = createSnapshotStore<readonly ViewTab[]>(viewTabs())
   const bindings = new Set<SessionBinding>()
@@ -242,7 +242,14 @@ export function apply(ctx: Context, config: Config = Config({})): void {
         return candidate !== undefined && tab.id === candidate.id && tab.label === candidate.label
       })
     if (!unchanged) conversationViews.set(next)
-    for (const binding of bindings) restoreView(binding.sessionId)
+    for (const binding of bindings) {
+      // Controller withdrawal precedes scoped cleanup; a retired generation owns no active View.
+      if (sessions.binding(binding.sessionId) !== binding) {
+        bindings.delete(binding)
+        continue
+      }
+      restoreView(binding)
+    }
   }
   ctx.effect(() => {
     const disposeViews = slots.subscribe('conversation.view', refreshViews)
@@ -315,7 +322,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       trackBinding(binding)
       const shell = inputHub.shellFor(binding)
       const conversation = uiConversation.binding(binding)
-      restoreView(binding.sessionId)
+      restoreView(binding)
       return {
         hooks: {
           conversation: conversation.snapshot,
@@ -355,7 +362,8 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
       },
-      selectWorkspace: workspaceId => workspaceNavigation.openWorkspace(workspaceId, (nextId) => {
+      selectWorkspace: (workspaceId, openWorkspace) => (openWorkspace
+        ?? ((id, prepare) => workspaceNavigation.openWorkspace(id, prepare)))(workspaceId, (nextId) => {
         if (sessionId !== undefined && nextId !== sessionId) {
           const from = inputHub.shell(sessionId)
           const draft = from.draftSnapshot
@@ -402,6 +410,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       return {
         hooks: {
           conversationViews,
+          externalViewRequest: uiConversation.viewRequestSource(sessionId),
           inspectCall: {
             getSnapshot: () => inspectionTarget() === undefined ? undefined : inspectCall,
             subscribe: (listener) => {
@@ -411,6 +420,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             },
           },
         },
+        acknowledgeExternalViewRequest: (request) => { uiConversation.acknowledgeViewRequest(sessionId, request) },
         bindDraftPersistence: write => inputHub.shell(sessionId).bindDraftPersistence(write),
         openView,
       }

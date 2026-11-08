@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Account state updates continue after default-model initialization refuses. */
 import { expect, it, vi, afterEach } from 'vitest'
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import { apply, type AccountSectionInjected } from '../src/client/index.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
@@ -26,6 +26,7 @@ it.each(['accepted', 'refused', 'disconnected', 'pending'] as const)('initialize
   }
   const frames: AccountView[] = [signedIn, signedIn, { status: 'signed-out', links, attempt: null }]
   const disposers: (() => void)[] = []
+  const refreshSessions = vi.fn(() => Promise.resolve())
   let operations: AccountSectionInjected | undefined
   const ctx = {
     effect: (install: () => (() => void) | undefined) => { const dispose = install(); if (dispose) disposers.push(dispose) },
@@ -44,6 +45,7 @@ it.each(['accepted', 'refused', 'disconnected', 'pending'] as const)('initialize
         return () => {}
       },
     },
+    sessions: { refresh: refreshSessions },
     remote: {
       $on: () => () => {},
       session: { initializeDefaultModel },
@@ -65,13 +67,14 @@ it.each(['accepted', 'refused', 'disconnected', 'pending'] as const)('initialize
     apply(ctx as never)
     await done.promise
     expect(initializeDefaultModel).toHaveBeenCalledExactlyOnceWith()
+    expect(refreshSessions).toHaveBeenCalledTimes(2)
     expect(observed).toEqual([
       { status: 'credential-stored', failed: false },
       { status: 'credential-stored', failed: false },
       { status: 'signed-out', failed: false },
     ])
     if (outcome === 'accepted' || outcome === 'pending') expect(log).not.toHaveBeenCalled()
-    else expect(log).toHaveBeenCalledWith('[deepseek-account] default model initialization failed', {
+    else expect(log).toHaveBeenCalledWith('[cantilune-account] default model initialization failed', {
       reason: outcome === 'refused' ? 'refused' : 'disconnected',
     })
     expect(operations?.hooks.account.getSnapshot()).toMatchObject({ view: { status: 'signed-out' }, failed: false })

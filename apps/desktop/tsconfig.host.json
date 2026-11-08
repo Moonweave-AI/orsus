@@ -15,7 +15,7 @@
       "path": "../../packages/util/home-paths"
     },
     {
-      "path": "../../packages/credentials/deepseek-account"
+      "path": "../../packages/credentials/cantilune-account"
     },
     {
       "path": "../../packages/api/gateway/tsconfig.host.json"
@@ -31,6 +31,12 @@
     },
     {
       "path": "../../packages/client/product-analytics/tsconfig.host.json"
+    },
+    {
+      "path": "../../packages/workspace/feed-collector"
+    },
+    {
+      "path": "../../packages/web/web-fetch-http"
     }
   ],
   "exclude": [

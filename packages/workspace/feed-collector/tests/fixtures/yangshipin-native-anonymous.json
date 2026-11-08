@@ -1,0 +1,25 @@
+{
+  "source": "https://jacc.ysp.cctv.cn",
+  "command": 24608,
+  "requestId": 2009381240,
+  "channelId": "510103",
+  "captureScope": "Anonymous read-only native format probe; no SMS, account, cookies or video credential. Not a following-success sample.",
+  "bytes": 3470,
+  "sha256": "af795ad0ce9b4fc4b21b7f07f496f2679c5ff36dbf3aba8749171e5941d64307",
+  "actor": "",
+  "itemTypes": [
+    20,
+    4,
+    12,
+    21,
+    21,
+    21,
+    21,
+    21,
+    21,
+    21,
+    21,
+    21,
+    21
+  ]
+}

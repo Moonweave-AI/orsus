@@ -2,12 +2,14 @@
 
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
-import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
-import { runProfile } from '@deepseek-ai/dsh/profile-boot'
-import type {} from '@deepseek-ai/dsh-client-connection'
-import type {} from '@deepseek-ai/dsh-host-webserver'
-import type {} from '@deepseek-ai/dsh-deepseek-account'
-import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/dsh-app-boot'
+import { runProfile } from '@moonweaveai/dsh/profile-boot'
+import type {} from '@moonweaveai/dsh-client-connection'
+import type {} from '@moonweaveai/dsh-host-webserver'
+import type {} from '@moonweaveai/dsh-cantilune-account'
+import { DESKTOP_FEED_IPC_ARGUMENT } from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
+import * as desktopFeeds from './feeds.ts'
 import * as desktopOffice from './office.ts'
 
 import { installDesktopUpdateTaskControl } from './update-tasks.ts'
@@ -16,10 +18,12 @@ import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOfficeEngineResolution } from './office-engine.ts'
 
 async function main(): Promise<void> {
-  const runtimeDir = process.argv[2] as string
-  const projectDir = process.argv[3] as string
+  const feedChannel = process.argv.at(-1) === DESKTOP_FEED_IPC_ARGUMENT
+  const args = process.argv.slice(2, feedChannel ? -1 : undefined)
+  const runtimeDir = args[0] as string
+  const projectDir = args[1] as string
   installOfficeEngineResolution(runtimeDir)
-  const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
+  const installAnchor = join(runtimeDir, 'node_modules', '@moonweaveai', 'dsh', 'package.json')
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
   reportSkippedBundles('dsh', profile)
   const application = runProfile({
@@ -28,19 +32,20 @@ async function main(): Promise<void> {
     resolvedProfile: { profile, installAnchor },
     patchFiles: [],
     args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
-    ...(process.argv[5] === undefined ? {} : {
+    ...(args[3] === undefined ? {} : {
       packageManager: {
         command: process.execPath,
-        args: ['--expose-internals', process.argv[5]],
+        args: ['--expose-internals', args[3]],
         env: {
           ELECTRON_RUN_AS_NODE: '1',
           DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
-          PATH: `${process.argv[6] ?? ''}${delimiter}${process.env.PATH ?? ''}`,
+          PATH: `${args[4] ?? ''}${delimiter}${process.env.PATH ?? ''}`,
         },
       },
     }),
   })
   let stopping: Promise<void> | undefined
+  const isStopping = (): boolean => stopping !== undefined
   const control: {
     updateTasks?: ReturnType<typeof installDesktopUpdateTaskControl>
     quitInspection?: ReturnType<typeof installDesktopQuitInspection>
@@ -90,18 +95,31 @@ async function main(): Promise<void> {
   })
   process.once('disconnect', () => { void stop() })
   const { ctx } = await application
+  if (isStopping()) return
+  if (feedChannel) {
+    try {
+      await ctx.plugin(desktopFeeds)
+    } catch (error) {
+      if (!isStopping()) throw error
+      return
+    }
+  }
+  if (isStopping()) return
   control.updateTasks = installDesktopUpdateTaskControl(ctx)
   control.quitInspection = installDesktopQuitInspection(ctx)
   await ctx.plugin(desktopOffice, {
     runtimeDir,
-    source: process.argv[4] ?? join(runtimeDir, '..', 'runtime', 'primary-runtime'),
+    source: args[2] ?? join(runtimeDir, '..', 'runtime', 'primary-runtime'),
     root: join(resolveDshHome(), 'dsh-runtimes', 'dsh-primary-runtime'),
   })
   installPlatformSessionPublisher(ctx, (session) => {
     if (process.connected) process.send?.({ type: 'platform-session', session })
   })
   const url = ctx.connection.authenticatedUrl(`${ctx.webServer.protocol}//127.0.0.1:${String(ctx.webServer.port)}`)
-  if (process.connected) process.send?.({ type: 'ready', url, injections: ctx.webServer.collectIndexInjections() }, (error) => { if (error !== null) console.error(error) })
+  if (process.connected) process.send?.({
+    type: 'ready', url, injections: ctx.webServer.collectIndexInjections(),
+    ...(feedChannel ? { feedChannel: true } : {}),
+  }, (error) => { if (error !== null) console.error(error) })
 }
 
 /** Upper bound of the startup diagnostic carried over IPC; the head holds the message and stack. */

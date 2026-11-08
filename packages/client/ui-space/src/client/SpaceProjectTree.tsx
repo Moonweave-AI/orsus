@@ -1,0 +1,115 @@
+/** Linked project directories share the workspace sidebar while open files remain in the main area. */
+import { useState, type KeyboardEvent } from 'react'
+import { FileTypeIcon, Tooltip, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
+  IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import type { SpaceActions, SpaceScreen } from './store.ts'
+import type { SpaceTranslate } from './SpacePage.tsx'
+import { projectScope, projectTabKey, type ProjectWorkbenchState } from './project.ts'
+import css from './SpaceProjectTree.module.css'
+
+/**
+ * Render authorized linked roots and independently expandable directory nodes.
+ * @param props - workspace state, real directory actions, and navigation callbacks.
+ * @returns the sidebar project section; browsing does not create workspace pages.
+ */
+export function SpaceProjectTree({ screen, actions, t, active, onOpen, onManage }: {
+  readonly screen: SpaceScreen
+  readonly actions: SpaceActions
+  readonly t: SpaceTranslate
+  readonly active: boolean
+  readonly onOpen: () => void
+  readonly onManage: () => void
+}) {
+  const [expanded, setExpanded] = useState(true)
+  const mounts = screen.snapshot?.mounts.filter(mount => mount.status === 'active') ?? []
+  const state = screen.projectWorkspaces?.[projectScope(screen.spaceId, screen.actorId)]
+  return <section className={css.section} aria-label={t('project.section')}>
+    <header className={css.header}>
+      <button type="button" className={css.heading} aria-expanded={expanded} onClick={() => { setExpanded(value => !value) }}>
+        <span>{t('project.section')}</span>
+        {expanded ? <IconChevronDownOutlineRegular size={12} /> : <IconChevronRightOutlineRegular size={12} />}
+      </button>
+      <Tooltip portal label={t('project.attach')}><button type="button" className={css.iconButton}
+        aria-label={t('project.attach')} onClick={onManage}><IconPlusOutlineRegular size={14} /></button></Tooltip>
+    </header>
+    {!expanded ? null : mounts.length === 0 ? <p className={css.hint}>{t('project.empty')}</p>
+      : <ul className={css.tree} role="tree" aria-label={t('project.explorer')}>
+        {mounts.map(mount => <ProjectNode key={mount.id} mountId={mount.id} path="" name={mount.label ?? t('project.root')}
+          kind="directory" state={state} actions={actions} t={t} active={active} onOpen={onOpen} />)}
+      </ul>}
+  </section>
+}
+
+function ProjectNode({ mountId, path, name, kind, state, actions, t, active, onOpen }: {
+  readonly mountId: string
+  readonly path: string
+  readonly name: string
+  readonly kind: 'directory' | 'file' | 'other'
+  readonly state: ProjectWorkbenchState | undefined
+  readonly actions: SpaceActions
+  readonly t: SpaceTranslate
+  readonly active: boolean
+  readonly onOpen: () => void
+}) {
+  const key = projectTabKey(mountId, path)
+  const directory = state?.directories[key]
+  const expanded = kind === 'directory' && directory?.expanded === true
+  const selected = kind === 'file' && active && state?.selected === key
+  const activate = (): void => {
+    if (kind === 'directory') void actions.toggleProjectDirectory(mountId, path)
+    else if (kind === 'file') { onOpen(); void actions.openProjectFile(mountId, path) }
+  }
+  const keydown = (event: KeyboardEvent<HTMLLIElement>): void => {
+    if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return
+    const item = event.currentTarget
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); return }
+    if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      if (kind === 'directory' && !expanded) activate()
+      else item.querySelector<HTMLElement>('[role="group"] > [role="treeitem"]')?.focus()
+      return
+    }
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      if (expanded) activate()
+      else item.parentElement?.closest<HTMLElement>('[role="treeitem"]')?.focus()
+      return
+    }
+    const items = [...(item.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])') ?? [])]
+    const index = items.indexOf(item)
+    const target = event.key === 'ArrowDown' ? items[index + 1] : event.key === 'ArrowUp' ? items[index - 1]
+      : event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1) : undefined
+    if (target !== undefined) { event.preventDefault(); target.focus() }
+  }
+  return <li role="treeitem" aria-label={name} aria-expanded={kind === 'directory' ? expanded : undefined}
+    aria-selected={kind === 'file' ? selected : undefined} aria-disabled={kind === 'other' || undefined}
+    aria-busy={directory?.loading || undefined} tabIndex={kind === 'other' ? -1 : 0}
+    className={css.item} onKeyDown={keydown} onClick={(event) => {
+      if (!(event.target instanceof Element) || (event.target !== event.currentTarget
+        && !event.currentTarget.firstElementChild?.contains(event.target)) || event.target.closest('button') !== null) return
+      event.currentTarget.focus()
+      activate()
+    }}>
+    <div className={css.row} data-active={selected}>
+      <span className={css.disclosure}>{kind === 'directory'
+        ? expanded ? <IconChevronDownOutlineRegular size={13} /> : <IconChevronRightOutlineRegular size={13} /> : null}</span>
+      {kind === 'directory' ? <IconFolderOpenOutlineRegular size={16} /> : <FileTypeIcon path={name} size={16} />}
+      <span className={css.name}>{name}</span>
+      {directory?.loading ? <span className={css.loading} role="status" aria-label={t('project.loading')}>
+        <IconRefreshOutlineRegular size={13} /></span> : kind === 'directory'
+        ? <Tooltip portal label={t('project.reloadNamed', { name })}><button type="button" className={css.refresh}
+          aria-label={t('project.reloadNamed', { name })} onClick={() => { void actions.reloadProjectDirectory(mountId, path) }}>
+          <IconRefreshOutlineRegular size={13} /></button></Tooltip> : null}
+    </div>
+    {!expanded ? null : <ul role="group" className={css.children}>
+      {directory.entries.map(entry => <ProjectNode key={entry.relativePath} mountId={mountId} path={entry.relativePath}
+        name={entry.name} kind={entry.kind} state={state} actions={actions} t={t} active={active} onOpen={onOpen} />)}
+      {directory.error === null ? null : <li role="none" className={css.notice}>
+        <p role="alert">{directory.error}</p><button type="button" onClick={() => { void actions.reloadProjectDirectory(mountId, path) }}>
+          <IconRefreshOutlineRegular size={13} />{t('editor.retry')}</button></li>}
+      {directory.truncated ? <li role="none" className={css.hint}>{t('project.truncated')}</li> : null}
+      {!directory.loading && directory.error === null && directory.entries.length === 0
+        ? <li role="none" className={css.hint}>{t('project.emptyDirectory')}</li> : null}
+    </ul>}
+  </li>
+}

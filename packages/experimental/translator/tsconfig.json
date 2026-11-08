@@ -33,13 +33,13 @@
       "path": "../../llm/llm"
     },
     {
-      "path": "../../llm/llm-deepseek"
+      "path": "../../llm/llm-cantilune"
     },
     {
-      "path": "../../llm/llm-deepseek-api-key"
+      "path": "../../llm/llm-cantilune-api-key"
     },
     {
-      "path": "../../llm/llm-deepseek-account"
+      "path": "../../llm/llm-cantilune-account"
     },
     {
       "path": "../../credentials/credentials"

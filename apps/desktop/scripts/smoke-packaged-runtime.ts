@@ -1,11 +1,18 @@
-/** Validate the assembled application, including native Office conversion outside ASAR. */
+/** Validate the assembled application, including the feed worker and native Office conversion. */
+import { execFile } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseArgs } from 'node:util'
+import { parseArgs, promisify } from 'node:util'
+import { readAsar } from 'app-builder-lib/out/asar/asar.js'
 import { desktopArtifactOutput, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
+import { desktopNodeEnvironment } from '../src/node-environment.ts'
 import { readDesktopRuntime, verifyDesktopRuntime } from '../src/runtime-tree.ts'
-import { verifyWindowsCode } from './windows-runtime-signature.mjs'
 import { smokePreparedRuntime } from './smoke-prepared-runtime.ts'
 import { resolveDesktopPackageTarget } from './package-target.ts'
+import { scrubWindowsSigningEnvironment } from './windows-sign.mjs'
+import { verifyWindowsCode } from './windows-runtime-signature.mjs'
+import { resolveMacOSSigningEnvironment } from './desktop-release-environment.mjs'
+import { verifyMessageRuntime } from './message-runtime-payload.ts'
 
 const paths = resolveDesktopTargetBuildPaths()
 const { values } = parseArgs({ options: { unsigned: { type: 'boolean', default: false }, 'skip-notarization': { type: 'boolean', default: false } }, allowPositionals: false })
@@ -13,10 +20,100 @@ const target = resolveDesktopBuildTarget()
 const windows = target === 'win-x64'
 const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skipNotarization: values['skip-notarization'] }).directory
 const application = windows ? join(artifacts, 'win-unpacked')
-  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app', 'Contents')
+  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'Cantilune.app', 'Contents')
 const resources = join(application, windows ? 'resources' : 'Resources')
-const executable = windows ? join(application, 'DeepSeek Harness.exe') : join(application, 'MacOS', 'DeepSeek Harness')
+const executable = windows ? join(application, 'Cantilune.exe') : join(application, 'MacOS', 'Cantilune')
+const archivePath = join(resources, 'app.asar')
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   resolveDesktopPackageTarget(target))
 if (windows && !values.unsigned) await verifyWindowsCode(application)
-await smokePreparedRuntime(join(resources, 'app.asar', 'dsh'), executable, join(resources, 'runtime'), descriptor)
+if (!windows) await verifyMessageRuntime(join(resources, 'runtime', 'messages'), target === 'mac-arm64' ? 'arm64' : 'x64',
+  values.unsigned ? undefined : resolveMacOSSigningEnvironment(process.env))
+const archive = await readAsar(archivePath)
+const messagesProfile = join('dsh', 'node_modules', '@moonweaveai', 'dsh-experimental-messages-profile', 'cordis.patch.yml')
+if ((await archive.readFile(messagesProfile)).length === 0) {
+  throw new Error('desktop messages: empty optional profile patch')
+}
+if (!windows) {
+  const preparation = join('node_modules', '@moonweaveai', 'dsh-experimental-messages', 'native', 'qq')
+  for (const file of ['prepare_macos.py', 'entry.cjs']) {
+    const path = join(preparation, file)
+    const bytes = await readFile(join(`${archivePath}.unpacked`, 'dsh', path))
+    if (bytes.length === 0 || !bytes.equals(await readFile(join(paths.dsh, path)))) {
+      throw new Error(`desktop messages: QQ preparation file changed during packaging: ${file}`)
+    }
+  }
+}
+for (const entry of [
+  'lib/feed-worker.js',
+  'node_modules/@jackwener/opencli/package.json',
+  'node_modules/@wppconnect/wa-js/LICENSE',
+  'node_modules/@wppconnect/wa-js/dist/wppconnect-wa.js',
+  'node_modules/@wppconnect/wa-js/dist/wppconnect-wa.js.LICENSE.txt',
+  'node_modules/@moonweaveai/dsh-feed-collector/lib/types/desktop-provider.js',
+  'node_modules/@moonweaveai/dsh-http-proxy/lib/index.js',
+  'node_modules/@moonweaveai/dsh-llm/lib/index.js',
+  'node_modules/@moonweaveai/dsh-timeout/lib/index.js',
+  'node_modules/@moonweaveai/dsh-web/lib/index.js',
+]) {
+  if ((await archive.readFile(join(...entry.split('/')))).length === 0) {
+    throw new Error(`desktop package: empty bundled feed file ${entry}`)
+  }
+}
+// Exercise feed dependencies and worker startup without a browser or provider request.
+await promisify(execFile)(executable, ['--input-type=module', '--eval', `
+  import { readFile, realpath } from 'node:fs/promises'
+  import { once } from 'node:events'
+  import { createRequire } from 'node:module'
+  import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+  import { pathToFileURL } from 'node:url'
+  import { Worker } from 'node:worker_threads'
+  const entry = pathToFileURL(process.argv[1])
+  const sdk = await readFile(createRequire(entry).resolve('@wppconnect/wa-js'), 'utf8')
+  if (!sdk.includes('self.WPP=')) throw new Error('Invalid packaged WhatsApp Web SDK')
+  const archivePath = await realpath(dirname(dirname(process.argv[1])))
+  const collectorPath = join(archivePath, 'node_modules', '@moonweaveai', 'dsh-feed-collector', 'package.json')
+  const require = createRequire(pathToFileURL(collectorPath))
+  const manifestPath = require.resolve('postal-mime/package.json')
+  const manifestLocation = relative(archivePath, manifestPath)
+  if (!manifestLocation || isAbsolute(manifestLocation) || manifestLocation.split(sep)[0] === '..') {
+    throw new Error('Packaged feed worker resolved the MIME parser outside the archive')
+  }
+  const manifest = require(manifestPath)
+  if (manifest.version !== require(collectorPath).dependencies['postal-mime']) {
+    throw new Error('Unexpected packaged MIME parser version')
+  }
+  if (!(await readFile(join(dirname(manifestPath), 'LICENSE.txt'), 'utf8')).trim()) {
+    throw new Error('Empty packaged MIME parser license')
+  }
+  const { default: PostalMime } = await import(pathToFileURL(join(dirname(manifestPath), manifest.exports['.'].import)).href)
+  const parsed = await PostalMime.parse([
+    'From: smoke@example.test', 'Subject: Packaged MIME', 'Content-Type: text/plain; charset=UTF-8', '', 'Packaged body',
+  ].join(String.fromCharCode(13, 10)))
+  if (parsed.subject !== 'Packaged MIME' || parsed.text?.trim() !== 'Packaged body') {
+    throw new Error('Packaged MIME parser did not decode the fixture')
+  }
+  const rssManifestPath = require.resolve('feedsmith/package.json')
+  const rssManifestLocation = relative(archivePath, rssManifestPath)
+  if (!rssManifestLocation || isAbsolute(rssManifestLocation) || rssManifestLocation.split(sep)[0] === '..') {
+    throw new Error('Packaged feed worker resolved the RSS parser outside the archive')
+  }
+  const rssEntry = require(rssManifestPath).exports['.'].import.default
+  const { parseFeed } = await import(pathToFileURL(join(dirname(rssManifestPath), rssEntry)).href)
+  const rss = parseFeed('<rss version="2.0"><channel><title>Archive fixture</title><link>https://example.test/</link><description>RSS fixture</description>'
+    + '<item><title>Packaged RSS</title><link>https://example.test/item</link></item></channel></rss>')
+  if (rss.format !== 'rss' || rss.feed.items?.[0]?.title !== 'Packaged RSS') {
+    throw new Error('Packaged RSS parser did not decode the fixture')
+  }
+  const worker = new Worker(entry, {
+    execArgv: [],
+    workerData: { source: '', operation: 'F1', maxItems: 1, maxBytes: 1024, timeoutMs: 1000 },
+  })
+  const [result] = await once(worker, 'message')
+  if (result?.status !== 'failed') throw new Error('Unexpected packaged feed worker response')
+`, join(archivePath, 'lib/feed-worker.js')], {
+  env: desktopNodeEnvironment(executable, undefined, { ...scrubWindowsSigningEnvironment(process.env), NODE_OPTIONS: '', NODE_PATH: '' }),
+  timeout: 15_000,
+  windowsHide: true,
+})
+await smokePreparedRuntime(join(archivePath, 'dsh'), executable, join(resources, 'runtime'), descriptor)

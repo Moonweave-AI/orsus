@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/workspace/project-graph/README.md
+/:
+  en: 69717ce9e5d607ff
+  zh: 53cfc412f4d384cc
+/moonweaveai-dsh-project-graph:
+  en: c6ab6c36bbf10177
+  zh: e13bfabd5547b90f
+/moonweaveai-dsh-project-graph/summary:
+  en: 8d8dc6d562dcbca4
+  zh: 5e3589a42f83955b
+/moonweaveai-dsh-project-graph/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 709a51be1ee43990
+/moonweaveai-dsh-project-graph/use-this-package:
+  en: 8b74ee9c77e5d8cf
+  zh: fc0127dd5adaf3b9
+/moonweaveai-dsh-project-graph/understand-the-implementation:
+  en: cdcff40dde6998fb
+  zh: f473575e0b2a6d54
+/moonweaveai-dsh-project-graph/further-exploration:
+  en: 9ae8f1d1ec71ad46
+  zh: 277c5df0c6e4715f
+/moonweaveai-dsh-project-graph/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-project-graph/model-experience/project-navigation:
+  en: 2f94e8d4fd639b04
+  zh: d1bb54d8ed147445
+/moonweaveai-dsh-project-graph/model-experience/project-navigation/what-the-model-sees:
+  en: bb19d3959e7b83d4
+  zh: 29147d4b50a6af76
+/moonweaveai-dsh-project-graph/model-experience/project-navigation/token-effect:
+  en: 127598e3e8361a2c
+  zh: e01519a18216dd97
+/moonweaveai-dsh-project-graph/model-experience/project-navigation/kv-cache-effect:
+  en: 2ce6d5b6a446dfe9
+  zh: 2914385ea32bb8fa
+/moonweaveai-dsh-project-graph/known-limitations-and-deferred-work:
+  en: e80ea8134e0b0026
+  zh: 76ab871f66d362d8
+/moonweaveai-dsh-project-graph/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

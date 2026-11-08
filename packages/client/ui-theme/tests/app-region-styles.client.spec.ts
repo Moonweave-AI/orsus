@@ -118,6 +118,16 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     markup: 'client/ui-settings-account/src/client/PlatformOverlay.tsx',
     height: ['height', '48px'],
   },
+  {
+    file: 'client/ui-space/src/client/SpaceTeams.module.css',
+    selector: '.header',
+    markup: 'client/ui-space/src/client/SpaceTeams.tsx',
+  },
+  {
+    file: 'client/ui-space/src/client/SpaceTeamWorkbench.module.css',
+    selector: '.header',
+    markup: 'client/ui-space/src/client/SpaceTeamWorkbench.tsx',
+  },
 ]
 
 /**

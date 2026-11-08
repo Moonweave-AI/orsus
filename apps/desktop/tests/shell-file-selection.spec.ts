@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { Packager, type Configuration, type PlatformSpecificBuildOptions } from 'app-builder-lib'
 import { readAsar } from 'app-builder-lib/out/asar/asar.js'
-import type { FileMatcher } from 'app-builder-lib/out/fileMatcher.js'
+import { getFileMatchers, type FileMatcher } from 'app-builder-lib/out/fileMatcher.js'
 import { MacPackager } from 'app-builder-lib/out/macPackager.js'
 import { PM } from 'app-builder-lib/out/node-module-collector/index.js'
 import type { PlatformPackager } from 'app-builder-lib/out/platformPackager.js'
@@ -12,6 +12,7 @@ import type { ResolvedFileSet } from 'app-builder-lib/out/util/appFileCopier.js'
 import { WinPackager } from 'app-builder-lib/out/winPackager.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
+import { readBundledWhatsAppSdk } from '../src/feed-whatsapp-sdk.ts'
 
 const require = createRequire(import.meta.url)
 // The locked builder exports these packaging operations without declarations.
@@ -19,7 +20,9 @@ const { getNodeModuleFileMatcher } = require('app-builder-lib/out/fileMatcher.js
   getNodeModuleFileMatcher: (app: string, destination: string, expand: (value: string) => string,
     options: PlatformSpecificBuildOptions, packager: Packager) => FileMatcher
 }
-const { computeNodeModuleFileSets } = require('app-builder-lib/out/util/appFileCopier.js') as {
+const { computeFileSets, computeNodeModuleFileSets } = require('app-builder-lib/out/util/appFileCopier.js') as {
+  computeFileSets: (matchers: FileMatcher[], transformer: null,
+    packager: PlatformPackager<PlatformSpecificBuildOptions>, isElectronCompile: false) => Promise<ResolvedFileSet[]>
   computeNodeModuleFileSets: (packager: PlatformPackager<PlatformSpecificBuildOptions>, matcher: FileMatcher) => Promise<ResolvedFileSet[]>
 }
 const { AsarPackager } = require('app-builder-lib/out/asar/asarUtil.js') as {
@@ -35,7 +38,14 @@ it.each([
   const resources = join(root, 'resources')
   const destination = join(resources, 'app')
   await mkdir(resources, { recursive: true })
-  const manifest = { name: 'fixture', version: '1.0.0', dependencies: { shell: '1.0.0', '@fixture/shared': '2.0.0' } }
+  const sdkDirectory = 'node_modules/@wppconnect/wa-js'
+  const sdkInstalled = join(dirname(require.resolve('@wppconnect/wa-js')), '..')
+  const sdkManifest = JSON.parse(await readFile(join(sdkInstalled, 'package.json'), 'utf8')) as { version: string }
+  const manifest = { name: 'fixture', version: '1.0.0', dependencies: {
+    shell: '1.0.0',
+    '@fixture/shared': '2.0.0',
+    '@wppconnect/wa-js': sdkManifest.version,
+  } }
   const packages = [
     ['node_modules/shell', { name: 'shell', version: '1.0.0', dependencies: { '@fixture/shared': '1.0.0' } }],
     ['node_modules/@fixture/shared', { name: '@fixture/shared', version: '2.0.0' }],
@@ -59,7 +69,16 @@ it.each([
       originals.set(file, contents)
     }
   }
+  const sdkAssets = ['package.json', 'LICENSE', 'dist/wppconnect-wa.js', 'dist/wppconnect-wa.js.LICENSE.txt']
+  await mkdir(join(appDir, sdkDirectory, 'dist'), { recursive: true })
+  for (const name of sdkAssets) {
+    await writeFile(join(appDir, sdkDirectory, name), await readFile(join(sdkInstalled, name)))
+  }
   await writeFile(join(appDir, 'package.json'), JSON.stringify(manifest))
+  const workerSource = 'export const bundledWorker = true\n'
+  await mkdir(join(appDir, 'lib/types'), { recursive: true })
+  await writeFile(join(appDir, 'lib/feed-worker.js'), workerSource)
+  await writeFile(join(appDir, 'lib/types/feed-worker.js'), 'export const bundledWorker = false\n')
   const desktopConfig = createElectronBuilderConfig({
     DSH_DESKTOP_APP_ID: 'com.example.shell-files',
     DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
@@ -89,17 +108,33 @@ it.each([
   const matcher = getNodeModuleFileMatcher(appDir, destination, value => value, packager.platformSpecificBuildOptions, info)
   const fileSets = await computeNodeModuleFileSets(packager, matcher)
   expect(fileSets.map(set => relative(destination, set.destination).replaceAll('\\', '/')).sort())
-    .toEqual(packages.map(([directory]) => directory).sort())
+    .toEqual([...packages.map(([directory]) => directory), sdkDirectory].sort())
+  const [appMatcher] = getFileMatchers(config, 'files', destination, {
+    macroExpander: value => value,
+    customBuildOptions: packager.platformSpecificBuildOptions,
+    globalOutDir: root,
+    defaultSrc: appDir,
+  }) ?? []
+  if (appMatcher === undefined) throw new Error('Missing application file matcher')
+  const appFiles = await computeFileSets([appMatcher], null, packager, false)
   const consoleLog = console.log
   try {
     await new AsarPackager(packager, {
       defaultDestination: destination, resourcePath: resources, options: { smartUnpack: false },
-    }).pack(fileSets)
+    }).pack([...appFiles, ...fileSets])
   } finally {
     // Builder temporarily intercepts console.log while writing ASAR.
     console.log = consoleLog
   }
   const archive = await readAsar(join(resources, 'app.asar'))
+  expect((await archive.readFile(join('lib', 'feed-worker.js'))).toString('utf8')).toBe(workerSource)
+  for (const name of sdkAssets) {
+    expect(await archive.readFile(join(sdkDirectory, name))).toEqual(await readFile(join(sdkInstalled, name)))
+  }
+  const sdk = (await archive.readFile(join(sdkDirectory, 'dist/wppconnect-wa.js'))).toString('utf8')
+  expect(sdk).toBe(await readBundledWhatsAppSdk())
+  expect(sdk).toContain('self.WPP=')
+  expect(archive.getNode(join('lib', 'types'))).toBeUndefined()
   for (const [directory] of packages) {
     for (const name of [...retained, 'package.json']) {
       expect(await archive.readFile(join(directory, name))).toEqual(originals.get(join(appDir, directory, name)))

@@ -1,0 +1,602 @@
+/** Selected task evidence stays immutable through shared-page edits, retries, and native receipt recovery. */
+import { createHash } from 'node:crypto'
+import { afterEach, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import Storage from '@moonweaveai/dsh-storage'
+import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import SpaceRegistry, { TaskEvidenceCandidateId, type RunArtifactRecord, type TaskEvidenceCandidate,
+  type TaskEvidenceInputBinding } from '../src/index.ts'
+import { acceptanceRecord, taskMetaRecord, type RevisionRecord } from '../src/spec.ts'
+import { makeTaskEvidenceCandidate, taskEvidenceCandidateRecord } from '../src/task-candidate.ts'
+
+const contexts: Context[] = []
+afterEach(async () => { for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose() })
+
+async function boot(pool = new MemoryMediaPool()) {
+  const ctx = new Context(); contexts.push(ctx)
+  await ctx.plugin(Storage)
+  ctx.storage.backend.register('memory', new MemoryStorageBackend(pool))
+  const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+  ctx.storage.mount('domain', facility); ctx.provide('storageDomain', facility)
+  await ctx.plugin(SpaceRegistry)
+  return { ctx, registry: ctx.spaceRegistry, pool }
+}
+
+function selected(registry: SpaceRegistry, taskId: string): TaskEvidenceCandidate {
+  const candidate = registry.getTaskEvidenceCandidate(taskId, 'owner')
+  if (candidate === undefined) throw new Error('Submitted evidence must have an immutable selection')
+  return candidate
+}
+
+function artifactAt(artifact: RunArtifactRecord, revision: RevisionRecord & { id: string }): RunArtifactRecord {
+  return { ...artifact, revisionId: revision.id, version: revision.id, mediaType: revision.mediaType,
+    digest: revision.digest ?? (revision.text === null ? null : createHash('sha256').update(revision.text).digest('hex')) }
+}
+
+async function task(registry: SpaceRegistry, spaceId: string, title: string, outputPageId: string,
+  pins: readonly { pageId: string; revisionId: string }[] = [], inputBindings?: readonly TaskEvidenceInputBinding[], sessionId?: string) {
+  const page = await registry.createPage({ spaceId, title, kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  await registry.saveTask(page.page.id, 1, { objective: title, acceptanceCriteria: 'Exact selected evidence supports the claim', outputPageId })
+  await registry.transitionTask(page.page.id, 'queued', 'owner')
+  const started = await registry.startRun({ taskPageId: page.page.id, ownerPrincipalId: 'worker', toolPreset: 'write',
+    readablePageIds: [...new Set(pins.map(pin => pin.pageId))], inputRevisionIds: pins,
+    ...(sessionId === undefined ? {} : { hold: true }),
+    ...(inputBindings === undefined ? {} : { inputBindings }) })
+  if (sessionId !== undefined) {
+    await registry.attachRunSession(started.run.id, sessionId)
+    await registry.activateRun(started.run.id)
+  }
+  return { taskId: page.page.id, runId: started.run.id }
+}
+
+async function register(registry: SpaceRegistry, runId: string, pageId: string, revisionId: string) {
+  await registry.registerRunArtifacts(runId, 'owner', [{ kind: 'page', pageId, revisionId, version: revisionId,
+    evidence: 'Independent reviewer must inspect this exact retained output' }])
+}
+
+async function approveSuccessor(registry: SpaceRegistry, taskId: string, runId: string, ruleId: string,
+  candidate: TaskEvidenceCandidate) {
+  const agreement = registry.snapshot(registry.getRun(runId).spaceId).taskMeta.find(item => item.pageId === taskId)
+  if (agreement === undefined) throw new Error('The task agreement must be retained')
+  const previous = registry.getAcceptanceDecision(runId)
+  if (previous === undefined) throw new Error('Successor approval needs its original independent receipt')
+  await registry.saveTask(taskId, agreement.revision, { acceptanceRuleId: ruleId })
+  registry.registerAcceptanceBaseline((_run, decision) => decision.ruleId === ruleId ? decision.reviewedInputs : undefined)
+  return registry.revalidateRunAcceptance(runId, 'owner', 'Independently inspected the selected exact evidence', ruleId, {
+    candidateId: candidate.id, artifacts: candidate.artifacts, reviewInputPins: candidate.inputPins,
+    expectedAcceptanceDecisionId: previous.id,
+  })
+}
+
+it('publishes submission, task state and canonical evidence together, with no cache publication on failure', async () => {
+  const { registry, pool, ctx } = await boot(), space = await registry.createSpace('Atomic selected submission')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Result' })
+  const attempt = await task(registry, space.id, 'Producer', output.page.id)
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  pool.beforeBatch = async (mutations) => {
+    if (!mutations.some(item => item.operation === 'put' && item.table === 'task_evidence_candidates')) return
+    delete pool.beforeBatch
+    throw new Error('injected candidate write failure')
+  }
+  await expect(registry.submitRun(attempt.runId)).rejects.toThrow('injected candidate write failure')
+  expect(registry.getRun(attempt.runId).phase).toBe('running')
+  expect(registry.getPage(attempt.taskId)?.status).toBe('running')
+  expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner')).toBeUndefined()
+  expect(pool.media.get('space')?.tables.get('task_evidence_candidates')?.size ?? 0).toBe(0)
+  await registry.submitRun(attempt.runId)
+  const candidate = selected(registry, attempt.taskId)
+  expect(candidate.artifacts).toMatchObject([{ revisionId: output.revision.id }])
+  const { id, createdAt, ...evidence } = candidate
+  expect(makeTaskEvidenceCandidate(evidence, '2099-01-01T00:00:00.000Z').id).toBe(id)
+  expect(makeTaskEvidenceCandidate(candidate, createdAt).id).toBe(id)
+  const before = registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.revision
+  let selectedEvents = 0
+  ctx.on('space/changed', (event) => {
+    if (event.reason === 'task-evidence-selected' || event.reason === 'run-submitted') selectedEvents += 1
+  })
+  expect(await registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: id })).toEqual(candidate)
+  await registry.submitRun(attempt.runId)
+  expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.revision).toBe(before)
+  expect(selectedEvents).toBe(0)
+})
+
+it('CAS-selects working evidence before review and rejects old approval without modifying historical receipts', async () => {
+  const { registry, pool } = await boot(), space = await registry.createSpace('Review selection CAS')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'First' })
+  const attempt = await task(registry, space.id, 'Producer', output.page.id)
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  await registry.submitRun(attempt.runId)
+  const original = selected(registry, attempt.taskId)
+  const receipt = await registry.acceptRun(attempt.runId, 'owner', 'Independently verified first result')
+  const next = await registry.appendRevision(output.page.id, output.revision.id, { text: 'Explicit working revision' })
+  const artifact = original.artifacts[0]
+  if (artifact === undefined) throw new Error('The selected output is required')
+  pool.beforeBatch = async (mutations) => {
+    if (!mutations.some(item => item.operation === 'put' && item.table === 'task_evidence_candidates')) return
+    delete pool.beforeBatch
+    throw new Error('injected candidate write failure')
+  }
+  await expect(registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: original.id,
+    artifacts: [artifactAt(artifact, next)] })).rejects.toThrow('injected candidate write failure')
+  expect(selected(registry, attempt.taskId)).toEqual(original)
+  const candidate = await registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: original.id,
+    artifacts: [artifactAt(artifact, next)] })
+  expect(candidate.id).not.toBe(original.id)
+  await expect(registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: original.id }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict' })
+  const meta = registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)
+  if (meta === undefined) throw new Error('The task agreement is required')
+  await registry.saveTask(attempt.taskId, meta.revision, { acceptanceRuleId: 'old-review' })
+  await expect(registry.revalidateRunAcceptance(attempt.runId, 'owner', 'Old review did not inspect new evidence', 'old-review', {
+    candidateId: original.id, artifacts: original.artifacts, reviewInputPins: original.inputPins, expectedAcceptanceDecisionId: receipt.id,
+  })).rejects.toMatchObject({ code: 'page/revision-conflict' })
+  expect(registry.getAcceptanceDecision(attempt.runId)).toEqual(receipt)
+  expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance)
+    .toEqual({ current: false, reason: 'artifact_changed' })
+  await registry.appendRevision(output.page.id, next.id, { text: 'Later unselected working bytes' })
+  await approveSuccessor(registry, attempt.taskId, attempt.runId, 'new-review', candidate)
+  expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance?.current).toBe(true)
+  expect(registry.getTaskWorkingCopyDrift(attempt.taskId, 'owner')).toMatchObject({ changed: true, outputPageIds: [output.page.id] })
+  expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner', original.id)).toEqual(original)
+})
+
+it('keeps shared-page outputs and frozen feedback accepted while following only explicitly accepted producer contributions', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Shared page contributions')
+  const shared = await registry.createPage({ spaceId: space.id, title: 'Shared', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'T4 contribution' })
+  const feedbackOutput = await registry.createPage({ spaceId: space.id, title: 'T1 output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'T1 fix' })
+  const t4 = await task(registry, space.id, 'T4', shared.page.id)
+  await register(registry, t4.runId, shared.page.id, shared.revision.id); await registry.submitRun(t4.runId)
+  await registry.acceptRun(t4.runId, 'owner', 'Independently verified T4 contribution')
+  const t1 = await task(registry, space.id, 'T1 frozen feedback', feedbackOutput.page.id,
+    [{ pageId: shared.page.id, revisionId: shared.revision.id }])
+  await register(registry, t1.runId, feedbackOutput.page.id, feedbackOutput.revision.id); await registry.submitRun(t1.runId)
+  await registry.acceptRun(t1.runId, 'owner', 'Independently verified fixed feedback evidence')
+  const source = selected(registry, t4.taskId).artifacts[0]
+  if (source === undefined) throw new Error('T4 contribution must be retained')
+  const t5 = await task(registry, space.id, 'T5 integration', shared.page.id,
+    [{ pageId: shared.page.id, revisionId: shared.revision.id }], [{ kind: 'task-output', producerTaskId: t4.taskId,
+      pageId: source.pageId, revisionId: source.revisionId, digest: source.digest, mediaType: source.mediaType }])
+  const integrated = await registry.appendRevision(shared.page.id, shared.revision.id, { text: 'T5 integrated contribution' })
+  await register(registry, t5.runId, shared.page.id, integrated.id); await registry.submitRun(t5.runId)
+  await registry.acceptRun(t5.runId, 'owner', 'Independently verified T5 contribution against accepted T4')
+  const current = (taskId: string) => registry.snapshot(space.id).taskMeta.find(item => item.pageId === taskId)?.currentAcceptance
+  expect([t1, t4, t5].map(item => current(item.taskId)?.current)).toEqual([true, true, true])
+  expect(registry.getTaskWorkingCopyDrift(t1.taskId, 'owner')).toMatchObject({ inputPageIds: [shared.page.id] })
+  expect(registry.getTaskWorkingCopyDrift(t4.taskId, 'owner')).toMatchObject({ outputPageIds: [shared.page.id] })
+  expect(selected(registry, t4.taskId).artifacts[0]?.revisionId).toBe(shared.revision.id)
+  expect(selected(registry, t5.taskId).artifacts[0]?.revisionId).toBe(integrated.id)
+  const newer = await registry.appendRevision(shared.page.id, integrated.id, { text: 'New independently selected T4 contribution' })
+  const originalT4 = selected(registry, t4.taskId)
+  const newT4 = await registry.selectTaskEvidenceCandidate(t4.runId, 'owner', { expectedCandidateId: originalT4.id,
+    artifacts: [artifactAt(source, newer)] })
+  expect(current(t5.taskId)?.current).toBe(true)
+  await approveSuccessor(registry, t4.taskId, t4.runId, 'new-t4-review', newT4)
+  expect(current(t1.taskId)?.current).toBe(true)
+  expect(current(t5.taskId)).toEqual({ current: false, reason: 'recheck_required' })
+  const oldT5 = selected(registry, t5.taskId)
+  const refreshed = await registry.refreshTaskEvidenceDependencies(t5.runId, 'owner', { expectedCandidateId: oldT5.id })
+  expect(refreshed.artifacts).toEqual(oldT5.artifacts)
+  expect(refreshed.inputPins[0]?.revisionId).toBe(newer.id)
+  expect(current(t5.taskId)).toEqual({ current: false, reason: 'recheck_required' })
+  await approveSuccessor(registry, t5.taskId, t5.runId, 'new-t5-review', refreshed)
+  expect([t1, t4, t5].map(item => current(item.taskId)?.current)).toEqual([true, true, true])
+  await approveSuccessor(registry, t4.taskId, t4.runId, 'same-t4-content-new-review', newT4)
+  expect(current(t5.taskId)?.current).toBe(true)
+  const equivalent = await registry.appendRevision(shared.page.id, newer.id, { text: newer.text })
+  const identicalT4 = await registry.selectTaskEvidenceCandidate(t4.runId, 'owner', { expectedCandidateId: newT4.id,
+    artifacts: [artifactAt(source, equivalent)] })
+  await approveSuccessor(registry, t4.taskId, t4.runId, 'identical-t4-content-new-version', identicalT4)
+  expect(current(t5.taskId)?.current).toBe(true)
+})
+
+it('repairs digest-bearing legacy candidate identity only from native proof and keeps it stable across another restart', async () => {
+  const { registry, pool, ctx } = await boot(), space = await registry.createSpace('Legacy native approval')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Feedback', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Reviewed feedback' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Reviewed output' })
+  const attempt = await task(registry, space.id, 'Legacy', output.page.id, [{ pageId: source.page.id, revisionId: source.revision.id }])
+  await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+  const receipt = await registry.acceptRun(attempt.runId, 'owner', 'Original independent native conclusion')
+  const original = selected(registry, attempt.taskId)
+  const originalRun = registry.getRun(attempt.runId)
+  const baseline = [...original.inputPins.map(pin => ({ pageId: pin.pageId, revisionId: pin.revisionId, digest: 'native-source-proof' })),
+    { pageId: output.page.id, revisionId: output.revision.id, digest: 'native-output-context-proof' }]
+  const legacyEvidence = { taskId: attempt.taskId, runId: attempt.runId, requirementDigest: original.requirementDigest,
+    artifacts: original.artifacts, inputPins: baseline.map(pin => ({ ...pin, anchor: null })), inputBindings: [] }
+  const serialized = JSON.stringify(legacyEvidence, (_key, value: unknown) => value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value)
+  const legacyId = TaskEvidenceCandidateId(createHash('sha256').update(serialized).digest('hex'))
+  const legacyCandidate = { ...legacyEvidence, createdAt: original.createdAt }
+  const normalized = makeTaskEvidenceCandidate(legacyEvidence, original.createdAt)
+  expect(normalized.id).not.toBe(legacyId)
+  expect(makeTaskEvidenceCandidate(taskEvidenceCandidateRecord.parse(normalized), normalized.createdAt).id).toBe(normalized.id)
+  await ctx.fiber.dispose()
+  const medium = pool.media.get('space'), metaRows = medium?.tables.get('task_meta'), acceptances = medium?.tables.get('acceptances')
+  if (metaRows === undefined || acceptances === undefined) throw new Error('Retained native approval must be durable')
+  const { candidateId: _candidateId, ...meta } = taskMetaRecord.parse(metaRows.get(attempt.taskId))
+  metaRows.set(attempt.taskId, { ...meta, candidateId: legacyId,
+    acceptedBy: 'automation:legacy-review', acceptanceRuleId: 'legacy-review' })
+  const sparse = acceptanceRecord.parse({ runId: attempt.runId, acceptedBy: 'automation:legacy-review', acceptedAt: receipt.acceptedAt,
+    basis: receipt.basis, ruleId: 'legacy-review' })
+  acceptances.set(receipt.id, sparse); medium?.tables.get('task_evidence_candidates')?.clear()
+  medium?.tables.get('task_evidence_candidates')?.set(legacyId, legacyCandidate)
+  const restoredContext = await boot(pool), restored = restoredContext.registry
+  await restored.appendRevision(source.page.id, source.revision.id, { text: 'Later shared feedback bytes' })
+  const current = () => restored.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance
+  expect(current()).toEqual({ current: false, reason: 'evidence_missing' })
+  const selection = { expectedCandidateId: legacyId, expectedAcceptanceDecisionId: receipt.id }
+  expect(await restored.adoptAcceptedTaskEvidenceCandidate(attempt.runId, 'owner', selection)).toBeUndefined()
+  expect(current()?.current).toBe(false)
+  const proof: Parameters<SpaceRegistry['registerAcceptanceBaseline']>[0] = (run, decision, agreement) => {
+    if (decision.ruleId !== 'legacy-review' || run.id !== original.runId || agreement.acceptanceCriteria !== meta.acceptanceCriteria
+      || JSON.stringify(run.artifacts) !== JSON.stringify(originalRun.artifacts)) return undefined
+    return baseline
+  }
+  restored.registerAcceptanceBaseline(proof)
+  const adopted = await restored.adoptAcceptedTaskEvidenceCandidate(attempt.runId, 'owner', selection)
+  expect(adopted?.id).not.toBe(legacyId)
+  expect(adopted?.inputPins).toEqual(baseline.map(pin => ({ pageId: pin.pageId, revisionId: pin.revisionId, anchor: null })))
+  expect(current()).toEqual({ current: true, reason: null })
+  expect(restored.getAcceptanceDecision(attempt.runId)).toEqual({ id: receipt.id, ...sparse })
+  expect(restored.getRun(attempt.runId).endedAt).toBe(receipt.acceptedAt)
+  expect(restored.snapshot(space.id).acceptances).toHaveLength(1)
+  expect(pool.media.get('space')?.tables.get('task_evidence_candidates')?.get(legacyId)).toEqual(legacyCandidate)
+  await restoredContext.ctx.fiber.dispose()
+  const restarted = (await boot(pool)).registry
+  restarted.registerAcceptanceBaseline(proof)
+  expect(selected(restarted, attempt.taskId)).toEqual(adopted)
+  expect(restarted.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance)
+    .toEqual({ current: true, reason: null })
+})
+
+it('serializes competing candidate selections and publishes exactly one successor', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Concurrent selection')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Original' })
+  const attempt = await task(registry, space.id, 'Concurrent producer', output.page.id)
+  await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+  const original = selected(registry, attempt.taskId), artifact = original.artifacts[0]
+  if (artifact === undefined) throw new Error('The original artifact is required')
+  const first = await registry.appendRevision(output.page.id, output.revision.id, { text: 'First selection' })
+  const second = await registry.appendRevision(output.page.id, first.id, { text: 'Second selection' })
+  const results = await Promise.allSettled([
+    registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: original.id, artifacts: [artifactAt(artifact, first)] }),
+    registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: original.id, artifacts: [artifactAt(artifact, second)] }),
+  ])
+  expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
+  expect(selected(registry, attempt.taskId).artifacts[0]?.revisionId).toBe(first.id)
+  expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner', original.id)).toEqual(original)
+})
+
+it('rejects cycles through selected accepted producer evidence without replacing either selection', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Evidence dependency cycles')
+  const aOutput = await registry.createPage({ spaceId: space.id, title: 'A output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'A' })
+  const bOutput = await registry.createPage({ spaceId: space.id, title: 'B output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'B' })
+  const a = await task(registry, space.id, 'A', aOutput.page.id)
+  await register(registry, a.runId, aOutput.page.id, aOutput.revision.id); await registry.submitRun(a.runId)
+  await registry.acceptRun(a.runId, 'owner', 'Independently checked A')
+  const aCandidate = selected(registry, a.taskId), aArtifact = aCandidate.artifacts[0]
+  if (aArtifact === undefined) throw new Error('Accepted A output is required')
+  const b = await task(registry, space.id, 'B', bOutput.page.id, [{ pageId: aArtifact.pageId, revisionId: aArtifact.revisionId }],
+    [{ kind: 'task-output', producerTaskId: a.taskId, pageId: aArtifact.pageId, revisionId: aArtifact.revisionId,
+      digest: aArtifact.digest, mediaType: aArtifact.mediaType }])
+  await register(registry, b.runId, bOutput.page.id, bOutput.revision.id); await registry.submitRun(b.runId)
+  await registry.acceptRun(b.runId, 'owner', 'Independently checked B against A')
+  const bCandidate = selected(registry, b.taskId), bArtifact = bCandidate.artifacts[0]
+  if (bArtifact === undefined) throw new Error('Accepted B output is required')
+  await expect(registry.selectTaskEvidenceCandidate(a.runId, 'owner', { expectedCandidateId: aCandidate.id,
+    inputPins: [{ pageId: bArtifact.pageId, revisionId: bArtifact.revisionId }], inputBindings: [{ kind: 'task-output',
+      producerTaskId: b.taskId, pageId: bArtifact.pageId, revisionId: bArtifact.revisionId,
+      digest: bArtifact.digest, mediaType: bArtifact.mediaType }] }))
+    .rejects.toMatchObject({ code: 'dependency' })
+  expect(selected(registry, a.taskId)).toEqual(aCandidate)
+  expect(selected(registry, b.taskId)).toEqual(bCandidate)
+})
+
+it('redacts inaccessible working-page drift from both snapshot and direct reader projections', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Private selected evidence')
+  const viewer = await registry.inviteMember(space.id, null, 'Viewer', 'member', 'test-password')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Private source', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Private input' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Private output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Private result' })
+  const attempt = await task(registry, space.id, 'Public task', output.page.id, [{ pageId: source.page.id, revisionId: source.revision.id }])
+  await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+  await registry.acceptRun(attempt.runId, 'owner', 'Independently checked private exact evidence')
+  await registry.setAudience(source.page.id, 'private', 'owner'); await registry.setAudience(output.page.id, 'private', 'owner')
+  await registry.appendRevision(source.page.id, source.revision.id, { text: 'Private changed input' })
+  await registry.appendRevision(output.page.id, output.revision.id, { text: 'Private changed output' })
+  expect(registry.getTaskWorkingCopyDrift(attempt.taskId, 'owner')).toMatchObject({ changed: true })
+  const expected = { candidateId: selected(registry, attempt.taskId).id, changed: false, inputPageIds: [], outputPageIds: [] }
+  expect(registry.getTaskWorkingCopyDrift(attempt.taskId, viewer.principalId)).toEqual(expected)
+  expect(registry.snapshot(space.id, viewer.principalId).taskMeta.find(item => item.pageId === attempt.taskId)?.workingCopy)
+    .toEqual(expected)
+  expect(() => registry.getTaskEvidenceCandidate(attempt.taskId, viewer.principalId)).toThrow()
+  expect(registry.taskOutputViews(space.id, viewer.principalId)).toEqual([])
+  expect(registry.taskOutputHistory(attempt.taskId, viewer.principalId, 5, null)).toEqual({ items: [], nextCursor: null })
+})
+
+it('opens selected output versions independently of later heads and pages distinct historical versions', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Exact output navigation')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Shared report', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'First reviewed version' })
+  const firstTask = await task(registry, space.id, 'First review', output.page.id)
+  await register(registry, firstTask.runId, output.page.id, output.revision.id)
+  await registry.submitRun(firstTask.runId)
+  await registry.acceptRun(firstTask.runId, 'owner', 'Checked the first fixed version')
+  const secondRevision = await registry.appendRevision(output.page.id, output.revision.id, { text: 'Later independent review' })
+  const secondTask = await task(registry, space.id, 'Second review', output.page.id)
+  await register(registry, secondTask.runId, output.page.id, secondRevision.id)
+  await registry.submitRun(secondTask.runId)
+  expect(registry.snapshot(space.id).taskOutputs).toEqual(expect.arrayContaining([
+    expect.objectContaining({ taskId: firstTask.taskId, revisionId: output.revision.id,
+      selected: true, accepted: true, workingCopyChanged: true }),
+    expect.objectContaining({ taskId: secondTask.taskId, revisionId: secondRevision.id,
+      selected: true, accepted: false, workingCopyChanged: false }),
+  ]))
+  const secondCandidate = selected(registry, secondTask.taskId)
+  const originalArtifact = secondCandidate.artifacts[0]!
+  const thirdRevision = await registry.appendRevision(output.page.id, secondRevision.id, { text: 'Third retained candidate' })
+  const thirdCandidate = await registry.selectTaskEvidenceCandidate(secondTask.runId, 'owner', {
+    expectedCandidateId: secondCandidate.id, artifacts: [artifactAt(originalArtifact, thirdRevision)],
+  })
+  const fourthRevision = await registry.appendRevision(output.page.id, thirdRevision.id, { text: 'Final selected candidate' })
+  await registry.selectTaskEvidenceCandidate(secondTask.runId, 'owner', {
+    expectedCandidateId: thirdCandidate.id, artifacts: [artifactAt(originalArtifact, fourthRevision)],
+  })
+  const first = registry.taskOutputHistory(secondTask.taskId, 'owner', 1, null)
+  expect(first.items).toHaveLength(1)
+  expect(first.nextCursor).not.toBeNull()
+  const next = registry.taskOutputHistory(secondTask.taskId, 'owner', 1, first.nextCursor)
+  expect(next.items).toHaveLength(1)
+  expect(next.nextCursor).toBeNull()
+  expect(new Set([...first.items, ...next.items].map(item => item.revisionId))).toEqual(new Set([secondRevision.id, thirdRevision.id]))
+  expect(() => registry.taskOutputHistory(secondTask.taskId, 'owner', 1, 'unknown-cursor')).toThrow('Output history changed')
+})
+
+it('retains unapproved candidate-only evidence and its ancestors after another candidate is selected', async () => {
+  const { registry, ctx, pool } = await boot(), space = await registry.createSpace('Retained candidate history')
+  const parent = await registry.createPage({ spaceId: space.id, title: 'Evidence folder', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  const extra = await registry.createPage({ spaceId: space.id, parentId: parent.page.id, title: 'Candidate-only input',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Retained unapproved context' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Submitted result' })
+  const disposable = await registry.createPage({ spaceId: space.id, title: 'Disposable', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Unreferenced bytes' })
+  const attempt = await task(registry, space.id, 'Retained history', output.page.id)
+  await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+  const original = selected(registry, attempt.taskId)
+  const successor = await registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: original.id,
+    inputPins: [{ pageId: extra.page.id, revisionId: extra.revision.id }] })
+  await registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: successor.id })
+  expect(selected(registry, attempt.taskId).id).toBe(original.id)
+  expect(registry.taskEvidenceRetentionPins(space.id, 'owner')).toEqual(expect.arrayContaining([
+    { pageId: extra.page.id, revisionId: extra.revision.id }, { pageId: output.page.id, revisionId: output.revision.id },
+  ]))
+  const detached = registry.getTaskEvidenceCandidate(attempt.taskId, 'owner', successor.id)
+  if (detached === undefined) throw new Error('Historical selected evidence is retained')
+  detached.inputPins.splice(0)
+  expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner', successor.id)?.inputPins).toHaveLength(1)
+  await registry.trashPage(extra.page.id); await registry.trashPage(parent.page.id); await registry.trashPage(disposable.page.id)
+  expect(await registry.sweepTrash(space.id, '2099-01-01T00:00:00.000Z')).toBe(1)
+  expect(registry.getPage(extra.page.id)?.lifecycle).toBe('trashed')
+  expect(registry.getPage(parent.page.id)?.lifecycle).toBe('trashed')
+  expect(registry.getPage(disposable.page.id)?.lifecycle).toBe('purged')
+  expect(registry.listRevisions(extra.page.id)
+    .some(revision => revision.id === extra.revision.id && revision.text === extra.revision.text)).toBe(true)
+  await ctx.fiber.dispose()
+  const restored = (await boot(pool)).registry
+  await restored.untrashPage(parent.page.id); await restored.untrashPage(extra.page.id)
+  expect(restored.getTaskEvidenceCandidate(attempt.taskId, 'owner', successor.id)?.inputPins)
+    .toEqual([{ pageId: extra.page.id, revisionId: extra.revision.id, anchor: null }])
+})
+
+it('freezes actual producer read identities separately from declared inputs and keeps public historical values detached', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Actual producer reads')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Actual source', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Secret source bytes are not duplicated in observation metadata' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Result' })
+  const attempt = await task(registry, space.id, 'Actual reads', output.page.id, [], undefined, 'producer-session')
+  const read = { runId: attempt.runId, sessionId: 'producer-session', toolCallId: 'call-1', toolName: 'contentRead', readIndex: 0,
+    reference: { target: { sourceKind: 'space', scopeId: space.id, objectId: source.page.id },
+      selection: { mode: 'pinned' as const, versionId: source.revision.id } },
+    digest: createHash('sha256').update(source.revision.text ?? '').digest('hex'), range: { unit: 'chars', start: 0, end: 6 },
+    truncated: true, availability: 'readable' as const, retention: 'source' as const }
+  const id = await registry.recordTaskEvidenceRead(read)
+  expect(await registry.recordTaskEvidenceRead(read)).toBe(id)
+  await expect(registry.recordTaskEvidenceRead({ ...read, digest: 'different' })).rejects.toMatchObject({ code: 'page/revision-conflict' })
+  await expect(registry.recordTaskEvidenceRead({ ...read, sessionId: 'reviewer-session', toolCallId: 'reviewer-call' }))
+    .rejects.toMatchObject({ code: 'illegal-transition' })
+  expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner')).toBeUndefined()
+  const observations = registry.getTaskEvidenceReads(attempt.runId, 'owner')
+  expect(observations).toMatchObject([{ id, range: read.range, reference: read.reference, truncated: true, retention: 'source' }])
+  expect(JSON.stringify(observations)).not.toContain(source.revision.text)
+  await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+  const candidate = selected(registry, attempt.taskId)
+  expect(candidate.inputPins).toEqual([])
+  expect(candidate.observedReadIds).toEqual([id])
+  expect(registry.taskEvidenceReadReferences(space.id, 'owner')).toEqual([read.reference])
+  expect(registry.taskEvidenceRetentionPins(space.id, 'owner')).toContainEqual({ pageId: source.page.id, revisionId: source.revision.id })
+  await registry.appendRevision(source.page.id, source.revision.id, { text: 'Later working source' })
+  const receipt = await registry.acceptRun(attempt.runId, 'owner', 'Independently verified selected output and actual source evidence')
+  expect(registry.getTaskWorkingCopyDrift(attempt.taskId, 'owner')?.inputPageIds).toEqual([source.page.id])
+  receipt.artifacts?.splice(0)
+  registry.getAcceptanceDecision(attempt.runId)?.artifacts?.splice(0)
+  registry.snapshot(space.id).acceptances[0]?.artifacts?.splice(0)
+  registry.getRun(attempt.runId).artifacts.splice(0)
+  registry.snapshot(space.id).runs[0]?.artifacts.splice(0)
+  expect(registry.getAcceptanceDecision(attempt.runId)?.artifacts).toHaveLength(1)
+  expect(registry.getRun(attempt.runId).artifacts).toHaveLength(1)
+  expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance?.current).toBe(true)
+  expect(await registry.recordTaskEvidenceRead(read)).toBe(id)
+  await expect(registry.recordTaskEvidenceRead({ ...read, toolCallId: 'after-submit' })).rejects.toMatchObject({ code: 'illegal-transition' })
+})
+
+it('preserves original observed retention while requiring an exact successful capture before durable acceptance', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Observed generic data')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Result' })
+  const attempt = await task(registry, space.id, 'Captured actual source', output.page.id, [], undefined, 'producer-session')
+  const observation = { runId: attempt.runId, sessionId: 'producer-session', toolCallId: 'data-call', toolName: 'dataObjectRead', readIndex: 0,
+    reference: { target: { sourceKind: 'filesystem', scopeId: 'trusted-mount', objectId: 'file-identity' },
+      selection: { mode: 'pinned' as const, versionId: 'observed-digest' } }, digest: 'observed-digest',
+    range: { unit: 'bytes', start: 0, end: 8 }, truncated: false, availability: 'readable' as const, retention: 'observed' as const }
+  const captured = { ...observation, capture: { versionId: 'observed-digest', availability: 'readable' as const, retention: 'retained' as const } }
+  const id = await registry.recordTaskEvidenceRead(captured)
+  expect(await registry.recordTaskEvidenceRead({ ...observation, retention: 'retained' })).toBe(id)
+  expect(registry.getTaskEvidenceReads(attempt.runId, 'owner')[0]).toMatchObject({ id, retention: 'observed', capture: captured.capture })
+  await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+  await registry.acceptRun(attempt.runId, 'owner', 'Independently checked the retained exact source and output')
+  expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance?.current).toBe(true)
+  const blocked = await task(registry, space.id, 'Uncaptured source', output.page.id, [], undefined, 'another-producer')
+  await registry.recordTaskEvidenceRead({ ...observation, runId: blocked.runId, sessionId: 'another-producer', toolCallId: 'uncaptured-call' })
+  await register(registry, blocked.runId, output.page.id, output.revision.id); await registry.submitRun(blocked.runId)
+  await expect(registry.acceptRun(blocked.runId, 'owner', 'Cannot claim observed bytes were retained')).rejects.toThrow('must be retained')
+  expect(registry.getAcceptanceDecision(blocked.runId)).toBeUndefined()
+})
+
+it('rechecks declared producer completeness after a queued dependency edit before selecting refreshed evidence', async () => {
+  const { registry, pool } = await boot(), space = await registry.createSpace('Queued dependency evidence')
+  const outputs = await Promise.all(['A', 'B', 'C'].map(title => registry.createPage({ spaceId: space.id, title,
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: `${title} result` })))
+  const aOutput = outputs[0], bOutput = outputs[1], cOutput = outputs[2]
+  if (aOutput === undefined || bOutput === undefined || cOutput === undefined) throw new Error('Three distinct outputs are required')
+  const a = await task(registry, space.id, 'A', aOutput.page.id), b = await task(registry, space.id, 'B', bOutput.page.id)
+  for (const [attempt, output] of [[a, aOutput], [b, bOutput]] as const) {
+    await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+    await registry.acceptRun(attempt.runId, 'owner', 'Independent producer evidence')
+  }
+  const source = selected(registry, a.taskId).artifacts[0]
+  if (source === undefined) throw new Error('A accepted artifact is required')
+  const c = await task(registry, space.id, 'C', cOutput.page.id, [{ pageId: source.pageId, revisionId: source.revisionId }],
+    [{ kind: 'task-output', producerTaskId: a.taskId, pageId: source.pageId, revisionId: source.revisionId,
+      digest: source.digest, mediaType: source.mediaType }])
+  await register(registry, c.runId, cOutput.page.id, cOutput.revision.id); await registry.submitRun(c.runId)
+  await registry.relateTask({ taskPageId: c.taskId, actorId: 'owner', requestId: 'original-producer', expectedRevision: 0,
+    dependencies: [{ taskId: a.taskId, requires: 'accepted' }] })
+  const original = selected(registry, c.taskId), aCandidate = selected(registry, a.taskId)
+  let release = () => {}, entered = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve }), started = new Promise<void>((resolve) => { entered = resolve })
+  pool.beforeBatch = async (mutations) => {
+    if (!mutations.some(item => item.operation === 'put' && item.table === 'task_evidence_candidates')) return
+    delete pool.beforeBatch; entered(); await gate
+  }
+  const holding = registry.selectTaskEvidenceCandidate(a.runId, 'owner', { expectedCandidateId: aCandidate.id,
+    inputPins: [{ pageId: bOutput.page.id, revisionId: bOutput.revision.id }] })
+  await started
+  const changing = registry.relateTask({ taskPageId: c.taskId, actorId: 'owner', requestId: 'new-producer', expectedRevision: 1,
+    dependencies: [{ taskId: a.taskId, requires: 'accepted' }, { taskId: b.taskId, requires: 'accepted' }] })
+  const rejected = expect(registry.refreshTaskEvidenceDependencies(c.runId, 'owner', { expectedCandidateId: original.id }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict' })
+  release()
+  await Promise.all([holding, changing, rejected])
+  expect(selected(registry, c.taskId)).toEqual(original)
+})
+
+it('adopts only the selected successor decision and its reviewed inputs without changing either historical receipt', async () => {
+  const { registry, pool, ctx } = await boot(), space = await registry.createSpace('Selected successor adoption')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Source', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Original reviewed input' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Retained output' })
+  const attempt = await task(registry, space.id, 'Successor approval', output.page.id,
+    [{ pageId: source.page.id, revisionId: source.revision.id }])
+  await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+  const first = selected(registry, attempt.taskId)
+  const original = await registry.acceptRun(attempt.runId, 'owner', 'Original independent approval')
+  const updated = await registry.appendRevision(source.page.id, source.revision.id, { text: 'Different independently reviewed successor input' })
+  const second = await registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: first.id,
+    artifacts: first.artifacts, inputPins: [{ pageId: source.page.id, revisionId: updated.id }] })
+  const successor = await approveSuccessor(registry, attempt.taskId, attempt.runId, 'selected-successor-review', second)
+  expect(successor.reviewedInputs).not.toEqual(original.reviewedInputs)
+  await ctx.fiber.dispose()
+  const medium = pool.media.get('space'), metadata = medium?.tables.get('task_meta'), decisions = medium?.tables.get('acceptances')
+  if (metadata === undefined || decisions === undefined) throw new Error('Both historical decisions and their task selector are required')
+  const { candidateId: _candidate, ...meta } = taskMetaRecord.parse(metadata.get(attempt.taskId))
+  metadata.set(attempt.taskId, meta)
+  for (const decision of [original, successor]) {
+    const { candidateId: _candidateId, ...legacy } = acceptanceRecord.parse(decisions.get(decision.id))
+    decisions.set(decision.id, legacy)
+  }
+  medium?.tables.get('task_evidence_candidates')?.clear()
+  const historicalOriginal = structuredClone(decisions.get(original.id)), historicalSuccessor = structuredClone(decisions.get(successor.id))
+  const restored = (await boot(pool)).registry
+  restored.registerAcceptanceBaseline((_run, decision) => decision.ruleId === successor.ruleId ? decision.reviewedInputs : undefined)
+  expect(restored.getAcceptanceDecision(attempt.runId)).toMatchObject({ id: successor.id, reviewedInputs: successor.reviewedInputs })
+  await expect(restored.adoptAcceptedTaskEvidenceCandidate(attempt.runId, 'owner', {
+    expectedCandidateId: null, expectedAcceptanceDecisionId: original.id,
+  })).rejects.toMatchObject({ code: 'page/revision-conflict' })
+  const adopted = await restored.adoptAcceptedTaskEvidenceCandidate(attempt.runId, 'owner', {
+    expectedCandidateId: null, expectedAcceptanceDecisionId: successor.id,
+  })
+  expect(adopted?.id).toBe(second.id)
+  expect(adopted?.inputPins).toEqual(second.inputPins)
+  expect(restored.getRun(attempt.runId).inputPins).toEqual([{ pageId: source.page.id, revisionId: source.revision.id, anchor: null }])
+  expect(restored.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance?.current).toBe(true)
+  const retained = pool.media.get('space')?.tables.get('acceptances')
+  expect(retained?.get(original.id)).toEqual(historicalOriginal)
+  expect(retained?.get(successor.id)).toEqual(historicalSuccessor)
+})
+
+it('replays producer reads after JSON omits optional undefined metadata without changing the first observation', async () => {
+  const { registry, pool, ctx } = await boot(), space = await registry.createSpace('JSON read replay')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Read target', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Retained source' })
+  const attempt = await task(registry, space.id, 'Read replay', output.page.id, [], undefined, 'read-replay-session')
+  const request = { runId: attempt.runId, sessionId: 'read-replay-session', toolCallId: 'read-replay-call', toolName: 'contentRead', readIndex: 0,
+    reference: { target: { sourceKind: 'space', scopeId: space.id, objectId: output.page.id },
+      selection: { mode: 'pinned' as const, versionId: output.revision.id }, anchor: undefined },
+    digest: 'retained-proof', range: null, truncated: false, availability: 'readable' as const, retention: 'source' as const,
+    capture: undefined }
+  const id = await registry.recordTaskEvidenceRead(request)
+  const original = registry.getTaskEvidenceReads(attempt.runId, 'owner')[0]
+  expect(original).toBeDefined()
+  expect(Object.hasOwn(original ?? {}, 'capture')).toBe(false)
+  expect(Object.hasOwn(original?.reference ?? {}, 'anchor')).toBe(false)
+  await ctx.fiber.dispose()
+  const restored = (await boot(pool)).registry
+  const { capture: _capture, ...withoutCapture } = request
+  const { anchor: _anchor, ...withoutAnchor } = request.reference
+  expect(await restored.recordTaskEvidenceRead({ ...withoutCapture, reference: withoutAnchor })).toBe(id)
+  expect(await restored.recordTaskEvidenceRead(request)).toBe(id)
+  expect(restored.getTaskEvidenceReads(attempt.runId, 'owner')).toEqual([original])
+})
+
+it('does not disclose current output selection through a grant pinned to an earlier task revision', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Pinned task access')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Public report', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Evidence' })
+  const attempt = await task(registry, space.id, 'Restricted task', output.page.id)
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  await registry.submitRun(attempt.runId)
+  const previous = registry.getPage(attempt.taskId)!.headRevisionId
+  await registry.appendRevision(attempt.taskId, previous, { text: 'New task details' })
+  await registry.setMember(space.id, 'pinned-reader', 'guest')
+  await registry.updatePage(attempt.taskId, { aclMode: 'restrict' })
+  const share = { pageId: attempt.taskId, actorId: 'owner', granteePrincipalId: 'pinned-reader',
+    actions: ['read' as const], pinRevisionId: previous, expiresAt: null, previewId: null }
+  const previewId = await registry.share(share)
+  if (previewId !== null) await registry.share({ ...share, previewId })
+  expect(registry.resolveReadableRevision(attempt.taskId, 'pinned-reader')?.id).toBe(previous)
+  expect(registry.taskOutputViews(space.id, 'pinned-reader')).toEqual([])
+  expect(() => registry.taskOutputHistory(attempt.taskId, 'pinned-reader', 5, null))
+    .toThrow('the page grant does not allow that')
+})
+
+it('does not approve every accumulated output version from a sparse legacy run receipt', async () => {
+  const { registry, ctx, pool } = await boot(), space = await registry.createSpace('Legacy output history')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Report', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Draft' })
+  const attempt = await task(registry, space.id, 'Producer', output.page.id)
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  const reviewed = await registry.appendRevision(output.page.id, output.revision.id, { text: 'Reviewed version' })
+  await register(registry, attempt.runId, output.page.id, reviewed.id)
+  await registry.submitRun(attempt.runId)
+  const receipt = await registry.acceptRun(attempt.runId, 'owner', 'Reviewed the final submitted version')
+  const candidate = selected(registry, attempt.taskId)
+  const working = await registry.appendRevision(output.page.id, reviewed.id, { text: 'Later selected work' })
+  await registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: candidate.id,
+    artifacts: candidate.artifacts.map(artifact => artifactAt(artifact, working)) })
+  await ctx.fiber.dispose()
+  const { id, candidateId: _candidate, artifacts: _artifacts, ...rest } = receipt
+  const acceptances = pool.media.get('space')?.tables.get('acceptances')
+  if (acceptances === undefined) throw new Error('An acceptance receipt is required')
+  acceptances.set(id, { ...rest, ruleId: 'legacy-review' })
+  const restored = (await boot(pool)).registry
+  restored.registerAcceptanceBaseline((_run, decision) => decision.ruleId === 'legacy-review' ? [] : undefined)
+  const versions = restored.taskOutputHistory(attempt.taskId, 'owner', 10, null).items
+  expect(versions.find(item => item.revisionId === output.revision.id)?.accepted).toBe(false)
+  expect(versions.find(item => item.revisionId === reviewed.id)?.accepted).toBe(true)
+})

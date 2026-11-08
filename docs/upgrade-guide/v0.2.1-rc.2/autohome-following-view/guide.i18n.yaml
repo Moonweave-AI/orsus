@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/autohome-following-view/guide.md
+/:
+  en: 96948b2f4cd240e3
+  zh: 1b78f66e001fa3d0
+/autohome-f2-defaults-to-followed-creator-updates:
+  en: 80999b3849b0c058
+  zh: 15ff001eb38ed112
+/autohome-f2-defaults-to-followed-creator-updates/change:
+  en: 10ca9557066461a9
+  zh: 9cad8e4592231f4b
+/autohome-f2-defaults-to-followed-creator-updates/migration:
+  en: 079834b04a23693d
+  zh: 6bcb2f6e4426b97a

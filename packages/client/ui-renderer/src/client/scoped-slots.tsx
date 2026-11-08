@@ -3,7 +3,7 @@
  * authorization, and entry boundaries contain registrant failures.
  */
 import {
-  Component, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
+  Component, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type FC, type ReactNode,
 } from 'react'
 import {
@@ -12,7 +12,7 @@ import {
   type ScopedStandardSourceBinding, type SessionAreaProps, type SessionProviderComponent, type SlotRenderer,
   type SlotEntryDef, type SlotRendererHost, type SlotScope, type SlotScopeAdapter, type SlotSpec, type StandardSourceBinding,
   type StoredEntry, type StoredFactory, type Translate,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@moonweaveai/dsh-client-ui-slots'
 import {
   HostContext, RootStandardProvider, ScopeBindingProvider, ScopeProvider,
   keyedObservableHook, maybeObservableHook, observableHook, useHost, useRootBinding,
@@ -1271,21 +1271,31 @@ function renderChainResult(
   )
 }
 
-/** Root outlet: the shell's single ctx-level render entry — an unregistered 'root' is a boot-order failure, never a silent blank. */
+/** Root lifetime distinguishes initial assembly from a replacement's temporary registration gap. */
 function RootOutlet({ ownerProps }: { ownerProps: object }) {
   const host = useHost()
+  const rendered = useRef(false)
   useSyncExternalStore(
     fn => host.subscribe('root', fn),
     () => host.getVersion('root'),
   )
   useLocaleRevision(host.locale)
+  observableHook(host.scopeRevision)(value => value)
   const entry = host.entriesOfSlot('root')[0]
+  useLayoutEffect(() => { if (entry !== undefined) rendered.current = true }, [entry])
   if (!entry) {
     // Registrations exist but every one abdicated: the shadowing collapse ran
     // dry, so the crash face replaces the tree (registered-but-broken is a
     // crash, not the boot-order assembly failure below).
     if (host.entriesOf('root').length > 0) return <div data-slot-error="root" />
-    throw new SlotAssemblyError("renderSlot('root') before any 'root' registration (boot order)")
+    if (!rendered.current) throw new SlotAssemblyError("renderSlot('root') before any 'root' registration (boot order)")
+    // The replacement may await module loading after disposal. Keep the subscription alive,
+    // but never invoke the disposed entry's closures or its withdrawn scope bindings.
+    const error = new SlotAssemblyError('Root layout registration was removed; waiting for its replacement.')
+    return <div data-slot-error="root" role="alert">{error.message}</div>
+  }
+  if (rendered.current && host.scope('session-maybe') === undefined) {
+    return <div data-slot-pending="root" aria-busy="true" />
   }
   // Same anchor contract as SlotOutlet: 'root' is a slot like any other, and
   // display:contents keeps the wrapper out of the shell's layout.
@@ -1296,14 +1306,16 @@ function RootOutlet({ ownerProps }: { ownerProps: object }) {
         key={entryKeyOf(entry)}
         onEntryError={(error) => { host.reportEntryError('root', entry, error, { abdicate: true }) }}
       >
-        <RootEntry
-          entry={entry}
-          ownerProps={ownerProps}
-          slotKey="root"
-          slotInjected={EMPTY_SLOT_INJECT}
-          hookContext={undefined}
-          hasHookContext={false}
-        />
+        <ScopeProvider scope="session-maybe">
+          <RootEntry
+            entry={entry}
+            ownerProps={ownerProps}
+            slotKey="root"
+            slotInjected={EMPTY_SLOT_INJECT}
+            hookContext={undefined}
+            hasHookContext={false}
+          />
+        </ScopeProvider>
       </SlotErrorBoundary>
     </div>
   )
@@ -1321,9 +1333,7 @@ export function createSlotRenderer(): SlotRenderer {
       return (
         <HostContext.Provider value={host}>
           <RootStandardProvider>
-            <ScopeProvider scope="session-maybe">
-              <RootOutlet ownerProps={ownerProps} />
-            </ScopeProvider>
+            <RootOutlet ownerProps={ownerProps} />
           </RootStandardProvider>
         </HostContext.Provider>
       )

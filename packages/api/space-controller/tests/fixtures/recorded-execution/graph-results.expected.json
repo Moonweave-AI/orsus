@@ -1,0 +1,66 @@
+[
+  {
+    "callId": "native-graph-overview",
+    "matchesProject": true,
+    "taskPresent": true,
+    "kinds": [
+      "data-reference",
+      "member",
+      "project",
+      "project-role",
+      "run",
+      "task"
+    ],
+    "relationKinds": [
+      "ASSIGNED_TO",
+      "CONTAINS",
+      "EXECUTED_BY",
+      "HAS_ROLE",
+      "PRODUCES",
+      "USES"
+    ],
+    "taskActions": [
+      null
+    ],
+    "meta": {
+      "summary": "Project graph · 8 nodes · 10 relations"
+    }
+  },
+  {
+    "callId": "native-graph-inspect",
+    "matchesProject": true,
+    "taskPresent": true,
+    "kinds": [
+      "member",
+      "project",
+      "run",
+      "task"
+    ],
+    "relationKinds": [
+      "ASSIGNED_TO",
+      "CONTAINS",
+      "EXECUTED_BY"
+    ],
+    "taskActions": [
+      null
+    ],
+    "meta": {
+      "summary": "Project graph · 4 nodes · 4 relations"
+    }
+  },
+  {
+    "callId": "native-graph-next",
+    "matchesProject": true,
+    "taskPresent": true,
+    "kinds": [
+      "task"
+    ],
+    "relationKinds": [],
+    "taskActions": [
+      "follow_run"
+    ],
+    "meta": {
+      "summary": "Project graph · 1 nodes · 0 relations"
+    }
+  }
+]

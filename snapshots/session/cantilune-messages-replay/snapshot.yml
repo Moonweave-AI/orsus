@@ -1,0 +1,10 @@
+version: 1
+scenario: cantilune-messages-replay
+profile: headless
+composition: default
+recording: authored
+header:
+  class: cantilune-messages
+  pin: true
+  systemPromptSource: text-turn
+  toolSchemasSource: text-turn

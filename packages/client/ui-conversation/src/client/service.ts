@@ -7,30 +7,60 @@
  * through one property read; assignment through the tracker proxy and `#`
  * private fields bypass that rebinding.
  */
-import { Service } from '@deepseek-ai/cordis'
-import type { Context } from '@deepseek-ai/cordis'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { Service } from '@moonweaveai/cordis'
+import type { Context } from '@moonweaveai/cordis'
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 // Type-only imports: a plugin-to-plugin value import is a bundle purity
 // error, so scope resolution goes through the sessions service (scopeOf
 // method) instead of the standalone helper.
 import type {
   ISessions, PendingSubmissionRetirement, SessionFace,
-} from '@deepseek-ai/dsh-api-session-controller/client'
-import type {} from '@deepseek-ai/dsh-client-file-upload/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ImageMediaType } from '@deepseek-ai/dsh-attachment'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+} from '@moonweaveai/dsh-api-session-controller/client'
+import type {} from '@moonweaveai/dsh-client-file-upload/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ImageMediaType } from '@moonweaveai/dsh-attachment'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
 import type {
   ComposerAttachment, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
 } from './contract/slots.ts'
-import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
+import type { QueueAction } from '@moonweaveai/dsh-api-session-controller/types'
+import type { MessageId } from '@moonweaveai/dsh-llm/brand'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, SessionInputResolver, SubmitAttachment, SubmitOutcome,
 } from './contract/input.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
+
+/** A committed composer Send offered to a registered domain before ordinary Session admission. */
+export interface ConversationSendRequest {
+  /** Null when the current composer has no persisted Session yet. */
+  readonly sessionId: SessionId | null
+  readonly text: string
+  readonly attachmentCount: number
+  /** Encode selected images and resolve completed file-upload receipts only when a route accepts Send. */
+  readonly serializeAttachments: () => Promise<readonly SubmitAttachment[]>
+  readonly mode: InputSubmitMode
+  readonly signal: AbortSignal | undefined
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * Prepare an ordinary composer Send after domain routes decline it; call next() to admit the prompt.
+     * @param sessionId - actual target Session identity, including a blank Session's first Send.
+     * @param next - continue preparation and ordinary prompt admission; rejection restores the draft.
+     * @mode waterfall
+     */
+    'conversation/before-send'(sessionId: SessionId, next: () => Promise<SubmitOutcome>): Promise<SubmitOutcome>
+    /**
+     * Route an explicit domain-addressed message; returning undefined delegates to the ordinary prompt.
+     * @param request - committed Send text and attachment presence; typing never emits this event.
+     * @mode bail
+     */
+    'conversation/send-route'(request: ConversationSendRequest): Promise<SubmitOutcome> | undefined
+  }
+}
 
 /**
  * The outward conversation face (`ctx.conversation`): the scope-addressed
@@ -214,7 +244,8 @@ export class ConversationController extends Service implements IConversation {
 
   /**
    * Submit ordered draft attachments with text through one host admission. A local
-   * submission echo enters the session snapshot synchronously; serialization
+   * submission echo enters the session snapshot synchronously when registered
+   * preparation delegates after domain routes decline the message; serialization
    * and the prompt round-trip start after the browser can paint it. On the
    * echo's observed retirement seeds admitted image previews into the durable
    * cache and removes every attachment from the draft registry. On failure,
@@ -233,6 +264,20 @@ export class ConversationController extends Service implements IConversation {
     mode: InputSubmitMode,
     signal?: AbortSignal,
   ): Promise<SubmitOutcome> {
+    const routed = this.ctx.bail('conversation/send-route', { sessionId: session.getSnapshot().blank ? null : session.sessionId,
+      text, attachmentCount: attachmentIds.length, mode, signal,
+      serializeAttachments: async () => (await this.serializeDraftAttachments(attachmentIds)).attachments })
+    if (routed !== undefined) {
+      const outcome = await routed
+      if (outcome.kind === 'success') for (const id of attachmentIds) this.releaseDraftAttachment(id)
+      return outcome
+    }
+    return this.ctx.waterfall('conversation/before-send', session.sessionId, () =>
+      this.sendPreparedSession(session, text, attachmentIds, mode, signal))
+  }
+
+  private async sendPreparedSession(session: SessionFace, text: string, attachmentIds: readonly DraftAttachmentId[],
+    mode: InputSubmitMode, signal?: AbortSignal): Promise<SubmitOutcome> {
     const attachments = this.resolveDraftAttachments(attachmentIds)
     if (attachments.length !== attachmentIds.length) {
       throw new Error('conversation.sendSession: one or more draft attachments are no longer available')

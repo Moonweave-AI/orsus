@@ -1,0 +1,3 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`requires independent followed-channel consent and provides an actionable failed-membership recovery > separate followed-channel consent 1`] = `"FeedSearch sourcesApple NewsNewsApple NewsNewsRead stories already cached by News for one channel you currently follow on this Mac. This separate permission uses News’s local following list and cache, without connecting an Apple cloud account. Open the channel in News to refresh its cache.Allow Cantilune to read this Mac’s local following list and selected followed-channel cache.Allow reading followed channel storiesF2 Following or subscriptions · Connection requiredF5 Account or creator updates · Resource requiredF6 Saved items or history · Available"`;

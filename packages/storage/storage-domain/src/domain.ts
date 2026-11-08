@@ -6,11 +6,11 @@
  * backend write leaves memory untouched (no divergence between reads and the
  * medium), and events carry values that equal the in-memory state at
  * emission, in write order.
- * @module @deepseek-ai/dsh-storage-domain/src/domain
+ * @module @moonweaveai/dsh-storage-domain/src/domain
  */
 
-import type { Context } from '@deepseek-ai/cordis'
-import type { KvUnit } from '@deepseek-ai/dsh-storage'
+import type { Context } from '@moonweaveai/cordis'
+import { StorageError, type KvMutation, type KvUnit } from '@moonweaveai/dsh-storage'
 import { DomainError } from './error.ts'
 import type { DomainSpec, DomainGlobalSpec, TableKeyOf, TableValueOf } from './spec.ts'
 import type { DomainChanged } from './events.ts'
@@ -93,6 +93,45 @@ export interface KvTable<K extends string, V> {
 export type DomainGlobalHandleOf<S extends DomainSpec> =
   S extends { readonly global: DomainGlobalSpec<infer G> } ? DomainGlobal<G> : never
 
+/** Synchronous staged table available only during its transaction callback. */
+export interface DomainTransactionTable<K extends string, V> extends Pick<KvTable<K, V>, 'get' | 'entries' | 'keys' | 'size'> {
+  /**
+   * Stage a complete replacement; subsequent transaction reads see it.
+   * @param key - Record key.
+   * @param value - New immutable record.
+   */
+  put(key: K, value: V): void
+  /**
+   * Stage deletion.
+   * @param key - Record key.
+   * @returns whether the staged record existed.
+   */
+  delete(key: K): boolean
+}
+
+/** Synchronous staged global available only during its transaction callback. */
+export interface DomainTransactionGlobal<G> {
+  /** @returns the current staged global value. */
+  get(): G
+  /**
+   * Stage replacement of the global value.
+   * @param value - New immutable value.
+   */
+  set(value: G): void
+}
+
+/** Spec-typed reads and staged writes for one synchronous atomic transaction. */
+export interface DomainTransaction<S extends DomainSpec> {
+  /** Global staging handle, available only when the spec declares a global. */
+  readonly global: S extends { readonly global: DomainGlobalSpec<infer G> } ? DomainTransactionGlobal<G> : never
+  /**
+   * Resolve one table's staging handle.
+   * @param name - Declared table name.
+   * @returns the table's synchronous staging handle.
+   */
+  table<N extends keyof S['tables'] & string>(name: N): DomainTransactionTable<TableKeyOf<S, N>, TableValueOf<S, N>>
+}
+
 /** One open domain, typed by its spec. */
 export interface Domain<S extends DomainSpec> {
   /** Domain name from the spec. */
@@ -106,6 +145,20 @@ export interface Domain<S extends DomainSpec> {
    * @returns the typed table handle.
    */
   table<N extends keyof S['tables'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>
+
+  /**
+   * Evaluate preconditions and stage writes at one slot on the domain's write
+   * chain. The callback must be synchronous and pure apart from its staged
+   * writes; its handles expire on return. Throwing aborts without writing.
+   * All staged records become durable together, then all live values update
+   * before change notifications. Unsupported layouts reject with
+   * `atomic-unsupported` before invoking the callback; there is no fallback.
+   * A `commit-uncertain` failure disables reads and writes until close/reopen;
+   * a quarantined shared backend must also be reopened.
+   * @param fn - Synchronous callback, reading fresh state and staging changes.
+   * @returns the callback's result after durability and notifications.
+   */
+  transaction<T>(fn: (transaction: DomainTransaction<S>) => T & (T extends PromiseLike<unknown> ? never : unknown)): Promise<T>
 
   /**
    * Close this domain: reject new writes immediately, drain already-queued
@@ -152,6 +205,8 @@ export class DomainImpl {
   /** Set when close finishes (chain drained, unit closed): reads reject from here on. */
   private closed = false
   private disposal?: Promise<void>
+  private uncertain?: StorageError
+  private fenced?: StorageError
 
   /**
    * @param ctx - Context that carries `domain/changed` emissions.
@@ -215,11 +270,50 @@ export class DomainImpl {
    * @returns the stable table handle.
    */
   table(name: string): KvTable<string, unknown> {
+    return this.requireTable(name)
+  }
+
+  private requireTable(name: string): KvTableImpl<string, unknown> {
     const table = this.tables.get(name)
     if (table === undefined) {
       throw new Error(`domain '${this.name}' declares no table '${name}'`)
     }
     return table
+  }
+
+  /**
+   * Run one synchronous staging callback on the write chain, then commit once.
+   * @param fn - Callback with scoped staging handles.
+   * @returns its result after durability and publication.
+   */
+  transaction<T>(fn: (transaction: TransactionRuntime) => T): Promise<T> {
+    return this.enqueue(async () => {
+      if (this.unit.batch === undefined) {
+        throw new DomainError('atomic-unsupported', `domain '${this.name}' backend layout does not support atomic transactions`)
+      }
+      const staged = new TransactionRuntime(this.tables, this.globalHandle, this.globalValue)
+      let result: T
+      try {
+        result = fn(staged)
+      } finally {
+        staged.finish()
+      }
+      const mutations = staged.mutations()
+      if (mutations.length === 0) return result
+      await this.unit.batch(mutations)
+      for (const mutation of mutations) {
+        if (mutation.operation === 'global') this.globalValue = mutation.value
+        else this.requireTable(mutation.table).publishMutation(mutation)
+      }
+      for (const mutation of mutations) {
+        this.emitChanged(mutation.operation === 'global'
+          ? { domain: this.name, table: '', key: '', operation: 'put', value: mutation.value }
+          : mutation.operation === 'put'
+            ? { domain: this.name, ...mutation }
+            : { domain: this.name, table: mutation.table, key: mutation.key, operation: 'deleted' })
+      }
+      return result
+    })
   }
 
   /**
@@ -264,7 +358,22 @@ export class DomainImpl {
     if (this.disposing) {
       return Promise.reject(new DomainError('closed', `domain '${this.name}' is closed`))
     }
-    const result = this.chain.then(job)
+    const result = this.chain.then(async () => {
+      this.assertReadable()
+      try {
+        return await job()
+      } catch (error) {
+        if (error instanceof StorageError && error.code === 'version-mismatch') {
+          this.fenced = error
+          this.ctx.logger.error(`domain '${this.name}': the stored format changed; cached reads and writes are disabled. Close and reopen with the current format.`, error)
+        }
+        if (error instanceof StorageError && error.code === 'commit-uncertain') {
+          this.uncertain = error
+          this.ctx.logger.error(`domain '${this.name}': write outcome is unconfirmed; reads and writes are disabled. Close and reopen to recover. Cause: ${String(error)}`)
+        }
+        throw error
+      }
+    })
     this.chain = result.then(noop, noop)
     return result
   }
@@ -272,6 +381,11 @@ export class DomainImpl {
   private assertReadable(): void {
     if (this.closed) {
       throw new DomainError('closed', `domain '${this.name}' is closed`)
+    }
+    if (this.fenced !== undefined) throw new DomainError('version-mismatch',
+      `domain '${this.name}' changed format; close and reopen with the current format`, { cause: this.fenced })
+    if (this.uncertain !== undefined) {
+      throw new DomainError('commit-uncertain', `domain '${this.name}' has an unconfirmed write; close and reopen before further use`, { cause: this.uncertain })
     }
   }
 }
@@ -345,6 +459,12 @@ class KvTableImpl<K extends string, V> implements KvTable<K, V> {
     })
   }
 
+  /** Publish one already-durable mutation without notifying observers yet. */
+  publishMutation(mutation: Exclude<KvMutation, { operation: 'global' }>): void {
+    if (mutation.operation === 'put') this.records.set(mutation.key, mutation.value)
+    else this.records.delete(mutation.key)
+  }
+
   private emitPut(key: K, value: V): void {
     this.host.emitChanged({
       domain: this.host.domainName,
@@ -353,5 +473,77 @@ class KvTableImpl<K extends string, V> implements KvTable<K, V> {
       operation: 'put',
       value,
     })
+  }
+}
+
+/** Scoped staging state; repeated writes to a slot publish only its final value. */
+class TransactionRuntime {
+  private active = true
+  private readonly handles = new Map<string, DomainTransactionTable<string, unknown>>()
+  private readonly writes = new Map<string, Map<string, Exclude<KvMutation, { operation: 'global' }>>>()
+  private globalWrite?: Extract<KvMutation, { operation: 'global' }>
+
+  constructor(
+    private readonly tables: Map<string, KvTableImpl<string, unknown>>,
+    private readonly globalHandle: DomainGlobal<unknown> | undefined,
+    private globalValue: unknown,
+  ) {}
+
+  get global(): DomainTransactionGlobal<unknown> {
+    this.assertActive()
+    if (this.globalHandle === undefined) throw new Error('transaction declares no global')
+    return {
+      get: () => { this.assertActive(); return this.globalValue },
+      set: (value) => {
+        this.assertActive()
+        this.globalValue = value
+        this.globalWrite = { operation: 'global', value }
+      },
+    }
+  }
+
+  table(name: string): DomainTransactionTable<string, unknown> {
+    this.assertActive()
+    const existing = this.handles.get(name)
+    if (existing !== undefined) return existing
+    const source = this.tables.get(name)
+    if (source === undefined) throw new Error(`transaction declares no table '${name}'`)
+    const records = new Map(source.entries())
+    const writes = new Map<string, Exclude<KvMutation, { operation: 'global' }>>()
+    this.writes.set(name, writes)
+    const assertActive = () => { this.assertActive() }
+    const handle: DomainTransactionTable<string, unknown> = {
+      get: (key) => { assertActive(); return records.get(key) },
+      entries: () => { assertActive(); return [...records.entries()][Symbol.iterator]() },
+      keys: () => { assertActive(); return [...records.keys()][Symbol.iterator]() },
+      get size() { assertActive(); return records.size },
+      put: (key, value) => {
+        assertActive()
+        records.set(key, value)
+        writes.set(key, { operation: 'put', table: name, key, value })
+      },
+      delete: (key) => {
+        assertActive()
+        if (!records.delete(key)) return false
+        writes.set(key, { operation: 'delete', table: name, key })
+        return true
+      },
+    }
+    this.handles.set(name, handle)
+    return handle
+  }
+
+  finish(): void {
+    this.active = false
+  }
+
+  mutations(): KvMutation[] {
+    const mutations: KvMutation[] = [...this.writes.values()].flatMap(writes => [...writes.values()])
+    if (this.globalWrite !== undefined) mutations.push(this.globalWrite)
+    return mutations
+  }
+
+  private assertActive(): void {
+    if (!this.active) throw new Error('transaction handles expire when the callback returns')
   }
 }

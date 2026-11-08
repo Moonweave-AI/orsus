@@ -6,6 +6,7 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'hierarchy.retry': '重试',
   'defaultWorkspace.failed': '无法创建默认工作区，请通过“选择工作区”选择文件夹',
   'draft.workspaceRequired': '请先选择工作区',
   'draft.initializationFailed': '暂时无法填入草稿，请稍后重试',
@@ -17,7 +18,7 @@ export const zh = {
   'shortcut.directoryBusy': '正在选择或添加工作区',
   'shortcut.noCompletedTurn': '当前会话没有已结束的轮次',
   'shortcut.forkFailed': '无法分叉会话，请重试',
-  'section.workspaces': '工作区',
+  'section.workspaces': '工作',
   'section.sessions': '会话',
   'viewOptions.label': '视图选项',
   'groupBy.label': '分组方式',
@@ -132,6 +133,7 @@ export type WorkspaceKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'hierarchy.retry': 'Retry',
   'defaultWorkspace.failed': 'Unable to create default workspace. Use Choose workspace to select a folder.',
   'draft.workspaceRequired': 'Choose a workspace first.',
   'draft.initializationFailed': 'Could not fill the draft. Please try again shortly.',
@@ -143,7 +145,7 @@ export const en = {
   'shortcut.directoryBusy': 'Selecting or adding a workspace',
   'shortcut.noCompletedTurn': 'This session has no completed turn',
   'shortcut.forkFailed': 'Could not fork the session. Try again.',
-  'section.workspaces': 'Workspaces',
+  'section.workspaces': 'Work',
   'section.sessions': 'Sessions',
   'viewOptions.label': 'View options',
   'groupBy.label': 'Group by',

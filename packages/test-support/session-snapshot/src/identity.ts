@@ -42,6 +42,7 @@ function redactedCandidate(value: string): boolean {
 
 /**
  * Replace volatile opaque ids while preserving equality relationships across a parent and its child logs.
+ * Top-level record types retain their protocol identities.
  * @param logs - one scenario's primary-first session JSONL fixtures.
  * @returns compact JSONL with typed first-seen identity tokens.
  */
@@ -129,7 +130,12 @@ export function redactSessionSnapshotIds(logs: readonly string[]): string[] {
   }
 
   return parsed.map((log) => {
-    const content = log.records.map(record => JSON.stringify(replace(record))).join('\n')
+    const content = log.records.map((record) => {
+      const redacted = Object.fromEntries(Object.entries(record).map(([key, value]) => [
+        key, key === 'type' ? value : replace(value),
+      ]))
+      return JSON.stringify(redacted)
+    }).join('\n')
     return log.trailingNewline ? `${content}\n` : content
   })
 }

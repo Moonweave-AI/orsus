@@ -1,12 +1,12 @@
 - banner:
   - button "Open right sidebar"
-- text: Into the Unknown Preview
+- text: A new crescent Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
 - textbox "Describe what you want to build, / commands, @ files or sessions":
   - paragraph: "Use the bash tool to run exactly: echo WEB_E2E_OK. Then reply with the single word DONE and stop."
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Select model, current Cantilune-V4-Flash": Cantilune-V4-Flash
 - button "Start recording"
 - button "Send message"

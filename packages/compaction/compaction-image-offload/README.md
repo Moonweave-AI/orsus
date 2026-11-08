@@ -3,7 +3,7 @@ description: "The image offload executor for deployments composing compaction: w
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-compaction-image-offload
+# @moonweaveai/dsh-compaction-image-offload
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Mount this plugin in every composition that runs the agent loop with an image-ca
 ### Minimal configuration
 
 ```yaml
-- name: '@deepseek-ai/dsh-compaction-image-offload'
+- name: '@moonweaveai/dsh-compaction-image-offload'
 ```
 
 ### What you can observe
@@ -66,7 +66,7 @@ The pure projection rejects invalid or repeated image references before Session 
 - [compaction seam](../compaction/README.md) — the neighboring summary and text-pruning operations.
 - [compaction-tool-result-pruner](../compaction-tool-result-pruner/README.md) — the sibling executor that trims tool outputs while preserving image selections.
 - [dsh-llm](../../llm/llm/README.md) — `ImageBlock.offloaded`, `IMAGE_OFFLOAD_REQUIRED`, and the placeholder projection.
-- [llm-deepseek adapter](../../llm/llm-deepseek/README.md) and [llm-pi-ai adapter](../../llm/llm-pi-ai/README.md) — the route budgets that report offload counts.
+- [llm-cantilune adapter](../../llm/llm-cantilune/README.md) and [llm-pi-ai adapter](../../llm/llm-pi-ai/README.md) — the route budgets that report offload counts.
 
 -----
 

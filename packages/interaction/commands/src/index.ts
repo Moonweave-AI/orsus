@@ -1,19 +1,19 @@
 /**
  * Plugin-owned human-command registry shared by interactive UI adapters.
- * @module @deepseek-ai/dsh-commands
+ * @module @moonweaveai/dsh-commands
  */
 
-import { Context } from '@deepseek-ai/cordis'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { AttachmentError, admitEncodedImages } from '@deepseek-ai/dsh-attachment'
-import type { EncodedImageAttachment, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
-import type { FileBlock, ImageBlock } from '@deepseek-ai/dsh-llm'
-import { NamedEntries, ScopedLayers } from '@deepseek-ai/dsh-scope'
-import type { ScopeKey, ScopeLayer } from '@deepseek-ai/dsh-scope'
-import { SessionSeq } from '@deepseek-ai/dsh-session'
-import type { Session, SessionEvent, SessionEventMap } from '@deepseek-ai/dsh-session'
-import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
+import { Context } from '@moonweaveai/cordis'
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { AttachmentError, admitEncodedImages } from '@moonweaveai/dsh-attachment'
+import type { EncodedImageAttachment, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment/types'
+import type { FileBlock, ImageBlock } from '@moonweaveai/dsh-llm'
+import { NamedEntries, ScopedLayers } from '@moonweaveai/dsh-scope'
+import type { ScopeKey, ScopeLayer } from '@moonweaveai/dsh-scope'
+import { SessionSeq } from '@moonweaveai/dsh-session'
+import type { Session, SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session'
+import { TypertRemoteService, Remote } from '@moonweaveai/dsh-typert-protocol'
 import { CommandId } from './brand.ts'
 import type { CommandDefinitionId } from './brand.ts'
 import type {
@@ -110,7 +110,7 @@ class CommandLayer implements ScopeLayer {
   }
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     commands: CommandRuntime
   }
@@ -459,10 +459,7 @@ export class CommandRuntime extends TypertRemoteService {
     type: T,
     data: SessionEventMap[T],
   ): SessionEvent<T> {
-    // Both admitted types are log-only (non-surface), but TypeScript does not
-    // reduce Session.append's conditional rest parameter through a generic
-    // type parameter. Preserve the proven two-argument call shape.
-    const appendLogOnly = session.append.bind(session) as (eventType: T, eventData: SessionEventMap[T]) => SessionEvent<T>
+    const appendLogOnly = session.append.bind(session)
     return appendLogOnly(type, data)
   }
 

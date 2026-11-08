@@ -1,10 +1,11 @@
 /** Browser tab ownership for one UI-initiated authorization attempt. */
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 
 /** Keeps a preopened browser tab separate from Host authorization state. */
 export class BrowserLogin {
   private popup: Window | null = null
   private navigated = false
+  private openedUrl: string | undefined
   private attempt: SignInAttemptId | undefined
 
   /** @param destination - maps the Host authorization URL to the page the tab opens, read when the tab navigates. */
@@ -61,7 +62,8 @@ export class BrowserLogin {
       this.attempt = undefined
       return
     }
-    if (!attempt?.authorizeUrl || this.navigated) return
+    if (!attempt?.authorizeUrl || attempt.authorizeUrl === this.openedUrl) return
+    this.openedUrl = attempt.authorizeUrl
     this.navigated = true
     if (this.popup && !this.popup.closed) this.popup.location.replace(this.destination(attempt.authorizeUrl))
   }
@@ -72,5 +74,6 @@ export class BrowserLogin {
     this.popup = null
     this.attempt = undefined
     this.navigated = false
+    this.openedUrl = undefined
   }
 }

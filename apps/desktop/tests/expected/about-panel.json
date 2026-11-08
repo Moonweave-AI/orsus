@@ -1,53 +1,71 @@
 {
   "darwin:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness", "role": "about" },
-      { "type": "separator" }
+      {
+        "label": "About Cantilune",
+        "role": "about"
+      },
+      {
+        "type": "separator"
+      }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "Cantilune",
       "applicationVersion": "1.0.0",
       "version": "",
-      "copyright": "",
+      "copyright": "MoonweaveAI",
       "iconPath": "<app icon>"
     }
   },
   "darwin:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness", "role": "about" },
-      { "type": "separator" }
+      {
+        "label": "关于 Cantilune",
+        "role": "about"
+      },
+      {
+        "type": "separator"
+      }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "Cantilune",
       "applicationVersion": "1.0.0",
       "version": "",
-      "copyright": "",
+      "copyright": "MoonweaveAI",
       "iconPath": "<app icon>"
     }
   },
   "win32:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness" },
-      { "type": "separator" }
+      {
+        "label": "关于 Cantilune"
+      },
+      {
+        "type": "separator"
+      }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "Cantilune",
       "applicationVersion": "1.0.0",
       "version": "",
-      "copyright": "",
+      "copyright": "MoonweaveAI",
       "iconPath": "<app icon>"
     }
   },
   "win32:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness" },
-      { "type": "separator" }
+      {
+        "label": "About Cantilune"
+      },
+      {
+        "type": "separator"
+      }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "Cantilune",
       "applicationVersion": "1.0.0",
       "version": "",
-      "copyright": "",
+      "copyright": "MoonweaveAI",
       "iconPath": "<app icon>"
     }
   }

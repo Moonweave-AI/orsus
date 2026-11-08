@@ -2,16 +2,16 @@
  * Remote namespaces the Session cluster calls. One parameter for one concept:
  * the generated surface a Session and its manager reach the Host through.
  *
- * @module @deepseek-ai/dsh-api-session-controller/client/sessions/remotes
+ * @module @moonweaveai/dsh-api-session-controller/client/sessions/remotes
  */
 
-import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
-import type { CommandSubmitAttachment } from '@deepseek-ai/dsh-commands/types'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ClientRemote } from '@moonweaveai/dsh-api-gateway/client'
+import type { CommandSubmitAttachment } from '@moonweaveai/dsh-commands/types'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {
   SubagentInterruptReceipt, SubagentPromptReceipt, SubagentPromptRequest,
-} from '@deepseek-ai/dsh-subagent/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+} from '@moonweaveai/dsh-subagent/client'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { SessionRemote } from '../transport.ts'
 
 /** Narrow Commands namespace consumed by a Client Session. */

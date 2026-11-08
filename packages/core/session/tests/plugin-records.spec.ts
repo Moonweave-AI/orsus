@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { Context } from '@moonweaveai/cordis'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
 import SessionStore, {
   appendPluginRecord,
   buildForkSeed,
@@ -9,8 +9,8 @@ import SessionStore, {
   SessionId,
   SessionLogOffset,
   SessionSeq,
-} from '@deepseek-ai/dsh-session'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+} from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/dsh-session'
 import type { PluginRequestFixture } from './plugin-records.type-test.ts'
 
 /** One user turn opening, so a record lands between model-visible events. */
@@ -22,6 +22,13 @@ function openTurn(session: Session): void {
 }
 
 describe('plugin records', () => {
+  it('marks a non-surface event ignorable when the caller asks', () => {
+    const session = Session.create(SessionId('ignorable-context'))
+    const event = session.append('turn/start', { turn: 1 }, { ignorable: true })
+    expect(event.ignorable).toBe(true)
+    expect(session.snapshotEvents().at(-1)?.ignorable).toBe(true)
+  })
+
   it('commits an ignorable record outside the model-visible surface', () => {
     const session = Session.create(SessionId('record'))
     openTurn(session)

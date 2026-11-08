@@ -2,7 +2,7 @@
   --dsh-session-list-edge-inset: var(--dsh-sidebar-inline-padding);
   --dsh-session-list-scrollbar-width: 5px;
   --dsh-session-list-scrollbar-offset: 2px;
-  flex: 1;
+  flex: none;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -56,7 +56,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  height: 36px;
+  height: var(--dsh-sidebar-section-height, 36px);
+  font-size: var(--dsh-sidebar-section-font-size, 14px);
   padding-left: 4px;
   margin-bottom: 4px;
   box-sizing: border-box;
@@ -297,15 +298,14 @@
 
 /* List seat: always mounted so the shell foot never moves. */
 .listArea {
-  flex: 1;
+  flex: none;
   min-height: 0;
   display: flex;
   flex-direction: column;
   margin-left: -4px;
-  margin-right: calc(-1 * var(--dsh-session-list-edge-inset));
+  margin-right: 0;
   padding-left: 4px;
-  /* The list remains the scroll clip. This seat stays visible so the
-     absolutely positioned first-boundary marker can occupy the header gap. */
+  /* Keep the first-boundary drop marker visible beside the section header. */
   overflow: visible;
 }
 
@@ -315,31 +315,13 @@
   padding-left: 0;
 }
 
-/* Relative for the bottom fade overlay. */
+/* Workspace rows participate in the sidebar's common scroll flow. */
 .treeBody {
-  flex: 1;
+  flex: none;
   min-height: 0;
   display: flex;
   flex-direction: column;
   position: relative;
-}
-
-/* Bottom fade: compact overlay pinned to the visible bottom,
-   transparent -> sidebar fill so it tracks the theme. */
-.fade {
-  position: absolute;
-  left: 0;
-  right: var(--dsh-session-list-edge-inset);
-  bottom: 0;
-  height: 24px;
-  background: linear-gradient(to bottom, transparent, var(--dsw-specific-sidebar-fill));
-  pointer-events: none;
-}
-
-/* macOS desktop: the sidebar is translucent over window vibrancy, so the
-   opaque fill gradient would paint a solid smear instead of a fade. */
-:global([data-platform='darwin']) .fade {
-  display: none;
 }
 
 /* Wide-only content fades back in on expand remount (mirrors the shell). */
@@ -351,26 +333,14 @@
   from { opacity: 0; }
 }
 
-/* List: the only scrolling region. Block children keep their design heights
-   under content overflow. The 2px edge offset, stable 5px themed scrollbar,
-   and remaining padding equal the shell's right inset, with or without
-   overflow, so moving the bar does not move the rows. */
+/* Rows retain their natural height in the shell's shared navigation scrollport. */
 .list {
-  flex: 1;
+  flex: none;
   min-height: 0;
-  overflow-y: auto;
+  overflow: visible;
   margin-left: -4px;
-  margin-right: var(--dsh-session-list-scrollbar-offset);
   padding-left: 4px;
-  padding-right: calc(
-    var(--dsh-session-list-edge-inset)
-    - var(--dsh-session-list-scrollbar-width)
-    - var(--dsh-session-list-scrollbar-offset)
-  );
-  /* Clears the compact bottom fade overlay: at scroll end the last row sits
-     above the gradient instead of under it. */
-  padding-bottom: 16px;
-  scrollbar-gutter: stable;
+  padding-bottom: 12px;
 }
 
 .flatList > * + *,
@@ -529,7 +499,7 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  margin-top: 80px;
+  margin-top: 12px;
   padding: 0 12px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 13px;
@@ -618,4 +588,16 @@
   .headerActions {
     transition: none;
   }
+}
+
+.hierarchyFeedback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }

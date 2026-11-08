@@ -18,11 +18,11 @@
 
 - insert:
     - id: headless-startup
-      name: '@deepseek-ai/dsh-headless/startup'
+      name: '@moonweaveai/dsh-headless/startup'
 
     # Reads its task and run options from the ordinary headlessStartup provider.
     - id: headless-runner
-      name: '@deepseek-ai/dsh-headless'
+      name: '@moonweaveai/dsh-headless'
       inject: [headlessStartup]
       config:
         task: !!js ctx.headlessStartup.task
@@ -39,5 +39,5 @@
 - id: authorization
   disabled: true
 
-- id: deepseek-account
+- id: cantilune-account
   disabled: true

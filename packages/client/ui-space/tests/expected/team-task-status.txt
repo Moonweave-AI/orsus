@@ -1,0 +1,40 @@
+[
+  [
+    "完成",
+    "取消",
+    "排队",
+    "返工",
+    "Checking source citations",
+    "验收",
+    "任务输入或要求已变更，请复核当前版本",
+    "已验收的产物已变更，请复核当前版本",
+    "缺少当前验收证据，请申请独立复核",
+    "曾通过验收；输入或要求已变更，请复核当前版本",
+    "曾通过验收；产物已变更，请复核当前版本",
+    "曾通过验收；缺少当前证据，请申请独立复核",
+    "里程碑核验 · 取消",
+    "交付核验 · Checking retained final delivery",
+    "选定版本已验收",
+    "选定版本已验收 · 工作副本有后续修订",
+    "选定版本已验收"
+  ],
+  [
+    "Done",
+    "Cancelled",
+    "Queued",
+    "Rework",
+    "Checking source citations",
+    "Review",
+    "Task inputs or requirements changed. Review the current versions.",
+    "Accepted outputs changed. Review the current version.",
+    "Current acceptance evidence is missing. Request independent review.",
+    "Previously accepted. Inputs or requirements changed; review the current versions.",
+    "Previously accepted. Outputs changed; review the current version.",
+    "Previously accepted. Current evidence is missing; request independent review.",
+    "Milestone verification · Cancelled",
+    "Delivery verification · Checking retained final delivery",
+    "Selected version accepted",
+    "Selected version accepted · newer working revisions",
+    "Selected version accepted"
+  ]
+]

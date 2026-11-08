@@ -1,6 +1,7 @@
-DeepSeek Harness
-DeepSeek Harness
-Welcome to DeepSeek Harness
-Build potential. Explore intelligence.
+Cantilune
+Cantilune
+Welcome to Cantilune
+Turn ideas into finished work on this computer.
 Sign in
+Create account
 Add API Key

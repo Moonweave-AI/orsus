@@ -1,0 +1,62 @@
+[
+  {
+    "id": "awards:2021:events:1",
+    "title": "事件一：华为联合鹏城实验室开源2000亿参数中文预训练模型盘古α",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年4月26日 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:2",
+    "title": "事件二：百度开源框架飞桨2.1版本发布万亿级图检索引擎",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年5月20日 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:3",
+    "title": "事件三：阿里达摩院开源深度语言模型体系AliceMind，横扫六大权威榜单",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年6月 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:4",
+    "title": "事件四：安谋科技联合产业龙头企业成立ONIA，共同打造全球首个开源神经网络处理器指令集架构 NPU ISA",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年7月 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:5",
+    "title": "事件五：北大团队自研AI框架“河图”（Hetu）正式开源",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年7月18日 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:6",
+    "title": "事件六：DeePMD-kit v2.0.0发布 （DeePMD, Deep Potential Molecular Dynamics，深度势能分子动力学）",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年8月28日 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:7",
+    "title": "事件七：浪潮发布“源1.0”开源开放计划，开放模型API、高质量中文数据集及相关代码",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年10月26日 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:8",
+    "title": "事件八： 腾讯开源超大预训练系统派大星，使用异构内存管理方法攻坚 “GPU内存墙”",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年10月29日 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:9",
+    "title": "事件九：华为欧拉操作系统，百万行代码全部贡献开源社区",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年11月9日 · 按发生日期排列"
+  },
+  {
+    "id": "awards:2021:events:10",
+    "title": "事件十：百度多语言预训练模型ERNIE-M 正式开源",
+    "url": "https://www.jiqizhixin.com/awards/2021/events",
+    "summary": "2021 · 年度开源事件 TOP 10 · 2021年12月3日 · 按发生日期排列"
+  }
+]

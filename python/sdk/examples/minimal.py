@@ -7,7 +7,7 @@ import argparse
 import os
 from pathlib import Path
 
-from deepseek_harness import DeepSeekHarness
+from cantilune import CantiluneHarness
 
 
 def main() -> None:
@@ -23,8 +23,8 @@ def main() -> None:
     )
     parser.add_argument("--profile", default="sdk-minimal")
     parser.add_argument("--session-id")
-    parser.add_argument("--provider", default="deepseek-official")
-    parser.add_argument("--model", default=os.environ.get("DSH_MODEL", "deepseek-v4-flash"))
+    parser.add_argument("--provider", default="cantilune-official")
+    parser.add_argument("--model", default=os.environ.get("DSH_MODEL", "deepseek-flash"))
     parser.add_argument("--max-tokens", type=int)
     args = parser.parse_args()
     if args.dsh_home is None:
@@ -32,7 +32,7 @@ def main() -> None:
 
     workspace = args.workspace.resolve()
     dsh_home = args.dsh_home.resolve()
-    with DeepSeekHarness(
+    with CantiluneHarness(
         provider=args.provider,
         model=args.model,
         max_tokens=args.max_tokens,

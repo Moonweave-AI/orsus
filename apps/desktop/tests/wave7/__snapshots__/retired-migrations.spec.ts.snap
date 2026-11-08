@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`keeps the archive period and same paper ref through normal Host collected search and summary reads 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "summary",
+    "text": "SSRN archived download list · Top Papers on AI in Law Q1 2026 · publisher list position 1 · Silicon Formalism by Example Author · List metadata only; archive: https://blog.ssrn.com/2026/04/27/top-papers-on-ai-in-law-q1-2026/",
+  },
+  "item": {
+    "id": "6155012",
+    "ref": "7ce9a03fd53cbd76b7b3b07a7da8805845aa494d8e6f7bcba4655ab2836dab47",
+    "summary": "SSRN archived download list · Top Papers on AI in Law Q1 2026 · publisher list position 1 · Silicon Formalism by Example Author · List metadata only; archive: https://blog.ssrn.com/2026/04/27/top-papers-on-ai-in-law-q1-2026/",
+    "title": "Silicon Formalism",
+    "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6155012",
+  },
+}
+`;

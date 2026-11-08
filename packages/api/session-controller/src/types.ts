@@ -1,19 +1,19 @@
 /** Browser-safe request, result, and lifecycle vocabulary for the Session Remote service. */
-import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'
+import type { NativeFileApplication } from '@moonweaveai/dsh-native-command/types'
 
 import type {
   AttachmentIdType, ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
-} from '@deepseek-ai/dsh-attachment'
-import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/brand'
-import type { TextBlock } from '@deepseek-ai/dsh-llm'
-import type { SessionId, SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
-import type { SessionProjectionMap } from '@deepseek-ai/dsh-session-projection/types'
-import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
-import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+} from '@moonweaveai/dsh-attachment'
+import type { Branded } from '@moonweaveai/dsh-brand'
+import type { LlmAttemptId, MessageId } from '@moonweaveai/dsh-llm/brand'
+import type { TextBlock } from '@moonweaveai/dsh-llm'
+import type { SessionId, SessionSeqCursor } from '@moonweaveai/dsh-session/types'
+import type { SessionProjectionMap } from '@moonweaveai/dsh-session-projection/types'
+import type { Principal } from '@moonweaveai/dsh-typert-protocol'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
 
-declare module '@deepseek-ai/dsh-session-projection/types' {
+declare module '@moonweaveai/dsh-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Host state persisted for cold Session list summaries. */
     sessionListMetadata: SessionListMetadata
@@ -32,7 +32,7 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
   }
 }
 
-declare module '@deepseek-ai/dsh-session/types' {
+declare module '@moonweaveai/dsh-session/types' {
   interface SessionEventMap {
     /**
      * Complete validated model selection requested for subsequent prompt
@@ -202,7 +202,7 @@ export const SESSION_SEARCH_RESULT_LIMIT = 20
 /** Maximum search snippet length in Unicode code points. */
 export const SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS = 240
 
-declare module '@deepseek-ai/dsh-typert-protocol' {
+declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     'session/provider-credentials-unavailable': Record<string, never>
     'session/provider-models-unavailable': { readonly provider: string }
@@ -408,7 +408,7 @@ export interface SessionOpenWorkspacePathValue {
 /** Client-minted prompt identity used to reconcile optimistic and durable messages. */
 export type SessionRequestId = Branded<'session-request-id'>
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     /**
      * Browser prompt correlation, optional Host-validated time zone, and the
@@ -598,7 +598,7 @@ export type SessionControlFrame =
   | { readonly type: 'baseline'; readonly value: SessionControlBaseline }
   | ({ readonly type: 'projection' } & SessionProjectionUpdate)
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Events {
     /**
      * A Session became visible or its Agent was created or disposed.
@@ -642,3 +642,49 @@ export type SessionProjectionValue = JsonValue
 
 /** Application metadata returned by the serving desktop for one file. */
 export type SessionWorkspacePathApplication = NativeFileApplication
+
+/** One model call's tokens, with output attributed to a purpose when the step used tools. */
+export interface UsagePoint {
+  readonly time: number
+  readonly sessionId: string
+  /** Parent session when this session is a subagent child; empty for a top-level session. */
+  readonly parentId: string
+  readonly title: string
+  readonly model: string
+  readonly output: number
+  readonly plugin: number
+  readonly skill: number
+  readonly reasoning: number
+  readonly cacheRead: number
+  readonly cacheMiss: number
+}
+
+/** One tool or skill invocation. */
+export interface UsageCall {
+  readonly time: number
+  readonly name: string
+  readonly kind: 'plugin' | 'skill'
+}
+
+/** One user or assistant message. */
+export interface UsageMessage {
+  readonly time: number
+  readonly model: string
+  readonly cache: 'hit' | 'miss'
+  readonly role: 'user' | 'assistant'
+}
+
+/** One local day's token total. `time` is local midnight. */
+export interface UsageDay {
+  readonly time: number
+  readonly tokens: number
+}
+
+/** Usage the account page charts. Points cover the last 30 days; days and the longest task cover every scanned session. */
+export interface UsageReport {
+  readonly points: readonly UsagePoint[]
+  readonly calls: readonly UsageCall[]
+  readonly messages: readonly UsageMessage[]
+  readonly longestTaskMs: number
+  readonly days: readonly UsageDay[]
+}

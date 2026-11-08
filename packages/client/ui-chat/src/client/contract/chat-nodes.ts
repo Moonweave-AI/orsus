@@ -2,7 +2,7 @@ import type {
   AssistantBlock, AssistantMessageNode, CommandNode, CompactionSummaryNode,
   ConversationLocation, ConversationViewNode, ModelRetryNode, RunningToolCall,
   ToolCallBlock,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type { ChatGroupTree } from './group-tree.ts'
 
 /** Final Chat render unit produced by a Chat business Definition. */
@@ -36,6 +36,8 @@ export type ChatNode<Kind extends ChatNodeKind = ChatNodeKind> = {
 
 /** Final Assistant row payload shared by streaming and settled states. */
 export interface AssistantChatData {
+  /** Previous visible assistant row in the loaded history; tools and turn boundaries do not reset it. */
+  readonly previousAssistantSeq?: number | undefined
   readonly status: 'running' | 'settled' | 'interrupted'
   readonly turn: number
   readonly step: number

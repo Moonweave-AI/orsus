@@ -1,10 +1,10 @@
 - textbox "筛选选项":
   - /placeholder: 搜索模型…
 - listbox "/model 匹配项":
-  - group "DeepSeek":
-    - text: DeepSeek
-    - option "DeepSeek-V4-Flash"
-    - option "DeepSeek-V4-Flash-Vision-Exp"
+  - group "Cantilune":
+    - text: Cantilune
+    - option "Cantilune-V4-Flash"
+    - option "Cantilune-V4-Flash-Vision-Exp"
   - group "Origin Gateway":
     - text: Origin Gateway
     - option "Origin Large"

@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/api-messages/README.md
+/:
+  en: 02f3999f227a5a32
+  zh: 88fc73f7fa34c87e
+/moonweaveai-dsh-experimental-api-messages:
+  en: 5bde3b5582c1386f
+  zh: dc441d68afa4d308
+/moonweaveai-dsh-experimental-api-messages/summary:
+  en: bf67733f6f9dddb7
+  zh: 746d7a659664a199
+/moonweaveai-dsh-experimental-api-messages/table-of-contents:
+  en: 2c9226769dfdfdac
+  zh: 930d8c0061a1a1b2
+/moonweaveai-dsh-experimental-api-messages/management:
+  en: 8cbd7251fcfea0ce
+  zh: 60a9ebf0c9b52185
+/moonweaveai-dsh-experimental-api-messages/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-api-messages/model-experience/host-management:
+  en: 3322b04e389fafbf
+  zh: 338918835b51c32b
+/moonweaveai-dsh-experimental-api-messages/model-experience/host-management/what-the-model-sees:
+  en: a5ee96eae891e943
+  zh: ee0a66ec7efd27c2
+/moonweaveai-dsh-experimental-api-messages/model-experience/host-management/token-effect:
+  en: c574476ac49931f3
+  zh: d244820f99ff26a8
+/moonweaveai-dsh-experimental-api-messages/model-experience/host-management/kv-cache-effect:
+  en: 10d87173a09f8e37
+  zh: 8754ccef7804760f
+/moonweaveai-dsh-experimental-api-messages/known-limitations-and-deferred-work:
+  en: aa891a56b4ca0c6e
+  zh: dbc15bf9ccb113cf
+/moonweaveai-dsh-experimental-api-messages/known-limitations-and-deferred-work/dev-note:
+  en: 86873615cd5672e1
+  zh: ef6be391fdf9307c

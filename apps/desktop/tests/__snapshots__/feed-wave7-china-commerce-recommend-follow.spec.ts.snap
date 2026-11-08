@@ -1,0 +1,56 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`loads the ordinary browser reader and retains selected followed-store product updates for search and read 1`] = `
+{
+  "body": {
+    "format": "text",
+    "kind": "summary",
+    "text": "AliExpress · Followed store 1101223747 · New arrivals",
+  },
+  "items": [
+    {
+      "id": "1005006608356666",
+      "summary": "AliExpress · Followed store 1101223747 · New arrivals",
+      "title": "Newest product",
+    },
+  ],
+  "readStatus": "ok",
+  "searchStatus": "ok",
+}
+`;
+
+exports[`passes ordinary Desktop F1 through the Host and reads/searches the same retained product 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "summary",
+    "text": "AliExpress · More to love",
+  },
+  "flow": "F1",
+  "item": {
+    "id": "1005006608356666",
+    "summary": "AliExpress · More to love",
+    "title": "Newest product",
+  },
+  "read": "ok",
+  "search": "ok",
+}
+`;
+
+exports[`passes ordinary Desktop F2 through the Host and reads/searches the same retained product 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "summary",
+    "text": "AliExpress · Followed store 1101223747 · New arrivals",
+  },
+  "flow": "F2",
+  "item": {
+    "id": "1005006608356666",
+    "summary": "AliExpress · Followed store 1101223747 · New arrivals",
+    "title": "Newest product",
+  },
+  "read": "ok",
+  "search": "ok",
+}
+`;

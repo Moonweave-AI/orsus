@@ -3,59 +3,59 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-models/README.md
 /:
-  en: d1bc4d9ef67bfb19
-  zh: d095e4dc76f1c5e0
-/deepseek-ai-dsh-client-ui-settings-models:
-  en: 0db6fa836e1ff511
-  zh: 0e2968763e1fb7a5
-/deepseek-ai-dsh-client-ui-settings-models/summary:
-  en: 51252c1e9fa6da0a
-  zh: 227b54d7898417fa
-/deepseek-ai-dsh-client-ui-settings-models/table-of-contents:
+  en: 574f9874478aa406
+  zh: ab1cd7d46e82c803
+/moonweaveai-dsh-client-ui-settings-models:
+  en: 2f580826bbba7a36
+  zh: 12a429142cca1110
+/moonweaveai-dsh-client-ui-settings-models/summary:
+  en: 7cabe5907e0fa460
+  zh: a2d9f7d4cb6360c6
+/moonweaveai-dsh-client-ui-settings-models/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/deepseek-ai-dsh-client-ui-settings-models/use-this-package:
-  en: db5aaf7f702e1f0c
-  zh: 409a78c14fb2b6e3
-/deepseek-ai-dsh-client-ui-settings-models/use-this-package/api-keys:
+/moonweaveai-dsh-client-ui-settings-models/use-this-package:
+  en: 88237abb834be96c
+  zh: 14d3912ea5c503c8
+/moonweaveai-dsh-client-ui-settings-models/use-this-package/api-keys:
   en: f4817eb2e3537ed9
   zh: e589c193fa85473f
-/deepseek-ai-dsh-client-ui-settings-models/use-this-package/editing-a-provider:
-  en: 3af73644655c8b7b
-  zh: d689eba772100c63
-/deepseek-ai-dsh-client-ui-settings-models/use-this-package/adding-and-deleting-providers:
-  en: 9d533c65c82cd4a4
-  zh: 0a5da334e127c035
-/deepseek-ai-dsh-client-ui-settings-models/use-this-package/first-run-dialogs:
-  en: 589397a35f82244e
-  zh: 342fbceee2c173a2
-/deepseek-ai-dsh-client-ui-settings-models/use-this-package/extension-slots:
-  en: 79f8f80bdaba73cd
-  zh: f4d7496b293fbf81
-/deepseek-ai-dsh-client-ui-settings-models/understand-the-implementation:
+/moonweaveai-dsh-client-ui-settings-models/use-this-package/editing-a-provider:
+  en: 7a67ff993b42738b
+  zh: 3967d8414ba0b445
+/moonweaveai-dsh-client-ui-settings-models/use-this-package/adding-and-deleting-providers:
+  en: c2433826d21de185
+  zh: cf90adc33bac3a87
+/moonweaveai-dsh-client-ui-settings-models/use-this-package/first-run-dialogs:
+  en: c7910a75e9db2647
+  zh: 5ba439764e4c7f5b
+/moonweaveai-dsh-client-ui-settings-models/use-this-package/extension-slots:
+  en: a09678a51bae0fe4
+  zh: 67e0339fa900c96a
+/moonweaveai-dsh-client-ui-settings-models/understand-the-implementation:
   en: a87afbec5e339b36
   zh: 6348c81af7e650e1
-/deepseek-ai-dsh-client-ui-settings-models/understand-the-implementation/validation:
-  en: 74948a88fe1f9aac
-  zh: 8ad2200fa74c12c9
-/deepseek-ai-dsh-client-ui-settings-models/understand-the-implementation/concurrency-and-credentials:
+/moonweaveai-dsh-client-ui-settings-models/understand-the-implementation/validation:
+  en: 140e9eb5be24d86a
+  zh: 61197af8706a564b
+/moonweaveai-dsh-client-ui-settings-models/understand-the-implementation/concurrency-and-credentials:
   en: 6e04c00818f014cd
   zh: 2d57f8d8944e67ed
-/deepseek-ai-dsh-client-ui-settings-models/understand-the-implementation/onboarding-coordinator:
-  en: dc515a31212e477a
-  zh: 770ba77cd9a69f73
-/deepseek-ai-dsh-client-ui-settings-models/further-exploration:
+/moonweaveai-dsh-client-ui-settings-models/understand-the-implementation/onboarding-coordinator:
+  en: 4526a7eed9aeb2f8
+  zh: 0b4946c21abfa5b0
+/moonweaveai-dsh-client-ui-settings-models/further-exploration:
   en: 20abd8b98b6c20e2
   zh: 6dfda7955ce5f33f
-/deepseek-ai-dsh-client-ui-settings-models/model-experience:
+/moonweaveai-dsh-client-ui-settings-models/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
-/deepseek-ai-dsh-client-ui-settings-models/model-experience/kv-cache-effect:
+/moonweaveai-dsh-client-ui-settings-models/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: 9779c98fff4c949a
-/deepseek-ai-dsh-client-ui-settings-models/known-limitations-and-deferred-work:
-  en: cc69c9934bf22302
-  zh: 4ea896f4b54aa203
-/deepseek-ai-dsh-client-ui-settings-models/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-dsh-client-ui-settings-models/known-limitations-and-deferred-work:
+  en: 595ad71d17706520
+  zh: 7651d94acc743b71
+/moonweaveai-dsh-client-ui-settings-models/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

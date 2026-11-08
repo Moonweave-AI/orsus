@@ -1,4 +1,4 @@
-import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountView } from '@moonweaveai/dsh-cantilune-account/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from '../src/windows-layout.ts'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
@@ -307,7 +307,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>()
   return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
     if (path === join('desktop-test-app', 'package.json')) {
-      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy }))
+      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.cantilune.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
   }) }
@@ -316,7 +316,7 @@ vi.mock('../src/login-shell-environment.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/login-shell-environment.ts')>(),
   readDesktopLoginShellEnvironment: harness.loginShell,
 }))
-vi.mock('../src/runtime-tree.ts', () => ({ readDesktopRuntime: () => ({ release: { version: '1.0.0' } }) }))
+vi.mock('../src/runtime-tree.ts', () => ({ readDesktopRuntime: vi.fn(() => ({ release: { version: '1.0.0' } })) }))
 vi.mock('../src/paths.ts', () => ({ resolveDesktopPaths: () => ({ profile: 'desktop-test-profile' }) }))
 vi.mock('../src/project-manager.ts', () => ({
   DesktopProjectManager: class {
@@ -398,6 +398,7 @@ function applicationMenuItems(): MenuItemConstructorOptions[] {
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
+  vi.stubEnv('DSH_DESKTOP_SEARXNG', '0')
   harness.dialog.showMessageBox.mockReset()
   harness.dialog.showMessageBox.mockResolvedValue({ response: 1 })
   testAuth.login.mockReset()
@@ -441,6 +442,34 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
+
+async function configureLegacyMacDevelopmentLauncher(metadata?: string): Promise<string> {
+  const root = mkdtempSync(join(tmpdir(), 'desktop-legacy-launch-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  harness.app.isPackaged = false
+  vi.spyOn(harness.app, 'getAppPath').mockReturnValue(root)
+  vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64' })
+  vi.stubEnv('DSH_DESKTOP_DEV_APP', '1')
+  vi.stubEnv('DSH_DESKTOP_DSH_DIR', undefined)
+  vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', undefined)
+  const project = join(root, '.desktop-build', 'development', 'project')
+  mkdirSync(project, { recursive: true })
+  writeFileSync(join(root, 'package.json'), '{}')
+  writeFileSync(join(project, 'desktop-runtime.json'), JSON.stringify({
+    schemaVersion: 1, platform: 'darwin', arch: 'arm64', files: [],
+    release: { version: '1.0.0', nodeVersion: '24.21.0', pnpmVersion: '11.28.5' },
+    sharedPackages: ['@moonweaveai/dsh', '@moonweaveai/dsh-desktop-host'].map(name => ({ name, version: '1.0.0', path: `node_modules/${name}` })),
+  }))
+  const runtimeTree = await import('../src/runtime-tree.ts')
+  const actual = await vi.importActual<typeof import('../src/runtime-tree.ts')>('../src/runtime-tree.ts')
+  vi.mocked(runtimeTree.readDesktopRuntime).mockImplementationOnce(actual.readDesktopRuntime)
+  const primaryRuntime = join(root, '.desktop-build', 'targets', 'mac-arm64', 'runtime', 'primary-runtime')
+  if (metadata !== undefined) {
+    mkdirSync(primaryRuntime, { recursive: true })
+    writeFileSync(join(primaryRuntime, 'runtime.json'), metadata)
+  }
+  return primaryRuntime
+}
 
 describe('desktop main startup', () => {
   it.each([true, false])('selects the package manager before Host startup (packaged=%s)', async (packaged) => {
@@ -555,7 +584,7 @@ describe('desktop main startup', () => {
     await vi.advanceTimersByTimeAsync(0)
     const zh = locale === 'zh-CN'
     expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: 'info', title: zh ? '关于 DeepSeek Harness' : 'About DeepSeek Harness', message: 'DeepSeek Harness',
+      type: 'info', title: zh ? '关于 Cantilune' : 'About Cantilune', message: 'Cantilune',
       detail: zh ? '版本 V1.0.0' : 'Version V1.0.0', buttons: [zh ? '确定' : 'OK'], cancelId: 0,
     }))
     // A dialog that cannot open is logged, not surfaced as an unhandled rejection.
@@ -973,7 +1002,7 @@ describe('desktop main startup', () => {
     expect(() => handler(event, 'application', NaN, 34)).toThrow('invalid popup request')
     const application = handler(event, 'application', 48, 34)
     expect(harness.menu.buildFromTemplate.mock.lastCall![0].map(item => item.label ?? item.type)).toEqual([
-      '关于 DeepSeek Harness', 'separator', '检查更新…', '管理 dsh 命令…', 'separator', '退出',
+      '关于 Cantilune', 'separator', '检查更新…', '管理 dsh 命令…', 'separator', '退出',
     ])
     expect(harness.popup.mock.lastCall![0]).toMatchObject({ window, x: 48, y: 34 })
     expect(harness.popup.mock.lastCall![0].callback).toBeTypeOf('function')
@@ -1020,7 +1049,7 @@ describe('desktop main startup', () => {
     vi.spyOn(harness.app, 'getLocale').mockReturnValue(locale)
     vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue([locale])
     const originalName = harness.app.name
-    harness.app.name = '@deepseek-ai/dsh-desktop'
+    harness.app.name = '@moonweaveai/dsh-desktop'
     try {
       await import('../src/main.ts')
       await harness.preparing.promise
@@ -1030,7 +1059,7 @@ describe('desktop main startup', () => {
         || item.label === en.cliCommandMenu || item.label === zh.cliCommandMenu)
       await expect(JSON.stringify(commands, null, 2) + '\n')
         .toMatchFileSnapshot(`./expected/application-menu-${locale}.json`)
-      expect(harness.app.name).toBe('@deepseek-ai/dsh-desktop')
+      expect(harness.app.name).toBe('@moonweaveai/dsh-desktop')
     } finally { harness.app.name = originalName }
   })
 
@@ -2268,6 +2297,34 @@ describe('desktop main startup', () => {
     await harness.dialogShown.promise
     const options = harness.dialog.showMessageBox.mock.calls[0]![0] as MessageBoxOptions
     expect(options.detail).toContain('DSH_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
+    expect(harness.hosts).toHaveLength(0)
+  })
+
+  it('uses the prepared runtime when reopened through a legacy canonical macOS launcher', async () => {
+    const primaryRuntime = await configureLegacyMacDevelopmentLauncher('{"desktopVersion":"1.0.0","platform":"darwin","arch":"arm64"}')
+    await readyForUpdate()
+    expect(harness.hosts[0]).toMatchObject({ primaryRuntime, profile: 'desktop-test-profile' })
+  })
+
+  it.each([
+    [undefined, 'cannot read primary runtime metadata'],
+    ['{"desktopVersion":"1.0.0","platform":"darwin","arch":"x64"}', 'incompatible primary runtime metadata'],
+  ])('rejects a missing or incompatible legacy macOS runtime (%s)', async (metadata, detail) => {
+    await configureLegacyMacDevelopmentLauncher(metadata)
+    await import('../src/main.ts')
+    await harness.dialogShown.promise
+    const message: unknown = expect.stringContaining(detail)
+    expect(harness.dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ detail: message }))
+    expect(harness.hosts).toHaveLength(0)
+  })
+
+  it('rejects an explicitly empty runtime path from a canonical macOS launcher', async () => {
+    await configureLegacyMacDevelopmentLauncher('{"desktopVersion":"1.0.0","platform":"darwin","arch":"arm64"}')
+    vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', '')
+    await import('../src/main.ts')
+    await harness.dialogShown.promise
+    const message: unknown = expect.stringContaining('DSH_DESKTOP_PRIMARY_RUNTIME_DIR is required')
+    expect(harness.dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ detail: message }))
     expect(harness.hosts).toHaveLength(0)
   })
 

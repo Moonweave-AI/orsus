@@ -1,0 +1,142 @@
+/** Permission-filtered activity timeline shared by Teams and member details. */
+import { useState } from 'react'
+import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, StateDot, IconCheckOutlineRegular, IconClockOutlineRegular, IconCodeOutlineRegular,
+  IconDeliverDocRegular, IconEditOutlineRegular, IconNewChatOutlineRegular, IconPlayOutlineRegular,
+  IconWarningOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { teamMembers } from '@moonweaveai/dsh-space/types'
+import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
+import type { TeamActivity, TeamMember } from '@moonweaveai/dsh-space/types'
+import type { SpaceInjected } from './index.ts'
+import { Avatar } from './SpacePage.tsx'
+import { teamActivityText } from './team-presentation.ts'
+import { teamAddress, teamResourceDenied } from './team-resource.ts'
+import css from './SpaceTeamActivity.module.css'
+
+type ActivityProps = Pick<PropsRuntime<'main'>, 'useResource'> & Pick<SpaceInjected, 'openPage' | 't'> & {
+  readonly members: readonly TeamMember[]
+  readonly avatars: Readonly<Record<string, string>>
+  readonly onRetry: () => void
+}
+
+/**
+ * Render authorized activity with member identities and on-demand older pages.
+ * @param props - current actor, optional member filter, shared resource reader, and navigation callbacks.
+ * @returns the dated activity timeline with retained transport failures and retry.
+ */
+export function SpaceTeamActivity({ spaceId, actorId, memberId, ...props }: ActivityProps & {
+  readonly spaceId: string
+  readonly actorId: string
+  readonly memberId: string | undefined
+}) {
+  const options = memberId === undefined ? {} : { memberId }
+  const nextAddress = (cursor: string): string => teamAddress(spaceId, actorId, 'activity', { ...options, cursor })
+  return <div className={css.feed}><ActivityPage {...props} address={teamAddress(spaceId, actorId, 'activity', options)}
+    seen={[]} precedingDay={null} nextAddress={nextAddress} /></div>
+}
+
+function ActivityPage({ useResource, address, t, openPage, onRetry, seen, precedingDay, nextAddress, members, avatars }:
+ActivityProps & { readonly address: string
+  readonly seen: readonly string[]
+  readonly precedingDay: string | null
+  readonly nextAddress: (cursor: string) => string }) {
+  const resource = useResource<'team'>(address)
+  const page = !teamResourceDenied(resource) && resource.value?.kind === 'activity' ? resource.value.value : undefined
+  const [visible, setVisible] = useState(5)
+  const [expanded, setExpanded] = useState(false)
+  const failure = resource.status === 'failed' ? <p className={css.notice} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
+    <Button size="sm" variant="ghost" onClick={onRetry}>{t('editor.retry')}</Button></p> : null
+  if (page === undefined) return failure ?? <div className={css.loading} role="status" aria-label={t('teams.loading')}><StateDot state="ongoing" /></div>
+  const items = page.items.slice(0, visible).filter(item => !seen.includes(item.id))
+  const lastItem = items.at(-1)
+  return <>
+    {failure}
+    {page.items.length === 0 && seen.length === 0 ? <p className={css.empty}>{t('teams.noActivity')}</p> : null}
+    <ActivityRows items={items} precedingDay={precedingDay} members={members} avatars={avatars} t={t} openPage={openPage} />
+    {expanded || (visible >= page.items.length && page.nextCursor === null) ? null : <div className={css.more}><Button size="sm" variant="ghost"
+      onClick={() => { if (visible < page.items.length) setVisible(value => value + 5)
+      else setExpanded(true)
+      }}>{t('teams.more')}</Button></div>}
+    {!expanded || page.nextCursor === null ? null : <ActivityPage key={page.nextCursor} useResource={useResource}
+      address={nextAddress(page.nextCursor)} nextAddress={nextAddress} seen={[...seen, ...page.items.map(item => item.id)]}
+      precedingDay={lastItem === undefined ? precedingDay : new Date(lastItem.at).toLocaleDateString()}
+      members={members} avatars={avatars} t={t} openPage={openPage} onRetry={onRetry} />}
+  </>
+}
+
+function ActivityRows({ items, precedingDay, members, avatars, t, openPage }: Pick<ActivityProps, 'members' | 'avatars' | 't' | 'openPage'> & {
+  readonly items: readonly TeamActivity[]
+  readonly precedingDay: string | null
+}) {
+  return <ol className={css.timeline}>{items.map((item, index) => {
+    const display = teamActivityText(item, t)
+    const member = members.find(person => person.id === item.actorId)
+    const day = new Date(item.at).toLocaleDateString()
+    const previous = items[index - 1]
+    const previousDay = previous === undefined ? precedingDay : new Date(previous.at).toLocaleDateString()
+    const marker = activityMarker(item)
+    const Icon = marker.icon
+    return <li key={item.id}>
+      {day === previousDay ? null : <h3 className={css.date}><time dateTime={item.at}>
+        {new Date(item.at).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</time></h3>}
+      <article className={css.row} data-tone={marker.tone}>
+        <div className={css.identity}><Avatar avatar={member?.avatar ?? { kind: 'monogram' }} name={display.actor}
+          src={member?.avatar.kind === 'image' ? avatars[member.avatar.blobId] : undefined} />
+        <span className={css.marker} data-tone={marker.tone} aria-hidden="true"><Icon size={12} /></span></div>
+        <div className={css.content}><div className={css.header}><strong>{display.actor}</strong><span>{display.action}</span>
+          <time dateTime={item.at}>{new Date(item.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time></div>
+        {display.detail === '' || display.detail === display.action ? null : <p className={css.detail}>{display.detail}</p>}
+        {item.target === null ? null : <button type="button" className={css.resource}
+          onClick={() => { if (item.target !== null) openPage(item.target.pageId) }}>
+          {item.target.kind === 'project-file' ? <IconCodeOutlineRegular size={14} /> : <IconDeliverDocRegular size={14} />}
+          <span>{item.target.title}{item.target.relativePath === null ? null
+            : <span className={css.path}>{item.target.relativePath}</span>}</span></button>}
+        </div>
+      </article>
+    </li>
+  })}</ol>
+}
+
+/**
+ * Show outcomes for the open page without including operations on other pages.
+ * @param props - authorized workspace snapshot, current page, identities, and navigation.
+ * @returns page-scoped operation outcomes, with older retained entries available on demand.
+ */
+export function SpacePageActivity({ snapshot, pageId, avatars, t, openPage }: Pick<ActivityProps, 'avatars' | 't' | 'openPage'> & {
+  readonly snapshot: SpaceSnapshot
+  readonly pageId: string
+}) {
+  const [visible, setVisible] = useState(5)
+  const members = teamMembers(snapshot)
+  const receipts = snapshot.receipts.filter(receipt => receipt.items.some(item => item.targetId === pageId))
+    .toSorted((left, right) => right.createdAt.localeCompare(left.createdAt))
+  const items = receipts.slice(0, visible).map((receipt): TeamActivity => ({
+    id: receipt.id, actorId: receipt.actorId,
+    actorName: snapshot.principals.find(person => person.id === receipt.actorId)?.displayName ?? receipt.actorId,
+    action: receipt.operation, at: receipt.createdAt,
+    detail: `${receipt.status}: ${receipt.items.filter(item => item.targetId === pageId).map(item => item.message).join(' · ')}`,
+    target: null,
+  }))
+  return <div className={css.feed}>
+    {items.length === 0 ? <p className={css.empty}>{t('teams.noActivity')}</p> : <ActivityRows items={items} precedingDay={null}
+      members={members} avatars={avatars} t={t} openPage={openPage} />}
+    {visible >= receipts.length ? null : <div className={css.more}><Button size="sm" variant="ghost"
+      onClick={() => { setVisible(value => value + 5) }}>{t('teams.more')}</Button></div>}
+  </div>
+}
+
+function activityMarker(item: TeamActivity) {
+  if ((item.action === 'run' || item.action === 'start-run') && item.detail === 'denied: confirm') {
+    return { icon: IconClockOutlineRegular, tone: 'info' }
+  }
+  if (item.action === 'run-failed' || item.action === 'approval-rejected' || /(?:failed|denied): /u.test(item.detail)) {
+    return { icon: IconWarningOutlineRegular, tone: 'error' }
+  }
+  if (item.action === 'accept' || item.action === 'human-task-accept' || item.action === 'approval-approved') {
+    return { icon: IconCheckOutlineRegular, tone: 'success' }
+  }
+  if (item.action === 'collaborator-message' || item.action === 'agent-reply') return { icon: IconNewChatOutlineRegular, tone: 'info' }
+  if (item.action === 'run-starting' || item.action === 'run-running' || item.action === 'start-run') return { icon: IconPlayOutlineRegular, tone: 'neutral' }
+  if (item.action === 'edit' || item.action === 'update-page' || item.action === 'append-revision' || item.action === 'write-page') return { icon: IconEditOutlineRegular, tone: 'neutral' }
+  return { icon: IconClockOutlineRegular, tone: 'neutral' }
+}

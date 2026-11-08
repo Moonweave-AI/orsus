@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
-import { prepareSessionSnapshotFixtureForComparison } from '@deepseek-ai/dsh-llm-replay'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
+import { prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/dsh-llm-replay'
 import {
   type NormalizeContext,
   extractSnapshotSpillPaths,
@@ -807,7 +807,7 @@ describe('normalizeSessionSnapshot', () => {
       { type: 'session', version, id, createdAt: 1, isSeeded: false, delegationDepth: 0 },
       { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
       {
-        type: 'session-log-deepseek/delivery-accepted', seq: 1, time: 2,
+        type: version < 4 ? 'session-log-deepseek/delivery-accepted' : 'session-log-cantilune/delivery-accepted', seq: 1, time: 2,
         data: { sessionId: id, throughSeq: 0, sessionFormatVersion: deliveryVersion },
       },
     ].map(record => JSON.stringify(record)).join('\n') + '\n'
@@ -817,7 +817,9 @@ describe('normalizeSessionSnapshot', () => {
     const [historical, current] = normalizeSessionSnapshots(
       [deliveryLog(3), deliveryLog(SESSION_FORMAT_VERSION)], ctx, { nativeWriterOutput: true },
     )
-    expect(historical).toBe(current)
+    expect(historical).toContain('"type":"session-log-deepseek/delivery-accepted"')
+    expect(current).toContain('"type":"session-log-cantilune/delivery-accepted"')
+    expect(historical?.replace('session-log-deepseek/delivery-accepted', 'session-log-cantilune/delivery-accepted')).toBe(current)
     expect(current).toContain('"sessionFormatVersion":"{{sourceSessionFormatVersion}}"')
     expect(normalizeSessionSnapshot(deliveryLog(SESSION_FORMAT_VERSION), ctx))
       .toContain(`"sessionFormatVersion":${SESSION_FORMAT_VERSION}`)
@@ -835,7 +837,8 @@ describe('normalizeSessionSnapshot', () => {
     const [historical, staleCurrent] = normalizeSessionSnapshots(
       [deliveryLog(3), deliveryLog(SESSION_FORMAT_VERSION, 3)], ctx, { nativeWriterOutput: true },
     )
-    expect(staleCurrent).not.toBe(historical)
+    expect(staleCurrent).not.toBe(historical?.replace('session-log-deepseek/delivery-accepted', 'session-log-cantilune/delivery-accepted'))
+    expect(historical).toContain('"sessionFormatVersion":"{{sourceSessionFormatVersion}}"')
     expect(staleCurrent).toContain('"sessionFormatVersion":3')
   })
 
@@ -871,7 +874,7 @@ describe('normalizeSessionSnapshot', () => {
 
   it('preserves delivery and captured-source generations without a validated source generation', () => {
     const event = (version: number): string => JSON.stringify({
-      type: 'session-log-deepseek/delivery-accepted',
+      type: 'session-log-cantilune/delivery-accepted',
       data: { sessionId: 's', throughSeq: 4, sessionFormatVersion: version },
     })
     expect(normalizeSessionFormatMetadata(event(0))).toBe(event(0))
@@ -886,7 +889,7 @@ describe('normalizeSessionSnapshot', () => {
         createdAt: 0,
       }),
       JSON.stringify({
-        type: 'session-log-deepseek/delivery-accepted',
+        type: 'session-log-cantilune/delivery-accepted',
         data: { sessionFormatVersion: 1, throughSeq: 21, otherVersion: 8 },
       }),
       JSON.stringify({
@@ -1149,7 +1152,7 @@ function systemMessageEvent(text: string, seq = 2): string {
         id: '11111111-1111-4111-8111-111111111111',
         role: 'system',
         content: text.length === 0 ? [] : [{ type: 'text', text }],
-        source: { kind: 'plugin', plugin: '@deepseek-ai/dsh-system-prompt' },
+        source: { kind: 'plugin', plugin: '@moonweaveai/dsh-system-prompt' },
       },
     },
   })
@@ -1241,7 +1244,7 @@ describe('scrubSessionSnapshot', () => {
 
     expect(scrubSessionSnapshot(`${header}\n${system}\n${request}\n${event}\n`)).toBe([
       header,
-      '{"type":"system/message","data":{"turn":1,"step":1,"message":{"id":"11111111-1111-4111-8111-111111111111","role":"system","content":[{"type":"text","text":"{{system}}"}],"source":{"kind":"plugin","plugin":"@deepseek-ai/dsh-system-prompt"}}}}',
+      '{"type":"system/message","data":{"turn":1,"step":1,"message":{"id":"11111111-1111-4111-8111-111111111111","role":"system","content":[{"type":"text","text":"{{system}}"}],"source":{"kind":"plugin","plugin":"@moonweaveai/dsh-system-prompt"}}}}',
       '{"type":"request/header","data":{"header":{"tools":"{{tools}}"},"reason":"initial"}}',
       '{"type":"turn/start","data":{"turn":1,"seq":41,"time":42}}',
       '',

@@ -28,6 +28,19 @@ function bundlePlugin(name: 'dsh-css-modules-inline' | 'dsh-css-global-inline' |
 }
 
 describe('client bundle CSS Modules', () => {
+  it('retains the workspace discussion registry names in the production highlight selectors', async () => {
+    const plugin = bundlePlugin('dsh-css-modules-inline')
+    const importer = join(import.meta.dirname, '../packages/client/ui-space/src/client/SpaceDocumentEditor.tsx')
+    const virtualId = plugin.resolveId?.('./SpaceDocumentEditor.module.css', importer)
+    if (typeof virtualId !== 'string' || plugin.load === undefined) throw new Error('CSS Modules plugin hooks are incomplete')
+    const watched: string[] = []
+    const output = await plugin.load.call({ addWatchFile: id => watched.push(id) }, virtualId)
+    expect(watched).toEqual([join(import.meta.dirname, '../packages/client/ui-space/src/client/SpaceDocumentEditor.module.css')])
+    expect(output).toContain('::highlight(space-comments)')
+    expect(output).toContain('::highlight(space-comment-active)')
+    expect(output).not.toMatch(/::highlight\([^)]*_space-comment/)
+  })
+
   it('registers the source stylesheet as a watch dependency', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-client-css-watch-'))
     try {

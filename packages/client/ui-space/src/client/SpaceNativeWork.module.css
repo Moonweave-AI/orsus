@@ -1,0 +1,17 @@
+.section { display: grid; gap: 8px; min-width: 0; width: 100%; font-size: 13px; line-height: 1.6; }
+.section h2 { margin: 0; font-size: inherit; font-weight: 500; }
+.section p { margin: 0; overflow-wrap: anywhere; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.label, .secondary { color: var(--dsw-alias-label-secondary); }
+.state { display: inline-flex; align-items: center; gap: 6px; }
+.error { color: var(--dsw-alias-state-error-primary); white-space: pre-wrap; }
+.reviewer { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
+.reviewer > svg { flex: none; }
+.openReview { margin-inline-start: auto; }
+.adjustments > summary { display: flex; align-items: center; gap: 6px; width: fit-content; list-style: none; cursor: pointer; color: var(--dsw-alias-label-secondary); }
+.adjustments > summary::-webkit-details-marker { display: none; }
+.adjustments > summary::marker { content: ''; }
+.adjustments > summary > svg { flex: none; transform: rotate(-90deg); }
+.adjustments[open] > summary > svg { transform: none; }
+.adjustments[open] > summary { margin-bottom: 8px; }
+.decision, .findings { display: grid; gap: 4px; min-width: 0; }

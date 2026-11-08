@@ -8,9 +8,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { projectCordisCatalog } from '@deepseek-ai/dsh-typert-generator'
+import { projectCordisCatalog } from '@moonweaveai/dsh-typert-generator'
 import { CORDIS_CATALOG_POLICY } from './gen-cordis-catalog.ts'
-import type { EventEntry, ServiceEntry } from '@deepseek-ai/dsh-typert-generator'
+import type { EventEntry, ServiceEntry } from '@moonweaveai/dsh-typert-generator'
 import {
   collectPackageGraph,
   escapeMermaidLabel as escLabel,
@@ -107,6 +107,49 @@ const GROUP_ORDER = [
 ]
 
 const SERVICE_ROLES: ServiceRole[] = [
+  {
+    key: 'desktopFeedProvider',
+    pkg: 'feed-collector',
+    title: 'Desktop feed collection channel',
+    mode: 'seam',
+    implementations: ['desktop-host'],
+    consumers: ['feed-collector'],
+    note: 'The Desktop Host app supplies the IPC provider; the collector checks source and account scope for reads, search and details.',
+  },
+  {
+    key: 'feedController',
+    pkg: 'feed-collector',
+    title: 'Feed catalog and authorized reader',
+    mode: 'service',
+    consumers: ['client-ui-feed'],
+    note: 'Owns source selection, native authorization, scheduled collection and account-scoped retained search and item reads.',
+  },
+  {
+    key: 'messageController',
+    pkg: 'experimental-api-messages',
+    title: 'Local message management Remote',
+    mode: 'service',
+    consumers: ['experimental-client-ui-messages'],
+    note: 'Delegates source authorization, capture control and history import, export and deletion to the optional message runtime.',
+  },
+  {
+    key: 'wechatFeedOnboarding',
+    pkg: 'feed-collector',
+    title: 'Local WeChat article source setup',
+    mode: 'seam',
+    implementations: ['experimental-messages'],
+    consumers: ['feed-collector'],
+    note: 'Discovers local accounts and saves a source with existing native grants; connection requires a matching reader account.',
+  },
+  {
+    key: 'wechatMessageFeedProvider',
+    pkg: 'feed-collector',
+    title: 'Delivered WeChat article reader',
+    mode: 'seam',
+    implementations: ['experimental-messages'],
+    consumers: ['feed-collector'],
+    note: 'Reads delivered article cards from one authorized local source, including exact publisher selection within that source.',
+  },
   {
     key: 'cotTranslation',
     pkg: 'experimental-client-ui-cot-translation',
@@ -226,7 +269,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Durable binary attachment storage',
     mode: 'seam',
     implementations: ['attachment-local'],
-    consumers: ['api-session-controller', 'tool-fs', 'llm-pi-ai', 'llm-deepseek'],
+    consumers: ['api-session-controller', 'tool-fs', 'llm-pi-ai', 'llm-cantilune'],
     note: 'The host commits accepted images before session events; provider adapters resolve authorized durable references into provider-native content.',
   },
   {
@@ -242,17 +285,17 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'llm',
     title: 'LLM adapter registry',
     mode: 'seam',
-    implementations: ['llm-deepseek', 'llm-pi-ai', 'llm-replay'],
+    implementations: ['llm-cantilune', 'llm-pi-ai', 'llm-replay'],
     consumers: ['agent-loop', 'compaction-basic'],
     note: 'Adapters register provider implementations; the loop and compaction call the provider-neutral stream service.',
   },
   {
-    key: 'deepseekLlmApiExtensions',
-    pkg: 'deepseek-llm-api-extensions',
-    title: 'Official DeepSeek request extensions',
+    key: 'cantiluneLlmApiExtensions',
+    pkg: 'cantilune-llm-api-extensions',
+    title: 'Official Cantilune request extensions',
     mode: 'seam',
-    implementations: ['session-log-deepseek', 'plugin-package-inventory-deepseek'],
-    consumers: ['llm-deepseek'],
+    implementations: ['session-log-cantilune', 'plugin-package-inventory-cantilune'],
+    consumers: ['llm-cantilune'],
     note: 'Plugins prepare independent top-level fields; the official adapter merges them and commits their delivery state after HTTP acceptance.',
   },
   {
@@ -357,6 +400,38 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns Workspace commands and reconnect-safe Workspace state delivery through the generated Remote namespace.',
   },
   {
+    key: 'spaceController',
+    pkg: 'api-space-controller',
+    title: 'Product space Remote controller',
+    mode: 'core',
+    consumers: ['client-ui-space'],
+    note: 'Authorizes product-space operations, browses linked project files, and binds agent conversations and task execution to existing sessions.',
+  },
+  {
+    key: 'nativeProjectRuns',
+    pkg: 'api-space-controller',
+    title: 'Durable native project execution',
+    mode: 'core',
+    consumers: ['api-space-controller'],
+    note: 'Coordinates authorized task dependencies, independent milestone verification, and final delivery with retained admission and recovery limits.',
+  },
+  {
+    key: 'nativeReviews',
+    pkg: 'api-space-controller',
+    title: 'Independent native review admission',
+    mode: 'core',
+    consumers: ['api-space-controller'],
+    note: 'Admits separate reviewer Sessions, verifies fixed evidence and current authorization, and retains decisions and bounded continuation receipts.',
+  },
+  {
+    key: 'teamController',
+    pkg: 'api-space-controller',
+    title: 'Team members and work Remote controller',
+    mode: 'core',
+    consumers: ['client-ui-space'],
+    note: 'Projects authorized members, tasks, and activity; dispatches committed member messages and records manual task submissions and independent acceptance.',
+  },
+  {
     key: 'directoryPickerController',
     pkg: 'api-workspace-controller',
     title: 'Host directory-picking Remote controller',
@@ -425,16 +500,16 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Credential seam',
     mode: 'seam',
     implementations: ['credentials-local'],
-    consumers: ['api-settings-controller', 'llm-deepseek', 'llm-pi-ai'],
+    consumers: ['api-settings-controller', 'llm-cantilune', 'llm-pi-ai'],
     note: 'Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage.',
   },
   {
-    key: 'deepseekAccount',
-    pkg: 'deepseek-account',
-    title: 'DeepSeek account',
+    key: 'cantiluneAccount',
+    pkg: 'cantilune-account',
+    title: 'Cantilune account',
     mode: 'seam',
-    implementations: ['deepseek-account-platform'],
-    consumers: ['api-account-controller', 'llm-deepseek'],
+    implementations: ['cantilune-account-platform'],
+    consumers: ['api-account-controller', 'llm-cantilune'],
     note: 'The Host owns browser authorization and local credentials; UI consumers receive state without tokens.',
   },
   {
@@ -516,6 +591,33 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['api-workspace-controller', 'api-session-controller'],
     note: 'Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections.',
+  },
+  {
+    key: 'spaceRegistry',
+    pkg: 'space',
+    title: 'Product space ledger',
+    mode: 'core',
+    consumers: ['api-space-controller'],
+    note: 'Stores page revisions, typed properties, access grants, comments, agent identities, session bindings, and task execution records through the domain store.',
+  },
+  {
+    key: 'dataTree', pkg: 'data-tree', title: 'Authorized versioned source data', mode: 'seam',
+    implementations: ['data-sources', 'data-files'], consumers: ['api-space-controller', 'cantilune-tools'],
+    note: 'Source adapters preserve current permissions, stable identities, exact versions and explicit retained-content availability.',
+  },
+  {
+    key: 'projectGraph', pkg: 'project-graph', title: 'Authorized project navigation', mode: 'core',
+    consumers: ['api-space-controller', 'cantilune-tools'],
+    note: 'Projects current business authority and source references into bounded navigation without creating a second task or acceptance ledger.',
+  },
+  {
+    key: 'cantiluneTools',
+    pkg: 'cantilune-tools',
+    title: 'Scoped native capability providers',
+    mode: 'seam',
+    implementations: ['cantilune-tools'],
+    consumers: ['api-space-controller'],
+    note: 'The registry defines Agent-scoped installation and provider withdrawal. Its space, content, work, and agency plugin subpaths provide the groups; the Space Controller supplies authenticated application callbacks without registering global tools.',
   },
   {
     key: 'sessionQuery',
@@ -818,7 +920,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'web',
     title: 'Web access provider registry',
     mode: 'seam',
-    implementations: ['web-search-exa', 'web-search-perplexity', 'web-search-deepseek', 'web-deepseek-api', 'web-fetch-http'],
+    implementations: ['web-search-exa', 'web-search-perplexity', 'web-search-cantilune', 'web-search-searxng', 'web-cantilune-api', 'web-fetch-http'],
     consumers: ['tool-web'],
     note: 'Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names.',
   },

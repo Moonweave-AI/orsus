@@ -1,14 +1,14 @@
 /** Raw Session journal transport and message-aligned pagination coverage. */
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import AgentRegistry, { type Agent, type AssistantStreamFrame } from '@deepseek-ai/dsh-agent'
-import SessionStore from '@deepseek-ai/dsh-session'
-import { LlmAttemptId, ToolCallId, createMessage, createToolResultMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { MessageSource } from '@deepseek-ai/dsh-llm'
-import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
-import { SessionHistoryController } from '@deepseek-ai/dsh-api-session-controller/src/history.ts'
-import type { SessionFollowFrame, SessionPage, SessionWireEvent } from '@deepseek-ai/dsh-api-session-controller/types'
+import { Context } from '@moonweaveai/cordis'
+import AgentRegistry, { type Agent, type AssistantStreamFrame } from '@moonweaveai/dsh-agent'
+import SessionStore from '@moonweaveai/dsh-session'
+import { LlmAttemptId, ToolCallId, createMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/dsh-llm'
+import type { MessageSource } from '@moonweaveai/dsh-llm'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import { SessionHistoryController } from '@moonweaveai/dsh-api-session-controller/src/history.ts'
+import type { SessionFollowFrame, SessionPage, SessionWireEvent } from '@moonweaveai/dsh-api-session-controller/types'
 import { createSessionTestRemote, installSessionReadTestServices } from './test-remote.ts'
 
 type CheckpointSource = Extract<MessageSource, { readonly kind: 'compact-checkpoint' }>
@@ -36,15 +36,6 @@ function appendAssistantText(session: Session, text: string, step: number, turn 
     }),
     stream: [{ type: 'text-chunks', time0: 1, index: 0, dt: [], texts: [text] }],
   }, { surfaceOp: 'append' })
-}
-
-/**
- * Append a plugin-owned log-only event. The host proxy is projection-only, so it
- * declares no compaction vocabulary; the cast writes the real event shape without
- * depending on the owning package.
- */
-function appendExtension(session: Session, type: string, data: unknown): SessionEvent {
-  return (session.append as unknown as (type: string, data: unknown) => SessionEvent)(type, data)
 }
 
 async function harness(): Promise<{ ctx: Context }> {
@@ -833,9 +824,11 @@ describe('Session history raw journal', () => {
     }
     // A compaction transaction: a log-only summary record immediately followed by the
     // replacement that shadows the range.
-    const summary = appendExtension(session, 'compaction/summary', {
+    const checkpoint = checkpointSource('journal-compaction')
+    const summary = session.append('compaction/summary', {
+      compactionId: checkpoint.compactionId,
       summary: [{ type: 'text', text: 'summary' }],
-      shadowedRange: { start: shadowed[0], end: shadowed.at(-1) },
+      shadowedRange: { start: shadowedStart, end: shadowedEnd },
       shadowedSeqs: shadowed,
       shadowedTokenCount: 0,
       provider: 'p',
@@ -843,7 +836,7 @@ describe('Session history raw journal', () => {
     })
     session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: '<context_checkpoint>summary</context_checkpoint>' }],
-      source: checkpointSource('journal-compaction'),
+      source: checkpoint,
     }), {
       surfaceOp: { op: 'replace', startSeq: shadowedStart, endSeq: shadowedEnd },
       sourceEventSeqs: [...shadowed, summary.seq],

@@ -80,10 +80,20 @@ body {
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-rows: 40px minmax(0, 1fr) 104px;
+  grid-template-rows: 88px minmax(0, 1fr) 104px;
   justify-items: center;
   align-items: center;
   padding: 24px 48px 76px;
+}
+
+/* Email, three providers, and the mode link need the action row to grow. */
+.welcome.credentials {
+  grid-template-rows: 80px minmax(0, 1fr) auto;
+  padding-bottom: 28px;
+}
+
+.welcome.credentials > .key-form {
+  overflow: auto;
 }
 
 .welcome > .tagline,
@@ -93,11 +103,23 @@ body {
   grid-column: 1;
 }
 
+/* The key form is taller than the tagline. Stretch it inside its row so the
+   model list scrolls above the actions instead of covering them. */
+.welcome > .key-form {
+  align-self: stretch;
+  justify-self: center;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .brand {
   display: block;
   flex: none;
-  width: 100%;
-  height: 40px;
+  width: auto;
+  max-width: 100%;
+  height: 72px;
+  object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
 }
@@ -229,12 +251,104 @@ body {
   background: var(--dsw-alias-button-floating-hover);
 }
 
+/* The label slot is as wide as the longest provider name, so centering the row also lines the marks up. */
+.actions .providers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.actions .providers .provider {
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.actions .providers .provider > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.actions .providers .provider > span {
+  flex: none;
+  width: 10.2em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+:lang(zh) .actions .providers .provider > span {
+  width: 8em;
+}
+
+.welcome.credentials .actions {
+  gap: 10px;
+  width: 280px;
+}
+
+.welcome.credentials .actions > button:not(.back),
+.welcome.credentials .actions .providers .provider {
+  flex: none;
+  height: 40px;
+}
+
+.welcome.credentials .actions .back {
+  position: static;
+  top: auto;
+  left: auto;
+  transform: none;
+}
+
+.account-switch {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.35em;
+  margin: 2px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 20px;
+}
+
+.account-switch button {
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  line-height: inherit;
+}
+
+.account-switch button:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .key-form {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 40px;
+  justify-content: flex-start;
+  gap: 20px;
   width: 440px;
+  padding-bottom: 8px;
+}
+
+.key-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-height: 0;
 }
 
 .key-heading {
@@ -267,8 +381,19 @@ body {
   width: 100%;
 }
 
+.key-field label,
+.models-label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+}
+
 /* Text inputs match :focus-visible after pointer focus too; their border carries focus. */
-.key-field input {
+.key-field input,
+.key-field select {
   display: block;
   width: 100%;
   height: 48px;
@@ -285,7 +410,8 @@ body {
   user-select: text;
 }
 
-.key-field input:focus {
+.key-field input:focus,
+.key-field select:focus {
   border-color: var(--dsw-alias-brand-primary);
 }
 
@@ -293,6 +419,36 @@ body {
   color: var(--dsw-alias-label-caption);
   opacity: 1;
 }
+
+.models {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.models ul {
+  margin: 0;
+  padding: 8px 14px;
+  list-style: none;
+  border: 1px solid var(--dsw-alias-border-l4);
+  border-radius: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  text-align: left;
+  background: transparent;
+}
+
+.models li,
+.models-note {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.models-note { color: var(--dsw-alias-label-secondary); }
 
 .key-error {
   position: absolute;

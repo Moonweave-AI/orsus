@@ -15,13 +15,23 @@
   },
   "include": [
     "src",
-    "tests"
+    "tests",
+    "prelude-assets.ts"
   ],
   // The web e2e lane (scaffold + replay specs) boots the host spine and reads
   // its Context merges — host-plane programs, checked in tsconfig.host.json;
   // this client-registered project must not also hold them (one program
   // cannot see both sides of the cordis Context merges).
   "exclude": [
+    "tests/project-map.e2e.ts",
+    "tests/feed.e2e.ts",
+    "tests/feed-public-native-detail.e2e.ts",
+    "tests/native-project-chat.e2e.ts",
+    "tests/space-style-lifecycle.e2e.ts",
+    "tests/team-navigation.e2e.ts",
+    "tests/team-activity.e2e.ts",
+    "tests/space-document-editing.e2e.ts",
+    "tests/space-source-references.e2e.ts",
     "tests/collapse-timing.e2e.ts",
     "tests/notice-wake-tail.e2e.ts",
     "tests/fold-blank-matrix.e2e.ts",
@@ -81,6 +91,7 @@
     "tests/plugin-config.e2e.ts",
     "tests/input-plugin-extensions.e2e.ts",
     "tests/plugin-manager.e2e.ts",
+    "tests/messages-settings.e2e.ts",
     "tests/schedule-header.e2e.ts",
     "tests/worktree-opt-in.e2e.ts",
     "tests/session-inspector.e2e.ts",
@@ -106,9 +117,9 @@
     "tests/desktop-updates.e2e.ts",
     "tests/developer-tools-settings.e2e.ts",
     "tests/models-settings.e2e.ts",
-    "tests/deepseek-messages-settings.e2e.ts",
-    "tests/deepseek-model-label-1017.e2e.ts",
-    "tests/deepseek-messages-chat.e2e.ts",
+    "tests/cantilune-messages-settings.e2e.ts",
+    "tests/cantilune-model-label-1017.e2e.ts",
+    "tests/cantilune-messages-chat.e2e.ts",
     "tests/models-settings-recovery.e2e.ts",
     "tests/default-model.e2e.ts",
     "tests/model-menu-observer.e2e.ts",
@@ -117,7 +128,7 @@
     "tests/github-ready-review.e2e.ts",
     "tests/streaming-fence-highlight.e2e.ts",
     "tests/declared-reasoning.e2e.ts",
-    "tests/onboarding-deepseek-config.e2e.ts",
+    "tests/onboarding-cantilune-config.e2e.ts",
     "tests/onboarding-native.e2e.ts",
     "tests/desktop-onboarding.e2e.ts",
     "tests/bonus-notice.e2e.ts",

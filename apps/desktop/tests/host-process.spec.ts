@@ -1,8 +1,11 @@
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, QUIT_INSPECTION_DEADLINE_MS } from '../src/host-process.ts'
+import { feedCatalog } from '@moonweaveai/dsh-feed-collector/catalog'
+import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, QUIT_INSPECTION_DEADLINE_MS, type DesktopHostFeedHandlers } from '../src/host-process.ts'
 
 const roots: string[] = []
 const hosts: DesktopHostProcess[] = []
@@ -52,9 +55,9 @@ process.on('message', message => {
 function projectWithHost(source = HTTP_HOST): string {
   const project = mkdtempSync(join(tmpdir(), 'dsh-desktop-host-test-'))
   roots.push(project)
-  const packageRoot = join(project, 'node_modules', '@deepseek-ai', 'dsh-desktop-host')
+  const packageRoot = join(project, 'node_modules', '@moonweaveai', 'dsh-desktop-host')
   mkdirSync(join(packageRoot, 'lib'), { recursive: true })
-  writeFileSync(join(packageRoot, 'package.json'), '{"name":"@deepseek-ai/dsh-desktop-host","type":"module"}\n')
+  writeFileSync(join(packageRoot, 'package.json'), '{"name":"@moonweaveai/dsh-desktop-host","type":"module"}\n')
   writeFileSync(join(packageRoot, 'lib', 'index.js'), source)
   return project
 }
@@ -73,6 +76,183 @@ afterEach(async () => {
 })
 
 describe('desktop host process', () => {
+  it('carries the native Douban callback only to the requesting Host and cancels its pending window on shutdown', async () => {
+    const url = 'https://www.douban.com/service/auth2/auth?client_id=045c09b3d67e222f0d141d1b837a668d&redirect_uri=https://test.douban.com/oauth-callback&response_type=code'
+    const callback = 'https://test.douban.com/oauth-callback?code=observed-native-code'
+    const interrupted = Promise.withResolvers<undefined>()
+    const runtime = projectWithHost(`
+      import assert from 'node:assert/strict'
+      process.on('message', message => {
+        if (message.type === 'desktop-feed-reply' && message.requestId === 1) {
+          assert.equal(message.result, ${JSON.stringify(callback)})
+          process.send({ type: 'desktop-feed-request', requestId: 2, operation: 'douban-authorize', url: ${JSON.stringify(url)} })
+          process.send({ type: 'ready', url: 'http://127.0.0.1/', feedChannel: true })
+        } else if (message.type === 'shutdown') {
+          process.send({ type: 'shutdown-complete' }, () => process.disconnect())
+        }
+      })
+      process.send({ type: 'desktop-feed-request', requestId: 1, operation: 'douban-authorize', url: ${JSON.stringify(url)} })
+    `)
+    let attempts = 0
+    const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
+      undefined, undefined, undefined, undefined, {
+        catalog: () => [], accountKey: async () => null,
+        read: async () => ({ status: 'unavailable' }), search: async () => ({ status: 'unavailable' }),
+        detail: async () => ({ status: 'unavailable' }),
+        async authorizeDouban(selected, signal) {
+          expect(selected).toBe(url)
+          if (++attempts === 1) return callback
+          await new Promise<void>((resolve) => {
+            signal.addEventListener('abort', () => { interrupted.resolve(undefined); resolve() }, { once: true })
+          })
+          return null
+        },
+      })
+    hosts.push(host)
+    await host.start()
+    await host.stop(true)
+    await interrupted.promise
+    expect(attempts).toBe(2)
+  })
+
+  it('serves feed reads over the spawned Host channel before renderer readiness and aborts on shutdown', async () => {
+    const source = feedCatalog.find(entry => entry.name === '小红书')
+    if (source === undefined) throw new Error('Missing feed test source')
+    const request = (requestId: number, operation: string, options = {}) => JSON.stringify({
+      type: 'desktop-feed-request', requestId, operation, source: source.id, flow: 'F1', ...options,
+    })
+    const runtime = projectWithHost(`
+      import assert from 'node:assert/strict'
+      assert.equal(process.argv.at(-1), '--feed-ipc')
+      process.on('message', message => {
+        if (message.type === 'desktop-feed-reply') {
+          if (message.requestId === 1) {
+            assert.deepEqual(message.result, [{ id: ${JSON.stringify(source.id)}, flows: ['F1'] }])
+            process.send(${request(2, 'account-key')})
+          } else if (message.requestId === 2) {
+            assert.equal(message.result, 'a'.repeat(64))
+            process.send(${request(3, 'read', { input: 'fixture' })})
+          } else if (message.requestId === 3) {
+            assert.deepEqual(message.result, { status: 'ok', items: [{ id: 'note', title: 'Note' }], fetchedAt: '2026-11-05T00:00:00Z' })
+            process.send(${request(4, 'search', { query: 'native query', expectedAccountKey: 'a'.repeat(64) })})
+          } else if (message.requestId === 4) {
+            assert.deepEqual(message.result, { status: 'ok', items: [{ id: 'native', title: 'Native' }], fetchedAt: '2026-11-05T00:00:00Z' })
+            process.send(${request(5, 'detail', { item: { id: 'native' }, expectedAccountKey: 'a'.repeat(64) })})
+          } else if (message.requestId === 5) {
+            assert.equal(message.result.status, 'auth-required')
+            process.send(${request(6, 'read')})
+            process.send({ type: 'ready', url: 'http://127.0.0.1/', feedChannel: true })
+          }
+        } else if (message.type === 'shutdown') {
+          process.send({ type: 'shutdown-complete' }, () => process.disconnect())
+        }
+      })
+      process.send(${request(1, 'catalog')})
+    `)
+    const interrupted = Promise.withResolvers<undefined>()
+    const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
+      undefined, undefined, undefined, undefined, {
+        catalog: () => [{ id: brandString<FeedSourceId>(source.id), flows: ['F1'] }],
+        async accountKey(id, flow) {
+          expect([id, flow]).toEqual([source.id, 'F1'])
+          return 'a'.repeat(64)
+        },
+        async read(id, flow, input, signal) {
+          expect([id, flow]).toEqual([source.id, 'F1'])
+          if (input === 'fixture') return { status: 'ok', items: [{ id: 'note', title: 'Note' }], fetchedAt: '2026-11-05T00:00:00Z' }
+          await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { interrupted.resolve(undefined); resolve() }, { once: true }) })
+          return { status: 'failed' }
+        },
+        async search(id, query, _signal, expectedAccountKey) {
+          expect([id, query, expectedAccountKey]).toEqual([source.id, 'native query', 'a'.repeat(64)])
+          return { status: 'ok', items: [{ id: 'native', title: 'Native' }], fetchedAt: '2026-11-05T00:00:00Z' }
+        },
+        async detail(id, flow, item, _signal, expectedAccountKey) {
+          expect([id, flow, item, expectedAccountKey]).toEqual([source.id, 'F1', { id: 'native' }, 'a'.repeat(64)])
+          return { status: 'auth-required' }
+        },
+      })
+    hosts.push(host)
+    await host.start()
+    await host.stop(true)
+    await interrupted.promise
+  })
+
+  it('fails startup if the Host does not acknowledge its enabled feed channel', async () => {
+    const runtime = projectWithHost()
+    const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
+      undefined, undefined, undefined, undefined, {
+        catalog: () => [],
+        accountKey: async () => null,
+        read: async () => ({ status: 'unavailable' }),
+        search: async () => ({ status: 'unavailable' }),
+        detail: async () => ({ status: 'unavailable' }),
+      })
+    hosts.push(host)
+    await expect(host.start()).rejects.toThrow('did not initialize the feed channel')
+  })
+
+  it('keeps two instances of the same flow distinct across Host account and resource requests', async () => {
+    const source = feedCatalog.find(entry => entry.name === 'Discourse论坛通用')
+    if (source === undefined) throw new Error('Missing Discourse test source')
+    const instances = ['https://alpha.example', 'https://beta.example']
+    const id = brandString<FeedSourceId>(source.id)
+    const catalog = [{ id, flows: ['F2'], inputFlows: { F2: 'site' }, instanceFlows: ['F2'], loginFlows: ['F2'] }] as const
+    const reads = vi.fn<DesktopHostFeedHandlers['read']>(async (id, flow, input, _signal, expectedAccountKey) => {
+      expect([id, flow]).toEqual([source.id, 'F2'])
+      if (input === undefined || !instances.includes(input)) return { status: 'unavailable' }
+      expect(expectedAccountKey).toBe(input === instances[0] ? 'a'.repeat(64) : 'b'.repeat(64))
+      return { status: 'ok', fetchedAt: '2026-11-05T00:00:00Z', items: [{ id: '7', title: input }] }
+    })
+    const keys = vi.fn<DesktopHostFeedHandlers['accountKey']>(async (id, flow, _signal, scope, resource) => {
+      expect([id, flow, scope]).toEqual([source.id, 'F2', undefined])
+      if (resource === undefined || !instances.includes(resource)) return null
+      return resource === instances[0] ? 'a'.repeat(64) : 'b'.repeat(64)
+    })
+    const runtime = projectWithHost(`
+      import assert from 'node:assert/strict'
+      const [alpha, beta] = ${JSON.stringify(instances)}
+      const request = (requestId, fields) => process.send({ type: 'desktop-feed-request', requestId, ...fields })
+      const selected = { source: ${JSON.stringify(source.id)}, flow: 'F2' }
+      const replies = new Map()
+      process.on('message', (message) => {
+        if (message.type === 'shutdown') {
+          process.send({ type: 'shutdown-complete' }, () => process.disconnect())
+          return
+        }
+        if (message.type !== 'desktop-feed-reply') return
+        replies.set(message.requestId, message.result)
+        if (replies.size !== 6) return
+        assert.deepEqual(replies.get(1), ${JSON.stringify(catalog)})
+        assert.equal(replies.get(2), 'a'.repeat(64))
+        assert.equal(replies.get(3), 'b'.repeat(64))
+        assert.equal(replies.get(4).items[0].title, alpha)
+        assert.equal(replies.get(5).items[0].title, beta)
+        assert.equal(replies.get(6), null)
+        process.send({ type: 'ready', url: 'http://127.0.0.1/', feedChannel: true })
+      })
+      request(1, { operation: 'catalog' })
+      request(2, { ...selected, operation: 'account-key', resource: alpha })
+      request(3, { ...selected, operation: 'account-key', resource: beta })
+      request(4, { ...selected, operation: 'read', input: alpha, expectedAccountKey: 'a'.repeat(64) })
+      request(5, { ...selected, operation: 'read', input: beta, expectedAccountKey: 'b'.repeat(64) })
+      request(6, { ...selected, operation: 'account-key' })
+    `)
+    const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
+      undefined, undefined, undefined, undefined, {
+        catalog: () => catalog,
+        accountKey: keys,
+        read: reads,
+        search: async () => ({ status: 'unavailable' }),
+        detail: async () => ({ status: 'unavailable' }),
+      })
+    hosts.push(host)
+    await host.start()
+    expect(reads.mock.calls.map(([, , input]) => input)).toEqual(instances)
+    expect(keys.mock.calls.map(([, , , , resource]) => resource)).toEqual([...instances, undefined])
+    await host.stop(true)
+  })
+
   it('correlates task inspections and admission changes over private IPC', async () => {
     const host = hostProcess(projectWithHost())
     await expect(host.updateTasks('inspect')).rejects.toThrow('Host is unavailable')

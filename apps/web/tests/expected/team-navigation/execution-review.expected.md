@@ -1,0 +1,20 @@
+- dialog "Confirm execution":
+  - heading "Confirm execution" [level=2]
+  - button "Cancel"
+  - paragraph: Run this record?
+  - heading "Review the research evidence" [level=3]
+  - term: Assignee
+  - definition: Evidence partner
+  - term: Execution root page
+  - definition: Research notes
+  - term: Conversation
+  - definition: New conversation
+  - region "Task instructions":
+    - heading "Task instructions" [level=4]
+    - text: Verify the attached evidence and preserve its source citations.
+  - region "Attached context":
+    - heading "Attached context 1" [level=4]
+    - list:
+      - listitem: Research notes
+  - button "Cancel"
+  - button "Confirm"

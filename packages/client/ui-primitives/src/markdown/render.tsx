@@ -51,6 +51,7 @@ export interface MarkdownLabels {
 }
 
 function sanitizeUrl(url: string): string {
+  if (url.startsWith('#')) return url
   try {
     switch (new URL(url).protocol) {
       case 'http:':
@@ -550,17 +551,22 @@ function MarkdownAnchor({ href, glyph, children }: {
   readonly glyph: boolean
   readonly children: ReactNode[]
 }): ReactNode {
-  const { openExternalLink } = useMarkdownDelegate()
-  const external = ['http:', 'https:'].includes(new URL(href).protocol)
+  const { openExternalLink, openInternalLink } = useMarkdownDelegate()
+  const internal = href.startsWith('#')
+  const external = !internal && ['http:', 'https:'].includes(new URL(href).protocol)
   const open = external ? openExternalLink : undefined
   return (
     <a
       href={href}
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-      onClick={open === undefined ? undefined : (event) => {
+      onClick={open === undefined && !(internal && openInternalLink !== undefined) ? undefined : (event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
-        open(href)
+        if (internal) {
+          if (openInternalLink?.(href) === true) event.preventDefault()
+        } else {
+          event.preventDefault()
+          open?.(href)
+        }
       }}
     >
       {glyph && <LinkIconMedium kind="url" href={href} className={css.linkIcon} />}

@@ -9,10 +9,11 @@
  */
 
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { messageRuntimeRustTarget } from './message-runtime-payload.ts'
 
 const run = promisify(execFile)
 
@@ -68,20 +69,36 @@ async function probeWindowsInstallerToolchain(environment: NodeJS.ProcessEnv): P
   return failures
 }
 
+async function probeMacOSMessageToolchain(arch: 'arm64' | 'x64', env: NodeJS.ProcessEnv): Promise<DesktopToolchainProbeFailure[]> {
+  const target = messageRuntimeRustTarget(arch)
+  try {
+    await run('cargo', ['--version'], { env, timeout: 20_000 })
+    const { stdout } = await run('rustc', ['--print', 'target-libdir', '--target', target], { env, timeout: 20_000 })
+    if (!(await readdir(stdout.trim())).some(name => /^libstd-.*\.rlib$/u.test(name))) throw new Error('Rust standard library is missing')
+    return []
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    return [{ tool: 'Rust', detail: `install Cargo and the ${target} Rust target for the message runtime (${detail})` }]
+  }
+}
+
 /**
  * Probe every external tool one packaging run needs.
  * @param platform - Target platform; a Windows target already requires a Windows build host.
  * @param environment - Packaging environment used to locate Windows tooling.
+ * @param arch - Selected macOS target when checking the Rust message build.
  * @returns Every probe that failed, empty when the host can run the packaging sequence.
  */
 export async function probeDesktopToolchain(
   platform: 'darwin' | 'win32',
   environment: NodeJS.ProcessEnv = process.env,
+  arch?: 'arm64' | 'x64',
 ): Promise<readonly DesktopToolchainProbeFailure[]> {
   const failures: DesktopToolchainProbeFailure[] = []
   const tar = await probeTar()
   if (tar !== undefined) failures.push({ tool: 'tar', detail: tar })
   if (platform === 'win32') failures.push(...await probeWindowsInstallerToolchain(environment))
+  if (platform === 'darwin' && arch !== undefined) failures.push(...await probeMacOSMessageToolchain(arch, environment))
   return failures
 }
 
@@ -89,13 +106,15 @@ export async function probeDesktopToolchain(
  * Probe the toolchain and fail with every problem the host has.
  * @param platform - Target platform; a Windows target already requires a Windows build host.
  * @param environment - Packaging environment used to locate Windows tooling.
+ * @param arch - Selected runtime architecture.
  * @returns Resolves when every probe passes.
  */
 export async function requireDesktopToolchain(
   platform: 'darwin' | 'win32',
   environment: NodeJS.ProcessEnv = process.env,
+  arch?: 'arm64' | 'x64',
 ): Promise<void> {
-  const failures = await probeDesktopToolchain(platform, environment)
+  const failures = await probeDesktopToolchain(platform, environment, arch)
   if (failures.length === 0) return
   throw new Error(`desktop package: the build host cannot run this packaging sequence:\n${
     failures.map(failure => `  ${failure.tool}: ${failure.detail}`).join('\n')}`)

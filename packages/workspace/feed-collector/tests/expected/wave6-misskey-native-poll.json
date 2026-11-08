@@ -1,0 +1,27 @@
+{
+  "source": "Misskey",
+  "flow": "F1",
+  "items": [
+    {
+      "id": "note123",
+      "title": "Choose a topic",
+      "url": "https://misskey.io/notes/note123",
+      "publishedAt": "2026-11-07T00:00:00.000Z",
+      "ref": "f26220bdaf31c38f93cc81f9bf679621ba9e7200fae5237d1fde868b84668ba4"
+    }
+  ],
+  "selected": {
+    "item": {
+      "id": "note123",
+      "title": "Choose a topic",
+      "url": "https://misskey.io/notes/note123",
+      "publishedAt": "2026-11-07T00:00:00.000Z",
+      "ref": "f26220bdaf31c38f93cc81f9bf679621ba9e7200fae5237d1fde868b84668ba4"
+    },
+    "content": {
+      "kind": "full",
+      "text": "Choose a topic\nComplete note body.\nAlpha (2)\nBeta (1)",
+      "format": "text"
+    }
+  }
+}

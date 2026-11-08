@@ -3,15 +3,15 @@
 // TestSessions mints tagged scopes through the production createScope, so the
 // service's scopeOf/binding path runs against production resolution (no local
 // tag probe).
-import type { UserMessage } from '@deepseek-ai/dsh-llm/types'
-import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
-import { Context } from '@deepseek-ai/cordis'
+import type { UserMessage } from '@moonweaveai/dsh-llm/types'
+import type { MessageId } from '@moonweaveai/dsh-llm/brand'
+import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { makeTranslate, RemoteError, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, RemoteError, SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import type {
   BeginSubmissionInput, PendingSubmissionRetirement,
-} from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+} from '@moonweaveai/dsh-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
 import { InputHub } from '../src/client/input/hub.ts'
 import { ConversationController } from '../src/client/service.ts'
@@ -510,6 +510,43 @@ describe('sendSession submission echo', () => {
     return { ...b, beginSubmission, begun: begun.promise, abandon, retire, revoked, restore }
   }
 
+  it('awaits ordinary Send preparation with the actual blank Session id before admission', async () => {
+    const b = await echoBench()
+    const ready = Promise.withResolvers<undefined>()
+    try {
+      await b.runtime.sessions.updateSessionSnapshot('s1', (state) => { state.blank = true })
+      const prepare = vi.fn((sessionId: SessionId, next: () => Promise<import('../src/client/contract/input.ts').SubmitOutcome>) => {
+        expect(sessionId).toBe('s1')
+        return ready.promise.then(next)
+      })
+      const owner = b.runtime.ctx.plugin((scope) => { scope.on('conversation/before-send', prepare) })
+      await owner.await()
+      const sending = b.root.sendSession(b.runtime.sessions.binding('s1')!.session, 'first message', [], 'queue')
+      expect(prepare).toHaveBeenCalledOnce()
+      expect(b.beginSubmission).not.toHaveBeenCalled()
+      expect(b.prompt).not.toHaveBeenCalled()
+      ready.resolve(undefined)
+      expect(await sending).toEqual({ kind: 'success' })
+      expect(b.prompt).toHaveBeenCalledOnce()
+      await owner.dispose()
+      await b.root.sendSession(b.runtime.sessions.binding('s1')!.session, 'after unload', [], 'queue')
+      expect(prepare).toHaveBeenCalledOnce()
+    } finally { ready.resolve(undefined); b.restore(); await b.runtime.dispose() }
+  })
+
+  it('preserves a failed prepared Send as an editable draft without admitting a prompt', async () => {
+    const b = await echoBench()
+    try {
+      b.runtime.ctx.on('conversation/before-send', async () => { throw new Error('Selection was revoked') })
+      b.shell.setDraft('Keep my requirements')
+      b.shell.submit()
+      await vi.waitFor(() => { expect(b.shell.draftSnapshot.text).toBe('Keep my requirements') })
+      expect(b.beginSubmission).not.toHaveBeenCalled()
+      expect(b.prompt).not.toHaveBeenCalled()
+      expect(b.shell.notices.getSnapshot()).toMatchObject({ level: 'error', text: 'Selection was revoked' })
+    } finally { b.restore(); await b.runtime.dispose() }
+  })
+
   it('registers the echo before serialization and prompts with its identity', async () => {
     const b = await echoBench()
     try {
@@ -775,6 +812,29 @@ describe('sendSession submission echo', () => {
     expect(prompt).toHaveBeenCalledWith([{ type: 'text', text: '继续' }], 'queue', undefined, requestId)
     await b.runtime.dispose()
   })
+  it('serializes attachments for an accepted domain route and releases them only after success', async () => {
+    const b = await echoBench()
+    try {
+      const session = b.runtime.sessions.binding('s1')!.session
+      const [attachment] = b.root.createDrafts(session.sessionId, [new File([Uint8Array.of(1)], 'selected.png', { type: 'image/png' })])
+      const prepare = vi.fn((_sessionId: SessionId, next: () => Promise<import('../src/client/contract/input.ts').SubmitOutcome>) => next())
+      b.runtime.ctx.on('conversation/before-send', prepare)
+      let accept = false
+      const stop = b.runtime.ctx.on('conversation/send-route', async (request) => {
+        expect(await request.serializeAttachments()).toEqual([{ type: 'image', mediaType: 'image/png', data: 'AQ==', name: 'selected.png' }])
+        return { kind: accept ? 'success' : 'error' }
+      })
+      expect(await b.root.sendSession(session, '@Ada inspect image', [attachment!.id], 'queue')).toEqual({ kind: 'error' })
+      expect(b.root.resolveDraftAttachments([attachment!.id])).toHaveLength(1)
+      accept = true
+      expect(await b.root.sendSession(session, '@Ada inspect image', [attachment!.id], 'queue')).toEqual({ kind: 'success' })
+      expect(b.root.resolveDraftAttachments([attachment!.id])).toEqual([])
+      expect(b.prompt).not.toHaveBeenCalled()
+      expect(prepare).not.toHaveBeenCalled()
+      stop()
+    } finally { b.restore(); await b.runtime.dispose() }
+  })
+
 })
 
 describe('draft image dimension probe', () => {
@@ -913,5 +973,24 @@ it.each([
     b.shell.setDraft('message')
     b.shell.submit(mode, 'enter')
     expect(track).toHaveBeenCalledExactlyOnceWith('send_button_click', { run_mode: 'default', msg_type: expected }, expect.any(Number))
+  } finally { await b.runtime.dispose() }
+})
+
+it('routes committed member messages before ordinary Session admission and removes the route on disposal', async () => {
+  const b = await bench()
+  try {
+    const routed: string[] = []
+    const stop = b.runtime.ctx.on('conversation/send-route', (request) => {
+      if (!request.text.includes('@Ada')) return undefined
+      routed.push(request.text)
+      return Promise.resolve({ kind: 'success', text: 'Task created' })
+    })
+    const session = b.runtime.sessions.binding('s1')!.session
+    expect(await b.root.sendSession(session, '@Ada verify the result', [], 'queue')).toEqual({ kind: 'success', text: 'Task created' })
+    expect(routed).toEqual(['@Ada verify the result'])
+    expect(b.prompt).not.toHaveBeenCalled()
+    stop()
+    expect(await b.root.sendSession(session, '@Ada ordinary prompt after unload', [], 'queue')).toEqual({ kind: 'success' })
+    expect(b.prompt).toHaveBeenCalledOnce()
   } finally { await b.runtime.dispose() }
 })

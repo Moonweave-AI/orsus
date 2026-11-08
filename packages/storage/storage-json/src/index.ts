@@ -3,14 +3,14 @@
  * configured root — a whole-unit file (`single` layout) or one document per
  * record (`per-record` layout), published by atomic rewrite. Registers as
  * backend `json` on the storage hub.
- * @module @deepseek-ai/dsh-storage-json
+ * @module @moonweaveai/dsh-storage-json
  */
 
 import { mkdir } from 'node:fs/promises'
-import type { Context } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
-import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from '@deepseek-ai/dsh-storage'
-import type { KvFacet, KvUnit, KvUnitDescriptor, StorageBackend } from '@deepseek-ai/dsh-storage'
+import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
+import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from '@moonweaveai/dsh-storage'
+import type { KvFacet, KvMigration, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/dsh-storage'
 import { openSingleUnit } from './single-unit.ts'
 import { openPerRecordUnit } from './per-record-unit.ts'
 
@@ -42,6 +42,7 @@ export class JsonStorageBackend implements StorageBackend {
   // unit fails, and close() can await opens still in flight.
   private readonly opening = new Map<string, Promise<KvUnit>>()
   private closed = false
+  private failure?: StorageError
 
   constructor(private readonly root: string) {}
 
@@ -50,6 +51,7 @@ export class JsonStorageBackend implements StorageBackend {
     // reservation below still excludes a concurrent open of the same unit.
     open: async (descriptor: KvUnitDescriptor): Promise<KvUnit> => {
       if (this.closed) throw new StorageError('closed', 'json backend is closed')
+      if (this.failure !== undefined) throw this.failure
       validateDescriptor(descriptor)
       if (this.open.has(descriptor.name) || this.opening.has(descriptor.name)) {
         // Double-open is a caller bug, not a medium condition.
@@ -59,16 +61,29 @@ export class JsonStorageBackend implements StorageBackend {
       this.opening.set(descriptor.name, opening)
       return opening.finally(() => this.opening.delete(descriptor.name))
     },
+    migrate: async (descriptor, migration) => {
+      if (this.closed) throw new StorageError('closed', 'json backend is closed')
+      if (this.failure !== undefined) throw this.failure
+      validateDescriptor(descriptor)
+      if (descriptor.layout === 'per-record') throw new StorageError('migration-unsupported', 'Per-record JSON units cannot upgrade atomically')
+      if (this.open.has(descriptor.name) || this.opening.has(descriptor.name)) throw new Error(`unit '${descriptor.name}' is already open`)
+      const opening = this.openUnit(descriptor, migration)
+      this.opening.set(descriptor.name, opening)
+      try { return await opening } catch (error) {
+        if (error instanceof StorageError && error.code === 'commit-uncertain') this.failure = error
+        throw error
+      } finally { this.opening.delete(descriptor.name) }
+    },
   }
 
-  private async openUnit(descriptor: KvUnitDescriptor): Promise<KvUnit> {
+  private async openUnit(descriptor: KvUnitDescriptor, migration?: KvMigration): Promise<KvUnit> {
     await mkdir(this.root, { recursive: true, mode: 0o700 })
     // The two layouts differ in medium shape only; each opener owns its own
     // path convention under the shared root.
     const onClose = () => this.open.delete(descriptor.name)
     const unit = descriptor.layout === 'per-record'
       ? await openPerRecordUnit(descriptor, this.root, onClose)
-      : await openSingleUnit(descriptor, this.root, onClose)
+      : await openSingleUnit(descriptor, this.root, onClose, migration)
     if (this.closed) {
       // The backend closed while this open was in flight: do not hand out a
       // live unit past close().

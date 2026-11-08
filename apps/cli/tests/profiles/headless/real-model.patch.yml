@@ -6,7 +6,7 @@
 - id: headless-runner
   disabled: true
 
-- id: llm-deepseek
+- id: llm-cantilune
   config:
     thinking: enabled
     reasoningEffort: max
@@ -14,7 +14,7 @@
       - id: deepseek-v4-pro
         contextWindow: 128000
         maxTokens: 8192
-      - id: deepseek-v4-flash
+      - id: cantilune-v4-flash
         contextWindow: 128000
         maxTokens: 8192
 
@@ -22,8 +22,8 @@
   config:
     agents:
       - id: main
-        provider: deepseek-official
-        model: deepseek-v4-flash
+        provider: cantilune-official
+        model: cantilune-v4-flash
         cwd: !!js process.cwd()
 
 - id: session-persistence-jsonl

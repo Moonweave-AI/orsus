@@ -1,12 +1,12 @@
 import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/working-directory-fixture.ts'
-import { createUserMessage, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, type StreamChunk } from '@moonweaveai/dsh-llm'
+import type { ContextFormed } from '@moonweaveai/dsh-llm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@moonweaveai/dsh-session'
 import { setImmediate } from 'node:timers/promises'
-import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
-import { defineContentToolFixture } from '@deepseek-ai/dsh-tools'
+import SubagentRuntime, { NO_START_CAPABILITIES } from '@moonweaveai/dsh-subagent'
+import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import { toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
   errorResponse,
@@ -16,7 +16,7 @@ import {
   type BridgeHarness,
 } from './harness.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }
@@ -198,7 +198,8 @@ describe('ACP prompt lifecycle', () => {
     const append = agent.session.append.bind(agent.session)
     vi.spyOn(agent.session, 'append').mockImplementation(((type: string, ...rest: never[]) => {
       if (type === 'turn/start') throw new Error('turn start unavailable')
-      return (append as (...args: never[]) => unknown)(type as never, ...rest)
+      const result: unknown = Reflect.apply(append, undefined, [type, ...rest])
+      return result
     }) as never)
 
     await expect(harness.client.prompt({ sessionId, prompt: [{ type: 'text', text: 'go' }] }))
@@ -217,7 +218,8 @@ describe('ACP prompt lifecycle', () => {
     const waitForChildren = vi.fn().mockImplementationOnce(() => {
       appendSpy.mockImplementation(((type: string, ...rest: never[]) => {
         if (type === failedEvent) throw new Error(`summary ${failedEvent} unavailable`)
-        return (append as (...args: never[]) => unknown)(type as never, ...rest)
+        const result: unknown = Reflect.apply(append, undefined, [type, ...rest])
+        return result
       }) as never)
       parent.followup(createUserMessage({ content: [{ type: 'text', text: 'child result' }], source: { kind: 'test' } }))
       return Promise.resolve(true)

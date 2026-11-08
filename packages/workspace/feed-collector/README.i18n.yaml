@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/workspace/feed-collector/README.md
+/:
+  en: 8f7beabdb59de025
+  zh: 0ff6a13263cfec01
+/moonweaveai-dsh-feed-collector:
+  en: ca6adfa1eda27281
+  zh: 3920c26a6f271891
+/moonweaveai-dsh-feed-collector/summary:
+  en: 0ab9d8991d27a106
+  zh: 0acec85acbf62b6b
+/moonweaveai-dsh-feed-collector/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: a441503bb933f7fd
+/moonweaveai-dsh-feed-collector/use-this-package:
+  en: 6570fd2530ddb786
+  zh: 0c02fef26b41a16c
+/moonweaveai-dsh-feed-collector/understand-the-implementation:
+  en: a9b61f43c1e8868b
+  zh: 47f7ca9adce81262
+/moonweaveai-dsh-feed-collector/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-feed-collector/model-experience/feed-search-and-reading:
+  en: 99ef687dc245dae5
+  zh: 3ca90e159514a1c7
+/moonweaveai-dsh-feed-collector/model-experience/feed-search-and-reading/what-the-model-sees:
+  en: 657158cd3ecb496b
+  zh: 1203b36177ad0c6e
+/moonweaveai-dsh-feed-collector/model-experience/feed-search-and-reading/token-effect:
+  en: 7958b74290a1d21a
+  zh: bf352199a46b0362
+/moonweaveai-dsh-feed-collector/model-experience/feed-search-and-reading/kv-cache-effect:
+  en: ab8f5f9a2f711cb2
+  zh: 7934f1073c335b2a
+/moonweaveai-dsh-feed-collector/known-limitations-and-deferred-work:
+  en: 933885766575cdbe
+  zh: 15735836ae6834bc
+/moonweaveai-dsh-feed-collector/known-limitations-and-deferred-work/dev-note:
+  en: 9e247a9ea9ccebcb
+  zh: c930eb649ceb44fa

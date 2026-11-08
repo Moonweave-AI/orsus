@@ -1,0 +1,310 @@
+{
+  "success": true,
+  "status": 0,
+  "module": {
+    "globalData": {
+      "sellerId": "3504342744",
+      "bizId": 3504342744,
+      "bizCode": "FliggyShop",
+      "shopId": "403516271",
+      "tabs": [
+        {
+          "id": 0,
+          "pageTypeId": null,
+          "title": "首页",
+          "url": null,
+          "children": [
+            {
+              "id": 10,
+              "pageTypeId": null,
+              "title": "推荐",
+              "url": "https://market.m.taobao.com/app/fliggy-shop/rax-pi/pages/weex?wh_weex=true&bizCode=FliggyShop&bizId=3504342744&shopId=null&pagePath=index.htm&pageRoutePath=index",
+              "children": null,
+              "sort": null,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            }
+          ],
+          "sort": null,
+          "backImgConfig": null,
+          "activityTipImgUrl": null,
+          "activityColor": null
+        },
+        {
+          "id": 1,
+          "pageTypeId": null,
+          "title": "预订",
+          "url": null,
+          "children": [
+            {
+              "id": 15646004,
+              "pageTypeId": 278,
+              "title": "订房",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15646004&pagePath=shop/page-17266.htm",
+              "children": null,
+              "sort": 1,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            },
+            {
+              "id": 15646003,
+              "pageTypeId": 273,
+              "title": "好货",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15646003&pagePath=shop/page-17261.htm",
+              "children": null,
+              "sort": 2,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            }
+          ],
+          "sort": null,
+          "backImgConfig": null,
+          "activityTipImgUrl": null,
+          "activityColor": null
+        },
+        {
+          "id": 2,
+          "pageTypeId": null,
+          "title": "动态",
+          "url": null,
+          "children": [
+            {
+              "id": 15646002,
+              "pageTypeId": 275,
+              "title": "作品",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15646002&pagePath=shop/page-17262.htm",
+              "children": null,
+              "sort": 4,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            },
+            {
+              "id": 15661002,
+              "pageTypeId": null,
+              "title": "上新",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15661002&pagePath=shop/page-17265.htm",
+              "children": null,
+              "sort": 1,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            }
+          ],
+          "sort": null,
+          "backImgConfig": null,
+          "activityTipImgUrl": null,
+          "activityColor": null
+        },
+        {
+          "id": 3,
+          "pageTypeId": null,
+          "title": "会员",
+          "url": null,
+          "children": [
+            {
+              "id": 10291001,
+              "pageTypeId": 239,
+              "title": "会员",
+              "url": "https://market.m.taobao.com/app/fliggy-shop/rax-pi/pages/weex?wh_weex=true&bizId=3504342744&bizCode=FliggyShop&pageId=10291001&pagePath=noPath.htm&pageRoutePath=membership",
+              "children": null,
+              "sort": 6,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            },
+            {
+              "id": 15661001,
+              "pageTypeId": 271,
+              "title": "品牌",
+              "url": "https://market.m.taobao.com/app/trip/rx-shop-one/pages/index?titleBarHidden=2&disableNav=YES&bizId=3504342744&bizCode=FliggyShop&pageId=15661001&pagePath=shop/page-17259.htm",
+              "children": null,
+              "sort": 8,
+              "backImgConfig": null,
+              "activityTipImgUrl": null,
+              "activityColor": null
+            }
+          ],
+          "sort": null,
+          "backImgConfig": null,
+          "activityTipImgUrl": null,
+          "activityColor": null
+        }
+      ],
+      "pageName": "Page_Shop",
+      "path": "index.htm",
+      "title": "万豪国际旗舰店"
+    },
+    "moduleList": [
+      {
+        "moduleName": "fliggyHomeLive",
+        "isEmpty": "true"
+      },
+      {
+        "moduleName": "shopHead",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "fliggyshopmod-second-floor",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whhierarchicalpageentry",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whService",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "wharmspagemonitor",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whhierarchicalpageentry",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whmembershipcardandsearch",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whesgcertificationdescription",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whlayeredmarketingpopup",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whhomesubstratebanner",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whesgcertificationdescription",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whnewhotsplitpicture",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whnewhotsplitpicture",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whnewhotsplitpicture",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whnewhotsplitpicture",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whnewhotsplitpicture",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whtabgoods",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whnewhotsplitpicture",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whLottery",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whnewhotsplitpicture",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whquickscreencalendargoods",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whnewhotsplitpicture",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "whmixedrecommendfeedsstream",
+        "isEmpty": "false"
+      },
+      {
+        "moduleName": "shopFoot",
+        "isEmpty": "false"
+      }
+    ],
+    "moduleSpecs": {
+      "whnewhotsplitpicture": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whnewhotsplitpicture"
+      },
+      "shopFoot": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "shopfoot"
+      },
+      "whhomesubstratebanner": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whhomesubstratebanner"
+      },
+      "whService": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whservice"
+      },
+      "whlayeredmarketingpopup": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whlayeredmarketingpopup"
+      },
+      "whesgcertificationdescription": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whesgcertificationdescription"
+      },
+      "whmembershipcardandsearch": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whmembershipcardandsearch"
+      },
+      "fliggyHomeLive": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "fliggyhomelive"
+      },
+      "whquickscreencalendargoods": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whquickscreencalendargoods"
+      },
+      "wharmspagemonitor": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "wharmspagemonitor"
+      },
+      "shopHead": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "shophead"
+      },
+      "whmixedrecommendfeedsstream": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whmixedrecommendfeedsstream"
+      },
+      "whhierarchicalpageentry": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whhierarchicalpageentry"
+      },
+      "whtabgoods": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whtabgoods"
+      },
+      "whLottery": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "whlottery"
+      },
+      "fliggyshopmod-second-floor": {
+        "assetsPackageName": "fliggyshopmod",
+        "moduleNameAlias": "second-floor"
+      }
+    }
+  }
+}

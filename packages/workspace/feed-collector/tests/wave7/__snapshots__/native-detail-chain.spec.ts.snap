@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`reads only the same retained AP article through canonical/UUID binding: valid 1`] = `
+{
+  "content": {
+    "format": "text",
+    "kind": "full",
+    "origin": "native",
+    "text": "First native paragraph.
+
+Second native paragraph.",
+  },
+  "flow": "F4",
+  "id": "11111111111111111111111111111111",
+  "source": "Associated Press AP",
+  "url": "https://apnews.com/article/selected-story-11111111111111111111111111111111",
+}
+`;

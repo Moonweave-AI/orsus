@@ -7,12 +7,13 @@ import react from '@vitejs/plugin-react'
 import { clientBuildEnvironmentDefines } from '../../scripts/client-build-environment.ts'
 import { productWebBundleIsolation } from './product-isolation.ts'
 import { katexWoff2Fonts } from './katex-fonts.ts'
+import { preludeAssets, webWorkerOutput } from './prelude-assets.ts'
 
 const src = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 const STANDALONE_ERROR = 'apps/web is not a standalone application: bare Vite cannot inject window.__DSH_BOOT__. '
   + 'From a repository checkout, run `pnpm dsh web`; an installed package uses `dsh web`. '
   + 'For client-plugin HMR, run `pnpm run dev:web`, which starts `dsh web` and the rebuild watchers together.'
-const DEFAULT_CLIENT_TITLE = 'DSH Local Build'
+const DEFAULT_CLIENT_TITLE = 'Cantilune'
 
 /** Escape build-time text before placing it in the HTML title element. */
 function escapeHtmlText(value: string): string {
@@ -25,7 +26,7 @@ function clientDocumentTitle(): Plugin {
   return {
     name: 'dsh-client-document-title',
     transformIndexHtml(html) {
-      return html.replace('<title>DSH Local Build</title>', `<title>${title}</title>`)
+      return html.replace('<title>Cantilune</title>', `<title>${title}</title>`)
     },
   }
 }
@@ -172,6 +173,7 @@ export default defineConfig({
   base: './',
   plugins: [
     rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), react(), emitPreviewPage(),
+    preludeAssets(new URL('./package.json', import.meta.url)),
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {
@@ -226,8 +228,7 @@ export default defineConfig({
     },
   },
   worker: {
-    // The preview worker rides dist/preview/ with the rest of that surface.
-    rollupOptions: { output: { entryFileNames: 'preview/[name]-[hash].js' } },
+    rollupOptions: { output: webWorkerOutput },
   },
   resolve: {
     // One instance per shared npm identity: a bare specifier otherwise resolves

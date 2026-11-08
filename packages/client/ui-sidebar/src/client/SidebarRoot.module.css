@@ -8,6 +8,8 @@
 
 .root {
   --dsh-sidebar-inline-padding: 12px;
+  --dsh-sidebar-section-font-size: 14px;
+  --dsh-sidebar-section-height: 36px;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -549,9 +551,7 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* Region seat: always mounted so the foot never moves. Its trailing margin
-   cancels the wide shell inset so the nested scrollbar can sit at the sidebar
-   edge; the browser restores that inset inside its own rows. */
+/* Work, Spaces, and Projects share this scrollport; controls and account remain fixed. */
 .regionArea {
   flex: 1;
   min-height: 0;
@@ -560,7 +560,10 @@
   margin-left: -4px;
   margin-right: calc(-1 * var(--dsh-sidebar-inline-padding));
   padding-left: 4px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .collapsed .regionArea {

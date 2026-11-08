@@ -53,7 +53,7 @@ function spawnWeb(root: string, patch: string, interrupt: string, flags: string[
     cwd: root,
     env: {
       ...process.env,
-      DEEPSEEK_API_KEY: 'keyless-web-public-url-no-call',
+      CANTILUNE_API_KEY: 'keyless-web-public-url-no-call',
       DSH_AGENTS_HOME: join(root, '.agents'),
       DSH_HOME: join(root, 'home'),
       DSH_TELEMETRY_DISABLED: '1',

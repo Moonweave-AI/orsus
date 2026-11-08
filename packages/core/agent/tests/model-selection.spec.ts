@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { Context } from '@moonweaveai/cordis'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import {
   agentEvents,
   installModelSelection,
@@ -13,8 +13,8 @@ import {
   ReasoningEffortId,
   type LlmCallConfig,
   type UserMessage,
-} from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+} from '@moonweaveai/dsh-llm'
+import { Session, SessionId } from '@moonweaveai/dsh-session'
 
 const SIGNAL = new AbortController().signal
 const INPUT = createUserMessage({

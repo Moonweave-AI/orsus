@@ -3,11 +3,11 @@
  * fetch. Duplicate ids are rejected. At execution time, a configured provider must exist and
  * be usable; without one, exactly one usable provider is required, so selection never depends
  * on registration order.
- * @module @deepseek-ai/dsh-web
+ * @module @moonweaveai/dsh-web
  */
 
-import { Context, Service, type Volatile } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
+import { Context, Service, type Volatile } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
 import type {
   WebFetchProvider,
   WebFetchRequest,
@@ -32,7 +32,7 @@ export type {
   WebSearchSource,
 } from './types.ts'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     web: WebRuntime
   }
@@ -137,10 +137,11 @@ export class WebRuntime extends Service {
    * if the provider over-returns, `sources[]` is truncated and `truncated` set.
    * @param request - the query and optional result limit.
    * @param signal - optional cancellation signal forwarded to the provider.
+   * @param selection - explicit provider for a caller that requires a particular transport.
    * @returns the provider's results, capped to `request.maxResults`.
    */
-  async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
-    const configuredId = this.config.searchProvider.get() ?? this.searchProviderEnv
+  async search(request: WebSearchRequest, signal?: AbortSignal, selection?: { readonly provider: string }): Promise<WebSearchResult> {
+    const configuredId = selection?.provider ?? this.config.searchProvider.get() ?? this.searchProviderEnv
     const provider = resolveProvider({
       providers: this.searchProviders,
       ...configuredId !== undefined ? { configuredId } : {},

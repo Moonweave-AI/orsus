@@ -15,6 +15,10 @@ done
 [[ -x "$node_bin/node" ]] || { echo 'NODE_BIN must contain Node 24' >&2; exit 1; }
 [[ $("$node_bin/node" -p 'process.versions.node.split(".")[0]') = 24 ]] || { echo 'Requires Node 24' >&2; exit 1; }
 [[ -f "$config_root/presets/test.env" && -f "$config_root/secrets/macos-signing.env" ]] || { echo 'Configure the test preset and macos-signing.env before starting' >&2; exit 1; }
+rust_bin="$HOME/.cargo/bin"
+[[ -x "$rust_bin/cargo" && -x "$rust_bin/rustc" ]] || { echo 'Install Rust and Cargo in ~/.cargo/bin before starting' >&2; exit 1; }
+rust_std=$("$rust_bin/rustc" --print target-libdir --target aarch64-apple-darwin)
+compgen -G "$rust_std/libstd-*.rlib" >/dev/null || { echo 'Install the aarch64-apple-darwin Rust target before starting' >&2; exit 1; }
 developer_dir=$(xcode-select -p)
 sdk_root=$(DEVELOPER_DIR="$developer_dir" xcrun --sdk macosx --show-sdk-path)
 xcrun --find notarytool
@@ -36,7 +40,7 @@ if [[ ${4:-} = '--service' ]]; then
 fi
 cd "$runner_root"
 exec /usr/bin/env -i HOME="$HOME" USER="$(id -un)" LOGNAME="$(id -un)" \
-  PATH="$node_bin:/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="${TMPDIR:-/tmp}" \
+  PATH="$node_bin:$rust_bin:/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="${TMPDIR:-/tmp}" \
   DEVELOPER_DIR="$developer_dir" SDKROOT="$sdk_root" \
   ACTIONS_RUNNER_SVC="${ACTIONS_RUNNER_SVC:-0}" LANG=en_US.UTF-8 DSH_PACKAGING_CONFIG_DIR="$config_root" DSH_TELEMETRY_DISABLED=1 \
   /usr/bin/caffeinate -i "$entry"

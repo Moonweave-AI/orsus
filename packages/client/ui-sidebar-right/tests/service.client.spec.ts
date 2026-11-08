@@ -9,10 +9,10 @@
  * complete until the tab knows how it was navigated to.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { LayoutState, PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
-import { dockPaneIds, findTabPane, getPane } from '@deepseek-ai/dsh-client-ui-dockkit'
+import { Context } from '@moonweaveai/cordis'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { LayoutState, PaneId, TabId } from '@moonweaveai/dsh-client-ui-dockkit'
+import { dockPaneIds, findTabPane, getPane } from '@moonweaveai/dsh-client-ui-dockkit'
 import { createSidebarRightController } from '../src/client/service.ts'
 import { SidebarRightTabRegistry } from '../src/client/tab-registry.ts'
 import { createSidebarRightStore } from '../src/client/stores.ts'
@@ -762,4 +762,24 @@ it('releases close handlers without a stale disposer removing a replacement', ()
   h.controller.openTab('guide', { replaceTab: tabId, revealIfOpened: false })
   expect(h.layout().tabs[tabId]).toBeUndefined()
   expect(second).toHaveBeenCalledOnce()
+})
+
+it('opens explicitly selected Sessions through the assistant owner and withdraws that operation on disposal', async () => {
+  const { controller } = harness()
+  await expect(controller.openAssistant()).rejects.toThrow('assistant provider is unavailable')
+  const open = vi.fn(async (_sessionId?: SessionId): Promise<SessionId | undefined> => SESSION)
+  const dispose = controller.registerAssistantOpener(open)
+  expect(() => { controller.registerAssistantOpener(open) }).toThrow('already registered')
+  const selected = vi.fn()
+  await controller.openAssistant(SESSION, selected)
+  expect(open).toHaveBeenLastCalledWith(SESSION)
+  expect(selected).toHaveBeenCalledWith(SESSION)
+  await controller.openAssistant()
+  expect(open).toHaveBeenLastCalledWith(undefined)
+  open.mockResolvedValueOnce(undefined)
+  selected.mockClear()
+  await controller.openAssistant(undefined, selected)
+  expect(selected).not.toHaveBeenCalled()
+  dispose()
+  await expect(controller.openAssistant(SESSION)).rejects.toThrow('assistant provider is unavailable')
 })

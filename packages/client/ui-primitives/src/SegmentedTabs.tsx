@@ -18,14 +18,16 @@ export interface SegmentedTab<Value extends string = string> {
  * @param props.onChange - selection requested by click, Left/Right, or Home/End.
  * Keyboard selection also moves focus; only the selected tab is a tab stop.
  * @param props.label - localized accessible name for the tab list.
+ * @param props.appearance - filled segments by default, or a plain line beneath the selected tab.
  * @param props.className - layout placement; panels remain caller-owned.
  * @returns the tab list, without its panels.
  */
-export function SegmentedTabs<Value extends string>({ items, value, onChange, label, className }: {
+export function SegmentedTabs<Value extends string>({ items, value, onChange, label, className, appearance = 'segmented' }: {
   items: readonly [SegmentedTab<Value>, ...SegmentedTab<Value>[]]
   value: Value
   onChange: (value: Value) => void
   label: string
+  appearance?: 'segmented' | 'line'
   className?: string | undefined
 }): ReactNode {
   const selectedIndex = items.findIndex(item => item.value === value)
@@ -53,6 +55,7 @@ export function SegmentedTabs<Value extends string>({ items, value, onChange, la
     <div
       role="tablist"
       aria-label={label}
+      data-appearance={appearance}
       className={clsx(css.tabs, className)}
       style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >

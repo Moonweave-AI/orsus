@@ -1,0 +1,608 @@
+/**
+ * Wire values for the space Remote namespace.
+ * @module @moonweaveai/dsh-api-space-controller/src/types
+ */
+
+import type { DatabaseRecord, AgentRecord, CommentRecord, PageRecord, RevisionRecord, SpaceRecord, RunRecord, WorkSetRecord } from '@moonweaveai/dsh-space/types'
+import type { SessionBinding, TaskStatus } from '@moonweaveai/dsh-space/types'
+import type { NativeAutoVerificationState } from './automatic-state.ts'
+import type { NativeAutoReviewState, NativeReviewFailureCode } from './automatic-state.ts'
+import type { SpaceContentReference } from '@moonweaveai/dsh-space/references'
+
+declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * A space record changed after a durable write.
+     * @param payload - the space and why it changed.
+     * @mode emit
+     */
+    'space/changed'(payload: { readonly spaceId: string; readonly reason: string }): void
+  }
+}
+
+/** Create-space request. */
+export interface SpaceCreateRequest {
+  readonly title: string
+  readonly mountWorkspaceId?: string | null
+}
+
+/** One stored space. */
+export interface SpaceValue {
+  readonly space: SpaceRecord & { readonly id: string }
+}
+
+/** Space list. */
+export interface SpaceListValue {
+  readonly spaces: (SpaceRecord & { readonly id: string })[]
+}
+
+/** Snapshot request. */
+export interface SpaceSnapshotRequest {
+  readonly spaceId: string
+  readonly actorId?: string | null
+}
+
+/** Page create request. */
+export interface SpacePageCreateRequest {
+  /** Stable identity for a creation attempt; reuse only with identical input after a failed response. */
+  readonly requestId?: string
+  /** Initial database columns and table view, prepared before the page becomes visible. */
+  readonly databaseDefinition?: {
+    readonly requestId: string
+    readonly properties: readonly { name: string; type: DatabaseRecord['properties'][number]['type'] }[]
+    readonly viewName: string
+  }
+  /** Initial task agreement, published together with the assigned page. Reuse requestId when retrying. */
+  readonly taskAgreement?: {
+    readonly requestId: string
+    readonly objective: string
+    readonly acceptanceCriteria: string
+    readonly outputPageId?: string | null
+  }
+  /** Principal authorizing creation; required when a creation request id is provided. */
+  readonly actorId?: string
+  readonly assigneeAgentId?: string | null
+  readonly spaceId: string
+  readonly title: string
+  readonly kind: 'content' | 'task' | 'organization'
+  readonly bodyKind: PageRecord['bodyKind']
+  readonly mediaType: string
+  readonly mountRelativePath?: string | null
+  readonly externalUri?: string | null
+  readonly mountId?: string | null
+  readonly text?: string | null
+  readonly parentId?: string | null
+  readonly organizationRole?: PageRecord['organizationRole']
+}
+
+/** Page and its head revision. */
+export interface SpacePageValue {
+  readonly page: PageRecord & { readonly id: string }
+  readonly revision: RevisionRecord & { readonly id: string }
+}
+
+/** Page field update. */
+export interface SpacePageUpdateRequest {
+  /** Last displayed page head, checked again when the mutation commits. */
+  readonly expectedHeadId: string
+  /** Principal authorizing this mutation. */
+  readonly actorId: string
+  /** Previously reviewed payload; omitted requests a preview when policy requires it. */
+  readonly previewId?: string | null
+  readonly pageId: string
+  /** Title displayed when the user began this metadata edit. */
+  readonly expectedTitle?: string
+  readonly title?: string
+  readonly parentId?: string | null
+  readonly assigneeAgentId?: string | null
+  readonly weight?: number | null
+  readonly organizationRole?: PageRecord['organizationRole']
+  readonly favorite?: boolean
+  readonly dueAt?: string | null
+  readonly tags?: readonly string[]
+  readonly aclMode?: PageRecord['aclMode']
+  readonly cover?: string | null
+  readonly icon?: string | null
+  readonly locked?: boolean
+  readonly fullWidth?: boolean
+  readonly smallText?: boolean
+  readonly beforePageId?: string | null
+}
+
+/** Prose save. */
+export interface SpaceSaveTextRequest {
+  /** Principal authorizing this mutation. */
+  readonly actorId: string
+  /** Previously reviewed payload; omitted requests a preview when policy requires it. */
+  readonly previewId?: string | null
+  readonly pageId: string
+  readonly expectedHeadId: string
+  readonly text: string
+}
+
+/** Mount-file save. */
+export interface SpaceSaveMountRequest {
+  /** Principal authorizing this mutation. */
+  readonly actorId: string
+  /** Previously reviewed payload; omitted requests a preview when policy requires it. */
+  readonly previewId?: string | null
+  readonly pageId: string
+  readonly expectedHeadId: string
+  readonly text: string
+}
+
+/** Revision value. */
+export type SpaceRevisionValue =
+  | { readonly revision: RevisionRecord & { readonly id: string }; readonly previewId: null }
+  | { readonly revision: null; readonly previewId: string }
+
+/** Page mutation result, including a policy-required confirmation preview. */
+export type SpacePageMutationValue =
+  | { readonly page: PageRecord & { readonly id: string }; readonly previewId: null }
+  | { readonly page: null; readonly previewId: string }
+
+/** Page id request. */
+export interface SpacePageRequest {
+  readonly pageId: string
+}
+
+/** Deletion receipt. */
+export interface SpaceDeletedValue {
+  readonly deleted: boolean
+}
+
+/** Revision-bound comment with optional selected directory mentions and fixed attachment pages. */
+export interface SpaceCommentRequest {
+  readonly pageId: string
+  readonly revisionId: string
+  readonly anchor: string
+  readonly anchorUnit?: 'block' | 'char' | 'line' | 'cell' | 'rect' | 'page' | 'time' | 'none'
+  readonly body: string
+  readonly authorId: string
+  readonly parentId?: string | null
+  readonly attachments?: readonly CommentRecord['attachments'][number][]
+  readonly mentionedPrincipalIds?: readonly string[]
+  readonly selection?: {
+    readonly quote: string
+    readonly ranges: readonly { readonly blockId: string; readonly start: number; readonly end: number }[]
+  } | null | undefined
+}
+
+/** Comment receipt. */
+export interface SpaceCommentValue {
+  readonly comment: CommentRecord & { readonly id: string }
+  readonly mentioned: boolean
+}
+
+/** Agent save request. */
+export interface SpaceAgentRequest {
+  readonly spaceId: string
+  /** Current human whose membership and agent-page write permission the Host rechecks. */
+  readonly actorId: string
+  readonly agentId?: string
+  /** Displayed prior name when renaming an existing agent. */
+  readonly expectedName?: string
+  readonly name: string
+  readonly duty: string
+  readonly instructions: string
+  readonly modelId: string
+  readonly toolPreset: string
+  readonly mayOwnTasks: boolean
+  readonly readableScope?: AgentRecord['readableScope']
+  readonly writableScope?: AgentRecord['writableScope']
+  readonly collaboratorIds?: readonly string[]
+  readonly access?: AgentRecord['access']
+  readonly avatar: AgentRecord['avatar']
+  readonly shareLevel?: AgentRecord['shareLevel']
+}
+
+/** Agent value. */
+export interface SpaceAgentValue {
+  readonly agent: AgentRecord & { readonly id: string }
+}
+
+/** Agent id request. */
+export interface SpaceAgentIdRequest {
+  readonly agentId: string
+}
+
+/** Task transition. */
+export interface SpaceTransitionRequest {
+  readonly pageId: string
+  readonly status: TaskStatus
+  readonly actorId: string
+}
+
+/** Updated page. */
+export interface SpacePageOnlyValue {
+  readonly page: PageRecord & { readonly id: string }
+}
+
+/** Avatar upload. */
+export interface SpaceBlobRequest {
+  readonly mediaType: string
+  readonly data: string
+}
+
+/** Avatar id. */
+export interface SpaceBlobIdValue {
+  readonly blobId: string
+}
+
+/** Avatar read request. */
+export interface SpaceBlobReadRequest {
+  readonly blobId: string
+}
+
+/** Avatar bytes, or null when missing. */
+export interface SpaceBlobValue {
+  readonly mediaType: string
+  readonly data: string
+}
+
+/** Adopt one project path. */
+export interface SpaceAdoptRequest {
+  readonly actorId: string
+  /** Explicit mount; omitted selects the space’s primary directory. */
+  readonly mountId?: string | null
+  readonly spaceId: string
+  readonly relativePath: string
+  readonly title: string
+}
+
+/** Project listing request. */
+export interface SpaceProjectRequest {
+  readonly actorId: string
+  /** Explicit mount; omitted selects the space’s primary directory. */
+  readonly mountId?: string | null
+  readonly spaceId: string
+}
+
+/** Project paths joined with pages. */
+export interface SpaceProjectValue {
+  readonly paths: { readonly relativePath: string; readonly pageId: string | null }[]
+}
+
+/** Search request. */
+export interface SpaceSearchRequest {
+  readonly spaceId: string
+  readonly query: string
+  readonly actorId?: string | null
+  readonly createdBy?: string | null
+  readonly parentId?: string | null
+  readonly since?: string | null
+}
+
+/** Search hits. Title matches come before body matches. */
+export interface SpaceSearchValue {
+  readonly hits: { readonly pageId: string; readonly title: string; readonly inTitle: boolean }[]
+}
+
+/** Grant request. */
+export interface SpaceGrantRequest {
+  readonly pageId: string
+  readonly agentId: string
+  readonly level: 'view' | 'edit'
+}
+
+/** Grant removal. */
+export interface SpaceRevokeRequest {
+  readonly pageId: string
+  readonly agentId: string
+}
+
+/** Membership request. */
+export interface SpaceMemberRequest {
+  readonly spaceId: string
+  readonly principalId: string
+  readonly role: 'owner' | 'admin' | 'member' | 'guest'
+}
+
+/** Restore request. */
+export interface SpaceRestoreRequest {
+  /** Last displayed page head, checked again when the mutation commits. */
+  readonly expectedHeadId: string
+  /** Principal authorizing this mutation. */
+  readonly actorId: string
+  /** Previously reviewed payload; omitted requests a preview when policy requires it. */
+  readonly previewId?: string | null
+  readonly pageId: string
+  readonly revisionId: string
+}
+
+/** Rename request. */
+export interface SpaceRenameRequest {
+  readonly spaceId: string
+  readonly title: string
+}
+
+/** Mount change. */
+export interface SpaceMountRequest {
+  readonly spaceId: string
+  readonly mountWorkspaceId: string | null
+}
+
+/** Body returned to a page renderer. */
+export type SpaceBodyValue =
+  | { readonly kind: 'text'; readonly text: string; readonly mediaType: string }
+  | {
+    readonly kind: 'bytes'
+    readonly mediaType: string
+    readonly data: string
+    /** Optional derived preview; downloads retain the original bytes and media type. */
+    readonly preview?: { readonly mediaType: string; readonly data: string }
+    /** Conversion failure without loss of the original download. */
+    readonly previewError?: string
+  }
+  | { readonly kind: 'unavailable'; readonly reason: string }
+
+/** Agents bound to sessions. */
+export interface SpaceBindingsValue {
+  /** Executions remain accessible through tasks, native child navigation, and search. */
+  readonly executionSessionIds?: readonly string[]
+  readonly bindings: SessionBinding[]
+  /** Identity-only exclusion set prevents inaccessible managed sessions falling into ordinary groups. */
+  readonly managedSessionIds: string[]
+}
+
+export type { AgentRecord, PageRecord, RevisionRecord, SpaceRecord, SpaceSnapshot, TaskStatus } from '@moonweaveai/dsh-space/types'
+
+/** Explicit preparation or confirmation of execution for one existing record. */
+export interface SpaceRecordRunRequest {
+  /** Live page subtree for tool operations; independent of task placement and fixed inputs. */
+  readonly executionRootPageId?: string | null
+  /** Exact command authorized for the chosen mounted project; omitted disables execution. */
+  readonly command?: { readonly mountId: string; readonly command: string } | null
+  readonly pageId: string
+  readonly actorId: string
+  readonly expectedHeadId: string
+  readonly previewId: string | null
+  /** Explicit work instructions; page text and titles never substitute for this value. */
+  readonly instruction: string
+  /** Explicitly selected page, uploaded-file, image, and external-page inputs. */
+  readonly inputPageIds: readonly string[]
+  /** An idle conversation owned by this person and agent, or null for a new session. */
+  readonly sessionId: string | null
+  readonly pinRanges?: readonly {
+    pageId: string
+    start: number
+    end: number
+    unit: string
+    blockId?: string
+    expectedRevisionId?: string
+  }[]
+}
+
+/** Human-readable values captured by the host for an execution confirmation. */
+export interface SpaceRecordRunReview {
+  readonly executionRoot: { readonly pageId: string; readonly title: string } | null
+  readonly command: { readonly mountId: string; readonly command: string } | null
+  readonly title: string
+  readonly agentId: string
+  readonly agentName: string
+  readonly instruction: string
+  readonly inputs: readonly { readonly pageId: string; readonly revisionId: string; readonly title: string; readonly mediaType: string }[]
+  readonly sessionId: string | null
+}
+
+/** Real conversation candidates available to the selected agent and authorizing person. */
+export interface SpaceTaskSessionsValue {
+  readonly sessions: readonly { readonly sessionId: string
+    readonly title: string
+    readonly updatedAt: number
+    readonly activeRunId: string | null
+    readonly running: boolean }[]
+}
+
+/** Search readable content, or list children of one explicitly selected target. */
+export interface SpaceReferenceCandidatesRequest {
+  readonly actorId: string
+  readonly query: string
+  readonly spaceId?: string
+  readonly parent?: SpaceContentReference
+  /** Exclusive event sequence for an earlier page of one conversation. */
+  readonly beforeSeq?: number
+}
+
+/** One authorized target; the URL carries identity and anchors rather than copied content. */
+export interface SpaceReferenceCandidate {
+  readonly label: string
+  readonly url: string
+  readonly description?: string
+  readonly kind: 'page' | 'project' | 'session'
+}
+
+/** Bounded candidate discovery with explicit truncation. */
+export interface SpaceReferenceCandidatesValue {
+  readonly candidates: readonly SpaceReferenceCandidate[]
+  readonly truncated: boolean
+  /** Pass as beforeSeq to continue reading earlier conversation events. */
+  readonly nextBeforeSeq?: number
+}
+
+/** Resolve one stored or pasted reference against the current caller's permissions. */
+export interface SpaceResolveContentReferenceRequest {
+  readonly actorId: string
+  readonly reference: SpaceContentReference
+}
+
+/** Exact source for navigation and quoting; anchored project files refuse a changed digest. */
+export type SpaceResolvedContentReference = {
+  readonly kind: 'page'
+  /** Whether the authored target explicitly fixed a historical source. */
+  readonly pinned: boolean
+  readonly reference: Extract<SpaceContentReference, { type: 'page' }>
+  readonly url: string
+  readonly title: string
+  /** Current readable space and ancestor titles, excluding the referenced page. */
+  readonly location?: string
+  /** Current member identity, independent of the selected page revision. */
+  readonly agent?: Pick<AgentRecord, 'name' | 'avatar' | 'duty'> | null
+  /** Inline image for the authorized current member, when its stored avatar is available. */
+  readonly agentAvatarUrl?: string
+  /** Current task agreement, independent of the selected page revision. */
+  readonly task?: { readonly objective: string; readonly acceptanceCriteria: string } | null
+  /** Current project metadata for an unpinned whole-page reference; it is not part of the body revision. */
+  readonly project?: {
+    readonly description: string
+    readonly health: string
+    readonly activePlanVersion: number | null
+    readonly goal: string
+    readonly taskTitles: readonly string[]
+  }
+  readonly page: PageRecord & { readonly id: string }
+  readonly revision: RevisionRecord & { readonly id: string }
+  readonly body: SpaceBodyValue
+  readonly selectedText: string | null
+} | {
+  readonly kind: 'project'
+  /** Whether the authored target explicitly fixed the file digest. */
+  readonly pinned: boolean
+  readonly reference: Extract<SpaceContentReference, { type: 'project' }>
+  readonly url: string
+  readonly title: string
+  /** Space title for a root, or mounted project label and parent path for an entry. */
+  readonly location?: string
+  readonly body: SpaceBodyValue | null
+  readonly digest: string | null
+  readonly writable: boolean
+  readonly selectedText: string | null
+} | {
+  readonly kind: 'session'
+  readonly reference: Extract<SpaceContentReference, { type: 'session' }>
+  readonly url: string
+  readonly title: string
+  /** Current readable space and ancestor titles. */
+  readonly location?: string
+  /** Current associated member; the conversation title remains separate. */
+  readonly agent?: Pick<AgentRecord, 'name' | 'avatar' | 'duty'> | null
+  /** Inline image for the authorized current member, when its stored avatar is available. */
+  readonly agentAvatarUrl?: string
+  readonly spaceId: string | null
+  /** Exact selected message, or the latest turn's projected preview for a whole conversation. */
+  readonly body: SpaceBodyValue
+  readonly selectedText: string | null
+}
+
+/** A required confirmation, or the execution created by consuming it. */
+export type SpaceRecordRunValue = {
+  readonly review: SpaceRecordRunReview
+  readonly previewId: string
+  readonly run: null
+  readonly workSet: null
+} | {
+  readonly previewId: null
+  readonly review: SpaceRecordRunReview
+  readonly run: RunRecord & { readonly id: string }
+  readonly workSet: WorkSetRecord & { readonly id: string }
+}
+
+
+/** One path in an explicitly linked project; browsing never creates a page. */
+export interface SpaceProjectPathRequest {
+  readonly spaceId: string
+  readonly mountId: string | null
+  readonly relativePath: string
+  readonly actorId: string
+}
+
+/** Direct project children, bounded by the configured listing limit. */
+export interface SpaceProjectDirectoryValue {
+  readonly relativePath: string
+  readonly entries: readonly {
+    readonly name: string
+    readonly relativePath: string
+    readonly kind: 'file' | 'directory' | 'other'
+    readonly byteSize: number | null
+    readonly mediaType: string | null
+  }[]
+  readonly truncated: boolean
+}
+
+/** Original project content and the digest required to save that exact read. */
+export interface SpaceProjectFileValue {
+  readonly relativePath: string
+  readonly body: SpaceBodyValue
+  readonly digest: string
+  readonly byteSize: number
+  readonly mediaType: string
+  readonly writable: boolean
+}
+
+/** Replace an existing text file only when its loaded digest still matches. */
+export interface SpaceProjectSaveRequest extends SpaceProjectPathRequest {
+  readonly expectedDigest: string
+  readonly text: string
+}
+
+/** The committed source bytes; no workspace page is created. */
+export interface SpaceProjectSavedValue {
+  readonly digest: string
+  readonly byteSize: number
+}
+
+declare module '@moonweaveai/dsh-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    /** Logical project mutations require the authenticated local product session. */
+    'space/forbidden': {}
+    /** Caller lacks local product authority or current member access for Teams. */
+    'teams/forbidden': {}
+    /** The authenticated caller cannot manage this data scope. */
+    'project-graph/failure': { readonly kind: string }
+    'data/forbidden': {}
+    /** The original target cannot safely satisfy this reference; never relocate it to nearby content. */
+    'space-reference/unavailable': { readonly reason: 'forbidden' | 'changed' | 'missing-anchor' }
+    /** The source changed after it was loaded; retain the draft and reload before retrying. */
+    'space-project/conflict': { readonly relativePath: string; readonly expectedDigest: string; readonly actualDigest: string }
+    /** The caller cannot access the linked project or this host does not own its mount. */
+    'space-project/forbidden': { readonly spaceId: string; readonly mountId: string | null }
+    /** The path leaves its linked root or no longer identifies a regular source file. */
+    'space-project/invalid-path': { readonly relativePath: string }
+    /** The selected file cannot be represented by the text editor. */
+    'space-project/not-text': { readonly relativePath: string }
+    /** The proposed text exceeds the inline editing limit. */
+    'space-project/too-large': { readonly relativePath: string; readonly limit: number }
+  }
+}
+
+export type { TeamOverview, TeamMember, TeamTask, TeamTaskGroup, TeamTaskPage, TeamActivity, TeamActivityPage, TeamMessageRequest, TeamDispatchRecord } from '@moonweaveai/dsh-space/types'
+
+export type { PageRevisionSummary, PageRevisionsPage } from '@moonweaveai/dsh-space/types'
+
+/** Current independent review admission and retained outcomes for the local product owner. */
+export interface SpaceReviewState {
+  readonly automatic: NativeAutoReviewState | null
+  readonly reviewerIds: readonly string[]
+  readonly submitted: boolean
+  readonly items: readonly {
+    id: string
+    candidateId?: string
+    criterionSummary?: { readonly total: number; readonly passed: number; readonly failed: number; readonly undetermined: number }
+    reviewerAgentId: string
+    reviewerSessionId: string | null
+    phase: 'starting' | 'reviewing' | 'deciding' | 'approved' | 'changes_requested' | 'failed' | 'cancelled'
+    error: string | null
+    failureCode: NativeReviewFailureCode | null
+    continuationCount: number
+    recoveryPending: boolean
+    basis: string | null
+    findings: readonly { readonly code: string; readonly message: string }[]
+  }[]
+}
+
+/** Public project execution status
+    authorization and internal operation receipts stay Host-owned. */
+export interface SpaceProjectExecutionState {
+  readonly automatic: NativeAutoVerificationState | null
+  readonly reviewerIds: readonly string[]
+  readonly deliveryIds: readonly string[]
+  readonly items: readonly {
+    id: string
+    revision: number
+    phase: 'running' | 'waiting' | 'paused' | 'blocked' | 'completed' | 'cancelled'
+    reason: string | null
+    reviewerAgentId: string
+    deliveryAgentId: string
+    deliveryTaskId: string | null
+  }[]
+}

@@ -1,9 +1,9 @@
 /** React-free Client Workspace service and command facade. */
 
-import { Service, type Context } from '@deepseek-ai/cordis'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
-import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import { Service, type Context } from '@moonweaveai/cordis'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
+import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
 import type { WorkspaceView } from '../types.ts'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 

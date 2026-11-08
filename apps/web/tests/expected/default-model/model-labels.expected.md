@@ -1,15 +1,15 @@
 [
   {
-    "provider": "deepseek-official",
-    "model": "deepseek-v4-flash",
-    "name": "DeepSeek-V4-Flash",
+    "provider": "cantilune-official",
+    "model": "cantilune-v4-flash",
+    "name": "Cantilune-V4-Flash",
     "slot": "conversation.input.model.label",
     "inline": true
   },
   {
-    "provider": "deepseek-official",
-    "model": "deepseek-v4-flash-vision-exp",
-    "name": "DeepSeek-V4-Flash-Vision-Exp",
+    "provider": "cantilune-official",
+    "model": "cantilune-v4-flash-vision-exp",
+    "name": "Cantilune-V4-Flash-Vision-Exp",
     "slot": "conversation.input.model.label",
     "inline": true
   },

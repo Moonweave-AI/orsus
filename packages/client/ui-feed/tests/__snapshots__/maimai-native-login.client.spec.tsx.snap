@@ -1,0 +1,7 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`completes phone, image and OTP verification through Feed and only then enables private reads > native image challenge 1`] = `"FeedSearch sources脉脉Work脉脉WorkText in the imageContinue verificationClose authorizationF1 Recommendations · Connection requiredF2 Following or subscriptions · Connection requiredConnect the account to read this flow."`;
+
+exports[`completes phone, image and OTP verification through Feed and only then enables private reads > native phone sign-in 1`] = `"FeedSearch sources脉脉Work脉脉WorkSign in to Maimai with your phone number and an SMS code. Sending a code is an explicit request.Country calling codePhone numberSend SMS codeF1 Recommendations · Connection requiredF2 Following or subscriptions · Connection requiredConnect the account to read this flow."`;
+
+exports[`completes phone, image and OTP verification through Feed and only then enables private reads > verified native account 1`] = `"FeedSearch sources脉脉Work脉脉WorkSaved account Native ownerReconnect accountDisconnectF1 Recommendations · AvailableF2 Following or subscriptions · AvailableRead"`;

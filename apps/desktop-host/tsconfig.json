@@ -16,6 +16,7 @@
     { "path": "../../packages/skill/skill-office" },
     { "path": "../../packages/util/home-paths" },
     { "path": "../../packages/skill/tool-workspace-dependencies" },
+    { "path": "../../packages/workspace/feed-collector" },
     {
       "path": "../cli"
     },
@@ -29,7 +30,7 @@
       "path": "../../packages/host/webserver"
     },
     {
-      "path": "../../packages/credentials/deepseek-account"
+      "path": "../../packages/credentials/cantilune-account"
     }
   ]
 }

@@ -10,14 +10,14 @@
 
 - insert:
     - id: acp-app-startup
-      name: '@deepseek-ai/dsh-acp-app'
+      name: '@moonweaveai/dsh-acp-app'
 
     - id: acp
-      name: '@deepseek-ai/dsh-acp'
+      name: '@moonweaveai/dsh-acp'
       inject: [acpAppStartup]
       config:
-        provider: deepseek-official
-        model: deepseek-v4-flash
+        provider: cantilune-official
+        model: deepseek-flash
 
 - id: hmr
   disabled: true

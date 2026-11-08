@@ -1,17 +1,17 @@
-import { imageOffloadProjection } from '@deepseek-ai/dsh-compaction-image-offload/projection'
+import { imageOffloadProjection } from '@moonweaveai/dsh-compaction-image-offload/projection'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { CommandId } from '@deepseek-ai/dsh-commands/brand'
-import { BasicCompactionEngine } from '@deepseek-ai/dsh-compaction-basic'
-import { CompactionId, isCompactCheckpointSource, ManualCompactionError } from '@deepseek-ai/dsh-compaction'
-import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
+import { Context } from '@moonweaveai/cordis'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import { CommandId } from '@moonweaveai/dsh-commands/brand'
+import { BasicCompactionEngine } from '@moonweaveai/dsh-compaction-basic'
+import { CompactionId, isCompactCheckpointSource, ManualCompactionError } from '@moonweaveai/dsh-compaction'
+import type { CompactionResult } from '@moonweaveai/dsh-compaction'
 import {
   createAssistantMessage,
   createUserMessage,
   LlmAdapter,
-} from '@deepseek-ai/dsh-llm'
+} from '@moonweaveai/dsh-llm'
 import type {
   ContentBlock,
   LlmResolvedModelInfo,
@@ -19,19 +19,19 @@ import type {
   RequestMessage,
   StreamChunk,
   TokenUsage,
-} from '@deepseek-ai/dsh-llm'
-import SessionStore, { buildForkSeed, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import LlmRuntime from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
-import TokenMeter from '@deepseek-ai/dsh-token-meter'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+} from '@moonweaveai/dsh-llm'
+import SessionStore, { buildForkSeed, Session, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import LlmRuntime from '@moonweaveai/dsh-llm'
+import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import TokenMeter from '@moonweaveai/dsh-token-meter'
+import type { Agent } from '@moonweaveai/dsh-agent'
 import type {
   SummarizationInput,
   SummaryResult,
-} from '@deepseek-ai/dsh-compaction-basic/src/summarizer.ts'
+} from '@moonweaveai/dsh-compaction-basic/src/summarizer.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'listener': { kind: 'listener' } & ContextFormed
     'rival': { kind: 'rival' } & ContextFormed
@@ -620,10 +620,10 @@ describe('compactNow transaction and failure classification', () => {
     const session = closedConversation(2)
     const agent = fakeAgent(session, () => () => undefined)
     const append = session.append.bind(session)
-    vi.spyOn(session, 'append').mockImplementation(((type: string, ...rest: never[]) => {
-      if (type === 'compaction/end') throw new Error('boundary rejected')
-      return (append as (...args: never[]) => unknown)(type as never, ...rest)
-    }) as never)
+    vi.spyOn(session, 'append').mockImplementation((...args) => {
+      if (args[0] === 'compaction/end') throw new Error('boundary rejected')
+      return append(...args)
+    })
 
     const error = await rejection(compact.compactNow(agent, SIGNAL))
     expect(error.code).toBe('commit')
@@ -646,10 +646,10 @@ describe('compactNow transaction and failure classification', () => {
     const agent = fakeAgent(session, () => () => { released += 1 })
     compact.error = new Error('summary rejected')
     const append = session.append.bind(session)
-    vi.spyOn(session, 'append').mockImplementation(((type: string, ...rest: never[]) => {
-      if (type === 'compaction/end') throw new Error('error boundary rejected')
-      return (append as (...args: never[]) => unknown)(type as never, ...rest)
-    }) as never)
+    vi.spyOn(session, 'append').mockImplementation((...args) => {
+      if (args[0] === 'compaction/end') throw new Error('error boundary rejected')
+      return append(...args)
+    })
 
     const error = await rejection(compact.compactNow(agent, SIGNAL))
     vi.restoreAllMocks()
@@ -687,10 +687,10 @@ describe('compactNow transaction and failure classification', () => {
     let released = 0
     const agent = fakeAgent(session, () => () => { released += 1 })
     const append = session.append.bind(session)
-    vi.spyOn(session, 'append').mockImplementation(((type: string, ...rest: never[]) => {
-      if (type === 'compaction/summary') throw new Error('summary record rejected')
-      return (append as (...args: never[]) => unknown)(type as never, ...rest)
-    }) as never)
+    vi.spyOn(session, 'append').mockImplementation((...args) => {
+      if (args[0] === 'compaction/summary') throw new Error('summary record rejected')
+      return append(...args)
+    })
 
     const error = await rejection(compact.compactNow(agent, SIGNAL))
     vi.restoreAllMocks()
@@ -706,10 +706,10 @@ describe('compactNow transaction and failure classification', () => {
     const session = closedConversation(2)
     const agent = fakeAgent(session, () => () => undefined)
     const append = session.append.bind(session)
-    vi.spyOn(session, 'append').mockImplementation(((type: string, ...rest: never[]) => {
-      if (type === 'compaction/summary') throw new Error('summary record rejected')
-      return (append as (...args: never[]) => unknown)(type as never, ...rest)
-    }) as never)
+    vi.spyOn(session, 'append').mockImplementation((...args) => {
+      if (args[0] === 'compaction/summary') throw new Error('summary record rejected')
+      return append(...args)
+    })
     vi.spyOn(ctx.sessions, 'flush').mockRejectedValueOnce(new Error('disk full'))
 
     const error = await rejection(compact.compactNow(agent, SIGNAL))

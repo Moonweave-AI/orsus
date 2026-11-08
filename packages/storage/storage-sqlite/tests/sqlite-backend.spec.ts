@@ -1,12 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import Storage, { storageBackendServiceKey } from '@deepseek-ai/dsh-storage'
-import type { KvUnitDescriptor } from '@deepseek-ai/dsh-storage'
+import Storage, { storageBackendServiceKey } from '@moonweaveai/dsh-storage'
+import type { KvUnitDescriptor } from '@moonweaveai/dsh-storage'
 import { runKvBackendContract } from '../../storage/tests/contract.ts'
+import { runKvMigrationContract } from '../../storage/tests/migration-contract.ts'
 import * as StorageSqlite from '../src/index.ts'
 import { Config, SqliteStorageBackend, STORAGE_SQLITE_SCHEMA_VERSION } from '../src/index.ts'
 
@@ -42,6 +43,82 @@ const DESCRIPTOR: KvUnitDescriptor = {
 }
 
 describe('sqlite backend specifics', () => {
+  it('quarantines all units after rollback failure and recovers only after reopening the backend', async () => {
+    const path = await freshDbPath()
+    const backend = backendAt(path)
+    const first = await backend.kv.open(DESCRIPTOR)
+    const sibling = await backend.kv.open({ ...DESCRIPTOR, name: 'sibling' })
+    // oxlint-disable-next-line typescript/unbound-method -- the mock delegates with the original DatabaseSync receiver
+    const exec = DatabaseSync.prototype.exec
+    const rollbackFailure = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
+      if (sql === 'ROLLBACK') throw new Error('injected rollback failure')
+      exec.call(this, sql)
+    })
+    try {
+      await expect(first.batch!([
+        { operation: 'put', table: 'records', key: 'uncommitted', value: {} },
+        { operation: 'delete', table: 'undeclared', key: 'fail' },
+      ])).rejects.toMatchObject({ code: 'commit-uncertain' })
+      await expect(sibling.putRecord('records', 'must-not-commit', {})).rejects.toMatchObject({ code: 'commit-uncertain' })
+      await first.close()
+      await expect(backend.kv.open(DESCRIPTOR)).rejects.toMatchObject({ code: 'commit-uncertain' })
+    } finally {
+      rollbackFailure.mockRestore()
+      await backend.close()
+    }
+    const reopened = backendAt(path)
+    try {
+      expect((await (await reopened.kv.open(DESCRIPTOR)).loadAll()).tables['records']).toEqual({})
+    } finally {
+      await reopened.close()
+    }
+  })
+
+  it('rolls back an entire batch after a later SQL statement aborts', async () => {
+    const path = await freshDbPath()
+    const backend = backendAt(path)
+    const unit = await backend.kv.open(DESCRIPTOR)
+    const observer = new DatabaseSync(path)
+    try {
+      await unit.putRecord('records', 'existing', { n: 1 })
+      observer.exec("CREATE TRIGGER reject_bad BEFORE INSERT ON u_specimen_records WHEN NEW.key = 'bad' BEGIN SELECT RAISE(ABORT, 'blocked record'); END")
+      await expect(unit.batch!([
+        { operation: 'delete', table: 'records', key: 'existing' },
+        { operation: 'global', value: { n: 99 } },
+        { operation: 'put', table: 'records', key: 'bad', value: { n: 2 } },
+      ])).rejects.toThrow('blocked record')
+      expect(observer.prepare('SELECT key FROM u_specimen_records').all()).toEqual([{ key: 'existing' }])
+      expect(observer.prepare('SELECT * FROM unit_globals').all()).toEqual([])
+      await unit.batch!([{ operation: 'put', table: 'records', key: 'after', value: { n: 3 } }])
+      expect((await unit.loadAll()).tables['records']).toEqual({ existing: { n: 1 }, after: { n: 3 } })
+    } finally {
+      observer.close()
+      await backend.close()
+    }
+  })
+
+  it('rejects a competing writer lock without partial effects and recovers after release', async () => {
+    const path = await freshDbPath()
+    const backend = backendAt(path)
+    const unit = await backend.kv.open(DESCRIPTOR)
+    const competitor = new DatabaseSync(path)
+    try {
+      competitor.exec('BEGIN IMMEDIATE')
+      await expect(unit.batch!([
+        { operation: 'put', table: 'records', key: 'a', value: { n: 1 } },
+        { operation: 'global', value: { n: 2 } },
+      ])).rejects.toThrow(/locked/)
+      competitor.exec('ROLLBACK')
+      expect(await unit.loadAll()).toEqual({ tables: { records: {} }, global: null })
+      await unit.batch!([{ operation: 'put', table: 'records', key: 'after', value: { n: 3 } }])
+      expect((await unit.loadAll()).tables['records']).toEqual({ after: { n: 3 } })
+    } finally {
+      if (competitor.isTransaction) competitor.exec('ROLLBACK')
+      competitor.close()
+      await backend.close()
+    }
+  })
+
   it('opens an in-memory database', async () => {
     const backend = backendAt(':memory:')
     const unit = await backend.kv.open(DESCRIPTOR)
@@ -287,4 +364,9 @@ describe('sqlite backend specifics', () => {
     })
     await reopened.close()
   })
+})
+
+runKvMigrationContract('sqlite', async () => {
+  const path = await freshDbPath()
+  return { backend: backendAt(path), reopen: async () => backendAt(path) }
 })

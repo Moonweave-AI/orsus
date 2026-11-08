@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/workspace/data-tree/README.md
+/:
+  en: c331de75d40c771a
+  zh: 78dd6b107b31f9cb
+/moonweaveai-dsh-data-tree:
+  en: 0fdd7f7210b78969
+  zh: f78a01efaa00e9af
+/moonweaveai-dsh-data-tree/summary:
+  en: 021fc71868810bef
+  zh: 5ed011ac9030bb8f
+/moonweaveai-dsh-data-tree/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 55b2121ae6059425
+/moonweaveai-dsh-data-tree/use-this-package:
+  en: e1016ae426d4af92
+  zh: d45257b846c6b095
+/moonweaveai-dsh-data-tree/understand-the-implementation:
+  en: faa93e1892cb5935
+  zh: e23be233dca86c2a
+/moonweaveai-dsh-data-tree/further-exploration:
+  en: 79337a4cd8c12ec4
+  zh: 791fd237c89b030e
+/moonweaveai-dsh-data-tree/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-data-tree/model-experience/source-neutral-data-coordination:
+  en: 30fd230860124163
+  zh: 9bf7db99d357c361
+/moonweaveai-dsh-data-tree/model-experience/source-neutral-data-coordination/what-the-model-sees:
+  en: 7e58e0861e755b71
+  zh: c0b6cccb0a097172
+/moonweaveai-dsh-data-tree/model-experience/source-neutral-data-coordination/token-effect:
+  en: 55a1cb3ce7f25caa
+  zh: 3b87b74ac87a6ad3
+/moonweaveai-dsh-data-tree/model-experience/source-neutral-data-coordination/kv-cache-effect:
+  en: 3b6568244998c6e9
+  zh: 003684610769949f
+/moonweaveai-dsh-data-tree/known-limitations-and-deferred-work:
+  en: 9ce2136a204670ff
+  zh: 08668155938dd6dc
+/moonweaveai-dsh-data-tree/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: a56b1d34e46ac231

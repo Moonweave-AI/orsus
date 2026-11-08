@@ -1,0 +1,11 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`gates native Friends reads in the Feed page until the verified account is connected > native Friends login in Feed 1`] = `"FeedSearch sourcesBeRealSocialBeRealSocialEnter your full international phone number, including + and the country calling code. Complete official verification before requesting an SMS code.Phone numberContinue to verificationF2 Following or subscriptions · Connection requiredF5 Account or creator updates · Connection requiredConnect the account to read this flow."`;
+
+exports[`gates native Friends reads in the Feed page until the verified account is connected > verified Friends account in Feed 1`] = `"FeedSearch sourcesBeRealSocialBeRealSocialSaved account BeReal ownerReconnect accountDisconnectF2 Following or subscriptions · AvailableF5 Account or creator updates · Resource requiredRead"`;
+
+exports[`keeps a pending first-party identity verification separate from account connection > pending first-party identity verification 1`] = `"Enter your full international phone number, including + and the country calling code. Complete official verification before requesting an SMS code.Phone numberContinue to verificationComplete the pending identity verification in BeReal, then try signing in again."`;
+
+exports[`waits for SDK proof, an explicit SMS request and OTP acceptance before publishing the account > international phone entry 1`] = `"Enter your full international phone number, including + and the country calling code. Complete official verification before requesting an SMS code.Phone numberContinue to verification"`;
+
+exports[`waits for SDK proof, an explicit SMS request and OTP acceptance before publishing the account > provider accepted SMS request 1`] = `"The platform accepted the code request. Enter the SMS code.SMS codeVerify and sign inClose authorization"`;

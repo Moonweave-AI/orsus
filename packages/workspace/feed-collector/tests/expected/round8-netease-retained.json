@@ -1,0 +1,16 @@
+{
+  "source": "网易新闻",
+  "flow": "F4",
+  "item": {
+    "id": "LB06PJCA05345ARG",
+    "title": "Public story",
+    "url": "https://www.163.com/dy/article/LB06PJCA05345ARG.html",
+    "ref": "c46a3d1a3b91f3e9b31bcc6548b0ac9385596b54b0e195efe2be49d049390780"
+  },
+  "content": {
+    "kind": "full",
+    "origin": "native",
+    "text": "First native paragraph.\n\nArticle section\n\nFinal native paragraph.",
+    "format": "text"
+  }
+}

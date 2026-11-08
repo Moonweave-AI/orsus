@@ -3,7 +3,7 @@ description: "JSON 存储后端：面向在配置根目录下选择、配置或�
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-storage-json
+# @moonweaveai/dsh-storage-json
 
 [English](README.md) | 中文
 
@@ -29,18 +29,18 @@ kind: "package-reference"
 
 ### 何时选择
 
-小型单元需要一份完整、美化打印的文件时，选择默认的 `single` 布局。定点写入只应替换一份记录文档时，选择 `per-record`。当数据量大、写入频繁或多条记录需要事务更新时，选择 SQLite 后端。
+小型单元需要一份完整、美化打印的文件时，选择默认的 `single` 布局。定点写入只应替换一份记录文档时，选择 `per-record`。当数据量大或写入频繁时，选择 SQLite 后端。`single` 支持多记录原子事务；`per-record` 不提供批量能力，也绝不回退到顺序写入。
 
 ### 配置
 
 唯一的插件字段是 `root`，用于保存单元文件与目录。它是必填项，因为本后端不回退到 `process.cwd()`。后端按需以 `0o700` 模式创建根目录。领域规范选择其布局；本插件不提供布局覆盖项。
 
 ```yaml
-- name: '@deepseek-ai/dsh-storage'
-- name: '@deepseek-ai/dsh-storage-json'
+- name: '@moonweaveai/dsh-storage'
+- name: '@moonweaveai/dsh-storage-json'
   config:
     root: /var/lib/dsh/data
-- name: '@deepseek-ai/dsh-storage-domain'
+- name: '@moonweaveai/dsh-storage-domain'
   config:
     backend: json
 ```
@@ -49,11 +49,13 @@ kind: "package-reference"
 |---|---|---|
 | `root` | 必填 | 保存 `<unit>.json` 文件与 `<unit>/` 目录树的目录；按需以 `0o700` 创建 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-storage-json)是每个受支持字段及其 JSDoc 的穷尽式真源。
+生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-storage-json)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
 ### 可观察行为
 
-缺失的 `single` 文件或 `per-record` 目录会作为空单元打开，并在第一次写入时物化。在 `single` 中，畸形内容以 `malformed-medium` 拒绝，不同的已存版本以 `version-mismatch` 拒绝。在 `per-record` 中，每份畸形或不可读的文档，以及版本不在描述符的当前版本和兼容版本内的文档，都读作记录不存在，因此单个坏文档不会使单元被拒绝。记录键必须匹配 `[a-zA-Z0-9_-]+`；不安全的键在任何文件操作前被拒绝。每次已完成的写入都已持久化，关闭后的操作以 `closed` 拒绝。
+缺失的 `single` 文件或 `per-record` 目录会作为空单元打开，并在第一次写入时物化。在 `single` 中，畸形内容以 `malformed-medium` 拒绝，不同的已存版本以 `version-mismatch` 拒绝。在 `per-record` 中，每份畸形或不可读的文档，以及版本不在描述符的当前版本和兼容版本内的文档，都读作记录不存在，因此单个坏文档不会使单元被拒绝。记录键必须匹配 `[a-zA-Z0-9_-]+`；不安全的键在任何文件操作前被拒绝。每次已完成的写入都已持久化，关闭后的操作以 `closed` 拒绝。文件替换后、目录持久性确认前发生失败时，以 `commit-uncertain` 拒绝；继续使用前必须关闭并重新打开。
+
+仅 `single` 支持显式迁移：前代数据与后继版本通过一次原子替换发布。准备失败保留前代不变。发布前，写入检查持久版本，迁移检查前代未变化；已打开的旧句柄不能在升级后写入。迁移前须关闭其他进程：JSON 不提供跨进程写入锁。`per-record` 明确拒绝不支持的整单元迁移。
 
 只有当源单元名称匹配，且源版本为当前版本或已声明的兼容版本时，空的 `per-record` 目录树才可以从有效的 `<root>/<unit>.json` 整单元文档初始化其已声明表。后端保持该源文件不变，并为迁移的记录写入当前版本戳。接受集合之外的源版本会使新目录树保持为空。已声明表中只要存在任意文档路径，或存在已声明的 `global.json`，就会对整个单元禁止该初始化，即使该文档不可读或版本陈旧。
 
@@ -69,7 +71,7 @@ kind: "package-reference"
 
 ### 设计理念
 
-- **`single` 以内存为权威状态。** 每次写入都会更改内存单元、序列化其完整状态，并以原子方式替换 `<unit>.json`。发布失败会恢复先前的内存值。
+- **`single` 以内存为权威状态。** 每个原语或批次都先暂存完整替换内容、序列化，再以原子方式替换 `<unit>.json`；只有持久化成功后内存才会更新。替换前的失败保留先前状态；持久性无法确认时，关闭并重新打开前禁用访问。
 - **`per-record` 以目录为权威状态。** 每次 put 或 delete 都会更改一个 `<unit>/<table>/<key>.json` 文档，`loadAll()` 则重新读取目录树。每份文档都带有单元版本戳与一条记录值。
 - **每次调用都持久发布。** 写入过程使用临时文件、fsync、原子 `rename()` 替换，并在 POSIX 上 fsync 父目录。领域层写入链负责安排跨调用的顺序。
 
@@ -92,7 +94,7 @@ kind: "package-reference"
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：后端注册、`root` 配置、单元打开／关闭表 |
-| [`src/single-unit.ts`](src/single-unit.ts) | 一个 `single` 单元：权威内存、写入原语与发布回滚 |
+| [`src/single-unit.ts`](src/single-unit.ts) | 一个 `single` 单元：权威内存、暂存原语与批次 |
 | [`src/per-record-unit.ts`](src/per-record-unit.ts) | 一个 `per-record` 单元：目录树读取、路径安全记录与单文档写入 |
 | [`src/format.ts`](src/format.ts) | 带版本校验的整单元与记录序列化 |
 | [`src/atomic.ts`](src/atomic.ts) | 原子文件替换：临时文件写入、fsync、rename、目录 fsync |

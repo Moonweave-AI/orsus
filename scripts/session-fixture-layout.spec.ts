@@ -1,13 +1,15 @@
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
-import { SESSION_FORMAT_VERSION, SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
-import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@deepseek-ai/dsh-llm-replay'
-import { scrubSessionSnapshot } from '@deepseek-ai/dsh-session-snapshot'
+import { createAssistantMessage } from '@moonweaveai/dsh-llm'
+import { SESSION_FORMAT_VERSION, SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session'
+import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/dsh-llm-replay'
+import { scrubSessionSnapshot } from '@moonweaveai/dsh-session-snapshot'
 import {
   canonicalSessionFixture,
   inspectSessionFixtureLayouts,
   isPhysicalSessionFixture,
+  isSessionReplayCarrier,
+  SESSION_REPLAY_CARRIER_VERSIONS,
 } from './session-fixture-layout.ts'
 
 const HEADER = `  {"type":"session","version":${SESSION_FORMAT_VERSION},"id":"fixture","createdAt":1,"isSeeded":false,"delegationDepth":0}  `
@@ -222,6 +224,18 @@ describe('isPhysicalSessionFixture', () => {
       'scripts/snapshots/python-sdk-single-exe/advanced/requests.jsonl',
     )).toBe(false)
     expect(isPhysicalSessionFixture('apps/web/tests/snapshots/example/session.jsonl')).toBe(false)
+  })
+})
+
+describe('Host replay recording carriers', () => {
+  it.each(Object.keys(SESSION_REPLAY_CARRIER_VERSIONS))('classifies %s as a versioned-header replay carrier', (path) => {
+    expect(isSessionReplayCarrier(path)).toBe(true)
+    expect(SESSION_REPLAY_CARRIER_VERSIONS[path]).toBe(4)
+  })
+
+  it('keeps unknown recordings and ordinary generation fixtures in the layout check', () => {
+    expect(isSessionReplayCarrier('packages/api/space-controller/tests/fixtures/unlisted/session.jsonl')).toBe(false)
+    expect(isSessionReplayCarrier('snapshots/web/example/session.v4.jsonl')).toBe(false)
   })
 })
 

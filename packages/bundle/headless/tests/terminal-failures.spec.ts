@@ -1,13 +1,13 @@
 /** Headless exit status after parent summaries fail outside a durable terminal. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import AgentDefaultModelConfig from '@deepseek-ai/dsh-agent-default-model'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import AgentDefaultModelConfig from '@moonweaveai/dsh-agent-default-model'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { SessionId } from '@moonweaveai/dsh-session'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { apply } from '../src/index.ts'
 import { internals } from '../src/runner-internals.ts'
@@ -62,10 +62,12 @@ describe('headless terminal failures', () => {
     test.ctx.on('agent/error', ({ error }) => { failures.push(error) })
     const waitForChildren = vi.fn().mockImplementationOnce((parent: Agent) => {
       const append = parent.session.append.bind(parent.session)
-      const failAppend: typeof parent.session.append = (type, data, ...intent) => {
-        if (type === failedEvent) throw new Error(`summary ${failedEvent} unavailable`)
-        return append(type, data, ...intent)
-      }
+      const failAppend = new Proxy(append, {
+        apply(target, receiver, args) {
+          if (args[0] === failedEvent) throw new Error(`summary ${failedEvent} unavailable`)
+          return Reflect.apply(target, receiver, args) as ReturnType<typeof append>
+        },
+      })
       vi.spyOn(parent.session, 'append').mockImplementation(failAppend)
       followup(parent)
       return Promise.resolve(true)
@@ -110,13 +112,15 @@ describe('headless terminal failures', () => {
     const waitForChildren = vi.fn().mockImplementationOnce((parent: Agent) => {
       const append = parent.session.append.bind(parent.session)
       let failed = false
-      const failAppend: typeof parent.session.append = (type, data, ...intent) => {
-        if (!failed && type === failedEvent) {
-          failed = true
-          throw new Error(`summary ${failedEvent} unavailable`)
-        }
-        return append(type, data, ...intent)
-      }
+      const failAppend = new Proxy(append, {
+        apply(target, receiver, args) {
+          if (!failed && args[0] === failedEvent) {
+            failed = true
+            throw new Error(`summary ${failedEvent} unavailable`)
+          }
+          return Reflect.apply(target, receiver, args) as ReturnType<typeof append>
+        },
+      })
       vi.spyOn(parent.session, 'append').mockImplementation(failAppend)
       followup(parent)
       return Promise.resolve(true)

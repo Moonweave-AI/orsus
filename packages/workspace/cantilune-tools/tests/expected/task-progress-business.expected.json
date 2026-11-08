@@ -1,0 +1,56 @@
+{
+  "items": [
+    {
+      "taskId": "business-1",
+      "nodeId": "business-1",
+      "title": "Delivery review",
+      "status": "completed",
+      "revision": 1,
+      "assigneeId": "worker",
+      "dueAt": null,
+      "projectIds": [
+        "project"
+      ],
+      "primaryProjectId": null,
+      "verificationKind": null,
+      "selectedCandidateId": "candidate",
+      "currentAcceptance": {
+        "current": true,
+        "reason": null
+      },
+      "reviewId": "review-proof",
+      "submittedAttemptId": null,
+      "independentReview": {
+        "reviewId": "review-proof",
+        "sourceRunId": "checked-attempt",
+        "candidateId": null,
+        "phase": "approved",
+        "decisionProtocolVersion": 2,
+        "failureCode": null,
+        "recoveryPending": false,
+        "criteria": {
+          "total": 1,
+          "passed": 1,
+          "failed": 0,
+          "undetermined": 0,
+          "complete": true
+        },
+        "observedReadCount": 0
+      },
+      "activePlanVersion": null,
+      "runCount": 1,
+      "detail": {
+        "tool": "canti_task_query",
+        "arguments": {
+          "view": "get",
+          "spaceId": "space",
+          "taskId": "business-1"
+        }
+      }
+    }
+  ],
+  "accepted": 2,
+  "planned": 2,
+  "ratio": 1,
+  "nextCursor": "business-1"
+}

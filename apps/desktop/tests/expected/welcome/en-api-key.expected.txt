@@ -1,7 +1,7 @@
-DeepSeek Harness
-DeepSeek Harness
-Add an API key to get started
-Configure official DeepSeek models to start using Harness
+Cantilune
+Cantilune
+Add a model provider
+Choose a provider and enter its API key. The models it can call are listed below.
 Enter API key [password]
 Save and continue [disabled]
 Set up later

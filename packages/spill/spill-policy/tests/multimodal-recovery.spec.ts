@@ -1,34 +1,34 @@
-/** Real attachments, filesystem recovery, Node PTC, and DeepSeek image request bytes without a desktop or API key. */
+/** Real attachments, filesystem recovery, Node PTC, and Cantilune image request bytes without a desktop or API key. */
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import LocalAttachments from '@deepseek-ai/dsh-attachment-local'
-import FileSystem from '@deepseek-ai/dsh-fs-local'
-import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
+import { Context } from '@moonweaveai/cordis'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import LocalAttachments from '@moonweaveai/dsh-attachment-local'
+import FileSystem from '@moonweaveai/dsh-fs-local'
+import * as ToolFs from '@moonweaveai/dsh-tool-fs'
 import {
   createAssistantMessage, createToolResultMessage, createUserMessage, LlmAdapter, LlmRuntime,
   resolveImageAttachmentAccess, ToolCallId,
-} from '@deepseek-ai/dsh-llm'
-import type { ContentBlock, GenerateOptions, ImageBlock, StreamChunk, UserMessage } from '@deepseek-ai/dsh-llm'
-import { deepSeekImageRequestPricing, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
-import { prepareImages } from '@deepseek-ai/dsh-llm-deepseek/src/images.ts'
-import { serialize } from '@deepseek-ai/dsh-llm-deepseek/src/serialize.ts'
-import { createMcpToolDefinition } from '@deepseek-ai/dsh-mcp-client'
-import NodeRuntime from '@deepseek-ai/dsh-ptc-runtime-node'
-import Sandbox from '@deepseek-ai/dsh-sandbox-local'
-import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
-import SessionProjections from '@deepseek-ai/dsh-session-projection'
-import LocalSpillStore from '@deepseek-ai/dsh-spill-local'
-import Subprocess from '@deepseek-ai/dsh-subprocess-local'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import { estimateContent } from '@deepseek-ai/dsh-token-meter/estimate'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+} from '@moonweaveai/dsh-llm'
+import type { ContentBlock, GenerateOptions, ImageBlock, StreamChunk, UserMessage } from '@moonweaveai/dsh-llm'
+import { cantiluneImageRequestPricing, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
+import { prepareImages } from '@moonweaveai/dsh-llm-cantilune/src/images.ts'
+import { serialize } from '@moonweaveai/dsh-llm-cantilune/src/serialize.ts'
+import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
+import NodeRuntime from '@moonweaveai/dsh-ptc-runtime-node'
+import Sandbox from '@moonweaveai/dsh-sandbox-local'
+import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import SessionProjections from '@moonweaveai/dsh-session-projection'
+import LocalSpillStore from '@moonweaveai/dsh-spill-local'
+import Subprocess from '@moonweaveai/dsh-subprocess-local'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import { estimateContent } from '@moonweaveai/dsh-token-meter/estimate'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import sharp from 'sharp'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as SpillPolicy from '../src/index.ts'
@@ -61,7 +61,7 @@ async function setup(mode: 'native' | 'ptc' = 'native') {
   const access = (ref: ImageAttachmentRef) => resolveImageAttachmentAccess(
     ctx.attachments, path => ctx.fs.processPathFromHostPath(path), ref,
   )
-  const pricing = deepSeekImageRequestPricing(connection, MODEL, access)
+  const pricing = cantiluneImageRequestPricing(connection, MODEL, access)
   class VisionRoute extends LlmAdapter {
     override async resolveModel(provider: string, model: string) {
       return { provider, id: model, name: model, inputModalities: ['text', 'image'] as Array<'text' | 'image'> }
@@ -136,7 +136,7 @@ describe('multimodal recovery through real providers', () => {
     expect(await requestImages(result.content)).toEqual(['green'])
   })
 
-  it('retains two distinct end images in both the tool result and DeepSeek request', async () => {
+  it('retains two distinct end images in both the tool result and Cantilune request', async () => {
     const { execute, originals, cost, requestImages } = await setup()
     const result = await execute('ends')
     expect(result.isError).toBe(false)

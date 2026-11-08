@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/coingecko-price-updates/guide.md
+/:
+  en: 79446d30f4bb6b35
+  zh: 3b54ac0019e0353f
+/coingecko-f5-reads-daily-asset-prices:
+  en: f6b58dc3c459c135
+  zh: f90ca0727eb5adff
+/coingecko-f5-reads-daily-asset-prices/change:
+  en: 94a2c9a55c8923b3
+  zh: 4e6573cc93956277
+/coingecko-f5-reads-daily-asset-prices/migration:
+  en: 1576f80ef190e7f7
+  zh: 629c26ded2d7c825

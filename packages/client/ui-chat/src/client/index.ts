@@ -48,10 +48,10 @@ export type { ChatKey } from './locale.ts'
 export type { ConversationContext, ConversationContextOriginKind } from './model/conversation-context.ts'
 export type {
   ContextProducerView, ContextRole, KnownContextForm,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
 export type {
   ConversationPromptSnapshot, RequestInspectionSnapshot, RequestPromptChange, RequestView,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
 
 export { isRunningTool, isSettledTool } from './contract/chat-nodes.ts'
 export { EMPTY_CHAT_SNAPSHOT } from './contract/snapshot.ts'
@@ -65,3 +65,6 @@ declare module './contract/chat-nodes.ts' {
   interface ChatNodeDataMap extends PublicChatNodeDataMap {}
 }
 export type { ProcessActivity, ProcessActivitySummary, ProcessGroupData } from './contract/process-groups.ts'
+
+export { ChatNavigationService } from './navigation.ts'
+export type { ChatMessageDestination } from './navigation.ts'

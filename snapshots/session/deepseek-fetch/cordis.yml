@@ -3,18 +3,18 @@
       name: './deepseek-fetch-fixture.mjs'
 
 - id: web
-  name: '@deepseek-ai/dsh-web'
+  name: '@moonweaveai/dsh-web'
   config:
-    searchProvider: deepseek-official
-    fetchProvider: deepseek-fetch-api
+    searchProvider: cantilune-official
+    fetchProvider: cantilune-fetch-api
 
-- id: web-deepseek-api
-  name: '@deepseek-ai/dsh-web-deepseek-api'
+- id: web-cantilune-api
+  name: '@moonweaveai/dsh-web-cantilune-api'
   config:
     apiKey: snapshot-key
     baseURL: http://127.0.0.1:43118/api/v1/tools
 
 - id: tool-web
-  name: '@deepseek-ai/dsh-tool-web'
+  name: '@moonweaveai/dsh-tool-web'
   config:
     search: false

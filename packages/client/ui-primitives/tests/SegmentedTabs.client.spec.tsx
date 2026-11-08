@@ -31,11 +31,11 @@ describe('SegmentedTabs', () => {
     expect(screen.getByRole('tablist', { name: 'Help' })).toBeTruthy()
   })
 
-  it('moves focus and selection with arrows, Home, and End, and leaves Tab alone', () => {
+  it.each(['segmented', 'line'] as const)('moves focus and selection with arrows in %s tabs and leaves Tab alone', (appearance) => {
     const onKeyDown = vi.fn()
     function Harness() {
       const [value, setValue] = useState<string>('details')
-      return <div onKeyDown={onKeyDown}><SegmentedTabs items={items} value={value} onChange={setValue} label="Help" /></div>
+      return <div onKeyDown={onKeyDown}><SegmentedTabs items={items} value={value} onChange={setValue} label="Help" appearance={appearance} /></div>
     }
     render(<Harness />)
     const details = screen.getByRole('tab', { name: 'Details' })

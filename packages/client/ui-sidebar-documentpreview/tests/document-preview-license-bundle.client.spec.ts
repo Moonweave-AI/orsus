@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest'
 
 const packageRoot = resolve(import.meta.dirname, '..')
 const bundlePath = join(packageRoot, 'lib/client.js')
-const pdfChunkPath = join(packageRoot, 'lib/client.pdf.js')
 const require = createRequire(import.meta.url)
 const licenseNames = [
   'LICENSE',
@@ -45,28 +44,44 @@ function runPnpm(args: string[], cwd: string, timeout: number): string {
 
 describe('published document preview licenses', () => {
   it.skipIf(!existsSync(bundlePath))('keeps bundled licenses in the packed lazy chunks', ({ task }) => {
-    expect(existsSync(pdfChunkPath)).toBe(true)
+    const entry = readFileSync(bundlePath, 'utf8')
+    const lazyChunks = [...entry.matchAll(/require\.async\("(\.\/client[^"/]*\.js)"\)/gu)].map(match => match[1])
+    expect(lazyChunks).toEqual([
+      expect.stringMatching(/^\.\/client\.frontmatter-fields-[\w-]+\.js$/u),
+      expect.stringMatching(/^\.\/client\.pdf-[\w-]+\.js$/u),
+      expect.stringMatching(/^\.\/client\.excel-[\w-]+\.js$/u),
+    ])
+    const [frontmatterSpecifier, pdfSpecifier, excelSpecifier] = lazyChunks
+    if (frontmatterSpecifier === undefined || pdfSpecifier === undefined || excelSpecifier === undefined) {
+      throw new Error('Document preview lazy chunk references are missing')
+    }
+    const frontmatterPath = `lib/${frontmatterSpecifier.slice(2)}`
+    const pdfPath = `lib/${pdfSpecifier.slice(2)}`
+    const excelPath = `lib/${excelSpecifier.slice(2)}`
+    for (const path of [frontmatterPath, pdfPath, excelPath]) expect(existsSync(join(packageRoot, path))).toBe(true)
     const output = mkdtempSync(join(tmpdir(), 'dsh-document-preview-pack-'))
     try {
       const packed = JSON.parse(runPnpm([
         'pack', '--json', '--pack-destination', output,
       ], packageRoot, task.timeout)) as { filename: string; files: { path: string }[] }
       expect(packed.files.map(file => file.path)).toContain('lib/client.js')
-      expect(packed.files.map(file => file.path)).toContain('lib/client.pdf.js')
-      expect(packed.files.map(file => file.path)).toContain('lib/client.frontmatter-fields.js')
+      expect(packed.files.map(file => file.path)).toContain(pdfPath)
+      expect(packed.files.map(file => file.path)).toContain(frontmatterPath)
+      expect(packed.files.map(file => file.path)).toContain(excelPath)
       expect(packed.files.some(file => file.path.endsWith('pdfjs-NOTICES.txt'))).toBe(false)
 
       const client = run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/client.js'], packageRoot, task.timeout)
-      const pdf = run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/client.pdf.js'], packageRoot, task.timeout)
+      const pdf = run('tar', ['-xOf', resolve(packageRoot, packed.filename), `package/${pdfPath}`], packageRoot, task.timeout)
       expect([...client.matchAll(/require\.async\("(\.\/client[^"/]*\.js)"\)/gu)].map(match => match[1]))
-        .toEqual(['./client.frontmatter-fields.js', './client.pdf.js', './client.excel.js'])
+        .toEqual(lazyChunks)
+      expect(client).toBe(entry)
       expect(client).not.toMatch(/\brequire\("\.\/client[^"/]*\.js"\)/u)
       expect([...pdf.matchAll(/require\("(\.\/client[^"/]*\.js)"\)/gu)].map(match => match[1]))
         .toEqual([])
       expect(client).not.toContain('//! Bundled PDF.js license notices')
       expect(client).not.toContain('/pdfjs-dist/')
       expect(pdf).toContain('//! Bundled PDF.js license notices')
-      const excel = run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/client.excel.js'], packageRoot, task.timeout)
+      const excel = run('tar', ['-xOf', resolve(packageRoot, packed.filename), `package/${excelPath}`], packageRoot, task.timeout)
       expect(excel).not.toMatch(/\brequire\("\.\/client[^"/]*\.js"\)/u)
       expect(client).not.toContain('FortuneSheet')
       expect(excel).toContain('//! Bundled spreadsheet license notices')
@@ -77,7 +92,7 @@ describe('published document preview licenses', () => {
         const license = readFileSync(join(root, 'LICENSE'), 'utf8').trimEnd()
         expect(excel).toContain(license.split('\n').map(line => `// ${line}`).join('\n'))
       }
-      const frontmatter = run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/client.frontmatter-fields.js'], packageRoot, task.timeout)
+      const frontmatter = run('tar', ['-xOf', resolve(packageRoot, packed.filename), `package/${frontmatterPath}`], packageRoot, task.timeout)
       expect(frontmatter).not.toMatch(/\brequire\("\.\/client[^"/]*\.js"\)/u)
       let frontmatterInitialized = false
       runInNewContext(frontmatter, { window: { __ModuleLoader__: { load: (registration: {
@@ -96,7 +111,7 @@ describe('published document preview licenses', () => {
         factory: (resolve: (specifier: string) => unknown) => { ExcelBody: unknown }
       }) => {
         const loaded = registration.factory((specifier) => {
-          if (specifier === '@deepseek-ai/dsh-client-ui-primitives') return {}
+          if (specifier === '@moonweaveai/dsh-client-ui-primitives') return {}
           if (specifier === 'react' || specifier === 'react/jsx-runtime' || specifier === 'react-dom') return require(specifier)
           throw new Error(`Unexpected browser dependency: ${specifier}`)
         })
@@ -108,7 +123,7 @@ describe('published document preview licenses', () => {
       for (const name of licenseNames) {
         const source = readFileSync(join(pdfRoot, name), 'utf8').trimEnd()
         const commented = [`// ${name}`, '// ', ...source.split('\n').map(line => `// ${line}`)].join('\n')
-        expect(pdf, `${name} must be visible in package/lib/client.pdf.js`).toContain(commented)
+        expect(pdf, `${name} must be visible in package/${pdfPath}`).toContain(commented)
       }
     } finally {
       rmSync(output, { recursive: true, force: true })

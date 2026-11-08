@@ -5,8 +5,8 @@ import { Rolldown, type UserConfig } from 'tsdown'
 import { clientBundle } from '../tsdown.client.ts'
 
 const bundle = clientBundle(import.meta.dirname, ['lib/types/index.js'], {
-  clientBanner: fileName => fileName.endsWith('client.pdf.js') ? pdfLicenseBanner()
-    : fileName.endsWith('client.excel.js') ? excelLicenseBanner() : undefined,
+  clientBanner: fileName => /^client\.pdf(?:-[^/\\]+)?\.js$/u.test(fileName) ? pdfLicenseBanner()
+    : /^client\.excel(?:-[^/\\]+)?\.js$/u.test(fileName) ? excelLicenseBanner() : undefined,
 })
 const require = createRequire(import.meta.url)
 const workerSpecifier = 'pdfjs-dist/build/pdf.worker.min.mjs?raw'

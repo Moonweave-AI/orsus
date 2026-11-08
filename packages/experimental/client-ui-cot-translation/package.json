@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/dsh-experimental-client-ui-cot-translation",
+  "name": "@moonweaveai/dsh-experimental-client-ui-cot-translation",
   "description": "Optional machine translation of expanded reasoning, preserving original Session text",
   "version": "0.2.1-rc.2",
   "publishConfig": {
@@ -7,7 +7,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/experimental/client-ui-cot-translation"
   },
   "type": "module",
@@ -40,11 +40,11 @@
   "dsh": {
     "client": {
       "inject": [
-        "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-chat",
-        "@deepseek-ai/dsh-client-ui-plugin-manager",
-        "@deepseek-ai/dsh-client-ui-settings"
+        "@moonweaveai/dsh-api-remotes",
+        "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-chat",
+        "@moonweaveai/dsh-client-ui-plugin-manager",
+        "@moonweaveai/dsh-client-ui-settings"
       ],
       "platform": "web"
     }
@@ -55,38 +55,38 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-experimental-translator": "workspace:*"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-translator": "workspace:*"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "workspace:~",
+    "@moonweaveai/schemastery": "workspace:~",
     "zod": "^4.4.3",
-    "@deepseek-ai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-settings": "workspace:*",
-    "@deepseek-ai/dsh-experimental-translator": "workspace:*",
-    "@deepseek-ai/dsh-api-remotes": "workspace:*",
-    "@deepseek-ai/dsh-client-locale": "workspace:*",
-    "@deepseek-ai/dsh-client-store": "workspace:*",
-    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-chat": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-plugin-manager": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-settings": "workspace:*",
+    "@moonweaveai/dsh-experimental-translator": "workspace:*",
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
+    "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/dsh-client-store": "workspace:*",
+    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-chat": "workspace:*",
+    "@moonweaveai/dsh-client-ui-plugin-manager": "workspace:*",
+    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
+    "@moonweaveai/dsh-client-ui-settings": "workspace:*",
+    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "@testing-library/react": "^16.3.3",
-    "@deepseek-ai/dsh-session": "workspace:*",
-    "@deepseek-ai/dsh-api-remote-access": "workspace:*",
-    "@deepseek-ai/dsh-api-session-controller": "workspace:*",
-    "@deepseek-ai/dsh-agent-loop-testkit": "workspace:*",
-    "@deepseek-ai/dsh-session-persistence-jsonl": "workspace:*",
-    "@deepseek-ai/dsh-session-query": "workspace:*",
-    "@deepseek-ai/dsh-typert-registry": "workspace:*"
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-api-remote-access": "workspace:*",
+    "@moonweaveai/dsh-api-session-controller": "workspace:*",
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-session-persistence-jsonl": "workspace:*",
+    "@moonweaveai/dsh-session-query": "workspace:*",
+    "@moonweaveai/dsh-typert-registry": "workspace:*"
   },
   "files": [
     "locale/*.json",

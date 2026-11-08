@@ -2,13 +2,13 @@
 /** Independent domain image positions with one shared official gallery Factory. */
 import { act, cleanup, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { AttachmentId } from '@deepseek-ai/dsh-attachment'
-import { SessionId } from '@deepseek-ai/dsh-session/types'
-import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { UiConversation } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/assembly.ts'
-import { en, zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
-import type { MessageImagesOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { AttachmentId } from '@moonweaveai/dsh-attachment'
+import { SessionId } from '@moonweaveai/dsh-session/types'
+import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { UiConversation } from '@moonweaveai/dsh-client-ui-conversation/src/client/conversation/assembly.ts'
+import { en, zh } from '@moonweaveai/dsh-client-ui-conversation/src/client/locales.ts'
+import type { MessageImagesOwnerProps } from '@moonweaveai/dsh-client-ui-conversation/client'
 import * as attachmentPlugin from '../src/client/index.ts'
 
 afterEach(cleanup)

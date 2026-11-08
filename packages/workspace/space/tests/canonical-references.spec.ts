@@ -1,0 +1,242 @@
+/** Canonical identities retain independent claims, immutable evidence ownership and exact source occurrences. */
+import { afterEach, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import Storage from '@moonweaveai/dsh-storage'
+import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import SpaceRegistry from '../src/index.ts'
+import { spaceDomainSpec } from '../src/spec.ts'
+import { spaceReferenceMigration } from '../src/reference-migration.ts'
+import { canonicalReference } from '../src/reference-ledger.ts'
+import { VerificationCaseId, VerificationTargetId, verificationTargetRecord } from '../src/verification-records.ts'
+import { referenceClaimRecord, referenceRelationRecord } from '../src/reference-spec.ts'
+import type { ReferenceOwner } from '../src/reference-spec.ts'
+
+const contexts: Context[] = []
+afterEach(async () => { for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose() })
+
+async function boot(pool = new MemoryMediaPool()) {
+  const ctx = new Context(); contexts.push(ctx)
+  await ctx.plugin(Storage)
+  ctx.storage.backend.register('memory', new MemoryStorageBackend(pool))
+  const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+  ctx.storage.mount('domain', facility); ctx.provide('storageDomain', facility)
+  await ctx.plugin(SpaceRegistry)
+  return { ctx, registry: ctx.spaceRegistry, pool, facility }
+}
+
+async function fixture() {
+  const test = await boot(), space = await test.registry.createSpace('Canonical reference facts')
+  const source = await test.registry.createPage({ spaceId: space.id, title: 'Task', kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  const output = await test.registry.createPage({ spaceId: space.id, title: 'Shared document', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Retained original output' })
+  const request = { fromPageId: source.page.id, fromSpaceId: space.id, actorId: 'owner', kind: 'output' as const, mode: 'retain' as const,
+    references: [{ toPageId: output.page.id, toSpaceId: space.id, pin: output.revision.id, anchor: null }] }
+  return { ...test, space, source, output, request }
+}
+
+it('stores one canonical edge for concurrent identical writes and retains independent declaration owners', async () => {
+  const { ctx, registry, pool, space, source, request } = await fixture()
+  let changes = 0
+  ctx.on('space/changed', ({ reason }) => { if (reason.startsWith('reference-')) changes += 1 })
+  const [first, duplicate] = await Promise.all([registry.writeReferences(request), registry.writeReferences(request)])
+  expect(first[0]?.id).toBe(duplicate[0]?.id)
+  expect(changes).toBe(1)
+  const target = request.references[0]
+  if (target === undefined) throw new Error('The exact target is supplied')
+  const manual = await registry.addReference({ fromPageId: source.page.id, fromSpaceId: space.id,
+    ...target, kind: 'output', createdBy: 'owner' })
+  expect(manual.relationId).toBe(first[0]?.relationId)
+  expect(manual.id).not.toBe(first[0]?.id)
+  const [view] = registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })
+  expect(view?.claims).toHaveLength(2)
+  expect(pool.media.get('space')?.tables.get('reference_relations')?.size).toBe(1)
+  await registry.writeReferences({ ...request, mode: 'replace', references: [] })
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })[0]?.claims.map(claim => claim.id)).toEqual([manual.id])
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })[0]?.claims).toHaveLength(2)
+})
+
+it('keeps head, exact revisions, roles and opaque anchors distinct across canonical schema round trips', async () => {
+  const { registry, space, source, output, request } = await fixture()
+  const next = await registry.appendRevision(output.page.id, output.revision.id, { text: 'Different working version' })
+  await registry.writeReferences({ ...request, references: [
+    { toPageId: output.page.id, toSpaceId: space.id, pin: 'head', anchor: null },
+    ...[output.revision.id, next.id].map(pin => ({ toPageId: output.page.id, toSpaceId: space.id, pin, anchor: null })),
+    ...['block', ' block'].map(anchor => ({ toPageId: output.page.id, toSpaceId: space.id, pin: next.id, anchor })),
+  ] })
+  await registry.writeReferences({ ...request, kind: 'input' })
+  const views = registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })
+  expect(views).toHaveLength(6)
+  expect(new Set(views.map(view => view.relationId)).size).toBe(6)
+  for (const view of views) {
+    const reloaded = referenceRelationRecord.parse(JSON.parse(JSON.stringify(view)))
+    expect(canonicalReference(reloaded).id).toBe(view.relationId)
+  }
+})
+
+it('retains each exact body occurrence and groups backlinks once while older source revisions remain history', async () => {
+  const { registry, space, source, output } = await fixture()
+  const linked = `First [[${output.page.id}]], repeated [[${output.page.id}]].`
+  const first = await registry.appendRevision(source.page.id, source.revision.id, { text: linked })
+  const [relation] = registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })
+  expect(relation?.claims).toHaveLength(2)
+  expect(relation?.claims.map(claim => claim.occurrence?.offset).sort((a, b) => (a ?? -1) - (b ?? -1)))
+    .toEqual([linked.indexOf('[['), linked.lastIndexOf('[[')])
+  expect(registry.backlinks(output.page.id)).toEqual([source.page.id])
+  expect(registry.referenceSources(output.page.id, 'owner')).toMatchObject([{ fromPageId: source.page.id, claimCount: 2, versionCount: 1 }])
+  await expect(registry.uncite(relation?.id ?? '', 'owner')).rejects.toMatchObject({ code: 'page/forbidden' })
+  await registry.appendRevision(source.page.id, first.id, { text: `Now one [[${output.page.id}]].` })
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })[0]?.claims).toHaveLength(1)
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })[0]?.claims).toHaveLength(3)
+})
+
+async function acceptTwice(test: Awaited<ReturnType<typeof fixture>>) {
+  const { registry, space, source, output } = test
+  await registry.saveTask(source.page.id, 1, { objective: 'Retain exact output', acceptanceCriteria: 'Inspect its retained bytes', outputPageId: output.page.id })
+  await registry.transitionTask(source.page.id, 'queued', 'owner')
+  const run = (await registry.startRun({ taskPageId: source.page.id, ownerPrincipalId: 'owner', actorId: 'owner',
+    readablePageIds: [], toolPreset: 'write' })).run
+  await registry.registerRunArtifacts(run.id, 'owner', [{ kind: 'page', pageId: output.page.id, revisionId: output.revision.id,
+    version: output.revision.id, evidence: 'Exact independently inspected bytes' }])
+  await registry.submitRun(run.id)
+  const first = await registry.acceptRun(run.id, 'owner', 'First independent inspection')
+  const candidate = registry.getTaskEvidenceCandidate(source.page.id, 'owner')
+  if (candidate === undefined) throw new Error('The selected immutable candidate is retained')
+  const meta = registry.snapshot(space.id).taskMeta.find(item => item.pageId === source.page.id)
+  if (meta === undefined) throw new Error('The task agreement is retained')
+  await registry.saveTask(source.page.id, meta.revision, { acceptanceRuleId: 'review-successor' })
+  registry.registerAcceptanceBaseline((_run, decision) => decision.ruleId === 'review-successor' ? decision.reviewedInputs : undefined)
+  const second = await registry.revalidateRunAcceptance(run.id, 'owner', 'Successor independently inspected the same exact bytes', 'review-successor', {
+    candidateId: candidate.id, artifacts: candidate.artifacts, reviewInputPins: candidate.inputPins, expectedAcceptanceDecisionId: first.id,
+  })
+  return { run, first, second }
+}
+
+it('shares one relation across registration, acceptance and reacceptance without allowing declaration replacement to delete their claims', async () => {
+  const test = await fixture(), { run, first, second } = await acceptTwice(test)
+  const { registry, space, source, request } = test
+  const history = registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, kind: 'output', history: true })
+  expect(history).toHaveLength(1)
+  expect(history[0]?.claims).toHaveLength(3)
+  const protectedClaim = history[0]?.claims.find(claim => claim.owner.kind === 'acceptance' && claim.owner.decisionId === first.id)
+  if (protectedClaim === undefined) throw new Error('The predecessor decision assertion is retained')
+  expect(protectedClaim.current).toBe(false)
+  expect(history[0]?.claims.find(claim => claim.owner.kind === 'acceptance' && claim.owner.decisionId === second.id)?.current).toBe(true)
+  await registry.writeReferences({ ...request, mode: 'replace', references: [] })
+  await expect(registry.uncite(protectedClaim.id, 'owner')).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })[0]?.claims).toHaveLength(3)
+  expect(registry.getAcceptanceDecision(run.id)?.id).toBe(second.id)
+})
+
+it('limits replacement to the authenticated declaration scope and filters inaccessible versions before source counts', async () => {
+  const { registry, space, source, output, request } = await fixture()
+  const member = await registry.inviteMember(space.id, null, 'Member author', 'member', 'test-password')
+  const share = { pageId: source.page.id, actorId: 'owner', granteePrincipalId: member.principalId,
+    actions: ['read', 'write'] as const, expiresAt: null, previewId: null }
+  await registry.share({ ...share, previewId: await registry.share(share) })
+  await registry.writeReferences(request)
+  const owner: Extract<ReferenceOwner, { kind: 'declaration' }> = { kind: 'declaration', group: 'task-output',
+    scopeId: member.principalId, principalId: member.principalId }
+  const own = await registry.writeReferences({ ...request, actorId: member.principalId, owner })
+  await registry.writeReferences({ ...request, actorId: member.principalId, owner, mode: 'replace', references: [] })
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })[0]?.claims).toHaveLength(1)
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })[0]?.claims.find(claim => claim.id === own[0]?.id)?.retractedAt)
+    .not.toBeNull()
+  await expect(registry.writeReferences({ ...request, actorId: member.principalId,
+    owner: { kind: 'declaration', group: 'task-output', scopeId: 'owner', principalId: 'owner' } })).rejects.toMatchObject({ code: 'page/forbidden' })
+  await registry.setAudience(output.page.id, 'private', 'owner')
+  expect(registry.referenceSources(output.page.id, 'owner')[0]?.claimCount).toBe(1)
+  expect(registry.listReferences(space.id, member.principalId, { fromPageId: source.page.id, history: true })).toEqual([])
+})
+
+it('migrates duplicate old rows to individual aliased claims, retains approval history and fences old formats', async () => {
+  const test = await fixture(), { run, first, second } = await acceptTwice(test)
+  const { pool, ctx, space, source, output } = test
+  await ctx.fiber.dispose()
+  const medium = pool.media.get('space')
+  if (medium === undefined) throw new Error('The predecessor medium is retained')
+  const row = { fromPageId: source.page.id, fromSpaceId: space.id, toPageId: output.page.id, toSpaceId: space.id,
+    kind: 'output', pin: output.revision.id, anchor: null, createdAt: '2026-01-01T00:00:00.000Z', createdBy: 'owner' }
+  const legacy = new Map([['legacy-random', row], [`${first.id}:${output.page.id}`, row], [`${second.id}:${output.page.id}`, row]])
+  medium.tables.set('references', legacy)
+  for (const table of ['reference_relations', 'reference_claims', 'reference_aliases', 'reference_migrations']) medium.tables.delete(table)
+  pool.versions.set('space', 1)
+  const receipts = structuredClone(medium.tables.get('acceptances')), tasks = structuredClone(medium.tables.get('task_meta'))
+  const restored = await boot(pool)
+  expect(pool.versions.get('space')).toBe(2)
+  expect(pool.media.get('space')?.tables.get('references')).toEqual(legacy)
+  expect(pool.media.get('space')?.tables.get('acceptances')).toEqual(receipts)
+  expect(pool.media.get('space')?.tables.get('task_meta')).toEqual(tasks)
+  const views = restored.registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })
+  expect(views).toHaveLength(1)
+  expect(views[0]?.claims.flatMap(claim => claim.legacyIds).sort()).toEqual([...legacy.keys()].sort())
+  await expect(restored.registry.uncite(`${first.id}:${output.page.id}`, 'owner')).rejects.toMatchObject({ code: 'page/forbidden' })
+  await expect(restored.registry.uncite('legacy-random', 'owner')).resolves.toBe(true)
+  expect(restored.registry.getAcceptanceDecision(run.id)?.id).toBe(second.id)
+  expect(pool.media.get('space')?.tables.get('references')).toEqual(legacy)
+  await restored.ctx.fiber.dispose()
+  const backend = new MemoryStorageBackend(pool)
+  await expect(backend.kv.open({ name: 'space', version: 1, tables: ['references'], hasGlobal: false }))
+    .rejects.toMatchObject({ code: 'version-mismatch' })
+  const again = await boot(pool)
+  expect(again.registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })[0]?.claims).toHaveLength(views[0]?.claims.length ?? 0)
+})
+
+it('keeps all old rows and the predecessor stamp on migration failure, then retries atomically', async () => {
+  const test = await fixture(), { pool, ctx } = test
+  await ctx.fiber.dispose()
+  const medium = pool.media.get('space')
+  if (medium === undefined) throw new Error('The predecessor is retained')
+  pool.versions.set('space', 1)
+  for (const table of ['reference_relations', 'reference_claims', 'reference_aliases', 'reference_migrations']) medium.tables.delete(table)
+  const before = structuredClone(medium.tables)
+  const holder = new Context(); contexts.push(holder)
+  await holder.plugin(Storage)
+  holder.storage.backend.register('memory', new MemoryStorageBackend(pool))
+  const facility = new DomainFacility(holder, { backend: 'memory', routes: {} })
+  pool.failNextWrites = 1
+  await expect(facility.open(spaceDomainSpec, spaceReferenceMigration)).rejects.toThrow('injected write failure')
+  expect(pool.versions.get('space')).toBe(1)
+  expect(medium.tables).toEqual(before)
+  const restored = await facility.open(spaceDomainSpec, spaceReferenceMigration)
+  expect(pool.versions.get('space')).toBe(2)
+  await restored.close()
+})
+
+it('keeps proven obsolete verification sources and their children in history without retracting their declarations', async () => {
+  const test = await fixture(), { registry, facility, space, source, output, request } = test
+  const child = await registry.createPage({ spaceId: space.id, parentId: source.page.id, title: 'Retained report appendix',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  await registry.writeReferences(request)
+  await registry.addReference({ fromPageId: child.page.id, fromSpaceId: space.id, toPageId: output.page.id,
+    toSpaceId: space.id, pin: output.revision.id, kind: 'cite', anchor: null, createdBy: 'owner' })
+  const domain = facility.get('space')
+  if (domain === undefined) throw new Error('The Space domain is open')
+  const targetId = VerificationTargetId('proven-target'), caseId = VerificationCaseId('historical-case')
+  await domain.table('verification_targets').put(targetId, { projectId: source.page.id, spaceId: space.id, kind: 'delivery',
+    milestoneId: null, pageId: source.page.id, currentCaseId: caseId, createdAt: source.page.createdAt })
+  await domain.table('verification_aliases').put(source.page.id, { targetId, caseId, projectRunId: 'retained-project-run', planVersion: 1 })
+  expect(registry.referenceSources(output.page.id, 'owner')).toHaveLength(2)
+  const target = verificationTargetRecord.parse(domain.table('verification_targets').get(targetId))
+  await domain.table('verification_targets').put(targetId, { ...target,
+    currentCaseId: VerificationCaseId('selected-successor-case') })
+  expect(registry.referenceSources(output.page.id, 'owner')).toEqual([])
+  const history = registry.referenceSources(output.page.id, 'owner', { history: true })
+  expect(history).toHaveLength(2)
+  const claims = history.flatMap(group => group.relations.flatMap(relation => relation.claims))
+  expect(claims.every(claim => !claim.current && claim.retractedAt === null)).toBe(true)
+  const selectedCaseId = VerificationCaseId('selected-successor-case')
+  await domain.table('verification_cases').put(selectedCaseId, { targetId, taskId: source.page.id, spec: null,
+    legacyPlanVersion: 2, legacyDecisionId: null, maxAttempts: 2, createdAt: source.page.createdAt })
+  const relation = canonicalReference({ fromPageId: source.page.id, fromSpaceId: space.id, toPageId: output.page.id,
+    toSpaceId: space.id, kind: 'output', pin: output.revision.id, anchor: null, anchorKind: null })
+  await domain.table('reference_claims').put('precise-case-claim', referenceClaimRecord.parse({ relationId: relation.id,
+    owner: { kind: 'verification-case', caseId: selectedCaseId, taskId: source.page.id },
+    createdAt: source.page.createdAt, createdBy: 'owner' }))
+  expect(registry.referenceSources(output.page.id, 'owner')[0]?.relations[0]?.claims.map(claim => claim.owner.kind))
+    .toEqual(['verification-case'])
+  await acceptTwice(test)
+  const currentClaims = registry.referenceSources(output.page.id, 'owner').flatMap(group => group.relations.flatMap(row => row.claims))
+  expect(new Set(currentClaims.map(claim => claim.owner.kind))).toEqual(new Set(['run', 'acceptance', 'verification-case']))
+  expect(currentClaims.every(claim => claim.current)).toBe(true)
+})

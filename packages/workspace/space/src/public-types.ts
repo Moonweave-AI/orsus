@@ -1,0 +1,317 @@
+/**
+ * Public types and browser-safe prose validation for the space ledger.
+ * Remote signatures import this subpath rather than the service module.
+ * @module @moonweaveai/dsh-space/types
+ */
+
+import { z } from 'zod'
+import type { ReferenceView, ReferenceSourceGroup } from './reference-spec.ts'
+export type { ReferenceView, ReferenceSourceGroup, ReferenceClaimView, ReferenceOwner, ReferenceClaimId, ReferenceRelationId } from './reference-spec.ts'
+import type { TaskOutputView } from './task-output-view.ts'
+export type { VerificationTargetView, VerificationHistory } from './verification-types.ts'
+export type { VerificationTargetId, VerificationCaseId, VerificationAttemptId } from './verification-records.ts'
+export type { TaskOutputView, TaskOutputHistoryPage } from './task-output-view.ts'
+export type { RunExecutionResource, RunArtifactRecord, RunArtifactInput, RunWritePreconditions } from './run-resources.ts'
+export type { NativeCommandRequest } from './native-command-spec.ts'
+import type { ProjectOverview, StructuredPlanState, TaskRelations } from './workstreams.ts'
+export type { ProjectApplyRequest, ProjectFields, ProjectOverview, ProjectRecord, ProjectResourceRef, PlanApplyRequest, StructuredPlan, StructuredPlanState, TaskRelationsRequest, TaskRelations, TaskDependency } from './workstreams.ts'
+export { projectResourceRef, structuredPlan } from './workstreams.ts'
+import { parseContentReferenceLink } from './references.ts'
+
+import type { RecordExecutionSnapshot, PageVisitRecord, AgentRecord, AssignmentRecord, AuditRecord, BlockStyleRecord, CheckReportRecord, CommentRecord, ConflictRecord, CursorRecord, DependencyRecord, GrantRecord, MemberRecord, MountRecord, NoticeRecord, PageRecord, PreviewRecord, PrincipalRecord, ProjectionRecord, PropertyValueRecord, RevisionRecord, SpaceRecord, ReceiptRecord, RunRecord, AcceptanceRecord, TriggerRecord, WorkSetRecord, CitationRecord, DatabaseRecord, ViewRecord, PlanItemRecord, CredentialRecord, PageMetaRecord, TaskMetaRecord } from './spec.ts'
+import type { DetailedBuckets, TaskBuckets, TaskProgress } from './tasks.ts'
+import type { TaskAcceptanceState, TaskHistoricalAcceptanceState, TaskWorkingCopyDrift } from './task-acceptance.ts'
+export type { TaskAcceptanceState, TaskAcceptanceReason, TaskHistoricalAcceptanceState, TaskWorkingCopyDrift } from './task-acceptance.ts'
+export type { TaskEvidenceCandidateId, TaskEvidenceCandidate, TaskEvidenceCandidateRecord, TaskEvidenceInputBinding } from './task-candidate.ts'
+export type { TaskEvidenceReadId, TaskEvidenceRead, TaskEvidenceReadRecord, TaskEvidenceReadRequest } from './task-evidence-read.ts'
+/** Generated milestone or delivery verification owned by one retained project execution. */
+export type TaskVerificationFor = NonNullable<TaskMetaRecord['verificationFor']>
+
+export type {
+  AgentAvatar, AgentRecord, BlobRecord, CommentRecord, ConflictRecord, GrantAction, GrantRecord, MemberRecord, MemberRole,
+  MountRecord, PageRecord, PreviewRecord, PrincipalRecord, ProjectionRecord, ProseBlock,
+  ReferenceRecord, RevisionRecord, SpaceRecord, SpaceSettings,
+  ReceiptRecord, RunRecord, RecordExecutionSnapshot, AcceptanceRecord, WorkSetRecord, CitationRecord, CursorRecord,
+  TriggerRecord, DependencyRecord, CheckReportRecord,
+  PageVisitRecord, NoticeRecord, BlockStyleRecord, AssignmentRecord, AuditRecord,
+  DatabaseRecord, ViewRecord, PlanItemRecord, CredentialRecord, PageMetaRecord, TaskMetaRecord,
+} from './spec.ts'
+export type { DetailedBuckets, TaskBuckets, TaskProgress, TaskStatus } from './tasks.ts'
+export { TASK_STATUSES, transitionTask } from './tasks.ts'
+export { contentReferenceLink, parseContentReferenceLink, spaceContentAnchor, spaceContentReference } from './references.ts'
+export type { SpaceContentReference, SpaceContentAnchor } from './references.ts'
+
+/** Reserved view field identifiers backed by page state, never user property values. */
+export const databaseSystemFields = { assignee: '$assigneeAgentId', status: '$status' } as const
+
+/** Exact readable contents presented for record execution approval. */
+export interface RecordRunReview {
+  executionRoot: { pageId: string; title: string } | null
+  command: { mountId: string; command: string } | null
+  title: string
+  agentId: string
+  agentName: string
+  instruction: string
+  inputs: { pageId: string; revisionId: string; title: string; mediaType: string }[]
+  sessionId: string | null
+}
+
+/** A confirmation preview or a held run with its durable execution inputs. */
+export type RecordRunPreparation = { review: RecordRunReview } & (
+  | { previewId: string; run: null; workSet: null; execution: null }
+  | { previewId: null; run: RunRecord & { id: string }; workSet: WorkSetRecord & { id: string }; execution: RecordExecutionSnapshot }
+)
+
+const id = z.string().min(1)
+const textColor = z.enum(['default', 'muted', 'brown', 'orange', 'yellow', 'green', 'blue', 'accent', 'pink', 'red'])
+const textStyles = z.array(z.object({
+  start: z.number().int().nonnegative(), end: z.number().int().positive(),
+  color: textColor.optional(), backgroundColor: textColor.optional(),
+})).optional()
+
+/** Structured prose blocks with explicit button actions and referenced targets. */
+const proseLeafBlock = z.discriminatedUnion('type', [
+  z.object({ id, type: z.literal('paragraph'), text: z.string(), textStyles }),
+  z.object({ id, type: z.literal('heading'), level: z.union([z.literal(1), z.literal(2), z.literal(3)]), text: z.string(), textStyles }),
+  z.object({ id, type: z.literal('list'), ordered: z.boolean(), text: z.string(), textStyles, indent: z.number().int().nonnegative().optional() }),
+  z.object({ id, type: z.literal('code'), language: z.string().nullable(), text: z.string() }),
+  z.object({ id, type: z.literal('reference'), pageId: id }),
+  z.object({ id, type: z.literal('linkedContent'), url: z.string().refine(value => value === '' || parseContentReferenceLink(value) !== null,
+    'linked content requires a portable workspace reference'), label: z.string(),
+  display: z.enum(['reference', 'card', 'full']), width: z.enum(['quarter', 'third', 'half', 'full']) }),
+  z.object({ id, type: z.literal('diagram'), format: z.enum(['mermaid', 'echarts']), source: z.string(), title: z.string(),
+    width: z.enum(['third', 'half', 'full']) }),
+  z.object({ id, type: z.literal('todo'), checked: z.boolean(), text: z.string(), textStyles, indent: z.number().int().nonnegative().optional() }),
+  z.object({ id, type: z.literal('bookmark'), uri: z.string(), title: z.string(), display: z.enum(['link', 'mention', 'bookmark', 'embed']).optional(), description: z.string().optional() }),
+  z.object({
+    id, type: z.literal('button'), label: z.string(),
+    action: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('start-task'), taskPageId: id }),
+      z.object({ kind: z.literal('open-page'), pageId: id }),
+    ]).nullable().default(null),
+  }),
+  z.object({ id, type: z.literal('columns'), left: z.string(), right: z.string() }),
+  z.object({ id, type: z.literal('table'), rows: z.array(z.array(z.string())) }),
+  z.object({ id, type: z.literal('synced'), sourcePageId: id, blockId: id }),
+  z.object({ id, type: z.literal('agentEmbed'), agentId: id }),
+  z.object({ id, type: z.literal('divider') }),
+  z.object({ id, type: z.literal('equation'), text: z.string() }),
+  z.object({ id, type: z.literal('image'), uri: z.string(), title: z.string() }),
+  z.object({ id, type: z.literal('video'), uri: z.string() }),
+  z.object({ id, type: z.literal('file'), uri: z.string(), title: z.string() }),
+])
+
+/** Nested blocks retain their own identities and complete typed payloads. */
+export type StructuredProseBlock = z.infer<typeof proseLeafBlock>
+  | { id: string; type: 'toggle'; text: string; children?: StructuredProseBlock[] | undefined }
+  | { id: string; type: 'callout'; tone: 'info' | 'warn'; text: string; icon?: string | null | undefined; children?: StructuredProseBlock[] | undefined }
+
+/** Parse stored prose and nested blocks, including legacy blocks without children. */
+export const proseBlock: z.ZodType<StructuredProseBlock> = z.union([
+  proseLeafBlock,
+  z.object({ id, type: z.literal('toggle'), text: z.string(), children: z.array(z.lazy(() => proseBlock)).optional() }),
+  z.object({ id, type: z.literal('callout'), tone: z.enum(['info', 'warn']), text: z.string(), icon: z.string().nullable().optional(), children: z.array(z.lazy(() => proseBlock)).optional() }),
+])
+
+/** An editable definition belongs to a page itself or to its database rows. */
+export interface PropertyDefinitionRequest {
+  readonly icon?: string | null
+  readonly pageId: string
+  readonly scope: 'page' | 'database'
+  readonly previewId?: string | null
+  readonly actorId: string
+  readonly expectedRevision: number
+  readonly propertyId?: string
+  readonly name: string
+  readonly type: DatabaseRecord['properties'][number]['type']
+}
+
+/** Remove a definition and its stored values using the displayed schema revision. */
+export interface RemovePropertyDefinitionRequest {
+  readonly pageId: string
+  readonly scope: 'page' | 'database'
+  readonly previewId?: string | null
+  readonly actorId: string
+  readonly expectedRevision: number
+  readonly propertyId: string
+}
+
+/** A property definition is unchanged until its preview is approved. */
+export type PropertyDefinitionResult = { readonly previewId: string; readonly propertyId: null; readonly revision: null }
+  | { readonly previewId: null; readonly propertyId: string; readonly revision: number }
+
+/** A property removal is unchanged until its preview is approved. */
+export type RemovePropertyDefinitionResult = { readonly previewId: string; readonly revision: null }
+  | { readonly previewId: null; readonly revision: number }
+
+/** A stored value or a pending edit-policy confirmation. */
+export type PropertyValueResult = { readonly previewId: string; readonly stored: false }
+  | { readonly previewId: null; readonly stored: true }
+
+/** One space as a client renders it. */
+export interface SpaceSnapshot {
+  /** Exact selected outputs, filtered by current revision access; history is paged separately. */
+  readonly taskOutputs?: readonly TaskOutputView[]
+  readonly projects: readonly ProjectOverview[]
+  readonly structuredPlans: readonly StructuredPlanState[]
+  readonly taskRelations: readonly TaskRelations[]
+  readonly space: SpaceRecord & { readonly id: string }
+  readonly pages: (PageRecord & { readonly id: string })[]
+  /** Authorized ordinary pages; verification ancestry is classified before current reader filtering. */
+  readonly navigationPageIds?: readonly string[]
+  /** Readable heads and displayed fixed revisions; pageRevisions supplies complete historical metadata. */
+  readonly revisions: (RevisionRecord & { readonly id: string })[]
+  readonly agents: (AgentRecord & { readonly id: string })[]
+  readonly comments: (CommentRecord & { readonly id: string })[]
+  readonly references: ReferenceView[]
+  /** Incoming canonical relations grouped once per visible source and target. */
+  readonly referenceSources?: readonly ReferenceSourceGroup[]
+  readonly grants: (GrantRecord & { readonly id: string })[]
+  readonly members: MemberRecord[]
+  readonly progress: TaskProgress
+  readonly buckets: TaskBuckets
+  readonly receipts: (ReceiptRecord & { readonly id: string })[]
+  readonly runs: (RunRecord & { readonly id: string })[]
+  readonly acceptances: (AcceptanceRecord & { readonly id: string })[]
+  readonly workSets: (WorkSetRecord & { readonly id: string })[]
+  readonly citations: (CitationRecord & { readonly id: string })[]
+  readonly databases: DatabaseRecord[]
+  readonly views: (ViewRecord & { readonly id: string })[]
+  readonly propertyValues: (PropertyValueRecord & { readonly id: string })[]
+  readonly planItems: (PlanItemRecord & { readonly id: string })[]
+  readonly credentials: Pick<CredentialRecord, 'principalId' | 'name' | 'role' | 'spaceId'>[]
+  readonly pageMeta: (PageMetaRecord & { readonly pageId: string })[]
+  readonly taskMeta: (TaskMetaRecord & {
+    readonly pageId: string
+    readonly currentAcceptance?: TaskAcceptanceState
+    readonly historicalAcceptance?: TaskHistoricalAcceptanceState
+    readonly workingCopy?: TaskWorkingCopyDrift | null
+  })[]
+  /** Accepted plan-item weight over the current plan. Null when this space has no plan items. */
+  readonly planProgress: TaskProgress | null
+  readonly mounts: (MountRecord & { readonly id: string })[]
+  readonly principals: (PrincipalRecord & { readonly id: string })[]
+  /** Confirmation review fields exclude the host-only payload fingerprint. */
+  readonly previews: (Omit<PreviewRecord, 'payload'> & { readonly id: string })[]
+  readonly conflicts: (ConflictRecord & { readonly id: string })[]
+  readonly projection: (ProjectionRecord & { readonly id: string }) | null
+  /** Current viewer’s explicit visits, newest first and filtered by current page access. */
+  /** Active readable pages on which the viewer currently has comment permission. */
+  readonly commentablePageIds: readonly string[]
+  /** Active pages on which the viewer has write permission; these are also eligible page parents. */
+  readonly creatableParentPageIds: readonly string[]
+  /** Whether the viewer may create a page at the space root. */
+  readonly canCreateRoot: boolean
+  readonly recentVisits: (PageVisitRecord & { readonly id: string })[]
+  readonly cursors: (CursorRecord & { readonly id: string })[]
+  readonly triggers: (TriggerRecord & { readonly id: string })[]
+  readonly dependencies: (DependencyRecord & { readonly id: string })[]
+  readonly checkReports: (CheckReportRecord & { readonly id: string })[]
+  readonly notices: (NoticeRecord & { readonly id: string })[]
+  readonly blockStyles: (BlockStyleRecord & { readonly id: string })[]
+  readonly assignments: (AssignmentRecord & { readonly id: string })[]
+  readonly audits: (AuditRecord & { readonly id: string })[]
+}
+
+/** A read that finished. Denied and missing use the same sentence for a member. */
+export interface ReadResult {
+  readonly status: 'full' | 'partial' | 'denied' | 'missing'
+  readonly message: string | null
+  readonly pageId: string | null
+  readonly revisionId: string | null
+  readonly path: string | null
+  readonly range: { readonly start: number; readonly end: number } | null
+  readonly text: string | null
+}
+
+/** Statistics for one viewer. Usage fields stay null until a provider reports them. */
+export interface SpaceStats {
+  readonly buckets: DetailedBuckets
+  readonly progress: TaskProgress | null
+  readonly overdue: number
+  readonly recheck: number
+  readonly durationMs: number
+  readonly usageCalls: number | null
+  readonly usageTokens: number | null
+  readonly usageCost: number | null
+}
+
+/** Current readable location of a conversation; hidden ancestors never expose titles or ids. */
+export interface SessionLocation {
+  readonly spaceTitle: string
+  readonly project: { readonly id: string; readonly title: string | null; readonly directoryWorkspaceId: string } | null
+  readonly pages: readonly { readonly id: string; readonly title: string }[]
+  readonly incomplete: boolean
+}
+
+/** Agent identity and authorized page location for a session started from this ledger. */
+export interface SessionBinding {
+  readonly pageId: string
+  readonly purpose: 'conversation' | 'mention' | 'task' | 'legacy'
+  readonly sessionId: string
+  readonly agentId: string
+  readonly spaceId: string
+  readonly name: string
+  readonly avatar: AgentRecord['avatar']
+  /** Sequence-ordered assignments; a null agent withholds inaccessible or deleted identity metadata. */
+  readonly identityHistory?: readonly {
+    readonly seqFrom: number
+    readonly agent: { readonly id: string; readonly name: string; readonly avatar: AgentRecord['avatar'] } | null
+  }[]
+  readonly location: SessionLocation
+}
+
+/** Supported property types shared by durable definitions and their editors. */
+export const databasePropertyTypes = ['text', 'number', 'select', 'multi-select', 'status', 'date', 'person', 'file', 'checkbox', 'url', 'email',
+  'phone', 'formula', 'relation', 'rollup', 'created-time', 'created-by', 'last-edited', 'unique-id', 'button'] as const
+
+export type { TeamDispatchRecord, TeamMessageAttachment } from './spec.ts'
+export type { TeamMember, TeamTask, TeamTaskGroup, TeamTaskPage } from './teams.ts'
+export { teamMembers, teamTasks, teamTaskPage } from './teams.ts'
+
+/** A committed message creates a task only after Send; reuse requestId after a lost response. */
+export interface TeamMessageRequest {
+  readonly spaceId: string
+  readonly requestId: string
+  readonly actorId: string
+  readonly targetPrincipalId: string
+  readonly text: string
+  readonly sourceSessionId?: string | null
+  readonly contextPageIds?: readonly string[]
+  readonly attachments?: readonly import('./spec.ts').TeamMessageAttachment[]
+}
+
+/** A permission-filtered activity row with an optional affected page or project file. */
+export interface TeamActivity {
+  readonly id: string
+  readonly actorId: string
+  readonly actorName: string
+  readonly action: string
+  readonly at: string
+  readonly detail: string
+  readonly target: { readonly pageId: string; readonly title: string; readonly kind: 'page' | 'project-file'; readonly relativePath: string | null } | null
+}
+
+/** A page of durable activity, newest first. */
+export interface TeamActivityPage {
+  readonly items: readonly TeamActivity[]
+  readonly nextCursor: string | null
+}
+
+/** A permission-filtered overview and the first page of each task group. */
+export interface TeamOverview {
+  /** Complete authorized task identities requiring attention, independent of group pagination. */
+  readonly attentionTaskIds: readonly string[]
+  readonly members: readonly (import('./teams.ts').TeamMember & { readonly recentActivity: readonly TeamActivity[] })[]
+  readonly groups: readonly import('./teams.ts').TeamTaskPage[]
+  readonly activity: TeamActivityPage
+}
+
+/** Revision metadata returned without copying a historical document body. */
+export type PageRevisionSummary = Omit<RevisionRecord, 'text' | 'blocks'> & { readonly id: string }
+
+/** Newest-first revision metadata with a sequence cursor unaffected by new edits. */
+export interface PageRevisionsPage {
+  readonly items: readonly PageRevisionSummary[]
+  readonly nextBeforeSequence: number | null
+}

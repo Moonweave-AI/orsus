@@ -9,8 +9,8 @@
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
 - paragraph: partial
-- status: Deep diving
-- text: Deep diving for {{duration}} ···
+- status: Thoughts wandering
+- text: Thoughts wandering for {{duration}} ···
 - list:
   - listitem:
     - img "Queued message image"
@@ -21,5 +21,5 @@
 - textbox "Cmd/Ctrl+Enter steers all queued messages"
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Select model, current Cantilune-V4-Flash": Cantilune-V4-Flash
 - button "Stop generating"

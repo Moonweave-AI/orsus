@@ -82,7 +82,7 @@ describe('Markdown file links', () => {
   it.each([
     '//example.com/file', '%2F%2Fexample.com/file', '%5C%5Cserver%5Cfile',
     'javascript:alert', 'data:text/plain,hi', 'file:///etc/passwd', 'vscode:open',
-    '%6Aavascript:alert', '#L2', 'file.ts?raw=1', 'file%ZZ.ts', 'file%00.ts',
+    '%6Aavascript:alert', 'file.ts?raw=1', 'file%ZZ.ts', 'file%00.ts',
     'file.ts#heading', 'file.ts#L0', 'file.ts#L3-L2',
     'file.ts#L9007199254740992', 'file.ts#L1-L9007199254740992',
   ])('keeps unsupported destination %s inert', (target) => {
@@ -95,6 +95,34 @@ describe('Markdown file links', () => {
     expect(view.getByText('source')).toBeTruthy()
     expect(view.container.querySelector('button, a')).toBeNull()
     expect(openFile).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('offers fragment navigation to the owner with claimed=%s', (claimed) => {
+    const openFile = vi.fn()
+    const openInternalLink = vi.fn(() => claimed)
+    const view = render(
+      <MarkdownDelegateProvider openFile={openFile} openInternalLink={openInternalLink}>
+        <MarkdownText text="[source](#L2)" />
+      </MarkdownDelegateProvider>,
+    )
+    const link = view.getByRole('link', { name: 'source' })
+    expect(link.getAttribute('href')).toBe('#L2')
+    let claimedNavigation: boolean | undefined
+    // Observe the owner decision before containing JSDOM's native hash navigation.
+    view.container.addEventListener('click', (event) => {
+      claimedNavigation = event.defaultPrevented
+      event.preventDefault()
+    }, { once: true })
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(openInternalLink).toHaveBeenCalledExactlyOnceWith('#L2')
+    expect(claimedNavigation).toBe(claimed)
+    expect(openFile).not.toHaveBeenCalled()
+  })
+
+  it('retains native fragment links without a delegate', () => {
+    const view = render(<MarkdownText text="[source](#L2)" />)
+    expect(view.getByRole('link', { name: 'source' }).getAttribute('href')).toBe('#L2')
+    expect(view.queryByRole('button')).toBeNull()
   })
 
   it('preserves external links and leaves local links inert without an opener', () => {

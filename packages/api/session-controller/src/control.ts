@@ -1,11 +1,11 @@
 /** Live Session projection state with reconnect baselines. */
 
-import type { Context } from '@deepseek-ai/cordis'
-import { Deque } from '@deepseek-ai/dsh-deque'
+import type { Context } from '@moonweaveai/cordis'
+import { Deque } from '@moonweaveai/dsh-deque'
 import type {
   Session, SessionId,
-} from '@deepseek-ai/dsh-session'
-import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+} from '@moonweaveai/dsh-session'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type {
   SessionControlBaseline,
   SessionControlFrame,

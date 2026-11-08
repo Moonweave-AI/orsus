@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Welcome } from '../src/client/WelcomePage.tsx'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
-import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountView } from '@moonweaveai/dsh-cantilune-account/types'
 import type { WelcomeSaveResult, WelcomeNotice } from '../src/welcome-api.ts'
 
 const html = readFileSync(join(import.meta.dirname, '../renderer/welcome.html'), 'utf8')
@@ -20,10 +20,15 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
     analyticsEnabled: async () => true,
     onAccountState: vi.fn((_listener: (state: AccountView) => void) => stopAccount),
     startSignIn: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
+    register: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
+    signInWithPassword: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
+    startOAuth: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
     cancelSignIn: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
     copySignInLink: vi.fn(async () => undefined),
     ...resolveDesktopLocale(language),
-    saveApiKey: vi.fn<(value: string) => Promise<WelcomeSaveResult>>().mockResolvedValue({ ok: true }),
+    listProviders: vi.fn(async () => [{ id: 'deepseek', name: 'DeepSeek' }]),
+    listModels: vi.fn(async () => [{ id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash' }]),
+    saveApiKey: vi.fn<(providerId: string, value: string) => Promise<WelcomeSaveResult>>().mockResolvedValue({ ok: true }),
     skip: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   }
   const mounted = render(<Welcome api={api} />)
@@ -64,12 +69,13 @@ describe('desktop welcome presentation', () => {
     const saved = Promise.withResolvers<WelcomeSaveResult>()
     view.api.saveApiKey.mockReturnValue(saved.promise)
     fireEvent.click(view.button('#api-key'))
+    await vi.waitFor(() => { expect(view.document.querySelector('#provider-models')!.textContent).toContain('DeepSeek-V4.1-Flash') })
     view.enterKey('  sk-desktop-example  ')
     view.submit()
     view.submit()
     fireEvent.click(view.button('#skip-key'))
     fireEvent.click(view.button('#back-to-login'))
-    expect(view.api.saveApiKey).toHaveBeenCalledExactlyOnceWith('sk-desktop-example')
+    expect(view.api.saveApiKey).toHaveBeenCalledExactlyOnceWith('deepseek', 'sk-desktop-example')
     expect(view.api.skip).not.toHaveBeenCalled()
     expect(view.button('#save-key').disabled).toBe(true)
     expect(view.button('#save-key').textContent).toBe(view.api.messages.welcomeKeySave)
@@ -80,7 +86,7 @@ describe('desktop welcome presentation', () => {
     expect(view.document.body.textContent).not.toContain('sk-desktop-example')
   })
 
-  it.each(['', 'bad key', '密钥', 'DEEPSEEK_API_KEY=sk-example', '"sk-example"', '`sk-example`'])(
+  it.each(['', 'bad key', '密钥', 'CANTILUNE_API_KEY=sk-example', '"sk-example"', '`sk-example`'])(
     'rejects invalid input before sending it: %s', (value) => {
       const view = mount()
       fireEvent.click(view.button('#api-key'))
@@ -96,6 +102,7 @@ describe('desktop welcome presentation', () => {
     const view = mount()
     view.api.saveApiKey.mockResolvedValue({ ok: false })
     fireEvent.click(view.button('#api-key'))
+    await vi.waitFor(() => { expect(view.document.querySelector('#provider-models')!.textContent).toContain('DeepSeek-V4.1-Flash') })
     view.enterKey('sk-retry')
     view.submit()
     await vi.waitFor(() => { expect(view.button('#save-key').disabled).toBe(false) })
@@ -156,6 +163,21 @@ describe('desktop welcome presentation', () => {
   })
 })
 
+it('returns from a failed sign-in to the account form and stays there', async () => {
+  const view = mount()
+  const receive = (state: AccountView) => { act(() => { view.api.onAccountState.mock.calls[0]![0](state) }) }
+  const failed: AccountView = { status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
+    attempt: { id: 'failed' as NonNullable<AccountView['attempt']>['id'], phase: 'failed', errorCode: 'protocol' } }
+  receive(failed)
+  expect(view.button('#auth-retry').hidden).toBe(false)
+  await act(async () => { fireEvent.click(view.button('#auth-retry')) })
+  expect(view.api.cancelSignIn).toHaveBeenCalledWith('failed')
+  expect(view.document.querySelector('#account-form')!.hasAttribute('hidden')).toBe(false)
+  receive(failed)
+  expect(view.document.querySelector('#account-form')!.hasAttribute('hidden')).toBe(false)
+  expect(view.document.querySelector('#auth-page')!.hasAttribute('hidden')).toBe(true)
+})
+
 it.each(['zh-CN', 'en'])('renders %s timeout with manual retry and API-key alternative', async (language) => {
   const view = mount(language)
   const receive = (state: AccountView) => { act(() => { view.api.onAccountState.mock.calls[0]![0](state) }) }
@@ -195,8 +217,11 @@ it.each(['zh-CN', 'en'])('renders %s browser fallback and copies only the active
 it('keeps a newer account notification when the start response arrives late', async () => {
   const view = mount()
   const started = Promise.withResolvers<AccountView>()
-  view.api.startSignIn.mockReturnValueOnce(started.promise)
+  view.api.signInWithPassword.mockReturnValueOnce(started.promise)
   fireEvent.click(view.button('#sign-in'))
+  fireEvent.change(view.document.querySelector('#account-email')!, { target: { value: 'person@example.com' } })
+  fireEvent.change(view.document.querySelector('#account-password')!, { target: { value: 'correct-horse' } })
+  fireEvent.click(view.button('#account-submit'))
   expect(view.button('#auth-cancel').disabled).toBe(true)
   const state: AccountView = { status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
     attempt: { id: 'attempt' as NonNullable<AccountView['attempt']>['id'], phase: 'expired' } }
@@ -336,8 +361,11 @@ it('reports each return to the welcome entry once, including account cancellatio
   fireEvent.click(view.button('#back-to-login'))
   expect(view.api.analytics.mock.calls.map(([action]) => action)).toEqual(['auth_page_click', 'auth_page_view'])
   const pending = Promise.withResolvers<AccountView>()
-  view.api.startSignIn.mockReturnValueOnce(pending.promise)
+  view.api.signInWithPassword.mockReturnValueOnce(pending.promise)
   fireEvent.click(view.button('#sign-in'))
+  fireEvent.change(view.document.querySelector('#account-email')!, { target: { value: 'person@example.com' } })
+  fireEvent.change(view.document.querySelector('#account-password')!, { target: { value: 'correct-horse' } })
+  fireEvent.click(view.button('#account-submit'))
   await act(async () => { pending.resolve({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null }) })
   expect(view.api.analytics.mock.calls.map(([action]) => action)).toEqual(['auth_page_click', 'auth_page_view', 'auth_page_click', 'auth_page_view'])
 })

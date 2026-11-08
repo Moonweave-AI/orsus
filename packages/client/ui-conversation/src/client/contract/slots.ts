@@ -1,21 +1,21 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
 import type { ReactNode, RefObject } from 'react'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
-import type { ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import type { SessionSnapshot } from '@moonweaveai/dsh-api-session-controller/client'
+import type { FileUploadReceiptId } from '@moonweaveai/dsh-client-file-upload/client'
+import type { ImageLightboxLabels } from '@moonweaveai/dsh-client-ui-primitives'
+import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
 import type {
   MaybeSnapshotSelectorHook, ObservableSnapshot, SnapshotSelectorHook,
-} from '@deepseek-ai/dsh-client-store'
+} from '@moonweaveai/dsh-client-store'
 import type {
   FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
   InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore,
-} from '@deepseek-ai/dsh-client-ui-slots'
-import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+} from '@moonweaveai/dsh-client-ui-slots'
+import type { SessionPendingInteraction } from '@moonweaveai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
 import type { ComposerBlock } from './composer-blocks.ts'
 import type { DraftAttachmentId, InputActions, InputNotice, InputState } from './input.ts'
 import type { ComposerKeyboard, DraftSnapshot, EditSelection } from './draft-editor.ts'
@@ -172,7 +172,7 @@ export type UseConversation = SnapshotSelectorHook<ConversationSnapshot>
 /** Selector hook over the registered Conversation View roster. */
 export type UseConversationViews = SnapshotSelectorHook<readonly ViewTab[]>
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
     /** Parse one original text and render its business nodes through the owned keyed Slot. */
     'conversation.user.text': {
@@ -404,7 +404,7 @@ export type ConvViewProps = PropsRuntime<'conversation.view'>
 /** Business callbacks injected into the resident Conversation shell. */
 export interface ConversationInjected {
   /** Connect and open a blank Session in the selected Workspace. */
-  selectWorkspace: (workspaceId: WorkspaceId) => Promise<void>
+  selectWorkspace: (workspaceId: WorkspaceId, openWorkspace?: ConversationContentInputProps['openWorkspace']) => Promise<void>
   /** Session-addressed composer block source, or the stable absent source. */
   hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
 }
@@ -415,7 +415,11 @@ export interface ConversationSessionInjected {
   readonly hooks: {
     readonly conversationViews: ObservableSnapshot<readonly ViewTab[]>
     readonly inspectCall: ObservableSnapshot<ConvViewOwnerProps['inspectCall']>
+    /** Pending navigation from an external content surface. */
+    readonly externalViewRequest: ObservableSnapshot<import('./views.ts').ConversationViewRequest | null>
   }
+  /** Acknowledge external navigation after the shell adopts it. */
+  acknowledgeExternalViewRequest: (request: import('./views.ts').ConversationViewRequest) => void
   /** Bind input draft persistence to the Session-owned store instance. */
   bindDraftPersistence: (write: (draft: DraftSnapshot) => void) => () => void
   /** Select and activate one View while addressing an opaque focus request to it. */
@@ -536,6 +540,14 @@ export interface ConversationContentInputProps {
   variant: 'main' | 'embedded'
   phase: 'settling' | 'hero' | 'active'
   hero: boolean
+  /**
+   * Replace main navigation for this occurrence. Retain the target before
+   * calling preparation synchronously, then commit only while the owner is current.
+   * @param workspaceId - Workspace selected by the shared picker.
+   * @param beforeOpen - transfers the original draft and attachments into the retained target.
+   * @returns completion; failure leaves the original occurrence selected.
+   */
+  openWorkspace?: (workspaceId: WorkspaceId, beforeOpen: (sessionId: SessionId) => void) => Promise<void>
 }
 
 /** Values passed from shared content to its occurrence-selected width controls. */

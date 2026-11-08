@@ -1,0 +1,129 @@
+.page { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
+.header { box-sizing: border-box; width: 100%; max-width: 1056px; align-self: center; display: flex; flex: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: calc(24px + var(--dsh-frame-top-clearance, 0px)) clamp(24px, 4vw, 48px) 20px; padding-inline-start: max(clamp(24px, 4vw, 48px), var(--dsh-frame-leading-clearance, 0px)); }
+:global([data-platform='darwin']) .header { padding-top: calc(var(--dsh-frame-top-clearance, 0px) + 20px); }
+.heading { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 10px; }
+.heading h1 { margin: 0; font-size: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.subtitle, .secondary { color: var(--dsw-alias-label-tertiary); }
+.headerActions, .taskControls, .roleHeader, .sectionHeader { display: flex; align-items: center; gap: 8px; }
+.headerActions { flex-wrap: wrap; }
+.content { flex: 1; min-height: 0; overflow: auto; padding: 12px clamp(24px, 4vw, 48px) 64px; }
+.content > section { max-width: 960px; margin: 0 auto 28px; }
+.sectionHeader { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.sectionHeader h2, .role h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.members { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(244px, 100%), 1fr)); gap: 8px; }
+.memberCard { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; padding: 12px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; text-align: start; font: inherit; cursor: pointer; }
+.memberName { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.memberCard > .secondary { padding-inline-start: 38px; margin-top: -5px; font-size: 12px; }
+.cardLine { margin-top: 6px; padding-inline-start: 38px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.memberCard strong, .taskRow strong { font-weight: 500; }
+.cardLine, .cardActivity, .memberName strong { overflow-wrap: anywhere; }
+.cardActivity { display: flex; flex-direction: column; gap: 2px; padding-inline-start: 38px; margin-top: 6px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.cardActivity time { color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.summary { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 0 0 12px; font-size: 12px; }
+.summary > span { display: flex; align-items: baseline; gap: 6px; color: var(--dsw-alias-label-secondary); }
+.summary strong { color: var(--dsw-alias-label-primary); font-size: 13px; font-weight: 500; }
+.taskGroup { margin: 0 0 8px; }
+.taskGroup h3 { margin: 0; padding: 4px 0; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.taskRow { box-sizing: border-box; display: flex; align-items: center; gap: 10px; min-height: 48px; width: 100%; padding: 8px; border: 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; text-align: start; cursor: pointer; font: inherit; }
+.taskRow[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-active); }
+.taskRow > :first-child { flex: none; }
+.taskRow > svg { flex: none; color: var(--dsw-alias-label-secondary); }
+.taskMain { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 2px; }
+.taskMain strong { overflow-wrap: anywhere; }
+.taskMain > span { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.taskDetails { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.taskMain .secondary { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.taskMember { max-width: 120px; overflow-wrap: anywhere; }
+.taskRow time { flex: none; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.back { display: inline-flex; align-items: center; gap: 6px; padding: 3px 0; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; font: inherit; text-align: start; overflow-wrap: anywhere; }
+.role { padding: 8px 0 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.6; }
+.roleHeader { gap: 12px; flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 16px; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.identity { flex: 1; min-width: 0; }
+.identity > span { color: var(--dsw-alias-label-secondary); }
+.avatarButton { display: flex; align-items: center; justify-content: center; flex: none; padding: 4px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; cursor: pointer; }
+.avatarButton:disabled { cursor: default; }
+.roleFields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.roleFields > label, .roleFields > div { display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; padding: 8px 0; }
+.roleFields > div + div { border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.roleFields p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.roleFields > label > span:first-child, .roleFields > div > span:first-child { padding-block: 6px; }
+.roleFields label > span:first-child, .roleFields > div > span:first-child, .collaborators legend { color: var(--dsw-alias-label-secondary); }
+.roleFields textarea, .roleFields select { width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 8px; border: 0.5px solid transparent; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; line-height: 1.6; }
+.roleFields textarea { field-sizing: content; resize: none; }
+.roleFields :disabled { opacity: 1; color: var(--dsw-alias-label-secondary); }
+.fullField { grid-column: 1 / -1; }
+.collaborators { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 12px 0; border: 0; min-width: 0; }
+.collaborators label { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 32px; max-width: 100%; overflow-wrap: anywhere; }
+.notice { padding: 8px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); overflow-wrap: anywhere; }
+.loading, .empty { display: flex; align-items: center; justify-content: center; flex-direction: column; min-height: 240px; }
+.rowLoading { padding: 16px; }
+.emptyLine { margin: 8px 0; color: var(--dsw-alias-label-tertiary); }
+.form { display: flex; flex-direction: column; gap: 16px; }
+.editorModal { width: min(720px, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; background: var(--dsw-alias-bg-base); }
+.page button:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; }
+@media (hover: hover) { .memberCard:hover, .taskRow:not([aria-expanded='true']):hover, .groupToggle:hover, .avatarButton:not(:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); } }
+@media (max-width: 600px) { .header { padding-inline: 20px; padding-inline-start: max(20px, var(--dsh-frame-leading-clearance, 0px)); } .content { padding-inline: 20px; } .roleFields { grid-template-columns: minmax(0, 1fr); } .role { padding: 8px 0; } .roleFields > label, .roleFields > div { grid-template-columns: minmax(0, 1fr); gap: 4px; } .taskControls { flex-wrap: wrap; width: 100%; } .taskMember { max-width: 80px; } .taskRow time { display: none; } .headerActions { width: 100%; } }
+.identityEdit { padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.identityEdit:disabled { cursor: default; }
+.identityEdit:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 3px; }
+@media (hover: hover) { .identityEdit:not(:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); } }
+.groupToggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 2px 4px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.groupCount { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 400; }
+.groupToggle[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.groupToggle:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 3px; }
+.roleFields input:disabled, .roleFields textarea:disabled, .roleFields select:disabled { padding: 0; border-color: transparent; background: transparent; color: var(--dsw-alias-label-primary); }
+.roleFields textarea:disabled { field-sizing: content; min-height: 0; resize: none; }
+.roleFields select:disabled { appearance: none; }
+
+.inlineField { display: block; width: 100%; min-width: 0; min-height: 32px; box-sizing: border-box; padding: 0; border: 1px solid transparent; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.fieldValue { box-sizing: border-box; min-width: 0; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.roleFields input, .roleFields textarea { box-shadow: none; }
+.roleFields textarea:focus, .roleFields select:focus-visible, .inlineField > span:focus-within { outline: none; border-color: transparent; border-bottom-color: var(--dsw-focus-ring-color); }
+@media (hover: hover) { .inlineField:not(:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); } }
+@media (prefers-reduced-motion: no-preference) {
+  .memberCard, .taskRow, .inlineField, .avatarButton, .identityEdit { transition: background-color 140ms var(--ds-ease-in-out), border-color 140ms var(--ds-ease-in-out); }
+  .groupToggle > svg { transition: transform 140ms var(--ds-ease-in-out); }
+}
+.taskSearch { box-sizing: border-box; width: 180px; max-width: 100%; height: 28px; border-radius: var(--dsw-radius-sm); border-color: transparent; background: transparent; }
+.taskSearch:focus-within { border-color: transparent; border-bottom-color: var(--dsw-focus-ring-color); }
+.taskSearch input { font-size: 12px; line-height: 18px; }
+.sectionHeader > span { color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+.identity > fieldset, .roleFields fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+button.fieldValue { display: block; width: 100%; min-height: 32px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; text-align: start; cursor: text; }
+button.fieldValue:disabled { cursor: default; }
+.inlineField > input, .inlineField > textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; min-height: 32px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; line-height: inherit; }
+.inlineField > span { display: flex; box-sizing: border-box; width: 100%; min-width: 0; background: transparent; border-color: transparent; }
+.inlineField > span input { font: inherit; line-height: inherit; }
+.inlineField > textarea { border: 0.5px solid transparent; background: transparent; }
+.identity > span:has(> input) { display: flex; box-sizing: border-box; width: 100%; background: transparent; border-color: transparent; }
+.identity > span:has(> input):focus-within { border-color: transparent; border-bottom-color: var(--dsw-focus-ring-color); }
+.roleFields > div > span:has(> input) { box-sizing: border-box; width: 100%; min-width: 0; background: transparent; border-color: transparent; }
+.roleFields > div > span:has(> input):focus-within { border-color: transparent; border-bottom-color: var(--dsw-focus-ring-color); }
+.roleFields > div > span input { font: inherit; line-height: inherit; }
+.roleFields textarea::placeholder { color: var(--dsw-alias-label-secondary); opacity: 1; }
+.identity > .inlineField { font-size: 20px; font-weight: 500; }
+.identity > fieldset { margin-inline-start: 4px; color: var(--dsw-alias-label-secondary); }
+.collaborators { padding: 0 8px; gap: 4px 16px; }
+.collaborators input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--dsw-alias-brand-accent); }
+.collaborators input:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 3px; }
+.saving { margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+.header[data-member='true'] .heading h1 { font-size: 13px; font-weight: 400; }
+.header[data-member='true'] .heading { gap: 8px; font-size: 13px; }
+.header[data-member='true'] .subtitle { font-size: 12px; }
+.fieldValue:has(> select) { display: grid; justify-items: start; gap: 8px; padding: 0; }
+.fieldValue > select { width: auto; max-width: 100%; }
+.fieldValue > select:disabled { width: auto; }
+.fieldValue > select option { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.roleHeader .avatarButton > span { width: 40px; height: 40px; border-radius: var(--dsw-radius-md); }
+.roleHeader .avatarButton { align-self: flex-start; margin-top: 4px; }
+.taskControls { flex-wrap: wrap; min-width: 0; }
+@media (max-width: 600px) {
+  .roleHeader .identity { flex-basis: calc(100% - 64px); }
+  .roleHeader > .identity + button { margin-inline-start: auto; }
+  .roleFields > div > span:first-child { padding-block: 0; }
+}
+@media (hover: hover) {
+  .roleFields textarea:not(:disabled):hover, .roleFields select:not(:disabled):hover,
+  .inlineField > span:hover, .identity > span:has(> input):hover,
+  .roleFields > div > span:has(> input):hover, .taskSearch:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}

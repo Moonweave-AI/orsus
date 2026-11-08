@@ -1,0 +1,84 @@
+{
+  "name": "@moonweaveai/dsh-llm-cantilune",
+  "description": "Cantilune Messages adapter",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/llm/llm-cantilune"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-anonymous-user-id": "workspace:*",
+    "@moonweaveai/dsh-atomic-write": "workspace:*",
+    "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/dsh-home-paths": "workspace:*",
+    "@moonweaveai/dsh-launch-environment": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~"
+  },
+  "dependencies": {
+    "@moonweaveai/cosmokit": "workspace:~",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "eventsource-parser": "^3.1.0"
+  },
+  "devDependencies": {
+    "@moonweaveai/dsh-llm-cantilune-api-key": "workspace:*",
+    "@moonweaveai/dsh-llm-cantilune-account": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-anonymous-user-id": "workspace:*",
+    "@moonweaveai/dsh-atomic-write": "workspace:*",
+    "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-attachment-local": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/dsh-home-paths": "workspace:*",
+    "@moonweaveai/dsh-launch-environment": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-plugin-package-inventory-cantilune": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-log-cantilune": "workspace:*",
+    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/dsh-http-proxy": "workspace:*",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/cordis-plugin-include": "workspace:~",
+    "@moonweaveai/dsh-agent-loop": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-credentials-local": "workspace:*",
+    "@moonweaveai/dsh-settings": "workspace:*",
+    "@moonweaveai/dsh-cantilune-account": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/cordis-plugin-loader": {
+      "optional": true
+    }
+  }
+}

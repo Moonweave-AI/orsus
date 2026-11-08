@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/openml-dataset-updates/guide.md
+/:
+  en: 1c680c502043fa29
+  zh: 7b69996643eb0612
+/openml-dataset-updates-require-a-dataset-selector:
+  en: 0802254e85fbfbe8
+  zh: 7d035624c7312cf9
+/openml-dataset-updates-require-a-dataset-selector/change:
+  en: 04ee94a583beab82
+  zh: e6690ebff63be4c0
+/openml-dataset-updates-require-a-dataset-selector/migration:
+  en: b3f0568602b72fa6
+  zh: 77a01b51026d5312

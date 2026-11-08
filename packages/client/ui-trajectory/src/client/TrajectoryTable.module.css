@@ -271,7 +271,7 @@
 
 .requestBoundaryControl:hover::before,
 .requestBoundaryControl:focus-visible::before {
-  background: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  background: var(--dsw-alias-brand-accent);
 }
 
 .requestBoundaryControlActive::before,
@@ -279,7 +279,7 @@
 .requestBoundaryControlActive:focus-visible::before {
   background: color-mix(
     in srgb,
-    var(--dsw-alias-brand-primary-new-colorprimary-new-color) 18%,
+    var(--dsw-alias-brand-accent) 18%,
     var(--dsw-alias-bg-layer-1)
   );
   box-shadow: 0 0 0 1.5px var(--dsw-alias-state-business-primary);
@@ -313,7 +313,7 @@
 .selectionRail {
   position: absolute;
   left: 0;
-  background: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  background: var(--dsw-alias-brand-accent);
   pointer-events: none;
 }
 
@@ -674,14 +674,14 @@
 .assistantVioletBright {
   color: color-mix(
     in srgb,
-    var(--dsw-alias-brand-primary-new-colorprimary-new-color) 60%,
+    var(--dsw-alias-brand-accent) 60%,
     var(--dsw-alias-state-error-secondary)
   );
   background: color-mix(
     in srgb,
     color-mix(
       in srgb,
-      var(--dsw-alias-brand-primary-new-colorprimary-new-color) 55%,
+      var(--dsw-alias-brand-accent) 55%,
       var(--dsw-alias-state-error-secondary)
     ) 15%,
     var(--dsw-alias-bg-layer-1)

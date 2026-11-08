@@ -1,24 +1,25 @@
+import type { ChatMessageDestination } from '../navigation.ts'
 /** Chat-owned Slot declarations and composed component props. */
 import type { RefObject } from 'react'
-import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
-import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
-import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { InboxState } from '@deepseek-ai/dsh-agent/types'
+import type { MessageId } from '@moonweaveai/dsh-llm/brand'
+import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
+import type { PendingSubmission } from '@moonweaveai/dsh-api-session-controller/client'
+import type { FileAttachmentRef } from '@moonweaveai/dsh-attachment'
+import type { InboxState } from '@moonweaveai/dsh-agent/types'
 import type {
   CommandNode, CompactionSummaryNode, ConversationLocationDataStore, ConversationTurnDataMap,
   ConversationGroupData, GroupSnapshot,
   MessageImageLoader, MessageImageSource, MessageImagesOwnerProps, RenderEntry, TurnLocation, UserTextFacts, UserTextInput,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {
   HostObservable, InjectFace, KeyedSnapshotSelectorHook, PropsLocale, PropsRenderSlots, PropsRuntime,
   PropsRenderFactories, PropsStore, SlotHookFactory, SnapshotSelectorHook,
-} from '@deepseek-ai/dsh-client-ui-slots'
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { MarkdownFileMentions, MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+} from '@moonweaveai/dsh-client-ui-slots'
+import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { MarkdownFileMentions, MarkdownLabels } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 // Type-only: the Session-scope access Hook (`useAccess`) the Chat entries read.
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type { createChatStore } from '../stores.ts'
 import type { ChatPresentationPolicy } from '../presentation-policy.ts'
 import type { FlowMotionRows } from '../chat/flow-motion.ts'
@@ -50,6 +51,14 @@ export type UsePresentation = SnapshotSelectorHook<ChatPresentationPolicy>
 export interface OpenFileOptions {
   /** 1-based line to reveal; absent = the file's beginning. */
   readonly line?: number
+}
+
+/** Owner currency for the identity preceding an assistant row. */
+export interface AssistantIdentityOwnerProps {
+  /** Session sequence of this assistant row. */
+  readonly seq: number
+  /** Previous visible assistant sequence in the loaded history, independent of grouping and virtualization. */
+  readonly previousSeq?: number | undefined
 }
 
 /** Owner currency of the completed-Turn extension chain. */
@@ -139,7 +148,7 @@ export interface ChatFileMentions {
   forClosing(owner: TurnTailOwnerProps, sessionId: SessionId): MarkdownFileMentions | undefined
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     /** Optional prose file-mention provider. */
     chatFileMentions: ChatFileMentions
@@ -299,6 +308,8 @@ export interface ChatViewInjected {
   hooks: {
     /** Live presentation policy derived from the accepted work-details mode. */
     presentation: ObservableSnapshot<ChatPresentationPolicy>
+    /** Explicit cross-content message destination. */
+    messageNavigation: ObservableSnapshot<ChatMessageDestination | null>
   }
   keyedHooks: {
     /** Resolve the stable source for one Chat Node key. */
@@ -310,8 +321,12 @@ export interface ChatViewInjected {
     /** Resolve one optional group without subscribing the root View to its data. */
     chatGroup: (key: string) => ObservableSnapshot<GroupSnapshot<ConversationGroupData<'chat'>> | undefined> | undefined
   }
+  /** Retire a completed or visibly refused message navigation request. */
+  acknowledgeNavigation: (destination: ChatMessageDestination) => void
   /** Open one HTTP(S) message link at the selected destination, using an external tab if Sidebar Browser is unavailable. */
   openExternalLink: (url: string) => void
+  /** Route a content-owned fragment without opening an external browser. */
+  openInternalLink: (href: string) => boolean
   openFile: (path: string, options?: OpenFileOptions) => Promise<void>
   loadOlder: () => void
   /** Jump loader: page history back through seq; resolves when the window covers it. */
@@ -326,7 +341,9 @@ export interface ChatViewInjected {
 }
 
 /** Existing Session-owned node sources shared by the view and its flow renderer. */
-export type ChatFlowDataInjected = Pick<ChatViewInjected, 'hooks' | 'keyedHooks'>
+export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
+  hooks: Pick<ChatViewInjected['hooks'], 'presentation'>
+}
 
 /** Ordered rows and reconciled local echoes rendered inside one Chat viewport. */
 export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
@@ -358,7 +375,7 @@ export type ChatViewSlotProps =
 export type MessageImagesProps =
   PropsRuntime<'conversation.chat.user.images' | 'conversation.chat.message.images'> & PropsRenderFactories
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SessionStandardProps {
     /** Selector hook over the current Conversation binding's Chat target. */
     useChat: UseChat
@@ -427,6 +444,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * values replace it. Contributions must preserve access to the original text.
      */
     'conversation.chat.reasoning.body': { kind: 'single'; scope: 'session'; owner: ReasoningBodyOwnerProps }
+    /**
+     * Name and avatar when an assistant identity changes. The sequence selects
+     * the agent assigned at that point in the session.
+     */
+    'conversation.chat.assistant.identity': { kind: 'list'; scope: 'session'; owner: AssistantIdentityOwnerProps }
     /**
      * Ordered feature contributions before a completed Turn's action row. Each
      * entry receives the Turn, closing sequence, and file opener. A fresh `id`

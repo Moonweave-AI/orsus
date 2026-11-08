@@ -1,5 +1,5 @@
 /** Session Controller adapter for React selector hooks and Slot scope data. */
-import { Service, type Context } from '@deepseek-ai/cordis'
+import { Service, type Context } from '@moonweaveai/cordis'
 import type {
   ISessions,
   SessionBinding,
@@ -9,13 +9,13 @@ import type {
   SessionSnapshot,
   SessionSummary,
   UseProjection,
-} from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
-import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
-import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
-import { standardHookPropName } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@moonweaveai/dsh-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import type { RemoteEndpoint } from '@moonweaveai/dsh-api-remote-access/client'
+import { notifySubscribers } from '@moonweaveai/dsh-client-store'
+import { WeakMapWithValues } from '@moonweaveai/dsh-util-values'
+import { standardHookPropName } from '@moonweaveai/dsh-client-ui-slots'
 import type {
   HostObservable,
   KeyedStandardSource,
@@ -25,9 +25,9 @@ import type {
   SlotScopeAdapter,
   SnapshotSelectorHook,
   StandardSourceBinding,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@moonweaveai/dsh-client-ui-slots'
 // Type-only service merge for ctx.slots.
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { renderSessionArea } from './session-provider.tsx'
 
 /** Selector hook over the Session Controller list and current selection. */
@@ -149,7 +149,7 @@ class PendingInteractionDomain<T extends SessionPendingInteractionBase> {
   }
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotScopeTargetMap {
     session: SessionReference
   }
@@ -186,13 +186,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-declare module '@deepseek-ai/dsh-api-session-controller/client' {
+declare module '@moonweaveai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     mainView: unknown
   }
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     /** Session Controller adapter and session-scoped source registry. */
     uiSession: UiSession
@@ -419,11 +419,16 @@ export class UiSession extends Service {
   private rebuildBindings(): void {
     const absent = this.materializeAbsent()
     const updates = [...this.bindings.values].map(record => ({
+      owner: record.owner,
       source: record.source,
-      value: this.materialize(record.owner),
+      // A Controller generation is withdrawn before its scoped disposers run.
+      value: this.sessions.binding(record.owner.sessionId) === record.owner ? this.materialize(record.owner) : absent,
     }))
     this.absent.value = absent
-    for (const { source, value } of updates) source.value = value
+    for (const { owner, source, value } of updates) {
+      source.value = value
+      if (value === absent) this.bindings.delete(owner)
+    }
     notifySubscribers(this.absent.listeners, '[ui-session] absent binding')
     for (const { source } of updates) {
       notifySubscribers(source.listeners, '[ui-session] Session binding')

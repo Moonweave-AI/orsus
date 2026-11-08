@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildGates, parseBuildArguments } from './build.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -70,6 +70,20 @@ describe('repository build steps', () => {
       ['-p', 'tsconfig.host.json'],
       ['-p', 'tsconfig.client.json'],
     ])
+  })
+
+  it('sizes the Host aggregate separately and honors a numeric Node heap option', () => {
+    try {
+      vi.stubEnv('NODE_OPTIONS', '--trace-warnings')
+      expect(buildGates(root, 'check').find(gate => gate.id === 'host-check')?.args).toContain('--max-old-space-size=6144')
+      expect(buildGates(root, 'artifacts').find(gate => gate.id === 'host-src')?.args).toContain('--max-old-space-size=4096')
+      vi.stubEnv('NODE_OPTIONS', '--trace-warnings --max-old-space-size=5632')
+      expect(buildGates(root, 'check').find(gate => gate.id === 'host-check')?.args).not.toContain('--max-old-space-size=6144')
+      vi.stubEnv('NODE_OPTIONS', '"--max_old_space_size=5632"')
+      expect(buildGates(root, 'typecheck').find(gate => gate.id === 'host-check')?.args).not.toContain('--max-old-space-size=6144')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('starts each aggregate check after its own package compilation in the complete build', () => {

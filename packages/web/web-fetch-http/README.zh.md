@@ -3,7 +3,7 @@ description: "ctx.web 的匿名公共 HTTP(S) 抓取后端：部署方如何挂�
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-web-fetch-http
+# @moonweaveai/dsh-web-fetch-http
 
 [English](README.md) | 中文
 
@@ -31,13 +31,19 @@ kind: "package-reference"
 
 当部署必须以有界输出和安全传输抓取公共页面时选择此后端：不发送凭据，每个已解析地址必须是公共地址，每次连接都固定到已校验的地址集合，重定向无法逃出源站，每个响应都有上限。
 
+代码以 `directOnly: true` 构造 `HttpFetchProvider` 时，即使主机配置了出站代理，也会在本地解析公网目标并固定连接地址。采集调用方输入的信息流地址时使用此模式。主机代码可以为实例指定媒体范围，也可以为单次请求覆盖它。同源跳转保留选定的媒体范围，响应限制仍然适用。
+
+固定提供方的读取器可以在直连重置后调用 `requestAlternatePublicGet`。它校验公网 DNS 结果，保留原 HTTPS 主机名，并将 GET 请求固定到另一地址族。代理请求或仅有一个地址族的主机不会使用备用路径。调用方须读取或取消响应正文，再关闭返回的请求。
+
+主机集成可用 `HttpFetchProvider.fetchPinned` 发起 HTTPS GET、表单 POST 和显式 JSON POST 请求，也可附带授权信息。它解析公网地址并固定连接地址，跳过代理路由，拒绝重定向，并应用提供方的超时和正文大小限制。调用方需处理非成功状态码和被截断的响应。
+
 ### 最小配置
 
 加载 web 服务与本提供方；可配置上限都有安全默认值，并在插件构造时验证，因此无效值会直接报错，而不是构造出上限荒谬的提供方。URL 安全上限固定为 2,048 个字符。
 
 ```yaml
-- name: '@deepseek-ai/dsh-web'
-- name: '@deepseek-ai/dsh-web-fetch-http'
+- name: '@moonweaveai/dsh-web'
+- name: '@moonweaveai/dsh-web-fetch-http'
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -46,9 +52,9 @@ kind: "package-reference"
 | `maxBodyChars` | `100,000` | 解码主体最大字符数 |
 | `timeoutMs` | `30,000` | 抓取超时——资源兜底，不是面向模型的工具预算 |
 | `maxRedirects` | `5` | 同源重定向最大跳数（`0` 表示不跟随） |
-| `userAgent` | `deepseek-harness/…` | 每次请求发送的 `User-Agent` 标头 |
+| `userAgent` | `cantilune/…` | 每次请求发送的 `User-Agent` 标头 |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-fetch-http)是每个受支持字段及其 JSDoc 的穷尽式真源。
+生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-web-fetch-http)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
 ### 抓取返回什么
 
@@ -110,7 +116,7 @@ const page = await ctx.web.fetch({ url: 'https://example.com' })
 - [web 包映射](../README.zh.md)——六包家族与各角色。
 - [dsh-web](../web/README.zh.md)——本提供方注册进入的 web 服务。
 - [dsh-tool-web](../tool-web/README.zh.md)——渲染本提供方正文的面向模型 `web_fetch` 工具。
-- [生成配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-fetch-http)——每个受支持配置字段及其源声明。
+- [生成配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-web-fetch-http)——每个受支持配置字段及其源声明。
 - [web 能力 seam 决策](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md)——搜索与抓取为何共用一项提供方选择服务。
 
 -----

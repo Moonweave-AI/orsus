@@ -1,16 +1,16 @@
 import { getEventListeners } from 'node:events'
-import { Context } from '@deepseek-ai/cordis'
-import { agentEvents, type Agent, type PreStepDecision } from '@deepseek-ai/dsh-agent'
-import { createToolResultMessage, createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
-import { WorkflowRunId } from '@deepseek-ai/dsh-workflow'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import SubagentRuntime from '@deepseek-ai/dsh-subagent'
-import * as spawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
+import { Context } from '@moonweaveai/cordis'
+import { agentEvents, type Agent, type PreStepDecision } from '@moonweaveai/dsh-agent'
+import { createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import { WorkflowRunId } from '@moonweaveai/dsh-workflow'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import SubagentRuntime from '@moonweaveai/dsh-subagent'
+import * as spawn from '@moonweaveai/dsh-subagent-spawn-in-process'
 import { MockAdapter, textResponse } from '../packages/core/agent-loop/tests/mock-adapter.ts'
-import type {} from '@deepseek-ai/dsh-tool-workflow/types'
-import type {} from '@deepseek-ai/dsh-session-log-deepseek'
+import type {} from '@moonweaveai/dsh-tool-workflow/types'
+import type {} from '@moonweaveai/dsh-session-log-cantilune'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error Scenario plugins are runtime JavaScript without declaration artifacts.
 import * as fixtureModule from './fixtures/python-snapshot-workflow-order.mjs'
@@ -123,7 +123,7 @@ describe('advanced Python snapshot workflow ordering', () => {
     h.parent.append('step/start', { turn: 1, step: 2 })
     await Promise.resolve()
     expect(h.next).not.toHaveBeenCalled()
-    h.parent.append('session-log-deepseek/delivery-accepted', {
+    h.parent.append('session-log-cantilune/delivery-accepted', {
       sessionId: h.parent.id, sessionFormatVersion: h.parent.header.version, throughSeq: result.seq,
     })
     expect(await pending).toBe(h.decision)

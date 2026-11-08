@@ -5,6 +5,30 @@
 /workspaces:
   en: 183fd2f466e3279c
   zh: 6e79009b7294c240
+/workspaces/unified-data-tree:
+  en: b0c3e90087f5140c
+  zh: 8d779499c14d69ff
+/workspaces/project-graph:
+  en: 158bcac4d29d6adc
+  zh: 036deb3b98f1ff93
+/workspaces/product-spaces:
+  en: be522fdd1f47ead9
+  zh: 5230e6550f1d6a75
+/workspaces/product-spaces/logical-work-requests-and-views:
+  en: c8298ddd525338f6
+  zh: 74b0a01fbf76121a
+/workspaces/product-spaces/queued-writes-and-command-requests:
+  en: c366ae5b2a65fff1
+  zh: 7da3840d70a04bde
+/workspaces/product-spaces/versioned-acceptance:
+  en: 75175cdf9a97a7a2
+  zh: f058665548c908c7
+/workspaces/product-spaces/execution-resources-and-candidate-inputs:
+  en: 53875b96657a9624
+  zh: 8a0721859e40e4aa
+/workspaces/product-spaces/native-capability-composition:
+  en: 126abbe4080eb38b
+  zh: 5a227d6991dab385
 /workspaces/identity:
   en: d61a7e78bbc1fb56
   zh: 8397869f70cd5b28
@@ -24,5 +48,8 @@
   en: f4ae8ce5eb2ef329
   zh: 333106e86263be40
 /workspaces/consumers:
-  en: 6b592294ff18b4d3
-  zh: a48bec961b8182a9
+  en: bc31a70a5b1529ed
+  zh: 5055d16f76407251
+/workspaces/native-feed-authorization-views:
+  en: 06367840de69ed57
+  zh: a4f9b85733d24d5a

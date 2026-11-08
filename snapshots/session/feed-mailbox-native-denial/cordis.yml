@@ -1,0 +1,6 @@
+- id: credentials
+  disabled: false
+
+- insert:
+    - id: feed-controller
+      name: './feed-controller.mjs'

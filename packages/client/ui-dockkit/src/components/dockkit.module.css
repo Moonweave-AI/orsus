@@ -8,7 +8,7 @@
  * follows the embedder's content axis (`--dsh-content-font-size` and its
  * secondary step) so a surface reads at the same size as the page around it.
  * Emphasis — the drop caret, the drop-zone hint — takes the platform's accent
- * (`--dsw-alias-brand-primary-new-colorprimary-new-color`), not
+ * (`--dsw-alias-brand-accent`), not
  * `--dsw-alias-brand-primary`, which this platform binds to its near-black
  * (light) or near-white (dark) foreground. A hovered divider takes the
  * caption label ink instead, reading as a handle rather than a highlight.
@@ -351,7 +351,7 @@
 .slotCaret::before {
   width: 2px;
   height: 20px;
-  background: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  background: var(--dsw-alias-brand-accent);
 }
 
 /* The chip: a 28px tab whose title runs to the right inset. The close
@@ -679,8 +679,8 @@
    an accent dashed frame, and secondary ink for the glyph and caption. */
 .dockHint[data-dockkit-drop-active] .dockHintCard {
   color: var(--dsw-alias-label-secondary);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 8%, transparent);
-  border-color: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  background: color-mix(in srgb, var(--dsw-alias-brand-accent) 8%, transparent);
+  border-color: var(--dsw-alias-brand-accent);
 }
 
 .dockHintCard svg {

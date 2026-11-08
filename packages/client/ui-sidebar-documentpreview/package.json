@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+  "name": "@moonweaveai/dsh-client-ui-sidebar-documentpreview",
   "description": "Extensible Sidebar previews for Office documents, spreadsheets, Markdown, code, images, PDF, HTML, and plain text",
   "version": "0.2.1-rc.2",
   "publishConfig": {
@@ -7,7 +7,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
     "directory": "packages/client/ui-sidebar-documentpreview"
   },
   "type": "module",
@@ -29,14 +29,14 @@
   "dsh": {
     "client": {
       "inject": [
-        "@deepseek-ai/dsh-api-gateway",
-        "@deepseek-ai/dsh-api-workspace-files",
-        "@deepseek-ai/dsh-client-resources",
-        "@deepseek-ai/dsh-client-ui-sidebar-right",
-        "@deepseek-ai/dsh-client-ui-session",
-        "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-settings"
+        "@moonweaveai/dsh-api-gateway",
+        "@moonweaveai/dsh-api-workspace-files",
+        "@moonweaveai/dsh-client-resources",
+        "@moonweaveai/dsh-client-ui-sidebar-right",
+        "@moonweaveai/dsh-client-ui-session",
+        "@moonweaveai/dsh-api-remotes",
+        "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-settings"
       ],
       "platform": "web"
     }
@@ -47,29 +47,29 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-api-gateway": "workspace:*",
-    "@deepseek-ai/dsh-api-remotes": "workspace:*",
-    "@deepseek-ai/dsh-api-workspace-files": "workspace:*",
-    "@deepseek-ai/dsh-client-connection": "workspace:*",
-    "@deepseek-ai/dsh-client-locale": "workspace:*",
-    "@deepseek-ai/dsh-client-resources": "workspace:*",
-    "@deepseek-ai/dsh-client-store": "workspace:*",
-    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-dockkit": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-session": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-sidebar-right": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
-    "@deepseek-ai/dsh-office-to-pdf": "workspace:*",
-    "@deepseek-ai/dsh-host-webserver": "workspace:*",
-    "@deepseek-ai/dsh-session": "workspace:*",
-    "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-api-gateway": "workspace:*",
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
+    "@moonweaveai/dsh-api-workspace-files": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/dsh-client-resources": "workspace:*",
+    "@moonweaveai/dsh-client-store": "workspace:*",
+    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-dockkit": "workspace:*",
+    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
+    "@moonweaveai/dsh-client-ui-session": "workspace:*",
+    "@moonweaveai/dsh-client-ui-settings": "workspace:*",
+    "@moonweaveai/dsh-client-ui-sidebar-right": "workspace:*",
+    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-office-to-pdf": "workspace:*",
+    "@moonweaveai/dsh-host-webserver": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-util-workspace-path": "workspace:*",
     "@fortune-sheet/core": "1.0.4",
     "@fortune-sheet/react": "1.0.4",
     "@testing-library/react": "^16.3.3",
@@ -94,6 +94,6 @@
     "lib/types/**/*.d.ts"
   ],
   "dependencies": {
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@moonweaveai/schemastery": "workspace:~"
   }
 }

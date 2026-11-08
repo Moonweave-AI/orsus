@@ -2,11 +2,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
-} from '@deepseek-ai/dsh-client-test-runtime'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { apply, inject, type ViewTab } from '@deepseek-ai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/dsh-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { apply, inject, type ViewTab } from '@moonweaveai/dsh-client-ui-conversation/client'
 
 usePinnedBrowserLanguages('zh-CN')
 
@@ -134,6 +134,44 @@ describe('target-neutral Conversation apply wiring', () => {
     disposeView()
     await vi.waitFor(() => { expect(source?.getSnapshot()).toEqual([]) })
     await b.runtime.dispose()
+  })
+
+  it('refreshes live Views while another Controller generation is withdrawn before scoped cleanup', async () => {
+    const b = await bench()
+    const other = 'session-live' as SessionId
+    await b.runtime.sessions.add({ id: SID })
+    await b.runtime.sessions.add({ id: other })
+    const retired = b.runtime.sessions.retain(SID)
+    const live = b.runtime.sessions.retain(other)
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const restore = () => { report.mockRestore() }
+    let stop = () => {}
+    try {
+      b.runtime.slots.register({ name: 'conversation.view', id: 'chat', label: 'Chat' }, (() => null) as never)
+      b.runtime.ctx.uiSession.adapter.bindingSource(retired)
+      b.runtime.ctx.uiSession.adapter.bindingSource(live)
+      const liveConversation = b.runtime.ctx.uiConversation.binding(live.binding)
+      const activated = vi.spyOn(liveConversation, 'activate')
+      stop = b.runtime.sessions.list.subscribe(() => {
+        if (b.runtime.sessions.binding(SID) === undefined) b.runtime.ctx.locale.setLocale('en')
+      })
+      retired.release()
+      expect(b.runtime.sessions.binding(SID)).toBeUndefined()
+      expect(report.mock.calls.filter(([message]) => message === 'locale subscriber crashed:')).toEqual([])
+      expect(activated).toHaveBeenCalledWith('chat')
+      stop()
+      const replacement = b.runtime.sessions.retain(SID)
+      try {
+        expect(() => b.runtime.ctx.uiSession.adapter.bindingSource(replacement)).not.toThrow()
+        expect(() => { b.runtime.ctx.locale.setLocale('zh') }).not.toThrow()
+      } finally { replacement.release() }
+    } finally {
+      stop()
+      retired.release()
+      live.release()
+      await b.runtime.dispose()
+      restore()
+    }
   })
 
   it('removes services, entries, and declarations with the plugin fiber', async () => {

@@ -32,6 +32,18 @@ if (clientVersion === undefined) throw new Error('desktop build: the client envi
 /** Inline the one public build value the Node entry reads; every other variable stays a runtime lookup. */
 const clientVersionDefine = { 'process.env.DSH_CLIENT_VERSION': JSON.stringify(clientVersion) }
 
+// electron-builder selects the main and worker bundles by filename.
+const nodeEntryBundle = {
+  outDir: 'lib',
+  format: 'esm',
+  platform: 'node',
+  target: 'es2024',
+  fixedExtension: false,
+  dts: false,
+  clean: false,
+  codeSplitting: false,
+} as const
+
 export default defineConfig([
   {
     entry: ['lib/types/command-manager-entry.js'],
@@ -44,9 +56,10 @@ export default defineConfig([
     dts: false,
     clean: false,
     codeSplitting: false,
-    deps: { alwaysBundle: ['@deepseek-ai/dsh-atomic-write'] },
+    deps: { alwaysBundle: ['@moonweaveai/dsh-atomic-write'] },
   },
   {
+    ...nodeEntryBundle,
     entry: ['lib/types/main.js'],
     plugins: [packagedImportsPlugin(mainProcessImports)],
     define: clientVersionDefine,
@@ -56,7 +69,7 @@ export default defineConfig([
         plugins: [{
           name: 'desktop-brand-font',
           async generateBundle() {
-            for (const name of ['brand-font.css', 'montserrat-regular.woff2', 'montserrat-light.woff2', 'montserrat-medium.woff2', 'Montserrat-OFL.txt']) {
+            for (const name of ['brand-font.css', 'cantilune-display-400.woff2', 'cantilune-display-500.woff2', 'cantilune-display-600.woff2', 'montserrat-regular.woff2', 'montserrat-light.woff2', 'montserrat-medium.woff2', 'Montserrat-OFL.txt']) {
               this.emitFile({
                 type: 'asset',
                 fileName: name,
@@ -81,14 +94,12 @@ export default defineConfig([
         },
       })
     },
-    outDir: 'lib',
-    format: ['esm'],
-    platform: 'node',
-    target: 'es2024',
-    fixedExtension: false,
-    dts: false,
-    clean: false,
     deps: { neverBundle: ['electron'] },
+  },
+  {
+    ...nodeEntryBundle,
+    entry: ['lib/types/feed-worker.js'],
+    plugins: [packagedImportsPlugin(mainProcessImports)],
   },
   ...(['preload-app', 'preload-welcome', 'preload-platform-account', 'preload-mandatory', 'preload-update-dialog'] as const).map(name => ({
     // Sandboxed Electron preloads run as CommonJS even though the application package is ESM.

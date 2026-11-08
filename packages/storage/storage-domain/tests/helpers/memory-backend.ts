@@ -15,8 +15,8 @@
  * @module
  */
 
-import { StorageError } from '@deepseek-ai/dsh-storage'
-import type { KvFacet, KvUnit, KvUnitDescriptor, StorageBackend } from '@deepseek-ai/dsh-storage'
+import { stageKvMutations, StorageError } from '@moonweaveai/dsh-storage'
+import type { KvFacet, KvMutation, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/dsh-storage'
 
 /** One unit's medium: tables of records plus the global slot (`null` = never written). */
 export interface MemoryMedium {
@@ -43,6 +43,8 @@ export class MemoryMediaPool {
    * untouched after a durability failure.
    */
   failNextWrites = 0
+  /** Optional durability barrier for deterministic in-flight batch observations. */
+  beforeBatch?: (mutations: readonly KvMutation[]) => Promise<void>
 
   /** Consume one injected failure, throwing in a rejected write's place. */
   consumeInjectedFailure(): void {
@@ -67,6 +69,9 @@ class MemoryKvUnit implements KvUnit {
   private assertOpen(): void {
     if (this.closed) {
       throw new StorageError('closed', `memory unit '${this.descriptor.name}' is closed`)
+    }
+    if (this.pool.versions.get(this.descriptor.name) !== this.descriptor.version) {
+      throw new StorageError('version-mismatch', 'The memory unit changed format')
     }
   }
 
@@ -102,6 +107,28 @@ class MemoryKvUnit implements KvUnit {
     this.medium.global = value
   }
 
+  async batch(mutations: readonly KvMutation[]): Promise<void> {
+    this.assertOpen()
+    await this.pool.beforeBatch?.(mutations)
+    this.pool.consumeInjectedFailure()
+    const tables = new Map([...this.medium.tables].map(([name, records]) => [name, new Map(records)]))
+    let global = this.medium.global
+    for (const mutation of mutations) {
+      if (mutation.operation === 'global') global = mutation.value
+      else {
+        let records = tables.get(mutation.table)
+        if (records === undefined) {
+          records = new Map()
+          tables.set(mutation.table, records)
+        }
+        if (mutation.operation === 'put') records.set(mutation.key, mutation.value)
+        else records.delete(mutation.key)
+      }
+    }
+    this.medium.tables = tables
+    this.medium.global = global
+  }
+
   async close(): Promise<void> {
     if (this.closed) return
     this.closed = true
@@ -124,6 +151,28 @@ export class MemoryStorageBackend implements StorageBackend {
    */
   constructor(readonly pool: MemoryMediaPool = new MemoryMediaPool()) {
     this.kv = {
+      migrate: async (descriptor, migration) => {
+        if (this.closed) throw new StorageError('closed', 'memory backend is closed')
+        if (this.openUnits.has(descriptor.name)) throw new Error('The migration unit is already open')
+        if (this.pool.versions.get(descriptor.name) !== migration.fromVersion || descriptor.version <= migration.fromVersion) {
+          throw new StorageError('version-mismatch', 'The memory migration predecessor does not match')
+        }
+        const medium = this.pool.media.get(descriptor.name)
+        if (medium === undefined) throw new StorageError('version-mismatch', 'The memory predecessor is absent')
+        this.openUnits.add(descriptor.name)
+        try {
+          const snapshot = { tables: Object.fromEntries([...medium.tables].map(([name, rows]) => [name, Object.fromEntries(rows)])),
+            global: medium.global }
+          const mutations = migration.prepare(structuredClone(snapshot)), next = stageKvMutations(snapshot, descriptor, mutations)
+          await this.pool.beforeBatch?.(mutations)
+          this.pool.consumeInjectedFailure()
+          if (this.closed) throw new StorageError('closed', 'memory backend is closed')
+          medium.tables = new Map(Object.entries(next.tables).map(([name, rows]) => [name, new Map(Object.entries(rows))]))
+          medium.global = next.global
+          this.pool.versions.set(descriptor.name, descriptor.version)
+          return new MemoryKvUnit(this.pool, medium, descriptor, () => this.openUnits.delete(descriptor.name))
+        } catch (error) { this.openUnits.delete(descriptor.name); throw error }
+      },
       open: async (descriptor: KvUnitDescriptor): Promise<KvUnit> => {
         if (this.closed) {
           throw new StorageError('closed', 'memory backend is closed')

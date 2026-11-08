@@ -1,0 +1,35 @@
+{
+  "source": "Fanbox",
+  "flow": "F6",
+  "items": [
+    {
+      "id": "creator:22",
+      "title": "Beta",
+      "url": "https://beta.fanbox.cc/",
+      "summary": "Fanbox · browser-local visited creator\nBeta creator profile.",
+      "ref": "84406580907524ddf407d9963468cb310b5849367999517a77f9ede30bc08267"
+    },
+    {
+      "id": "creator:11",
+      "title": "Alpha",
+      "url": "https://alpha.fanbox.cc/",
+      "summary": "Fanbox · browser-local visited creator\nAlpha creator profile.",
+      "ref": "080e48107d3417a3f37750da99a53a67580e1e0e7b7e0f9ab99e30a95965556d"
+    }
+  ],
+  "selected": {
+    "item": {
+      "id": "creator:22",
+      "title": "Beta",
+      "url": "https://beta.fanbox.cc/",
+      "summary": "Fanbox · browser-local visited creator\nBeta creator profile.",
+      "ref": "84406580907524ddf407d9963468cb310b5849367999517a77f9ede30bc08267"
+    },
+    "content": {
+      "kind": "summary",
+      "origin": "native",
+      "text": "Beta creator profile.",
+      "format": "text"
+    }
+  }
+}

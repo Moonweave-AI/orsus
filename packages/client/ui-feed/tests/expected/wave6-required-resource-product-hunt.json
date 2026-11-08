@@ -1,0 +1,14 @@
+{
+  "source": "Product Hunt",
+  "flow": "F2",
+  "before": {
+    "flowLabel": "F2 Following or subscriptions · Resource required",
+    "resourceLabel": "Followed maker or topic URL",
+    "readDisabled": true
+  },
+  "submitted": {
+    "source": "feed-bce879427eb35f36",
+    "flow": "F2",
+    "resource": "https://www.producthunt.com/@fixture-maker"
+  }
+}

@@ -1,0 +1,16 @@
+.root {
+  display: block;
+  flex: none;
+}
+
+.primary.lightOnly { fill: #5c26c5; }
+.secondary.lightOnly { fill: #6c3ad0; }
+.orbit.lightOnly { fill: #ffce60; }
+
+.secondary.darkOnly { fill: #a84afa; }
+.orbit.darkOnly { fill: #fff0a0; }
+
+.darkOnly { display: none; }
+
+:global(body[data-ds-dark-theme]) .lightOnly { display: none; }
+:global(body[data-ds-dark-theme]) .darkOnly { display: inline; }

@@ -9,23 +9,24 @@ import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-direc
 
 import { startExternalActivation } from '../../subagent/tests/external-activation-helpers.ts'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context } from '@moonweaveai/cordis'
+import Schema from '@moonweaveai/schemastery'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import SubagentRuntime from '@deepseek-ai/dsh-subagent'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import type { Agent, AgentOptions } from '@deepseek-ai/dsh-agent'
+import SubagentRuntime from '@moonweaveai/dsh-subagent'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import type { Agent, AgentOptions } from '@moonweaveai/dsh-agent'
 import {
-  DeepSeekHarness,
+  CantiluneHarness,
   HarnessClient,
   SdkProtocolError,
-} from '@deepseek-ai/dsh-sdk-client'
-import { createProcessDeepSeekHarness } from '../../../sdk/client/src/api.ts'
+} from '@moonweaveai/dsh-sdk-client'
+import { createProcessCantiluneHarness } from '../../../sdk/client/src/api.ts'
 import type { RuntimeProcessOptions } from '../../../sdk/client/src/launch.ts'
-import type { DeepSeekHarnessOptions } from '@deepseek-ai/dsh-sdk-client'
-import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import type { CantiluneHarnessOptions } from '@moonweaveai/dsh-sdk-client'
+import { ReasoningEffortId } from '@moonweaveai/dsh-llm'
 import * as sdk from '../src/index.ts'
 import {
   DEFAULT_DISPOSE_EOF_GRACE_MS,
@@ -43,7 +44,7 @@ const existingPatch = fileURLToPath(new URL(
   import.meta.url,
 ))
 const defaultCreateHarness = runInternals.createHarness.bind(runInternals)
-let createdHarnessOptions: DeepSeekHarnessOptions[] = []
+let createdHarnessOptions: CantiluneHarnessOptions[] = []
 
 beforeEach(() => {
   createdHarnessOptions = []
@@ -61,7 +62,7 @@ beforeEach(() => {
       ...options.disposeEofGraceMs === undefined ? {} : { disposeEofGraceMs: options.disposeEofGraceMs },
       ...options.disposeGraceMs === undefined ? {} : { disposeGraceMs: options.disposeGraceMs },
     }
-    return createProcessDeepSeekHarness(runtime, options)
+    return createProcessCantiluneHarness(runtime, options)
   }
 })
 
@@ -83,24 +84,22 @@ function request(text = 'p', signal = new AbortController().signal, agentOptions
 }
 
 /** Mount the SDK backend pointed at the fake runtime, scripted by `fakeEnv`. */
-async function setup(fakeEnv: Record<string, string> = {}, config: Partial<sdk.Config> = {}) {
+async function setup(fakeEnv: Record<string, string> = {}, config: Partial<sdk.Config> = {}, defaultRoute = false) {
   const ctx = new Context()
   await ctx.plugin(SessionProjectionRegistry)
   await mountWorkingDirectoryFixture(ctx)
   await ctx.plugin(SubagentRuntime)
-  // The Config type models the post-validation shape, so the default registry
-  // name is stated here; the Loader-composition fixture omits providerName and
-  // exercises the schemastery default end to end.
-  await ctx.plugin(sdk, {
+  const configInput = {
     providerName: 'dsh-sdk',
     profile: 'sdk',
     patches: [],
     dshHome: process.cwd(),
-    provider: 'fake-provider',
-    model: 'fake-model',
+    ...(!defaultRoute && { provider: 'fake-provider', model: 'fake-model' }),
     env: fakeEnv,
     ...config,
-  })
+  }
+  const resolved = Schema.resolve(configInput, sdk.Config, {})[0] as sdk.Config
+  await ctx.plugin(sdk, resolved)
   return ctx
 }
 
@@ -157,7 +156,7 @@ describe('sdkChildOutcome', () => {
 describe('dsh-subagent-dsh-sdk provider', () => {
   it('constructs the production dsh-backed harness lazily', async () => {
     const harness = defaultCreateHarness({})
-    expect(harness).toBeInstanceOf((await import('@deepseek-ai/dsh-sdk-client')).DeepSeekHarness)
+    expect(harness).toBeInstanceOf((await import('@moonweaveai/dsh-sdk-client')).CantiluneHarness)
     await harness.close()
   })
 
@@ -196,11 +195,16 @@ describe('dsh-subagent-dsh-sdk provider', () => {
     await ctx.fiber.dispose()
   })
 
-  it('initializes the child with the configured provider/model/maxTokens and the parent cwd', async () => {
+  it.each([
+    { name: 'configured', route: { provider: 'fake-provider', model: 'fake-model' } },
+    { name: 'default', route: { provider: 'cantilune-official', model: 'deepseek-flash' } },
+  ])('initializes the child with the $name provider/model and configured maxTokens/parent cwd', async ({ name, route }) => {
     const tmp = mkdtempSync(join(tmpdir(), 'subagent-dsh-sdk-init-'))
     const recordFile = join(tmp, 'init.jsonl')
     try {
-      const ctx = await setup({ FAKE_RECORD_INIT: recordFile }, { maxTokens: 4096 })
+      const ctx = await setup({ FAKE_RECORD_INIT: recordFile }, {
+        ...(name === 'configured' && route), maxTokens: 4096,
+      }, name === 'default')
       const run = await startExternalActivation(ctx, 'dsh-sdk', request())
       await run.result
       await run.dispose()
@@ -208,8 +212,7 @@ describe('dsh-subagent-dsh-sdk provider', () => {
       const records = readFileSync(recordFile, 'utf8').trim().split('\n').map(line => JSON.parse(line) as Record<string, unknown>)
       expect(records).toEqual([{
         cwd: process.cwd(),
-        provider: 'fake-provider',
-        model: 'fake-model',
+        ...route,
         maxTokens: 4096,
       }])
       await ctx.fiber.dispose()
@@ -293,15 +296,15 @@ describe('dsh-subagent-dsh-sdk provider', () => {
     process.env.DSH_TEST_AMBIENT_SECRET_KEY = 'leak-me-not'
     try {
       const ctx = await setup({
-        FAKE_ECHO_ENV: 'DSH_TEST_AMBIENT_SECRET_KEY,DEEPSEEK_API_KEY',
-        DEEPSEEK_API_KEY: 'explicit-child-key',
+        FAKE_ECHO_ENV: 'DSH_TEST_AMBIENT_SECRET_KEY,CANTILUNE_API_KEY',
+        CANTILUNE_API_KEY: 'explicit-child-key',
         FAKE_TEXT: 'done',
       })
       const run = await startExternalActivation(ctx, 'dsh-sdk', request())
       const result = await run.result
       const answer = text(result.output)
       expect(answer).toContain('DSH_TEST_AMBIENT_SECRET_KEY=\n')
-      expect(answer).toContain('DEEPSEEK_API_KEY=explicit-child-key')
+      expect(answer).toContain('CANTILUNE_API_KEY=explicit-child-key')
       await run.dispose()
       await ctx.fiber.dispose()
     } finally {
@@ -415,7 +418,7 @@ describe('dsh-subagent-dsh-sdk provider', () => {
 
   it('reports only safe shutdown facts when cancelled startup rollback fails', async () => {
     const rawCleanup = 'cancelled shutdown leaked SECRET_TOKEN'
-    const spy = vi.spyOn(DeepSeekHarness.prototype, 'close').mockImplementation(async function (this: DeepSeekHarness) {
+    const spy = vi.spyOn(CantiluneHarness.prototype, 'close').mockImplementation(async function (this: CantiluneHarness) {
       spy.mockRestore()
       await this.close()
       throw new Error(rawCleanup)
@@ -449,8 +452,8 @@ describe('dsh-subagent-dsh-sdk provider', () => {
 
   it('keeps an initialize failure authoritative when a later abort flag is already set', async () => {
     const rawFailure = new SdkProtocolError('scripted initialize rejection')
-    const start = vi.spyOn(DeepSeekHarness.prototype, 'start').mockRejectedValue(rawFailure)
-    const close = vi.spyOn(DeepSeekHarness.prototype, 'close').mockResolvedValue()
+    const start = vi.spyOn(CantiluneHarness.prototype, 'start').mockRejectedValue(rawFailure)
+    const close = vi.spyOn(CantiluneHarness.prototype, 'close').mockResolvedValue()
     try {
       const controller = new AbortController()
       const pending = startSdkRun(request('p', controller.signal), {
@@ -815,7 +818,7 @@ describe('dsh-subagent-dsh-sdk provider', () => {
   it('wraps a shutdown rejection with safe facts after the runtime is reaped', async () => {
     const rawCleanup = 'shutdown failed at /private/path SECRET_TOKEN'
     const ctx = await setup()
-    const spy = vi.spyOn(DeepSeekHarness.prototype, 'close').mockImplementation(async function (this: DeepSeekHarness) {
+    const spy = vi.spyOn(CantiluneHarness.prototype, 'close').mockImplementation(async function (this: CantiluneHarness) {
       spy.mockRestore()
       await this.close()
       throw new Error(rawCleanup)

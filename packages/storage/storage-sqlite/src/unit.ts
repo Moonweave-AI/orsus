@@ -1,15 +1,15 @@
 /**
  * One opened SQLite KV unit: prepared per-table statements over the
  * `u_<unit>_<table>` record tables plus this unit's row in the shared
- * `unit_globals` table. Each primitive is a single statement, so atomicity
- * comes from SQLite itself — no explicit transactions, and no write queue
+ * `unit_globals` table. Each primitive is a single statement; batches use one
+ * immediate transaction. There is no write queue
  * (write ordering is the caller's responsibility per the KV contract).
- * @module @deepseek-ai/dsh-storage-sqlite/unit
+ * @module @moonweaveai/dsh-storage-sqlite/unit
  */
 
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
-import { StorageError } from '@deepseek-ai/dsh-storage'
-import type { KvUnit, KvUnitDescriptor } from '@deepseek-ai/dsh-storage'
+import { StorageError } from '@moonweaveai/dsh-storage'
+import type { KvMutation, KvSnapshot, KvUnit, KvUnitDescriptor } from '@moonweaveai/dsh-storage'
 import { recordTableName } from './schema.ts'
 
 /** Prepared statements for one declared table. */
@@ -34,11 +34,15 @@ export class SqliteKvUnit implements KvUnit {
    * @param db - Open database handle owned by the backend (never closed here).
    * @param descriptor - Validated descriptor whose record tables already exist.
    * @param onClose - Backend callback releasing this unit's open-name slot.
+   * @param assertBackendHealthy - Reject every operation after shared-connection failure.
+   * @param onUncertain - Quarantine the backend after rollback failure.
    */
   constructor(
-    db: DatabaseSync,
+    private readonly db: DatabaseSync,
     private readonly descriptor: KvUnitDescriptor,
     private readonly onClose: () => void,
+    private readonly assertBackendHealthy: () => void,
+    private readonly onUncertain: (error: StorageError) => void,
   ) {
     for (const table of descriptor.tables) {
       // Both name segments are validated against UNIT_NAME_RE by the backend,
@@ -62,25 +66,32 @@ export class SqliteKvUnit implements KvUnit {
       : undefined
   }
 
-  loadAll(): Promise<{ tables: Record<string, Record<string, unknown>>; global: unknown }> {
-    return this.settle(() => {
-      const tables: Record<string, Record<string, unknown>> = {}
-      for (const [name, statements] of this.tables) {
-        // Null prototype: record keys are arbitrary strings, so '__proto__'
-        // must land as an own property instead of mutating the prototype.
-        const records: Record<string, unknown> = Object.create(null) as Record<string, unknown>
-        for (const row of statements.selectAll.all() as Array<{ key: string; value: string }>) {
-          records[row.key] = this.parseValue(row.value, `table '${name}' key '${row.key}'`)
-        }
-        tables[name] = records
+  loadAll(): Promise<KvSnapshot> {
+    return this.settle(() => this.readSnapshot())
+  }
+
+  /**
+   * Read synchronous records inside a provider-owned migration transaction.
+   * @returns current opaque records; no writes or transaction changes occur.
+   */
+  readSnapshot(): KvSnapshot {
+    this.ensureOpen()
+    const tables: Record<string, Record<string, unknown>> = {}
+    for (const [name, statements] of this.tables) {
+      // Null prototype: record keys are arbitrary strings, so '__proto__'
+      // must land as an own property instead of mutating the prototype.
+      const records: Record<string, unknown> = Object.create(null) as Record<string, unknown>
+      for (const row of statements.selectAll.all() as Array<{ key: string; value: string }>) {
+        records[row.key] = this.parseValue(row.value, `table '${name}' key '${row.key}'`)
       }
-      let global: unknown = null
-      if (this.globalSelect !== undefined) {
-        const row = this.globalSelect.get(this.descriptor.name) as { value: string } | undefined
-        if (row !== undefined) global = this.parseValue(row.value, 'global slot')
-      }
-      return { tables, global }
-    })
+      tables[name] = records
+    }
+    let global: unknown = null
+    if (this.globalSelect !== undefined) {
+      const row = this.globalSelect.get(this.descriptor.name) as { value: string } | undefined
+      if (row !== undefined) global = this.parseValue(row.value, 'global slot')
+    }
+    return { tables, global }
   }
 
   /** Parse one stored value column, mapping bad JSON to `malformed-medium`. */
@@ -97,24 +108,59 @@ export class SqliteKvUnit implements KvUnit {
   }
 
   putRecord(table: string, key: string, value: unknown): Promise<void> {
-    return this.settle(() => {
-      this.statementsFor(table).upsert.run(key, JSON.stringify(value))
-    })
+    return this.batch([{ operation: 'put', table, key, value }])
   }
 
   deleteRecord(table: string, key: string): Promise<void> {
-    return this.settle(() => {
-      this.statementsFor(table).remove.run(key)
-    })
+    return this.batch([{ operation: 'delete', table, key }])
   }
 
   setGlobal(value: unknown): Promise<void> {
+    return this.batch([{ operation: 'global', value }])
+  }
+
+  batch(mutations: readonly KvMutation[]): Promise<void> {
     return this.settle(() => {
-      if (this.globalUpsert === undefined) {
-        throw new Error(`kv unit '${this.descriptor.name}' declared no global slot`)
+      if (mutations.length === 0) return
+      this.db.exec('BEGIN IMMEDIATE')
+      try {
+        this.ensureOpen()
+        this.applyMutations(mutations)
+        this.db.exec('COMMIT')
+      } catch (error) {
+        try {
+          if (this.db.isTransaction) this.db.exec('ROLLBACK')
+        } catch (rollbackError) {
+          const uncertain = new StorageError('commit-uncertain', `kv unit '${this.descriptor.name}' could not roll back its batch; close and reopen the backend before further use`, {
+            cause: new AggregateError([error, rollbackError]),
+          })
+          this.onUncertain(uncertain)
+          throw uncertain
+        }
+        throw error
       }
-      this.globalUpsert.run(this.descriptor.name, JSON.stringify(value))
     })
+  }
+
+  /**
+   * Apply finite row mutations inside an already-open provider transaction.
+   * @param mutations - Ordered mutations confined to this unit's declared tables.
+   */
+  applyMutations(mutations: readonly KvMutation[]): void {
+    this.ensureOpen()
+    if (!this.db.isTransaction) throw new Error('SQLite row staging requires an active transaction')
+    for (const mutation of mutations) {
+      if (mutation.operation === 'global') {
+        if (this.globalUpsert === undefined) {
+          throw new Error(`kv unit '${this.descriptor.name}' declared no global slot`)
+        }
+        this.globalUpsert.run(this.descriptor.name, JSON.stringify(mutation.value))
+      } else {
+        const statements = this.statementsFor(mutation.table)
+        if (mutation.operation === 'put') statements.upsert.run(mutation.key, JSON.stringify(mutation.value))
+        else statements.remove.run(mutation.key)
+      }
+    }
   }
 
   close(): Promise<void> {
@@ -144,6 +190,10 @@ export class SqliteKvUnit implements KvUnit {
     if (this.closed) {
       throw new StorageError('closed', `kv unit '${this.descriptor.name}' is closed`)
     }
+    this.assertBackendHealthy()
+    const row = this.db.prepare('SELECT version FROM units WHERE name = ?').get(this.descriptor.name) as { version: number } | undefined
+    if (row?.version !== this.descriptor.version) throw new StorageError('version-mismatch',
+      `kv unit '${this.descriptor.name}' changed format; close and reopen before further use`)
   }
 
   private statementsFor(table: string): TableStatements {

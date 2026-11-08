@@ -1,0 +1,65 @@
+{
+  "name": "@moonweaveai/dsh-experimental-messages",
+  "description": "Experimental local message stream: authorized import, durable journal, and read-only query tools",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/messages"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json",
+    "./capture-types": {
+      "types": "./lib/types/capture-types.d.ts",
+      "default": "./lib/types/capture-types.js"
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "native/qq/entry.cjs",
+    "native/qq/prepare_macos.py",
+    "native/macos/prepare_hosted_wechat_reader.py",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-settings": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
+  },
+  "dependencies": {
+    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-feed-collector": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "silk-wasm": "3.7.1"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/cordis-plugin-include": "workspace:~",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-loader-smoke": "workspace:*",
+    "@moonweaveai/dsh-settings": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-subprocess-local": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+  }
+}

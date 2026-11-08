@@ -1,0 +1,10 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/moonweave/changes/README.md
+/:
+  en: b80d1bca7ef2c589
+  zh: e6d23d44ba8113ba
+/moonweave-change-records:
+  en: 8e2dce6b91e6c13b
+  zh: 62f9bbfed6a51970

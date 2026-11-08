@@ -1,0 +1,26 @@
+[
+  {
+    "reply": "10",
+    "identity": "AA"
+  },
+  {
+    "reply": "20",
+    "identity": null
+  },
+  {
+    "reply": "30",
+    "identity": null
+  },
+  {
+    "reply": "40",
+    "identity": "BB"
+  },
+  {
+    "reply": "50",
+    "identity": null
+  },
+  {
+    "reply": "60",
+    "identity": "AA"
+  }
+]

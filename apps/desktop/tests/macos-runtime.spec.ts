@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { signMacOSRuntime } from '../scripts/macos-runtime.ts'
+import { signMacOSCodeTree, signMacOSRuntime } from '../scripts/macos-runtime.ts'
 import { signMacOSRuntimeCode, verifyMacOSRuntimeCode } from '../scripts/verify-macos-signature.mjs'
 
 vi.mock('../scripts/verify-macos-signature.mjs', () => ({ signMacOSRuntimeCode: vi.fn(), verifyMacOSRuntimeCode: vi.fn() }))
@@ -17,6 +17,16 @@ afterEach(() => {
   vi.resetAllMocks()
   for (const path of roots.splice(0)) rmSync(path, { recursive: true, force: true })
 })
+it('signs Mach-O files beside the primary runtime and ignores a missing tree', async () => {
+  await expect(signMacOSCodeTree(join(root(), 'missing'), 'com.example.app', identity)).resolves.toBe(0)
+  const path = root()
+  mkdirSync(join(path, 'searx'))
+  writeFileSync(join(path, 'searx', 'native.so'), Buffer.from('cffaedfe00000000', 'hex'))
+  writeFileSync(join(path, 'readme.txt'), 'text')
+  await expect(signMacOSCodeTree(path, 'com.example.app', identity)).resolves.toBe(1)
+  expect(signMacOSRuntimeCode).toHaveBeenCalledWith(join(path, 'searx', 'native.so'), expect.stringMatching(/^com\.example\.app\.runtime\.[a-f0-9]{64}$/u), identity, undefined)
+})
+
 it('signs Mach-O files in their final locations and verifies each signature', async () => {
   const path = root()
   writeFileSync(join(path, 'addon.node'), Buffer.from('cffaedfe00000000', 'hex'))

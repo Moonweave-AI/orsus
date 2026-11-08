@@ -1,4 +1,4 @@
-import { Context } from '@deepseek-ai/cordis'
+import { Context } from '@moonweaveai/cordis'
 import type {
   AgentContext,
   ISessions,
@@ -7,11 +7,11 @@ import type {
   SessionReference,
   SessionRetainInfo,
   SessionSnapshot,
-} from '@deepseek-ai/dsh-api-session-controller/client'
-import { MutableSessionEventSource } from '@deepseek-ai/dsh-api-session-controller/client'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { HostObservable, RootStandardSourceContribution } from '@deepseek-ai/dsh-client-ui-slots'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+} from '@moonweaveai/dsh-api-session-controller/client'
+import { MutableSessionEventSource } from '@moonweaveai/dsh-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { HostObservable, RootStandardSourceContribution } from '@moonweaveai/dsh-client-ui-slots'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   apply,
@@ -325,6 +325,29 @@ describe('UiSession bindings', () => {
     expect(second.getSnapshot()).toBe(secondSnapshot)
     expect(secondChanged).not.toHaveBeenCalled()
     expect(() => service.bindingSource(firstRef)).toThrow('released')
+  })
+
+  it('publishes explicit absence instead of resolving contributions for a withdrawn owner awaiting cleanup', () => {
+    const ctx = new Context()
+    const bench = createSessionsBench(ctx)
+    const service = createUiSession(ctx, bench)
+    const old = bench.binding(sessionId('retired'))
+    const live = bench.binding(sessionId('live'))
+    const first = service.bindingSource(bench.reference(old))
+    const second = service.bindingSource(bench.reference(live))
+    const cleanup = vi.fn()
+    old.ctx.effect(() => cleanup)
+    const original = bench.resolveBinding.getMockImplementation()!
+    bench.resolveBinding.mockImplementation(id => id === old.sessionId ? undefined : original(id))
+    const resolve = vi.fn((binding: SessionBinding) => {
+      if (binding === old) throw new Error('withdrawn owner must not be materialized')
+      return { props: { ready: true } }
+    })
+    expect(() => service.provide({ props: ['ready'], resolve })).not.toThrow()
+    expect(first.getSnapshot()).toBe(service.bindingSource(undefined).getSnapshot())
+    expect(second.getSnapshot().props.ready).toBe(true)
+    expect(resolve).toHaveBeenCalledTimes(1)
+    expect(cleanup).not.toHaveBeenCalled()
   })
 
   it('does not let old Context cleanup remove a same-id replacement source', async () => {

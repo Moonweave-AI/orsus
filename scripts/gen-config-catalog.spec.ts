@@ -1,4 +1,4 @@
-/** Shared schema aliases must retain the catalog's declared-field checks. */
+/** Config wrappers and shared schema aliases must retain declared-field checks. */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,7 +10,7 @@ import { generatedRegions } from './translation-pairing.ts'
 
 const roots: string[] = []
 const sharedSchema = `
-import Schema from '@deepseek-ai/schemastery'
+import Schema from '@moonweaveai/schemastery'
 export interface LaunchConfig {
   /** Browser ownership mode. */
   mode: 'launch'
@@ -59,6 +59,51 @@ export function apply(ctx: unknown, config: Config): void {}
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+describe('volatile config catalog', () => {
+  function volatileFixture(nestedFields: string, mode: 'root' | 'field', wrapperModule = '@moonweaveai/cordis') {
+    const { root, write } = fixture()
+    write('packages/test/provider/src/index.ts', `
+import type { Volatile as Live } from '${wrapperModule}'
+import type { Volatile } from '@moonweaveai/cosmokit'
+import Schema from '@moonweaveai/schemastery'
+export interface Config {
+  /** Settings carried by a live handle. */
+  profile: ${mode === 'field' ? 'Volatile<Profile>' : 'Profile'}
+}
+interface Profile {
+  /** Display name. */
+  name: string
+}
+export default class Provider {
+  static Config = Schema.object({ profile: Schema.object({ ${nestedFields} }).required()${mode === 'field' ? '.volatile()' : ''} }).required()${mode === 'root' ? '.volatile()' : ''}
+  constructor(ctx: unknown, config: ${mode === 'root' ? 'Live<Config>' : 'Config'}) {}
+}
+`)
+    return root
+  }
+
+  it('pastes the payload declaration and enumerates nested schema keys', () => {
+    const provider = collectConfigCatalog(volatileFixture('name: Schema.string()', 'root'))
+      .find(entry => entry.pkg === '@test/provider')
+    expect(provider?.configTypeName).toBe('Config')
+    expect(provider?.pastes?.map(paste => paste.text)).toEqual([
+      'export interface Config {\n  /** Settings carried by a live handle. */\n  profile: Profile\n}',
+      'interface Profile {\n  /** Display name. */\n  name: string\n}',
+    ])
+    expect(provider?.schemaKeys).toEqual(['profile', 'profile.name'])
+  })
+
+  it.each(['root', 'field'] as const)('rejects an undeclared schema field inside a volatile %s', (mode) => {
+    const root = volatileFixture('name: Schema.string(), hidden: Schema.string()', mode)
+    expect(() => collectConfigCatalog(root)).toThrow("schema validates key 'profile.hidden' but config type 'Config' declares no such member")
+  })
+
+  it('does not unwrap a same-named type imported from an unrelated package', () => {
+    const root = volatileFixture('name: Schema.string()', 'root', '@test/runtime')
+    expect(() => collectConfigCatalog(root)).toThrow('is not a plain type-name reference')
+  })
 })
 
 describe('shared config schema catalog', () => {
@@ -159,14 +204,14 @@ export const Shared = Schema.union([MissingSchema])
 describe('config catalog rendering', () => {
   const entries = (inject: string[]): CatalogEntry[] => [
     {
-      pkg: '@deepseek-ai/dsh-demo',
+      pkg: '@moonweaveai/dsh-demo',
       dir: 'packages/demo/demo',
       entry: 'packages/demo/demo/src/index.ts',
       kind: 'config',
       inject,
       pastes: [{ text: 'export interface DemoConfig {}', source: 'packages/demo/demo/src/index.ts:3' }],
     },
-    { pkg: '@deepseek-ai/dsh-plain', dir: 'packages/demo/plain', entry: 'packages/demo/plain/src/index.ts', kind: 'no-config', inject },
+    { pkg: '@moonweaveai/dsh-plain', dir: 'packages/demo/plain', entry: 'packages/demo/plain/src/index.ts', kind: 'no-config', inject },
   ]
   const paths = translationPairPaths('docs/config-catalog.md')
   const record = (inject: string[]) => computeTranslationPairingRecord(
@@ -179,7 +224,7 @@ describe('config catalog rendering', () => {
   it('keeps package data in generated regions shared by both languages', () => {
     const en = generatedRegions(render(entries(['jobs']), 'en')).map(region => region.text)
     expect(en.map(region => region.split('\n')[0])).toEqual([
-      '<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-demo -->',
+      '<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-demo -->',
       '<!-- BEGIN GENERATED config-catalog:no-config -->',
       '<!-- BEGIN GENERATED config-catalog:seam -->',
       '<!-- BEGIN GENERATED config-catalog:library -->',

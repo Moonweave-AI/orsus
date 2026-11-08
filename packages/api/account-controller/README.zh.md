@@ -3,7 +3,7 @@ description: "账号页面使用经过认证的 Remote 操作和快照流。控�
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-api-account-controller
+# @moonweaveai/dsh-api-account-controller
 
 [English](README.md) | 中文
 
@@ -56,4 +56,4 @@ account 命名空间提供 getState、getProfile / getBalance、getUnnotifiedBon
 <a id="dev-note"></a>
 ### 开发备注
 
-[桌面登录决策](../../../.agents/notes/implemented/architecture/2026-09-14-deepseek-account-login.zh.md)记录取消和存储的职责。
+[桌面登录决策](../../../.agents/notes/implemented/architecture/2026-09-14-cantilune-account-login.zh.md)记录取消和存储的职责。

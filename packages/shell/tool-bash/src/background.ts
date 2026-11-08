@@ -3,13 +3,13 @@
  * registry records, the pull sources it pumps, and the ring read a foreground
  * call renders when it stops waiting.
  *
- * @module @deepseek-ai/dsh-tool-bash/background
+ * @module @moonweaveai/dsh-tool-bash/background
  */
 
-import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
-import { escalationHintMarker, sandboxDenialMarker } from '@deepseek-ai/dsh-sandbox'
-import type { ShellProcess, ShellSandboxInfo } from '@deepseek-ai/dsh-shell'
-import type { JobChunk, JobHooks, JobOutcome, JobOutputSource } from '@deepseek-ai/dsh-jobs'
+import type { SandboxMode } from '@moonweaveai/dsh-sandbox'
+import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/dsh-sandbox'
+import type { ShellProcess, ShellSandboxInfo } from '@moonweaveai/dsh-shell'
+import type { JobChunk, JobHooks, JobOutcome, JobOutputSource } from '@moonweaveai/dsh-jobs'
 
 /**
  * Sandbox facts worth the terminal detail: a runner that never ran the

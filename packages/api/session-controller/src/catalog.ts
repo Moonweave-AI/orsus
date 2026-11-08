@@ -1,10 +1,10 @@
 /** Shared projection of the live LLM registry into the browser model catalog. */
 
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { credentialRef } from '@deepseek-ai/dsh-credentials'
-import type {} from '@deepseek-ai/dsh-settings'
-import type { LlmModelInfo } from '@deepseek-ai/dsh-llm'
-import type { Context } from '@deepseek-ai/cordis'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { credentialRef } from '@moonweaveai/dsh-credentials'
+import type {} from '@moonweaveai/dsh-settings'
+import type { LlmModelInfo } from '@moonweaveai/dsh-llm'
+import type { Context } from '@moonweaveai/cordis'
 import type {
   ModelCatalog,
   ModelReasoning,
@@ -102,7 +102,7 @@ export async function hasProviderApiKey(ctx: Context): Promise<boolean> {
   }
   const namespaces = settings.describe({ redactSecrets: true })
   for (const provider of ctx.llm.listConfigurableProviders()) {
-    if (provider.provider === 'deepseek-account') continue
+    if (provider.provider === 'cantilune-account') continue
     let profile = namespaces.find(namespace => namespace.ns === provider.settingsNs)?.value
     for (const key of provider.settingsPath) {
       profile = typeof profile === 'object' && profile !== null ? Reflect.get(profile, key) : undefined

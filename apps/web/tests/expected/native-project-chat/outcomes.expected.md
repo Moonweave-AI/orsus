@@ -1,0 +1,28 @@
+canti_agent_control
+canti_agent_dispatch
+canti_agent_observe
+canti_artifact_submit
+canti_content_edit
+canti_content_find
+canti_content_organize
+canti_content_read
+canti_project_apply
+canti_project_plan
+canti_project_query
+canti_review_decide
+canti_space_apply
+canti_space_query
+canti_task_apply
+canti_task_plan
+canti_task_query
+canti_task_transition
+canti_team_apply
+canti_team_query
+
+project: Diffusion literature review
+active plan version: 1
+tasks: Compare diffusion training objectives; Draft the evidence synthesis
+assigned team profiles: 2
+execution Session: real
+run phase: submitted
+independent acceptances: 0

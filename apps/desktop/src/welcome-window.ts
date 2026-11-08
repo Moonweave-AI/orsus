@@ -1,4 +1,4 @@
-import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 /** Native welcome window and its presentation-only renderer. */
 
 import { join } from 'node:path'
@@ -66,7 +66,9 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     active = false
     for (const channel of [
       WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.saveApiKey,
-      WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.copyLink,
+      WELCOME_IPC.providers, WELCOME_IPC.models,
+      WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.register, WELCOME_IPC.password, WELCOME_IPC.oauth,
+      WELCOME_IPC.cancel, WELCOME_IPC.copyLink,
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -93,16 +95,42 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     } else throw new Error('desktop welcome: invalid analytics event')
   })
   ipcMain.handle(WELCOME_IPC.takeNotice, async (event) => { assertSender(event); return operations.takeNotice() })
-  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, value: unknown) => {
+  ipcMain.handle(WELCOME_IPC.providers, (event) => {
     assertSender(event)
-    if (typeof value !== 'string' || !/^[\x21-\x7e]+$/.test(value)) return { ok: false }
-    return operations.saveApiKey(value)
+    return operations.listProviders()
+  })
+  ipcMain.handle(WELCOME_IPC.models, (event, providerId: unknown, apiKey: unknown) => {
+    assertSender(event)
+    if (typeof providerId !== 'string' || typeof apiKey !== 'string') return []
+    return operations.listModels(providerId, apiKey)
+  })
+  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, providerId: unknown, value: unknown) => {
+    assertSender(event)
+    if (typeof providerId !== 'string' || providerId.length === 0 || typeof value !== 'string' || !/^[\x21-\x7e]+$/.test(value)) return { ok: false }
+    return operations.saveApiKey(providerId, value)
   })
   ipcMain.handle(WELCOME_IPC.skip, async (event) => {
     assertSender(event)
     await operations.skip()
   })
   ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
+  ipcMain.handle(WELCOME_IPC.register, async (event, email: unknown, password: unknown) => {
+    assertSender(event)
+    if (typeof email !== 'string' || typeof password !== 'string') throw new Error('desktop welcome: invalid registration')
+    return operations.register(email, password)
+  })
+  ipcMain.handle(WELCOME_IPC.password, async (event, email: unknown, password: unknown) => {
+    assertSender(event)
+    if (typeof email !== 'string' || typeof password !== 'string') throw new Error('desktop welcome: invalid sign-in')
+    return operations.signInWithPassword(email, password)
+  })
+  ipcMain.handle(WELCOME_IPC.oauth, async (event, provider: unknown, intent: unknown) => {
+    assertSender(event)
+    if ((provider !== 'google' && provider !== 'github' && provider !== 'apple') || (intent !== 'login' && intent !== 'register')) {
+      throw new Error('desktop welcome: invalid provider')
+    }
+    return operations.startOAuth(provider, intent)
+  })
   ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
     assertSender(event)
     if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')

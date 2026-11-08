@@ -2,18 +2,22 @@
 /** Login choices, timeout recovery, and manual cancellation. */
 import { cleanup, fireEvent, render, screen, act } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import { SignInDialog } from '../src/client/SignInDialog.tsx'
 import { en, zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 const id = 'login-attempt' as SignInAttemptId
 function dialogProps(attempt: AccountView['attempt'], copy: typeof en | typeof zh = en, colorScheme: 'light' | 'dark' = 'dark') {
-  const start = vi.fn(async () => {})
   const cancel = vi.fn(async () => {})
   const close = vi.fn()
   const useApiKey = vi.fn()
-  return { start, cancel, close, useApiKey, colorScheme, t: (key: keyof typeof en) => copy[key],
+  const clearLoginFailure = vi.fn()
+  const registerAccount = vi.fn(async () => {})
+  const signInWithPassword = vi.fn(async () => {})
+  const startOAuth = vi.fn(async () => {})
+  return { cancel, close, useApiKey, clearLoginFailure, registerAccount, signInWithPassword, startOAuth, colorScheme,
+    t: (key: keyof typeof en) => copy[key],
     account: { view: { status: 'signed-out' as const, attempt, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } }, details: undefined, avatar: undefined, failed: false } }
 }
 function mount(attempt: AccountView['attempt'], copy: typeof en | typeof zh = en, colorScheme: 'light' | 'dark' = 'dark') {
@@ -26,14 +30,15 @@ it.each([en, zh])('offers sign in or the existing API key editor', async (copy) 
   await expect(`${screen.getByRole('dialog').textContent}\n`).toMatchFileSnapshot(`./expected/login-${copy === en ? 'en' : 'zh'}.txt`)
   fireEvent.click(screen.getByRole('button', { name: copy.addApiKey }))
   expect(props.useApiKey).toHaveBeenCalledOnce()
-  expect(props.start).not.toHaveBeenCalled()
 })
 it.each([en, zh])('requires a user action after timeout', async (copy) => {
   const props = mount({ id, phase: 'expired', errorCode: 'expired' }, copy)
-  expect(props.start).not.toHaveBeenCalled()
   await expect(`${screen.getByRole('dialog').textContent}\n`).toMatchFileSnapshot(`./expected/login-timeout-${copy === en ? 'en' : 'zh'}.txt`)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.retry })) })
-  expect(props.start).toHaveBeenCalledOnce()
+  expect(props.clearLoginFailure).toHaveBeenCalledOnce()
+  expect(props.cancel).toHaveBeenCalledExactlyOnceWith(id)
+  expect(screen.getByLabelText(copy.email)).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: copy.timeoutTitle })).toBeNull()
 })
 it.each([en, zh])('shows waiting actions and cancels before dismissing', async (copy) => {
   const props = mount({ id, phase: 'waiting-browser', authorizeUrl: 'https://platform.deepseek.com/dsh/authorize?state=example' }, copy)
@@ -116,7 +121,6 @@ it.each([en, zh])('shows a temporary copy failure without interrupting sign-in',
     act(() => { vi.advanceTimersByTime(1) })
     expect(screen.getByRole('button', { name: copy.copyLink })).toBeTruthy()
     expect(props.cancel).not.toHaveBeenCalled()
-    expect(props.start).not.toHaveBeenCalled()
   } finally {
     cleanup()
     vi.useRealTimers()
@@ -137,10 +141,10 @@ it.each([en, zh])('shows an error during an active attempt and waits for cancell
   props.cancel.mockReturnValueOnce(cancelled.promise)
   fireEvent.click(screen.getByRole('button', { name: copy.retry }))
   expect(props.cancel).toHaveBeenCalledExactlyOnceWith(id)
-  expect(props.start).not.toHaveBeenCalled()
+  expect(props.clearLoginFailure).toHaveBeenCalledOnce()
   expect(screen.getByRole('button', { name: copy.retry }).hasAttribute('disabled')).toBe(true)
   await act(async () => { cancelled.resolve(undefined); await cancelled.promise })
-  expect(props.start).toHaveBeenCalledOnce()
+  expect(screen.getByRole('button', { name: copy.retry }).hasAttribute('disabled')).toBe(false)
 })
 
 it('does not start another attempt when cancellation fails', async () => {
@@ -150,7 +154,6 @@ it('does not start another attempt when cancellation fails', async () => {
   props.cancel.mockRejectedValueOnce(new Error('cancel unavailable'))
   render(<SignInDialog {...props} />)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retry })) })
-  expect(props.start).not.toHaveBeenCalled()
   expect(screen.getByRole('dialog', { name: en.failureTitle })).toBeTruthy()
   expect(screen.getByRole('button', { name: en.retry }).hasAttribute('disabled')).toBe(false)
 })
@@ -170,8 +173,10 @@ it('keeps an outstanding start open until the request settles', async () => {
   const props = mount(null)
   cleanup()
   const pending = Promise.withResolvers<undefined>()
-  props.start.mockReturnValueOnce(pending.promise)
+  props.signInWithPassword.mockReturnValueOnce(pending.promise)
   render(<SignInDialog {...props} />)
+  fireEvent.change(screen.getByLabelText(en.email), { target: { value: 'person@example.com' } })
+  fireEvent.change(screen.getByLabelText(en.password), { target: { value: 'correct-horse' } })
   fireEvent.click(screen.getByRole('button', { name: en.signIn }))
   fireEvent.click(screen.getByRole('button', { name: en.close }))
   expect(props.close).not.toHaveBeenCalled()
@@ -185,8 +190,10 @@ it('does not report workspace login views or login choices', async () => {
   const props = { ...dialogProps(null), track }
   const view = render(<SignInDialog {...props} />)
   view.rerender(<SignInDialog {...props} colorScheme="light" />)
+  fireEvent.change(screen.getByLabelText(en.email), { target: { value: 'person@example.com' } })
+  fireEvent.change(screen.getByLabelText(en.password), { target: { value: 'correct-horse' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.signIn })) })
-  expect(props.start).toHaveBeenCalledOnce()
+  expect(props.signInWithPassword).toHaveBeenCalledOnce()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.addApiKey })) })
   expect(props.useApiKey).toHaveBeenCalledOnce()
   expect(track).not.toHaveBeenCalled()
@@ -196,7 +203,8 @@ it.each([en, zh])('shows network advice only when the login request received no 
   const props = mount({ id, phase: 'failed', errorCode: 'no-response' }, copy)
   await expect(`${screen.getByRole('dialog').textContent}\n`).toMatchFileSnapshot(`./expected/login-no-response-${copy === en ? 'en' : 'zh'}.txt`)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.retry })) })
-  expect(props.start).toHaveBeenCalledOnce()
+  expect(props.clearLoginFailure).toHaveBeenCalledOnce()
+  expect(props.cancel).toHaveBeenCalledExactlyOnceWith(id)
 })
 
 it.each(['network', 'protocol', 'storage'] as const)('keeps generic copy for %s failures', (errorCode) => {
@@ -205,10 +213,39 @@ it.each(['network', 'protocol', 'storage'] as const)('keeps generic copy for %s 
   expect(screen.queryByText(en.noResponse)).toBeNull()
 })
 
-it('does not reuse network advice for a subsequent start failure', async () => {
-  const props = mount({ id, phase: 'failed', errorCode: 'no-response' })
-  props.start.mockRejectedValueOnce(new Error('RPC failed'))
+it('switches to registration, then starts a provider sign-in', async () => {
+  const props = mount(null)
+  expect(screen.getByRole('button', { name: en.google }).querySelector('svg')).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.needAccountAction }))
+  expect(screen.getByText(en.confirmPassword)).toBeTruthy()
+  expect(screen.getByRole('button', { name: en.haveAccountAction })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en.register }))
+  expect(screen.getByRole('alert').textContent).toBe(en.emailInvalid)
+  fireEvent.change(screen.getByLabelText(en.email), { target: { value: 'person@example.com' } })
+  fireEvent.change(screen.getByLabelText(en.password), { target: { value: 'short' } })
+  fireEvent.click(screen.getByRole('button', { name: en.register }))
+  expect(screen.getByRole('alert').textContent).toBe(en.passwordShort)
+  fireEvent.change(screen.getByLabelText(en.password), { target: { value: 'correct-horse' } })
+  fireEvent.change(screen.getByLabelText(en.confirmPassword), { target: { value: 'other-horse' } })
+  fireEvent.click(screen.getByRole('button', { name: en.register }))
+  expect(screen.getByRole('alert').textContent).toBe(en.passwordMismatch)
+  fireEvent.change(screen.getByLabelText(en.confirmPassword), { target: { value: 'correct-horse' } })
+  await act(async () => { fireEvent.submit(document.querySelector('form')!) })
+  expect(props.registerAccount).toHaveBeenCalledExactlyOnceWith('person@example.com', 'correct-horse')
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.github })) })
+  expect(props.startOAuth).toHaveBeenCalledExactlyOnceWith('github', 'register')
+  fireEvent.click(screen.getByRole('button', { name: en.haveAccountAction }))
+  expect(screen.queryByText(en.confirmPassword)).toBeNull()
+})
+
+it('returns to the email form after a failed attempt', async () => {
+  const props = dialogProps({ id, phase: 'failed', errorCode: 'no-response' })
+  const view = render(<SignInDialog {...props} />)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retry })) })
-  expect(screen.getByText(en.failed)).toBeTruthy()
+  expect(props.cancel).toHaveBeenCalledExactlyOnceWith(id)
+  expect(props.clearLoginFailure).toHaveBeenCalledOnce()
+  expect(screen.getByLabelText(en.email)).toBeTruthy()
   expect(screen.queryByText(en.noResponse)).toBeNull()
+  view.rerender(<SignInDialog {...props} account={{ ...props.account, loginFailed: false }} />)
+  expect(screen.getByLabelText(en.email)).toBeTruthy()
 })

@@ -33,7 +33,7 @@ function fixture(options: {
   const packageDir = join(root, 'packages/core/probe')
   mkdirSync(join(packageDir, 'lib'), { recursive: true })
   writeFileSync(join(packageDir, 'package.json'), `${JSON.stringify({
-    name: '@deepseek-ai/dsh-probe',
+    name: '@moonweaveai/dsh-probe',
     version: '0.0.1',
     type: 'module',
     license: 'MIT',
@@ -179,5 +179,23 @@ describe('publint package runner', () => {
     expect(result.exitCode).toBe(1)
     expect(result.stderr).toContain('imports "./missing.js"')
     expect(result.stderr).toContain('imports "./missing.css"')
+  })
+
+  it('checks Client factory chunks while preserving nested Browserify module tables', async ({ signal }) => {
+    const root = fixture({
+      indexSource: `window.__ModuleLoader__.load({ factory: require => {
+        require('./shared.js');
+        require.async('./lazy.js');
+        (function(require) { require('./internal-table.js'); })();
+      } });`,
+      files: { 'lib/shared.js': 'export {};\n', 'lib/lazy.js': 'export {};\n' },
+    })
+    const accepted = await run(root, signal)
+    expect(accepted.exitCode, accepted.stderr).toBe(0)
+    rmSync(join(root, 'packages/core/probe/lib/lazy.js'))
+    const rejected = await run(root, signal)
+    expect(rejected.exitCode).toBe(1)
+    expect(rejected.stderr).toContain('imports "./lazy.js"')
+    expect(rejected.stderr).not.toContain('internal-table.js')
   })
 })

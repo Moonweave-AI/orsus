@@ -1,0 +1,24 @@
+{
+  "selectedRunId": "run",
+  "selectedCandidateId": "candidate",
+  "workingCopy": {
+    "candidateId": "candidate",
+    "changed": true,
+    "outputPageIds": [
+      "output"
+    ],
+    "inputPageIds": [
+      "source"
+    ]
+  },
+  "historical": {
+    "accepted": true,
+    "acceptedAt": "<accepted-at>",
+    "acceptedBy": "automation:acceptance",
+    "decisionId": "acceptance"
+  },
+  "current": {
+    "current": false,
+    "reason": "recheck_required"
+  }
+}

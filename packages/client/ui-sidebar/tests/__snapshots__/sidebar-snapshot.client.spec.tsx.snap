@@ -61,9 +61,14 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     </button>
     <div
       class="regionArea"
+      data-sidebar-scroll="true"
     >
       <div
         data-slot="sidebar.workspaces"
+        style="display: contents;"
+      />
+      <div
+        data-slot="sidebar.navigation"
         style="display: contents;"
       />
     </div>
@@ -122,10 +127,11 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
             >
               <svg
                 aria-hidden="true"
-                data-content="965fe321"
+                class="root"
+                data-content="5edeb5f5"
                 fill="none"
-                height="17.6580310880829"
-                viewBox="0 0 23.16 17.04"
+                height="18.065928"
+                viewBox="0 0 120.00 90.33"
                 width="24"
               />
             </div>
@@ -143,7 +149,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                 <span
                   class="localBuildTitle"
                 >
-                  DSH Local Build
+                  Cantilune
                 </span>
                 <span
                   class="buildVersion"
@@ -204,9 +210,14 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     </button>
     <div
       class="regionArea"
+      data-sidebar-scroll="true"
     >
       <div
         data-slot="sidebar.workspaces"
+        style="display: contents;"
+      />
+      <div
+        data-slot="sidebar.navigation"
         style="display: contents;"
       />
     </div>
@@ -262,10 +273,11 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
           >
             <svg
               aria-hidden="true"
-              data-content="965fe321"
+              class="root"
+              data-content="1dc5b3db"
               fill="none"
-              height="17.6580310880829"
-              viewBox="0 0 23.16 17.04"
+              height="18.065928"
+              viewBox="0 0 120.00 90.33"
               width="24"
             />
           </div>
@@ -313,9 +325,14 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
     </button>
     <div
       class="regionArea"
+      data-sidebar-scroll="true"
     >
       <div
         data-slot="sidebar.workspaces"
+        style="display: contents;"
+      />
+      <div
+        data-slot="sidebar.navigation"
         style="display: contents;"
       />
     </div>
@@ -374,10 +391,11 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
             >
               <svg
                 aria-hidden="true"
-                data-content="965fe321"
+                class="root"
+                data-content="c9084edb"
                 fill="none"
-                height="17.6580310880829"
-                viewBox="0 0 23.16 17.04"
+                height="18.065928"
+                viewBox="0 0 120.00 90.33"
                 width="24"
               />
             </div>
@@ -395,7 +413,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
                 <span
                   class="localBuildTitle"
                 >
-                  DSH Local Build
+                  Cantilune
                 </span>
                 <span
                   class="buildVersion"
@@ -456,9 +474,14 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
     </button>
     <div
       class="regionArea"
+      data-sidebar-scroll="true"
     >
       <div
         data-slot="sidebar.workspaces"
+        style="display: contents;"
+      />
+      <div
+        data-slot="sidebar.navigation"
         style="display: contents;"
       />
     </div>
@@ -517,10 +540,11 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
             >
               <svg
                 aria-hidden="true"
-                data-content="965fe321"
+                class="root"
+                data-content="16bca76d"
                 fill="none"
-                height="17.6580310880829"
-                viewBox="0 0 23.16 17.04"
+                height="18.065928"
+                viewBox="0 0 120.00 90.33"
                 width="24"
               />
             </div>
@@ -538,7 +562,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                 <span
                   class="localBuildTitle"
                 >
-                  DSH 本地构建
+                  Cantilune
                 </span>
                 <span
                   class="buildVersion"
@@ -599,9 +623,14 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
     </button>
     <div
       class="regionArea"
+      data-sidebar-scroll="true"
     >
       <div
         data-slot="sidebar.workspaces"
+        style="display: contents;"
+      />
+      <div
+        data-slot="sidebar.navigation"
         style="display: contents;"
       />
     </div>

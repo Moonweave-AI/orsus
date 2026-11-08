@@ -29,12 +29,12 @@
  * composes the wire.
  */
 
-import type {} from '@deepseek-ai/cordis'
-import type { DshClientManifest } from '@deepseek-ai/dsh-package-manifest'
+import type {} from '@moonweaveai/cordis'
+import type { DshClientManifest } from '@moonweaveai/dsh-package-manifest'
 import type { ClientEntries } from './entries.ts'
 import type { ClientModuleSystem } from './system.ts'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     /** The client module system the web shell builds at boot (provided by the `./client` wrapper plugin). */
     modules: ClientModuleLoader
@@ -359,12 +359,15 @@ export interface ClientBundleRegistration {
   id: string
   /** Package-local chunk filename; absent for the package's `client.js` entry. */
   chunk?: string
+  /** Static package-local chunk dependencies, registered before this factory materializes. */
+  imports?: readonly string[]
   /**
    * Closure factory holding the whole bundle body: receives the module-table
    * require whose `async` operation loads generated chunks, and returns the
-   * bundle's exports. The factory runs once, at materialization.
+   * bundle's exports. The optional module carries partial CJS exports during
+   * package-local chunk cycles. The factory runs once, at materialization.
    */
-  factory: (require: ClientBundleRequire) => Record<string, unknown>
+  factory: (require: ClientBundleRequire, module?: { exports: Record<string, unknown> }) => Record<string, unknown>
 }
 
 /** Inputs passed by the web entry when it creates the client module system. */

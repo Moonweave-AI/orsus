@@ -3,7 +3,7 @@ description: "The anonymous public HTTP(S) fetch backend for ctx.web: how deploy
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-web-fetch-http
+# @moonweaveai/dsh-web-fetch-http
 
 English | [中文](README.zh.md)
 
@@ -31,13 +31,19 @@ Mount the provider in a composition that already loads the web service; it regis
 
 Choose this backend when a deployment must fetch public pages with bounded output and safe transport: no credentials are sent, every resolved address must be public, each connection is pinned to the validated answer set, redirects cannot escape the origin, and every response is capped.
 
+Code that constructs `HttpFetchProvider` with `directOnly: true` always resolves and pins the public destination locally, including when the Host has an outbound proxy. Use this mode for caller-supplied feed URLs. Host code can select media ranges on an instance or override them for a single fetch. The transport keeps the selected media ranges on same-origin redirects and applies the same response limits.
+
+A fixed-provider reader can call `requestAlternatePublicGet` after a direct connection reset. It validates the public DNS answers and pins a GET to the alternate address family using the original HTTPS host. A proxied request or a host with only one address family has no alternate path. The caller must consume or cancel the response body and close the returned request.
+
+Host integrations can use `HttpFetchProvider.fetchPinned` for HTTPS GET, form POST, and explicit JSON POST requests, with optional authorization. It resolves and pins public addresses, bypasses proxy routing, rejects redirects, and applies the provider's timeout and body limits. Callers must handle non-success status codes and truncated responses.
+
 ### Minimal configuration
 
 Load the web service and the provider; configurable limits have safe defaults and validate at plugin construction, so an invalid value fails loudly instead of building a provider with nonsensical caps. The URL security limit is fixed at 2,048 characters.
 
 ```yaml
-- name: '@deepseek-ai/dsh-web'
-- name: '@deepseek-ai/dsh-web-fetch-http'
+- name: '@moonweaveai/dsh-web'
+- name: '@moonweaveai/dsh-web-fetch-http'
 ```
 
 | Field | Default | Meaning |
@@ -46,9 +52,9 @@ Load the web service and the provider; configurable limits have safe defaults an
 | `maxBodyChars` | `100,000` | Maximum decoded body length in characters |
 | `timeoutMs` | `30,000` | Fetch timeout — a resource backstop, not the model-facing tool budget |
 | `maxRedirects` | `5` | Maximum same-origin redirect hops (`0` follows none) |
-| `userAgent` | `deepseek-harness/…` | `User-Agent` header sent on every request |
+| `userAgent` | `cantilune/…` | `User-Agent` header sent on every request |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-fetch-http) is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-web-fetch-http) is the exhaustive source for every accepted field and its JSDoc.
 
 ### What a fetch returns
 
@@ -110,7 +116,7 @@ Read these pages when the package-level contract is not enough. They move from t
 - [Web package map](../README.md) — the six-package family and each role.
 - [dsh-web](../web/README.md) — the web service this provider registers into.
 - [dsh-tool-web](../tool-web/README.md) — the model-facing `web_fetch` tool that renders this provider's bodies.
-- [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-fetch-http) — every accepted config field and its source declaration.
+- [Generated configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-web-fetch-http) — every accepted config field and its source declaration.
 - [Web capability seam decision](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.md) — why search and fetch share one provider-selection service.
 
 -----

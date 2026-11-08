@@ -2,13 +2,20 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
-import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
+import type { PlatformSession } from '@moonweaveai/dsh-cantilune-account'
+import {
+  DESKTOP_FEED_IPC_ARGUMENT, parseDesktopFeedRequest,
+  type DesktopFeedDetailItem, type DesktopFeedNativeScope, type DesktopFeedReply, type DesktopFeedRequest,
+} from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import type { DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/dsh-feed-collector/desktop-types'
+import type { FeedFlow, FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
 import { desktopNodeEnvironment } from './node-environment.ts'
 
 interface ReadyEvent {
   readonly type: 'ready'
   readonly url: string
   readonly injections?: readonly unknown[] | undefined
+  readonly feedChannel?: true
 }
 
 interface FatalEvent {
@@ -45,6 +52,57 @@ export interface DesktopQuitInspection {
   readonly scheduledTasks: boolean
 }
 
+/** Feed reads and native authorization reserved for the spawned Desktop Host. */
+export interface DesktopHostFeedHandlers {
+  /** Observe the native fixed OAuth callback in a dedicated shell login window.
+   * @param url - Publisher authorization URL validated by the private request parser.
+   * @param signal - Host request cancellation or process shutdown.
+   * @returns Observed callback URL, or null after manual close or refusal. Cancellation rejects; omission refuses authorization.
+   */
+  authorizeDouban?(url: string, signal: AbortSignal): Promise<string | null>
+
+  /** @returns The shell's fixed source and flow declarations. */
+  catalog(): readonly DesktopFeedSource[]
+  /**
+   * @param source - Catalog source.
+   * @param flow - Flow requiring the current source account.
+   * @param signal - Cancellation by the requesting Host or its supervisor.
+   * @param scope - Native command to check. Omission selects the flow reader.
+   * @param resource - Selected instance origin for an instance flow.
+   * @returns Opaque account scope, or null when identity cannot be established.
+   */
+  accountKey(source: FeedSourceId, flow: FeedFlow, signal: AbortSignal, scope?: DesktopFeedNativeScope,
+    resource?: string): Promise<string | null>
+  /**
+   * @param source - Catalog source.
+   * @param flow - Advertised operation to run.
+   * @param input - Resource for a selected feed, or undefined for a fixed feed.
+   * @param signal - Cancellation by the requesting Host or its supervisor.
+   * @param expectedAccountKey - Account scope already selected by the Host, when the flow is private.
+   * @returns A bounded feed result.
+   */
+  read(source: FeedSourceId, flow: FeedFlow, input: string | undefined, signal: AbortSignal,
+    expectedAccountKey?: string): Promise<DesktopFeedReadResult>
+  /**
+   * @param source - Source that declares native search.
+   * @param query - Bounded text for its search command.
+   * @param signal - Cancellation by the requesting Host or its supervisor.
+   * @param expectedAccountKey - Account scope selected by the Host for private search.
+   * @returns A bounded search result for Host retention.
+   */
+  search(source: FeedSourceId, query: string, signal: AbortSignal, expectedAccountKey?: string): Promise<DesktopFeedReadResult>
+  /**
+   * @param source - Source of the Host-retained item.
+   * @param flow - Flow that supplied the item.
+   * @param item - Selector fields from the retained result.
+   * @param signal - Cancellation by the requesting Host or its supervisor.
+   * @param expectedAccountKey - Account scope of the retained item for private detail.
+   * @returns A bounded result from the source's fixed detail command.
+   */
+  detail(source: FeedSourceId, flow: FeedFlow, item: DesktopFeedDetailItem, signal: AbortSignal,
+    expectedAccountKey?: string): Promise<DesktopFeedReadResult>
+}
+
 /** Quit inspection deadline; a slower Host counts as unknown work and the shell asks before quitting. */
 export const QUIT_INSPECTION_DEADLINE_MS = 2_000
 
@@ -57,7 +115,7 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     case 'shutdown-complete':
       return true
     case 'ready':
-      return typeof candidate.url === 'string'
+      return typeof candidate.url === 'string' && (candidate.feedChannel === undefined || candidate.feedChannel === true)
     case 'platform-session': {
       const session = candidate.session
       if (session === null) return true
@@ -149,6 +207,7 @@ export class DesktopHostProcess {
   private stopping = false
   private shutdownCompleted = false
   private nextControlId = 1
+  private readonly feedRequests = new Map<number, AbortController>()
   private readonly controlRequests = new Map<number, {
     resolve: (response: DesktopHostControlResponse) => void
     reject: (error: Error) => void
@@ -165,6 +224,7 @@ export class DesktopHostProcess {
    *   `office-skills` resources fail Host startup.
    * @param packageManager - Bundled pnpm entry and Node launcher directory, scoped to package operations.
    * @param onPlatformSession - Private credential updates for embedded Platform views.
+   * @param feedHandlers - Shell operations on this child's IPC channel. Omission disables Host browser collection.
    */
   constructor(
     private readonly node: string,
@@ -177,6 +237,7 @@ export class DesktopHostProcess {
     private readonly packageManager?: { readonly pnpm: string; readonly nodeBin: string },
 
     private readonly onPlatformSession?: (session: PlatformSession | null) => void,
+    private readonly feedHandlers?: DesktopHostFeedHandlers,
   ) {}
 
   /**
@@ -185,7 +246,7 @@ export class DesktopHostProcess {
    */
   async start(): Promise<DesktopHostReady> {
     if (this.child !== undefined) return this.readyPromise
-    const entry = join(this.runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'index.js')
+    const entry = join(this.runtimeDir, 'node_modules', '@moonweaveai', 'dsh-desktop-host', 'lib', 'index.js')
     const child = spawn(this.node, [
       '--expose-internals',
       ...(this.inspectPort === undefined ? [] : [`--inspect=127.0.0.1:${String(this.inspectPort)}`]),
@@ -194,6 +255,7 @@ export class DesktopHostProcess {
       this.projectDir,
       this.primaryRuntime ?? join(this.runtimeDir, '..', 'runtime', 'primary-runtime'),
       ...this.packageManager === undefined ? [] : [this.packageManager.pnpm, this.packageManager.nodeBin],
+      ...this.feedHandlers === undefined ? [] : [DESKTOP_FEED_IPC_ARGUMENT],
     ], {
       cwd: this.projectDir,
       env: desktopNodeEnvironment(this.node, undefined, this.environment),
@@ -204,12 +266,25 @@ export class DesktopHostProcess {
     child.stderr?.on('data', (chunk: string) => { this.stderr = (this.stderr + chunk).slice(-MAX_HOST_DIAGNOSTIC_CHARS) })
     child.stdout?.pipe(process.stdout)
     child.on('message', (message: unknown) => {
+      const feed = parseDesktopFeedRequest(message)
+      if (feed !== undefined && this.feedHandlers !== undefined) {
+        if (feed.type === 'desktop-feed-cancel') this.feedRequests.get(feed.requestId)?.abort()
+        else void this.answerFeed(child, this.feedHandlers, feed)
+        return
+      }
       if (!isDesktopHostEvent(message)) {
         this.fail(new Error('dsh desktop host sent an invalid IPC event'))
         child.kill('SIGTERM')
         return
       }
-      if (message.type === 'ready') this.readyResolve({ url: message.url, injections: message.injections })
+      if (message.type === 'ready') {
+        if (this.feedHandlers !== undefined && message.feedChannel !== true) {
+          this.fail(new Error('dsh desktop host did not initialize the feed channel'))
+          child.kill('SIGTERM')
+          return
+        }
+        this.readyResolve({ url: message.url, injections: message.injections })
+      }
       else if (message.type === 'platform-session') this.onPlatformSession?.(message.session)
       else if (message.type === 'shutdown-complete') {
         if (this.stopping) this.shutdownCompleted = true
@@ -222,6 +297,7 @@ export class DesktopHostProcess {
         else request?.reject(new Error(message.error))
       }
     })
+    child.once('disconnect', () => { this.cancelFeedRequests() })
     child.once('error', (error) => { this.fail(error) })
     this.exitPromise = new Promise<void>((resolve) => {
       child.once('close', (code) => {
@@ -232,6 +308,41 @@ export class DesktopHostProcess {
       })
     })
     return this.readyPromise
+  }
+
+  private async answerFeed(
+    child: ChildProcess, handlers: DesktopHostFeedHandlers, request: Extract<DesktopFeedRequest, { type: 'desktop-feed-request' }>,
+  ): Promise<void> {
+    if (this.stopping || this.failureReported || !child.connected || this.feedRequests.has(request.requestId)) return
+    const controller = new AbortController()
+    this.feedRequests.set(request.requestId, controller)
+    const { signal } = controller
+    const canReply = (): boolean => !signal.aborted && child.connected
+    let result: DesktopFeedReply['result']
+    try {
+      switch (request.operation) {
+        case 'catalog': result = handlers.catalog(); break
+        case 'douban-authorize': result = handlers.authorizeDouban ? await handlers.authorizeDouban(request.url, signal) : null; break
+        case 'account-key': result = await handlers.accountKey(request.source, request.flow, signal, request.scope, request.resource); break
+        case 'read': result = await handlers.read(request.source, request.flow, request.input, signal, request.expectedAccountKey); break
+        case 'search': result = await handlers.search(request.source, request.query, signal, request.expectedAccountKey); break
+        case 'detail': result = await handlers.detail(request.source, request.flow, request.item, signal, request.expectedAccountKey); break
+      }
+    } catch (_error) {
+      // Site diagnostics may contain account data and cannot cross into the feed service.
+      result = ['catalog', 'account-key', 'douban-authorize'].includes(request.operation) ? null : { status: 'failed' }
+    } finally {
+      this.feedRequests.delete(request.requestId)
+    }
+    if (canReply()) {
+      const response: DesktopFeedReply = { type: 'desktop-feed-reply', requestId: request.requestId, result }
+      child.send(response, (error) => { if (error !== null && child.connected) this.fail(error) })
+    }
+  }
+
+  private cancelFeedRequests(): void {
+    for (const request of this.feedRequests.values()) request.abort()
+    this.feedRequests.clear()
   }
 
   /**
@@ -289,6 +400,7 @@ export class DesktopHostProcess {
     const child = this.child
     if (child === undefined) return
     this.stopping = true
+    this.cancelFeedRequests()
     this.onPlatformSession?.(null)
     if (child.connected) child.send({ type: 'shutdown' }, (error) => { if (error !== null) this.fail(error) })
     const exited = this.exitPromise ?? Promise.resolve()
@@ -308,6 +420,7 @@ export class DesktopHostProcess {
   }
 
   private fail(error: Error): void {
+    this.cancelFeedRequests()
     this.onPlatformSession?.(null)
     this.readyReject(error)
     for (const request of this.controlRequests.values()) request.reject(error)

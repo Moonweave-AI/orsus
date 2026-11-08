@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
-import { SessionFormatUnsupportedMigrationError } from '@deepseek-ai/dsh-session-format-catalog'
-import { expectedUnsupported, unversionedProtocolFixtures } from './session-format-corpus-inventory.ts'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
+import { SessionFormatUnsupportedMigrationError } from '@moonweaveai/dsh-session-format-catalog'
+import { expectedUnsupported, unversionedProtocolFixtures, SESSION_REPLAY_CARRIER_VERSIONS } from './session-format-corpus-inventory.ts'
 import { parseSessionLog } from '../src/index.ts'
 
 const repoRoot = resolve(import.meta.dirname, '../../../..')
@@ -70,9 +70,12 @@ const fixtures = ['snapshots', 'packages', 'scripts/snapshots/python-sdk-single-
   .sort((a, b) => a.key.localeCompare(b.key))
 
 describe('committed Session format corpus', () => {
-  it('keeps every exception tied to an existing fixture', () => {
+  it('keeps every inventory entry tied to an existing fixture', () => {
     const keys = new Set(fixtures.map(({ key }) => key))
-    for (const key of [...Object.keys(expectedUnsupported), ...unversionedProtocolFixtures]) {
+    const inventoried = [
+      ...Object.keys(expectedUnsupported), ...unversionedProtocolFixtures, ...Object.keys(SESSION_REPLAY_CARRIER_VERSIONS),
+    ]
+    for (const key of inventoried) {
       expect(keys.has(key), key).toBe(true)
     }
   })
@@ -91,7 +94,14 @@ describe('committed Session format corpus', () => {
       const header = JSON.parse(source.split(/\r?\n/u).find(line => line.trim().length > 0) ?? '{}') as {
         version: number
       }
-      expect(header.version, key + ': filename/header Session generation').toBe(filenameFormatVersion(file))
+      const carrierVersion = SESSION_REPLAY_CARRIER_VERSIONS[key]
+      if (carrierVersion === undefined) {
+        expect(header.version, key + ': filename/header Session generation').toBe(filenameFormatVersion(file))
+      } else {
+        expect(filenameFormatVersion(file), key + ': scenario carrier filename').toBe(0)
+        expect(header.version, key + ': retained recording generation').toBe(carrierVersion)
+        expect(expectedUnsupported[key], key + ': recording must restore successfully').toBeUndefined()
+      }
       assertRestoration(key, header.version, () => parseSessionLog(source), expectedUnsupported[key])
     } finally {
       expect(readFileSync(file), key + ': source bytes remain unchanged').toEqual(bytes)

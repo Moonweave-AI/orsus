@@ -1,0 +1,14 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`creates private login, actual actor probes, and private or anonymous captures at the declared size before navigation 1`] = `
+{
+  "anonymousRead": "ok",
+  "connection": "saved-session",
+  "privateRead": "ok",
+  "size": {
+    "height": 800,
+    "width": 400,
+  },
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/152.0.7977.130 Electron/44.7.0 Safari/537.36",
+}
+`;

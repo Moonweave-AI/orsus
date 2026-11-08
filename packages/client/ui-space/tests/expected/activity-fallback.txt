@@ -1,0 +1,12 @@
+[
+  {
+    "actor": "你",
+    "action": "添加了动态",
+    "detail": "失败 · Original failure detail"
+  },
+  {
+    "actor": "You",
+    "action": "Added an update",
+    "detail": "Failed · Original failure detail"
+  }
+]

@@ -1,23 +1,23 @@
 import { setImmediate } from 'node:timers/promises'
-import { Context } from '@deepseek-ai/cordis'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { Context } from '@moonweaveai/cordis'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type {
   ISessions, SessionListState, SessionReference, SessionSummary,
-} from '@deepseek-ai/dsh-api-session-controller/client'
-import { SessionCreateError } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
+} from '@moonweaveai/dsh-api-session-controller/client'
+import { SessionCreateError } from '@moonweaveai/dsh-api-session-controller/client'
+import type { SubagentAddress } from '@moonweaveai/dsh-subagent/client'
 import type {
   IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
-} from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { ClientRemote, DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
-import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
-import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
-import { SessionId } from '@deepseek-ai/dsh-session/types'
-import { LayoutController } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import type { DraftInitializationOptions, SessionInputResolver } from '@deepseek-ai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { ClientRemote, DirectoryListing } from '@moonweaveai/dsh-api-remotes/client'
+import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
+import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
+import { SessionId } from '@moonweaveai/dsh-session/types'
+import { LayoutController } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import type { DraftInitializationOptions, SessionInputResolver } from '@moonweaveai/dsh-client-ui-conversation/client'
 import type { RowToast } from '../src/client/contract/slots.ts'
 import { DirectoryBrowseError, UiWorkspaceService } from '../src/client/navigation.ts'
 import { en, zh } from '../src/client/locales.ts'
@@ -1433,6 +1433,47 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.retain).toHaveBeenCalledTimes(2)
     expect(b.sessions.retained).toHaveLength(1)
     expect(b.sessions.retained[0]!.reference.sessionId).toBe(sid('saved'))
+  })
+
+  it('replaces the open Session when the next catalog still lists other Sessions', async () => {
+    const b = bench({ workspaces: workspaceState([workspace('a')]) })
+    b.uiWorkspace.openSession(sid('current'))
+    b.sessions.list.set(sessionState([summary('current')]))
+    b.sessions.list.set(sessionState([summary('other')]))
+    expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalled() })
+  })
+
+  it('leaves an open Session when another account catalog replaces it, then opens one when sessions return', async () => {
+    const b = bench({ workspaces: workspaceState([workspace('a')]) })
+    b.uiWorkspace.openSession(sid('current'))
+    b.sessions.list.set(sessionState([summary('current')], 'pending'))
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+    b.sessions.list.set(sessionState([summary('current')]))
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+    b.sessions.list.set(sessionState([summary('current'), summary('other')]))
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+    b.sessions.list.set(sessionState([]))
+    expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
+    expect(b.sessions.create).not.toHaveBeenCalled()
+    b.sessions.list.set(sessionState([summary('next')]))
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalled() })
+  })
+
+  it('keeps a subagent while its parent stays listed and leaves when that parent does', () => {
+    const address: SubagentAddress = {
+      parentSessionId: sid('parent'), childSessionId: sid('child'), mode: 'continuable',
+    }
+    const b = bench({
+      configureSessions: (sessions) => { sessions.subagentAddress.mockReturnValue(address) },
+    })
+    b.uiWorkspace.openSession(address.childSessionId)
+    b.sessions.list.set(sessionState([summary('parent')]))
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+    b.sessions.list.set(sessionState([summary('parent')]))
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+    b.sessions.list.set(sessionState([]))
+    expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
   })
 
   it('clears a selected Session when an external archive snapshot arrives', () => {

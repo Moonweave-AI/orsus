@@ -1,0 +1,76 @@
+{
+  "name": "@moonweaveai/dsh-experimental-client-ui-messages",
+  "description": "Message plugin configuration page for Web and Desktop",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/client-ui-messages"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@moonweaveai/dsh-api-remotes",
+        "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-plugin-manager",
+        "@moonweaveai/dsh-client-ui-primitives",
+        "@moonweaveai/dsh-client-ui-renderer",
+        "@moonweaveai/dsh-client-ui-settings",
+        "@moonweaveai/dsh-api-gateway"
+      ],
+      "external": [
+        "@moonweaveai/dsh-api-gateway/client"
+      ]
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
+    "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/dsh-client-ui-plugin-manager": "workspace:*",
+    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
+    "@moonweaveai/dsh-client-ui-settings": "workspace:*",
+    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "react": "^18.2.0",
+    "@testing-library/react": "^16.3.3",
+    "react-dom": "^18.2.0",
+    "@moonweaveai/dsh-experimental-api-messages": "workspace:*",
+    "@moonweaveai/dsh-experimental-messages": "workspace:*",
+    "@moonweaveai/dsh-api-gateway": "workspace:*",
+    "@moonweaveai/dsh-client-store": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+  }
+}

@@ -1,0 +1,19 @@
+- dialog "Review the research evidence":
+  - banner:
+    - text: Tasks
+    - heading "Review the research evidence" [level=2]
+    - button "Back to tasks"
+  - text: Draft
+  - button "Open full page"
+  - text: Assignee
+  - strong: Evidence partner
+  - button "Start run"
+  - tablist "Task details":
+    - tab "Overview" [selected]
+    - tab "Execution"
+    - tab "Outputs"
+  - tabpanel "Overview":
+    - heading "Objective" [level=3]
+    - paragraph: Verify the measured evidence against its source.
+    - heading "Acceptance criteria" [level=3]
+    - paragraph: Cite the measurements and identify any unresolved questions.

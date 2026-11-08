@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 
 import ShortcutsService from '../../shortcuts/src/client/index.ts'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { Context, type Fiber } from '@deepseek-ai/cordis'
-import { stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { Context, type Fiber } from '@moonweaveai/cordis'
+import { stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { SlotRendererHost } from '@deepseek-ai/dsh-client-ui-slots'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { apply as themeApply, inject as themeInject, ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
-import { apply, inject, LayoutController } from '@deepseek-ai/dsh-client-ui-layout/client'
-import { apply as nodeApply } from '@deepseek-ai/dsh-client-ui-layout'
+import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+import type { SlotRendererHost } from '@moonweaveai/dsh-client-ui-slots'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { apply as themeApply, inject as themeInject, ThemeRuntime } from '@moonweaveai/dsh-client-ui-theme/client'
+import { apply, inject, LayoutController } from '@moonweaveai/dsh-client-ui-layout/client'
+import { apply as nodeApply } from '@moonweaveai/dsh-client-ui-layout'
 import type { MainPanelId } from '../src/client/service.ts'
 import type { createLayoutStore } from '../src/client/stores.ts'
 
@@ -48,7 +48,7 @@ function restoreAttribute(element: Element, name: string, value: string | null):
   else element.setAttribute(name, value)
 }
 
-async function bench() {
+async function bench(sessionServices = true) {
   const root = new Context()
   let ctx: Context | undefined
   const owner = root.plugin((ownedContext: Context) => { ctx = ownedContext })
@@ -57,6 +57,11 @@ async function bench() {
   if (ctx === undefined) throw new Error('the fixture owner did not activate')
   const slotsFiber = ctx.plugin(SlotRegistry)
   ctx.provide('locale', new LocaleRuntime(ctx))
+  // The registration consumes the providers' lifetime; these tests never render Session hooks.
+  if (sessionServices) {
+    ctx.provide('sessions', {} as never)
+    ctx.provide('uiSession', {} as never)
+  }
   await ctx.plugin(ShortcutsService).await()
   // ui-theme's Appearance row binds a durable scope through these two.
   ctx.provide('remote', { $on: () => () => {} } as never)
@@ -75,8 +80,27 @@ async function bench() {
 }
 
 describe('ui-layout client apply', () => {
+  it('withdraws and restores its root registration with the Session providers', async () => {
+    const { ctx, slots } = await bench(false)
+    const provide = (scope: Context): void => {
+      scope.provide('sessions', {} as never)
+      scope.provide('uiSession', {} as never)
+    }
+    const providers = ctx.plugin(provide)
+    await providers.await()
+    const layout = ctx.plugin({ inject: [...inject], apply })
+    await layout.await()
+    expect(slots.entries('root')).toHaveLength(1)
+    await providers.dispose()
+    expect(slots.entries('root')).toHaveLength(0)
+    const replacement = ctx.plugin(provide)
+    await replacement.await()
+    await layout.await()
+    expect(slots.entries('root')).toHaveLength(1)
+  })
+
   it('declares its service dependencies', () => {
-    expect(inject).toEqual(['slots', 'theme', 'locale', 'shortcuts'])
+    expect(inject).toEqual(['slots', 'theme', 'locale', 'shortcuts', 'sessions', 'uiSession'])
   })
 
   it('provides ctx.layout and declares the root-scoped frame slots', async () => {

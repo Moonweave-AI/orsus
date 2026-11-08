@@ -1,0 +1,3 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`binds configuration to the active separate-origin frame and requires an explicit SMS gesture after SDK signals > owner may request SMS after signals 1`] = `"Ready to request an SMS code.Send SMS code"`;

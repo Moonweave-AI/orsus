@@ -1,0 +1,20 @@
+- insert:
+    - id: messages
+      name: '@moonweaveai/dsh-experimental-messages'
+      config:
+        runtimeEnabled: false
+        home: ''
+        accountIds: []
+        conversationIds: []
+        native:
+          executable: ''
+          sha256: ''
+          timeoutMs: 10000
+          maxInflight: 4
+          stopTimeoutMs: 10000
+    - id: message-api
+      name: '@moonweaveai/dsh-experimental-api-messages'
+      config:
+        statusIntervalMs: 1000
+    - id: message-settings
+      name: '@moonweaveai/dsh-experimental-client-ui-messages'

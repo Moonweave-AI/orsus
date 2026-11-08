@@ -10,6 +10,8 @@
  * WebP imports become watched base64 data URLs inside the bundle.
  * Non-experimental client outputs reject experimental module and stylesheet
  * inputs, including origins recorded by chained source maps.
+ * Client builds prune only their owned JavaScript and maps, preserving Host
+ * artifacts, declarations, and the independently built Node Client face.
  */
 import { readFile, stat, utimes } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
@@ -63,21 +65,21 @@ function styleInjectionModule(
 /**
  * Contract layers and pure folds a client bundle may inline: browser-safe
  * values with no runtime identity to share (no Symbol/instanceof/singleton state).
- * Everything else under @deepseek-ai/* is either a module-table entry
+ * Everything else under @moonweaveai/* is either a module-table entry
  * (external) or a leak the purity gate rejects.
  */
-export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/registry$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-spill-policy\/notice$)/
+export const INLINE_SAFE = /^(?:@moonweaveai\/dsh-(?:file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/dsh-token-meter\/client$|@moonweaveai\/dsh-permission-presets\/client$|@moonweaveai\/dsh-space\/(?:types|references)$|@moonweaveai\/dsh-native-command\/types$|@moonweaveai\/dsh-host-open-in-app\/shared$|@moonweaveai\/dsh-plugin-manager\/registry$|@moonweaveai\/dsh-agent-preset-registry\/display$|@moonweaveai\/dsh-api-workspace-controller\/default-workspace$|@moonweaveai\/dsh-spill-policy\/notice$)/
 
 /**
- * Vendored framework libraries: rescoped into @deepseek-ai, so the gate below
+ * Vendored framework libraries: rescoped into @moonweaveai, so the gate below
  * would read them as plugin packages. They carry no cross-plugin runtime
  * identity to share — the framework itself is a requested module-table row
  * (external), while these are ordinary libraries a browser bundle inlines.
  */
-const VENDORED_LIBRARY = /^@deepseek-ai\/(cosmokit|schemastery)(\/|$)/
+const VENDORED_LIBRARY = /^@moonweaveai\/(cosmokit|schemastery)(\/|$)/
 
 /** Generated descriptor/codec contribution with no shared runtime identity. */
-const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
+const GENERATED_REMOTE = /^@moonweaveai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 
 /**
  * Workspace mode replaces an empty config array with the root defaults. A
@@ -451,21 +453,42 @@ function asyncChunkRequirePlugin(): TsdownPlugin {
       const transformed = new Rolldown.RolldownMagicString(code)
       for (const dynamicImport of chunk.dynamicImports) {
         const fileName = dynamicImport.startsWith('./') ? dynamicImport.slice(2) : dynamicImport
-        if (!/^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/.test(fileName)) continue
+        if (!fileName.startsWith('client.') || !fileName.endsWith('.js')) continue
         const specifier = `./${fileName}`
         const call = new RegExp(
           `Promise\\.resolve\\(\\)\\.then\\(\\(\\)\\s*=>\\s*require\\((['"])${escapeSpecifier(specifier)}\\1\\)\\)`,
           'gu',
         )
         const matches = [...code.matchAll(call)]
-        if (matches.length === 0) {
+        const interopCall = new RegExp(
+          `Promise\\.resolve\\(\\)\\.then\\(\\(\\)\\s*=>\\s*(?:/\\*\\s*@__PURE__\\s*\\*/\\s*)?((?:[\\w$]+\\.)*__toESM)\\(require\\((['"])${escapeSpecifier(specifier)}\\2\\)(\\.default)?(,\\s*1)?\\)\\)`,
+          'gu',
+        )
+        const interopMatches = [...code.matchAll(interopCall)]
+        if (matches.length === 0 && interopMatches.length === 0) {
+          // Rolldown retains self-import metadata when a static import already
+          // placed the target here and the lazy expression returns its local namespace.
+          const remainingRequire = new RegExp(`require\\((['"])${escapeSpecifier(specifier)}\\1\\)`, 'u')
+          if (fileName === chunk.fileName && !remainingRequire.test(code)) continue
           throw new Error(`client bundle compiler: dynamic chunk ${JSON.stringify(specifier)} has no generated import expression`)
         }
         for (const match of matches) {
           transformed.overwrite(match.index, match.index + match[0].length, `require.async(${JSON.stringify(specifier)})`)
         }
+        for (const match of interopMatches) {
+          transformed.overwrite(match.index, match.index + match[0].length,
+            `require.async(${JSON.stringify(specifier)}).then(chunk => ${match[1]}(chunk${match[3] ?? ''}${match[4] ?? ''}))`)
+        }
       }
       return transformed.hasChanged() ? transformed : null
+    },
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue
+        if (!/^client(?:\.[A-Za-z0-9][A-Za-z0-9._-]*)?\.js$/.test(output.fileName)) {
+          throw new Error(`client bundle compiler: unsupported chunk filename ${JSON.stringify(output.fileName)}`)
+        }
+      }
     },
     async writeBundle(outputOptions, bundle) {
       const entry = Object.values(bundle).find(output => output.type === 'chunk' && output.isEntry)
@@ -485,6 +508,7 @@ function nodeClientConfig(manifest: PackageManifest, entry: string): UserConfig 
     name: `${manifest.name}/client-node`,
     entry: { 'client.node': entry },
     sourcemap: true,
+    clean: clientOutputClean('client.node'),
     inputOptions: { resolve: { conditionNames: ['node', 'import', 'module', 'default'] } },
     plugins: [tscSourceMapPlugin(), isolation.plugin],
     outputOptions: {
@@ -494,6 +518,18 @@ function nodeClientConfig(manifest: PackageManifest, entry: string): UserConfig 
       sourcemapPathTransform: isolation.sourcePath,
     },
   })
+}
+
+/** Output namespaces belong to one build face; tsdown cleans them before emitting any selected config. */
+function clientOutputClean(prefix: 'client' | 'client.node' | 'client.browser'): string[] {
+  return [
+    `lib/${prefix}.js`, `lib/${prefix}.js.map`,
+    `lib/${prefix}.*.js`, `lib/${prefix}.*.js.map`,
+    ...prefix === 'client' ? [
+      '!lib/client.node.js', '!lib/client.node.js.map',
+      '!lib/client.node.*.js', '!lib/client.node.*.js.map',
+    ] : [],
+  ]
 }
 
 function clientConfig(
@@ -509,8 +545,7 @@ function clientConfig(
   return {
     name: `${id}/client`,
     entry: { client: entry },
-    // Browser bundle lands beside the Node artifacts. clean must stay off:
-    // cleaning this invocation would wipe the independently emitted Node entry.
+    // The browser face owns only client JavaScript and maps beside the Host artifacts.
     outDir: 'lib',
     format: 'cjs',
     platform: 'browser',
@@ -519,7 +554,7 @@ function clientConfig(
     // Plugin code is fetched outside Vite's module graph, so its own bundle
     // must carry the TS/TSX mapping consumed by browser profiling tools.
     sourcemap: true,
-    clean: false,
+    clean: clientOutputClean(dualClient ? 'client.browser' : 'client'),
     deps: {
       neverBundle: isRequested,
       // Anything NOT requested from the loader module table must inline
@@ -534,6 +569,8 @@ function clientConfig(
     // a CJS bundle cannot carry) resolve their static flavor matching the
     // NODE_ENV the defines below bake in.
     inputOptions: {
+      // tsdown defaults CJS input resolution to Node regardless of its top-level platform.
+      platform: 'browser',
       resolve: {
         conditionNames: [
           (process.env.NODE_ENV ?? 'production') === 'development' ? 'development' : 'production',
@@ -560,13 +597,13 @@ function clientConfig(
     plugins: [{
       // Bundle purity gate (build-time mirror of the module-edge rules): the
       // baseline and package-specific requests stay external, inline-safe wire layers
-      // inline, and every other @deepseek-ai value import is a build error — a
+      // inline, and every other @moonweaveai value import is a build error — a
       // cross-plugin value import either inlines a duplicate runtime instance
       // or requires a specifier the module table cannot answer for this package.
       // Cross-plugin collaboration goes through cordis services instead.
       name: 'dsh-client-bundle-purity',
       resolveId(source: string) {
-        if (!source.startsWith('@deepseek-ai/')) return null
+        if (!source.startsWith('@moonweaveai/')) return null
         if (isRequested(source)) return null // requested module-table row: external wins
         if (VENDORED_LIBRARY.test(source)) return null // vendored library: inline, no shared identity
         if (INLINE_SAFE.test(source) || GENERATED_REMOTE.test(source)) return null // wire contribution: inline is the point
@@ -648,9 +685,8 @@ function clientConfig(
     }],
     outputOptions: {
       entryFileNames: dualClient ? 'client.browser.js' : 'client.js',
-      // The imported source basename becomes the published chunk name; package
-      // files lists and artifact tests pin every intentional chunk.
-      chunkFileNames: dualClient ? 'client.browser.[name].js' : 'client.[name].js',
+      // Content hashes keep equal source basenames distinct inside the published client.* namespace.
+      chunkFileNames: dualClient ? 'client.browser.[name]-[hash].js' : 'client.[name]-[hash].js',
       sourcemapExcludeSources: false,
       // The map is served from /plugins/<scoped-package>/client.js.map. The
       // browser resolves its local sources back into URLs that mirror the
@@ -661,12 +697,14 @@ function clientConfig(
         return browserSourcePath(source, mapPath)
       },
       banner: (chunk) => {
-        const registration = `window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, ${chunk.isEntry ? '' : `chunk: ${JSON.stringify(chunk.fileName)}, `}factory: (require) => {`
+        const imports = chunk.imports.filter(file => file.startsWith('client.') && file.endsWith('.js'))
+        const dependencies = imports.length === 0 ? '' : `imports: ${JSON.stringify(imports)}, `
+        const registration = `window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, ${chunk.isEntry ? '' : `chunk: ${JSON.stringify(chunk.fileName)}, `}${dependencies}factory: (require, module = { exports: {} }) => {`
         const prefix = clientBanner?.(chunk.fileName)
         return prefix === undefined ? registration : `${prefix}\n${registration}`
       },
       footer: 'return module.exports; } });',
-      intro: 'var module = { exports: {} }; var exports = module.exports;',
+      intro: 'var exports = module.exports;',
     },
   }
 }

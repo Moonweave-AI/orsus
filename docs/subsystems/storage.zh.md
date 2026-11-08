@@ -112,6 +112,20 @@ interface Domain<S extends DomainSpec> {
   table<N extends keyof S['tables'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>
 
   /**
+   * Evaluate preconditions and stage writes at one slot on the domain's write
+   * chain. The callback must be synchronous and pure apart from its staged
+   * writes; its handles expire on return. Throwing aborts without writing.
+   * All staged records become durable together, then all live values update
+   * before change notifications. Unsupported layouts reject with
+   * `atomic-unsupported` before invoking the callback; there is no fallback.
+   * A `commit-uncertain` failure disables reads and writes until close/reopen;
+   * a quarantined shared backend must also be reopened.
+   * @param fn - Synchronous callback, reading fresh state and staging changes.
+   * @returns the callback's result after durability and notifications.
+   */
+  transaction<T>(fn: (transaction: DomainTransaction<S>) => T & (T extends PromiseLike<unknown> ? never : unknown)): Promise<T>
+
+  /**
    * Close this domain: reject new writes immediately, drain already-queued
    * writes (their events still emit), release the backend unit, then free
    * the domain name for a later open. Idempotent — repeated calls share one
@@ -122,6 +136,9 @@ interface Domain<S extends DomainSpec> {
   close(): Promise<void>
 }
 ```
+
+`Domain.transaction` 校验暂存值、读取自身写入，并在发出变更事件前发布全部缓存更新。SQLite 和单文件 JSON 支持原子批次；按记录 JSON 会在执行回调前报 `atomic-unsupported`。批次失败不会改变缓存。JSON 文件替换后的目录同步失败意味着持久结果不确定：`commit-uncertain` 会隔离域，直到重新打开。调用方必须核对回执，不得直接重放结果未知的操作。SQLite 回滚失败会隔离共享后端连接的全部单元，恢复需要重新挂载后端。事务仅覆盖一个域，不包括外部文件或 Session 日志。
+
 
 读取是同步的，来自权威的内存态：`KvTable` 暴露 `get`/`entries`/`keys`/`size`（快照迭代器，在排队写入落地期间保持稳定），global 句柄的 `get()` 在第一次 `set` 将 slot 物化到介质之前一直返回 spec 的 `initial`。每次写入——`put`、`delete`、`update`、`global.set`——都在同一条逐领域写链上排队，先在后端完成持久化，再更新内存，最后发出 `domain/changed`；后端写入被拒时内存原样不动，因此读取绝不会偏离介质。`update(key, fn)` 在其写链 slot 上是一次原子的读-改-写（键缺失时拒绝 `missing-key`）；`delete` 一个不存在的键 resolve 为 `false`，不产生写入也不产生事件。返回的记录就是存储的对象本身，不是副本——请经 `put`/`update` 整体替换，绝不要就地修改。
 
@@ -210,9 +227,10 @@ The mounted domain facility. Opens declared domains over routed backends; one fa
  * facility does not tie the domain to any consumer fiber. Domains still
  * open when the facility unmounts are closed by the plugin disposer.
  * @param spec - The domain declaration, typically from `defineDomain`.
+ * @param migration - Optional exact predecessor transformation; all successor records validate before atomic publication.
  * @returns the opened domain handle, typed by the spec.
  */
-async open<S extends DomainSpec>(spec: S): Promise<Domain<S>>
+async open<S extends DomainSpec>(spec: S, migration?: KvMigration): Promise<Domain<S>>
 
 /**
  * Look up an open domain by name, untyped. Diagnostic surface; typed
@@ -230,6 +248,8 @@ get(name: string): DomainImpl | undefined
  */
 async closeAll(): Promise<void>
 ```
+
+Types: [KvMigration](../../packages/storage/storage/README.zh.md#the-backend-contract)
 
 Source: [`packages/storage/storage-domain/src/index.ts`](../../packages/storage/storage-domain/src/index.ts)
 

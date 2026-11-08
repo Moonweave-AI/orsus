@@ -2,20 +2,20 @@
 
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
-import type { Context } from '@deepseek-ai/cordis'
-import { installModelSelection } from '@deepseek-ai/dsh-agent'
+import type { Context } from '@moonweaveai/cordis'
+import { installModelSelection } from '@moonweaveai/dsh-agent'
 import type {
   Agent, AgentOptions, AgentSetup, ModelSelection as AgentModelSelection, ModelSelectionRef,
-} from '@deepseek-ai/dsh-agent'
-import type {} from '@deepseek-ai/dsh-agent-default-model'
-import type {} from '@deepseek-ai/dsh-agent-preset-registry'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import type { Session, SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
-import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
-import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import type {} from '@deepseek-ai/dsh-typert-registry'
+} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-agent-default-model'
+import type {} from '@moonweaveai/dsh-agent-preset-registry'
+import { brandString } from '@moonweaveai/dsh-brand'
+import { ReasoningEffortId } from '@moonweaveai/dsh-llm'
+import type { Session, SessionId } from '@moonweaveai/dsh-session'
+import type { SessionInspection } from '@moonweaveai/dsh-session-persistence'
+import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
+import type {} from '@moonweaveai/dsh-typert-registry'
 import type { ModelSelection } from './types.ts'
 
 /** Cold Session identity absent from persistence. */

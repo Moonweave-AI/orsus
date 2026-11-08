@@ -12,20 +12,20 @@
   en: a15c7c13f167e5ac
   zh: 63bcc2ef60c2f344
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision/provider-is-the-adapter-registration-key:
-  en: 4921a060c657b790
-  zh: 2f9632469c6f0b60
+  en: 5a598a3e85abb691
+  zh: e03db6acbcfc5fb6
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision/explicit-pi-ai-provider-profiles:
-  en: 1346315312eb35e2
-  zh: 3555f91c3afb49f8
+  en: c28f5117ba64df97
+  zh: f958eb8b3fa0e94e
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision/recorded-assistant-route-and-replay-state:
   en: ed60d078eacc67df
   zh: a22631faf93deee2
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision/propagate-the-target-through-every-request-producer:
-  en: ba1908bc1517ed23
-  zh: 1c9353a422cf74e1
+  en: fa0276118af99829
+  zh: 1799b4f72aeecdc7
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/alternatives-considered:
-  en: ad0d610ea92aa9b8
-  zh: fe09d62762e73f01
+  en: f5357962f5b293f7
+  zh: f034a2ea2c00f2dd
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/consequences:
   en: a0c98bced8a5e6fb
   zh: 23caf082a08ba507
@@ -33,5 +33,5 @@
   en: 5a36121f12701d08
   zh: 90f0f8ed44f7234f
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/risks:
-  en: 11db2a349f9f26c2
-  zh: 550d6017d8639854
+  en: e2495020ad806661
+  zh: 8e86fd85ce085daa

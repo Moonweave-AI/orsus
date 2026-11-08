@@ -1,0 +1,3 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`keeps cached-channel access separate from saved consent and uses the selected official share URL > separate cached-channel consent 1`] = `"FeedSearch sourcesApple NewsNewsApple NewsNewsRead stories already cached by News for a selected channel on this Mac. This is separate from Saved Stories and does not connect an Apple cloud account. Open the channel in News to refresh its cache.Allow Cantilune to read selected-channel stories already cached by News on this Mac.Allow reading cached channel storiesF5 Account or creator updates · Connection requiredF6 Saved items or history · Available"`;

@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
-import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
+import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/dsh-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold,
   seedSession, watchConsole, webSnapshotMode,
@@ -31,7 +31,7 @@ function shellFixture(arguments_: typeof ARGS, output: string): string {
     stream: [], turn: 1, step: 1,
     message: createAssistantMessage({
       content: [{ type: 'tool-call', id: callId, name: 'bash', arguments: args }],
-      source: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
     }),
   }, { surfaceOp: 'append' })
   const call = session.append('tool/call', { turn: 1, step: 1, callId, name: 'bash', arguments: args })
@@ -45,7 +45,7 @@ function shellFixture(arguments_: typeof ARGS, output: string): string {
     stream: [], turn: 1, step: 2,
     message: createAssistantMessage({
       content: [{ type: 'text', text: 'Diagnostic worker launched.' }],
-      source: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
     }),
   }, { surfaceOp: 'append' })
   session.append('step/end', { turn: 1, step: 2 })
@@ -173,7 +173,7 @@ it.each([
         turn: 2, step: 1, stream: [],
         message: createAssistantMessage({
           content: [{ type: 'tool-call', id: callId, name, arguments: args }],
-          source: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+          source: { provider: 'cantilune-official', model: 'cantilune-v4-flash' },
         }),
       }, { surfaceOp: 'append' })
       const call = session.append('tool/call', { turn: 2, step: 1, callId, name, arguments: args })

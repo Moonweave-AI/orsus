@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { jsonSchemaToTs, renderToolsSdk } from '@deepseek-ai/dsh-tools/src/ts-types.ts'
-import type { ToolSdkSchema } from '@deepseek-ai/dsh-tools/src/ts-types.ts'
-import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools/src/json-schema.ts'
-import { parameterSchemaSpecToJsonSchema } from '@deepseek-ai/dsh-tools'
+import { jsonSchemaToTs, renderToolsSdk } from '@moonweaveai/dsh-tools/src/ts-types.ts'
+import type { ToolSdkSchema } from '@moonweaveai/dsh-tools/src/ts-types.ts'
+import type { JsonSchemaNode } from '@moonweaveai/dsh-tools/src/json-schema.ts'
+import { parameterSchemaSpecToJsonSchema } from '@moonweaveai/dsh-tools'
 
 describe('jsonSchemaToTs', () => {
   it('maps every unified schema construct', () => {

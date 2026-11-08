@@ -1,0 +1,28 @@
+{
+  "source": "腾讯自选股",
+  "flow": "F2",
+  "resource": "9",
+  "items": [
+    {
+      "id": "stock:9:sh600519",
+      "title": "当前分组 · 贵州茅台",
+      "url": "https://gu.qq.com/sh600519",
+      "summary": "最新价：1453 · 涨跌额：1 · 涨跌幅：0.07%",
+      "ref": "c386750f285772d807b5afb2090db630d8e9ff2fa49851efde64f5e4e930b689"
+    }
+  ],
+  "selected": {
+    "item": {
+      "id": "stock:9:sh600519",
+      "title": "当前分组 · 贵州茅台",
+      "url": "https://gu.qq.com/sh600519",
+      "summary": "最新价：1453 · 涨跌额：1 · 涨跌幅：0.07%",
+      "ref": "c386750f285772d807b5afb2090db630d8e9ff2fa49851efde64f5e4e930b689"
+    },
+    "content": {
+      "kind": "full",
+      "text": "分组：当前分组\n证券：贵州茅台 (sh600519)\n最新价：1453\n涨跌额：1\n涨跌幅：0.07%\n昨收：1452\n最高：1460\n最低：1445",
+      "format": "text"
+    }
+  }
+}

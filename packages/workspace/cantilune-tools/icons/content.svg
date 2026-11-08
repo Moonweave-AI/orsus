@@ -1,0 +1,15 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M11 7H20L26 13V27C26 28.1 25.1 29 24 29H11C9.9 29 9 28.1 9 27V9C9 7.9 9.9 7 11 7Z" fill="url(#canti-content-page)" mask="url(#canti-content-lines)" />
+  <path d="M20 7L26 13H22C20.9 13 20 12.1 20 11V7Z" fill="#A797FC" />
+  <defs>
+    <linearGradient id="canti-content-page" x1="12" y1="8" x2="25" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF" />
+      <stop offset="1" stop-color="#4A65E8" />
+    </linearGradient>
+    <mask id="canti-content-lines" x="0" y="0" width="36" height="36" maskUnits="userSpaceOnUse">
+      <rect width="36" height="36" fill="white" />
+      <rect x="13" y="17" width="9" height="1.8" rx="0.9" fill="black" />
+      <rect x="13" y="21.5" width="6.5" height="1.8" rx="0.9" fill="black" />
+    </mask>
+  </defs>
+</svg>

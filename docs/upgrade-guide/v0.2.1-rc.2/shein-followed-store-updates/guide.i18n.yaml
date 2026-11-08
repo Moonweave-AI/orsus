@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/shein-followed-store-updates/guide.md
+/:
+  en: 8fb1c12fe9fbb7ec
+  zh: 1ae6106df754221f
+/shein-f2-returns-followed-store-products:
+  en: e54e8819e74fabca
+  zh: c525166a3576422e
+/shein-f2-returns-followed-store-products/change:
+  en: 0f4f62f6599f729c
+  zh: 7b799b1b34148b7e
+/shein-f2-returns-followed-store-products/migration:
+  en: ba11a1b8ce6f8d04
+  zh: 902c1e30d942aa61

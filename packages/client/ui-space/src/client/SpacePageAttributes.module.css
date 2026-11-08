@@ -1,0 +1,83 @@
+.attributes {
+  margin: 8px 0 20px;
+  min-width: 0;
+}
+
+.origin {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  margin: 8px 0;
+}
+
+.definition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 0;
+}
+
+.definition > span:nth-child(2) {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  width: min(264px, calc(100vw - 48px));
+  box-sizing: border-box;
+}
+
+.form > label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.typeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.typeRow > button {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+}
+
+.typePicker {
+  display: grid;
+  gap: 4px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  padding-top: 8px;
+}
+
+.typeList {
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+
+.typeLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.empty {
+  margin: 8px 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.definition > span { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.definition svg { flex: none; }

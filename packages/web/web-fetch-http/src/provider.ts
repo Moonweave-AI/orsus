@@ -1,16 +1,16 @@
 /**
  * Safe HTTP(S) retrieval for `ctx.web`: validates and pins public IP destinations, follows
  * only same-origin redirects, enforces time and size limits, classifies and decodes text,
- * and leaves presentation to `@deepseek-ai/dsh-tool-web`. Requests carry no browser cookies
+ * and leaves presentation to `@moonweaveai/dsh-tool-web`. Requests carry no browser cookies
  * or ambient credentials.
- * @module @deepseek-ai/dsh-web-fetch-http/provider
+ * @module @moonweaveai/dsh-web-fetch-http/provider
  */
 
-import { WebError } from '@deepseek-ai/dsh-web'
-import type { WebFetchBody, WebFetchProvider, WebFetchRequest, WebFetchResult } from '@deepseek-ai/dsh-web'
-import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
+import { WebError } from '@moonweaveai/dsh-web'
+import type { WebFetchBody, WebFetchProvider, WebFetchRequest, WebFetchResult } from '@moonweaveai/dsh-web'
+import { deadline, timeoutOf } from '@moonweaveai/dsh-timeout'
 import type { Response } from 'undici'
-import { proxyRouteFor } from '@deepseek-ai/dsh-http-proxy'
+import { proxyRouteFor } from '@moonweaveai/dsh-http-proxy'
 import { isNonPublicIpLiteral, publicHttpNetwork } from './network.ts'
 import type { PublicAddress } from './network.ts'
 import { classifyContentType, decoderForCharset, isSameOrigin, parseCharset, validateFetchUrl } from './policy.ts'
@@ -27,6 +27,10 @@ export interface HttpFetchLimits {
   maxRedirects: number
   /** `User-Agent` header sent on every request. */
   userAgent: string
+  /** Resolve and pin public addresses even when a proxy is configured. */
+  directOnly?: boolean
+  /** Optional Host-selected media ranges for content negotiation. */
+  accept?: string
 }
 
 /** Resolve one hostname to an already policy-validated address set. */
@@ -53,22 +57,66 @@ export class HttpFetchProvider implements WebFetchProvider {
     return true
   }
 
-  async fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult> {
+  /**
+   * Retrieve an anonymous public resource through the provider's normal policy.
+   * @param request - URL to retrieve.
+   * @param signal - Optional caller cancellation.
+   * @param accept - Optional Host-selected media ranges for this request and its same-origin redirects.
+   * @returns The bounded response.
+   */
+  async fetch(request: WebFetchRequest, signal?: AbortSignal, accept?: string): Promise<WebFetchResult> {
     if (signal?.aborted) throw new WebError('web fetch aborted', 'WEB_ABORTED')
 
     // One signal stops both the request and body read. The deadline's TimeoutReason later
     // distinguishes this provider's timeout from caller or outer-deadline cancellation.
     using d = deadline(signal, this.limits.timeoutMs, 'WEB_FETCH_TIMEOUT')
-    return await this.followAndRead(request.url, d.signal)
+    return await this.followAndRead(request.url, d.signal, accept)
+  }
+
+  /**
+   * Send a credential-bearing request directly to a pinned public HTTPS destination.
+   * @param request - URL, method, optional body and authorization header. POST defaults to form encoding.
+   * @param signal - optional cancellation signal.
+   * @returns the bounded response.
+   */
+  async fetchPinned(request: { url: string; method: 'GET' | 'POST'; body?: string; json?: true; authorization?: string }, signal?: AbortSignal): Promise<WebFetchResult> {
+    if (signal?.aborted) throw new WebError('web fetch aborted', 'WEB_ABORTED')
+    const url = validateFetchUrl(request.url)
+    if (url.protocol !== 'https:' || url.port !== '') throw new WebError('pinned requests require HTTPS on the default port', 'WEB_BLOCKED_URL')
+    if (request.body !== undefined && Buffer.byteLength(request.body) > this.limits.maxResponseBytes) throw new WebError('request body exceeds limit', 'WEB_FETCH_TOO_LARGE')
+    using d = deadline(signal, this.limits.timeoutMs, 'WEB_FETCH_TIMEOUT')
+    const headers: Record<string, string> = { 'user-agent': this.limits.userAgent, accept: 'application/json' }
+    if (request.authorization !== undefined) headers.authorization = request.authorization
+    if (request.method === 'POST') headers['content-type'] = request.json ? 'application/json' : 'application/x-www-form-urlencoded'
+    try {
+      const addresses = await this.resolveAddresses(url.hostname, d.signal)
+      const result = await publicHttpNetwork.request(url, addresses, headers, d.signal, {
+        method: request.method, ...(request.body === undefined ? {} : { body: request.body }),
+      })
+      try {
+        if (result.response.status >= 300 && result.response.status < 400) {
+          await result.response.body?.cancel()
+          throw new WebError('redirects are blocked', 'WEB_REDIRECT_BLOCKED')
+        }
+        if (result.response.status >= 200 && result.response.status < 300 && (result.response.status === 204 || result.response.headers.get('content-length') === '0')) {
+          await result.response.body?.cancel()
+          return { url: url.toString(), statusCode: result.response.status, body: { kind: 'text', content: '' }, truncated: false }
+        }
+        return await this.readBody(result.response, url, d.signal)
+      } finally { await result.close() }
+    } catch (error: unknown) {
+      if (error instanceof WebError) throw error
+      throw translateAbortOrNetwork(error, d.signal)
+    }
   }
 
   /** Follow same-origin redirects up to the hop cap, then read the final response. */
-  private async followAndRead(initialUrl: string, signal: AbortSignal): Promise<WebFetchResult> {
+  private async followAndRead(initialUrl: string, signal: AbortSignal, accept: string | undefined): Promise<WebFetchResult> {
     let currentUrl = validateFetchUrl(initialUrl)
     let redirectsFollowed = 0
 
     for (;;) {
-      const request = await this.requestOnce(currentUrl, signal)
+      const request = await this.requestOnce(currentUrl, signal, accept)
       const { response } = request
       try {
         if (isRedirectStatus(response.status)) {
@@ -114,10 +162,10 @@ export class HttpFetchProvider implements WebFetchProvider {
     }
   }
 
-  private async requestOnce(url: URL, signal: AbortSignal) {
+  private async requestOnce(url: URL, signal: AbortSignal, accept: string | undefined) {
     const headers = {
       'user-agent': this.limits.userAgent,
-      'accept': 'text/html,application/xhtml+xml,text/*;q=0.9,application/json;q=0.8',
+      'accept': accept ?? this.limits.accept ?? 'text/html,application/xhtml+xml,text/*;q=0.9,application/json;q=0.8',
     }
     try {
       // A proxied hop skips public-address resolution and pinning: the proxy performs the origin's
@@ -131,9 +179,11 @@ export class HttpFetchProvider implements WebFetchProvider {
       // An IP literal the address checks would refuse never takes it. The proxy would resolve
       // nothing — the address is already stated — so the shortcut would spend the checks for
       // nothing and let a proxy on this machine reach the very service they keep out of reach.
-      const route = proxyRouteFor(url)
-      if (route.proxied && !isNonPublicIpLiteral(url.hostname)) {
-        return await publicHttpNetwork.requestVia(route.dispatcher, url, headers, signal)
+      if (!this.limits.directOnly) {
+        const route = proxyRouteFor(url)
+        if (route.proxied && !isNonPublicIpLiteral(url.hostname)) {
+          return await publicHttpNetwork.requestVia(route.dispatcher, url, headers, signal)
+        }
       }
       const addresses = await this.resolveAddresses(url.hostname, signal)
       return await publicHttpNetwork.request(url, addresses, headers, signal)

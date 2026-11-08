@@ -1,8 +1,8 @@
 /** Excel previews use ordinary authorized file bytes without Office conversion. */
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context } from '@moonweaveai/cordis'
 import type {} from '../index.ts'
 import type { Config } from '../../config.ts'
-import { LazyExcelBody } from './LazyExcelBody.tsx'
+import { LazyExcelBody, SpreadsheetContent } from './LazyExcelBody.tsx'
 import { en, zh } from './locales.ts'
 
 /**
@@ -11,8 +11,11 @@ import { en, zh } from './locales.ts'
  * @param limits - Resolved parser limits.
  */
 export function apply(ctx: Context, limits: Config['excel']): void {
-  const id = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/excel'
+  const id = '@moonweaveai/dsh-client-ui-sidebar-documentpreview/excel'
   ctx.effect(() => ctx.locale.register('sidebarExcel', { zh, en }))
+  ctx.effect(() => ctx.slots.registerFactory({
+    name: 'document.spreadsheet', scope: 'root', locale: 'sidebarExcel', inject: () => ({ limits }),
+  }, SpreadsheetContent))
   const t = ctx.locale.bind('sidebarExcel')
   ctx.effect(() => ctx.documentPreviews.register({
     id, extensions: ['xlsx', 'xls', 'csv', 'tsv'], binaryExtensions: ['xlsx', 'xls'], priority: 'builtin',

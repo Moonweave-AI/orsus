@@ -3,7 +3,7 @@ description: "JSON storage backend for hosts and maintainers choosing, configuri
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-storage-json
+# @moonweaveai/dsh-storage-json
 
 English | [中文](README.zh.md)
 
@@ -29,18 +29,18 @@ Use this package when a composition needs readable, editable JSON storage. Route
 
 ### When to choose it
 
-Choose the default `single` layout for small units that benefit from one complete, pretty-printed file. Choose `per-record` when point writes should replace only one record document. Choose the SQLite backend when data is large, writes are frequent, or multiple records need transactional updates.
+Choose the default `single` layout for small units that benefit from one complete, pretty-printed file. Choose `per-record` when point writes should replace only one record document. Choose the SQLite backend when data is large or writes are frequent. Atomic multi-record transactions are supported by `single`; `per-record` omits the batch capability and never falls back to sequential writes.
 
 ### Configuration
 
 The only plugin field is `root`, which holds the unit files and directories. It is required because the backend does not fall back to `process.cwd()`. The backend creates the root with mode `0o700` on demand. A domain specification selects its layout; this plugin has no layout override.
 
 ```yaml
-- name: '@deepseek-ai/dsh-storage'
-- name: '@deepseek-ai/dsh-storage-json'
+- name: '@moonweaveai/dsh-storage'
+- name: '@moonweaveai/dsh-storage-json'
   config:
     root: /var/lib/dsh/data
-- name: '@deepseek-ai/dsh-storage-domain'
+- name: '@moonweaveai/dsh-storage-domain'
   config:
     backend: json
 ```
@@ -49,11 +49,13 @@ The only plugin field is `root`, which holds the unit files and directories. It 
 |---|---|---|
 | `root` | required | Directory holding `<unit>.json` files and `<unit>/` trees; created `0o700` on demand |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-storage-json) is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-storage-json) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Observable behavior
 
-A missing `single` file or `per-record` directory opens as an empty unit and materializes on the first write. In `single`, malformed content rejects with `malformed-medium`, and a different stored version rejects with `version-mismatch`. In `per-record`, each malformed or unreadable document, and each document whose version is outside the descriptor's current and compatible versions, reads as an absent record, so one bad document does not reject the unit. Record keys must match `[a-zA-Z0-9_-]+`; an unsafe key rejects before any file operation. Every resolved write is durable, and operations after close reject with `closed`.
+A missing `single` file or `per-record` directory opens as an empty unit and materializes on the first write. In `single`, malformed content rejects with `malformed-medium`, and a different stored version rejects with `version-mismatch`. In `per-record`, each malformed or unreadable document, and each document whose version is outside the descriptor's current and compatible versions, reads as an absent record, so one bad document does not reject the unit. Record keys must match `[a-zA-Z0-9_-]+`; an unsafe key rejects before any file operation. Every resolved write is durable, and operations after close reject with `closed`. Failure after file replacement but before directory durability is confirmed rejects with `commit-uncertain`; close and reopen before further use.
+
+Explicit migration is supported only for `single`: predecessor data and the successor version publish in one atomic replacement. Preparation failure leaves the predecessor unchanged. Before publication, writes check the persisted version and migrations check the unchanged predecessor; an already-open old handle cannot write after upgrade. Shut down other processes before migration: JSON provides no cross-process writer lock. `per-record` rejects whole-unit migration as unsupported.
 
 An empty `per-record` tree can initialize its declared tables from a valid `<root>/<unit>.json` whole-unit document only when the source unit name matches and its version is current or declared compatible. The backend leaves that source file unchanged and stamps migrated records with the current version. A source version outside the accepted set leaves the new tree empty. Any document path in a declared table, or a declared `global.json`, suppresses this initialization for the complete unit, even if that document is unreadable or stale.
 
@@ -69,7 +71,7 @@ The two layouts share atomic publication but assign state ownership differently.
 
 ### Design concept
 
-- **`single` keeps memory authoritative.** Each write changes the in-memory unit, serializes its complete state, and atomically replaces `<unit>.json`. A failed publish restores the prior in-memory value.
+- **`single` keeps memory authoritative.** Each primitive or batch stages a complete replacement, serializes it, and atomically replaces `<unit>.json`; memory changes only after durability succeeds. A failure before replacement leaves the preceding state intact; uncertain durability disables access until close/reopen.
 - **`per-record` keeps the directory authoritative.** Each put or delete changes one `<unit>/<table>/<key>.json` document, and `loadAll()` rereads the tree. Each document stamps the unit version and carries one record value.
 - **Publication is durable per call.** A write uses a temporary file, fsync, atomic `rename()` replacement, and a parent-directory fsync on POSIX. The domain layer's write chain supplies ordering across calls.
 
@@ -92,7 +94,7 @@ A `per-record` table document at `<root>/<unit>/<table>/<key>.json` has the form
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: backend registration, `root` config, unit open/close table |
-| [`src/single-unit.ts`](src/single-unit.ts) | One `single` unit: authoritative memory, write primitives, publish rollback |
+| [`src/single-unit.ts`](src/single-unit.ts) | One `single` unit: authoritative memory, staged primitives and batches |
 | [`src/per-record-unit.ts`](src/per-record-unit.ts) | One `per-record` unit: tree reads, path-safe records, and one-document writes |
 | [`src/format.ts`](src/format.ts) | Whole-unit and record serialization with version validation |
 | [`src/atomic.ts`](src/atomic.ts) | Atomic file replacement: temp write, fsync, rename, directory fsync |

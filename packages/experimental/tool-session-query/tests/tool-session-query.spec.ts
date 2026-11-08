@@ -1,21 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context, type Fiber } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createUserMessage, ToolCallId, HarnessError , createMessage } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
-import { MAX_TIMER_DELAY_MS, TimeoutReason } from '@deepseek-ai/dsh-timeout'
-import * as TimeoutPolicy from '@deepseek-ai/dsh-tool-call-timeout-policy'
+import { Context, type Fiber } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { createUserMessage, ToolCallId, HarnessError , createMessage } from '@moonweaveai/dsh-llm'
+import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import { MAX_TIMER_DELAY_MS, TimeoutReason } from '@moonweaveai/dsh-timeout'
+import * as TimeoutPolicy from '@moonweaveai/dsh-tool-call-timeout-policy'
 import SessionStore, {
+  appendPluginRecord,
   SESSION_FORMAT_VERSION,
   SessionId,
   SessionSeq,
   type Session,
-  type SessionEvent,
   type SessionHeader,
   type SessionId as SessionIdValue,
-} from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { turnBoundaryProjectionDefinition } from '@deepseek-ai/dsh-agent-loop'
+} from '@moonweaveai/dsh-session'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
 import SessionQueryEngine, {
   SessionQueryError,
   SessionSearchCursor,
@@ -28,14 +28,23 @@ import SessionQueryEngine, {
   type SessionSearchPage,
   type SessionSearchRequest,
   type SessionTitleObservationResult,
-} from '@deepseek-ai/dsh-session-query'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
-import * as ToolSessionQuery from '@deepseek-ai/dsh-tool-session-query'
+} from '@moonweaveai/dsh-session-query'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/dsh-tools'
+import * as ToolSessionQuery from '@moonweaveai/dsh-tool-session-query'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
+  }
+}
+
+declare module '@moonweaveai/dsh-session' {
+  interface PluginRecordMap {
+    'plugin:tool-session-query/log-only-fixture': {
+      content: { type: 'text'; text: string }[]
+      source: { kind: 'test' }
+    }
   }
 }
 
@@ -1220,12 +1229,9 @@ describe('workspace authority and lineage redaction', () => {
 
   it('rejects a default self read when its same-id observation moved after caller capture', async () => {
     const mounted = await mount()
-    const appendLegacy = mounted.caller.append.bind(mounted.caller) as unknown as (
-      type: string,
-      data: unknown,
-    ) => SessionEvent
-    const secret = appendLegacy(
-      'context/message',
+    const secretSeq = appendPluginRecord(
+      mounted.caller,
+      'plugin:tool-session-query/log-only-fixture',
       {
         content: [{ type: 'text', text: 'same-id moved secret' }],
         source: { kind: 'test' },
@@ -1233,14 +1239,14 @@ describe('workspace authority and lineage redaction', () => {
     )
     const window = await mounted.ctx.sessionQuery.readEvent({
       sessionId: mounted.caller.id,
-      seq: secret.seq,
+      seq: secretSeq,
     })
     vi.spyOn(mounted.ctx.sessionQuery, 'readEvent').mockResolvedValueOnce({
       ...window,
       session: header(mounted.caller.id, '/outside'),
     })
 
-    const denied = await mounted.call('session_event_read', { seq: secret.seq })
+    const denied = await mounted.call('session_event_read', { seq: secretSeq })
     expect(errorCode(denied)).toBe('SESSION_QUERY_TOOL_UNAUTHORIZED')
     expect(text(denied)).not.toContain('same-id moved secret')
   })
@@ -2043,12 +2049,9 @@ describe('trace and exact read rendering', () => {
       },
       { surfaceOp: 'append' },
     )
-    const appendLegacy = session.append.bind(session) as unknown as (
-      type: string,
-      data: unknown,
-    ) => SessionEvent
-    appendLegacy(
-      'context/message',
+    appendPluginRecord(
+      session,
+      'plugin:tool-session-query/log-only-fixture',
       { content: [{ type: 'text', text: 'after semantic text' }], source: { kind: 'test' } },
     )
     const result = await mounted.call('session_event_read', {
@@ -2061,7 +2064,7 @@ describe('trace and exact read rendering', () => {
     expect(output).toContain('```json')
     expect(output).toContain('"text": "target full text"')
     expect(output).toContain('before semantic text')
-    expect(output).toContain('seq 2 | context/message')
+    expect(output).toContain('seq 2 | plugin:tool-session-query/log-only-fixture')
     expect(output).toContain('(no semantic text)')
     expect(output).not.toContain('after semantic text')
     expect(output).not.toContain('truncated')

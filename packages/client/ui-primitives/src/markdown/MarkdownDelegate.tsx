@@ -11,6 +11,8 @@ export type MarkdownExternalLinkHandler = (href: string) => void
 
 /** Navigation capabilities supplied by the nearest Markdown owner. */
 export interface MarkdownDelegate {
+  /** Handle an authored internal fragment; return false to retain native fragment navigation. */
+  readonly openInternalLink?: ((href: string) => boolean) | undefined
   /** Image previews for decoded local paths in this owner's workspace. */
   readonly fileImages?: {
     resolve: (path: string) => string | undefined
@@ -42,10 +44,12 @@ export interface MarkdownDelegateProviderProps extends MarkdownDelegate {
 export function MarkdownDelegateProvider({
   children,
   openExternalLink,
+  openInternalLink,
   openFile,
   fileImages,
 }: MarkdownDelegateProviderProps): ReactNode {
-  const delegate = useMemo(() => ({ openExternalLink, openFile, fileImages }), [openExternalLink, openFile, fileImages])
+  const delegate = useMemo(() => ({ openExternalLink, openInternalLink, openFile, fileImages }),
+    [openExternalLink, openInternalLink, openFile, fileImages])
   return (
     <MarkdownDelegateContext.Provider value={delegate}>
       {children}

@@ -1,0 +1,20 @@
+- insert:
+    - id: cantilune-fetch-fixture
+      name: './cantilune-fetch-fixture.mjs'
+
+- id: web
+  name: '@moonweaveai/dsh-web'
+  config:
+    searchProvider: searxng
+    fetchProvider: cantilune-fetch-api
+
+- id: web-cantilune-api
+  name: '@moonweaveai/dsh-web-cantilune-api'
+  config:
+    apiKey: snapshot-key
+    baseURL: http://127.0.0.1:43118/api/v1/tools
+
+- id: tool-web
+  name: '@moonweaveai/dsh-tool-web'
+  config:
+    search: false

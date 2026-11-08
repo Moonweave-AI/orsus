@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/amazon-followed-authors/guide.md
+/:
+  en: aab35a2703db7e56
+  zh: cadc4cae544f1b6f
+/amazon-f2-defaults-to-followed-authors-books:
+  en: 92629b4e7a7f4198
+  zh: ab51ecbdf89f7bbe
+/amazon-f2-defaults-to-followed-authors-books/change:
+  en: 46337946f1478067
+  zh: 515ffcdeef079be8
+/amazon-f2-defaults-to-followed-authors-books/migration:
+  en: d76d2a1296809db3
+  zh: 8e16f25642d4e9b3

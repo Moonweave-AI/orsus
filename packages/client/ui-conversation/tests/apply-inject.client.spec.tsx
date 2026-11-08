@@ -3,25 +3,25 @@ import { render, cleanup } from '@testing-library/react'
 import { $getRoot, $isTextNode, PASTE_COMMAND } from 'lexical'
 import { createUserTextFixture } from './user-text-component-fixture.client.tsx'
 import { registerComposerKeymap } from '../src/client/input/editor/keymap.ts'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { CommandContribution, CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
-import type { ISession, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { CommandContribution, CommandUiContract } from '@moonweaveai/dsh-client-ui-commands/client'
+import type { ISession, SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
-} from '@deepseek-ai/dsh-client-test-runtime'
-import type { SessionBehaviorOverrides } from '@deepseek-ai/dsh-client-test-runtime'
+} from '@moonweaveai/dsh-client-test-runtime'
+import type { SessionBehaviorOverrides } from '@moonweaveai/dsh-client-test-runtime'
 import {
   apply, inject, type ComposerBarInjected, type ConversationInjected,
   type ConversationSessionHeaderInjected, type ConversationSessionInjected, type ViewTab,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
 import { createConversationStore } from '../src/client/stores.ts'
 import type { SessionInputShell } from '../src/client/input/facade.ts'
-import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
+import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
 
 usePinnedBrowserLanguages('zh-CN')
 
@@ -193,7 +193,7 @@ describe('Conversation inject API', () => {
     const b = await bench()
     const { injected } = b.conversationApi(ROOT)
     expect(b.sessionFake.loadOlder).not.toHaveBeenCalled()
-    expect(Object.keys(injected)).toEqual(['hooks', 'bindDraftPersistence', 'openView'])
+    expect(Object.keys(injected)).toEqual(['hooks', 'acknowledgeExternalViewRequest', 'bindDraftPersistence', 'openView'])
     expect(b.viewSource(ROOT).getSnapshot()).toEqual([])
     await b.runtime.dispose()
   })
@@ -564,6 +564,33 @@ describe('Conversation inject API', () => {
     expect(b.inputApi(ROOT).state.getSnapshot().draft).toBe('')
     expect(b.inputApi(ROOT).state.getSnapshot().occurrences).toEqual([])
     await b.runtime.dispose()
+  })
+
+  it('prepares an embedded Workspace target without navigating the main conversation', async () => {
+    const b = await bench()
+    onTestFinished(async () => { await b.runtime.dispose() })
+    const other = 'embedded-target' as SessionId
+    await b.runtime.sessions.add({ id: other, session: {} })
+    const draft = {
+      text: 'carry @one.ts',
+      references: [{ source: 'reference', ref: '@one.ts', label: 'one.ts', appearance: 'file' as const,
+        clipboardText: '@one.ts', offset: 6, length: 7 }],
+    }
+    const input = b.inputApi(ROOT).actions as SessionInputShell
+    input.setDraft(draft)
+    const target = b.runtime.sessions.retain(other)
+    onTestFinished(() => { target.release() })
+    let embedded: SessionId | undefined
+    await b.residentApi(ROOT).selectWorkspace('embedded-workspace' as WorkspaceId, async (_workspaceId, prepare) => {
+      prepare(target.sessionId)
+      embedded = target.sessionId
+    })
+    expect(embedded).toBe(other)
+    expect(b.opened).not.toHaveBeenCalled()
+    expect(b.connectWorkspace).not.toHaveBeenCalled()
+    expect(b.inputApi(ROOT).state.getSnapshot().draft).toBe('')
+    expect(b.inputApi(other).state.getSnapshot().draft).toBe(draft.text)
+    expect(b.inputApi(other).state.getSnapshot().occurrences).toMatchObject(draft.references)
   })
 
   it('supports no-Session navigation and propagates Workspace connection failure', async () => {

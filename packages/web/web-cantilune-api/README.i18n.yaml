@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/web/web-cantilune-api/README.md
+/:
+  en: 4bbfb3334cf56eb3
+  zh: 2abce6afd8f8d806
+/moonweaveai-dsh-web-cantilune-api:
+  en: 4860480aed9303a9
+  zh: 6c26bdb94305d7f8
+/moonweaveai-dsh-web-cantilune-api/summary:
+  en: b547d57406c0f427
+  zh: b7ba06b4d9473e72
+/moonweaveai-dsh-web-cantilune-api/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 1e8f931a56b7d34d
+/moonweaveai-dsh-web-cantilune-api/use-this-package:
+  en: 4ab193c2a4655c61
+  zh: e67502b27230b4ad
+/moonweaveai-dsh-web-cantilune-api/use-this-package/authentication:
+  en: 95816d7394c1590e
+  zh: 6d8fce61d4521130
+/moonweaveai-dsh-web-cantilune-api/use-this-package/results-and-failures:
+  en: 15ba684c827de3ec
+  zh: be1ff317f698cf11
+/moonweaveai-dsh-web-cantilune-api/understand-the-implementation:
+  en: 0372c46bac133870
+  zh: 0c803f4fb04a7ee4
+/moonweaveai-dsh-web-cantilune-api/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-web-cantilune-api/model-experience/conversation-tool-results:
+  en: dfd3b61aff4a8aa8
+  zh: 06e2b6cc71f461e2
+/moonweaveai-dsh-web-cantilune-api/model-experience/conversation-tool-results/what-the-model-sees:
+  en: a9fbb78ffe886f0b
+  zh: 813dc7ee283018d2
+/moonweaveai-dsh-web-cantilune-api/model-experience/conversation-tool-results/token-effect:
+  en: d82cd03f38fb4b38
+  zh: 7049a13d2373a7b9
+/moonweaveai-dsh-web-cantilune-api/model-experience/conversation-tool-results/kv-cache-effect:
+  en: 54ed534b58469807
+  zh: c3f8f178abb86ccb
+/moonweaveai-dsh-web-cantilune-api/known-limitations-and-deferred-work:
+  en: d4877c8f4e158a5d
+  zh: 45177b6d6c3ecc40
+/moonweaveai-dsh-web-cantilune-api/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

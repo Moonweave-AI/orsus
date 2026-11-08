@@ -2,21 +2,21 @@
 
 import { hostname } from 'node:os'
 import { resolve } from 'node:path'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import type {} from '@deepseek-ai/dsh-fs'
-import { Context } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
-import { errorChain, ReasoningEffortId, type MessageSource } from '@deepseek-ai/dsh-llm'
-import type {} from '@deepseek-ai/dsh-client-file-upload'
-import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@deepseek-ai/dsh-native-command'
-import type { SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
-import type {} from '@deepseek-ai/dsh-session-projection-cache'
-import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
-import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
-import { canonicalClientTimeZone } from '@deepseek-ai/dsh-util-time'
-import { assertNever } from '@deepseek-ai/dsh-util-values'
-import type {} from '@deepseek-ai/dsh-api-remote-access'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-fs'
+import { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
+import { errorChain, ReasoningEffortId, type MessageSource } from '@moonweaveai/dsh-llm'
+import type {} from '@moonweaveai/dsh-client-file-upload'
+import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@moonweaveai/dsh-native-command'
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type { SessionInspection } from '@moonweaveai/dsh-session-persistence'
+import type {} from '@moonweaveai/dsh-session-projection-cache'
+import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
+import { Remote, RemoteError, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
+import { canonicalClientTimeZone } from '@moonweaveai/dsh-util-time'
+import { assertNever } from '@moonweaveai/dsh-util-values'
+import type {} from '@moonweaveai/dsh-api-remote-access'
 import {
   ApiSessionAgentController,
   inspectApiSession,
@@ -32,6 +32,7 @@ import { installModelSelectionProjection } from './model-selection-projection.ts
 import { SessionSkillCatalog } from './skill-catalog.ts'
 import { SessionMediaReferences } from './media-references.ts'
 import { ArchivedSessionGate } from './archived-session-gate.ts'
+import { collectUsage } from './usage-report.ts'
 import type {
   ModelCatalog,
   SessionWorkspacePathApplication,
@@ -66,6 +67,7 @@ import type {
   SessionProjectionValues,
   SessionUpdateQueueRequest,
   SessionUpdateQueueValue,
+  UsageReport,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -73,7 +75,7 @@ export { ApiSessionNotFound } from './agent.ts'
 export { SessionFileReferences } from './file-references.ts'
 export { SessionSkillCatalog } from './skill-catalog.ts'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@moonweaveai/cordis' {
   interface Context {
     /** Host Session business API and Remote namespace owner. */
     sessionController: SessionController
@@ -189,7 +191,10 @@ export class SessionController extends TypertRemoteService {
     ctx.plugin(ArchivedSessionGate)
 
     ctx.on('session/created', (session) => {
-      ctx.emit('api-session/added', this.listState.summaryFor(session))
+      const account = accountScope(ctx)
+      const publish = (): void => { ctx.emit('api-session/added', this.listState.summaryFor(session)) }
+      if (account === undefined) { publish(); return }
+      void account.noteSession(session.id).finally(publish)
     })
     ctx.on('session/disposed', (session) => {
       ctx.emit('api-session/removed', session.id)
@@ -267,6 +272,19 @@ export class SessionController extends TypertRemoteService {
   }
 
   /**
+   * Fold token, cache, tool, and message usage from recent local sessions.
+   * @param _request - window end in Unix milliseconds.
+   * @param signal - cancellation for the session listing and each log read.
+   * @returns usage from the last 30 days.
+   */
+  @Remote('usageReport')
+  async usageReport(_request: { readonly now: number }, signal: AbortSignal): Promise<UsageReport> {
+    const listed = await this.ctx.sessionQuery.listSessions(signal)
+    const visible = await visibleSessionIds(this.ctx, listed.map(record => record.header.id))
+    return collectUsage(this.ctx.sessionQuery, _request.now, signal, id => Promise.resolve(visible.has(id)))
+  }
+
+  /**
    * Read all visible Session rows without resuming an Agent.
    * @param _request - reserved empty list request.
    * @param signal - cancellation for persistence reads and summary generation.
@@ -275,7 +293,8 @@ export class SessionController extends TypertRemoteService {
   @Remote('list')
   async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue> {
     const items = await this.listState.list(signal)
-    return { items: items.filter(item => this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })) }
+    const visible = await visibleSessionIds(this.ctx, items.map(item => item.sessionId))
+    return { items: items.filter(item => visible.has(item.sessionId) && this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })) }
   }
 
   /**
@@ -289,7 +308,8 @@ export class SessionController extends TypertRemoteService {
   @Remote('search')
   async search(request: SessionSearchRequest, signal: AbortSignal): Promise<SessionSearchValue> {
     const result = await this.listState.search(request.query, signal)
-    return { ...result, items: result.items.filter(item => this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })) }
+    const visible = await visibleSessionIds(this.ctx, result.items.map(item => item.sessionId))
+    return { ...result, items: result.items.filter(item => visible.has(item.sessionId) && this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })) }
   }
 
   /**
@@ -318,7 +338,7 @@ export class SessionController extends TypertRemoteService {
    */
   @Remote
   async initializeDefaultModel(): Promise<void> {
-    const provider = 'deepseek-account'
+    const provider = 'cantilune-account'
     if (await hasProviderApiKey(this.ctx)) return
     const catalog = await buildModelCatalog(this.ctx)
     const model = catalog.groups.find(group => group.id === provider)?.models[0]
@@ -616,6 +636,25 @@ export class SessionController extends TypertRemoteService {
   }
 
 
+}
+
+interface AccountSessionScope {
+  sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
+  noteSession(id: string): Promise<void>
+}
+
+/** Account service when the account plugin is mounted; absent in a session-only host. */
+function accountScope(ctx: Context): AccountSessionScope | undefined {
+  const account = ctx.get('cantiluneAccount') as Partial<AccountSessionScope> | undefined
+  if (account?.sessionVisibleIds === undefined || account.noteSession === undefined) return undefined
+  return account as AccountSessionScope
+}
+
+/** @param ctx - host context. @param ids - listed session ids. @returns every id when no account is mounted. */
+async function visibleSessionIds(ctx: Context, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const account = accountScope(ctx)
+  if (account === undefined) return new Set(ids)
+  return account.sessionVisibleIds(ids)
 }
 
 export { buildModelCatalog }

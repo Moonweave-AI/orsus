@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Browser handoff tracks the initiating attempt and cleans up unused tabs. */
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import { BrowserLogin } from '../src/client/browser-login.ts'
 
 afterEach(() => { vi.restoreAllMocks() })
@@ -40,6 +40,8 @@ it('navigates once when waiting-browser arrives after the initial RPC response',
   browser.update(view('waiting-browser', 'https://platform.deepseek.com/dsh/authorize'))
   browser.update(view('waiting-browser', 'https://platform.deepseek.com/dsh/authorize'))
   expect(replace).toHaveBeenCalledExactlyOnceWith('https://platform.deepseek.com/dsh/authorize')
+  browser.update(view('waiting-browser', 'https://accounts.google.com/o/oauth2/v2/auth'))
+  expect(replace).toHaveBeenCalledTimes(2)
   browser.dispose()
   expect(close).toHaveBeenCalledOnce()
 })

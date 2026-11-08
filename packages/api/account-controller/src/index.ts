@@ -1,14 +1,14 @@
 /** Authenticated Remote operations for account UI consumers. */
-import { Context } from '@deepseek-ai/cordis'
-import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { isRunningAccountTask } from '@deepseek-ai/dsh-deepseek-account'
-import type {} from '@deepseek-ai/dsh-agent'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId } from '@deepseek-ai/dsh-deepseek-account/types'
+import { Context } from '@moonweaveai/cordis'
+import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { isRunningAccountTask } from '@moonweaveai/dsh-cantilune-account'
+import type {} from '@moonweaveai/dsh-agent'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId } from '@moonweaveai/dsh-cantilune-account/types'
 import type { AccountView, SignInAttemptId } from './types.ts'
 
 /** Account commands and reconnect-safe state stream. */
 export class AccountController extends TypertRemoteService {
-  static inject = ['deepseekAccount', 'agents']
+  static inject = ['cantiluneAccount', 'agents']
   /** @param ctx - Host with the account provider mounted. */
   constructor(ctx: Context) { super(ctx, 'accountController', { namespace: 'account' }) }
   /**
@@ -16,7 +16,17 @@ export class AccountController extends TypertRemoteService {
    * @returns current account and attempt state.
    */
   @Remote
-  getState(): Promise<AccountView> { return this.ctx.deepseekAccount.getState() }
+  getState(): Promise<AccountView> { return this.ctx.cantiluneAccount.getState() }
+  /**
+   * Change the name or picture shown in Cantilune. The bound provider account is left unchanged.
+   * @param change - name and picture edits. A null name or picture restores the provider value. An omitted picture is left as it is.
+   * @returns the profile after the change, or null when nobody is signed in.
+   */
+  @Remote('updateLocalProfile')
+  updateLocalProfile(change: { readonly name?: string | null; readonly avatar?: string | null }): Promise<AccountDetails['profile'] | null> {
+    return this.ctx.cantiluneAccount.updateLocalProfile(change.name, change.avatar)
+  }
+
   /**
    * Query display-safe Platform profile data.
    * @param client - identity of the requesting UI; the Host derives Platform request headers from it.
@@ -24,7 +34,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   getProfile(client: AccountClientMetadata): Promise<AccountDetails['profile'] | null> {
-    return this.ctx.deepseekAccount.getProfile(client)
+    return this.ctx.cantiluneAccount.getProfile(client)
   }
   /**
    * Query Platform recharge-wallet balances.
@@ -33,7 +43,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   getBalance(client: AccountClientMetadata): Promise<AccountDetails['balance'] | null> {
-    return this.ctx.deepseekAccount.getBalance(client)
+    return this.ctx.cantiluneAccount.getBalance(client)
   }
   /**
    * Query the granted bonuses Platform has not yet recorded as displayed.
@@ -42,7 +52,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null> {
-    return this.ctx.deepseekAccount.getUnnotifiedBonuses(client)
+    return this.ctx.cantiluneAccount.getUnnotifiedBonuses(client)
   }
   /**
    * Record one displayed bonus as notified for the account it belongs to.
@@ -53,7 +63,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   ackBonusNotified(accountId: AccountUserId, orderId: AccountBonusOrderId, client: AccountClientMetadata): Promise<boolean> {
-    return this.ctx.deepseekAccount.ackBonusNotified(accountId, orderId, client)
+    return this.ctx.cantiluneAccount.ackBonusNotified(accountId, orderId, client)
   }
   /**
    * Begin browser sign-in.
@@ -64,7 +74,46 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop'): Promise<AccountView> {
-    return this.ctx.deepseekAccount.startSignIn(client, callbackOrigin, loginSource)
+    return this.ctx.cantiluneAccount.startSignIn(client, callbackOrigin, loginSource)
+  }
+  /**
+   * Create an email account and continue with browser authorization for the service grant.
+   * @param client - identity of the requesting UI.
+   * @param callbackOrigin - browser-accessible loopback HTTP origin.
+   * @param loginSource - initiating UI.
+   * @param email - address for the new account.
+   * @param password - secret chosen for the new account.
+   * @returns the login snapshot.
+   */
+  @Remote
+  register(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
+    return this.ctx.cantiluneAccount.register(client, callbackOrigin, loginSource, email, password)
+  }
+  /**
+   * Check an email and password and continue with browser authorization for the service grant.
+   * @param client - identity of the requesting UI.
+   * @param callbackOrigin - browser-accessible loopback HTTP origin.
+   * @param loginSource - initiating UI.
+   * @param email - address of an existing account.
+   * @param password - secret for that account.
+   * @returns the login snapshot.
+   */
+  @Remote
+  signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
+    return this.ctx.cantiluneAccount.signInWithPassword(client, callbackOrigin, loginSource, email, password)
+  }
+  /**
+   * Start Google, GitHub, or Apple proof, then the same service-grant authorization.
+   * @param client - identity of the requesting UI.
+   * @param callbackOrigin - browser-accessible loopback HTTP origin.
+   * @param loginSource - initiating UI.
+   * @param provider - external account provider.
+   * @param intent - create an account, or enter an existing one.
+   * @returns the login snapshot.
+   */
+  @Remote
+  startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', provider: 'google' | 'github' | 'apple', intent: 'login' | 'register'): Promise<AccountView> {
+    return this.ctx.cantiluneAccount.startOAuth(client, callbackOrigin, loginSource, provider, intent)
   }
   /**
    * Cancel the named local attempt.
@@ -72,7 +121,7 @@ export class AccountController extends TypertRemoteService {
    * @returns settled cancellation or commit state.
    */
   @Remote
-  cancelSignIn(attemptId: SignInAttemptId): Promise<AccountView> { return this.ctx.deepseekAccount.cancelSignIn(attemptId) }
+  cancelSignIn(attemptId: SignInAttemptId): Promise<AccountView> { return this.ctx.cantiluneAccount.cancelSignIn(attemptId) }
   /**
    * Inspect the latest logged request providers of running tasks, including tools and retries.
    * @returns whether running work has a latest request context on the account route.
@@ -87,7 +136,7 @@ export class AccountController extends TypertRemoteService {
    * @returns state after removing the local account grant.
    */
   @Remote
-  signOut(client: AccountClientMetadata): Promise<AccountView> { return this.ctx.deepseekAccount.signOut(client) }
+  signOut(client: AccountClientMetadata): Promise<AccountView> { return this.ctx.cantiluneAccount.signOut(client) }
   /**
    * Subscribe to credential expiry without replaying prior notifications.
    * @param signal - stream lifetime.
@@ -97,7 +146,7 @@ export class AccountController extends TypertRemoteService {
   async *watchExpiry(signal: AbortSignal): AsyncIterable<'session-expired'> {
     let pending = 0
     let wake: (() => void) | undefined
-    const stop = this.ctx.on('deepseek-account/session-expired', () => { pending++; wake?.() })
+    const stop = this.ctx.on('cantilune-account/session-expired', () => { pending++; wake?.() })
     const abort = (): void => { wake?.() }
     signal.addEventListener('abort', abort, { once: true })
     try {
@@ -116,6 +165,6 @@ export class AccountController extends TypertRemoteService {
    * @returns initial snapshot and subsequent changes.
    */
   @Remote({ mode: 'stream' })
-  watch(signal: AbortSignal): AsyncIterable<AccountView> { return this.ctx.deepseekAccount.watch(signal) }
+  watch(signal: AbortSignal): AsyncIterable<AccountView> { return this.ctx.cantiluneAccount.watch(signal) }
 }
 export default AccountController

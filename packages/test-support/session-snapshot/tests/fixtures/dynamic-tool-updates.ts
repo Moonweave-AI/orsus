@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import type { Context } from '@deepseek-ai/cordis'
-import { projectToolUpdates } from '@deepseek-ai/dsh-llm'
-import { defineContentToolFixture } from '@deepseek-ai/dsh-tools'
+import type { Context } from '@moonweaveai/cordis'
+import { projectToolUpdates } from '@moonweaveai/dsh-llm'
+import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 
 export const name = 'snapshot-dynamic-tool-updates'
 export const inject = ['tools']

@@ -1,11 +1,11 @@
 /**
  * Read or change the calling Session's working directory.
- * @module @deepseek-ai/dsh-tool-working-directory
+ * @module @moonweaveai/dsh-tool-working-directory
  */
 
-import type { Context } from '@deepseek-ai/cordis'
-import { defineTool } from '@deepseek-ai/dsh-tools'
-import type {} from '@deepseek-ai/dsh-working-directory'
+import type { Context } from '@moonweaveai/cordis'
+import { defineTool } from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/dsh-working-directory'
 
 /** Cordis plugin name. */
 export const name = 'tool-working-directory'

@@ -3,7 +3,7 @@ description: "Control Session-log upload with DeepSeek API requests from General
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-client-ui-settings-session-log
+# @moonweaveai/dsh-client-ui-settings-session-log
 
 English | [中文](README.zh.md)
 
@@ -25,7 +25,7 @@ Use **Upload Session Log when using the official model API** above the version n
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web bundle mounts this companion. Its switch edits the Host plugin's `enabled` field through the shared configuration form. A save failure keeps the accepted value and shows a toast that survives closing Settings. See [Session-log upload](../../session/session-log-deepseek/README.md#configuration) for request timing, resumed uploads, and the separate OpenTelemetry setting.
+The Web bundle mounts this companion. Its switch edits the Host plugin's `enabled` field through the shared configuration form. A save failure keeps the accepted value and shows a toast that survives closing Settings. See [Session-log upload](../../session/session-log-cantilune/README.md#configuration) for request timing, resumed uploads, and the separate OpenTelemetry setting.
 
 -----
 
@@ -35,7 +35,7 @@ The Web bundle mounts this companion. Its switch edits the Host plugin's `enable
 <details>
 <summary>Implementation details — click to expand</summary>
 
-The companion contributes a `settings.general.item` row while `session-log-deepseek` is served and a `shell.overlay` toast for mutation outcomes. The shared form owns persistence and reconnect synchronization; the companion owns only pending-write state and localized notices.
+The companion contributes a `settings.general.item` row while `session-log-cantilune` is served and a `shell.overlay` toast for mutation outcomes. The shared form owns persistence and reconnect synchronization; the companion owns only pending-write state and localized notices.
 
 </details>
 
@@ -45,7 +45,7 @@ The companion contributes a `settings.general.item` row while `session-log-deeps
 ## Further Exploration
 
 - [Settings forms](../ui-settings/README.md) — accepted Host values and ordered writes.
-- [Session-log upload](../../session/session-log-deepseek/README.md) — request contribution and acceptance tracking.
+- [Session-log upload](../../session/session-log-cantilune/README.md) — request contribution and acceptance tracking.
 - [Web Client](../../../docs/subsystems/web-client.md) — plugin composition and settings placement.
 
 <a id="model-experience"></a>
@@ -61,7 +61,7 @@ None; the setting controls request metadata outside model input.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The row is unavailable when the Host does not expose the `session-log-deepseek` namespace.
+- The row is unavailable when the Host does not expose the `session-log-cantilune` namespace.
 
 <a id="dev-note"></a>
 ### Dev Note

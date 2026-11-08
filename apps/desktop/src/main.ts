@@ -1,5 +1,7 @@
-import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
+import type { ProductEventMap, ProductEvent } from '@moonweaveai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
+import { serveYangshipinWidget } from './yangshipin-widget.ts'
+import { serveBeRealWidget } from './bereal-widget.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { readFile, writeFile } from 'node:fs/promises'
@@ -29,6 +31,7 @@ import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-vi
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
+import { registerDesktopFeedIpc } from './feed-ipc.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
@@ -55,12 +58,15 @@ import { DesktopPolicyTestAuth } from './policy-test-auth.ts'
 import { readDesktopSettings } from './settings.ts'
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
+import { DesktopFeedBrowser } from './feed-browser.ts'
+import { DesktopDoubanNativeAuth } from './douban-native-auth.ts'
 import { DesktopBrowserGuests } from './browser-guests.ts'
 import { installDesktopShortcuts } from './keyboard.ts'
 import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import { startDesktopSearxng, type DesktopSearxngProcess } from './searxng-service.ts'
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => {}
@@ -162,10 +168,28 @@ function runtimeResources(): RuntimeResources {
   return { node, nodeBin, pnpm, dsh }
 }
 
-function developmentPrimaryRuntime(): string {
-  const directory = process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR
-  if (directory === undefined || directory === '') {
+async function resolveDevelopmentPrimaryRuntime(appRoot: string, dsh: string): Promise<string> {
+  const configured = process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR
+  if (configured !== undefined && configured !== '') return configured
+  if (configured === '' || process.platform !== 'darwin' || process.env.DSH_DESKTOP_DEV_APP !== '1') {
     throw new Error('dsh desktop: DSH_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
+  }
+  // Older canonical macOS launchers identify the development app without recording its runtime path.
+  const { schemaVersion, platform, arch, release } = readDesktopRuntime(dsh)
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- The development descriptor comes from disk.
+  if (schemaVersion !== 1 || platform !== 'darwin' || arch !== process.arch || (arch !== 'arm64' && arch !== 'x64')) {
+    throw new Error('dsh desktop: incompatible development runtime descriptor. Run pnpm run start:desktop to prepare it.')
+  }
+  const directory = join(appRoot, '.desktop-build', 'targets', `mac-${arch}`, 'runtime', 'primary-runtime')
+  let metadata: unknown
+  try {
+    metadata = JSON.parse(await readFile(join(directory, 'runtime.json'), 'utf8'))
+  } catch (cause) {
+    throw new Error(`dsh desktop: cannot read primary runtime metadata in ${directory}. Run pnpm run start:desktop to prepare it.`, { cause })
+  }
+  if (typeof metadata !== 'object' || metadata === null || !('desktopVersion' in metadata) || metadata.desktopVersion !== release.version
+    || !('platform' in metadata) || metadata.platform !== platform || !('arch' in metadata) || metadata.arch !== arch) {
+    throw new Error(`dsh desktop: incompatible primary runtime metadata in ${directory}. Run pnpm run start:desktop to prepare it.`)
   }
   return directory
 }
@@ -323,7 +347,7 @@ async function main(): Promise<void> {
   const paths = resolveDesktopPaths()
   const development = !app.isPackaged
   const primaryRuntime = development
-    ? developmentPrimaryRuntime()
+    ? await resolveDevelopmentPrimaryRuntime(app.getAppPath(), resources.dsh)
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
   const activeProject = paths.profile
   const manager = new DesktopProjectManager(paths, resources)
@@ -403,6 +427,11 @@ async function main(): Promise<void> {
   let hostUrl: string | undefined
   let hostCookie: string | undefined
   const browserGuests = new DesktopBrowserGuests(() => hostUrl)
+  const doubanAuth = new DesktopDoubanNativeAuth(currentDialogWindow)
+  const feedBrowser = new DesktopFeedBrowser(() => hostUrl, {
+    timeoutMs: 30000, maxItems: 30, maxBytes: 16777216, maxReads: 4,
+  })
+  let feedAdmission = false
   let injections: readonly unknown[] = []
   let welcomeBackend: DesktopWelcomeBackend | undefined
   let reportedLaunch = false
@@ -414,7 +443,7 @@ async function main(): Promise<void> {
     } catch (_error) { /* Analytics cannot interrupt native actions. */ }
   }
   let stopAccount: (() => void) | undefined
-  let openedAttempt: string | undefined
+  let openedAuthorization: string | undefined
   let returnedAttempt: string | undefined
   let pendingWelcomeNotice: WelcomeNotice | undefined
   let previousAccountStatus: string | undefined
@@ -444,10 +473,23 @@ async function main(): Promise<void> {
     () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US', process.platform === 'win32' ? 'win32' : 'darwin')
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
+    let acceptingHostFeeds = true
+    const hostFeedsAllowed = () => acceptingHostFeeds && !quitting && !shuttingDown && updateState.phase !== 'installing'
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
       hostInspectPort, { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() }, onFailure,
       primaryRuntime,
-      resources, (next) => { platformView.setSession(next) })
+      resources, (next) => { platformView.setSession(next) }, {
+        catalog: () => feedBrowser.catalog(),
+        authorizeDouban: (url, signal) => hostFeedsAllowed() ? doubanAuth.authorize(url, signal) : Promise.resolve(null),
+        accountKey: (source, flow, signal, scope, resource) => hostFeedsAllowed()
+          ? feedBrowser.accountKey(source, flow, signal, scope, resource) : Promise.resolve(null),
+        read: (source, flow, input, signal, expectedAccountKey) => hostFeedsAllowed()
+          ? feedBrowser.collectForHost(source, flow, input, signal, expectedAccountKey) : Promise.resolve({ status: 'unavailable' }),
+        search: (source, query, signal, expectedAccountKey) => hostFeedsAllowed()
+          ? feedBrowser.searchForHost(source, query, signal, expectedAccountKey) : Promise.resolve({ status: 'unavailable' }),
+        detail: (source, flow, item, signal, expectedAccountKey) => hostFeedsAllowed()
+          ? feedBrowser.readDetailForHost(source, flow, item, signal, expectedAccountKey) : Promise.resolve({ status: 'unavailable' }),
+      })
     return {
       start: async () => {
         const ready = await host.start()
@@ -464,15 +506,19 @@ async function main(): Promise<void> {
           if (quitting) return
           if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
           const attempt = state.attempt
-          if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && openedAttempt !== attempt.id) {
-            openedAttempt = attempt.id
-            void shell.openExternal(platformLoginUrl(attempt.authorizeUrl)).catch(() => undefined)
+          const authorizeUrl = attempt?.phase === 'waiting-browser' ? attempt.authorizeUrl : undefined
+          const authorization = attempt !== null && authorizeUrl !== undefined ? `${attempt.id}\n${authorizeUrl}` : undefined
+          if (authorization !== undefined && authorizeUrl !== undefined && openedAuthorization !== authorization) {
+            openedAuthorization = authorization
+            void shell.openExternal(platformLoginUrl(authorizeUrl)).catch(() => undefined)
           }
           if ((attempt?.phase === 'failed' || attempt?.phase === 'expired') && returnedAttempt !== attempt.id) {
             returnedAttempt = attempt.id
             focusPrimaryWindow()
           }
-          if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
+          if (state.status === 'credential-stored' && welcomeWindow !== undefined && (attempt === null || attempt.phase === 'succeeded')) {
+            void enterWorkspace({ activate: false }).catch(() => undefined)
+          }
           if (previousAccountStatus === 'credential-stored' && state.status === 'signed-out') {
             void readWelcomeState().then(async (value) => {
               if (needsWelcome(value) && !quitting) {
@@ -496,8 +542,12 @@ async function main(): Promise<void> {
             if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
           }).catch(() => undefined)
         }, (enabled) => { analyticsEnabled = enabled })
+        feedAdmission = true
       },
       stop: async () => {
+        acceptingHostFeeds = false
+        feedAdmission = false
+        await Promise.all([feedBrowser.releaseAll(), doubanAuth.releaseAll()])
         analyticsEnabled = false
         stopAccount?.()
         try { await host.stop(requireCleanStop) }
@@ -567,9 +617,18 @@ async function main(): Promise<void> {
   }
   stopForRecovery = () => backend.close()
 
+  let stopSearxng: DesktopSearxngProcess['stop'] | undefined
   const reconcileBackend = (): Promise<void> => {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
+      if (!stopSearxng) {
+        const searxng = await startDesktopSearxng({
+          home: join(paths.profile, '..', '..'),
+          dataDirectory: app.getPath('userData'),
+          primaryRuntime,
+        })
+        stopSearxng = () => searxng.stop()
+      }
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
       })
@@ -666,12 +725,16 @@ async function main(): Promise<void> {
 
   protocol.handle(SCHEME, (request) => {
     const url = new URL(request.url)
+    if (url.hostname === 'yangshipin-widget') return serveYangshipinWidget(request)
+    if (url.hostname === 'bereal-widget') {
+      return serveBeRealWidget(request, join(resources.dsh, 'node_modules', '@moonweaveai', 'dsh-web-frontend', 'dist'))
+    }
     // Shell-owned documents live in the application bundle and never pass through the Host.
     if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(), 'renderer'))
     if (url.hostname === 'app') {
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
-        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
+        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@moonweaveai', 'dsh-web-frontend', 'dist'))
       }
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
@@ -702,6 +765,12 @@ async function main(): Promise<void> {
     if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
     reportFatal(new Error(message), 'web-boot')
   })
+
+  const assertFeedSender = (event: IpcMainInvokeEvent): void => {
+    assertProductSender(event)
+    if (!feedAdmission || shuttingDown || updateState.phase === 'installing') throw new Error('Desktop feeds are stopping')
+  }
+  registerDesktopFeedIpc(ipcMain, feedBrowser, assertFeedSender)
 
   ipcMain.handle(DESKTOP_IPC.browserAcquire, (event, workspace: unknown) => {
     assertProductSender(event)
@@ -932,11 +1001,10 @@ async function main(): Promise<void> {
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
+    applicationName: 'Cantilune',
     applicationVersion: app.getVersion(),
-    // The release has no separate build number; omit Electron's bundle version.
     version: '',
-    copyright: '',
+    copyright: 'MoonweaveAI',
     iconPath: applicationIconPath,
   })
   // A custom application menu replaces Electron's default menu, so macOS needs
@@ -1072,6 +1140,8 @@ async function main(): Promise<void> {
   const createMainWindow = (): BrowserWindow => {
     const window = createWindow(appPreload, false, true)
     mainWindow = window
+    const feedOwner = window.webContents
+    feedOwner.once('destroyed', () => { void feedBrowser.releaseOwner(feedOwner).catch(console.error) })
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
@@ -1161,6 +1231,18 @@ async function main(): Promise<void> {
           if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
           return welcomeBackend.account.start(desktopClientMetadata(locale.id))
         },
+        register: async (email, password) => {
+          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          return welcomeBackend.account.register(desktopClientMetadata(locale.id), email, password)
+        },
+        signInWithPassword: async (email, password) => {
+          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          return welcomeBackend.account.signInWithPassword(desktopClientMetadata(locale.id), email, password)
+        },
+        startOAuth: async (provider, intent) => {
+          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          return welcomeBackend.account.startOAuth(desktopClientMetadata(locale.id), provider, intent)
+        },
         cancelSignIn: async (id) => {
           if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
           return welcomeBackend.account.cancel(id)
@@ -1172,9 +1254,11 @@ async function main(): Promise<void> {
           }
           await clipboard.writeText(platformLoginUrl(state.attempt.authorizeUrl))
         },
-        saveApiKey: async (apiKey) => {
+        listProviders: async () => welcomeBackend === undefined ? [] : welcomeBackend.providers(),
+        listModels: async (providerId, apiKey) => welcomeBackend === undefined ? [] : welcomeBackend.models(providerId, apiKey),
+        saveApiKey: async (providerId, apiKey) => {
           if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }
-          const saved = await welcomeBackend.save(apiKey)
+          const saved = await welcomeBackend.saveProvider(providerId, apiKey)
           if (!saved.ok) return saved
           await enterWorkspace()
           return { ok: true }
@@ -1258,9 +1342,15 @@ async function main(): Promise<void> {
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()
-    void Promise.all([Promise.resolve(mandatoryPolicy?.dispose()).then(() => policyAuth?.dispose()), backend.close(),
+    void Promise.all([
+      feedBrowser.dispose(),
+      doubanAuth.dispose(),
+      Promise.resolve(mandatoryPolicy?.dispose()).then(() => policyAuth?.dispose()),
+      stopSearxng?.() ?? Promise.resolve(),
+      backend.close(),
       // A Platform cleanup failure is logged without cutting the remaining Host shutdown short.
-      platformView.dispose().catch((error: unknown) => { console.error(error) })])
+      platformView.dispose().catch((error: unknown) => { console.error(error) }),
+    ])
       .catch((error: unknown) => { console.error(error) }).finally(() => { app.quit() })
   }
   app.on('before-quit', (event) => {

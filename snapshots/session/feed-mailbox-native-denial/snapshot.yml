@@ -1,0 +1,9 @@
+version: 1
+scenario: feed-mailbox-native-denial
+profile: headless
+composition: feed-mailbox-native-denial
+recording: authored
+header:
+  class: feed-mailbox-native-denial
+  pin: true
+  systemPromptSource: text-turn

@@ -7,12 +7,12 @@
  * only the source roster. One controller per session scope; the service
  * disposes it with the scope fiber.
  */
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { Context as ClientContext } from '@moonweaveai/cordis'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
 import type {
-  ArbitrateKey, ArbitrateOutcome, CommandClaim, PickOutcome, ReferenceInsert,
-} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+  ArbitrateKey, ArbitrateOutcome, CommandClaim, DraftReference, PickOutcome, ReferenceInsert,
+} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { detectTrigger } from '../core/detect.ts'
 import { MENU_CLOSED, menuReduce, seedGroups } from '../core/menu.ts'
 import type { MenuEvent, MenuState, TriggerHit } from '../core/contract.ts'
@@ -89,6 +89,8 @@ export class InputTriggerController {
 
   /** The authoritative hit: single truth for span CAS material (menu snapshot never carries it alone). */
   private hit: TriggerHit | null = null
+  /** Scoped to one source and trigger occurrence; never persisted in the composer draft. */
+  private navigation: { source: string; trigger: TriggerChar; start: number; value: string; label: string } | null = null
   /**
    * Identity of the hit whose menu the user dismissed. A dismissal means "not
    * this one, not now": the same token with the same query keeps its menu
@@ -145,6 +147,8 @@ export class InputTriggerController {
       return
     }
     const hit: TriggerHit = { ...raw, span: { ...raw.span, draftRev } }
+    if (this.navigation !== null
+      && (this.navigation.trigger !== hit.trigger || this.navigation.start !== hit.span.start)) this.navigation = null
     // A launcher-opened menu is a fresh intent: the dismissal that closed the
     // same token earlier must not silence it.
     if (launched) this.dismissed = null
@@ -162,7 +166,7 @@ export class InputTriggerController {
       && prev.hit.span.start === hit.span.start && prev.hit.span.end === hit.span.end
     this.hit = hit
     if (same) return
-    const roster = this.deps.roster.sources(hit.trigger)
+    const roster = this.activeSources(hit.trigger)
     if (roster.length === 0) {
       this.stopFetch()
       this.reduce({ type: 'close' })
@@ -196,6 +200,7 @@ export class InputTriggerController {
       return
     }
     this.stopFetch()
+    this.navigation = null
     this.hit = hit
     this.launcher.set(source)
     this.menu.set(seedGroups(this.menu.getSnapshot(), [match]))
@@ -334,6 +339,23 @@ export class InputTriggerController {
   }
 
   /**
+   * Recognize copied references through their installed source codecs.
+   * @param text - sanitized clipboard text.
+   * @returns ordered ranges carrying their original clipboard spelling.
+   */
+  parseReferences(text: string): readonly DraftReference[] {
+    const references = this.deps.roster.all().flatMap(source =>
+      (source.codec?.parse?.(text) ?? []).map(reference => ({ ...reference, source: source.name })))
+      .sort((left, right) => left.offset - right.offset)
+    let end = 0
+    for (const reference of references) {
+      if (reference.offset < end) throw new Error('reference codecs claimed overlapping clipboard ranges')
+      end = reference.offset + reference.length
+    }
+    return references
+  }
+
+  /**
    * Serialize one reference occurrence to its model form via the owning
    * source's codec (prompt serialization: registry → explicit
    * call → await). Owner missing or codec-less rejects — the submit attempt
@@ -458,7 +480,7 @@ export class InputTriggerController {
   refreshOpenMenu(): void {
     if (this.disposed || !this.menu.getSnapshot().open || this.hit === null) return
     const launched = this.launcher.getSnapshot()
-    const roster = this.deps.roster.sources(this.hit.trigger)
+    const roster = this.activeSources(this.hit.trigger)
       .filter(source => launched === null || source.name === launched)
     if (roster.length === 0) return
     this.fetchCandidates(this.hit, roster)
@@ -530,7 +552,7 @@ export class InputTriggerController {
       // open menu, so one source cannot contribute its previous catalog.
       void Promise.resolve().then(() => {
         if (this.disposed || this.hit !== hit || !this.menu.getSnapshot().open) return
-        this.fetchCandidates(hit, this.deps.roster.sources(hit.trigger))
+        this.fetchCandidates(hit, this.activeSources(hit.trigger))
       })
     }))
   }
@@ -549,6 +571,7 @@ export class InputTriggerController {
           quoted: hit.quoted,
           position: hit.position,
           drilled: this.drilled,
+          ...(this.navigation === null ? {} : { navigation: this.navigation }),
           signal: controller.signal,
         })
         .then(
@@ -563,6 +586,11 @@ export class InputTriggerController {
           },
         )
     }
+  }
+
+  /** A navigated menu only queries the source that owns its opaque destination. */
+  private activeSources(trigger: TriggerChar): readonly InputTriggerSource[] {
+    return this.deps.roster.sources(trigger).filter(source => this.navigation === null || source.name === this.navigation.source)
   }
 
   private stopFetch(): void {
@@ -600,7 +628,10 @@ export class InputTriggerController {
     // closed for it until the text changes, so a settled command that opens a
     // surface of its own does not bring the menu back when that surface closes
     // and the caret returns.
-    if (action === 'pick') this.rememberDismissed()
+    const navigating = outcome !== undefined && outcome !== 'handled' && 'text' in outcome
+      && outcome.continue === true && outcome.navigation !== undefined
+    if (action === 'pick' && !navigating) this.rememberDismissed()
+    else if (navigating) this.dismissed = null
     this.reduce({ type: 'close' })
     // Claimed before the edit, and after the close above so the reducer's own
     // teardown cannot clear it: the input may apply the descent through a
@@ -610,8 +641,12 @@ export class InputTriggerController {
     // no re-entry, which is why withdrawing the claim afterwards still keeps
     // a header off a draft nobody descended into — one that would name a
     // directory while hiding the locations its rows still need.
-    this.drilled = action === 'drill'
-    if (!this.execute(outcome, hit.span)) this.drilled = false
+    this.drilled = action === 'drill' || navigating
+    if (outcome !== undefined && outcome !== 'handled' && 'text' in outcome
+      && outcome.continue === true && outcome.navigation !== undefined) {
+      this.navigation = { ...outcome.navigation, source: src.name, trigger: hit.trigger, start: hit.span.start }
+    }
+    if (!this.execute(outcome, hit.span)) { this.drilled = false; this.navigation = null }
   }
 
   /** Re-poll every header-bearing source in the hit roster and publish their crumbs. */
@@ -622,7 +657,8 @@ export class InputTriggerController {
       if (src.header === undefined) continue
       let published: readonly InputTriggerCrumb[] | undefined
       try {
-        published = src.header(projection, { query: hit.query, quoted: hit.quoted, drilled: this.drilled })
+        published = src.header(projection, { query: hit.query, quoted: hit.quoted, drilled: this.drilled,
+          ...(this.navigation === null ? {} : { navigation: this.navigation }) })
       } catch (error) {
         // A faulty source drops silently with a console record (the
         // candidate-fetch failure policy); a header is decoration and must
@@ -660,6 +696,7 @@ export class InputTriggerController {
     if (next.open) return
     this.clearLauncher()
     this.drilled = false
+    this.navigation = null
     this.setHeaders(new Map())
   }
 }

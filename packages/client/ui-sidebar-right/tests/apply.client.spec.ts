@@ -9,11 +9,12 @@
  * is what makes a reload safe. The seats' components have their own specs.
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { Shortcuts, ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { Context } from '@moonweaveai/cordis'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Shortcuts, ShortcutCommand } from '@moonweaveai/dsh-client-shortcuts/client'
+import { AssistantConversation, AssistantLauncher, AssistantTitle, type AssistantConversationInjected } from '../src/client/assistant.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import type { GuideInjected, SidebarRightInjected } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
@@ -23,6 +24,7 @@ import type { createSidebarRightStore } from '../src/client/stores.ts'
 import * as sidebarStores from '../src/client/stores.ts'
 import { RightbarSeat } from '../src/client/shell/SidebarRight.tsx'
 import { RightbarRoot } from '../src/client/shell/RightbarRoot.tsx'
+import type { RightbarRootInjected } from '../src/client/shell/RightbarRoot.tsx'
 import { ExpandButton } from '../src/client/shell/ExpandButton.tsx'
 import { GuideBody } from '../src/client/tabs/guide/GuideBody.tsx'
 import { GuideTitle } from '../src/client/tabs/guide/GuideTitle.tsx'
@@ -76,7 +78,14 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
   ctx.provide('layout', layout as never)
   ctx.provide('resources', resources as never)
   ctx.provide('sessions', { retain: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })) } as never)
+  ctx.provide('workspaces', { list: createSnapshotStore({ phase: 'ready', items: [] }) } as never)
   ctx.provide('uiSession', { adapter: { current } } as never)
+  ctx.provide('uiWorkspace', { sessionHierarchy: createSnapshotStore({ pending: false, error: null, hidden: new Set(), paths: new Map() }) } as never)
+  const conversationProvider = ctx.plugin((scope) => {
+    scope.provide('conversation', {} as never)
+    scope.provide('uiConversation', {} as never)
+  })
+  await conversationProvider.await()
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
   const seat = (name: string): Recorded => {
@@ -88,10 +97,120 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
     if (entry.inject === undefined) throw new Error(`expected ${entry.name} to inject`)
     return entry.inject(SESSION)
   }
-  return { ctx, registered, dictionaries, layout, current, resources, fiber, seat, injectedOf }
+  return { ctx, registered, dictionaries, layout, current, resources, fiber, seat, injectedOf, conversationProvider }
 }
 
 describe('ui-sidebar-right apply', () => {
+  it('keeps an explicit assistant conversation through panel changes until the main conversation is changed', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    const assistantSession = 'assistant-choice' as SessionId
+    const nextMain = 'main-choice' as SessionId
+    const root = h.injectedOf(h.seat('rightbar')) as RightbarRootInjected
+    const selected = () => root.hooks.views.getSnapshot().find(view => view.selected)?.sessionId
+    h.current.set({ key: SESSION })
+    await h.ctx.sidebarRight.openAssistant()
+    expect(selected()).toBe(SESSION)
+    await h.ctx.sidebarRight.openAssistant(assistantSession)
+    expect(selected()).toBe(assistantSession)
+    h.layout.panelInfo.set({ activePanelId: 'teams' })
+    expect(selected()).toBe(assistantSession)
+    h.layout.panelInfo.set({ activePanelId: null })
+    expect(selected()).toBe(assistantSession)
+    h.current.set({ key: nextMain })
+    expect(selected()).toBe(nextMain)
+  })
+
+  it('awaits assistant selection preparation and preserves the previous conversation on rejection', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    h.current.set({ key: SESSION })
+    await h.ctx.sidebarRight.openAssistant(SESSION)
+    const root = h.injectedOf(h.seat('rightbar')) as RightbarRootInjected
+    const selected = () => root.hooks.views.getSnapshot().find(view => view.selected)?.sessionId
+    const ready = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    const target = 'selected-assistant' as SessionId
+    const owner = h.ctx.plugin((scope) => {
+      scope.on('sidebar-right/assistant-selecting', async (sessionId) => {
+        expect(sessionId).toBe(target)
+        entered.resolve(undefined)
+        await ready.promise
+      })
+    })
+    await owner.await()
+    const opening = h.ctx.sidebarRight.openAssistant(target)
+    await entered.promise
+    expect(selected()).toBe(SESSION)
+    ready.reject(new Error('Location unavailable'))
+    await expect(opening).rejects.toThrow('Location unavailable')
+    expect(selected()).toBe(SESSION)
+    await owner.dispose()
+    await h.ctx.sidebarRight.openAssistant(target)
+    expect(selected()).toBe(target)
+  })
+
+  it('prepares a newly created Workspace assistant before moving its composer', async () => {
+    const h = await boot()
+    const ready = Promise.withResolvers<undefined>()
+    onTestFinished(async () => { ready.resolve(undefined); await h.ctx.fiber.dispose() })
+    h.layout.panelInfo.set({ activePanelId: 'teams' })
+    await h.ctx.sidebarRight.openAssistant(SESSION)
+    const handle = h.seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>
+    handle.create(SESSION)
+    const target = 'workspace-assistant' as SessionId
+    Object.assign(h.ctx.sessions, { create: vi.fn(async () => target) })
+    const entry = h.registered.find(item => item.component === AssistantConversation)!
+    const assistant = h.injectedOf(entry) as AssistantConversationInjected
+    const entered = Promise.withResolvers<undefined>()
+    h.ctx.on('sidebar-right/assistant-selecting', async (sessionId) => {
+      expect(sessionId).toBe(target)
+      entered.resolve(undefined)
+      await ready.promise
+    })
+    const prepare = vi.fn()
+    const opening = assistant.openWorkspace('workspace' as Parameters<AssistantConversationInjected['openWorkspace']>[0], prepare)
+    await entered.promise
+    expect(prepare).not.toHaveBeenCalled()
+    ready.resolve(undefined)
+    await opening
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(target)
+  })
+
+  it('reveals the assistant once and preserves a user tab selection through later store adoptions', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    h.layout.panelInfo.set({ activePanelId: 'teams' })
+    await h.ctx.sidebarRight.openAssistant(SESSION)
+    const handle = h.seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>
+    handle.create(SESSION)
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('assistant')
+    h.ctx.sidebarRight.openTab('guide')
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
+    const remounted = handle.create(SESSION)
+    remounted.actions.setExpanded(SESSION, true)
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
+    await h.ctx.sidebarRight.openAssistant(SESSION)
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('assistant')
+  })
+
+  it('withdraws assistant seats with the Conversation provider and registers them against its replacement', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    expect(h.registered.some(entry => entry.component === AssistantConversation)).toBe(true)
+    await h.conversationProvider.dispose()
+    expect(h.registered).toEqual([])
+    expect(h.ctx.get('sidebarRight')).toBeUndefined()
+    const replacement = h.ctx.plugin((scope) => {
+      scope.provide('conversation', {} as never)
+      scope.provide('uiConversation', {} as never)
+    })
+    await replacement.await()
+    await h.fiber.await()
+    expect(h.registered.filter(entry => entry.component === AssistantConversation)).toHaveLength(1)
+    expect(h.ctx.sidebarRight).toBeInstanceOf(SidebarRightController)
+  })
+
   it('keeps the host Loader entry inert', () => {
     expect(hostApply).not.toThrow()
   })
@@ -127,14 +246,16 @@ describe('ui-sidebar-right apply', () => {
     expect(guide?.id).toBe(GUIDE_ID)
     expect(guide?.priority).toBe('builtin')
     expect(guide?.title('sidebar://guide')).toBe('tab.guide.title')
-    // Five registrations: the root and panel seats, the header's corner seat,
-    // and the guide body and chip title under the guide implementation's id.
+    // The assistant uses the same tab and title registrations as the guide.
     // The guide draws no product copy of its own, so neither guide seat binds the dictionary.
     expect(registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
       ['rightbar', undefined, undefined, RightbarRoot],
       ['rightbar.session', undefined, 'sidebarRight', RightbarSeat],
       ['conversation.session.header.corner', undefined, 'sidebarRight', ExpandButton],
       ['sidebar.right.pane.tab', GUIDE_ID, undefined, GuideBody],
+      ['sidebar.right.pane.tab', '@moonweaveai/dsh-client-ui-sidebar-right/assistant', 'sidebarRight', AssistantConversation],
+      ['sidebar.right.pane.tab.title', '@moonweaveai/dsh-client-ui-sidebar-right/assistant', undefined, AssistantTitle],
+      ['shell.overlay', undefined, 'sidebarRight', AssistantLauncher],
       ['sidebar.right.pane.tab.title', GUIDE_ID, undefined, GuideTitle],
     ])
     // The panel declares the extension seats; the guide declares its chain child.
@@ -324,6 +445,6 @@ describe('ui-sidebar-right apply', () => {
     expect(dictionaries.size).toBe(0)
     await ctx.plugin({ inject: [...inject], apply }).await()
     expect(ctx.sidebarRightTabs.get('guide')?.id).toBe(GUIDE_ID)
-    expect(registered).toHaveLength(5)
+    expect(registered).toHaveLength(8)
   })
 })

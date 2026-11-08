@@ -82,6 +82,20 @@ describe('browser dependency discovery', () => {
     expect(existsSync(join(root, 'packages/client/dynamic/lib'))).toBe(false)
   })
 
+  it('uses the client compiler output names when discovering lazy dependencies', async () => {
+    const root = fixture()
+    library(root, 'lazy-library')
+    dynamicPlugin(root, 'export const load = () => import("./excel.ts")')
+    write(root, 'packages/client/dynamic/src/client/excel.ts', 'export { value } from "lazy-library"')
+    write(root, 'packages/client/dynamic/tsdown.config.ts', [
+      `import { clientBundle } from ${JSON.stringify(resolve(repositoryRoot, 'packages/client/tsdown.client.ts').replaceAll('\\', '/'))}`,
+      'export default clientBundle(import.meta.dirname, [])',
+    ].join('\n'))
+
+    expect(await browserBundledExternals(root)).toEqual(new Set(['lazy-library']))
+    expect(existsSync(join(root, 'packages/client/dynamic/lib'))).toBe(false)
+  })
+
   it('rejects an unresolved runtime library', async () => {
     const root = fixture()
     dynamicPlugin(root, 'export { value } from "missing-browser-lib"')
@@ -98,11 +112,12 @@ describe('browser dependency discovery', () => {
   it.each([
     ['Rollup', false, false], ['Rollup', true, false], ['Rollup', true, true],
     ['Rolldown', false, false], ['Rolldown', true, false], ['Rolldown', true, true],
-  ] as const)('follows shell aliases, CSS and lazy imports without writing output (%s, symlinked root: %s, retained alias: %s)', async (bundler, linked, preserveAlias) => {
+  ] as const)('follows shell aliases, CSS, lazy imports and emitted entries without writing output (%s, symlinked root: %s, retained alias: %s)', async (bundler, linked, preserveAlias) => {
     const root = fixture()
     library(root, 'shell-lib')
     library(root, 'lazy-lib')
     library(root, 'asset-lib')
+    library(root, 'emitted-sdk')
     write(root, 'node_modules/asset-lib/package.json', JSON.stringify({
       name: 'asset-lib', exports: { './theme.css': './theme.css' },
     }))
@@ -132,6 +147,10 @@ describe('browser dependency discovery', () => {
         return {
           plugins: [...productWebBundleIsolation(${JSON.stringify(root)}, ${JSON.stringify(app)}), {
             name: 'fixture-bundler-engine',
+            buildStart() {
+              this.emitFile({ type: 'chunk', id: ${JSON.stringify(join(root, 'node_modules/emitted-sdk/index.js'))},
+                fileName: 'assets/emitted-sdk.js', preserveSignature: 'strict' })
+            },
             generateBundle() {
               const actual = typeof this.meta.rolldownVersion === 'string' ? 'Rolldown' : 'Rollup'
               if (actual !== ${JSON.stringify(bundler)}) throw new Error('unexpected bundler: ' + actual)
@@ -147,7 +166,7 @@ describe('browser dependency discovery', () => {
     if (linked) symlinkSync(root, scanRoot, 'junction')
     if (preserveAlias) filesystem.preservedAlias = scanRoot
     try {
-      expect(await browserBundledExternals(scanRoot)).toEqual(new Set(['shell-lib', 'lazy-lib', 'asset-lib']))
+      expect(await browserBundledExternals(scanRoot)).toEqual(new Set(['shell-lib', 'lazy-lib', 'asset-lib', 'emitted-sdk']))
     } finally {
       filesystem.preservedAlias = undefined
       if (linked) unlinkSync(scanRoot)

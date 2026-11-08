@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import Storage, { storageBackendServiceKey } from '@deepseek-ai/dsh-storage'
+import Storage, { StorageError, storageBackendServiceKey } from '@moonweaveai/dsh-storage'
 import { apply, defineDomain, descriptorOf, DomainFacility, domainTable } from '../src/index.ts'
-import type { Config } from '../src/index.ts'
+import type { Config, DomainTransactionTable } from '../src/index.ts'
 import type { DomainChanged } from '../src/events.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from './helpers/memory-backend.ts'
 
@@ -325,6 +325,173 @@ describe('durability failure', () => {
     await expect(domain.global.set({ theme: 'dark' })).rejects.toThrow(/injected/)
     expect(domain.global.get()).toEqual({ theme: 'plain' })
     expect(pool.media.get('demo')!.global).toBeNull()
+  })
+})
+
+describe('atomic transactions', () => {
+  it('stages reads and publishes every final value before notifying observers', async () => {
+    const { ctx, facility, changes } = await harness()
+    const domain = await facility.open(spec)
+    const table = domain.table('items')
+    const observations: unknown[] = []
+    ctx.on('domain/changed', () => {
+      observations.push({ a: table.get('a'), b: table.get('b'), global: domain.global.get() })
+    })
+    const result = await domain.transaction((tx) => {
+      const staged = tx.table('items')
+      staged.put('a', { label: 'a', count: 1 })
+      staged.put('a', { label: 'a', count: 2 })
+      staged.put('b', { label: 'b', count: 3 })
+      tx.global.set({ theme: 'dark' })
+      expect(staged).toBe(tx.table('items'))
+      expect(staged.get('a')?.count).toBe(2)
+      expect([...staged.keys()]).toEqual(['a', 'b'])
+      expect([...staged.entries()]).toHaveLength(2)
+      expect(staged.size).toBe(2)
+      expect(staged.delete('absent')).toBe(false)
+      expect(tx.global.get()).toEqual({ theme: 'dark' })
+      expect(table.size).toBe(0)
+      expect(domain.global.get()).toEqual({ theme: 'plain' })
+      return 'committed'
+    })
+    expect(result).toBe('committed')
+    expect(changes).toHaveLength(3)
+    expect(observations).toEqual(Array(3).fill({ a: { label: 'a', count: 2 }, b: { label: 'b', count: 3 }, global: { theme: 'dark' } }))
+    await domain.close()
+    const reopened = await facility.open(spec)
+    expect(reopened.table('items').get('a')?.count).toBe(2)
+    expect(reopened.global.get()).toEqual({ theme: 'dark' })
+    await reopened.close()
+  })
+
+  it('aborts staged writes on a failed precondition and expires captured handles', async () => {
+    const { facility, changes } = await harness()
+    const domain = await facility.open(spec)
+    let escaped: DomainTransactionTable<string, Item> | undefined
+    await expect(domain.transaction((tx) => {
+      const table = tx.table('items')
+      escaped = table
+      table.put('a', { label: 'a', count: 1 })
+      throw new Error('precondition failed')
+    })).rejects.toThrow('precondition failed')
+    expect(() => { escaped!.put('late', { label: 'late', count: 1 }) }).toThrow(/expire/)
+    expect(domain.table('items').size).toBe(0)
+    expect(changes).toEqual([])
+    await domain.transaction((tx) => { tx.table('items').put('a', { label: 'a', count: 2 }) })
+    expect(domain.table('items').get('a')?.count).toBe(2)
+    await domain.close()
+  })
+
+  it('leaves memory, medium, and notifications unchanged when batch durability fails', async () => {
+    const pool = new MemoryMediaPool()
+    const { facility, changes } = await harness({ pool })
+    const domain = await facility.open(spec)
+    await domain.table('items').put('a', { label: 'a', count: 1 })
+    pool.failNextWrites = 1
+    await expect(domain.transaction((tx) => {
+      tx.table('items').delete('a')
+      tx.table('items').put('b', { label: 'b', count: 2 })
+      tx.global.set({ theme: 'dark' })
+    })).rejects.toThrow(/injected/)
+    expect(domain.table('items').get('a')?.count).toBe(1)
+    expect(domain.table('items').get('b')).toBeUndefined()
+    expect(domain.global.get()).toEqual({ theme: 'plain' })
+    expect(changes).toHaveLength(1)
+    await domain.close()
+    const reopened = await facility.open(spec)
+    expect([...reopened.table('items').keys()]).toEqual(['a'])
+    expect(reopened.global.get()).toEqual({ theme: 'plain' })
+    await reopened.close()
+  })
+
+  it('evaluates competing preconditions after preceding commits on the same chain', async () => {
+    const { facility } = await harness()
+    const domain = await facility.open(spec)
+    const accept = (label: string) => domain.transaction((tx) => {
+      const items = tx.table('items')
+      if (items.get('accepted') !== undefined) throw new Error('already accepted')
+      items.put('accepted', { label, count: 1 })
+      items.put(label, { label, count: 2 })
+      return label
+    })
+    const results = await Promise.allSettled([accept('first'), accept('second')])
+    expect(results[0]).toEqual({ status: 'fulfilled', value: 'first' })
+    expect(results[1]).toMatchObject({ status: 'rejected', reason: new Error('already accepted') })
+    expect([...domain.table('items').keys()]).toEqual(['accepted', 'first'])
+    await domain.close()
+  })
+
+  it('keeps reads and queued writes behind the durability barrier and drains on close', async () => {
+    const { facility, backend } = await harness()
+    const opened = backend.kv.open.bind(backend.kv)
+    let enter!: () => void
+    let release!: () => void
+    const entered = new Promise<void>((resolve) => { enter = resolve })
+    const barrier = new Promise<void>((resolve) => { release = resolve })
+    vi.spyOn(backend.kv, 'open').mockImplementation(async (descriptor) => {
+      const unit = await opened(descriptor)
+      const batch = unit.batch!.bind(unit)
+      unit.batch = async (mutations) => { enter(); await barrier; await batch(mutations) }
+      return unit
+    })
+    const domain = await facility.open(spec)
+    let secondCount: number | undefined
+    const first = domain.transaction((tx) => { tx.table('items').put('a', { label: 'a', count: 1 }) })
+    await entered
+    const second = domain.transaction((tx) => {
+      secondCount = tx.table('items').get('a')?.count
+      tx.table('items').put('b', { label: 'b', count: 2 })
+    })
+    const closing = domain.close()
+    expect(domain.table('items').get('a')).toBeUndefined()
+    expect(secondCount).toBeUndefined()
+    release()
+    await Promise.all([first, second, closing])
+    expect(secondCount).toBe(1)
+    const reopened = await facility.open(spec)
+    expect([...reopened.table('items').keys()]).toEqual(['a', 'b'])
+    await reopened.close()
+  })
+
+  it('rejects unsupported layouts before invoking a transaction callback', async () => {
+    const { facility, backend } = await harness()
+    const opened = backend.kv.open.bind(backend.kv)
+    vi.spyOn(backend.kv, 'open').mockImplementation(async (descriptor) => {
+      const unit = await opened(descriptor)
+      return {
+        loadAll: unit.loadAll.bind(unit),
+        putRecord: unit.putRecord.bind(unit),
+        deleteRecord: unit.deleteRecord.bind(unit),
+        setGlobal: unit.setGlobal.bind(unit),
+        close: unit.close.bind(unit),
+      }
+    })
+    const domain = await facility.open(spec)
+    const callback = vi.fn()
+    await expect(domain.transaction(callback)).rejects.toMatchObject({ code: 'atomic-unsupported' })
+    expect(callback).not.toHaveBeenCalled()
+    await domain.close()
+  })
+
+  it('requires close and reopen after an uncertain commit, including already-queued writes', async () => {
+    const { facility, backend } = await harness()
+    const opened = backend.kv.open.bind(backend.kv)
+    vi.spyOn(backend.kv, 'open').mockImplementation(async (descriptor) => {
+      const unit = await opened(descriptor)
+      unit.batch = async () => { throw new StorageError('commit-uncertain', 'injected uncertain commit') }
+      return unit
+    })
+    const domain = await facility.open(spec)
+    const first = domain.transaction((tx) => { tx.table('items').put('a', { label: 'a', count: 1 }) })
+    const queued = domain.table('items').put('b', { label: 'b', count: 2 })
+    await expect(first).rejects.toMatchObject({ code: 'commit-uncertain' })
+    await expect(queued).rejects.toMatchObject({ code: 'commit-uncertain' })
+    expect(() => domain.table('items').get('a')).toThrow(/unconfirmed write/)
+    await domain.close()
+    expect(() => domain.table('items').get('a')).toThrow(/is closed/)
+    const reopened = await facility.open(spec)
+    expect(reopened.table('items').size).toBe(0)
+    await reopened.close()
   })
 })
 

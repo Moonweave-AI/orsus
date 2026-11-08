@@ -1,7 +1,16 @@
-# Moonweave 修改记录
+---
+description: "Moonweave change records, default-theme inventory, and Cantilune product semantics."
+kind: "reference"
+---
 
-这里按改动主题存放 Moonweave 相对 DeepSeek Harness 基线的过程记录。
+# Moonweave change records
 
-每个子目录对应一块改动，文件名用日期加主题。
+English | [中文](README.zh.md)
 
-[theme/2026-10-22-default-theme.html](theme/2026-10-22-default-theme.html) 是改外观之前的默认主题清单，用浏览器打开。它包含浅色和深色样例、标志、字体、模糊、色阶和各字段说明。
+This directory groups Moonweave's changes to the Cantilune baseline by topic.
+
+Each subdirectory covers one area; filenames combine a date and topic.
+
+[theme/2026-10-22-default-theme.html](theme/2026-10-22-default-theme.html) records the default theme before appearance changes. Open it in a browser for light and dark examples, the logo, typography, blur, color scales, and field descriptions.
+
+[theme/cantilune-product-semantics.html](theme/cantilune-product-semantics.html) defines the current Cantilune product semantics. The default theme, logo, and wordmark follow this inventory. The organization name is MoonweaveAI.

@@ -1,6 +1,6 @@
 /** Origin-scoped boot, native directory selection, host paths of picked files, and update presentation with native confirmation actions. */
 
-import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
+import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@moonweaveai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
@@ -13,6 +13,15 @@ import { createDesktopBrowserBridge } from './preload-browser.ts'
 function createProductApi(): DshDesktopProductApi {
   return {
     protocolVersion: 1,
+    feeds: {
+      catalog: () => ipcRenderer.invoke(DESKTOP_IPC.feedCatalog) as ReturnType<DshDesktopProductApi['feeds']['catalog']>,
+      open: (source, instance, purpose, flow) => ipcRenderer.invoke(DESKTOP_IPC.feedOpen, source, instance, purpose, flow) as Promise<void>,
+      connection: (source, instance, flow) => ipcRenderer.invoke(DESKTOP_IPC.feedConnection, source, instance, flow),
+      read: (source, flow, input) => ipcRenderer.invoke(DESKTOP_IPC.feedRead, source, flow, input) as ReturnType<DshDesktopProductApi['feeds']['read']>,
+      search: request => ipcRenderer.invoke(DESKTOP_IPC.feedSearch, request),
+      readItem: ref => ipcRenderer.invoke(DESKTOP_IPC.feedReadItem, ref),
+      disconnect: (source, instance) => ipcRenderer.invoke(DESKTOP_IPC.feedDisconnect, source, instance) as Promise<void>,
+    },
     browser: createDesktopBrowserBridge(),
     deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
     keyboard: {

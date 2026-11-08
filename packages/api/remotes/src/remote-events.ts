@@ -6,14 +6,15 @@
  * type-only.
  */
 
-import type {} from '@deepseek-ai/dsh-api-session-controller/remote-events'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type {} from '@deepseek-ai/dsh-deepseek-account/types'
-import type {} from '@deepseek-ai/dsh-permission-presets/types'
-import type {} from '@deepseek-ai/dsh-plugin-manager/types'
-import type {} from '@deepseek-ai/dsh-plugin-market/types'
-import type {} from '@deepseek-ai/dsh-schedule/client'
-import type { TypertForwardableEventEntry } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@moonweaveai/dsh-api-session-controller/remote-events'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type {} from '@moonweaveai/dsh-cantilune-account/types'
+import type {} from '@moonweaveai/dsh-permission-presets/types'
+import type {} from '@moonweaveai/dsh-plugin-manager/types'
+import type {} from '@moonweaveai/dsh-plugin-market/types'
+import type {} from '@moonweaveai/dsh-api-space-controller/types'
+import type {} from '@moonweaveai/dsh-schedule/client'
+import type { TypertForwardableEventEntry } from '@moonweaveai/dsh-typert-protocol'
 
 /**
  * Host events this application forwards without renaming. The explicit mode is
@@ -32,8 +33,8 @@ export const API_REMOTE_FORWARDED_EVENTS = [
   { event: 'api-session/removed', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },
   { event: 'api-session/status', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },
   { event: 'commands/change', mode: 'emit' },
-  { event: 'deepseek-account/session-expired', mode: 'emit' },
-  { event: 'deepseek-account/model-sign-in-required', mode: 'emit' },
+  { event: 'cantilune-account/session-expired', mode: 'emit' },
+  { event: 'cantilune-account/model-sign-in-required', mode: 'emit' },
   { event: 'credentials/record-updated', mode: 'emit' },
   { event: 'credentials/reference-updated', mode: 'emit' },
   { event: 'goal/activation-changed', mode: 'emit' },
@@ -51,5 +52,6 @@ export const API_REMOTE_FORWARDED_EVENTS = [
   { event: 'plugin-market/changed', mode: 'emit' },
   { event: 'settings/document-updated', mode: 'emit' },
   { event: 'schedule/changed', mode: 'emit' },
+  { event: 'space/changed', mode: 'emit' },
   { event: 'user-questions/request', mode: 'waterfall' },
 ] as const satisfies readonly TypertForwardableEventEntry[]

@@ -91,6 +91,9 @@
       "path": "../workspace-controller/tsconfig.client.json"
     },
     {
+      "path": "../space-controller"
+    },
+    {
       "path": "../../typert/protocol"
     },
     {
@@ -112,7 +115,7 @@
       "path": "../account-controller"
     },
     {
-      "path": "../../credentials/deepseek-account"
+      "path": "../../credentials/cantilune-account"
     }
   ]
 }

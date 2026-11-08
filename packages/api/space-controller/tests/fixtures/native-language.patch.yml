@@ -1,0 +1,8 @@
+- id: session-log-cantilune
+  config:
+    enabled: false
+- id: session-title-llm
+  disabled: true
+- insert:
+    - id: native-language-test
+      name: './native-language.ts'

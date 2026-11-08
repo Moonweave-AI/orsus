@@ -1,0 +1,14 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M7 17.5L18 23.5L29 17.5V21.5L18 27.5L7 21.5V17.5Z" fill="url(#canti-space-base)" />
+  <path d="M18 6.5L29 12.5L18 18.5L7 12.5L18 6.5Z" fill="url(#canti-space-top)" />
+  <defs>
+    <linearGradient id="canti-space-top" x1="10" y1="7" x2="25" y2="19" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A797FC" />
+      <stop offset="1" stop-color="#658EFF" />
+    </linearGradient>
+    <linearGradient id="canti-space-base" x1="10" y1="18" x2="26" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#69B9FF" />
+      <stop offset="1" stop-color="#4A65E8" />
+    </linearGradient>
+  </defs>
+</svg>
