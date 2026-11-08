@@ -4,7 +4,7 @@ import { captureHealth, qqHealth } from './capture-health.ts'
 import type { CaptureSnapshot, NativeMessageEpoch, WeChatSourceConfig } from './capture-types.ts'
 import { MessageError } from './errors.ts'
 import { authorizeWeChat } from './wechat-authorization.ts'
-import { RustClient, type RustClientOptions } from './rust-client.ts'
+import { NativeRequestError, RustClient, type RustClientOptions } from './rust-client.ts'
 import { prepareQQBridge } from './qq-preparation.ts'
 import { NativeMessageService } from './native-service.ts'
 import type { Config } from './index.ts'
@@ -210,7 +210,9 @@ export class MessageRuntime {
         await this.replace()
         if (this.service instanceof NativeMessageService) await this.service.control('capture_list', {})
         return true
-      } catch {
+      } catch (error) {
+        // A refused request confirms liveness. Restarting would interrupt every source.
+        if (error instanceof NativeRequestError && this.service instanceof NativeMessageService) return true
         const previous = this.service
         this.service = undefined
         this.signature = undefined

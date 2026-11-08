@@ -26,6 +26,13 @@ interface Pending {
   readonly timer: ReturnType<typeof setTimeout>
 }
 
+/** A native request was refused while the process and its IPC remained responsive. */
+export class NativeRequestError extends Error {
+  constructor(readonly code: string) {
+    super(`message_service_request_failed:${code}`)
+  }
+}
+
 /** Owns the child process, request deadlines, and an awaited shutdown. */
 export class RustClient {
   private readonly pending = new Map<number, Pending>()
@@ -52,6 +59,11 @@ export class RustClient {
 
   /** Whether the connected native process supports chronological query cursors. */
   get queryPaging(): boolean { return this.pagingAvailable }
+
+  private checkpointPagingAvailable = false
+
+  /** Whether durable source progress can be read in bounded prefix-filtered pages. */
+  get sourceCheckpointPaging(): boolean { return this.checkpointPagingAvailable }
 
   private articleQueriesAvailable = false
 
@@ -155,6 +167,7 @@ export class RustClient {
       client.archiveAvailable = 'archive_import' in reply && reply.archive_import === 1
       client.deletionAvailable = 'deletion_suppression' in reply && reply.deletion_suppression === 1
       client.pagingAvailable = 'query_paging' in reply && reply.query_paging === 1
+      client.checkpointPagingAvailable = 'source_checkpoint_paging' in reply && reply.source_checkpoint_paging === 1
       client.articleQueriesAvailable = 'wechat_articles' in reply && reply.wechat_articles === 1
       client.articlePublisherAvailable = 'wechat_article_publisher' in reply && reply.wechat_article_publisher === 1
       client.connectionEpoch = brandString<NativeMessageEpoch>(reply.epoch)
@@ -232,7 +245,13 @@ export class RustClient {
     if (request === undefined) return
     this.pending.delete(value.id)
     clearTimeout(request.timer)
-    if ('error' in value) request.reject(new Error('message_service_request_failed'))
+    if ('error' in value) {
+      const error = value.error
+      const code = typeof error === 'object' && error !== null && 'message' in error
+        && typeof error.message === 'string' && /^[a-z][a-z0-9_]{0,80}$/.test(error.message)
+        ? error.message : 'request_failed'
+      request.reject(new NativeRequestError(code))
+    }
     else if ('result' in value) request.resolve(value.result)
     else { request.reject(new Error('message_service_invalid_reply')); throw new Error('invalid_reply') }
   }

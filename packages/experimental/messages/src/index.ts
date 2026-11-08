@@ -75,6 +75,7 @@ export const Config = z.object({
       maxBytes: z.number().min(1).max(268435456).step(1).required(),
     }), z.const(undefined)]),
     launch: z.union([z.object({
+      mode: z.union([z.const('managed'), z.const('application'), z.const(undefined)]),
       executable: z.string().required(), sha256: z.string().pattern(/^[a-f0-9]{64}$/).required(),
       entry: z.string().required(), entrySha256: z.string().pattern(/^[a-f0-9]{64}$/).required(),
       stateDirectory: z.string().required(), stopTimeoutMs: z.number().min(1).max(2147483647).step(1).required(),

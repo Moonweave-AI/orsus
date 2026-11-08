@@ -1339,6 +1339,8 @@ export interface QQBridgeConfig {
   media?: QQMediaConfig | undefined
   /** When present, the runtime verifies and restores this prepared QQ copy after socket failure. */
   launch?: {
+    /** Application mode uses macOS LaunchServices and keeps QQ online across capture disposal; omission selects an owned process. */
+    mode?: 'managed' | 'application' | undefined
     /** Absolute path to the prepared QQ executable. */
     executable: string
     /** SHA-256 of the prepared executable. */

@@ -85,8 +85,11 @@ export async function mountMessages(ctx: Context, contribution: TypertRemoteCont
           || !('entrySha256' in value) || typeof value.entrySha256 !== 'string'
           || !('stateDirectory' in value) || typeof value.stateDirectory !== 'string'
           || !('stopTimeoutMs' in value) || typeof value.stopTimeoutMs !== 'number') throw new Error('Invalid QQ launch settings')
+        const mode = 'mode' in value ? value.mode : undefined
+        if (mode !== undefined && mode !== 'managed' && mode !== 'application') throw new Error('Invalid QQ launch settings')
         return { executable: value.executable, sha256: value.sha256, entry: value.entry, entrySha256: value.entrySha256,
-          stateDirectory: value.stateDirectory, stopTimeoutMs: value.stopTimeoutMs }
+          stateDirectory: value.stateDirectory, stopTimeoutMs: value.stopTimeoutMs,
+          ...(mode === undefined ? {} : { mode }) }
       },
       authorize: async (account, epoch, token) => {
         const result = await child.remote.messages.qqAuthorize(account, epoch, token)

@@ -77,6 +77,12 @@ The optional `qqBridge` configuration collects text from an authorized local QQ 
 
 Direct application launch uses the prepared copy’s [installed bridge configuration](native/qq/README.md).
 
+On macOS, `qqBridge.launch.mode: "application"` starts the verified copy through LaunchServices. The installed account and state directory must match the profile. QQ stays online when capture stops, the plugin reloads, or Cantilune exits; restarting capture reconnects to the same client. Omit `mode` or select `"managed"` to retain an owned subprocess that stops with capture. Application mode is unavailable on other operating systems.
+
+Native services advertising `source_checkpoint_paging` return progress in account-scoped, byte-bounded pages. Live QQ delivery reads its event cursor independently of historical and attachment-retry cursors. A large retry backlog cannot overflow the live cursor response. Native request refusals retain their error codes and do not by themselves trigger a runtime restart.
+
+QQ messages and attachment retry records commit before live ACK or history advancement. A separate worker requests missing downloads within the configured batch limit and prioritizes newly received attachments. Slow or expired downloads cannot hold the live or history workers. Capture disposal cancels and waits for all three workers; unfinished attachments remain in SQLCipher for recovery. Source health distinguishes connection, history, and attachment-worker failures, and a successful live poll refreshes the last-success time.
+
 For a paused local QQ bridge, the optional Host preparation configuration supplies absolute Python, official QQ app, and destination paths, plus preparation and stop timeouts. While local QQ capture is paused, the settings page can edit the app paths and timeouts. The Host uses the installed Apple Command Line Tools Python unless its profile specifies an interpreter. The settings action prepares the separate copy and stages its launch settings for Save. If the draft is discarded, the same Host process can verify the prepared copy and stage the settings again. Enabling capture is a separate setting.
 
 QQ member mentions are normalized to stable native member identifiers, and all-member mentions to `@all`. QQ can resolve the same historical mention to different display names between reads; those display-name changes do not represent edits to the message. Unsupported mention categories remain outside text capture.

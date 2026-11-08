@@ -628,7 +628,9 @@ fn worker_loop(store: Arc<Mutex<Store>>, spec: SourceSpec, control: Arc<Control>
                     .unwrap_or_default();
                 json!({"state":if again {"waiting"} else {"paused"},"error":null,"last_success_ms":now,"databases":databases,"observations":observations})
             }
-            Err(error) => json!({"state":"error","error":error}),
+            Err(error) => {
+                json!({"state":if error == "source_access_denied" || error == "source_credential_required" { "blocked" } else { "error" },"error":error})
+            }
         };
         if save_status(&store, &spec.id, status).is_err() {
             eprintln!("capture_status_failed");
@@ -681,20 +683,26 @@ fn scan_once(
     let prefix = format!("capture-progress:{}:{}:", spec.scan.account, spec.id);
     let mut scan = spec.scan.clone();
     scan.progress.clear();
-    let saved = store
-        .lock()
-        .map_err(|_| "store_unavailable")?
-        .source_status(&spec.scan.account)
-        .map_err(|_| "store_read_failed")?;
-    for row in saved["sources"].as_array().ok_or("store_read_failed")? {
-        if let Some(key) = row["sourceId"]
-            .as_str()
-            .and_then(|id| id.strip_prefix(&prefix))
-        {
+    let mut after = None;
+    loop {
+        let saved = store
+            .lock()
+            .map_err(|_| "store_unavailable")?
+            .source_checkpoint_page(&spec.scan.account, &prefix, after.as_deref(), 1000)
+            .map_err(|_| "store_read_failed")?;
+        for row in saved["sources"].as_array().ok_or("store_read_failed")? {
+            let key = row["sourceId"]
+                .as_str()
+                .and_then(|id| id.strip_prefix(&prefix))
+                .ok_or("store_read_failed")?;
             let progress =
                 serde_json::from_str(row["checkpoint"].as_str().ok_or("store_read_failed")?)
                     .map_err(|_| "store_read_failed")?;
             scan.progress.insert(key.to_owned(), progress);
+        }
+        after = saved["nextCursor"].as_str().map(str::to_owned);
+        if after.is_none() {
+            break;
         }
     }
     let article_root = spec.scan.root.canonicalize().ok();

@@ -104,7 +104,7 @@ export function Page(props: PageProps) {
         <p>{t(`state.${status.state}`)}</p>
         {status.lastSuccessMs === null ? null : <p>{t('lastSuccess')} {new Date(Number(status.lastSuccessMs)).toLocaleString()}</p>}
         {status.observations === null ? null : <p>{t('observations')} {status.observations}</p>}
-        {status.error === null ? null : <p>{t('sourceReadFailed')}</p>}
+        {status.error === null ? null : <p>{t(status.error === 'source_access_denied' ? 'sourceAccessDenied' : 'sourceReadFailed')}</p>}
       </div>)}
       <p>{t('sourceEnabled')} <Switch label={t('sourceEnabled')} checked={source.enabled} disabled={!writable || saving} onChange={(enabled) => { editSources(value.sources.map((row, rowIndex) => rowIndex === index ? { ...row, enabled } : row)) }} /></p>
       <Button size="sm" variant="outline" disabled={!writable || saving || authorizing || source.enabled || epoch === undefined || draft !== undefined}

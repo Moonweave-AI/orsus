@@ -1,9 +1,10 @@
-/** Account-scoped text capture from the owned QQ native bridge into the Rust journal. */
+/** Account-scoped text and attachment capture from an authorized local QQ bridge into the Rust journal. */
+import { readSourceCheckpoints, type SourceCheckpoint } from './source-checkpoints.ts'
 import { captureQQMedia, type QQMediaConfig } from './qq-media.ts'
 import { connect } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readFile, lstat, unlink } from 'node:fs/promises'
-import { dirname, isAbsolute } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import { createHash } from 'node:crypto'
 import type { QQDownloadHealth } from './capture-types.ts'
@@ -28,6 +29,8 @@ export interface QQBridgeConfig {
   media?: QQMediaConfig | undefined
   /** When present, the runtime verifies and restores this prepared QQ copy after socket failure. */
   launch?: {
+    /** Application mode uses macOS LaunchServices and keeps QQ online across capture disposal; omission selects an owned process. */
+    mode?: 'managed' | 'application' | undefined
     /** Absolute path to the prepared QQ executable. */
     executable: string
     /** SHA-256 of the prepared executable. */
@@ -127,6 +130,7 @@ export class QQBridgeCapture {
   private launching: Promise<void> | undefined
   private launchAttempts = 0
   private liveError = false
+  private mediaError = false
   private captureGap = false
   private historyWake: (() => void) | undefined
   private forceHistory = false
@@ -134,22 +138,25 @@ export class QQBridgeCapture {
   private readonly mediaTasks = new Map<string, Promise<void>>()
   private mediaRetryOffset = 0
   private readonly pendingMedia = new Set<string>()
+  private readonly recentMedia = new Set<string>()
   private readonly mediaSources = new Map<string, string>()
   private readonly freeMediaSources = new Set<string>()
   private mediaProgress: Promise<void> | undefined
   private mediaDownloads: QQDownloadHealth | undefined
   private lastSuccess: string | null = null
 
-  constructor(private readonly config: QQBridgeConfig, private readonly client: Pick<RustClient, 'control'> & { readonly directoryMetadata?: boolean; readonly mediaChunks?: boolean }, private readonly grants: readonly string[], private readonly processes?: Pick<SubprocessRuntime, 'spawn'>) {
+  constructor(private readonly config: QQBridgeConfig, private readonly client: Pick<RustClient, 'control'> & { readonly directoryMetadata?: boolean; readonly mediaChunks?: boolean; readonly sourceCheckpointPaging?: boolean }, private readonly grants: readonly string[], private readonly processes?: Pick<SubprocessRuntime, 'spawn'>) {
     if (!isAbsolute(config.socket)) throw new Error('qq_bridge_absolute_socket_required')
-    this.task = Promise.all([this.run(), this.live()]).then(() => {})
+    if (config.launch?.mode === 'application' && process.platform !== 'darwin') throw new Error('qq_bridge_application_requires_macos')
+    this.task = Promise.all([this.run(), this.live(), this.retryMedia()]).then(() => {})
   }
 
   /** Returns content-free source health for the accepted account. */
   health() {
-    return { id: 'qq-local', enabled: !this.abort.signal.aborted, state: (this.liveError || this.captureGap) && this.state !== 'paused' ? 'error' as const : this.state,
+    return { id: 'qq-local', enabled: !this.abort.signal.aborted, state: (this.liveError || this.mediaError || this.captureGap) && this.state !== 'paused' ? 'error' as const : this.state,
       observations: this.observations, lastSuccessMs: this.lastSuccess, mediaDownloads: this.mediaDownloads,
-      error: this.state === 'error' || this.liveError ? 'qq_bridge_unavailable' : this.captureGap ? 'qq_bridge_capture_gap' : null }
+      error: this.liveError ? 'qq_bridge_unavailable' : this.state === 'error' ? 'qq_bridge_history_unavailable'
+        : this.mediaError ? 'qq_bridge_media_unavailable' : this.captureGap ? 'qq_bridge_capture_gap' : null }
   }
 
   /** Requests another history round without closing the QQ process or live listener. */
@@ -181,8 +188,7 @@ export class QQBridgeCapture {
     } catch (error) {
       if (!this.socketUnavailable(error) || this.config.launch === undefined || this.cancelled()) throw error
       if (this.child === undefined && this.launching === undefined) this.launchAttempts = 0
-      await this.recover(error)
-      if (this.child === undefined) throw new Error('qq_bridge_launch_unavailable', { cause: error })
+      if (!await this.recover(error)) throw new Error('qq_bridge_launch_unavailable', { cause: error })
     }
   }
 
@@ -203,14 +209,14 @@ export class QQBridgeCapture {
     return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ECONNREFUSED')
   }
 
-  private async recover(error: unknown): Promise<void> {
-    if (this.config.launch === undefined || this.cancelled() || this.child !== undefined || !this.socketUnavailable(error)) return
+  private async recover(error: unknown): Promise<boolean> {
+    if (this.config.launch === undefined || this.cancelled() || this.child !== undefined || !this.socketUnavailable(error)) return false
     if (this.launching === undefined) {
-      if (this.launchAttempts >= 2) return
+      if (this.launchAttempts >= 2) return false
       this.launchAttempts++
       this.launching = this.launch().finally(() => { this.launching = undefined })
     }
-    try { await this.launching } catch (_failure) { this.liveError = true }
+    try { await this.launching; return true } catch (_failure) { this.liveError = true; return false }
   }
 
   private async launch(): Promise<void> {
@@ -225,6 +231,15 @@ export class QQBridgeCapture {
     if (dirname(this.config.socket) !== config.stateDirectory) throw new Error('qq_bridge_socket_directory_mismatch')
     const directory = await lstat(config.stateDirectory)
     if (!directory.isDirectory() || directory.isSymbolicLink() || (directory.mode & 0o077) !== 0) throw new Error('qq_bridge_private_directory_required')
+    let application: string | undefined
+    if (config.mode === 'application') {
+      application = dirname(dirname(dirname(config.executable)))
+      if (!application.endsWith('.app') || basename(dirname(config.executable)) !== 'MacOS'
+        || basename(dirname(dirname(config.executable))) !== 'Contents'
+        || config.entry !== join(application, 'Contents/Resources/app/cantilune-probe.cjs')) throw new Error('qq_bridge_application_path_mismatch')
+      const bootstrap = object(JSON.parse(await readFile(join(dirname(config.entry), 'cantilune-bridge.json'), 'utf8')))
+      if (bootstrap.account !== this.config.account || bootstrap.stateDirectory !== config.stateDirectory) throw new Error('qq_bridge_application_config_mismatch')
+    }
     try {
       const socket = await lstat(this.config.socket)
       if (!socket.isSocket() || socket.uid !== directory.uid) throw new Error('qq_bridge_socket_owner_mismatch')
@@ -237,7 +252,9 @@ export class QQBridgeCapture {
     for (const key of ['PATH', 'HOME', 'TMPDIR']) if (process.env[key] !== undefined) env[key] = process.env[key]
     env.CANTILUNE_QQ_PROBE = config.stateDirectory
     env.CANTILUNE_QQ_ACCOUNT = this.config.account
-    const child = this.processes.spawn({ argv: [config.executable, '--user-data-dir=' + config.stateDirectory],
+    const argv = application === undefined ? [config.executable, '--user-data-dir=' + config.stateDirectory]
+      : ['/usr/bin/open', '-g', '-a', application]
+    const child = this.processes.spawn({ argv,
       cwd: dirname(config.executable), env, graceMs: config.stopTimeoutMs,
       stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' } })
     this.child = child
@@ -250,6 +267,11 @@ export class QQBridgeCapture {
       if (this.child === child) this.child = undefined
     })()
     void this.exited.catch(() => { this.liveError = true })
+    if (application !== undefined) {
+      const outcome = await child.done
+      await this.exited
+      if (outcome.exitCode !== 0) throw new Error('qq_bridge_application_launch_failed')
+    }
   }
 
   private async request(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
@@ -308,7 +330,8 @@ export class QQBridgeCapture {
         const previous = this.mediaTasks.get(messageId)
         const task = (async () => {
           if (previous !== undefined) await previous
-          await this.captureAttachments(object(value), messageId)
+          await this.captureAttachments(object(value), messageId, delivery === undefined ? 'download'
+            : delivery.source === 'qq-local-events:' + this.config.account ? 'live' : 'history')
         })()
         this.mediaTasks.set(messageId, task)
         try { await task } finally {
@@ -320,10 +343,10 @@ export class QQBridgeCapture {
     this.observations += records.length
   }
 
-  private async captureAttachments(message: Record<string, unknown>, messageId: string): Promise<void> {
+  private async captureAttachments(message: Record<string, unknown>, messageId: string, mode: 'download' | 'live' | 'history'): Promise<void> {
     if (this.mediaProgress === undefined) {
-      this.mediaProgress = this.client.control('source_checkpoints', { account: this.config.account }).then((value) => {
-        this.loadMediaSources(array(object(value).sources).map(object))
+      this.mediaProgress = readSourceCheckpoints(this.client, this.config.account, 'qq-local-media-retry-', this.abort.signal).then((rows) => {
+        this.loadMediaSources(rows)
       }).catch((error: unknown) => { this.mediaProgress = undefined; throw error })
     }
     await this.mediaProgress
@@ -355,8 +378,9 @@ export class QQBridgeCapture {
       // Persist the retry before acknowledging either live delivery or history progress.
       await this.client.control('ingest', { account: this.config.account, source, cursor: JSON.stringify(message), messages: [] })
       this.pendingMedia.add(source)
+      if (mode === 'live') this.recentMedia.add(source)
       await captureQQMedia(
-        this.client, this.config.account, messageId, pending, this.config.media, this.abort.signal, async (elementId) => {
+        this.client, this.config.account, messageId, pending, this.config.media, this.abort.signal, mode !== 'download' ? undefined : async (elementId) => {
           try {
             const result = object(await this.request('downloadMedia', {
               peer: { chatType: message.chatType, peerUid: message.peerUid }, msgId: message.msgId, elementId,
@@ -372,12 +396,13 @@ export class QQBridgeCapture {
     if (source !== undefined && this.pendingMedia.has(source) && (pending.length === 0 || missing(await inspect()).length === 0)) {
       await this.client.control('ingest', { account: this.config.account, source, cursor: 'complete', messages: [] })
       this.pendingMedia.delete(source)
+      this.recentMedia.delete(source)
       this.mediaSources.delete(messageId)
       this.freeMediaSources.add(source)
     }
   }
 
-  private loadMediaSources(checkpoints: Record<string, unknown>[]): void {
+  private loadMediaSources(checkpoints: readonly SourceCheckpoint[]): void {
     for (const checkpoint of checkpoints) {
       if (typeof checkpoint.sourceId !== 'string' || !checkpoint.sourceId.startsWith('qq-local-media-retry-')) continue
       const source = checkpoint.sourceId
@@ -432,17 +457,7 @@ export class QQBridgeCapture {
   private async sweep(): Promise<void> {
     const status = object(await this.request('status'))
     if (status.account !== this.config.account) throw new Error('qq_bridge_account_mismatch')
-    const saved = object(await this.client.control('source_checkpoints', { account: this.config.account }))
-    const checkpoints = array(saved.sources).map(object)
-    const retries = checkpoints.filter(item => typeof item.sourceId === 'string' && item.sourceId.startsWith('qq-local-media-retry-') && item.checkpoint !== 'complete')
-    this.loadMediaSources(checkpoints)
-    for (let index = 0; index < Math.min(retries.length, this.config.historyPages); index++) {
-      const position = (this.mediaRetryOffset + index) % retries.length
-      for (const retry of retries.slice(position, position + 1)) {
-        await this.ingest([JSON.parse(identity(retry.checkpoint))])
-      }
-    }
-    this.mediaRetryOffset = retries.length === 0 ? 0 : (this.mediaRetryOffset + this.config.historyPages) % retries.length
+    const checkpoints = await readSourceCheckpoints(this.client, this.config.account, 'qq-local-history-', this.abort.signal)
     const contacts = object(await this.request('contacts'))
     for (const value of array(object(contacts.info).changedList)) {
       const contact = object(value)
@@ -481,12 +496,42 @@ export class QQBridgeCapture {
         const next = identity(oldest.msgId)
         if (next === before || seen.has(next)) {
           throw new Error('qq_bridge_history_stalled')
-          break
         }
         await this.ingest(messages, { source, cursor: next })
         seen.add(next)
         before = next
       }
+    }
+  }
+
+  private async retryMedia(): Promise<void> {
+    if (this.client.mediaChunks !== true || this.config.media === undefined) return
+    while (!this.cancelled()) {
+      try {
+        const rows = await readSourceCheckpoints(this.client, this.config.account, 'qq-local-media-retry-', this.abort.signal)
+        this.loadMediaSources(rows)
+        const pending = rows.filter(row => row.checkpoint !== 'complete')
+        const recent = pending.filter(row => this.recentMedia.has(row.sourceId)).slice(0, this.config.historyPages)
+        const selected = new Set(recent.map(row => row.sourceId))
+        const historical: SourceCheckpoint[] = []
+        const historicalLimit = this.config.historyPages - recent.length
+        for (let index = 0; index < Math.min(pending.length, historicalLimit); index++) {
+          const row = pending[(this.mediaRetryOffset + index) % pending.length]
+          if (row !== undefined && !selected.has(row.sourceId)) historical.push(row)
+        }
+        this.mediaRetryOffset = pending.length === 0 ? 0 : (this.mediaRetryOffset + historicalLimit) % pending.length
+        for (const row of [...recent, ...historical]) {
+          this.recentMedia.delete(row.sourceId)
+          await this.ingest([JSON.parse(identity(row.checkpoint))])
+        }
+        this.mediaError = false
+      } catch (error) {
+        if (this.cancelled()) return
+        this.mediaError = true
+        await this.recover(error)
+      }
+      try { await delay(this.config.intervalMs, undefined, { signal: this.abort.signal }) }
+      catch (error) { if (this.cancelled()) return; throw error }
     }
   }
 
@@ -512,8 +557,8 @@ export class QQBridgeCapture {
         if (typeof faults !== 'number' || !Number.isSafeInteger(faults) || faults < 0) throw new Error('qq_bridge_invalid_status')
         const nextEpoch = identity(status.epoch)
         if (nextEpoch !== epoch) {
-          const saved = object(await this.client.control('source_checkpoints', { account: this.config.account }))
-          const source = array(saved.sources).map(object).find(item => item.sourceId === 'qq-local-events:' + this.config.account)
+          const saved = await readSourceCheckpoints(this.client, this.config.account, 'qq-local-events:' + this.config.account, this.abort.signal)
+          const source = saved.find(item => item.sourceId === 'qq-local-events:' + this.config.account)
           const checkpoint = typeof source?.checkpoint === 'string' ? object(JSON.parse(source.checkpoint)) : {}
           if (checkpoint.epoch === nextEpoch && (!Number.isSafeInteger(checkpoint.cursor) || typeof checkpoint.cursor !== 'number' || checkpoint.cursor < 0)) throw new Error('qq_bridge_invalid_cursor')
           cursor = checkpoint.epoch === nextEpoch && typeof checkpoint.cursor === 'number' ? checkpoint.cursor : 0
@@ -530,9 +575,9 @@ export class QQBridgeCapture {
           if (!Number.isSafeInteger(event.id) || typeof event.id !== 'number' || event.id <= cursor) throw new Error('qq_bridge_invalid_cursor')
           await this.ingest([event.message], { source: 'qq-local-events:' + this.config.account, cursor: JSON.stringify({ epoch: nextEpoch, cursor: event.id }) })
           cursor = event.id
+          await this.acknowledge(cursor, nextEpoch)
         }
-        await this.request('ack', { cursor, epoch: nextEpoch })
-        this.liveError = false
+        if (events.length === 0) await this.acknowledge(cursor, nextEpoch)
       } catch (error) {
         if (this.cancelled()) return
         this.liveError = true
@@ -542,6 +587,12 @@ export class QQBridgeCapture {
       try { await delay(this.config.intervalMs, undefined, { signal: this.abort.signal }) }
       catch (error) { if (this.cancelled()) return; throw error }
     }
+  }
+
+  private async acknowledge(cursor: number, epoch: string): Promise<void> {
+    await this.request('ack', { cursor, epoch })
+    this.liveError = false
+    this.lastSuccess = String(Date.now())
   }
 
   private async run(): Promise<void> {

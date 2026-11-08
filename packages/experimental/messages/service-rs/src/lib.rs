@@ -20,6 +20,7 @@ pub mod qq_capture;
 pub mod qq_inbox;
 pub mod query_page;
 pub mod rpc;
+pub mod source_checkpoints;
 pub mod source_snapshot;
 pub mod wechat;
 pub mod wechat_articles;

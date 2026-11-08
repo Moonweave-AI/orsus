@@ -112,6 +112,17 @@ it('shows content-free source health and refuses history requests while editing 
   expect(screen.getByRole('button', { name: en.syncHistory })).toHaveProperty('disabled', true)
 })
 
+it('shows the directory permission correction for a blocked WeChat source', () => {
+  const p = props()
+  render(<Page {...p}
+    form={{ ...p.form!, state: { ...p.form!.state, value: { ...value, wechatSources: [source] } } }}
+    useCapture={select => select({ connected: true, snapshot: { runtime: 'ready', epoch, sources: [
+      { id: source.id, enabled: true, state: 'blocked', observations: 0, lastSuccessMs: null, error: 'source_access_denied' },
+    ] } })} />)
+  expect(screen.getByText(en.sourceAccessDenied).textContent).toMatchInlineSnapshot('"macOS denied access to the WeChat data directory. Add the running Cantilune app in System Settings → Privacy & Security → Full Disk Access, then retry."')
+  expect(screen.queryByText(en.sourceReadFailed)).toBeNull()
+})
+
 it('saves the local QQ switch without replacing accepted launch configuration', async () => {
   const p = props()
   const bridge = { enabled: true, account: 'a', socket: '/private/qq/bridge.sock',
@@ -129,7 +140,7 @@ it('saves the local QQ switch without replacing accepted launch configuration', 
 
 it('stages prepared local QQ launch settings and leaves capture paused on Save', async () => {
   const p = props()
-  const launch = { executable: '/private/QQ', sha256: 'b'.repeat(64), entry: '/private/entry.cjs',
+  const launch = { mode: 'application', executable: '/private/QQ', sha256: 'b'.repeat(64), entry: '/private/entry.cjs',
     entrySha256: 'c'.repeat(64), stateDirectory: '/private/qq', stopTimeoutMs: 2000 }
   const prepareLocal = vi.fn(async () => launch)
   const bridge = { enabled: false, account: '123', socket: '/private/qq/bridge.sock',

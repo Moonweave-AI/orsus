@@ -2,6 +2,9 @@
 import { expect, it, vi } from 'vitest'
 import { openService, type Config } from '../src/index.ts'
 import { MessageRuntime } from '../src/runtime.ts'
+import { NativeRequestError } from '../src/rust-client.ts'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 it('keeps disabled settings editable and replaces the runtime before changed-scope reads', async () => {
   const config: Config = { runtimeEnabled: false, home: ':memory:', accountIds: ['a'], conversationIds: [] }
@@ -87,4 +90,35 @@ it('retries a failed runtime independently of browser reads and stops its superv
     const closing = runtime.close()
     try { await monitor } finally { await closing }
   }
+})
+
+it.skipIf(process.platform === 'win32')('keeps a responsive native owner after a rejected health request', async () => {
+  const { createHash } = await import('node:crypto')
+  const { mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises')
+  const { managedProcesses } = await import('./processes.ts')
+  const home = await mkdtemp(join(tmpdir(), 'messages-responsive-'))
+  const owner = await managedProcesses()
+  const executable = join(home, 'fixture.mjs')
+  const launched = join(home, 'launches')
+  const script = '#!/usr/bin/env node\n' +
+    'import {appendFileSync} from "node:fs";\n' +
+    `appendFileSync(${JSON.stringify(launched)},"launch\\n");\n` +
+    'let pending=Buffer.alloc(0);process.stdin.on("data",chunk=>{pending=Buffer.concat([pending,chunk]);' +
+    'while(pending.length>=4&&pending.length>=4+pending.readUInt32BE(0)){' +
+    'const n=pending.readUInt32BE(0),r=JSON.parse(pending.subarray(4,4+n));pending=pending.subarray(4+n);' +
+    'const reply={jsonrpc:"2.0",id:r.id};if(r.method==="capture_list")reply.error={code:-32000,message:"result_too_large"};' +
+    'else reply.result=r.method==="handshake"?{protocol_version:1,storage:"sqlcipher",methods:["query"],epoch:"11111111-1111-4111-8111-111111111111"}:{sources:[]};' +
+    'const b=Buffer.from(JSON.stringify(reply)),h=Buffer.alloc(4);h.writeUInt32BE(b.length);process.stdout.write(Buffer.concat([h,b]));}});\n'
+  await writeFile(executable, script, { mode: 0o700 })
+  const config: Config = { runtimeEnabled: true, home, accountIds: ['a'], conversationIds: [],
+    native: { executable, sha256: createHash('sha256').update(script).digest('hex'), timeoutMs: 1000, maxInflight: 4, stopTimeoutMs: 1000 } }
+  const runtime = new MessageRuntime(() => config, openService, owner.processes)
+  try {
+    await runtime.prepare()
+    await expect(runtime.probe()).resolves.toBe(true)
+    await expect(runtime.probe()).resolves.toBe(true)
+    await expect(runtime.control('capture_list', {})).rejects.toMatchObject({ code: 'result_too_large' })
+    await expect(runtime.control('capture_list', {})).rejects.toBeInstanceOf(NativeRequestError)
+    expect(await readFile(launched, 'utf8')).toBe('launch\n')
+  } finally { await runtime.close(); await owner.close(); await rm(home, { recursive: true, force: true }) }
 })

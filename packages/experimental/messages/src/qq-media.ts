@@ -47,7 +47,7 @@ async function existingRoot(root: string): Promise<string | undefined> {
 }
 
 /**
- * Registers verified existing files and requests missing downloads before acknowledging the live message cursor.
+ * Registers verified existing files and optionally requests missing native downloads.
  * @param client - authorized Host control connection.
  * @param account - immutable source account.
  * @param messageId - ID computed from the committed native message identity.
@@ -72,7 +72,8 @@ export async function captureQQMedia(client: Pick<RustClient, 'control'>, accoun
     const mediaPath = needsNativePath ? await download(elementId) : media.path
     let bytes: Buffer | undefined
     let source: { path: string; root: string; encoding: string; max_bytes: number } | undefined
-    let reason: 'unsupported' | 'not_downloaded' | 'size_limit' | 'pending' = needsNativePath ? 'not_downloaded' : 'unsupported'
+    let reason: 'unsupported' | 'not_downloaded' | 'size_limit' | 'pending' = config !== undefined && size !== undefined
+      && (sourceHash !== null || media.kind === 'file') ? size > config.maxBytes ? 'size_limit' : 'not_downloaded' : 'unsupported'
     if (config !== undefined && (sourceHash !== null || needsNativePath) && size !== undefined && typeof mediaPath === 'string' && isAbsolute(mediaPath)) {
       if (size > config.maxBytes) reason = 'size_limit'
       else {

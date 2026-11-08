@@ -95,6 +95,7 @@ pub enum ScanFrame {
 #[serde(rename_all = "snake_case")]
 pub enum ReaderFailure {
     SourceUnavailable,
+    AccessDenied,
     SnapshotInconsistent,
     CredentialRequired,
     UnsupportedSchema,
@@ -109,6 +110,7 @@ impl ReaderFailure {
             "source_credential_unavailable" | "invalid_source_key" | "source_cipher_failed" => {
                 Self::CredentialRequired
             }
+            "source_access_denied" => Self::AccessDenied,
             "source_snapshot_failed" => Self::SnapshotInconsistent,
             "unsupported_source_schema" => Self::UnsupportedSchema,
             "source_encoding_unsupported" | "source_content_failed" => Self::UnsupportedContent,
@@ -126,12 +128,22 @@ impl ReaderFailure {
         match self {
             Self::SnapshotInconsistent => "snapshot_inconsistent",
             Self::SourceUnavailable => "source_unavailable",
+            Self::AccessDenied => "source_access_denied",
             Self::CredentialRequired => "source_credential_required",
             Self::UnsupportedSchema => "unsupported_source_schema",
             Self::UnsupportedContent => "source_content_unsupported",
             Self::RecordTooLarge => "source_record_too_large",
             Self::InvalidSource => "invalid_source_config",
         }
+    }
+}
+
+/// Classifies filesystem denial independently of missing or changing source data.
+pub(crate) fn source_io_error(error: std::io::Error) -> &'static str {
+    if error.kind() == std::io::ErrorKind::PermissionDenied {
+        "source_access_denied"
+    } else {
+        "source_unavailable"
     }
 }
 
@@ -244,10 +256,7 @@ fn scan_with_articles(
     mut emit: impl FnMut(ScanFrame) -> Result<(), String>,
 ) -> Result<(), String> {
     config.validate()?;
-    let root = config
-        .root
-        .canonicalize()
-        .map_err(|_| "source_unavailable")?;
+    let root = config.root.canonicalize().map_err(source_io_error)?;
     let account = root
         .parent()
         .and_then(|p| p.file_name())
@@ -259,10 +268,10 @@ fn scan_with_articles(
     let identity = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
     let article_resume = article_resume.filter(|resume| resume.root == identity);
     let mut paths: Vec<_> = std::fs::read_dir(root.join("message"))
-        .map_err(|_| "source_unavailable")?
+        .map_err(source_io_error)?
         .map(|e| e.map(|e| e.path()))
         .collect::<Result<_, _>>()
-        .map_err(|_| "source_unavailable")?;
+        .map_err(source_io_error)?;
     paths.sort();
     let labels = load_contacts(&root, &identity, keys)?;
     let media = if config.media.is_some() {
@@ -371,19 +380,24 @@ fn open_source_database(
     keys: SourceKey,
 ) -> Result<(crate::source_snapshot::SourceSnapshot, Connection, String), String> {
     if std::fs::symlink_metadata(path)
-        .map_err(|_| "source_unavailable")?
+        .map_err(source_io_error)?
         .file_type()
         .is_symlink()
     {
         return Err("symlink_source_refused".into());
     }
-    let snapshot = crate::source_snapshot::SourceSnapshot::capture(path)
-        .map_err(|_| "source_snapshot_failed")?;
+    let snapshot = crate::source_snapshot::SourceSnapshot::capture(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::PermissionDenied {
+            "source_access_denied"
+        } else {
+            "source_snapshot_failed"
+        }
+    })?;
     let path = snapshot.path();
     let mut salt = [0; 16];
     std::fs::File::open(path)
         .and_then(|mut f| f.read_exact(&mut salt))
-        .map_err(|_| "source_unavailable")?;
+        .map_err(source_io_error)?;
     let salt_hex: String = salt.iter().map(|b| format!("{b:02x}")).collect();
     let key = keys(identity, &salt_hex)?;
     if key.len() != 32 {
@@ -423,7 +437,7 @@ fn load_contacts(
     keys: SourceKey,
 ) -> Result<ContactLabels, String> {
     let path = root.join("contact/contact.db");
-    if !path.try_exists().map_err(|_| "source_unavailable")? {
+    if !path.try_exists().map_err(source_io_error)? {
         return Ok(HashMap::new());
     }
     let (_snapshot, db, _) = open_source_database(&path, identity, keys)?;
@@ -930,6 +944,21 @@ fn decode_text(input: &[u8], limit: usize) -> Result<String, String> {
 #[cfg(test)]
 mod directory_tests {
     use super::*;
+
+    #[test]
+    fn reports_permission_denial_separately_from_a_missing_source() {
+        assert_eq!(
+            source_io_error(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+            "source_access_denied"
+        );
+        assert_eq!(
+            source_io_error(std::io::Error::from(std::io::ErrorKind::NotFound)),
+            "source_unavailable"
+        );
+        let failure = ReaderFailure::from_code("source_access_denied");
+        assert_eq!(failure.code(), "source_access_denied");
+        assert_eq!(serde_json::to_value(failure).unwrap(), "access_denied");
+    }
 
     #[test]
     fn delivered_articles_scan_latest_then_resume_only_biz_checkpoint() {

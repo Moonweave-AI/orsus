@@ -30,6 +30,8 @@ The page stages permission to run message queries, storage paths, the verified e
 
 When the Host verifies packaged macOS Desktop executables, leave the executable and SHA-256 fields of the service or reader blank to use that bundled component. Explicit paths and digests still select the configured component. Choosing a packaged executable does not grant it access to credentials.
 
+A source reporting `source_access_denied` displays the operating-system directory permission correction separately from generic acquisition failures. Local QQ preparation stages application launch mode on macOS; saving it preserves the client login across capture disposal. See the [message plugin](../messages/README.md) for launch ownership.
+
 <a id="model-experience"></a>
 ## Model Experience
 

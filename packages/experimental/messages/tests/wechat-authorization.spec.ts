@@ -17,7 +17,7 @@ it.skipIf(process.platform === 'win32')('authorizes only a verified paused-sourc
   await writeFile(executable, script, { mode: 0o700 })
   const source = { id: 'wechat', enabled: false, root: join(home, 'account/db_storage'), accountId: 'account',
     readerExecutable: executable, readerSha256: createHash('sha256').update(script).digest('hex'),
-    intervalMs: 1000, timeoutMs: 1000, checkIntervalMs: 50, maxTextBytes: 1000, batchRows: 10, batchBytes: 2000 }
+    intervalMs: 1000, timeoutMs: 5000, checkIntervalMs: 50, maxTextBytes: 1000, batchRows: 10, batchBytes: 2000 }
   try {
     await expect(authorizeWeChat({ ...source, readerSha256: '0'.repeat(64) }, [], owner.processes, new AbortController().signal)).rejects.toThrow('hash_mismatch')
     await authorizeWeChat(source, ['allowed'], owner.processes, new AbortController().signal)

@@ -69,7 +69,7 @@ export async function prepareQQBridge(
       || !('stopTimeoutMs' in value) || value.stopTimeoutMs !== spec.stopTimeoutMs) {
       throw new Error('Unexpected QQ preparation result')
     }
-    return { executable: value.executable, entry: value.entry, sha256: value.sha256, entrySha256: value.entrySha256,
+    return { mode: 'application', executable: value.executable, entry: value.entry, sha256: value.sha256, entrySha256: value.entrySha256,
       stateDirectory: state, stopTimeoutMs: spec.stopTimeoutMs }
   } catch (_error) {
     throw new MessageError('unsupported_client', 'QQ preparation failed. Check the configured QQ build, destination and pinned files.')

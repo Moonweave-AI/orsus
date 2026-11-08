@@ -10,9 +10,10 @@ type DataKey = 'dataImport' | 'dataImportDescription' | 'dataResult.imported' | 
   | 'dataCancel' | 'dataConfirmDelete'
 
 /** Copy owned by the message page, including every editable field. */
-export type Key = `qqPreparation.${PreparationField}` | 'localQQDownloads' | 'localQQSubmitted' | 'localQQPending' | 'localQQCallbackWithPath' | 'localQQCallbackWithoutPath' | 'localQQRejected' | 'localQQExpired' | 'localQQPrepare' | 'localQQPrepareFailed' | 'sourceReauthorize' | 'sourceAuthorizationFailed' | 'localQQLogin' | 'credentialHint' | 'bundledNativeHint' | 'credentialAuthorize' | 'credentialBusy' | 'credentialFailed' | 'localQQ' | 'localQQHint' | DataKey | `qq.${QQField}` | `qqState.${QQHealth['state']}` | `qqAuth.${NonNullable<QQHealth['authorization']>}` | 'qqAction.prepare' | 'qqAction.start' | 'qqAction.stop' | 'qqTitle' | 'qqHint' | 'qqAdd' | 'qqEnabled' | 'qqOnline' | 'qqOffline' | 'qqQr' | 'qqAuthLink' | 'qqToken' | 'qqTokenHint' | 'qqTokenStored' | 'qqTokenWriteOnly' | 'qqAuthorize' | 'qqBusy' | 'qqFailed' | Field | `state.${CaptureState}` | 'statusUnavailable' | 'runtimeDisabled' | 'lastSuccess' | 'observations' | 'sourceReadFailed' | 'syncHistory' | 'cancelSync' | 'syncFailed' | `source.${SourceField}` | 'sources' | 'sourceHint' | 'sourceTitle' | 'sourceEnabled' | 'sourceInvalid' | 'removeSource' | 'addSource' | 'description' | 'unavailable' | 'readOnly' | 'saveFailed' | 'save' | 'saving' | 'overridden' | 'reset' | 'invalid' | 'scopeHint' | 'captureUnavailable'
+export type Key = `qqPreparation.${PreparationField}` | 'localQQDownloads' | 'localQQSubmitted' | 'localQQPending' | 'localQQCallbackWithPath' | 'localQQCallbackWithoutPath' | 'localQQRejected' | 'localQQExpired' | 'localQQPrepare' | 'localQQPrepareFailed' | 'sourceReauthorize' | 'sourceAuthorizationFailed' | 'localQQLogin' | 'credentialHint' | 'bundledNativeHint' | 'credentialAuthorize' | 'credentialBusy' | 'credentialFailed' | 'localQQ' | 'localQQHint' | DataKey | `qq.${QQField}` | `qqState.${QQHealth['state']}` | `qqAuth.${NonNullable<QQHealth['authorization']>}` | 'qqAction.prepare' | 'qqAction.start' | 'qqAction.stop' | 'qqTitle' | 'qqHint' | 'qqAdd' | 'qqEnabled' | 'qqOnline' | 'qqOffline' | 'qqQr' | 'qqAuthLink' | 'qqToken' | 'qqTokenHint' | 'qqTokenStored' | 'qqTokenWriteOnly' | 'qqAuthorize' | 'qqBusy' | 'qqFailed' | Field | `state.${CaptureState}` | 'statusUnavailable' | 'runtimeDisabled' | 'lastSuccess' | 'observations' | 'sourceReadFailed' | 'sourceAccessDenied' | 'syncHistory' | 'cancelSync' | 'syncFailed' | `source.${SourceField}` | 'sources' | 'sourceHint' | 'sourceTitle' | 'sourceEnabled' | 'sourceInvalid' | 'removeSource' | 'addSource' | 'description' | 'unavailable' | 'readOnly' | 'saveFailed' | 'save' | 'saving' | 'overridden' | 'reset' | 'invalid' | 'scopeHint' | 'captureUnavailable'
 /** English page dictionary. */
 export const en: Record<Key, string> = {
+  sourceAccessDenied: 'macOS denied access to the WeChat data directory. Add the running Cantilune app in System Settings → Privacy & Security → Full Disk Access, then retry.',
   'source.mediaMaxBytes': 'Attachment cache byte limit (leave both media limits empty to disable)',
   'source.mediaMaxPixels': 'Decoded image pixel limit',
   'source.mediaFileRoots': 'WeChat download directories (JSON array of absolute paths)',
@@ -91,6 +92,7 @@ export const en: Record<Key, string> = {
 }
 /** Simplified Chinese page dictionary. */
 export const zh: Record<Key, string> = {
+  sourceAccessDenied: 'macOS 拒绝访问微信数据目录。请在系统设置 → 隐私与安全性 → 完全磁盘访问权限中加入正在运行的 Cantilune 应用，再重试。',
   'source.mediaMaxBytes': '附件缓存字节上限（两项媒体上限均留空时关闭）',
   'source.mediaMaxPixels': '解码图片像素上限',
   'source.mediaFileRoots': '微信下载目录（绝对路径的 JSON 数组）',

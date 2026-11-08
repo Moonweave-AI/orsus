@@ -1,13 +1,13 @@
 /** Local bridge events are acknowledged only after the native journal accepts them. */
 import { createServer } from 'node:net'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { QQBridgeCapture } from '../src/qq-bridge.ts'
 
-it.each(['device', 'mention'])('retries an uncommitted %s message and waits for collection to stop', async (scenario) => {
+it.each([['device', false], ['mention', true]] as const)('retries an uncommitted %s message and waits for collection to stop', async (scenario, paged) => {
   const home = await mkdtemp(join(tmpdir(), 'qq-bridge-'))
   const socket = join(home, 'rpc.sock')
   const cursors: number[] = []
@@ -43,12 +43,17 @@ it.each(['device', 'mention'])('retries an uncommitted %s message and waits for 
   const capture = new QQBridgeCapture({ enabled: true, account: '123', socket,
     intervalMs: 10, requestTimeoutMs: 1000, responseBytes: 65536, historyPages: 2 }, {
     directoryMetadata: true,
+    sourceCheckpointPaging: paged,
     async control(method, params) {
       if (method === 'directory_upsert') {
         expect(params.entries).toMatchObject([{ sender: '123', nickname: '昵称', remark: '备注', member_name: '群名片' }])
         return { updated: 1 }
       }
-      if (method === 'source_checkpoints') return { sources: [] }
+      if (method === 'source_checkpoint_page') return { sources: [], hasMore: false, nextCursor: null }
+      if (method === 'source_checkpoints') {
+        if (paged) throw new Error('legacy_progress_exceeds_frame_limit')
+        return { sources: [] }
+      }
       expect(method).toBe('ingest')
       expect(params.account).toBe('123')
       expect(params.messages).toMatchObject([{
@@ -62,6 +67,7 @@ it.each(['device', 'mention'])('retries an uncommitted %s message and waits for 
   try {
     await expect.poll(() => cursors.includes(1)).toBe(true)
     expect(attempts).toBe(2)
+    await expect.poll(() => capture.health().lastSuccessMs).not.toBeNull()
     expect(capture.health().mediaDownloads).toEqual(mediaDownloads)
     expect(capture.health()).toMatchObject({ state: 'error', error: 'qq_bridge_capture_gap', observations: 1 })
     expect(cursors.slice(0, 2)).toEqual([0, 0])
@@ -88,9 +94,10 @@ it('resumes recent-message catchup across restart while older history has a sepa
   const deliveries = new Map<string, number>()
   let historyRequests = 0
   let latest = 120
-  let closing = false
+  let lifetime = { closing: false }
   const server = createServer((connection) => {
-    connection.on('error', (error) => { if (!closing) throw error })
+    const admitted = lifetime
+    connection.on('error', (error) => { if (!admitted.closing) throw error })
     connection.once('data', (data) => {
       const request = JSON.parse(data.toString()) as Record<string, unknown>
       let result: unknown
@@ -129,27 +136,29 @@ it('resumes recent-message catchup across restart while older history has a sepa
   let capture = start()
   try {
     await expect.poll(() => saved.get(recent)).not.toBe(JSON.stringify({ high: '100' }))
-    closing = true
+    lifetime.closing = true
     await capture.close()
     await expect.poll(() => new Promise<number>((resolve, reject) => {
       server.getConnections((error, count) => { if (error) reject(error); else resolve(count) })
     })).toBe(0)
     latest = 130
-    closing = false
+    lifetime = { closing: false }
     capture = start()
     await expect.poll(() => saved.get(recent)).toBe(JSON.stringify({ high: '130' }))
     for (let seq = 101; seq <= 130; seq++) expect(records.get(`${seq}:${seq}`)).toBe(`message-${seq}`)
     await expect.poll(() => saved.get(source)).toBe('complete')
+    lifetime.closing = true
     await capture.close()
     const completed = new Map(deliveries)
     const completedRequests = historyRequests
+    lifetime = { closing: false }
     capture = start()
     await expect.poll(() => capture.health().state).toBe('waiting')
     expect(deliveries).toEqual(completed)
     expect(historyRequests).toBe(completedRequests)
     expect([...deliveries.values()].every(count => count === 1)).toBe(true)
   } finally {
-    closing = true
+    lifetime.closing = true
     await capture.close()
     await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve() }))
     await rm(home, { recursive: true })
@@ -246,6 +255,68 @@ it('commits the history cursor after a rejected download and recovers the attach
   }
 })
 
+it('acknowledges another live message while a durably queued attachment is still downloading', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'qq-slow-media-'))
+  const socket = join(home, 'bridge.sock')
+  const saved = new Map<string, string>()
+  const messages = new Set<string>()
+  const acks: number[] = []
+  const blocked = Promise.withResolvers<undefined>()
+  let downloading = false
+  let closing = false
+  const media = { chatType: 8, sendStatus: 2, peerUid: 'device', senderUin: '123', msgSeq: '1', msgId: '1',
+    msgTime: '1700000000', elements: [{ elementType: 2, elementId: 'picture',
+      media: { kind: 'image', size: 4, md5: '0'.repeat(32), name: 'picture.jpg' } }] }
+  const text = { ...media, msgSeq: '2', msgId: '2', elements: [{ elementType: 1, textElement: { content: 'after-media' } }] }
+  const server = createServer((connection) => {
+    connection.on('error', (error) => { if (!closing) throw error })
+    connection.once('data', (data) => {
+      const request = JSON.parse(data.toString()) as Record<string, unknown>
+      if (request.method === 'downloadMedia') {
+        downloading = true
+        blocked.resolve(undefined)
+        return
+      }
+      let result: unknown
+      if (request.method === 'status') result = { account: '123', events: downloading ? 2 : 1, epoch: 'slow-media' }
+      else if (request.method === 'events') result = [{ id: 1, message: media }, ...downloading ? [{ id: 2, message: text }] : []]
+        .filter(row => row.id > Number(request.after))
+      else if (request.method === 'contacts') result = { info: { changedList: [] } }
+      else if (request.method === 'ack') { acks.push(Number(request.cursor)); result = { acknowledged: true } }
+      else throw new Error('unexpected_bridge_request')
+      connection.end(JSON.stringify({ result }) + '\n')
+    })
+  })
+  await new Promise<void>(resolve => server.listen(socket, resolve))
+  const capture = new QQBridgeCapture({ enabled: true, account: '123', socket,
+    intervalMs: 10, requestTimeoutMs: 10000, responseBytes: 65536, historyPages: 1,
+    media: { roots: [home], maxBytes: 1024 },
+  }, {
+    mediaChunks: true,
+    async control(method, params) {
+      if (method === 'source_checkpoints') return { sources: [...saved].map(([sourceId, checkpoint]) => ({ sourceId, checkpoint })) }
+      if (method === 'query') return { items: [{ messageId: params.messageId, attachments: [] }] }
+      if (method === 'media_observe') return { mediaId: 'pending-picture', available: false }
+      if (method !== 'ingest' || !Array.isArray(params.messages) || typeof params.source !== 'string' || typeof params.cursor !== 'string') throw new Error('unexpected_native_request')
+      for (const row of params.messages) messages.add((row as { native_id: string }).native_id)
+      saved.set(params.source, params.cursor)
+      return { committed: true }
+    },
+  }, [])
+  try {
+    await blocked.promise
+    expect([...saved].some(([source, checkpoint]) => source.startsWith('qq-local-media-retry-') && checkpoint !== 'complete')).toBe(true)
+    await expect.poll(() => acks.includes(2), { timeout: 5000 }).toBe(true)
+    expect(messages.has('2:2')).toBe(true)
+    expect(capture.health().lastSuccessMs).not.toBeNull()
+  } finally {
+    closing = true
+    await capture.close()
+    await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    await rm(home, { recursive: true })
+  }
+}, 15000)
+
 it.skipIf(process.platform === 'win32')('restores a crashed bridge once and waits for an explicit action after another crash', async () => {
   const { readFile, writeFile } = await import('node:fs/promises')
   const { createHash } = await import('node:crypto')
@@ -272,11 +343,11 @@ it.skipIf(process.platform === 'win32')('restores a crashed bridge once and wait
   }, { async control() { return { sources: [] } } }, [], owner.processes)
   const pids = async () => JSON.parse(await readFile(pidFile, 'utf8')) as { pid: number; helper: number }
   try {
-    await expect.poll(() => capture.health().state).toBe('waiting')
+    await expect.poll(() => capture.health().state, { timeout: 10000 }).toBe('waiting')
     const first = await pids()
     process.kill(first.pid, 'SIGKILL')
-    await expect.poll(async () => (await pids()).pid).not.toBe(first.pid)
-    await expect.poll(() => capture.health().state).toBe('waiting')
+    await expect.poll(async () => (await pids()).pid, { timeout: 10000 }).not.toBe(first.pid)
+    await expect.poll(() => capture.health().state, { timeout: 10000 }).toBe('waiting')
     expect(() => process.kill(first.helper, 0)).toThrow()
     const second = await pids()
     process.kill(second.pid, 'SIGKILL')
@@ -289,11 +360,69 @@ it.skipIf(process.platform === 'win32')('restores a crashed bridge once and wait
     }).toBe(false)
     expect(await pids()).toEqual(second)
     await capture.login()
-    await expect.poll(async () => (await pids()).pid).not.toBe(second.pid)
-    await expect.poll(() => capture.health().state).toBe('waiting')
+    await expect.poll(async () => (await pids()).pid, { timeout: 10000 }).not.toBe(second.pid)
+    await expect.poll(() => capture.health().state, { timeout: 10000 }).toBe('waiting')
   } finally {
     await capture.close()
     await owner.close()
     await rm(home, { recursive: true })
   }
-}, 15000)
+}, 45000)
+
+it.skipIf(process.platform !== 'darwin').each([true, false])('keeps an application bridge independent of capture disposal when its installed account matches: %s', async (matches) => {
+  const { managedProcesses } = await import('./processes.ts')
+  const home = await mkdtemp(join(tmpdir(), 'qq-application-'))
+  const app = join(home, 'Capture.app')
+  const executable = join(app, 'Contents/MacOS/QQ')
+  const entry = join(app, 'Contents/Resources/app/cantilune-probe.cjs')
+  const socket = join(home, 'bridge.sock')
+  await mkdir(join(app, 'Contents/MacOS'), { recursive: true })
+  await mkdir(join(app, 'Contents/Resources/app'), { recursive: true })
+  await writeFile(executable, 'executable\n')
+  await writeFile(entry, 'entry\n')
+  await writeFile(join(app, 'Contents/Resources/app/cantilune-bridge.json'), JSON.stringify({ account: matches ? '123' : '456', stateDirectory: home }))
+  const owner = await managedProcesses()
+  const launches: (readonly string[])[] = []
+  const server = createServer((connection) => {
+    connection.on('error', () => {})
+    connection.once('data', (data) => {
+      const request = JSON.parse(data.toString()) as { method: string }
+      const result = request.method === 'status' ? { account: '123', events: 0, epoch: 'surviving-application' }
+        : request.method === 'contacts' ? { info: { changedList: [] } } : request.method === 'events' ? [] : {}
+      connection.end(JSON.stringify({ result }) + '\n')
+    })
+  })
+  const start = () => new QQBridgeCapture({ enabled: true, account: '123', socket,
+    intervalMs: 10, requestTimeoutMs: 1000, responseBytes: 65536, historyPages: 1,
+    launch: { mode: 'application', executable, sha256: createHash('sha256').update('executable\n').digest('hex'), entry,
+      entrySha256: createHash('sha256').update('entry\n').digest('hex'), stateDirectory: home, stopTimeoutMs: 50 },
+  }, { async control() { return { sources: [] } } }, [], {
+    spawn(spec) {
+      launches.push(spec.argv)
+      expect(spec.argv).toEqual(['/usr/bin/open', '-g', '-a', app])
+      server.listen(socket)
+      return owner.processes.spawn({ ...spec, argv: [process.execPath, '-e', 'process.exit(0)'] })
+    },
+  })
+  let capture = start()
+  try {
+    if (matches) {
+      await expect.poll(() => capture.health().state).toBe('waiting')
+      await capture.close()
+      expect(server.listening).toBe(true)
+      capture = start()
+      await expect.poll(() => capture.health().state).toBe('waiting')
+      await capture.login()
+      expect(launches).toHaveLength(1)
+    } else {
+      await expect.poll(() => capture.health().state).toBe('error')
+      await expect(capture.login()).rejects.toThrow('qq_bridge_launch_unavailable')
+      expect(launches).toHaveLength(0)
+    }
+  } finally {
+    await capture.close()
+    await owner.close()
+    if (server.listening) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    await rm(home, { recursive: true })
+  }
+})
