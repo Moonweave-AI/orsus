@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for 2026-11-08-agent-organization-and-workforce.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-08-agent-organization-and-workforce.md
+/agent-note-agent-organization-and-workforce-lifecycle:
+  en: 84541f9f0a952f3b
+  zh: 4d714db219aa4b6d
+/agent-note-agent-organization-and-workforce-lifecycle/problem:
+  en: c811f03f78309d21
+  zh: 21220f07a666a684
+/agent-note-agent-organization-and-workforce-lifecycle/proposal:
+  en: d7b8d1c0f2fd73a5
+  zh: a5f893becfe1d689
+/agent-note-agent-organization-and-workforce-lifecycle/proposal/circles-and-roles:
+  en: f825762b1461f7cc
+  zh: 472c9f94d7982608
+/agent-note-agent-organization-and-workforce-lifecycle/proposal/agent-bus:
+  en: 68eb28671a596ec8
+  zh: 29df2efe69e929bf
+/agent-note-agent-organization-and-workforce-lifecycle/proposal/task-market:
+  en: d30d1cca2a2b67ce
+  zh: cd15f33121483a0b
+/agent-note-agent-organization-and-workforce-lifecycle/proposal/rituals:
+  en: 3c491a568772e496
+  zh: ecb1a890132ef747
+/agent-note-agent-organization-and-workforce-lifecycle/proposal/budget-ledger:
+  en: b262737300641ba5
+  zh: bbaa3530e7a30715
+/agent-note-agent-organization-and-workforce-lifecycle/proposal/workforce-lifecycle:
+  en: 6994410af90d99e8
+  zh: 3b0e3e3a7d3e2556
+/agent-note-agent-organization-and-workforce-lifecycle/proposal/shared-types:
+  en: 918051cb636225bc
+  zh: 18e1c0d87cfcdb9a
+/agent-note-agent-organization-and-workforce-lifecycle/proposal/packaging:
+  en: 1783c2ccb2f655b7
+  zh: 9b40f7ca9af44e50
+/agent-note-agent-organization-and-workforce-lifecycle/alternatives-considered:
+  en: 0ba0aa981e1463eb
+  zh: a77a2e7de2128dfa
+/agent-note-agent-organization-and-workforce-lifecycle/acceptance-criteria:
+  en: 8ba81a7352d552c2
+  zh: 4769044d9fd044c5
+/agent-note-agent-organization-and-workforce-lifecycle/risks:
+  en: df1b3f714566135e
+  zh: eb717606befbc077

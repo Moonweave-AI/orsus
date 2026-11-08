@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "integrationBranch": "org/integration",
+ "base": "moonweave/agent-harness",
+ "phase": "P0",
+ "done": [
+  "P0-1",
+  "P0-2",
+  "P0-4"
+ ],
+ "inProgress": {},
+ "parked": {},
+ "gates": {
+  "G0": "passed (owner instruction 2026-11-08)"
+ },
+ "log": []
+}

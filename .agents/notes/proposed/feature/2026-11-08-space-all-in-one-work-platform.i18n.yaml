@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for 2026-11-08-space-all-in-one-work-platform.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-11-08-space-all-in-one-work-platform.md
+/agent-note-space-as-an-all-in-one-work-platform:
+  en: 9ee1233126cc0567
+  zh: cb94c5f1f1724758
+/agent-note-space-as-an-all-in-one-work-platform/problem:
+  en: 0411f13ebe10e1b1
+  zh: 57d30d7a7b35361a
+/agent-note-space-as-an-all-in-one-work-platform/proposal:
+  en: 6bffb5904b30aa7b
+  zh: b28a1aad270786bd
+/agent-note-space-as-an-all-in-one-work-platform/proposal/hierarchy:
+  en: e3e57188887cc211
+  zh: ccc032c5da6b30d8
+/agent-note-space-as-an-all-in-one-work-platform/proposal/members:
+  en: e2d865d1f30289d0
+  zh: f18d40544f9a2897
+/agent-note-space-as-an-all-in-one-work-platform/proposal/views:
+  en: 5b2a50134389fe81
+  zh: 56c49c8ddaa17af7
+/agent-note-space-as-an-all-in-one-work-platform/proposal/fields:
+  en: 843699de5f536bfb
+  zh: 3d5a9642841abd87
+/agent-note-space-as-an-all-in-one-work-platform/proposal/automations:
+  en: 748004dcb5e05a71
+  zh: 27a763286d60bed9
+/agent-note-space-as-an-all-in-one-work-platform/proposal/surfaces:
+  en: 595031e902085555
+  zh: 668a75353377f074
+/agent-note-space-as-an-all-in-one-work-platform/proposal/packaging:
+  en: d239206ed1e2864b
+  zh: d9fa63fd87220d1f
+/agent-note-space-as-an-all-in-one-work-platform/alternatives-considered:
+  en: dc6aa701da16ee88
+  zh: 0cdad3b76bd63acf
+/agent-note-space-as-an-all-in-one-work-platform/acceptance-criteria:
+  en: e840efa99573c251
+  zh: ed729059db90fb2b
+/agent-note-space-as-an-all-in-one-work-platform/risks:
+  en: 140ffa7a79137d72
+  zh: ba94b0916f4c855b

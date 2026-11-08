@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for 2026-11-08-resident-agents-and-duty-admission.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md
+/agent-note-resident-agents-and-duty-admission:
+  en: c85c7fa152b91997
+  zh: b9fd735e3082ae63
+/agent-note-resident-agents-and-duty-admission/problem:
+  en: d1c54e511604c75e
+  zh: 8e565142691cb69d
+/agent-note-resident-agents-and-duty-admission/proposal:
+  en: de2862965c6a535f
+  zh: d722ae5be3994843
+/agent-note-resident-agents-and-duty-admission/proposal/identity-outside-sessions:
+  en: de9f7557c26d9405
+  zh: 88f9484d21c41c55
+/agent-note-resident-agents-and-duty-admission/proposal/charter:
+  en: 3570d87f325b8ca5
+  zh: 28a83986787f0218
+/agent-note-resident-agents-and-duty-admission/proposal/duties-and-the-admission-pipeline:
+  en: d6766a22808c1bee
+  zh: a0a620294370a3af
+/agent-note-resident-agents-and-duty-admission/proposal/work-threads:
+  en: d153d8aec7239257
+  zh: 7ac83611c58b93e1
+/agent-note-resident-agents-and-duty-admission/proposal/memory:
+  en: f7af870ab988b916
+  zh: 3128ef6cef7fbbfd
+/agent-note-resident-agents-and-duty-admission/proposal/autonomy-matrix:
+  en: f7b08e614b8a4aac
+  zh: 7b4121e27c2b556e
+/agent-note-resident-agents-and-duty-admission/proposal/watchdog:
+  en: 3e86b0a6d30482d3
+  zh: f055c1b69c86ec20
+/agent-note-resident-agents-and-duty-admission/proposal/threat-model:
+  en: 5d5ba607e4c98203
+  zh: 80889660eefe7121
+/agent-note-resident-agents-and-duty-admission/proposal/shared-types:
+  en: 4cc694b5fc2ade41
+  zh: 9f966af63a0251c5
+/agent-note-resident-agents-and-duty-admission/proposal/packaging:
+  en: ab8a7e418c63b3eb
+  zh: 4b3447e4467cfd5d
+/agent-note-resident-agents-and-duty-admission/proposal/relation-to-existing-decisions:
+  en: fe3914e6ea850a76
+  zh: 7862f9f0fb7ff5f8
+/agent-note-resident-agents-and-duty-admission/alternatives-considered:
+  en: 1d042cb36ee3daec
+  zh: c5c87dad688324d5
+/agent-note-resident-agents-and-duty-admission/acceptance-criteria:
+  en: 43ba468101a8e819
+  zh: c16d6254a2dd2338
+/agent-note-resident-agents-and-duty-admission/risks:
+  en: 69ba85ac57e16e5f
+  zh: 4dbc26f1fb87f508

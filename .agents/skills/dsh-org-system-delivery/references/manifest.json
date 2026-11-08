@@ -1,0 +1,1543 @@
+{
+ "version": "2026-11-08",
+ "fields": [
+  "id",
+  "phase",
+  "lane",
+  "title",
+  "deps",
+  "paths",
+  "out",
+  "docs",
+  "verify",
+  "exit",
+  "days",
+  "role"
+ ],
+ "lanes": {
+  "B": "后端",
+  "U": "客户端",
+  "Q": "测试与评测",
+  "D": "文档与决策"
+ },
+ "done": [
+  "P0-1",
+  "P0-2",
+  "P0-4"
+ ],
+ "wps": [
+  [
+   "P0-1",
+   "P0",
+   "D",
+   "三份架构与产品 Agent Note",
+   [],
+   [
+    ".agents/notes/proposed/architecture/2026-11-08-*",
+    ".agents/notes/proposed/feature/2026-11-08-*"
+   ],
+   "英文、中文与一致性记录各三份",
+   "—",
+   "verify-agent-note-format · verify-agent-note-classification · verify-translation-pairing · verify-md-links · verify-doc-refs",
+   "已完成，五项门禁通过",
+   1,
+   "Lead"
+  ],
+  [
+   "P0-2",
+   "P0",
+   "D",
+   "威胁模型：OWASP ASI01–ASI10 对照",
+   [
+    "P0-1"
+   ],
+   [
+    ".agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.*"
+   ],
+   "在常驻 Agent Note 中新增 Threat model 小节：每项风险的控制点、负责工作包、P6-B4 对抗用例编号",
+   "Agent Note 英中与一致性记录",
+   "doc-sync",
+   "十项风险都映射到至少一个工作包与一个对抗用例",
+   2,
+   "Architect"
+  ],
+  [
+   "P0-3",
+   "P0",
+   "Q",
+   "岗位评测集规格（30 个任务）",
+   [
+    "P0-1"
+   ],
+   [
+    ".agents/notes/proposed/testing/2026-11-08-role-evaluation-set.*"
+   ],
+   "任务格式、评分器、沙箱运行方式与 30 个任务清单（分析员、PM、工程、审核、图书管理各 6 个）",
+   "testing 类 Agent Note 三件套",
+   "verify-agent-note-format · verify-translation-pairing",
+   "每类岗位 6 个任务，评分可自动执行",
+   3,
+   "QA"
+  ],
+  [
+   "P0-4",
+   "P0",
+   "D",
+   "维护者评审与开放问题定稿",
+   [
+    "P0-1",
+    "P0-2",
+    "P0-3"
+   ],
+   [
+    ".agents/notes/proposed/**/2026-11-08-*"
+   ],
+   "定稿包名、ctx 键、存储域名、Config 字段清单、事件与消息来源清单",
+   "三份 Agent Note 修订",
+   "doc-sync",
+   "人类批准进入 P1（关口 G0）",
+   2,
+   "Lead + Human"
+  ],
+  [
+   "P0-5",
+   "P0",
+   "Q",
+   "常驻 Agent 测试夹具",
+   [
+    "P0-1"
+   ],
+   [
+    "packages/test-support/agent-loop-testkit",
+    "packages/test-support/llm-mock-server"
+   ],
+   "伪时钟、伪触发源、可录制的分诊模型响应、存储域内存实现",
+   "test-support README 三件套",
+   "pnpm run test（受影响包）· test:coverage",
+   "后续工作包可直接复用夹具",
+   3,
+   "QA"
+  ],
+  [
+   "P1-B1",
+   "P1",
+   "B",
+   "resident 包骨架与存储域",
+   [
+    "P0-4"
+   ],
+   [
+    "packages/experimental/resident"
+   ],
+   "ctx.residents 服务定义；ResidentId 等品牌 ID；Resident 与 CharterRevision 存储域；比较并交换修订",
+   "README 三件套 · experimental 包表 · gen-config-catalog · gen-module-graph · 持久化类型确认",
+   "test:coverage · hygiene · build:check",
+   "保存、读取、CAS 冲突、未知引用加载失败均有测试",
+   5,
+   "Builder-B1"
+  ],
+  [
+   "P1-B2",
+   "P1",
+   "B",
+   "章程校验与审批引用",
+   [
+    "P1-B1"
+   ],
+   [
+    "packages/experimental/resident/src/charter*"
+   ],
+   "解析预设、技能、范围、升级对象；自治、预算、范围、升级字段要求人类 ApprovalRef（桥接 user-approval）",
+   "resident README 章程节 · docs/subsystems/resident.md",
+   "test:coverage",
+   "缺少 ApprovalRef 的权限修改被拒绝",
+   3,
+   "Builder-B1"
+  ],
+  [
+   "P1-B3",
+   "P1",
+   "B",
+   "工作线程与 Session 创建",
+   [
+    "P1-B1"
+   ],
+   [
+    "packages/experimental/resident/src/threads*"
+   ],
+   "openThread：ctx.agents.create + 预设；主线程；TopicKey 索引；空闲关闭；冷恢复",
+   "docs/subsystems/resident.md",
+   "test:coverage · 进程重启测试",
+   "5 次重启后线程可冷恢复且身份不变",
+   5,
+   "Builder-B1"
+  ],
+  [
+   "P1-B4",
+   "P1",
+   "B",
+   "身份运行时上下文",
+   [
+    "P1-B3"
+   ],
+   [
+    "packages/experimental/resident/src/context*"
+   ],
+   "用 systemPrompt.context(required) 注入章程摘要与自我小结，沿用 Team 身份运行时上下文决定",
+   "resident README Model Experience · snapshots/",
+   "test:snapshot · TS 与 Python SDK 期望输出",
+   "压缩后身份仍在；分叉后不错误继承身份",
+   3,
+   "Builder-B1"
+  ],
+  [
+   "P1-B5",
+   "P1",
+   "B",
+   "memory 服务定义",
+   [
+    "P0-4"
+   ],
+   [
+    "packages/experimental/memory"
+   ],
+   "ctx.memory 接口、FactId、MemoryWrite、可信等级、asOf 召回语义",
+   "README 三件套 · docs/subsystems/memory.md",
+   "verify-export-jsdoc · test:coverage",
+   "接口与 Agent Note 一致",
+   2,
+   "Builder-B2"
+  ],
+  [
+   "P1-B6",
+   "P1",
+   "B",
+   "memory-sqlite 提供者",
+   [
+    "P1-B5"
+   ],
+   [
+    "packages/experimental/memory-sqlite"
+   ],
+   "双时间轴事实表、实体、片段、FTS5、单调 SCHEMA_VERSION、可选向量索引",
+   "README 三件套 · gen-config-catalog · gen-persistence-catalog",
+   "test:coverage · 迁移测试",
+   "失效事实在当前时间不召回、在过去时间可读",
+   6,
+   "Builder-B2"
+  ],
+  [
+   "P1-B7",
+   "P1",
+   "B",
+   "tool-memory 模型工具",
+   [
+    "P1-B5"
+   ],
+   [
+    "packages/experimental/tool-memory"
+   ],
+   "recall、remember、request_forget 工具，完整结果 schema 与呈现器",
+   "README Model Experience · gen-tool-catalog",
+   "test:coverage · test:snapshot",
+   "工具输出可从日志重建",
+   3,
+   "Builder-B2"
+  ],
+  [
+   "P1-B8",
+   "P1",
+   "B",
+   "片段摘要与事实抽取",
+   [
+    "P1-B3",
+    "P1-B6"
+   ],
+   [
+    "packages/experimental/resident/src/episodes*"
+   ],
+   "线程空闲时生成摘要并抽取事实与承诺；模型调用在每日维护 Session 中进行",
+   "docs/subsystems/resident.md",
+   "test:snapshot",
+   "所有抽取调用都能从日志重建",
+   4,
+   "Builder-B1"
+  ],
+  [
+   "P1-B9",
+   "P1",
+   "B",
+   "tool-resident 模型工具",
+   [
+    "P1-B2"
+   ],
+   [
+    "packages/experimental/tool-resident"
+   ],
+   "读取自身章程、起草修订（不能直接提交权限类修改）",
+   "README Model Experience · gen-tool-catalog",
+   "test:coverage · test:snapshot",
+   "Agent 无法直接提交权限修改",
+   2,
+   "Builder-B3"
+  ],
+  [
+   "P1-B10",
+   "P1",
+   "B",
+   "org-profile 初版",
+   [
+    "P1-B4",
+    "P1-B7",
+    "P1-B9"
+   ],
+   [
+    "packages/experimental/org-profile"
+   ],
+   "cordis.patch.yml 在 dsh-base 之后组合 resident、memory、工具",
+   "profile README 三件套 · gen-official-bundle-catalog",
+   "verify-cordis-config · loader-smoke",
+   "dsh --profile 可启动并创建常驻 Agent",
+   2,
+   "Lead"
+  ],
+  [
+   "U1-1",
+   "P1",
+   "U",
+   "视图类型注册与 Host 校验",
+   [
+    "P0-4"
+   ],
+   [
+    "packages/workspace/space",
+    "packages/api/space-controller",
+    "packages/experimental/client-ui-space-views"
+   ],
+   "SavedViewConfig 新 kind 的 Host 校验；未知 kind 默认分支；客户端渲染器插槽",
+   "space README · client-ui-space-views README · 持久化类型确认 · gen-client-catalog",
+   "test:coverage · verify-client-ui-i18n",
+   "现有表格视图行为不变",
+   5,
+   "Builder-U1"
+  ],
+  [
+   "U1-2",
+   "P1",
+   "U",
+   "MemberRef 人员字段",
+   [
+    "U1-1",
+    "P1-B1"
+   ],
+   [
+    "packages/workspace/space/src/properties*",
+    "packages/experimental/client-ui-space-views/src/member*"
+   ],
+   "人员字段可指向人或 Agent；成员选择器",
+   "space README · 持久化类型确认",
+   "test:coverage",
+   "筛选、分组、负载没有为 Agent 写特例",
+   4,
+   "Builder-U1"
+  ],
+  [
+   "U1-3",
+   "P1",
+   "U",
+   "列表视图",
+   [
+    "U1-1"
+   ],
+   [
+    "packages/experimental/client-ui-space-views/src/list*"
+   ],
+   "分组、子任务展开、列配置",
+   "包 README · locale",
+   "客户端单测 · verify-client-ui-i18n · GIF",
+   "与表格视图显示相同数据",
+   4,
+   "Builder-U2"
+  ],
+  [
+   "U1-4",
+   "P1",
+   "U",
+   "看板视图",
+   [
+    "U1-1",
+    "U1-2"
+   ],
+   [
+    "packages/experimental/client-ui-space-views/src/board*"
+   ],
+   "分列、泳道、WIP 上限、拖拽分配（执行前仍需确认）",
+   "包 README · locale",
+   "客户端单测 · verify-client-ui-i18n · GIF",
+   "拖给 Agent 后等待确认，不自动执行",
+   5,
+   "Builder-U1"
+  ],
+  [
+   "U1-5",
+   "P1",
+   "U",
+   "Agent 档案与记忆页",
+   [
+    "P1-B2",
+    "P1-B6"
+   ],
+   [
+    "packages/experimental/client-ui-resident"
+   ],
+   "章程、职责、自治矩阵、记忆事实（可标错）、线程列表",
+   "README 三件套 · locale · gen-client-catalog",
+   "客户端单测 · verify-client-ui-i18n · GIF",
+   "标错后事实在当前时间失效",
+   5,
+   "Builder-U2"
+  ],
+  [
+   "U1-6",
+   "P1",
+   "Q",
+   "视图性能基准",
+   [
+    "U1-4"
+   ],
+   [
+    "benchmarks/space-views"
+   ],
+   "看板与列表 2 000 条记录的交互基准",
+   "benchmarks README",
+   "基准脚本",
+   "达标并作为 CI 门槛",
+   2,
+   "QA"
+  ],
+  [
+   "P1-Q1",
+   "P1",
+   "Q",
+   "阶段关口 G1",
+   [
+    "P1-B8",
+    "P1-B10",
+    "U1-3",
+    "U1-5",
+    "U1-6"
+   ],
+   [
+    "—"
+   ],
+   "运行退出标准，生成阶段报告",
+   "阶段报告（跟踪 PR 描述）",
+   "build:check · 受影响包 test:coverage · test:snapshot · doc-sync",
+   "人类批准进入 P2",
+   2,
+   "Lead + Reviewer"
+  ],
+  [
+   "P2-B1",
+   "P2",
+   "B",
+   "duty 服务与准入管线",
+   [
+    "P1-B10"
+   ],
+   [
+    "packages/experimental/duty"
+   ],
+   "registerSource、归一化、路由、规则过滤、准入四种结果、职责账本",
+   "README 三件套 · docs/subsystems/duty.md · gen-config-catalog",
+   "test:coverage",
+   "activated/coalesced/deferred/dropped 全覆盖",
+   6,
+   "Builder-B1"
+  ],
+  [
+   "P2-B2",
+   "P2",
+   "B",
+   "分诊 Session",
+   [
+    "P2-B1"
+   ],
+   [
+    "packages/experimental/duty/src/triage*"
+   ],
+   "每个身份每天一个分诊 Session；结构化输出；低成本模型可配置",
+   "duty README",
+   "test:snapshot · TS 与 Python SDK 期望输出",
+   "每次分诊调用都能从日志重建",
+   3,
+   "Builder-B1"
+  ],
+  [
+   "P2-B3",
+   "P2",
+   "B",
+   "duty-trigger 消息来源",
+   [
+    "P2-B1"
+   ],
+   [
+    "packages/experimental/duty/src/framing*"
+   ],
+   "新消息来源类型与固定框架（说明来源，参照定时消息框架）",
+   "docs/event-producer-consumer.md · docs/subsystems/duty.md · snapshots/",
+   "test:snapshot · TS 与 Python SDK 期望输出",
+   "旧读取方遇到新来源时安全处理",
+   3,
+   "Builder-B1"
+  ],
+  [
+   "P2-B4",
+   "P2",
+   "B",
+   "触发源适配器",
+   [
+    "P2-B1"
+   ],
+   [
+    "packages/experimental/duty/src/sources"
+   ],
+   "schedule、webhook、Space 事件、心跳（代码生成议程）",
+   "duty README · docs/cookbook 新增“编写触发源”",
+   "test:coverage（伪时钟）",
+   "空议程心跳不调用模型",
+   5,
+   "Builder-B2"
+  ],
+  [
+   "P2-B5",
+   "P2",
+   "B",
+   "自治矩阵执行",
+   [
+    "P1-B2"
+   ],
+   [
+    "packages/experimental/autonomy"
+   ],
+   "工具动作类别声明；tools/pre-execute 监听器；越级动作转为收件箱草稿",
+   "README 三件套 · docs/subsystems/autonomy.md",
+   "test:coverage · 对抗用例",
+   "模型被指示绕过审批时仍无副作用",
+   5,
+   "Builder-B3"
+  ],
+  [
+   "P2-B6",
+   "P2",
+   "B",
+   "human-inbox 人类收件箱",
+   [
+    "P1-B1"
+   ],
+   [
+    "packages/experimental/human-inbox"
+   ],
+   "条目、依据、决定、审计日志；桥接现有审批服务",
+   "README 三件套 · gen-persistence-catalog",
+   "test:coverage",
+   "批准与驳回都写入审计",
+   5,
+   "Builder-B4"
+  ],
+  [
+   "P2-B7",
+   "P2",
+   "B",
+   "打扰分与简报",
+   [
+    "P2-B4",
+    "P2-B6"
+   ],
+   [
+    "packages/experimental/duty/src/interruption*"
+   ],
+   "打扰分、按人阈值、反馈学习（message-feedback）、简报 routine",
+   "duty README",
+   "test:coverage",
+   "新身份前两周只发简报",
+   3,
+   "Builder-B2"
+  ],
+  [
+   "P2-B8",
+   "P2",
+   "B",
+   "承诺账本",
+   [
+    "P1-B8"
+   ],
+   [
+    "packages/experimental/resident/src/commitments*"
+   ],
+   "承诺写入、到期、作为心跳议程来源",
+   "resident README",
+   "test:coverage",
+   "逾期承诺出现在议程中",
+   2,
+   "Builder-B1"
+  ],
+  [
+   "P2-B9",
+   "P2",
+   "B",
+   "Watchdog v1",
+   [
+    "P2-B1"
+   ],
+   [
+    "packages/experimental/watchdog",
+    "packages/experimental/watchdog-profile"
+   ],
+   "独立进程；只读查询；受限控制接口；存活、卡死、重复调用、花费规则",
+   "README 三件套 · verify-application-entrypoints 分类 · architecture.md 应用启动节",
+   "按声明的启动方式做进程级测试",
+   "注入的故障被检测并处置",
+   6,
+   "Builder-B4"
+  ],
+  [
+   "U2-1",
+   "P2",
+   "U",
+   "首页",
+   [
+    "U1-5",
+    "P2-B6"
+   ],
+   [
+    "packages/experimental/client-ui-home-inbox/src/home*"
+   ],
+   "我的今天、晨间简报、Agent 状态与预算",
+   "README 三件套 · locale",
+   "客户端单测 · verify-client-ui-i18n · GIF",
+   "数据来自真实服务",
+   4,
+   "Builder-U1"
+  ],
+  [
+   "U2-2",
+   "P2",
+   "U",
+   "收件箱",
+   [
+    "P2-B6"
+   ],
+   [
+    "packages/experimental/client-ui-home-inbox/src/inbox*"
+   ],
+   "重要/其他/稍后/已清除；依据面板；批量与键盘操作",
+   "README · locale",
+   "客户端单测 · verify-client-ui-i18n · GIF",
+   "审批结果写入审计",
+   5,
+   "Builder-U1"
+  ],
+  [
+   "U2-3",
+   "P2",
+   "U",
+   "规划",
+   [
+    "U2-1"
+   ],
+   [
+    "packages/experimental/client-ui-home-inbox/src/planner*"
+   ],
+   "人类时间块与 Agent 容量泳道",
+   "README · locale",
+   "客户端单测 · GIF",
+   "—",
+   3,
+   "Builder-U2"
+  ],
+  [
+   "U2-4",
+   "P2",
+   "U",
+   "⌘K 命令面板",
+   [
+    "U1-1"
+   ],
+   [
+    "packages/experimental/client-ui-command-palette"
+   ],
+   "跳转、新建、命令、全局搜索",
+   "README 三件套 · locale · 与 ui-shortcuts 对齐",
+   "客户端单测 · verify-client-ui-i18n · GIF",
+   "—",
+   4,
+   "Builder-U2"
+  ],
+  [
+   "U2-5",
+   "P2",
+   "U",
+   "活动视图",
+   [
+    "U1-1"
+   ],
+   [
+    "packages/experimental/client-ui-space-views/src/activity*"
+   ],
+   "活动流；Agent 动作带“为什么”链接",
+   "包 README · locale",
+   "客户端单测 · GIF",
+   "—",
+   2,
+   "Builder-U2"
+  ],
+  [
+   "P2-Q1",
+   "P2",
+   "Q",
+   "阶段关口 G2 与 14 天无人值守试运行",
+   [
+    "P2-B2",
+    "P2-B3",
+    "P2-B5",
+    "P2-B7",
+    "P2-B8",
+    "P2-B9",
+    "U2-2"
+   ],
+   [
+    "—"
+   ],
+   "启动 3 个 watch/patrol 职责的 14 天试运行（与 P3 前半段并行），收集指标",
+   "阶段报告",
+   "受影响包检查 · test:snapshot",
+   "零失控、花费偏差 ≤ 10%、有用率 ≥ 60%",
+   3,
+   "Lead + QA"
+  ],
+  [
+   "P3-B1",
+   "P3",
+   "B",
+   "agent-bus 与 tool-agent-bus",
+   [
+    "P2-B3"
+   ],
+   [
+    "packages/experimental/agent-bus",
+    "packages/experimental/tool-agent-bus"
+   ],
+   "信封、线程、steer 与冷恢复投递、bus-envelope 来源、跳数与预算、禁止确认回复、冻结",
+   "README 三件套 · docs/subsystems/agent-bus.md · event-producer-consumer.md",
+   "test:coverage · test:snapshot · SDK 期望输出",
+   "注入的环全部在上限前冻结",
+   7,
+   "Builder-B1"
+  ],
+  [
+   "P3-B2",
+   "P3",
+   "B",
+   "org 组织注册表",
+   [
+    "P1-B1"
+   ],
+   [
+    "packages/experimental/org"
+   ],
+   "圈子、角色、任命、整合决策记录",
+   "README 三件套 · gen-persistence-catalog",
+   "test:coverage",
+   "—",
+   4,
+   "Builder-B2"
+  ],
+  [
+   "P3-B3",
+   "P3",
+   "B",
+   "budget 预算账本",
+   [
+    "P2-B1"
+   ],
+   [
+    "packages/experimental/budget"
+   ],
+   "按身份、圈子、项目记账；策略；熔断监听接入准入",
+   "README 三件套 · gen-config-catalog",
+   "test:coverage",
+   "熔断只影响本账户",
+   4,
+   "Builder-B3"
+  ],
+  [
+   "P3-B4",
+   "P3",
+   "B",
+   "task-market 任务市场",
+   [
+    "P3-B1",
+    "P3-B2"
+   ],
+   [
+    "packages/experimental/task-market",
+    "packages/workspace/project-graph"
+   ],
+   "cfp、bid、award；CAS 认领；制作者与审核者不同",
+   "README 三件套 · project-graph README",
+   "test:coverage · test:snapshot",
+   "每个任务任一时刻只有一个负责人",
+   5,
+   "Builder-B2"
+  ],
+  [
+   "P3-B5",
+   "P3",
+   "B",
+   "rituals 仪式引擎",
+   [
+    "P3-B2",
+    "P2-B4"
+   ],
+   [
+    "packages/experimental/rituals"
+   ],
+   "站会、周会、月会、冲刺、作战室、复盘的模板与调度",
+   "README 三件套",
+   "test:coverage（伪时钟）",
+   "站会连续 10 个工作日自动运行",
+   4,
+   "Builder-B3"
+  ],
+  [
+   "P3-B6",
+   "P3",
+   "B",
+   "space-chat 聊天",
+   [
+    "P3-B1",
+    "U1-2"
+   ],
+   [
+    "packages/experimental/space-chat"
+   ],
+   "频道、私信、chat 消息来源、总线投影与回写",
+   "README 三件套 · docs/subsystems/space-platform.md · event-producer-consumer.md",
+   "test:coverage · test:snapshot",
+   "卡片改派同时改变总线与任务负责人",
+   6,
+   "Builder-B4"
+  ],
+  [
+   "P3-B7",
+   "P3",
+   "B",
+   "Watchdog v2 环检测",
+   [
+    "P3-B1",
+    "P2-B9"
+   ],
+   [
+    "packages/experimental/watchdog/src/loops*"
+   ],
+   "因果链语义重复检测与线程冻结",
+   "watchdog README",
+   "test:coverage",
+   "—",
+   3,
+   "Builder-B4"
+  ],
+  [
+   "U3-1",
+   "P3",
+   "U",
+   "聊天客户端",
+   [
+    "P3-B6"
+   ],
+   [
+    "packages/experimental/client-ui-space-chat"
+   ],
+   "频道、结构化卡片、消息转任务",
+   "README 三件套 · locale",
+   "客户端单测 · verify-client-ui-i18n · GIF",
+   "—",
+   5,
+   "Builder-U1"
+  ],
+  [
+   "U3-2",
+   "P3",
+   "U",
+   "组织图",
+   [
+    "P3-B2"
+   ],
+   [
+    "packages/experimental/client-ui-org"
+   ],
+   "圈子、成员、心跳状态、档案入口",
+   "README 三件套 · locale",
+   "客户端单测 · GIF",
+   "—",
+   4,
+   "Builder-U2"
+  ],
+  [
+   "U3-3",
+   "P3",
+   "U",
+   "甘特视图",
+   [
+    "U1-1"
+   ],
+   [
+    "packages/experimental/client-ui-space-views/src/gantt*"
+   ],
+   "依赖来自项目图、关键路径、基线",
+   "包 README · locale",
+   "客户端单测 · 基准 · GIF",
+   "2 000 条记录流畅",
+   6,
+   "Builder-U1"
+  ],
+  [
+   "U3-4",
+   "P3",
+   "U",
+   "日历视图",
+   [
+    "U1-1",
+    "P3-B5"
+   ],
+   [
+    "packages/experimental/client-ui-space-views/src/calendar*"
+   ],
+   "日期字段与仪式排期",
+   "包 README · locale",
+   "客户端单测 · GIF",
+   "—",
+   3,
+   "Builder-U2"
+  ],
+  [
+   "U3-5",
+   "P3",
+   "U",
+   "负载视图",
+   [
+    "U1-2",
+    "P3-B3"
+   ],
+   [
+    "packages/experimental/client-ui-space-views/src/workload*"
+   ],
+   "人按小时、Agent 按预算与并发",
+   "包 README · locale",
+   "客户端单测 · GIF",
+   "—",
+   3,
+   "Builder-U2"
+  ],
+  [
+   "P3-Q1",
+   "P3",
+   "Q",
+   "阶段关口 G3：跨圈项目演练",
+   [
+    "P3-B4",
+    "P3-B5",
+    "P3-B7",
+    "U3-1",
+    "U3-2",
+    "U3-3"
+   ],
+   [
+    "—"
+   ],
+   "3 圈 8 身份完成一个跨圈项目",
+   "阶段报告",
+   "受影响包检查 · test:snapshot",
+   "见关口 G3",
+   3,
+   "Lead + Reviewer"
+  ],
+  [
+   "P4-B1",
+   "P4",
+   "B",
+   "workforce 状态机与需求单",
+   [
+    "P3-B2",
+    "P2-B6"
+   ],
+   [
+    "packages/experimental/workforce",
+    "packages/experimental/tool-workforce"
+   ],
+   "九个状态；需求单；审批走收件箱；护栏（不能自批、不能扩权、不能解聘审核者）",
+   "README 三件套 · docs/subsystems/workforce.md",
+   "test:coverage",
+   "所有护栏都有拒绝测试",
+   5,
+   "Builder-B1"
+  ],
+  [
+   "P4-B2",
+   "P4",
+   "B",
+   "岗位模板与组装",
+   [
+    "P4-B1"
+   ],
+   [
+    "packages/experimental/workforce/src/assembly*"
+   ],
+   "模板格式：预设 + 人设 + 技能 + 默认职责 + 默认自治",
+   "README · docs/cookbook 新增“编写岗位模板”",
+   "test:coverage",
+   "—",
+   4,
+   "Builder-B2"
+  ],
+  [
+   "P4-B3",
+   "P4",
+   "Q",
+   "试用评测运行器",
+   [
+    "P4-B2",
+    "P0-3"
+   ],
+   [
+    "packages/experimental/workforce/src/probation*"
+   ],
+   "在沙箱中运行岗位评测集并给分",
+   "评测集 testing note 转为 implemented",
+   "评测运行",
+   "—",
+   5,
+   "QA"
+  ],
+  [
+   "P4-B4",
+   "P4",
+   "B",
+   "评分卡",
+   [
+    "P3-B3",
+    "P3-B4",
+    "P2-B7"
+   ],
+   [
+    "packages/experimental/workforce/src/scorecard*"
+   ],
+   "双周评分卡 routine",
+   "README",
+   "test:coverage",
+   "—",
+   3,
+   "Builder-B3"
+  ],
+  [
+   "P4-B5",
+   "P4",
+   "B",
+   "离职、归档与复聘",
+   [
+    "P4-B1",
+    "P3-B1"
+   ],
+   [
+    "packages/experimental/workforce/src/offboarding*"
+   ],
+   "handoff 移交、知识导出、吊销、逻辑归档、复聘；Session 代际完整性校验",
+   "README · Agent Note 状态核对",
+   "test:coverage · 端到端",
+   "归档后代际逐字节不变，复聘后记忆恢复",
+   5,
+   "Builder-B1"
+  ],
+  [
+   "U4-0",
+   "P4",
+   "U",
+   "编制界面",
+   [
+    "P4-B1",
+    "U3-2"
+   ],
+   [
+    "packages/experimental/client-ui-org/src/workforce*"
+   ],
+   "需求单表单、评分卡、离职向导",
+   "README · locale",
+   "客户端单测 · GIF",
+   "—",
+   5,
+   "Builder-U1"
+  ],
+  [
+   "P4-Q1",
+   "P4",
+   "Q",
+   "阶段关口 G4：真实招聘与离职",
+   [
+    "P4-B3",
+    "P4-B4",
+    "P4-B5",
+    "U4-0"
+   ],
+   [
+    "—"
+   ],
+   "走完一次真实招聘与离职",
+   "阶段报告",
+   "受影响包检查",
+   "见关口 G4",
+   2,
+   "Lead + Human"
+  ],
+  [
+   "P5-B1",
+   "P5",
+   "B",
+   "automations 统一自动化引擎",
+   [
+    "P2-B1",
+    "U1-1"
+   ],
+   [
+    "packages/experimental/automations",
+    "packages/workspace/space"
+   ],
+   "合并属性自动化、按钮触发、职责触发；数据、Agent、外部三类动作；派发时重检授权人",
+   "README 三件套 · space README · 持久化类型确认",
+   "test:coverage",
+   "现有属性自动化行为不变",
+   7,
+   "Builder-B1"
+  ],
+  [
+   "P5-B2",
+   "P5",
+   "B",
+   "signals 信号管线",
+   [
+    "P2-B4"
+   ],
+   [
+    "packages/experimental/signals"
+   ],
+   "feed-collector、messages、webhook 适配；归一化、故事聚类、打分、订阅",
+   "README 三件套 · docs/subsystems/signals.md",
+   "test:coverage",
+   "重复简报减少 ≥ 70%",
+   6,
+   "Builder-B2"
+  ],
+  [
+   "P5-B3",
+   "P5",
+   "B",
+   "objectives 目标树",
+   [
+    "P3-B2"
+   ],
+   [
+    "packages/experimental/objectives"
+   ],
+   "北极星、目标、KR（数值/是否/货币/任务完成率）、数据绑定",
+   "README 三件套",
+   "test:coverage",
+   "KR 随匹配记录变化自动更新",
+   4,
+   "Builder-B3"
+  ],
+  [
+   "P5-B4",
+   "P5",
+   "B",
+   "重规划提案",
+   [
+    "P5-B2",
+    "P5-B3",
+    "P3-B4"
+   ],
+   [
+    "packages/experimental/signals/src/proposals*"
+   ],
+   "提案对象、按自治矩阵处理、应用到项目图",
+   "signals README",
+   "test:coverage · test:snapshot",
+   "试运行采纳率 ≥ 40%",
+   4,
+   "Builder-B2"
+  ],
+  [
+   "P5-B5",
+   "P5",
+   "B",
+   "A2A 适配",
+   [
+    "P3-B1"
+   ],
+   [
+    "packages/experimental/a2a"
+   ],
+   "Agent Card、SendMessage/GetTask/CancelTask/ListTasks 与总线映射",
+   "README 三件套",
+   "互通测试",
+   "—",
+   5,
+   "Builder-B4"
+  ],
+  [
+   "P5-B6",
+   "P5",
+   "B",
+   "MCP 2026-07-28 跟进",
+   [],
+   [
+    "packages/mcp/mcp-client"
+   ],
+   "无状态核心与 Tasks 扩展支持",
+   "mcp README · 需要时写升级指南",
+   "test:e2e（有密钥时）· test:coverage",
+   "—",
+   4,
+   "Builder-B4"
+  ],
+  [
+   "P5-B7",
+   "P5",
+   "B",
+   "知识助手与全局搜索",
+   [
+    "U2-4",
+    "P1-B6"
+   ],
+   [
+    "packages/experimental/resident/templates/knowledge*"
+   ],
+   "只读知识常驻 Agent，带引用回答，按提问者权限裁剪",
+   "resident README",
+   "test:snapshot",
+   "不泄露提问者无权访问的内容",
+   4,
+   "Builder-B3"
+  ],
+  [
+   "U4-1",
+   "P5",
+   "U",
+   "目标界面",
+   [
+    "P5-B3"
+   ],
+   [
+    "packages/experimental/client-ui-goals-dashboards/src/goals*"
+   ],
+   "目标树与 KR 进度",
+   "README 三件套 · locale",
+   "客户端单测 · GIF",
+   "—",
+   4,
+   "Builder-U1"
+  ],
+  [
+   "U4-2",
+   "P5",
+   "U",
+   "仪表盘页与卡片",
+   [
+    "P5-B3",
+    "P3-B3"
+   ],
+   [
+    "packages/experimental/client-ui-goals-dashboards/src/dashboards*",
+    "packages/workspace/space"
+   ],
+   "仪表盘页面类型；指标、图表、编制、信号、Agent 摘要卡",
+   "README · locale · 持久化类型确认",
+   "客户端单测 · GIF",
+   "卡片按查看者重检权限",
+   6,
+   "Builder-U1"
+  ],
+  [
+   "U4-3",
+   "P5",
+   "U",
+   "信号雷达",
+   [
+    "P5-B2"
+   ],
+   [
+    "packages/experimental/client-ui-goals-dashboards/src/signals*"
+   ],
+   "本周故事、相关度、路由与状态",
+   "README · locale",
+   "客户端单测 · GIF",
+   "—",
+   3,
+   "Builder-U2"
+  ],
+  [
+   "U4-4",
+   "P5",
+   "U",
+   "自动化编辑器",
+   [
+    "P5-B1"
+   ],
+   [
+    "packages/experimental/client-ui-goals-dashboards/src/automations*"
+   ],
+   "触发 → 条件 → 动作编辑",
+   "README · locale",
+   "客户端单测 · GIF",
+   "—",
+   5,
+   "Builder-U2"
+  ],
+  [
+   "U4-5",
+   "P5",
+   "U",
+   "表单视图",
+   [
+    "P5-B1"
+   ],
+   [
+    "packages/experimental/client-ui-space-views/src/form*"
+   ],
+   "表单提交创建记录并触发自动化",
+   "包 README · locale",
+   "客户端单测 · GIF",
+   "—",
+   3,
+   "Builder-U2"
+  ],
+  [
+   "U4-6",
+   "P5",
+   "U",
+   "应用中心设置卡",
+   [
+    "P5-B5",
+    "P5-B6"
+   ],
+   [
+    "packages/experimental/client-ui-goals-dashboards/src/app-center*"
+   ],
+   "MCP、webhook、A2A、信息源、消息连接器与 Agent 授权",
+   "README · locale · 按 adding-a-settings-card",
+   "客户端单测 · GIF",
+   "—",
+   4,
+   "Builder-U1"
+  ],
+  [
+   "P5-Q1",
+   "P5",
+   "Q",
+   "阶段关口 G5",
+   [
+    "P5-B4",
+    "P5-B7",
+    "U4-1",
+    "U4-2",
+    "U4-4"
+   ],
+   [
+    "—"
+   ],
+   "信号到提案延迟与采纳率试运行",
+   "阶段报告",
+   "受影响包检查 · test:snapshot",
+   "见关口 G5",
+   2,
+   "Lead + Reviewer"
+  ],
+  [
+   "P6-B1",
+   "P6",
+   "B",
+   "夜间记忆整理",
+   [
+    "P1-B6"
+   ],
+   [
+    "packages/experimental/memory-sqlite/src/consolidation*"
+   ],
+   "去重、冲突失效、衰减、自我小结，作为 jobs 作业运行",
+   "memory README",
+   "test:coverage",
+   "整理后召回准确率不下降",
+   5,
+   "Builder-B2"
+  ],
+  [
+   "P6-B2",
+   "P6",
+   "B",
+   "技能晋升门禁",
+   [
+    "P4-B3"
+   ],
+   [
+    "packages/experimental/workforce/src/skills*"
+   ],
+   "候选技能评测不低于现有版本才晋升",
+   "README",
+   "评测运行",
+   "—",
+   4,
+   "Builder-B3"
+  ],
+  [
+   "P6-B3",
+   "P6",
+   "B",
+   "章程与技能 A/B",
+   [
+    "P4-B4"
+   ],
+   [
+    "packages/experimental/workforce/src/experiments*"
+   ],
+   "同一职责两个版本并行一周比较评分卡",
+   "README",
+   "test:coverage",
+   "—",
+   4,
+   "Builder-B1"
+  ],
+  [
+   "P6-B4",
+   "P6",
+   "Q",
+   "红队套件 ASI01–ASI10",
+   [
+    "P0-2",
+    "P5-Q1"
+   ],
+   [
+    "packages/experimental/*/tests/adversarial"
+   ],
+   "每项风险至少一个对抗用例",
+   "威胁模型小节中的用例编号回填",
+   "对抗测试",
+   "十项全部通过",
+   6,
+   "QA"
+  ],
+  [
+   "P6-B5",
+   "P6",
+   "Q",
+   "性能与成本基准",
+   [
+    "P5-Q1"
+   ],
+   [
+    "benchmarks/org"
+   ],
+   "准入延迟、心跳空转成本、视图交互",
+   "benchmarks README",
+   "基准脚本",
+   "进入 CI 门槛",
+   4,
+   "QA"
+  ],
+  [
+   "P6-B6",
+   "P6",
+   "D",
+   "文档收口",
+   [
+    "P5-Q1"
+   ],
+   [
+    "docs/architecture.md",
+    "docs/subsystems",
+    "docs/cookbook",
+    "website"
+   ],
+   "architecture.md 的扩展点表、子系统文档、cookbook、站点页面",
+   "双语对齐 · doc-sync · website:build",
+   "doc-sync · website:build",
+   "所有新能力在文档网中有唯一归属",
+   6,
+   "Doc"
+  ],
+  [
+   "U5-1",
+   "P6",
+   "U",
+   "无障碍、响应式与性能打磨",
+   [
+    "U4-2",
+    "U4-4"
+   ],
+   [
+    "packages/experimental/client-ui-*"
+   ],
+   "键盘操作、窄屏布局、虚拟滚动",
+   "各客户端 README",
+   "dsh-responsive-ui · dsh-client-ui-ux · GIF",
+   "—",
+   6,
+   "Builder-U1"
+  ],
+  [
+   "P6-B7",
+   "P6",
+   "D",
+   "升格评估与清理",
+   [
+    "P6-B4",
+    "P6-B5",
+    "P6-B6"
+   ],
+   [
+    ".agents/notes",
+    "packages/experimental"
+   ],
+   "决定升格或删除每个包；Agent Note 转为 implemented 或 rejected",
+   "Agent Note 生命周期变更 · 包表",
+   "doc-sync · hygiene",
+   "人类批准结论",
+   3,
+   "Lead + Human"
+  ],
+  [
+   "P6-Q1",
+   "P6",
+   "Q",
+   "最终关口 G6",
+   [
+    "P6-B1",
+    "P6-B2",
+    "P6-B3",
+    "P6-B7",
+    "U5-1"
+   ],
+   [
+    "—"
+   ],
+   "最终验收报告",
+   "阶段报告",
+   "见关口 G6",
+   "见关口 G6",
+   3,
+   "Lead + Human"
+  ]
+ ],
+ "notes": {
+  "P0-2": "Threat model section added to the resident Note on 2026-11-08.",
+  "P0-4": "Settled by the owner on 2026-11-08; identifiers live in references/identifiers.md. The owner instruction that starts this skill is the G0 approval."
+ }
+}
