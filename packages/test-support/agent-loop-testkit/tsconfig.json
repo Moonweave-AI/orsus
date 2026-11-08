@@ -40,6 +40,15 @@
     },
     {
       "path": "../../fs/fs-local"
+    },
+    {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../storage/storage"
+    },
+    {
+      "path": "../../storage/storage-domain"
     }
   ]
 }

@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/test-support/agent-loop-testkit/README.md
 /:
-  en: 56bf98b380f80f74
-  zh: 4e26deb963e89c68
+  en: 476f63d216f6ba11
+  zh: 84ac3da2b270d78b
 /moonweaveai-dsh-agent-loop-testkit:
   en: d67a1f8ad637b474
   zh: 804fc058fc906ee4
 /moonweaveai-dsh-agent-loop-testkit/summary:
-  en: 75e381f4663191cb
-  zh: ec2aa78d37d3459f
+  en: 00e3fd762686cbff
+  zh: 1226fcfba2fe70e3
 /moonweaveai-dsh-agent-loop-testkit/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -23,6 +23,18 @@
 /moonweaveai-dsh-agent-loop-testkit/use-this-package/build-a-structural-agent-stub:
   en: 0b80eeb902e129d0
   zh: 93352ffbc3154bef
+/moonweaveai-dsh-agent-loop-testkit/use-this-package/fake-the-clock:
+  en: 0897bc602be98a5d
+  zh: 520db1f14d9f7f30
+/moonweaveai-dsh-agent-loop-testkit/use-this-package/emit-trigger-events-by-hand:
+  en: 73abf863528f284b
+  zh: a2d877e927b9e325
+/moonweaveai-dsh-agent-loop-testkit/use-this-package/use-storage-without-a-disk:
+  en: 65de5bb29565a27d
+  zh: cd12ed78b460b119
+/moonweaveai-dsh-agent-loop-testkit/use-this-package/script-triage-and-extraction-responses:
+  en: 4e5e8be7c5be522b
+  zh: 2e39dc73c13026bc
 /moonweaveai-dsh-agent-loop-testkit/use-this-package/when-to-use-it:
   en: 7afa2a3c8ff17664
   zh: 6c8cad1daf3a5df3
@@ -33,8 +45,8 @@
   en: b2297e57abf5258a
   zh: 4595256c059896ce
 /moonweaveai-dsh-agent-loop-testkit/understand-the-implementation/design:
-  en: 88506ae955e07c17
-  zh: 9d09a35a9286105d
+  en: 18093b7407aaf237
+  zh: bee6b4944de28c67
 /moonweaveai-dsh-agent-loop-testkit/further-exploration:
   en: 60f39b14b0ccbcf6
   zh: f193710189d3cc10
@@ -45,8 +57,8 @@
   en: be3fa044c8f27bf0
   zh: bf187c9c93627193
 /moonweaveai-dsh-agent-loop-testkit/known-limitations-and-deferred-work:
-  en: f5d4afb4bb94709c
-  zh: 9a1a57a5efebec82
+  en: cc1e65b46b393e85
+  zh: adaa5869c775e89b
 /moonweaveai-dsh-agent-loop-testkit/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98
