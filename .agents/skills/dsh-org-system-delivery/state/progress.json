@@ -6,13 +6,10 @@
  "done": [
   "P0-1",
   "P0-2",
-  "P0-4"
+  "P0-4",
+  "P0-3"
  ],
  "inProgress": {
-  "P0-3": {
-   "branch": "org/P0/P0-3",
-   "worktree": "../cantilune-org-worktrees/P0-3"
-  },
   "P0-5": {
    "branch": "org/P0/P0-5",
    "worktree": "../cantilune-org-worktrees/P0-5"
@@ -35,6 +32,7 @@
   "G0": "passed (owner instruction 2026-11-08)"
  },
  "log": [
-  "2026-11-08 bootstrap complete: org/integration pushed; doc checks (note-format, note-classification, translation-pairing, md-links, doc-refs) passed; started P0-3 P0-5 P1-B1 P1-B5 U1-1"
+  "2026-11-08 bootstrap complete: org/integration pushed; doc checks (note-format, note-classification, translation-pairing, md-links, doc-refs) passed; started P0-3 P0-5 P1-B1 P1-B5 U1-1",
+  "2026-11-08 P0-3 merged (5675ead3): reviewer approved after fixes; verify-agent-note-format, -classification, verify-translation-pairing, verify-md-links, verify-doc-refs passed on org/integration after merge. Also: design-note ts blocks marked ignore-check (doc-typecheck), probationPassRate added to identifiers.md, workforce note probation wording aligned. Builders re-spawned twice after rate-limit and connection errors."
  ]
 }
