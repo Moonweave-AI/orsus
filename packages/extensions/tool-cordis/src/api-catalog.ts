@@ -2888,7 +2888,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create a resident whose charter starts at revision 1. Residents in the `archived` state do not count toward `maxResidents`.',
         parameters: [{ name: 'request', description: 'name, initial charter, and optional initial state.' }, { name: 'approval', description: 'the human approval for creating the resident, recorded on revision 1.' }],
         returns: 'the stored resident.',
-        throws: ['ResidentLimitReached when `maxResidents` non-archived residents exist.'],
+        throws: ['ResidentLimitReached when `maxResidents` non-archived residents exist.', 'ResidentInputInvalid when the name or charter violates the stored record schemas.'],
       },
       {
         signature: 'get(id: ResidentId): ResidentView | undefined',
@@ -2907,19 +2907,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Replace charter fields by compare-and-set on the revision. On success the next revision is appended and the resident record points at it in one transaction; on any failure neither changes.',
         parameters: [{ name: 'id', description: 'resident to amend.' }, { name: 'patch', description: 'fields to replace; absent fields keep their current value.' }, { name: 'expectedRevision', description: 'the revision the caller read.' }, { name: 'approval', description: 'human approval, recorded on the new revision when present.' }],
         returns: 'the resident at revision `expectedRevision + 1`.',
-        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when `expectedRevision` is not the current revision.'],
+        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when `expectedRevision` is not the current revision.', 'ResidentInputInvalid when the patched charter violates the stored record schemas.'],
       },
       {
         signature: 'openThread(id: ResidentId, topic: TopicKey): Promise<Agent>',
         description: 'Open or resume the Agent that works a topic for a resident.',
         parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic the thread works.' }],
         returns: 'the thread\'s Agent.',
-        throws: ['ResidentThreadsUnavailable in registry versions without work threads.'],
+        throws: ['ResidentThreadsUnavailable always; this registry has no work threads.'],
       },
       {
         signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',
         description: 'Retire a resident. Its charter and revisions stay readable.',
-        parameters: [{ name: 'id', description: 'resident to retire.' }, { name: 'approval', description: 'the human approval for retiring the resident.' }],
+        parameters: [{ name: 'id', description: 'resident to retire.' }, { name: 'approval', description: 'the human approval for retiring the resident, recorded as `archivedBy`.' }],
         returns: 'the archived resident.',
         throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is already archived.'],
       },
@@ -8068,6 +8068,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ApprovalPolicy = \'ask\' | \'never\';',
   },
   {
+    name: 'ApprovalRecord',
+    declaration: 'export interface ApprovalRecord {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n    readonly at: number;\n    readonly requestId: string;\n}',
+  },
+  {
     name: 'ApprovalRef',
     declaration: 'export interface ApprovalRef {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n    readonly at: Date;\n    readonly requestId: string;\n}',
   },
@@ -10893,7 +10897,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResidentChangeListener',
-    declaration: 'export type ResidentChangeListener = (change: ResidentChange) => void;',
+    declaration: 'export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>;',
   },
   {
     name: 'ResidentId',
@@ -10905,7 +10909,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResidentView',
-    declaration: 'export interface ResidentView {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly state: ResidentState;\n    readonly charterRevision: number;\n    readonly charter: Charter;\n    readonly createdAt: number;\n    readonly archivedAt?: number;\n}',
+    declaration: 'export interface ResidentView {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly state: ResidentState;\n    readonly charterRevision: number;\n    readonly charter: Charter;\n    readonly createdAt: number;\n    readonly archivedAt?: number | undefined;\n    readonly archivedBy?: ApprovalRecord | undefined;\n}',
   },
   {
     name: 'ResolvedAlwaysRetryPolicy',

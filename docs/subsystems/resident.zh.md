@@ -6,11 +6,11 @@
 
 ## 共享值
 
-`ResidentId`、`DutyId`、`TopicKey` 与 `FactId` 是字符串 [brand](core.zh.md#branded-ids)。`ResidentState` 为 `probation`、`active`、`dormant` 或 `archived`。`ResidentView` 是常驻 agent 记录与其当前 `Charter` 的组合；它只含纯 JSON 数据，并从浏览器安全的 `./types` 入口导出。
+`ResidentId`、`DutyId` 与 `TopicKey` 是字符串 [brand](core.zh.md#branded-ids)。`ResidentState` 为 `probation`、`active`、`dormant` 或 `archived`。`ResidentView` 是常驻 agent 记录与其当前 `Charter` 的组合；它只含纯 JSON 数据，并从浏览器安全的 `./types` 入口导出。
 
 `Charter` 带有 `revision`，从 1 开始，每次修改恰好加 1。其字段包括角色、目的、领域、职责、duty、每个 `ActionClass` 的自主级别、预算、范围授权、升级成员、静默时段、预设 id、人设页面与 KPI 绑定。`DutySpec` 把触发器按 `{ kind, config }` 存储，不作解释。
 
-`ApprovalRef` 指明批准某项操作的人类主体、时间与请求。注册表把它记录在其所批准的章程修订上，不做检查。
+`ApprovalRef` 指明批准某项操作的人类主体、时间与请求。注册表把它记录在其所批准的章程修订上，归档时则记录在常驻 agent 上作为 `archivedBy`，并且不做检查。
 
 ## 存储
 
@@ -22,7 +22,7 @@
 
 ## 生命周期
 
-`provision` 以修订 1 创建常驻 agent；当已有 `maxResidents` 个未归档常驻 agent 时，以 `ResidentLimitReached` 失败。`archive` 结束常驻 agent；其章程仍可读取，已归档的不计入上限。`onChange` 监听器在变更持久化后运行；抛出异常的监听器会被记录，不影响变更或其他监听器。
+`provision` 以修订 1 创建常驻 agent；当已有 `maxResidents` 个未归档常驻 agent 时，以 `ResidentLimitReached` 失败。`archive` 结束常驻 agent；其章程仍可读取，已归档的不计入上限。`onChange` 监听器在变更持久化后运行；抛出异常或返回被拒绝 promise 的监听器会被记录，不影响变更或其他监听器。违反存储记录 schema 的输入会在写入任何内容之前以 `ResidentInputInvalid` 拒绝。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -48,6 +48,7 @@ Failures are typed: see the `ResidentError` subclasses. Every failure that names
  * @param approval - the human approval for creating the resident, recorded on revision 1.
  * @returns the stored resident.
  * @throws ResidentLimitReached when `maxResidents` non-archived residents exist.
+ * @throws ResidentInputInvalid when the name or charter violates the stored record schemas.
  */
 provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>
 
@@ -76,6 +77,7 @@ list(): readonly ResidentView[]
  * @throws ResidentNotFound when no resident has that id.
  * @throws ResidentArchived when the resident is archived.
  * @throws CharterRevisionConflict when `expectedRevision` is not the current revision.
+ * @throws ResidentInputInvalid when the patched charter violates the stored record schemas.
  */
 amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, approval?: ApprovalRef, ): Promise<ResidentView>
 
@@ -84,14 +86,14 @@ amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, app
  * @param id - resident that owns the thread.
  * @param topic - topic the thread works.
  * @returns the thread's Agent.
- * @throws ResidentThreadsUnavailable in registry versions without work threads.
+ * @throws ResidentThreadsUnavailable always; this registry has no work threads.
  */
 openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 
 /**
  * Retire a resident. Its charter and revisions stay readable.
  * @param id - resident to retire.
- * @param approval - the human approval for retiring the resident.
+ * @param approval - the human approval for retiring the resident, recorded as `archivedBy`.
  * @returns the archived resident.
  * @throws ResidentNotFound when no resident has that id.
  * @throws ResidentArchived when the resident is already archived.

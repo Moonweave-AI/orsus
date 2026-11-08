@@ -44,22 +44,10 @@ export function TopicKey(value: string): TopicKey {
   return value as TopicKey
 }
 
-/** Identifies one fact in a resident's memory. */
-export type FactId = Branded<'FactId'>
-
-/**
- * Brand a fact id.
- * @param value - id minted by the memory provider.
- * @returns the same string with its compile-time brand.
- */
-export function FactId(value: string): FactId {
-  return value as FactId
-}
-
-/** Opaque id of a human principal as the Space member registry spells it. */
+/** Id of a human principal; the Space member registry owns its spelling. */
 export type PrincipalId = string
 
-/** Id of an agent preset in the agent preset registry. */
+/** Id of an agent preset; the agent preset registry owns its spelling. */
 export type PresetId = string
 
 /** L0 observe, L1 suggest, L2 act after approval, L3 act then report, L4 autonomous. */
@@ -93,8 +81,7 @@ export type DutyOutput = (typeof DUTY_OUTPUTS)[number]
 
 /**
  * Approval by a human, supplied by the caller of an operation that needs one.
- * The resident registry records it; the charter validation work package checks
- * that the principal may approve.
+ * The resident registry records it without checking that the principal may approve.
  */
 export interface ApprovalRef {
   readonly kind: 'human'
@@ -102,6 +89,15 @@ export interface ApprovalRef {
   /** When the human approved. */
   readonly at: Date
   /** Id of the approval request this reference answers. */
+  readonly requestId: string
+}
+
+/** An {@link ApprovalRef} as stored and served: plain JSON with `at` in epoch milliseconds. */
+export interface ApprovalRecord {
+  readonly kind: 'human'
+  readonly principal: PrincipalId
+  /** Epoch milliseconds. */
+  readonly at: number
   readonly requestId: string
 }
 
@@ -221,5 +217,7 @@ export interface ResidentView {
   /** Epoch milliseconds. */
   readonly createdAt: number
   /** Epoch milliseconds; present exactly when `state` is `archived`. */
-  readonly archivedAt?: number
+  readonly archivedAt?: number | undefined
+  /** The approval that archived the resident; present exactly when `state` is `archived`. */
+  readonly archivedBy?: ApprovalRecord | undefined
 }

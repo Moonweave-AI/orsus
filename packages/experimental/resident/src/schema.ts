@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS, DutyId, ResidentId } from './types.ts'
 import type {
-  ActionClass, AutonomyLevel, BudgetPolicy, Charter, CronWindow, DutySpec, KpiBinding, MemberRef, PageRef,
+  ActionClass, ApprovalRecord, AutonomyLevel, BudgetPolicy, Charter, CronWindow, DutySpec, KpiBinding, MemberRef, PageRef,
   RoleRef, ScopeGrant, ScopeRef, SkillRef, TopicKeyRule, TriggerSpec,
 } from './types.ts'
 
@@ -99,16 +99,13 @@ export const charterSchema: z.ZodType<Charter> = z.object({
   kpis: z.array(kpiBinding),
 })
 
-/** Stored human approval; `at` is epoch milliseconds. */
-export const storedApprovalSchema = z.object({
+/** Stored human approval. */
+export const approvalRecordSchema: z.ZodType<ApprovalRecord> = z.object({
   kind: z.literal('human'),
   principal: z.string().min(1),
   at: epochMs,
   requestId: z.string().min(1),
 })
-
-/** Human approval as stored. */
-export type StoredApproval = z.infer<typeof storedApprovalSchema>
 
 /** Stored resident record; its current charter is the revision record named by `charterRevision`. */
 export const residentRecordSchema = z.object({
@@ -118,9 +115,13 @@ export const residentRecordSchema = z.object({
   charterRevision: z.number().int().min(1),
   createdAt: epochMs,
   archivedAt: epochMs.optional(),
+  archivedBy: approvalRecordSchema.optional(),
 }).refine(
   record => (record.archivedAt !== undefined) === (record.state === 'archived'),
   { message: 'archivedAt must be present exactly when state is archived', path: ['archivedAt'] },
+).refine(
+  record => (record.archivedBy !== undefined) === (record.state === 'archived'),
+  { message: 'archivedBy must be present exactly when state is archived', path: ['archivedBy'] },
 )
 
 /** One stored resident. */
@@ -131,7 +132,7 @@ export const charterRevisionRecordSchema = z.object({
   residentId,
   revision: z.number().int().min(1),
   charter: charterSchema,
-  approvedBy: storedApprovalSchema.optional(),
+  approvedBy: approvalRecordSchema.optional(),
   createdAt: epochMs,
 }).refine(
   record => record.charter.residentId === record.residentId && record.charter.revision === record.revision,

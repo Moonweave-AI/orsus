@@ -6,15 +6,16 @@
 import { randomUUID } from 'node:crypto'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { ZodType } from 'zod'
 import {
-  CharterRevisionConflict, ResidentArchived, ResidentLimitReached, ResidentNotFound, ResidentStoreInvalid,
-  ResidentThreadsUnavailable,
+  CharterRevisionConflict, ResidentArchived, ResidentInputInvalid, ResidentLimitReached, ResidentNotFound,
+  ResidentStoreInvalid, ResidentThreadsUnavailable,
 } from './errors.ts'
 import { charterRevisionKey, charterRevisionRecordSchema, residentRecordSchema } from './schema.ts'
-import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord, StoredApproval } from './schema.ts'
+import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
 import type { ProvisionRequest, ResidentChange, ResidentChangeListener, ResidentService } from './service.ts'
 import { ResidentId } from './types.ts'
-import type { ApprovalRef, Charter, CharterPatch, ResidentState, ResidentView, TopicKey } from './types.ts'
+import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, ResidentState, ResidentView, TopicKey } from './types.ts'
 
 /** Where listener failures are reported. */
 export interface ResidentLogger {
@@ -42,7 +43,7 @@ function resolveProvision(request: ProvisionRequest): ResolvedProvision {
  * @param approval - the caller's approval.
  * @returns the approval with `at` as epoch milliseconds.
  */
-function storeApproval(approval: ApprovalRef): StoredApproval {
+function storeApproval(approval: ApprovalRef): ApprovalRecord {
   return { kind: approval.kind, principal: approval.principal, at: approval.at.getTime(), requestId: approval.requestId }
 }
 
@@ -61,7 +62,21 @@ function toView(record: ResidentRecord, charter: Charter): ResidentView {
     charter,
     createdAt: record.createdAt,
     ...record.archivedAt === undefined ? {} : { archivedAt: record.archivedAt },
+    ...record.archivedBy === undefined ? {} : { archivedBy: record.archivedBy },
   }
+}
+
+/**
+ * Validate a record the registry is about to stage.
+ * @param schema - the stored record schema.
+ * @param value - the record to validate.
+ * @returns the parsed record.
+ * @throws ResidentInputInvalid listing every schema issue.
+ */
+function parseRecord<T>(schema: ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value)
+  if (result.success) return result.data
+  throw new ResidentInputInvalid(result.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message })))
 }
 
 /**
@@ -85,17 +100,17 @@ export class ResidentRegistry implements ResidentService {
 
   async provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView> {
     const spec = resolveProvision(request)
-    const now = Date.now()
     const id = ResidentId(randomUUID())
     const view = await this.domain.transaction((tx) => {
+      const now = Date.now()
       const residents = tx.table('residents')
       let live = 0
       for (const [, record] of residents.entries()) if (record.state !== 'archived') live += 1
       if (live >= this.maxResidents) throw new ResidentLimitReached(this.maxResidents)
-      const resident = residentRecordSchema.parse({
+      const resident = parseRecord(residentRecordSchema, {
         id, name: spec.name, state: spec.state, charterRevision: 1, createdAt: now,
       })
-      const revision = charterRevisionRecordSchema.parse({
+      const revision = parseRecord(charterRevisionRecordSchema, {
         residentId: id,
         revision: 1,
         charter: { ...spec.charter, residentId: id, revision: 1 },
@@ -127,8 +142,8 @@ export class ResidentRegistry implements ResidentService {
     expectedRevision: number,
     approval?: ApprovalRef,
   ): Promise<ResidentView> {
-    const now = Date.now()
     const view = await this.domain.transaction((tx) => {
+      const now = Date.now()
       const residents = tx.table('residents')
       const revisions = tx.table('charter_revisions')
       const current = residents.get(id)
@@ -139,14 +154,14 @@ export class ResidentRegistry implements ResidentService {
       }
       const next = current.charterRevision + 1
       const base = requireRevision(revisions.get(charterRevisionKey(id, current.charterRevision)), id, current.charterRevision)
-      const revision = charterRevisionRecordSchema.parse({
+      const revision = parseRecord(charterRevisionRecordSchema, {
         residentId: id,
         revision: next,
         charter: { ...base.charter, ...patch, residentId: id, revision: next },
         ...approval === undefined ? {} : { approvedBy: storeApproval(approval) },
         createdAt: now,
       })
-      const updated = residentRecordSchema.parse({ ...current, charterRevision: next })
+      const updated = parseRecord(residentRecordSchema, { ...current, charterRevision: next })
       revisions.put(charterRevisionKey(id, next), revision)
       residents.put(id, updated)
       return toView(updated, revision.charter)
@@ -159,14 +174,16 @@ export class ResidentRegistry implements ResidentService {
     return Promise.reject(new ResidentThreadsUnavailable())
   }
 
-  async archive(id: ResidentId, _approval: ApprovalRef): Promise<ResidentView> {
-    const now = Date.now()
+  async archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
     const view = await this.domain.transaction((tx) => {
+      const now = Date.now()
       const residents = tx.table('residents')
       const current = residents.get(id)
       if (current === undefined) throw new ResidentNotFound(id)
       if (current.state === 'archived') throw new ResidentArchived(id, 'be archived again')
-      const archived = residentRecordSchema.parse({ ...current, state: 'archived', archivedAt: now })
+      const archived = parseRecord(residentRecordSchema, {
+        ...current, state: 'archived', archivedAt: now, archivedBy: storeApproval(approval),
+      })
       residents.put(id, archived)
       return toView(archived, requireRevision(
         tx.table('charter_revisions').get(charterRevisionKey(id, archived.charterRevision)), id, archived.charterRevision,
@@ -197,11 +214,15 @@ export class ResidentRegistry implements ResidentService {
   private notify(change: ResidentChange): void {
     for (const listener of [...this.listeners]) {
       try {
-        listener(change)
+        Promise.resolve(listener(change)).catch((error: unknown) => { this.reportListenerFailure(change, error) })
       } catch (error) {
-        this.logger.warn(`A resident change listener threw while handling '${change.kind}' for '${change.resident.id}': ${String(error)}`)
+        this.reportListenerFailure(change, error)
       }
     }
+  }
+
+  private reportListenerFailure(change: ResidentChange, error: unknown): void {
+    this.logger.warn(`A resident change listener failed while handling '${change.kind}' for '${change.resident.id}': ${String(error)}`)
   }
 }
 

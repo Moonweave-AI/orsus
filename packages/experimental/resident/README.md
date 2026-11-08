@@ -25,8 +25,6 @@ Give an agent a durable identity that outlives Sessions: `ctx.residents` provisi
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin after the storage domain facility, then call `ctx.residents` from a consumer package.
-
 ### When to choose it
 
 Choose it when residents, their charters, and their lifecycle state must survive restarts and be shared by several packages. Use an Agent Team instead for short-lived teammates inside one activation; team members are not residents.
@@ -42,7 +40,7 @@ Choose it when residents, their charters, and their lifecycle state must survive
 | Field | Default | Meaning |
 |---|---|---|
 | `maxResidents` | `24` | Most non-archived residents; provisioning one more fails with `ResidentLimitReached`. Archived residents do not count. |
-| `threadIdleCloseMinutes` | `120` | Validated and kept for work-thread idle closing, which this version does not perform. |
+| `threadIdleCloseMinutes` | `120` | Validated for work-thread idle closing, which the package does not perform yet. |
 
 Both fields must be integers of at least 1; a plugin row with another value fails when it loads. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-resident) is the exhaustive source for every accepted field.
 
@@ -55,11 +53,11 @@ Both fields must be integers of at least 1; a plugin row with another value fail
 | `provision({ name, charter, state? }, approval)` | Creates the resident at charter revision 1 and records `approval` on it. The state is `active` unless `probation` is requested. |
 | `get(id)` / `list()` | Read residents with their current charter; `list` includes archived residents, ordered by creation time and then id. |
 | `amendCharter(id, patch, expectedRevision, approval?)` | Replaces the patched charter fields. It succeeds only when `expectedRevision` is the current revision, and then appends revision `expectedRevision + 1`. |
-| `archive(id, approval)` | Marks the resident `archived`; its charter and revisions stay readable. |
+| `archive(id, approval)` | Marks the resident `archived` and records `approval` as `archivedBy` with `archivedAt`; its charter and revisions stay readable. |
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Fails with `ResidentThreadsUnavailable`. |
 
-Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `archived`, `revision-conflict`, `limit-reached`, `threads-unavailable`, and `store-invalid`. A `CharterRevisionConflict` carries `expected` and `current`. Read the resident again and resubmit against `current`. Every refused call leaves storage unchanged. An input that violates the TypeScript types, such as an empty name, rejects with a validation error before anything is written.
+Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `archived`, `revision-conflict`, `limit-reached`, `input-invalid`, `threads-unavailable`, and `store-invalid`. A `CharterRevisionConflict` carries `expected` and `current`. Read the resident again and resubmit against `current`. Every refused call leaves storage unchanged. An input that violates the stored record schemas, such as an empty name, rejects with `ResidentInputInvalid`, which lists every `{ path, message }` issue, before anything is written.
 
 `@moonweaveai/dsh-experimental-resident/types` exports the browser-safe types (`ResidentId`, `Charter`, `DutySpec`, `AutonomyLevel`, `ActionClass`, `MemberRef`, `ResidentView`) for client packages.
 
@@ -71,11 +69,11 @@ Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `arch
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The `resident` storage domain holds two tables: `residents` keyed by resident id and append-only `charter_revisions` keyed by `<residentId>:<revision>`. They share one domain unit because a charter amendment writes a revision record and moves the resident record to it in one transaction, and a domain transaction cannot span domains. Storage unit and table names accept only lowercase letters, digits, and underscores, so the logical name `charter-revision` is stored as the `charter_revisions` table.
+The `resident` storage domain holds two tables: `residents` keyed by resident id and append-only `charter_revisions` keyed by `<residentId>:<revision>`. They share one domain unit because a charter amendment writes a revision record and moves the resident record to it in one transaction, and a domain transaction cannot span domains. These records are domain data, not Session events, so the Session persistence-type catalog does not list them and no persistence acknowledgement applies.
 
 Every write validates its complete records against the stored schemas before staging them, so data the registry writes always loads again. Loading checks that each resident's revisions 1 through current exist, that each revision belongs to a stored resident, and that each key matches the id inside its record. Any inconsistency fails the plugin load with `ResidentStoreInvalid`, which lists every issue. Nothing is repaired or deleted, and the domain is released.
 
-The charter fields that name other objects (`presetId`, skills, scopes, escalation members, the persona page) are stored as written. This version does not check that they resolve, and it does not check approvals.
+The charter fields that name other objects (`presetId`, skills, scopes, escalation members, the persona page) are stored as written. The registry does not check that they resolve, and it does not check approvals.
 
 | File | Role |
 |---|---|
@@ -128,6 +126,7 @@ These are current package constraints, not a task backlog.
 - **Single-process writes** — change listeners and compare-and-set serialize within one Host process only; the storage domain provides no cross-process write ordering.
 - **No state changes besides archiving** — a resident keeps the state it was provisioned in until it is archived; archiving cannot be undone.
 - **Revisions have no read API** — `get` serves the current charter only; earlier revisions stay in storage.
+- **Storage grows with history** — charter revisions are append-only and never pruned, and each transaction works on copies of the `residents` and `charter_revisions` tables, so write cost grows with the number of residents and revisions.
 
 <a id="dev-note"></a>
 ### Dev Note

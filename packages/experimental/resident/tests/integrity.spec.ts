@@ -102,7 +102,7 @@ describe('loading stored data with unknown references', () => {
       'a:unknown-resident', 'b:missing-revision', 'c:unknown-resident',
     ])
 
-    // The failed start released the domain, and the stored records are untouched.
+    // The failed start left the stored records untouched.
     const { facility } = await bootStorage(root)
     const domain = await facility.open(residentDomainSpec)
     expect([...domain.table('residents').keys()]).toEqual(['b'])
@@ -116,6 +116,9 @@ describe('loading stored data with unknown references', () => {
     const residentPlugin = await import('../src/index.ts')
     await expect(booted.ctx.plugin(residentPlugin, residentPlugin.Config({}))).rejects.toBeInstanceOf(ResidentStoreInvalid)
     expect(booted.ctx.residents).toBeUndefined()
+    // Opening again through the same facility fails with "already open" unless the failed start released the domain.
+    const reopened = await booted.facility.open(residentDomainSpec)
+    expect(reopened.table('charter_revisions').size).toBe(1)
   })
 })
 

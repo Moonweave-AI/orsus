@@ -6,11 +6,11 @@ The resident subsystem keeps agent identities that outlive Sessions. `ctx.reside
 
 ## Shared values
 
-`ResidentId`, `DutyId`, `TopicKey`, and `FactId` are string [brands](core.md#branded-ids). `ResidentState` is `probation`, `active`, `dormant`, or `archived`. `ResidentView` is the resident record joined with its current `Charter`; it holds plain JSON data and is exported from the browser-safe `./types` entry.
+`ResidentId`, `DutyId`, and `TopicKey` are string [brands](core.md#branded-ids). `ResidentState` is `probation`, `active`, `dormant`, or `archived`. `ResidentView` is the resident record joined with its current `Charter`; it holds plain JSON data and is exported from the browser-safe `./types` entry.
 
 A `Charter` carries a `revision` that starts at 1 and grows by exactly 1 per amendment. Its fields are the role, purpose, domains, accountabilities, duties, the autonomy level per `ActionClass`, budget, scope grants, escalation members, quiet hours, preset id, persona page, and KPI bindings. A `DutySpec` stores its triggers as `{ kind, config }` without interpretation.
 
-`ApprovalRef` names the human principal, time, and request that approved an operation. The registry records it on the charter revision it approves and does not check it.
+`ApprovalRef` names the human principal, time, and request that approved an operation. The registry records it on the charter revision it approves, or on the resident as `archivedBy` when archiving, and does not check it.
 
 ## Storage
 
@@ -22,7 +22,7 @@ The `resident` domain has a `residents` table keyed by `ResidentId` and an appen
 
 ## Lifecycle
 
-`provision` creates a resident at revision 1 and fails with `ResidentLimitReached` when `maxResidents` non-archived residents exist. `archive` ends the resident; its charter stays readable and archived residents do not count toward the limit. `onChange` listeners run after the change is durable; a throwing listener is logged and does not affect the change or other listeners.
+`provision` creates a resident at revision 1 and fails with `ResidentLimitReached` when `maxResidents` non-archived residents exist. `archive` ends the resident; its charter stays readable and archived residents do not count toward the limit. `onChange` listeners run after the change is durable; a listener that throws or returns a rejected promise is logged and does not affect the change or other listeners. Input that violates the stored record schemas rejects with `ResidentInputInvalid` before anything is written.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -48,6 +48,7 @@ Failures are typed: see the `ResidentError` subclasses. Every failure that names
  * @param approval - the human approval for creating the resident, recorded on revision 1.
  * @returns the stored resident.
  * @throws ResidentLimitReached when `maxResidents` non-archived residents exist.
+ * @throws ResidentInputInvalid when the name or charter violates the stored record schemas.
  */
 provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>
 
@@ -76,6 +77,7 @@ list(): readonly ResidentView[]
  * @throws ResidentNotFound when no resident has that id.
  * @throws ResidentArchived when the resident is archived.
  * @throws CharterRevisionConflict when `expectedRevision` is not the current revision.
+ * @throws ResidentInputInvalid when the patched charter violates the stored record schemas.
  */
 amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, approval?: ApprovalRef, ): Promise<ResidentView>
 
@@ -84,14 +86,14 @@ amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, app
  * @param id - resident that owns the thread.
  * @param topic - topic the thread works.
  * @returns the thread's Agent.
- * @throws ResidentThreadsUnavailable in registry versions without work threads.
+ * @throws ResidentThreadsUnavailable always; this registry has no work threads.
  */
 openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 
 /**
  * Retire a resident. Its charter and revisions stay readable.
  * @param id - resident to retire.
- * @param approval - the human approval for retiring the resident.
+ * @param approval - the human approval for retiring the resident, recorded as `archivedBy`.
  * @returns the archived resident.
  * @throws ResidentNotFound when no resident has that id.
  * @throws ResidentArchived when the resident is already archived.

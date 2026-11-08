@@ -29,10 +29,11 @@ export type ResidentChange =
   | { readonly kind: 'archived'; readonly resident: ResidentView }
 
 /**
- * Called after a change is durable. A throwing listener is logged and does not
- * affect the change or other listeners.
+ * Called after a change is durable. A listener that throws or returns a
+ * promise that rejects is logged and does not affect the change or other
+ * listeners; the registry does not wait for the promise.
  */
-export type ResidentChangeListener = (change: ResidentChange) => void
+export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>
 
 /**
  * Registry of resident identities. Residents and their charters outlive any
@@ -49,6 +50,7 @@ export interface ResidentService {
    * @param approval - the human approval for creating the resident, recorded on revision 1.
    * @returns the stored resident.
    * @throws ResidentLimitReached when `maxResidents` non-archived residents exist.
+   * @throws ResidentInputInvalid when the name or charter violates the stored record schemas.
    */
   provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>
 
@@ -77,6 +79,7 @@ export interface ResidentService {
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
    * @throws CharterRevisionConflict when `expectedRevision` is not the current revision.
+   * @throws ResidentInputInvalid when the patched charter violates the stored record schemas.
    */
   amendCharter(
     id: ResidentId,
@@ -90,14 +93,14 @@ export interface ResidentService {
    * @param id - resident that owns the thread.
    * @param topic - topic the thread works.
    * @returns the thread's Agent.
-   * @throws ResidentThreadsUnavailable in registry versions without work threads.
+   * @throws ResidentThreadsUnavailable always; this registry has no work threads.
    */
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 
   /**
    * Retire a resident. Its charter and revisions stay readable.
    * @param id - resident to retire.
-   * @param approval - the human approval for retiring the resident.
+   * @param approval - the human approval for retiring the resident, recorded as `archivedBy`.
    * @returns the archived resident.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is already archived.

@@ -74,7 +74,32 @@ export class ResidentLimitReached extends ResidentError {
   }
 }
 
-/** Work threads are not provided by this registry version. Nothing was written. */
+/** One field of a rejected input. */
+export interface ResidentInputIssue {
+  /** Dotted path to the field, empty for the whole input. */
+  readonly path: string
+  /** What is wrong with the field. */
+  readonly message: string
+}
+
+/**
+ * The input does not satisfy the stored record schemas, for example an empty
+ * name. Nothing was written; correct every listed field and resubmit.
+ */
+export class ResidentInputInvalid extends ResidentError {
+  readonly code = 'input-invalid'
+
+  /** @param issues - every rejected field, in schema order. */
+  constructor(readonly issues: readonly ResidentInputIssue[]) {
+    super(
+      `The resident input is invalid (${issues.length} issue${issues.length === 1 ? '' : 's'}): `
+      + issues.map(issue => `${issue.path === '' ? '(input)' : issue.path}: ${issue.message}`).join('; ')
+      + '. Nothing was written.',
+    )
+  }
+}
+
+/** Work threads are not provided by this registry. Nothing was written. */
 export class ResidentThreadsUnavailable extends ResidentError {
   readonly code = 'threads-unavailable'
 
