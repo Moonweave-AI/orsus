@@ -63,6 +63,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`voice-input-bundle`](voice-input-bundle/README.md) | Default-disabled optional voice input composition | — |
 | [`agent-team-profile`](agent-team-profile/README.md) | Agent Teams collaboration, tools, and Web UI bundle | — |
 | [`agent-team`](agent-team/README.md) | Named teammates with direct messages and a durable shared task board | `ctx.agentTeams` |
+| [`resident`](resident/README.md) | Durable resident agent identities with revisioned charters | `ctx.residents` |
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
 | [`memory`](memory/README.md) | Resident memory Service Definition: valid-time facts, trust levels, and as-of recall | `ctx.memory` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |

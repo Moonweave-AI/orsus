@@ -307,5 +307,7 @@ abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<Mem
 abstract recordEpisode(episode: MemoryEpisode): Promise<void>
 ```
 
+Types: [ResidentId](resident.zh.md)
+
 Source: [`packages/experimental/memory/src/index.ts`](../../packages/experimental/memory/src/index.ts)
 <!-- END GENERATED cordis-surface -->

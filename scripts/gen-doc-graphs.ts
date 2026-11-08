@@ -991,6 +991,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state.',
   },
   {
+    key: 'residents',
+    pkg: 'experimental-resident',
+    title: 'Resident agent registry',
+    mode: 'core',
+    note: 'Owns resident identities and append-only charter revisions in the resident storage domain; changes the charter only by compare-and-set on the revision.',
+  },
+  {
     key: 'lsp',
     pkg: 'lsp',
     title: 'Language-server navigation seam',
