@@ -381,6 +381,8 @@
       "@moonweaveai/dsh-experimental-tool-agent-team": ["./packages/experimental/tool-agent-team/src"],
       "@moonweaveai/dsh-experimental-worktree": ["./packages/experimental/worktree/src"],
       "@moonweaveai/dsh-experimental-tool-worktree": ["./packages/experimental/tool-worktree/src"],
+      "@moonweaveai/dsh-experimental-resident": ["./packages/experimental/resident/src"],
+      "@moonweaveai/dsh-experimental-resident/types": ["./packages/experimental/resident/src/types.ts"],
       "@moonweaveai/dsh-experimental-webworker-runtime": ["./packages/experimental/webworker-runtime/src"],
       "@moonweaveai/dsh-experimental-webworker-packer": ["./packages/experimental/webworker-packer/src"],
       "@moonweaveai/dsh-experimental-inspector": ["./packages/experimental/inspector/src"],

@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/resident/README.md
+/:
+  en: 816dfeb7c514797d
+  zh: 9559c53b3b5a1c26
+/moonweaveai-dsh-experimental-resident:
+  en: 2b4be16f8e2375a8
+  zh: c047bc1b9f016318
+/moonweaveai-dsh-experimental-resident/summary:
+  en: 975d1b2bb3ab28d3
+  zh: 4f3c9c80d82717c9
+/moonweaveai-dsh-experimental-resident/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-resident/use-this-package:
+  en: 7b0915933e4f9f39
+  zh: 562612d6402f4b0f
+/moonweaveai-dsh-experimental-resident/use-this-package/when-to-choose-it:
+  en: d8d8825a46d90c00
+  zh: d27f8c22db2e868d
+/moonweaveai-dsh-experimental-resident/use-this-package/minimal-configuration:
+  en: 4569053314f5e7eb
+  zh: 4414c13ed4f66ccb
+/moonweaveai-dsh-experimental-resident/use-this-package/using-the-service:
+  en: d5f16b0e95454f51
+  zh: bdba9b940c7d0d1d
+/moonweaveai-dsh-experimental-resident/understand-the-implementation:
+  en: 0dd4298e2887522a
+  zh: d4b1aa44257fc239
+/moonweaveai-dsh-experimental-resident/further-exploration:
+  en: baeed614432710a5
+  zh: 9ef1fa76ed55b3d0
+/moonweaveai-dsh-experimental-resident/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-resident/model-experience/durable-resident-records:
+  en: 1c900df58a80bb1a
+  zh: 4a3c089474ffdf4d
+/moonweaveai-dsh-experimental-resident/model-experience/durable-resident-records/what-the-model-sees:
+  en: be384625de83eeee
+  zh: 1bbf90aeb27faf9f
+/moonweaveai-dsh-experimental-resident/model-experience/durable-resident-records/token-effect:
+  en: 2d6ab1c549d3f683
+  zh: c0f264de06587598
+/moonweaveai-dsh-experimental-resident/model-experience/durable-resident-records/kv-cache-effect:
+  en: e64194703c192177
+  zh: ece196f170c6c398
+/moonweaveai-dsh-experimental-resident/known-limitations-and-deferred-work:
+  en: 35ec19a70d3aeddb
+  zh: 5ea1f1d8a11acee6
+/moonweaveai-dsh-experimental-resident/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

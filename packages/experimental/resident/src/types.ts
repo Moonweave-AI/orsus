@@ -1,0 +1,225 @@
+/**
+ * Browser-safe resident vocabulary: branded ids, the charter, and the read
+ * view served to clients. Values here are plain JSON data; nothing imports
+ * the Host runtime.
+ * @module @moonweaveai/dsh-experimental-resident/types
+ */
+
+import type { Branded } from '@moonweaveai/dsh-brand'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+
+/** Identifies one resident across Sessions, restarts, and model changes. */
+export type ResidentId = Branded<'ResidentId'>
+
+/**
+ * Brand a resident id.
+ * @param value - id minted by the resident registry or read from storage.
+ * @returns the same string with its compile-time brand.
+ */
+export function ResidentId(value: string): ResidentId {
+  return value as ResidentId
+}
+
+/** Identifies one standing duty inside a charter. */
+export type DutyId = Branded<'DutyId'>
+
+/**
+ * Brand a duty id.
+ * @param value - id unique within one charter.
+ * @returns the same string with its compile-time brand.
+ */
+export function DutyId(value: string): DutyId {
+  return value as DutyId
+}
+
+/** Names one line of work; at most one open work thread of a resident holds a topic key. */
+export type TopicKey = Branded<'TopicKey'>
+
+/**
+ * Brand a topic key.
+ * @param value - non-empty topic key derived from a duty's topic-key rule.
+ * @returns the same string with its compile-time brand.
+ */
+export function TopicKey(value: string): TopicKey {
+  return value as TopicKey
+}
+
+/** Identifies one fact in a resident's memory. */
+export type FactId = Branded<'FactId'>
+
+/**
+ * Brand a fact id.
+ * @param value - id minted by the memory provider.
+ * @returns the same string with its compile-time brand.
+ */
+export function FactId(value: string): FactId {
+  return value as FactId
+}
+
+/** Opaque id of a human principal as the Space member registry spells it. */
+export type PrincipalId = string
+
+/** Id of an agent preset in the agent preset registry. */
+export type PresetId = string
+
+/** L0 observe, L1 suggest, L2 act after approval, L3 act then report, L4 autonomous. */
+export type AutonomyLevel = 0 | 1 | 2 | 3 | 4
+
+/** Every action class the autonomy matrix covers. */
+export const ACTION_CLASSES = [
+  'read', 'write-domain', 'task', 'message-agent', 'message-human',
+  'external-send', 'merge-deploy', 'spend', 'workforce',
+] as const
+
+/** Category of an action that a tool declares and the autonomy matrix limits. */
+export type ActionClass = (typeof ACTION_CLASSES)[number]
+
+/** Reference to a member of the organization, human or resident. */
+export type MemberRef =
+  | { readonly kind: 'human'; readonly principal: PrincipalId }
+  | { readonly kind: 'agent'; readonly resident: ResidentId }
+
+/** Every duty kind. */
+export const DUTY_KINDS = ['watch', 'patrol', 'routine', 'respond', 'steward'] as const
+
+/** What a standing duty obliges its resident to do. */
+export type DutyKind = (typeof DUTY_KINDS)[number]
+
+/** Every duty output requirement. */
+export const DUTY_OUTPUTS = ['report-page', 'message', 'task-proposal', 'memory-only'] as const
+
+/** Where the result of a duty activation is delivered. */
+export type DutyOutput = (typeof DUTY_OUTPUTS)[number]
+
+/**
+ * Approval by a human, supplied by the caller of an operation that needs one.
+ * The resident registry records it; the charter validation work package checks
+ * that the principal may approve.
+ */
+export interface ApprovalRef {
+  readonly kind: 'human'
+  readonly principal: PrincipalId
+  /** When the human approved. */
+  readonly at: Date
+  /** Id of the approval request this reference answers. */
+  readonly requestId: string
+}
+
+/** The role a resident fills; `roleId` is filled once the organization package assigns one. */
+export interface RoleRef {
+  readonly title: string
+  readonly roleId?: string | undefined
+}
+
+/** A Space page or project-graph object that a charter names as a domain or grant. */
+export interface ScopeRef {
+  readonly kind: 'space-page' | 'project-object'
+  readonly id: string
+}
+
+/** Access a charter grants on one scope. */
+export interface ScopeGrant {
+  readonly scope: ScopeRef
+  readonly access: 'read' | 'write'
+}
+
+/** Spending limits of a resident; absent limits mean no limit from this policy. */
+export interface BudgetPolicy {
+  readonly dailyTokenLimit?: number | undefined
+  readonly dailyCostLimitUsd?: number | undefined
+}
+
+/** A recurring time window, such as quiet hours: it opens at each cron match and lasts `durationMinutes`. */
+export interface CronWindow {
+  readonly cron: string
+  readonly durationMinutes: number
+  readonly timeZone?: string | undefined
+}
+
+/** A page in a Space. */
+export interface PageRef {
+  readonly spaceId: string
+  readonly pageId: string
+}
+
+/** A key performance indicator tracked for the resident. */
+export interface KpiBinding {
+  readonly metric: string
+  readonly target?: number | undefined
+}
+
+/** A skill, resolved by name through the skill registry. */
+export interface SkillRef {
+  readonly skill: string
+}
+
+/**
+ * One trigger of a duty. The resident registry stores it without interpreting
+ * it; the trigger source registered under `kind` defines `config`.
+ */
+export interface TriggerSpec {
+  readonly kind: string
+  readonly config: { readonly [key: string]: JsonValue }
+}
+
+/** Rule that derives a topic key from a trigger; interpreted by the duty package. */
+export interface TopicKeyRule {
+  readonly template: string
+}
+
+/** One standing obligation of a resident. */
+export interface DutySpec {
+  readonly id: DutyId
+  readonly kind: DutyKind
+  readonly triggers: readonly TriggerSpec[]
+  readonly procedure: SkillRef | string
+  readonly output: DutyOutput
+  readonly autonomy: AutonomyLevel
+  readonly topicKey: TopicKeyRule
+  readonly cooldownMs: number
+  readonly maxActivationsPerDay: number
+  readonly responseDeadlineMs?: number | undefined
+}
+
+/** Definition of what a resident is, may do, and answers for. One revision of it is current at a time. */
+export interface Charter {
+  readonly residentId: ResidentId
+  /** Starts at 1 and grows by exactly 1 per amendment. */
+  readonly revision: number
+  readonly role: RoleRef
+  readonly purpose: string
+  readonly domains: readonly ScopeRef[]
+  readonly accountabilities: readonly string[]
+  readonly duties: readonly DutySpec[]
+  readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>
+  readonly budget: BudgetPolicy
+  readonly scopes: readonly ScopeGrant[]
+  readonly escalation: readonly MemberRef[]
+  readonly quietHours: readonly CronWindow[]
+  readonly presetId: PresetId
+  readonly personaPage: PageRef
+  readonly kpis: readonly KpiBinding[]
+}
+
+/** Charter content supplied by a caller; the registry assigns the resident id and the revision. */
+export type CharterDraft = Omit<Charter, 'residentId' | 'revision'>
+
+/** Fields of a charter to replace in an amendment; absent fields keep their current value. */
+export type CharterPatch = Partial<CharterDraft>
+
+/** Lifecycle state of a resident. */
+export type ResidentState = 'probation' | 'active' | 'dormant' | 'archived'
+
+/** A resident with its current charter, as served to Hosts and clients. */
+export interface ResidentView {
+  readonly id: ResidentId
+  readonly name: string
+  readonly state: ResidentState
+  /** Equals `charter.revision`. */
+  readonly charterRevision: number
+  readonly charter: Charter
+  /** Epoch milliseconds. */
+  readonly createdAt: number
+  /** Epoch milliseconds; present exactly when `state` is `archived`. */
+  readonly archivedAt?: number
+}

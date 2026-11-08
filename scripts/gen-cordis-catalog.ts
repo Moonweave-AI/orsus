@@ -149,6 +149,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   web: 'web.md',
   workflowEngine: 'workflow.md',
   webhookRuntime: 'webhook.md',
+  residents: 'resident.md',
   spaceRegistry: 'workspace.md',
   dataTree: 'workspace.md',
   nativeProjectRuns: 'workspace.md',
@@ -1177,6 +1178,13 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   UsageReport: 'GUI usage report fields are owned by packages/api/session-controller/src/types.ts',
+  ApprovalRef: 'human approval reference is owned by packages/experimental/resident/src/types.ts',
+  CharterPatch: 'charter amendment fields is owned by packages/experimental/resident/src/types.ts',
+  ProvisionRequest: 'resident provisioning input is owned by packages/experimental/resident/src/service.ts',
+  ResidentId: 'resident id brand is owned by packages/experimental/resident/src/types.ts',
+  ResidentView: 'resident read view is owned by packages/experimental/resident/src/types.ts',
+  ResidentChangeListener: 'resident change listener is owned by packages/experimental/resident/src/service.ts',
+  TopicKey: 'work-thread topic key brand is owned by packages/experimental/resident/src/types.ts',
   CommentMentioned: 'Agent mention payloads are owned by packages/workspace/space/README.md',
   ProductEvent: 'Desktop event fields are owned by packages/client/product-analytics/README.md and src/events.ts',
   ConnectionFetchHandler: 'shared Fetch dispatch is owned by packages/client/connection/src/rpc.ts',

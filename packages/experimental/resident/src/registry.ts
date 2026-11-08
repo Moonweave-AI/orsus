@@ -1,0 +1,224 @@
+/**
+ * Service Provider of `ctx.residents` over the `resident` storage domain.
+ * @module @moonweaveai/dsh-experimental-resident/src/registry
+ */
+
+import { randomUUID } from 'node:crypto'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import {
+  CharterRevisionConflict, ResidentArchived, ResidentLimitReached, ResidentNotFound, ResidentStoreInvalid,
+  ResidentThreadsUnavailable,
+} from './errors.ts'
+import { charterRevisionKey, charterRevisionRecordSchema, residentRecordSchema } from './schema.ts'
+import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord, StoredApproval } from './schema.ts'
+import type { ProvisionRequest, ResidentChange, ResidentChangeListener, ResidentService } from './service.ts'
+import { ResidentId } from './types.ts'
+import type { ApprovalRef, Charter, CharterPatch, ResidentState, ResidentView, TopicKey } from './types.ts'
+
+/** Where listener failures are reported. */
+export interface ResidentLogger {
+  warn(message: string): void
+}
+
+/** A provision request with its defaults applied. */
+interface ResolvedProvision {
+  readonly name: string
+  readonly charter: ProvisionRequest['charter']
+  readonly state: Extract<ResidentState, 'probation' | 'active'>
+}
+
+/**
+ * Apply the defaults of a provision request.
+ * @param request - the caller's request.
+ * @returns the request with the initial state filled in.
+ */
+function resolveProvision(request: ProvisionRequest): ResolvedProvision {
+  return { name: request.name, charter: request.charter, state: request.state ?? 'active' }
+}
+
+/**
+ * Convert an approval to its stored form.
+ * @param approval - the caller's approval.
+ * @returns the approval with `at` as epoch milliseconds.
+ */
+function storeApproval(approval: ApprovalRef): StoredApproval {
+  return { kind: approval.kind, principal: approval.principal, at: approval.at.getTime(), requestId: approval.requestId }
+}
+
+/**
+ * Build the view of a resident.
+ * @param record - the stored resident.
+ * @param charter - the charter at `record.charterRevision`.
+ * @returns the view served to callers.
+ */
+function toView(record: ResidentRecord, charter: Charter): ResidentView {
+  return {
+    id: record.id,
+    name: record.name,
+    state: record.state,
+    charterRevision: record.charterRevision,
+    charter,
+    createdAt: record.createdAt,
+    ...record.archivedAt === undefined ? {} : { archivedAt: record.archivedAt },
+  }
+}
+
+/**
+ * Residents and charter revisions in one `resident` domain. Every mutation
+ * validates its records against the stored schemas before staging them and
+ * commits in one transaction, so stored data always loads again.
+ */
+export class ResidentRegistry implements ResidentService {
+  private readonly listeners = new Set<ResidentChangeListener>()
+
+  /**
+   * @param domain - the opened `resident` domain, closed by the caller.
+   * @param maxResidents - limit on non-archived residents.
+   * @param logger - receives listener failures.
+   */
+  constructor(
+    private readonly domain: Domain<typeof residentDomainSpec>,
+    private readonly maxResidents: number,
+    private readonly logger: ResidentLogger,
+  ) {}
+
+  async provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView> {
+    const spec = resolveProvision(request)
+    const now = Date.now()
+    const id = ResidentId(randomUUID())
+    const view = await this.domain.transaction((tx) => {
+      const residents = tx.table('residents')
+      let live = 0
+      for (const [, record] of residents.entries()) if (record.state !== 'archived') live += 1
+      if (live >= this.maxResidents) throw new ResidentLimitReached(this.maxResidents)
+      const resident = residentRecordSchema.parse({
+        id, name: spec.name, state: spec.state, charterRevision: 1, createdAt: now,
+      })
+      const revision = charterRevisionRecordSchema.parse({
+        residentId: id,
+        revision: 1,
+        charter: { ...spec.charter, residentId: id, revision: 1 },
+        approvedBy: storeApproval(approval),
+        createdAt: now,
+      })
+      tx.table('charter_revisions').put(charterRevisionKey(id, 1), revision)
+      residents.put(id, resident)
+      return toView(resident, revision.charter)
+    })
+    this.notify({ kind: 'provisioned', resident: view })
+    return view
+  }
+
+  get(id: ResidentId): ResidentView | undefined {
+    const record = this.domain.table('residents').get(id)
+    return record === undefined ? undefined : toView(record, this.currentCharter(record))
+  }
+
+  list(): readonly ResidentView[] {
+    const records = [...this.domain.table('residents').entries()].map(([, record]) => record)
+    records.sort((a, b) => a.createdAt - b.createdAt || Number(a.id > b.id) - Number(a.id < b.id))
+    return records.map(record => toView(record, this.currentCharter(record)))
+  }
+
+  async amendCharter(
+    id: ResidentId,
+    patch: CharterPatch,
+    expectedRevision: number,
+    approval?: ApprovalRef,
+  ): Promise<ResidentView> {
+    const now = Date.now()
+    const view = await this.domain.transaction((tx) => {
+      const residents = tx.table('residents')
+      const revisions = tx.table('charter_revisions')
+      const current = residents.get(id)
+      if (current === undefined) throw new ResidentNotFound(id)
+      if (current.state === 'archived') throw new ResidentArchived(id, 'have its charter amended')
+      if (current.charterRevision !== expectedRevision) {
+        throw new CharterRevisionConflict(id, expectedRevision, current.charterRevision)
+      }
+      const next = current.charterRevision + 1
+      const base = requireRevision(revisions.get(charterRevisionKey(id, current.charterRevision)), id, current.charterRevision)
+      const revision = charterRevisionRecordSchema.parse({
+        residentId: id,
+        revision: next,
+        charter: { ...base.charter, ...patch, residentId: id, revision: next },
+        ...approval === undefined ? {} : { approvedBy: storeApproval(approval) },
+        createdAt: now,
+      })
+      const updated = residentRecordSchema.parse({ ...current, charterRevision: next })
+      revisions.put(charterRevisionKey(id, next), revision)
+      residents.put(id, updated)
+      return toView(updated, revision.charter)
+    })
+    this.notify({ kind: 'charter-amended', resident: view })
+    return view
+  }
+
+  openThread(_id: ResidentId, _topic: TopicKey): Promise<Agent> {
+    return Promise.reject(new ResidentThreadsUnavailable())
+  }
+
+  async archive(id: ResidentId, _approval: ApprovalRef): Promise<ResidentView> {
+    const now = Date.now()
+    const view = await this.domain.transaction((tx) => {
+      const residents = tx.table('residents')
+      const current = residents.get(id)
+      if (current === undefined) throw new ResidentNotFound(id)
+      if (current.state === 'archived') throw new ResidentArchived(id, 'be archived again')
+      const archived = residentRecordSchema.parse({ ...current, state: 'archived', archivedAt: now })
+      residents.put(id, archived)
+      return toView(archived, requireRevision(
+        tx.table('charter_revisions').get(charterRevisionKey(id, archived.charterRevision)), id, archived.charterRevision,
+      ).charter)
+    })
+    this.notify({ kind: 'archived', resident: view })
+    return view
+  }
+
+  onChange(listener: ResidentChangeListener): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  /** Remove every listener; called when the plugin unloads. */
+  dispose(): void {
+    this.listeners.clear()
+  }
+
+  private currentCharter(record: ResidentRecord): Charter {
+    return requireRevision(
+      this.domain.table('charter_revisions').get(charterRevisionKey(record.id, record.charterRevision)),
+      record.id,
+      record.charterRevision,
+    ).charter
+  }
+
+  private notify(change: ResidentChange): void {
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(change)
+      } catch (error) {
+        this.logger.warn(`A resident change listener threw while handling '${change.kind}' for '${change.resident.id}': ${String(error)}`)
+      }
+    }
+  }
+}
+
+/**
+ * Return the revision record a resident points at. Loading verifies every
+ * pointer and transactions write both records together, so a miss means the
+ * stored data changed outside the registry.
+ * @param record - the looked-up revision record.
+ * @param id - owning resident.
+ * @param revision - the revision that was looked up.
+ * @returns the same record.
+ * @throws ResidentStoreInvalid when the record is absent.
+ */
+function requireRevision(record: CharterRevisionRecord | undefined, id: ResidentId, revision: number): CharterRevisionRecord {
+  /* v8 ignore next 3 -- load-time verification and atomic writes make this unreachable from the registry. */
+  if (record === undefined) {
+    throw new ResidentStoreInvalid([{ kind: 'missing-revision', residentId: id, revision }])
+  }
+  return record
+}
