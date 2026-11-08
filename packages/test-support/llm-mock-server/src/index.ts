@@ -72,6 +72,40 @@ export const DEFAULT_MOCK_LLM_RANDOM_WEIGHTS: Readonly<MockLlmRandomWeights> = O
 /** Largest millisecond delay accepted by Node timers without truncation. */
 export const MAX_MOCK_LLM_TIMER_DELAY_MS = 2_147_483_647
 
+/** Request header that selects a named response script instead of the shared behavior sequence. */
+export const MOCK_LLM_SCRIPT_HEADER = 'x-dsh-test-script'
+
+/** JSON value a scripted response serializes into the model's text output. */
+export type MockLlmJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly MockLlmJsonValue[]
+  | { readonly [key: string]: MockLlmJsonValue }
+
+/**
+ * One response of a named script. `text` streams the text verbatim, `json`
+ * streams `JSON.stringify(json)` as the model's text output (the structured
+ * output of triage, episode summarization, or fact extraction), and `behavior`
+ * runs a concrete wire behavior such as `rate_limit` to script a fault.
+ */
+export type MockLlmScriptedResponse =
+  | { readonly text: string }
+  | { readonly json: MockLlmJsonValue }
+  | { readonly behavior: ConcreteMockLlmBehavior }
+
+/** Ordered responses consumed by requests that carry one script name. */
+export interface MockLlmResponseScript {
+  /** Non-empty responses consumed in arrival order by requests tagged with this script. */
+  readonly responses: readonly MockLlmScriptedResponse[]
+  /** Reuse the final response after the script is consumed; exhaustion otherwise returns HTTP 500. */
+  readonly repeatLast?: boolean
+}
+
+/** Named response scripts keyed by the value of {@link MOCK_LLM_SCRIPT_HEADER}. */
+export type MockLlmResponseScripts = Readonly<Record<string, MockLlmResponseScript>>
+
 /** How one accepted request ended at the mock boundary. */
 export type MockLlmRequestOutcome = 'completed' | 'reset' | 'stalled' | 'client_closed' | 'server_error'
 
@@ -83,6 +117,7 @@ export type MockLlmServerEvent =
     readonly scriptBehavior: MockLlmBehavior | 'script_exhausted'
     readonly behavior: ConcreteMockLlmBehavior | 'script_exhausted'
     readonly path: string
+    readonly scriptName?: string
   }
   | {
     readonly type: 'result'
@@ -103,6 +138,10 @@ export interface MockLlmRequestRecord {
   readonly behavior: ConcreteMockLlmBehavior | 'script_exhausted'
   /** Original request path, including a `/v1` prefix when the client supplied one. */
   readonly path: string
+  /** Named script that served this request; absent when the shared sequence served it. */
+  readonly scriptName?: string
+  /** Zero-based index of the consumed response within the named script; absent without `scriptName`. */
+  readonly scriptIndex?: number
   /** Detached request headers. */
   readonly headers: Readonly<IncomingHttpHeaders>
   /** Parsed JSON request body. */
@@ -125,6 +164,11 @@ export interface MockLlmServerOptions {
   readonly sequence: readonly MockLlmBehavior[]
   /** Reuse the final behavior after the sequence is consumed. */
   readonly repeatLast?: boolean
+  /**
+   * Named response scripts. A request carrying `x-dsh-test-script: <name>` consumes that
+   * script instead of `sequence`; an unknown name receives HTTP 400 and consumes nothing.
+   */
+  readonly scripts?: MockLlmResponseScripts
   /** Optional deterministic unsigned 32-bit seed; omission generates and exposes one. */
   readonly randomSeed?: number
   /** Relative weights used whenever a script entry is `random`. */
@@ -174,6 +218,7 @@ interface ResolvedOptions {
   readonly sequence: readonly MockLlmBehavior[]
   readonly lastBehavior: MockLlmBehavior
   readonly repeatLast: boolean
+  readonly scripts: MockLlmResponseScripts
   readonly randomSeed: number
   readonly randomWeights: readonly (readonly [ConcreteMockLlmBehavior, number])[]
   readonly successText: string
@@ -199,6 +244,80 @@ function boundedInteger(name: string, value: number, min: number, max: number): 
     throw new Error(`llm-mock-server: ${name} must be an integer between ${min} and ${max}`)
   }
   return value
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function rejectUnknownFields(where: string, value: Record<string, unknown>, allowed: readonly string[]): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) throw new Error(`llm-mock-server: ${where} has unknown field ${JSON.stringify(key)}`)
+  }
+}
+
+function parseScriptedResponse(where: string, value: unknown): MockLlmScriptedResponse {
+  if (!isRecord(value)) throw new Error(`llm-mock-server: ${where} must be an object`)
+  const entries = Object.entries(value)
+  if (entries.length !== 1) {
+    throw new Error(`llm-mock-server: ${where} must have exactly one of text, json, or behavior`)
+  }
+  const [[key, field]] = entries as [[string, unknown]]
+  switch (key) {
+    case 'text':
+      if (typeof field !== 'string' || field.length === 0) {
+        throw new Error(`llm-mock-server: ${where}.text must be a non-empty string`)
+      }
+      return { text: field }
+    case 'json': {
+      const encoded = JSON.stringify(field) as string | undefined
+      if (encoded === undefined) throw new Error(`llm-mock-server: ${where}.json must be JSON-serializable`)
+      return { json: JSON.parse(encoded) as MockLlmJsonValue }
+    }
+    case 'behavior':
+      if (typeof field !== 'string' || !CONCRETE_BEHAVIORS.has(field)) {
+        throw new Error(`llm-mock-server: ${where}.behavior must be a concrete behavior, got ${JSON.stringify(field)}`)
+      }
+      return { behavior: field as ConcreteMockLlmBehavior }
+    default:
+      throw new Error(`llm-mock-server: ${where} has unknown field ${JSON.stringify(key)}`)
+  }
+}
+
+function parseScript(name: string, value: unknown): MockLlmResponseScript {
+  const where = `script ${JSON.stringify(name)}`
+  if (!isRecord(value)) throw new Error(`llm-mock-server: ${where} must be an object`)
+  rejectUnknownFields(where, value, ['responses', 'repeatLast'])
+  const { responses, repeatLast } = value
+  if (!Array.isArray(responses) || responses.length === 0) {
+    throw new Error(`llm-mock-server: ${where}.responses must be a non-empty array`)
+  }
+  if (repeatLast !== undefined && typeof repeatLast !== 'boolean') {
+    throw new Error(`llm-mock-server: ${where}.repeatLast must be a boolean`)
+  }
+  return {
+    responses: responses.map((response: unknown, index) => parseScriptedResponse(`${where}.responses[${index}]`, response)),
+    ...repeatLast === undefined ? {} : { repeatLast },
+  }
+}
+
+/**
+ * Validate and copy named response scripts, typically recorded in a JSON fixture
+ * file. The result is detached from the input, so later mutation of the input
+ * cannot change a running server. Fixtures recorded from a live run or written
+ * by hand pass through this one parser, whether they arrive from a file or the
+ * `scripts` option.
+ *
+ * @param value - scripts keyed by the `x-dsh-test-script` tag; each carries non-empty `responses`.
+ * @returns the validated scripts.
+ * @throws when a name is empty or a script or response has an unknown field, an empty list, or an invalid payload.
+ */
+export function parseMockLlmResponseScripts(value: unknown): MockLlmResponseScripts {
+  if (!isRecord(value)) throw new Error('llm-mock-server: scripts must be an object keyed by script name')
+  return Object.fromEntries(Object.entries(value).map(([name, script]) => {
+    if (name.length === 0) throw new Error('llm-mock-server: script names must not be empty')
+    return [name, parseScript(name, script)]
+  }))
 }
 
 function resolveOptions(options: MockLlmServerOptions): ResolvedOptions {
@@ -272,6 +391,7 @@ function resolveOptions(options: MockLlmServerOptions): ResolvedOptions {
     sequence: [...options.sequence],
     lastBehavior,
     repeatLast: options.repeatLast ?? false,
+    scripts: options.scripts === undefined ? {} : parseMockLlmResponseScripts(options.scripts),
     randomSeed,
     randomWeights,
     successText,
@@ -631,11 +751,23 @@ function chooseRandomBehavior(
   return (weights.at(-1) as readonly [ConcreteMockLlmBehavior, number])[0]
 }
 
+/** Behavior chosen for one accepted request, plus the script name and index when a named script served it. */
+interface ScriptedSelection {
+  readonly scriptBehavior: MockLlmBehavior | 'script_exhausted'
+  readonly behavior: ConcreteMockLlmBehavior | 'script_exhausted'
+  readonly scriptName?: string
+  readonly scriptIndex?: number
+  /** Complete text that replaces `successText` for this request. */
+  readonly successText?: string
+}
+
 /**
  * Start a local Messages server that consumes one configured behavior
  * per accepted request. Only a `POST` path ending in `/v1/messages` consumes the script;
- * invalid routes, methods, API keys, and JSON receive ordinary 4xx
- * responses. Closing the handle terminates stalled connections.
+ * invalid routes, methods, API keys, unknown script tags, and JSON receive ordinary 4xx
+ * responses. A request tagged with {@link MOCK_LLM_SCRIPT_HEADER} consumes the named
+ * script in `options.scripts` instead of `options.sequence`. Closing the handle
+ * terminates stalled connections.
  *
  * @param options - listener, script, response content, timing, and telemetry options.
  * @returns the listening handle after the port is bound.
@@ -646,10 +778,7 @@ export async function startMockLlmServer(options: MockLlmServerOptions): Promise
   const random = seededRandom(resolved.randomSeed)
   let cursor = 0
 
-  const selectBehavior = (): {
-    scriptBehavior: MockLlmBehavior | 'script_exhausted'
-    behavior: ConcreteMockLlmBehavior | 'script_exhausted'
-  } => {
+  const selectBehavior = (): ScriptedSelection => {
     const selected = resolved.sequence[cursor]
     cursor += 1
     const scriptBehavior = selected
@@ -659,6 +788,29 @@ export async function startMockLlmServer(options: MockLlmServerOptions): Promise
       behavior: scriptBehavior === 'random'
         ? chooseRandomBehavior(resolved.randomWeights, random)
         : scriptBehavior,
+    }
+  }
+
+  const scriptCursors = new Map<string, number>()
+
+  const selectScripted = (name: string, script: MockLlmResponseScript): ScriptedSelection => {
+    const index = scriptCursors.get(name) ?? 0
+    scriptCursors.set(name, index + 1)
+    const lastIndex = script.responses.length - 1
+    const response = script.responses[index] ?? (script.repeatLast === true ? script.responses[lastIndex] : undefined)
+    if (response === undefined) {
+      return { scriptBehavior: 'script_exhausted', behavior: 'script_exhausted', scriptName: name, scriptIndex: index }
+    }
+    const scriptIndex = Math.min(index, lastIndex)
+    if ('behavior' in response) {
+      return { scriptBehavior: response.behavior, behavior: response.behavior, scriptName: name, scriptIndex }
+    }
+    return {
+      scriptBehavior: 'success',
+      behavior: 'success',
+      scriptName: name,
+      scriptIndex,
+      successText: 'text' in response ? response.text : JSON.stringify(response.json),
     }
   }
 
@@ -679,6 +831,20 @@ export async function startMockLlmServer(options: MockLlmServerOptions): Promise
       return
     }
 
+    const tag = request.headers[MOCK_LLM_SCRIPT_HEADER]
+    const scriptName = tag === undefined ? undefined : String(tag)
+    const script = scriptName === undefined || !Object.hasOwn(resolved.scripts, scriptName)
+      ? undefined
+      : resolved.scripts[scriptName]
+    if (scriptName !== undefined && script === undefined) {
+      response.writeHead(400, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ error: {
+        message: `no response script named ${JSON.stringify(scriptName)}`,
+        code: 'unknown_test_script',
+      } }))
+      return
+    }
+
     let body: unknown
     try {
       body = await readJsonBody(request)
@@ -688,11 +854,18 @@ export async function startMockLlmServer(options: MockLlmServerOptions): Promise
       return
     }
 
-    const selected = selectBehavior()
+    const selected: ScriptedSelection = scriptName === undefined || script === undefined
+      ? selectBehavior()
+      : selectScripted(scriptName, script)
+    const requestOptions = selected.successText === undefined
+      ? resolved
+      : { ...resolved, successText: selected.successText }
     const record: MockLlmRequestRecord = {
       attempt: requests.length + 1,
       scriptBehavior: selected.scriptBehavior,
       behavior: selected.behavior,
+      ...selected.scriptName === undefined ? {} : { scriptName: selected.scriptName },
+      ...selected.scriptIndex === undefined ? {} : { scriptIndex: selected.scriptIndex },
       path,
       headers: { ...request.headers },
       body,
@@ -710,8 +883,9 @@ export async function startMockLlmServer(options: MockLlmServerOptions): Promise
       scriptBehavior: record.scriptBehavior,
       behavior: record.behavior,
       path,
+      ...record.scriptName === undefined ? {} : { scriptName: record.scriptName },
     })
-    await runBehavior(resolved, record, request, response)
+    await runBehavior(requestOptions, record, request, response)
   }
 
   const server = createServer((request, response) => {

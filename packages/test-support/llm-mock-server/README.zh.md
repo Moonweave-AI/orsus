@@ -9,7 +9,7 @@ kind: "package-library"
 
 ## 概述
 
-本包为测试与演示提供可编脚本的 Messages 兼容 HTTP／SSE（Server-Sent Events）端点，并为原生 SDK 消费方发送具名事件，使其无需提供方密钥即可检验模型提供方的失败与成功。每个已接受的 `/v1/messages` 请求依次消费下一个脚本行为，包括重置、停滞、畸形分片、限流、服务器错误、补全与工具调用。测试作者可以通过 `pnpm run mock:llm` 运行服务器，也可以调用 `startMockLlmServer`，后者会返回捕获的请求供断言使用。带种子的 `random` 行为支持可复现的混合故障压力运行。
+本包为测试与演示提供可编脚本的 Messages 兼容 HTTP／SSE（Server-Sent Events）端点，并为原生 SDK 消费方发送具名事件，使其无需提供方密钥即可检验模型提供方的失败与成功。每个已接受的 `/v1/messages` 请求依次消费下一个脚本行为，包括重置、停滞、畸形分片、限流、服务器错误、补全与工具调用。测试作者可以通过 `pnpm run mock:llm` 运行服务器，也可以调用 `startMockLlmServer`，后者会返回捕获的请求供断言使用。带种子的 `random` 行为支持可复现的混合故障压力运行，命名响应脚本则为携带脚本标签的请求返回固定的结构化输出。
 
 ## 目录
 
@@ -90,10 +90,30 @@ pnpm run mock:llm \
 
 CLI 公开 `--success-text`、`--partial-text`、`--reasoning-text`、`--chunk-size`、`--chunk-delay-ms`、`--disconnect-delay-ms`、`--retry-after-ms`、`--request-id`、`--tool-name` 与 `--tool-arguments`。毫秒延迟是 Node 定时器范围内的有界整数；`retryAfterMs` 还必须为正数。库接受相同的 camel-case 选项。可选的 `apiKey` 会精确验证 `x-api-key: <token>`；省略时接受任何 token。
 
+### 命名响应脚本
+
+库选项 `scripts` 把名称映射到有序响应。携带请求头 `x-dsh-test-script: <name>`（导出为 `MOCK_LLM_SCRIPT_HEADER`）的请求会消费该脚本而不是 `sequence`，因此分诊、情节摘要与事实抽取测试各自获得固定的结构化输出，且不共享同一个游标。响应可以是原样流出的 `{ text }`、以 `JSON.stringify(json)` 流出的 `{ json }`，或运行任一具体协议行为（如 `rate_limit`）的 `{ behavior }`，以便先脚本化一次故障再给出恢复后的回答。每个脚本有自己的游标，耗尽时返回同样的结构化 HTTP 500，除非脚本设置了 `repeatLast`；捕获的请求带有 `scriptName` 与 `scriptIndex`。
+
+```ts
+import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
+
+const server = await startMockLlmServer({
+  sequence: ['success'],
+  scripts: {
+    triage: { responses: [{ json: { decisions: [] } }, { behavior: 'rate_limit' }, { text: '{not json' }] },
+  },
+})
+// A request with `x-dsh-test-script: triage` consumes the triage script.
+const header = { [MOCK_LLM_SCRIPT_HEADER]: 'triage' }
+```
+
+脚本是纯数据，因此录制的夹具文件可以通过 `parseMockLlmResponseScripts(value)` 加载，它会校验脚本集并返回分离的副本。独立 CLI 没有脚本选项。
+
 ### 可能出什么问题
 
 - **脚本耗尽**——耗尽时返回结构化 HTTP 500；当一次运行需要更多请求时设置 `--repeat-last` 或加长序列。
 - **没有正权重具体行为的随机权重会被拒绝**——每个条目都必须命名现有行为，且至少一个条目带正权重。
+- **未知脚本标签会立即失败**——携带不在 `scripts` 中的名称的请求会收到 HTTP 400 `unknown_test_script` 且不消费任何内容，因此拼错的标签不会悄悄回退到共享序列。
 - **无效请求不消费脚本**——错误方法、路径、API key 与畸形 JSON 会收到普通 4xx 响应，因此配置错误的客户端可能耗尽重试却不推进序列。
 
 -----
@@ -108,13 +128,13 @@ CLI 公开 `--success-text`、`--partial-text`、`--reasoning-text`、`--chunk-s
 
 ### 设计
 
-服务器建立在一个规则之上：每个已接受的 Messages 请求从按到达顺序排列的 FIFO 游标消费恰好一个行为，服务器从不重试或解读 harness 策略。校验先于游标推进——只有 `POST` 且路径以 `/v1/messages` 结尾、配置密钥时携带有效 API key、且 JSON 正文可解析的请求才消费脚本；其余请求都收到普通 4xx。`random` 条目在请求时通过带种子的 PRNG 按配置权重解析，因此一次运行可由其打印出的种子复现。
+服务器建立在一个规则之上：每个已接受的 Messages 请求从按到达顺序排列的 FIFO 游标消费恰好一个行为，服务器从不重试或解读 harness 策略。校验先于游标推进——只有 `POST` 且路径以 `/v1/messages` 结尾、配置密钥时携带有效 API key、且 JSON 正文可解析的请求才消费脚本；其余请求都收到普通 4xx。携带脚本名称的请求改为从该脚本自己的游标选择响应。`random` 条目在请求时通过带种子的 PRNG 按配置权重解析，因此一次运行可由其打印出的种子复现。
 
 ### 源码地图
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `startMockLlmServer`：listener、行为表、种子随机、遥测（telemetry）、捕获的请求记录 |
+| [`src/index.ts`](src/index.ts) | `startMockLlmServer`：listener、行为表、命名响应脚本及其解析器、种子随机、遥测（telemetry）、捕获的请求记录 |
 | [`src/cli.ts`](src/cli.ts) | `--sequence` 与时序/内容选项解析、JSONL stdout 遥测 |
 | [`src/bin.ts`](src/bin.ts) | `pnpm run mock:llm` 源入口 |
 
@@ -155,6 +175,7 @@ CLI 公开 `--success-text`、`--partial-text`、`--reasoning-text`、`--chunk-s
 这些限制说明何时需要对该服务器特别小心。它们是当前包约束，不是任务积压。
 
 - **随机权重建模测试压力，而非生产事故频率**——需要环境专用分布的调用方必须提供已测量权重，并记录发出的种子。
+- **脚本化输出仅为文本**——命名响应流出一个文本块；工具调用与推理仍由共享的 `tool_call_success` 与 `reasoning_success` 行为提供。
 - **请求脚本按到达顺序执行**——并发调用方共享一个游标，因此确定性的每会话故障分配需要独立服务器实例。
 - **真实连接拒绝发生在监听器生命周期阶段**——CLI 延迟必须与客户端尝试重叠；请求级随机选择只能重置已接受的连接。
 
