@@ -103,7 +103,8 @@ export async function readProjectFile(absolute: string, mediaType: string, maxIn
     }
     if (length > maxInlineBytes) return { kind: 'unavailable', reason: 'too-large' }
     const content = bytes.subarray(0, length)
-    if (isText(mediaType)) return { kind: 'text', text: content.toString('utf8'), mediaType }
+    const text = projectText(content, mediaType)
+    if (text !== null) return { kind: 'text', text, mediaType }
     return { kind: 'bytes', mediaType, data: content.toString('base64') }
   } finally {
     await file.close()
@@ -141,13 +142,16 @@ function digestOf(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function isText(mediaType: string): boolean {
-  return mediaType.startsWith('text/')
-    || mediaType === 'application/json'
-    || mediaType === 'application/javascript'
-    || mediaType === 'application/yaml'
-    || mediaType === 'application/xml'
-    || (mediaType.startsWith('application/') && (mediaType.endsWith('+json') || mediaType.endsWith('+xml')))
+function projectText(bytes: Buffer, mediaType: string): string | null {
+  // Browser media and document renderers consume original bytes, including textual SVG/PDF files.
+  if (/^(?:image|audio|video|font)\//u.test(mediaType) || mediaType === 'application/pdf'
+    || mediaType === 'application/msword' || /^(?:application\/vnd\.(?:ms-|openxmlformats-officedocument|oasis\.opendocument))/u.test(mediaType)
+    || bytes.some(byte => byte < 32 && byte !== 9 && byte !== 10 && byte !== 12 && byte !== 13)) return null
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) }
+  catch (error) {
+    if (!(error instanceof TypeError)) throw error
+    return null
+  }
 }
 
 
@@ -207,11 +211,7 @@ Promise<{ body: ProjectBody; digest: string; byteSize: number }> {
     const digest = hash.digest('hex')
     if (byteSize > maxInlineBytes) return { body: { kind: 'unavailable', reason: 'too-large' }, digest, byteSize }
     const bytes = Buffer.concat(retained)
-    let text: string | null = null
-    if ((isText(mediaType) || mediaType === 'application/octet-stream') && !bytes.includes(0)) {
-      try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) }
-      catch (error) { if (!(error instanceof TypeError)) throw error }
-    }
+    const text = projectText(bytes, mediaType)
     const body: ProjectBody = text === null ? { kind: 'bytes', mediaType, data: bytes.toString('base64') }
       : { kind: 'text', mediaType, text }
     return { body, digest, byteSize }

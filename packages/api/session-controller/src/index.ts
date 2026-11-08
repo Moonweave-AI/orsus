@@ -389,8 +389,26 @@ export class SessionController extends TypertRemoteService {
     request: SessionOpenWorkspacePathRequest,
     signal: AbortSignal,
   ): Promise<SessionOpenWorkspacePathValue> {
+    return this.openAuthorizedWorkspacePath(request, signal)
+  }
+
+  /**
+   * Verify a Host path and optionally apply a domain's final authorization before native handoff.
+   * @param request - existing native open or reveal operation.
+   * @param signal - caller lifetime; cancellation is checked after authorization.
+   * @param authorize - Host-only asynchronous validation returning its final synchronous grant check.
+   * @returns confirmation after the native opener accepts the path; no Agent is activated.
+   */
+  async openAuthorizedWorkspacePath(
+    request: SessionOpenWorkspacePathRequest,
+    signal: AbortSignal,
+    authorize?: (path: string) => Promise<() => void>,
+  ): Promise<SessionOpenWorkspacePathValue> {
     try {
       const path = await this.verifyDesktopPath(request.path, signal)
+      const check = authorize === undefined ? undefined : await authorize(path)
+      signal.throwIfAborted()
+      check?.()
       if (request.action === 'reveal') await this.revealPath(path, signal)
       else if (request.application !== undefined) await this.openFileApplication(path, request.application, signal)
       else await this.openPath(path, signal)

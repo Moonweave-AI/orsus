@@ -53,6 +53,7 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar-documentpreview/client'
 import type { SpaceInjected } from './index.ts'
 import css from './SpacePage.module.css'
 import { SpaceDocumentEditor } from './SpaceDocumentEditor.tsx'
+import { documentMarkdown } from './document-markdown.ts'
 import { SpaceComments, type SpaceCommentContext } from './SpaceComments.tsx'
 import type { SpaceCommentSelection } from './SpaceCommentAnchors.tsx'
 import { SpaceSourceEditor, type SpaceSourceEditorProps } from './SpaceSourceEditor.tsx'
@@ -1072,7 +1073,10 @@ export function SpacePage({
               <Button
                 size="sm"
                 onClick={() => {
-                  downloadText(`${page.title}.md`, screen.body?.kind === 'text' ? screen.body.text : page.title)
+                  const draft = screen.documentDrafts[page.id]
+                  const blocks = draft?.blocks ?? revision?.blocks ?? []
+                  downloadText(`${page.title}.md`, page.bodyKind === 'prose' && blocks.length > 0
+                    ? documentMarkdown(blocks) : draft?.text ?? (screen.body?.kind === 'text' ? screen.body.text : page.title))
                 }}
               >
                 {t('page.export')}

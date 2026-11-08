@@ -16,6 +16,10 @@ import type {
   RevisionRecord,
   SpacePageValue,
   SpaceProjectValue,
+  SpaceProjectDownloadFrame,
+  SpaceProjectFileValue,
+  SpaceProjectOpenRequest,
+  SpaceProjectOpenValue,
   SpaceResolvedContentReference,
   SpaceSnapshot,
   TaskStatus,
@@ -182,14 +186,15 @@ export interface SpaceApi {
     mountId: string | null
     relativePath: string
     actorId: string
-  }): Promise<RemoteResult<{
+  }): Promise<RemoteResult<SpaceProjectFileValue>>
+  openProjectPath(request: SpaceProjectOpenRequest, signal: AbortSignal): Promise<RemoteResult<SpaceProjectOpenValue>>
+  downloadProject?(request: {
+    spaceId: string
+    mountId: string | null
     relativePath: string
-    body: SpaceBodyValue
-    digest: string
-    byteSize: number
-    mediaType: string
-    writable: boolean
-  }>>
+    actorId: string
+    expectedDigest: string
+  }, signal: AbortSignal): AsyncIterable<SpaceProjectDownloadFrame>
   saveProject(request: {
     spaceId: string
     mountId: string | null
@@ -722,6 +727,13 @@ export interface SpaceScreen {
   readonly contentReference?: SpaceResolvedContentReference | null
   readonly contentNavigation?: { readonly serial: number; readonly destination: 'page' | 'reference' | import('./navigation.ts').SpaceDestination | 'project-management' } | null
   readonly projectWorkspaces?: Readonly<Record<string, ProjectWorkbenchState>>
+  /** Transient file-action feedback survives closing its project view, scoped to the initiating person. */
+  readonly projectFileNotice?: {
+    readonly seq: number
+    readonly spaceId: string
+    readonly actorId: string
+    readonly name: string
+    readonly kind: 'opened' | 'revealed' | 'unavailable' | 'changed' | 'denied' | 'failed' } | null
 
   readonly executionIssue?: 'sourceChanged' | undefined
   readonly executionSelection: {
@@ -816,6 +828,7 @@ export class SpaceScreenStore {
   private revisionDetailGeneration = 0
   private readonly revisionDetails = new Map<string, number>()
   private identityGeneration = 0
+  private projectFileNoticeSerial = 0
   private contentNavigationGeneration = 0
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
     'documentDrafts' | 'titleDrafts' | 'cellDrafts' | 'agreementDrafts'>>()
@@ -2150,6 +2163,70 @@ export class SpaceScreenStore {
     await this.loadReferenceOpenProjectFile(mountId, relativePath)
   }
 
+  /**
+   * Request one native operation only for an explicit current project-file gesture.
+   * @param key - retained project tab identity.
+   * @param action - system association open or file-manager reveal.
+   * @param signal - initiating view's lifetime.
+   * @returns after feedback is published; the existing preview and bytes remain untouched on failure.
+   */
+  async openProjectPath(key: string, action: 'open' | 'reveal', signal: AbortSignal): Promise<void> {
+    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
+    const tab = this.projectState(projectScope(spaceId, actorId)).tabs[key]
+    if (spaceId === null || tab === undefined) return
+    const identity = this.identityGeneration
+    let kind: NonNullable<SpaceScreen['projectFileNotice']>['kind'] = 'unavailable'
+    if (tab.desktopAvailable) {
+      try {
+        const result = await this.api.openProjectPath({ spaceId, actorId, mountId: tab.mountId, relativePath: tab.relativePath,
+          expectedDigest: tab.digest, action }, signal)
+        if (result.ok) kind = action === 'open' ? 'opened' : 'revealed'
+        else if (result.error.code === 'space-project/desktop-unavailable') kind = 'unavailable'
+        else if (result.error.code === 'space-project/changed' || result.error.code === 'space-project/conflict') kind = 'changed'
+        else if (result.error.code === 'space-project/forbidden' || result.error.code === 'space-project/invalid-path') kind = 'denied'
+        else kind = 'failed'
+      } catch (error) {
+        // Carrier failures leave the original buffer intact; feedback belongs to the captured person's gesture.
+        void error
+        kind = 'failed'
+      }
+    }
+    if (signal.aborted || identity !== this.identityGeneration || this.screen.spaceId !== spaceId
+      || (this.screen.actorId ?? 'owner') !== actorId) return
+    this.replace({ ...this.screen, projectFileNotice: { seq: ++this.projectFileNoticeSerial, spaceId, actorId,
+      name: tab.relativePath.split('/').at(-1) ?? tab.relativePath, kind } })
+  }
+
+  /**
+   * Dismiss only the notice that finished displaying.
+   * @param seq - displayed notice identity.
+   */
+  dismissProjectFileNotice(seq: number): void {
+    if (this.screen.projectFileNotice?.seq === seq) this.replace({ ...this.screen, projectFileNotice: null })
+  }
+
+  /**
+   * Transfer one retained source only while its actor, tab and source digest remain current.
+   * @param key - retained project tab identity.
+   * @param signal - download lifetime; callers must discard frames without a completion marker.
+   * @returns authorized original-byte frames without retaining them in viewing state.
+   */
+  async *downloadProjectFile(key: string, signal: AbortSignal): AsyncIterable<SpaceProjectDownloadFrame> {
+    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
+    const scope = projectScope(spaceId, actorId), tab = this.projectState(scope).tabs[key]
+    if (spaceId === null || tab === undefined || this.api.downloadProject === undefined) throw new Error('Project download is unavailable')
+    let complete = false
+    for await (const frame of this.api.downloadProject({ spaceId, actorId, mountId: tab.mountId,
+      relativePath: tab.relativePath, expectedDigest: tab.digest }, signal)) {
+      signal.throwIfAborted()
+      if (this.screen.spaceId !== spaceId || (this.screen.actorId ?? 'owner') !== actorId
+        || this.projectState(scope).tabs[key]?.digest !== tab.digest) throw new Error('Project download access changed')
+      yield frame
+      if (frame.kind === 'complete') { complete = true; break }
+    }
+    if (!complete) throw new Error('Project download was interrupted')
+  }
+
   private async loadReferenceOpenProjectFile(mountId: string | null, relativePath: string): Promise<void> {
     const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
     if (spaceId === null) return
@@ -2185,7 +2262,8 @@ export class SpaceScreenStore {
     const dataObject = result.dataObject
     const tab = latest.tabs[key] ?? { mountId, relativePath, body: result.value.body, digest: result.value.digest,
       ...(dataObject === undefined ? {} : { dataObject }),
-      writable: result.value.writable, reset: 0, editVersion: 0, draft: null, saving: false, error: null }
+      writable: result.value.writable, desktopAvailable: result.value.desktopAvailable,
+      reset: 0, editVersion: 0, draft: null, saving: false, error: null }
     this.publishProject(scope, { ...latest, selected: this.projectOpens.get(scope) === token ? key : latest.selected,
       error: this.projectOpens.get(scope) === token ? null : latest.error,
       tabs: { ...latest.tabs, [key]: tab } })
@@ -2204,6 +2282,7 @@ export class SpaceScreenStore {
     const sourcePath = content.object.path ?? relativePath
     const presented = await this.api.readProject({ spaceId, actorId, mountId, relativePath: sourcePath })
     if (!presented.ok) return presented
+    if (content.object.version.digest === presented.value.digest) return { ...presented, dataObject: content.object }
     if (content.truncated) return { ok: true, dataObject: content.object, value: { ...presented.value,
       body: { kind: 'unavailable', reason: 'too-large' }, writable: false, digest: content.object.version.digest ?? '' } }
     const bytes = content.encoding === 'utf8' ? new TextEncoder().encode(content.content)
@@ -2369,7 +2448,7 @@ export class SpaceScreenStore {
       relativePath: result.value.relativePath,
       ...(result.dataObject === undefined ? {} : { dataObject: result.dataObject }),
       pendingDataChange: undefined,
-      writable: result.value.writable, draft: unchanged ? null : currentText,
+      writable: result.value.writable, desktopAvailable: result.value.desktopAvailable, draft: unchanged ? null : currentText,
       reset: unchanged ? buffer.reset + 1 : buffer.reset, saving: false, error: null }
       : { ...buffer, saving: false, error: result.error.message }
     this.publishProject(scope, { ...latest, tabs: { ...latest.tabs, [key]: updated } })
@@ -4473,6 +4552,9 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     toggleProjectDirectory: store.toggleProjectDirectory.bind(store),
     reloadProjectDirectory: store.reloadProjectDirectory.bind(store),
     openProjectFile: store.openProjectFile.bind(store),
+    openProjectPath: store.openProjectPath.bind(store),
+    dismissProjectFileNotice: store.dismissProjectFileNotice.bind(store),
+    downloadProjectFile: store.downloadProjectFile.bind(store),
     loadProjectHistory: store.loadProjectHistory.bind(store),
     checkpointProjectFile: store.checkpointProjectFile.bind(store),
     editProjectFile: store.editProjectFile.bind(store),

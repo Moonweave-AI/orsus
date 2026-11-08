@@ -527,7 +527,29 @@ export interface SpaceProjectFileValue {
   readonly byteSize: number
   readonly mediaType: string
   readonly writable: boolean
+  /** Serving Host capability only; no native application is queried or opened while reading. */
+  readonly desktopAvailable: boolean
 }
+
+/** Explicit native operation on the unchanged, currently authorized project source. */
+export interface SpaceProjectOpenRequest extends SpaceProjectPathRequest {
+  readonly expectedDigest: string
+  readonly action: 'open' | 'reveal'
+}
+
+/** The native adapter acknowledged the explicit project-file gesture. */
+export interface SpaceProjectOpenValue {
+  readonly opened: true
+}
+
+/**
+ * JSON-safe download frames; data is canonical base64 for at most 64 KiB of original bytes.
+ * Completion requires final authorization and digest checks.
+ */
+export type SpaceProjectDownloadFrame =
+  | { readonly kind: 'start'; readonly byteSize: number; readonly memoryLimit: number }
+  | { readonly kind: 'data'; readonly data: string }
+  | { readonly kind: 'complete' }
 
 /** Replace an existing text file only when its loaded digest still matches. */
 export interface SpaceProjectSaveRequest extends SpaceProjectPathRequest {
@@ -558,6 +580,12 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'space-project/forbidden': { readonly spaceId: string; readonly mountId: string | null }
     /** The path leaves its linked root or no longer identifies a regular source file. */
     'space-project/invalid-path': { readonly relativePath: string }
+    /** A download cannot finish because its source no longer matches the loaded file. */
+    'space-project/changed': {}
+    /** This Host has no available native desktop opener. */
+    'space-project/desktop-unavailable': {}
+    /** The native adapter rejected the selected file; original previews and downloads remain valid. */
+    'space-project/open-failed': { readonly action: 'open' | 'reveal' }
     /** The selected file cannot be represented by the text editor. */
     'space-project/not-text': { readonly relativePath: string }
     /** The proposed text exceeds the inline editing limit. */

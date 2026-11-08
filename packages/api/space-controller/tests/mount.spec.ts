@@ -83,3 +83,27 @@ it('preserves UTF-8 BOMs and opens extensionless text without inventing a media 
   expect(source.body).toEqual({ kind: 'text', text, mediaType: 'application/octet-stream' })
   expect(source.digest).toBe(await digestProjectFile(path))
 })
+
+it('opens textual source MIME types and keeps binary media and invalid text as original bytes', async () => {
+  const root = await directory()
+  for (const name of ['setup.sh', 'formula.tex', 'build.gradle', 'notes.custom']) {
+    const path = join(root, name)
+    const text = '# Source only\n你好\n'
+    await writeFile(path, text)
+    expect((await readProjectSnapshot(path, mediaTypeFor(name), 1024)).body).toEqual({
+      kind: 'text', text, mediaType: mediaTypeFor(name),
+    })
+  }
+  for (const [name, content] of [
+    ['document.pdf', Buffer.from('%PDF-1.7\n%%EOF')],
+    ['vector.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')],
+    ['archive.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04])],
+    ['broken.txt', Buffer.from([0xff, 0xfe])],
+  ] as const) {
+    const path = join(root, name)
+    await writeFile(path, content)
+    expect((await readProjectSnapshot(path, mediaTypeFor(name), 1024)).body).toEqual({
+      kind: 'bytes', data: content.toString('base64'), mediaType: mediaTypeFor(name),
+    })
+  }
+})

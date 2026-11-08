@@ -26,7 +26,7 @@ import { Context } from '@moonweaveai/cordis'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session/types'
-import { Remote, RemoteError, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteError, remoteErrorOf, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
 
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface TypertRemoteEventSelection {
@@ -76,6 +76,9 @@ import type {} from '@moonweaveai/dsh-web'
 import { renderWebBody } from '@moonweaveai/dsh-tool-web'
 import { refreshExternalPage } from './external.ts'
 import { previewOfficeFile } from './office.ts'
+import { downloadProjectFile } from './project-download.ts'
+import type { SpaceProjectDownloadFrame } from './types.ts'
+import type { SpaceProjectOpenRequest, SpaceProjectOpenValue } from './types.ts'
 import { documentInputText, embeddedInputResources, proseSelectionText } from './input.ts'
 import type {} from '@moonweaveai/dsh-office-to-pdf'
 import type {
@@ -181,6 +184,8 @@ export interface Config {
   leaseDurationMs?: number
   /** Maximum mounted-file bytes returned inline. */
   maxInlineBytes?: number
+  /** Maximum renderer memory used when a browser cannot stream a project download directly to disk. */
+  projectDownloadMemoryBytes?: number
   /** Deadline for an external page HTTP refresh. */
   externalRefreshTimeoutMs?: number
   /** Interval between retention sweeps
@@ -218,6 +223,7 @@ export class SpaceController extends TypertRemoteService {
     leaseDurationMs: z.natural().min(1).default(60_000),
     trashSweepIntervalMs: z.natural().default(3_600_000),
     maxInlineBytes: z.natural().min(1).default(1_500_000),
+    projectDownloadMemoryBytes: z.natural().min(1).default(32 * 1024 * 1024),
     externalRefreshTimeoutMs: z.natural().min(1).default(30_000),
   })
 
@@ -348,7 +354,8 @@ export class SpaceController extends TypertRemoteService {
         const authorization = parent === undefined ? undefined
           : ctx.get('sessionProjections')?.stateOf(parent.session, 'nativeConversationAuthorization')
         if (parentSet !== undefined && parentSet.authorizedBy !== null
-          && (parentSet.aiMemberId !== null || authorization?.localOwner === true || parentSet.purpose === null && parent?.session.header.origin === 'subagent')) {
+          && (parentSet.aiMemberId !== null || authorization?.localOwner === true
+            || parentSet.purpose === null && parent?.session.header.origin === 'subagent')) {
           if (parentRun !== undefined && (parentRun.endedAt !== null || parentRun.phase !== 'running')) {
             throw new SpaceStateError('page/forbidden', 'The delegating task is no longer running.')
           }
@@ -1301,7 +1308,62 @@ export class SpaceController extends TypertRemoteService {
     await this.projectLocation(request)
     const body = await this.presentFile(read.digest, request.relativePath, read.body)
     return { relativePath: request.relativePath, body, digest: read.digest, byteSize: read.byteSize, mediaType,
-      writable: body.kind === 'text' }
+      writable: body.kind === 'text', desktopAvailable: this.ctx.get('sessionController')?.workspaceDesktop().available ?? false }
+  }
+
+  /**
+   * Hand an unchanged project file to the native desktop only after an explicit user gesture.
+   * @param request - current actor, mount-relative file, loaded digest and open/reveal action.
+   * @param signal - gesture lifetime; cancellation stops validation and native handoff.
+   * @returns native acknowledgment without disclosing the Host path to the browser.
+   */
+  @Remote('openProjectPath')
+  async openProjectPath(request: SpaceProjectOpenRequest, signal: AbortSignal): Promise<SpaceProjectOpenValue> {
+    const root = this.authorizedProjectRoot(request)
+    const absolute = await this.projectLocation(request)
+    const desktop = this.ctx.get('sessionController')
+    if (desktop === undefined || !desktop.workspaceDesktop().available) {
+      throw new RemoteError('space-project/desktop-unavailable', 'Native file opening is unavailable on this host.', {})
+    }
+    try {
+      return await desktop.openAuthorizedWorkspacePath({ path: absolute,
+        ...(request.action === 'reveal' ? { action: request.action } : {}) }, signal, async (verified) => {
+        const current = await this.projectLocation(request)
+        if (current !== absolute || verified !== absolute) {
+          throw new RemoteError('space-project/changed', 'The project file changed. Reopen it before opening.', {})
+        }
+        await this.projectWrites.get(absolute)
+        const read = await readProjectSnapshot(absolute, mediaTypeFor(request.relativePath), this.config.maxInlineBytes)
+        if (read.digest !== request.expectedDigest) {
+          throw new RemoteError('space-project/changed', 'The project file changed. Reopen it before opening.', {})
+        }
+        const finalPath = await this.projectLocation(request)
+        if (finalPath !== absolute) throw new RemoteError('space-project/changed', 'The project path changed before opening.', {})
+        return () => {
+          signal.throwIfAborted()
+          if (this.authorizedProjectRoot(request) !== root) {
+            throw new RemoteError('space-project/changed', 'The linked project changed before opening.', {})
+          }
+        }
+      })
+    } catch (cause) {
+      if (remoteErrorOf(cause)?.code.startsWith('space-project/')) throw cause
+      if (signal.aborted) throw new RemoteError('gateway/cancelled', 'Project file opening was cancelled.', {})
+      throw new RemoteError('space-project/open-failed', 'The native application could not open this file.',
+        { action: request.action }, { cause })
+    }
+  }
+
+  /**
+   * Download an authorized project's original file without the inline preview size limit.
+   * @param request - current actor, linked mount, relative file and loaded source digest.
+   * @param signal - transfer cancellation.
+   * @returns bounded byte frames; completion requires an unchanged source and current authorization.
+   */
+  @Remote({ mode: 'stream' })
+  downloadProject(request: SpaceProjectPathRequest & { readonly expectedDigest: string }, signal: AbortSignal):
+  AsyncIterable<SpaceProjectDownloadFrame> {
+    return downloadProjectFile(() => this.projectLocation(request), request.expectedDigest, this.config.projectDownloadMemoryBytes, signal)
   }
 
   /**

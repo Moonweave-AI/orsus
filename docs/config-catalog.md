@@ -255,7 +255,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/dsh-api-space-controller`
 
 - `inject`: `spaceRegistry` · `cantiluneTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:143`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:146`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -300,6 +300,8 @@ export interface Config {
   leaseDurationMs?: number
   /** Maximum mounted-file bytes returned inline. */
   maxInlineBytes?: number
+  /** Maximum renderer memory used when a browser cannot stream a project download directly to disk. */
+  projectDownloadMemoryBytes?: number
   /** Deadline for an external page HTTP refresh. */
   externalRefreshTimeoutMs?: number
   /** Interval between retention sweeps

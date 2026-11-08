@@ -1,5 +1,6 @@
 /** Promotes verified native media bytes to durable Cantilune attachments before returning tool content. */
 import { createHash } from 'node:crypto'
+import { Readable } from 'node:stream'
 import type { AttachmentStore, ImageAttachmentRef, FileAttachmentRef, ImageMediaType } from '@moonweaveai/dsh-attachment'
 import type { ToolOutputDefinition } from '@moonweaveai/dsh-tools'
 import type { ContentBlock } from '@moonweaveai/dsh-llm'
@@ -57,6 +58,7 @@ async function voiceWav(silk: Buffer): Promise<Buffer> {
 
 /**
  * Reads scoped sealed chunks, verifies their digest, and admits a replayable image or file.
+ * Cancellation during attachment admission prevents publication; committed cached bytes may remain.
  * @param service - active account-scoped query owner.
  * @param attachments - optional attachment provider owned by the current plugin lifetime.
  * @param args - untrusted tool arguments; only a stored media ID is accepted.
@@ -114,7 +116,8 @@ export async function readStoredMedia(
       for await (const part of chunks()) parts.push(part)
       const wav = await voiceWav(Buffer.concat(parts))
       signal.throwIfAborted()
-      const attachment = await attachments.saveFileStream({ data: (async function* () { yield Promise.resolve(wav) })(), name: first.name.replace(/(?:\.[^.]+)?$/, '.wav'), signal })
+      const attachment = await attachments.saveFileStream({ data: Readable.from([wav]), name: first.name.replace(/(?:\.[^.]+)?$/, '.wav'), signal })
+      signal.throwIfAborted()
       return { kind: 'file', attachment, text: JSON.stringify({
         mediaId: params.mediaId, mime: 'audio/wav', size: wav.length, sha256: createHash('sha256').update(wav).digest('hex'),
         sourceSha256: first.sha256,
@@ -129,9 +132,11 @@ export async function readStoredMedia(
       for await (const part of chunks()) parts.push(part)
       signal.throwIfAborted()
       const attachment = await attachments.saveImage({ data: Buffer.concat(parts), mediaType, name: first.name })
+      signal.throwIfAborted()
       return { kind: 'image', attachment, text }
     }
     const attachment = await attachments.saveFileStream({ data: chunks(), name: first.name, signal })
+    signal.throwIfAborted()
     return { kind: 'file', attachment, text }
   } catch (error) {
     if (signal.aborted) throw signal.reason

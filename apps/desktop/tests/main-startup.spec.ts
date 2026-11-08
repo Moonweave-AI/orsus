@@ -1507,6 +1507,39 @@ describe('desktop main startup', () => {
     expect(harness.app.quit).toHaveBeenCalledTimes(2)
   })
 
+  it('waits for Platform cleanup and reports failure when Host shutdown rejects early', async () => {
+    const host = await readyForUpdate()
+    const disposal = harness.deferPlatformDispose()
+    const failure = new Error('Host shutdown failed')
+    try {
+      harness.app.quit()
+      await host.stopping.promise
+      host.exited.reject(failure)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(console.error).toHaveBeenCalledWith(failure)
+      expect(harness.app.quit).toHaveBeenCalledOnce()
+    } finally { disposal.resolve() }
+    await harness.quitCompleted.promise
+    expect(harness.app.quit).toHaveBeenCalledTimes(2)
+  })
+
+  it('joins repeated quit requests while Host and Platform cleanup are pending', async () => {
+    const host = await readyForUpdate()
+    const disposal = harness.deferPlatformDispose()
+    let completed = false
+    const completion = harness.quitCompleted.promise.then(() => { completed = true })
+    try {
+      harness.app.quit()
+      await host.stopping.promise
+      harness.app.quit()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(completed).toBe(false)
+      expect(host.stop).toHaveBeenCalledOnce()
+    } finally { host.exited.resolve(); disposal.resolve() }
+    await completion
+    expect(harness.app.quit).toHaveBeenCalledTimes(3)
+  })
+
   it('finishes quitting when the native window is destroyed before its closed listener clears ownership', async () => {
     const host = await readyForUpdate()
     const window = harness.windows[0]!
@@ -2313,8 +2346,7 @@ describe('desktop main startup', () => {
     await configureLegacyMacDevelopmentLauncher(metadata)
     await import('../src/main.ts')
     await harness.dialogShown.promise
-    const message: unknown = expect.stringContaining(detail)
-    expect(harness.dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ detail: message }))
+    expect(harness.dialog.showMessageBox.mock.lastCall?.[0]).toHaveProperty('detail', expect.stringContaining(detail))
     expect(harness.hosts).toHaveLength(0)
   })
 
@@ -2323,8 +2355,8 @@ describe('desktop main startup', () => {
     vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', '')
     await import('../src/main.ts')
     await harness.dialogShown.promise
-    const message: unknown = expect.stringContaining('DSH_DESKTOP_PRIMARY_RUNTIME_DIR is required')
-    expect(harness.dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ detail: message }))
+    expect(harness.dialog.showMessageBox.mock.lastCall?.[0])
+      .toHaveProperty('detail', expect.stringContaining('DSH_DESKTOP_PRIMARY_RUNTIME_DIR is required'))
     expect(harness.hosts).toHaveLength(0)
   })
 

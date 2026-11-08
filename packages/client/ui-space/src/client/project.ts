@@ -29,6 +29,8 @@ export interface ProjectTab {
   readonly body: SpaceBodyValue
   readonly digest: string
   readonly writable: boolean
+  /** Capability reported by the serving Host when this source was read. */
+  readonly desktopAvailable?: boolean
   readonly reset: number
   readonly editVersion: number
   readonly draft: string | null

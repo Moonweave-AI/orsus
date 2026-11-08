@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
@@ -14,6 +17,10 @@ import { SpaceDocumentEditor } from '../src/client/SpaceDocumentEditor.tsx'
 import { SpaceDocumentBlock } from '../src/client/SpaceDocumentBlocks.tsx'
 import type { SpaceBlock } from '../src/client/store.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
+import { api as sqliteApi } from './space-api.ts'
+import { documentMarkdown } from '../src/client/document-markdown.ts'
+import editorCss from '../src/client/SpaceDocumentEditor.module.css'
+import pageCss from '../src/client/SpacePage.module.css'
 
 const t = (key: SpaceKey, values?: Record<string, string | number>): string => {
   let value = en[key]
@@ -117,14 +124,19 @@ describe('inline space document editing', () => {
     for (const block of blocks) expect(saved.blocks).toContainEqual(block)
     expect(saved.text).toMatchInlineSnapshot(`
       "## A **formatted** heading
+
       - Parent
           - [Child](https://example.org)
+
       \`\`\`typescript
       const a = 1
       const b = 2
       \`\`\`
+
       [Diagram](https://example.org/image.png)
+
       Open source
+
       New paragraph"
     `)
     expect(saved.text).toContain('const a = 1\nconst b = 2')
@@ -526,5 +538,104 @@ describe('stored Markdown paragraph display', () => {
     })
     await waitFor(() => { expect(changes.length).toBeGreaterThan(0) })
     expect(changes.at(-1)?.blocks.slice(0, blocks.length)).toEqual(blocks)
+  })
+})
+
+
+describe('Markdown document structure', () => {
+  const markdown = [
+    '# Heading one', '', '## Heading two', '', '### Heading three', '',
+    '#### Heading four', '', '##### Heading five', '', '###### Heading six', '',
+    'First **paragraph**.', '', 'Second paragraph.', '',
+    '- Parent', '    - Nested', '', '- Another item', '',
+    '> A quoted paragraph', '',
+    '```text', 'before', '', 'after  ', '```', '',
+    '| Name | Value |', '| --- | --- |', '| Alpha | 42 |', '', 'Final paragraph.',
+  ].join('\n')
+
+  const assertStructure = (): void => {
+    const content = screen.getByRole('textbox', { name: en['body.placeholder'] })
+    for (const [index, name] of ['one', 'two', 'three', 'four', 'five', 'six'].entries())
+      expect(screen.getByRole('heading', { level: index + 1, name: `Heading ${name}` })).toBeTruthy()
+    expect([...content.querySelectorAll(':scope > p')].filter(node => node.textContent === '')).toHaveLength(0)
+    expect(content.querySelectorAll('ul ul')).toHaveLength(1)
+    expect(content.querySelector('blockquote')?.textContent).toBe('A quoted paragraph')
+    expect(screen.getByRole('table')).toBeTruthy()
+    expect(editor().getEditorState().read(() => $getRoot().getChildren().find(node => node.getType() === 'space-code')?.getTextContent()))
+      .toBe('before\n\nafter  ')
+  }
+
+  it('imports AI-written Markdown through SQLite and round-trips headings, paragraph separators and literal code', async () => {
+    const host = await sqliteApi()
+    try {
+      const space = await host.space.createSpace('Markdown import')
+      const created = await host.space.createPage({ spaceId: space.id, title: 'AI output', kind: 'content', bodyKind: 'prose',
+        text: markdown, mediaType: 'text/markdown' })
+      const changes: { text: string; blocks: readonly SpaceBlock[]; base: string }[] = []
+      const props = { ...documentProps(created.revision.blocks, changes), pageId: created.page.id,
+        revisionId: created.revision.id, text: created.revision.text ?? '' }
+      render(<SpaceDocumentEditor {...props} />)
+      assertStructure()
+      expect(changes).toEqual([])
+      await act(async () => {
+        editor().update(() => { $getRoot().selectEnd().insertText(' Edited.') }, { discrete: true })
+      })
+      const edited = changes.at(-1)
+      if (edited === undefined) throw new Error('Expected a document edit')
+      const saved = await host.space.editBlocks(created.page.id, created.revision.id, edited.blocks, 'owner')
+      cleanup()
+      render(<SpaceDocumentEditor {...props} revisionId={saved.id} blocks={saved.blocks} text={saved.text ?? ''} />)
+      assertStructure()
+      expect(screen.getByText('Final paragraph. Edited.')).toBeTruthy()
+      expect(saved.blocks.filter(block => block.type === 'heading').map(block => block.level)).toEqual([1, 2, 3])
+      expect(saved.blocks).toContainEqual(expect.objectContaining({ type: 'paragraph', text: '#### Heading four' }))
+      const exported = documentMarkdown(saved.blocks)
+      expect(exported).toContain('First **paragraph**.\n\nSecond paragraph.')
+      expect(exported).toContain('> A quoted paragraph')
+      cleanup()
+      render(<SpaceDocumentEditor {...props} revisionId="exported" blocks={[]} text={exported} />)
+      assertStructure()
+    } finally { await host.dispose() }
+  })
+
+  it('preserves authored empty blocks while remote Markdown revisions replace only clean content', async () => {
+    const changes: { text: string; blocks: readonly SpaceBlock[]; base: string }[] = []
+    const props = documentProps([{ id: 'first', type: 'paragraph', text: 'First' },
+      { id: 'blank', type: 'paragraph', text: '' }, { id: 'last', type: 'paragraph', text: 'Last' }], changes)
+    const view = render(<SpaceDocumentEditor {...props} />)
+    expect(screen.getByRole('textbox', { name: en['body.placeholder'] }).querySelectorAll(':scope > p')).toHaveLength(3)
+    view.rerender(<SpaceDocumentEditor {...props} revisionId="remote-markdown" text={markdown}
+      blocks={[{ id: 'ai', type: 'paragraph', text: markdown }]} />)
+    assertStructure()
+    expect(changes).toEqual([])
+  })
+
+  it('pastes Markdown with paragraph separators without inserting empty editor blocks', async () => {
+    const changes: { text: string; blocks: readonly SpaceBlock[]; base: string }[] = []
+    render(<SpaceDocumentEditor {...documentProps([], changes)} />)
+    await act(async () => { editor().update(() => { $getRoot().selectEnd() }, { discrete: true }) })
+    fireEvent.paste(screen.getByRole('textbox', { name: en['body.placeholder'] }), { clipboardData: {
+      files: [], getData: (type: string) => type === 'text/plain' ? markdown : '',
+    } })
+    await waitFor(assertStructure)
+    expect(changes.at(-1)?.text).toContain('First **paragraph**.\n\nSecond paragraph.')
+  })
+
+  it('keeps page chrome heading styles out of nested document headings', () => {
+    const style = document.createElement('style')
+    const sources = [
+      ['SpaceDocumentEditor.module.css', editorCss], ['SpacePage.module.css', pageCss],
+    ] as const
+    style.textContent = sources.map(([file, names]) =>
+      readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/client', file), 'utf8')
+        .replace(/\.([a-zA-Z][\w-]*)/g, (match, name: string) => names[name] === undefined ? match : `.${names[name]}`),
+    ).join('\n')
+    document.head.append(style)
+    try {
+      render(<article className={pageCss.sheet}><SpaceDocumentEditor
+        {...documentProps([{ id: 'heading', type: 'heading', level: 2, text: 'Document heading' }], [])} /></article>)
+      const heading = screen.getByRole('heading', { level: 2, name: 'Document heading' })
+      expect(getComputedStyle(heading).fontSize).toBe('22px')
+    } finally { style.remove() }
   })
 })

@@ -46,6 +46,21 @@
   font-size: 18px;
   font-weight: 500;
 }
+.h4,
+.h5,
+.h6 {
+  margin: 16px 0 6px;
+  font-size: var(--dsw-font-markdown-h4-font-size, 14px);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.h5 {
+  color: var(--dsw-alias-label-secondary);
+}
+.h6 {
+  color: var(--dsw-alias-label-secondary);
+  font-style: italic;
+}
 .quote {
   margin: 12px 0;
   padding: 8px 16px;

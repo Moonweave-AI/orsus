@@ -15,7 +15,7 @@ import DataTree from '@moonweaveai/dsh-data-tree'
 import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import SpaceController from '../../../api/space-controller/src/index.ts'
 import type { PermissionCatalog } from '@moonweaveai/dsh-permission-presets'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
 
 /**
@@ -47,6 +47,7 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
     try {
       return { ok: true, value: await run() }
     } catch (error) {
+      if (error instanceof RemoteError) return { ok: false, error }
       return {
         ok: false,
         error: { code: 'gateway/internal', message: error instanceof Error ? error.message : 'failed', details: {} },
@@ -87,6 +88,8 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
       project: request => call(() => controller.project(request)),
       browseProject: request => call(() => controller.browseProject(request)),
       readProject: request => call(() => controller.readProject(request)),
+      openProjectPath: (request, signal) => call(() => controller.openProjectPath(request, signal)),
+      downloadProject: (request, signal) => controller.downloadProject(request, signal),
       saveProject: request => call(() => controller.saveProject(request)),
       adopt: request => call(() => controller.adopt(request)),
       blob: request => call(() => controller.blob(request)),

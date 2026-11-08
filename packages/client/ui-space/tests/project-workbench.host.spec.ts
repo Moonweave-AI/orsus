@@ -53,6 +53,74 @@ async function dataFixture() {
   return result
 }
 
+it('opens authorized source, document, media and unknown files without a narrower Data Tree preview cutoff', async () => {
+  const f = await dataFixture()
+  const files = [
+    ['script.sh', Buffer.from('#!/bin/sh\necho source-only\n'), 'text'],
+    ['notes.custom', Buffer.from('Unknown extension, readable text.\n'), 'text'],
+    ['document.docx', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0]), 'bytes'],
+    ['recording.mp3', Buffer.from([0x49, 0x44, 0x33, 0, 1]), 'bytes'],
+    ['opaque.custom', Buffer.from([0, 0xff, 0x80, 1]), 'bytes'],
+    ['larger.mp4', Buffer.alloc(1_100_000, 0), 'bytes'],
+  ] as const
+  for (const [name, bytes] of files) await writeFile(join(f.directory, name), bytes)
+  await f.store.browseProject(f.mountId)
+  for (const [name, bytes, kind] of files) {
+    await f.store.openProjectFile(f.mountId, name)
+    const tab = f.state()?.tabs[projectTabKey(f.mountId, name)]
+    expect(tab?.body.kind).toBe(kind)
+    if (tab?.body.kind === 'bytes') expect(Buffer.from(tab.body.data, 'base64')).toEqual(bytes)
+    else if (tab?.body.kind === 'text') expect(tab.body.text).toBe(bytes.toString('utf8'))
+  }
+})
+
+it('downloads original bytes beyond the inline preview budget and rejects a changed source', async () => {
+  const f = await fixture()
+  const name = 'large.custom', key = projectTabKey(f.mountId, name)
+  const bytes = Buffer.alloc(1_600_000, 0xab)
+  await writeFile(join(f.directory, name), bytes)
+  await f.store.openProjectFile(f.mountId, name)
+  expect(f.state()?.tabs[key]?.body).toEqual({ kind: 'unavailable', reason: 'too-large' })
+  const parts: Uint8Array[] = []
+  let complete = false
+  for await (const frame of f.store.downloadProjectFile(key, new AbortController().signal)) {
+    if (frame.kind === 'data') {
+      const data = Buffer.from(frame.data, 'base64')
+      expect(data.byteLength).toBeLessThanOrEqual(64 * 1024)
+      expect(data.toString('base64')).toBe(frame.data)
+      parts.push(data)
+    }
+    else if (frame.kind === 'start') expect(frame.memoryLimit).toBe(32 * 1024 * 1024)
+    else if (frame.kind === 'complete') complete = true
+  }
+  expect(complete).toBe(true)
+  expect(Buffer.concat(parts)).toEqual(bytes)
+  await writeFile(join(f.directory, name), Buffer.from('Changed external file'))
+  const changed = async (): Promise<void> => {
+    for await (const frame of f.store.downloadProjectFile(key, new AbortController().signal)) {
+      expect(frame.kind).not.toBe('complete')
+    }
+  }
+  await expect(changed()).rejects.toHaveProperty('message', 'The project file changed. Reopen it before downloading.')
+})
+
+it('stops a transfer after mount removal and after the active actor changes', async () => {
+  for (const change of ['mount', 'actor'] as const) {
+    const f = await fixture()
+    const key = projectTabKey(f.mountId, 'first.txt')
+    await f.store.openProjectFile(f.mountId, 'first.txt')
+    const stream = f.store.downloadProjectFile(key, new AbortController().signal)[Symbol.asyncIterator]()
+    try {
+      const first = await stream.next()
+      if (first.done) throw new Error('The project download ended before its header')
+      expect(first.value.kind).toBe('start')
+      if (change === 'mount') await f.host.api.detachMount({ mountId: f.mountId })
+      else { await f.store.invite('Download reader', 'local-test-password', 'member'); await f.store.login('Download reader', 'local-test-password') }
+      await expect(stream.next()).rejects.toBeDefined()
+    } finally { await stream.return?.() }
+  }
+})
+
 it('keeps source identity and exact saved-version history through a Data Tree editor save', async () => {
   const f = await dataFixture()
   await f.store.browseProject(f.mountId)

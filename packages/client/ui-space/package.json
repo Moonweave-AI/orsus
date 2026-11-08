@@ -101,6 +101,7 @@
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-data-tree": "workspace:*",
     "@moonweaveai/dsh-data-files": "workspace:*",
+    "@moonweaveai/dsh-fs-local": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-storage-sqlite": "workspace:*",

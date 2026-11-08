@@ -558,14 +558,19 @@ function $readDocument(identity: Map<string, string>): { text: string; blocks: S
       node.getChildren().filter($isListNode).forEach(visit)
     } else if ($isHeadingNode(node)) {
       const tag = node.getTag()
-      blocks.push({ id, type: 'heading', ...$readTextStyles(node), level: tag === 'h1' ? 1 : tag === 'h2' ? 2 : 3, text: inline.get(node.getKey()) ?? '' })
+      const text = inline.get(node.getKey()) ?? ''
+      if (tag === 'h1' || tag === 'h2' || tag === 'h3')
+        blocks.push({ id, type: 'heading', ...$readTextStyles(node), level: tag === 'h1' ? 1 : tag === 'h2' ? 2 : 3, text })
+      // Other heading levels retain Markdown in the existing paragraph storage kind.
+      else blocks.push({ id, type: 'paragraph', ...$readTextStyles(node), text: `${'#'.repeat(Number(tag.slice(1)))} ${text}` })
     } else if ($isCodeNode(node))
       blocks.push({ id, type: 'code', text: node.getTextContent(), language: node.getLanguage() ?? null })
-    else if ($isQuoteNode(node)) blocks.push({ id, type: 'callout', tone: 'info', text: inline.get(node.getKey()) ?? '' })
+    else if ($isQuoteNode(node)) blocks.push({ id, type: 'paragraph', ...$readTextStyles(node),
+      text: (inline.get(node.getKey()) ?? '').split('\n').map(line => line === '' ? '>' : `> ${line}`).join('\n') })
     else if ($isElementNode(node)) blocks.push({ id, type: 'paragraph', ...$readTextStyles(node), text: inline.get(node.getKey()) ?? '' })
   }
   $getRoot().getChildren().forEach(visit)
-  return { text: $convertToMarkdownString(transformers, undefined, true), blocks }
+  return { text: $convertToMarkdownString(transformers, undefined, false), blocks }
 }
 
 /** Parse complete structures without combining blocks that own formatting or discussion coordinates. */
@@ -643,7 +648,7 @@ function $loadDocument(text: string, blocks: readonly SpaceBlock[], protectedIds
   const root = $getRoot()
   root.clear()
   const sources = new WeakMap<SpaceBlock, readonly SpaceBlock[]>()
-  if (blocks.length === 0) root.append(...$generateNodesFromMarkdownString(text, transformers, true))
+  if (blocks.length === 0) root.append(...$generateNodesFromMarkdownString(text, transformers, false))
   else
     for (const block of displayBlocks(blocks, protectedIds, sources)) {
       let node: LexicalNode
@@ -671,7 +676,7 @@ function $loadDocument(text: string, blocks: readonly SpaceBlock[], protectedIds
               node = code
               code.append($createTextNode(block.text))
             } else {
-              const parsed = $generateNodesFromMarkdownString(prefix + block.text, transformers, true)
+              const parsed = $generateNodesFromMarkdownString(prefix + block.text, transformers, false)
               node = parsed[0] ?? $createParagraphNode()
               // A stored paragraph may contain a multiline Markdown import. Keep every generated block.
               root.append(...parsed.slice(0, -1))
@@ -811,7 +816,7 @@ function DocumentSession(props: SpaceDocumentEditorProps) {
         ],
         theme: {
           paragraph: css.paragraph ?? '',
-          heading: { h1: css.h1 ?? '', h2: css.h2 ?? '', h3: css.h3 ?? '' },
+          heading: { h1: css.h1 ?? '', h2: css.h2 ?? '', h3: css.h3 ?? '', h4: css.h4 ?? '', h5: css.h5 ?? '', h6: css.h6 ?? '' },
           quote: css.quote ?? '',
           code: css.code ?? '',
           codeHighlight: { comment: css.codeComment ?? '', keyword: css.codeKeyword ?? '', string: css.codeString ?? '', number: css.codeConstant ?? '', function: css.codeFunction ?? '', operator: css.codeKeyword ?? '' },
@@ -1933,7 +1938,7 @@ function MarkdownPastePlugin() {
     const selection = $getSelection()
     if (!$isRangeSelection(selection) || selection.anchor.getNode().getParents().some($isCodeNode)) return false
     event.preventDefault()
-    $insertNodes($generateNodesFromMarkdownString(text, transformers, true))
+    $insertNodes($generateNodesFromMarkdownString(text, transformers, false))
     return true
   }, COMMAND_PRIORITY_HIGH), [editor])
   return null

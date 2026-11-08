@@ -1764,6 +1764,22 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 @Remote('readProject') async readProject(request: SpaceProjectPathRequest): Promise<SpaceProjectFileValue>
 
 /**
+ * Hand an unchanged project file to the native desktop only after an explicit user gesture.
+ * @param request - current actor, mount-relative file, loaded digest and open/reveal action.
+ * @param signal - gesture lifetime; cancellation stops validation and native handoff.
+ * @returns native acknowledgment without disclosing the Host path to the browser.
+ */
+@Remote('openProjectPath') async openProjectPath(request: SpaceProjectOpenRequest, signal: AbortSignal): Promise<SpaceProjectOpenValue>
+
+/**
+ * Download an authorized project's original file without the inline preview size limit.
+ * @param request - current actor, linked mount, relative file and loaded source digest.
+ * @param signal - transfer cancellation.
+ * @returns bounded byte frames; completion requires an unchanged source and current authorization.
+ */
+@Remote({ mode: 'stream' }) downloadProject(request: SpaceProjectPathRequest & { readonly expectedDigest: string }, signal: AbortSignal): AsyncIterable<SpaceProjectDownloadFrame>
+
+/**
  * Save an existing UTF-8 project source only while its loaded digest still matches.
  * @param request - authorized source, loaded digest, and complete replacement text.
  * @returns the committed bytes' digest and size; no page is created.

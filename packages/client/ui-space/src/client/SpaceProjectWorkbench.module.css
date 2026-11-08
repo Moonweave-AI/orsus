@@ -18,6 +18,7 @@
 .closePath { overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
 .empty, .audio { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: var(--dsw-alias-label-secondary); text-align: center; }
 .hint { padding: 12px; color: var(--dsw-alias-label-secondary); }
+.fileName { max-inline-size: 100%; margin: 0; overflow-wrap: anywhere; }
 .error { flex-shrink: 0; margin: 0; padding: 8px 12px; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
 .source:not([hidden]) { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .markdown { flex: 1; min-height: 0; overflow: auto; padding: clamp(16px, 3vw, 40px); }

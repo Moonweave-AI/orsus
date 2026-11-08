@@ -418,7 +418,7 @@
   margin: 20px 0 8px;
 }
 
-.sheet h2 {
+.sheet > h2 {
   font-size: 13px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);

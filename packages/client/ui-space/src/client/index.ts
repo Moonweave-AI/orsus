@@ -26,6 +26,7 @@ import { projectGraphFileReference } from './project-graph-presentation.ts'
 import type { DataReference } from '@moonweaveai/dsh-data-tree/types'
 import type {} from '@moonweaveai/dsh-client-resources/client'
 import { SpaceSidebar } from './SpaceSidebar.tsx'
+import { ProjectFileOpenNotice } from './ProjectFileOpenNotice.tsx'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
 import { AgentBadge, SidebarAgentIdentity, PlanMeter, SpacePage, TurnFiles, TurnIdentity } from './SpacePage.tsx'
 import { en, zh, type SpaceKey } from './locales.ts'
@@ -351,6 +352,9 @@ export function apply(ctx: ClientContext): void {
       ctx.uiWorkspace.startSession()
     },
   }
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'space.project-file-notice', locale: NS, inject: () => injection,
+  }, ProjectFileOpenNotice))
   ctx.slots.inject('main', () =>
     ctx.slots.register(
       {

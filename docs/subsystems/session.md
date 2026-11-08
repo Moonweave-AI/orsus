@@ -922,6 +922,15 @@ workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 
 @Remote('openWorkspacePath') async openWorkspacePath( request: SessionOpenWorkspacePathRequest, signal: AbortSignal, ): Promise<SessionOpenWorkspacePathValue>
 
 /**
+ * Verify a Host path and optionally apply a domain's final authorization before native handoff.
+ * @param request - existing native open or reveal operation.
+ * @param signal - caller lifetime; cancellation is checked after authorization.
+ * @param authorize - Host-only asynchronous validation returning its final synchronous grant check.
+ * @returns confirmation after the native opener accepts the path; no Agent is activated.
+ */
+async openAuthorizedWorkspacePath( request: SessionOpenWorkspacePathRequest, signal: AbortSignal, authorize?: (path: string) => Promise<() => void>, ): Promise<SessionOpenWorkspacePathValue>
+
+/**
  * Query current file handlers on the serving desktop without activating an Agent.
  * @param request - file path in Host filesystem syntax.
  * @param signal - caller lifetime, propagated to filesystem and desktop queries.

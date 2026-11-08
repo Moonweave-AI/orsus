@@ -162,7 +162,9 @@ AI 设置使用 `space.upsertAgent`，明确传入当前 `actorId`；Host 在保
 
 `browseProject`、`readProject` 和 `saveProject` 直接通过活跃挂载及项目相对路径访问源文件，不创建页面或修订。直接项目访问要求当前空间所有者或管理员身份，以及记录的本地主机写入权；页面共享不会授权整个目录。`browseProject` 仅返回当前目录直接条目，遵守 `projectListLimit` 并明确报告截断；符号链接显示为不可展开条目。读取文件时解析真实路径并限制在挂载根内，从显示内容所用的同一个文件句柄计算摘要。未知类型可下载；有效 UTF-8 源文件无论扩展名都使用文本编辑，受支持的二进制文档和媒体格式保留原始字节；超过限制的内容返回 `too-large`，不会将整个文件缓存在内存中。
 
-`downloadProject` 将明确选中的源文件分成有界二进制帧传输，各次读取之间重新验证当前项目授权。只有已加载源摘要及文件身份均未改变时才返回完成标记；取消、移除挂载或源文件变化都会关闭文件句柄，不形成完整下载。浏览器调用方丢弃未完成的传输。原生浏览器文件保存将帧写入磁盘，其他浏览器在保留文件字节前遵守 `projectDownloadMemoryBytes`（默认 32 MiB）。下载不会执行文件。
+`readProject` 通过服务端 Session 控制器的同步能力元数据返回 `desktopAvailable`，不查询应用或激活 Agent。明确发起的 `openProjectPath` 请求携带已加载摘要及 `open` 或 `reveal`；它验证当前操作人、活跃挂载、写入者、规范普通文件及摘要，并在原生转交前再次执行同步授权检查。浏览器不会收到主机路径。桌面不可用、文件变化、授权撤销或应用关联失败均返回类型化失败，并保留当前预览及原文件下载。选择或读取文件不会调用此操作。
+
+`downloadProject` 将明确选中的源文件分成 JSON 帧传输，每个帧携带最多 64 KiB 原始字节的规范 base64 文本，各次读取之间重新验证当前项目授权。只有已加载源摘要及文件身份均未改变时才返回完成标记；取消、移除挂载或源文件变化都会关闭文件句柄，不形成完整下载。浏览器调用方丢弃未完成的传输。原生浏览器文件保存将帧写入磁盘，其他浏览器在保留文件字节前遵守 `projectDownloadMemoryBytes`（默认 32 MiB）。下载不会执行文件。
 
 `saveProject` 要求 `expectedDigest`，仅接纳 `maxInlineBytes` 内已有 UTF-8 文本文件，原子替换保留可执行权限位。直接编辑、纳入页面后的编辑和修订恢复共用规范路径写入队列。摘要过期会拒绝且不改磁盘，调用方保留草稿并重新读取。队列协调本控制器写入方，不控制独立外部编辑器：替换前观察到的外部变更会拒绝，但操作系统没有按文件内容条件重命名的原语。`project` 和 `adopt` 也要求 `actorId`；纳入页面仍是针对单个文件的独立明确操作。项目链接仅使用挂载标识，不纳入其文件。资源标识与文件内容的分离参见 [VS Code 文件系统 API](https://code.visualstudio.com/api/extension-guides/virtual-documents)；有界预览不同于 [HTTP Range 媒体传输](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests)。
 

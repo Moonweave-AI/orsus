@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import * as nativeCommand from '@moonweaveai/dsh-native-command'
 import { Context } from '@moonweaveai/cordis'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import AgentRegistry from '@moonweaveai/dsh-agent'
 import SessionStore from '@moonweaveai/dsh-session'
 import FsLocal from '@moonweaveai/dsh-fs-local'
@@ -19,6 +20,21 @@ async function context(): Promise<Context> {
   onTestFinished(() => ctx.fiber.dispose())
   return ctx
 }
+
+it('applies the Host-only final synchronous grant check before invoking the native opener', async () => {
+  const ctx = await context()
+  const openPath = vi.fn(async (_path: string, _signal: AbortSignal) => {})
+  const controller = createSessionTestController(ctx, {
+    defaultModelSelection: () => ({ provider: 'unused', model: 'unused' }), cwd: '/default', openPath,
+  })
+  const check = vi.fn(() => { throw new RemoteError('gateway/bad-request', 'The domain grant was revoked', {}) })
+  const authorize = vi.fn(async (_path: string) => check)
+  await expect(controller.openAuthorizedWorkspacePath({ path: '/workspace/opaque.bin' }, new AbortController().signal, authorize))
+    .rejects.toMatchObject({ code: 'gateway/bad-request' })
+  expect(authorize).toHaveBeenCalledWith(resolve('/workspace/opaque.bin'))
+  expect(check).toHaveBeenCalledOnce()
+  expect(openPath).not.toHaveBeenCalled()
+})
 
 describe('session/openWorkspacePath', () => {
   it('reports the deployment opener capability independently of a Session', async () => {

@@ -3043,6 +3043,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError when the request is invalid, has no verified Host mapping, is cancelled, or the opener fails.'],
       },
       {
+        signature: 'async openAuthorizedWorkspacePath( request: SessionOpenWorkspacePathRequest, signal: AbortSignal, authorize?: (path: string) => Promise<() => void>, ): Promise<SessionOpenWorkspacePathValue>',
+        description: 'Verify a Host path and optionally apply a domain\'s final authorization before native handoff.',
+        parameters: [{ name: 'request', description: 'existing native open or reveal operation.' }, { name: 'signal', description: 'caller lifetime; cancellation is checked after authorization.' }, { name: 'authorize', description: 'Host-only asynchronous validation returning its final synchronous grant check.' }],
+        returns: 'confirmation after the native opener accepts the path; no Agent is activated.',
+      },
+      {
         signature: '@Remote(\'workspacePathApplications\') async workspacePathApplications( request: { readonly path: string }, signal: AbortSignal, ): Promise<readonly SessionWorkspacePathApplication[]>',
         description: 'Query current file handlers on the serving desktop without activating an Agent.',
         parameters: [{ name: 'request', description: 'file path in Host filesystem syntax.' }, { name: 'signal', description: 'caller lifetime, propagated to filesystem and desktop queries.' }],
@@ -4049,6 +4055,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read one project source directly, retaining its original bytes and exact loaded digest.',
         parameters: [{ name: 'request', description: 'authorized mount and file path.' }],
         returns: 'bounded content, an optional Office preview, and the save precondition.',
+      },
+      {
+        signature: '@Remote(\'openProjectPath\') async openProjectPath(request: SpaceProjectOpenRequest, signal: AbortSignal): Promise<SpaceProjectOpenValue>',
+        description: 'Hand an unchanged project file to the native desktop only after an explicit user gesture.',
+        parameters: [{ name: 'request', description: 'current actor, mount-relative file, loaded digest and open/reveal action.' }, { name: 'signal', description: 'gesture lifetime; cancellation stops validation and native handoff.' }],
+        returns: 'native acknowledgment without disclosing the Host path to the browser.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) downloadProject(request: SpaceProjectPathRequest & { readonly expectedDigest: string }, signal: AbortSignal): AsyncIterable<SpaceProjectDownloadFrame>',
+        description: 'Download an authorized project\'s original file without the inline preview size limit.',
+        parameters: [{ name: 'request', description: 'current actor, linked mount, relative file and loaded source digest.' }, { name: 'signal', description: 'transfer cancellation.' }],
+        returns: 'bounded byte frames; completion requires an unchanged source and current authorization.',
       },
       {
         signature: '@Remote(\'saveProject\') async saveProject(request: SpaceProjectSaveRequest): Promise<SpaceProjectSavedValue>',
@@ -11797,12 +11815,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceProjectDirectoryValue {\n    readonly relativePath: string;\n    readonly entries: readonly {\n        readonly name: string;\n        readonly relativePath: string;\n        readonly kind: \'file\' | \'directory\' | \'other\';\n        readonly byteSize: number | null;\n        readonly mediaType: string | null;\n    }[];\n    readonly truncated: boolean;\n}',
   },
   {
+    name: 'SpaceProjectDownloadFrame',
+    declaration: 'export type SpaceProjectDownloadFrame = {\n    readonly kind: \'start\';\n    readonly byteSize: number;\n    readonly memoryLimit: number;\n} | {\n    readonly kind: \'data\';\n    readonly data: string;\n} | {\n    readonly kind: \'complete\';\n};',
+  },
+  {
     name: 'SpaceProjectExecutionState',
     declaration: 'export interface SpaceProjectExecutionState {\n    readonly automatic: NativeAutoVerificationState | null;\n    readonly reviewerIds: readonly string[];\n    readonly deliveryIds: readonly string[];\n    readonly items: readonly {\n        id: string;\n        revision: number;\n        phase: \'running\' | \'waiting\' | \'paused\' | \'blocked\' | \'completed\' | \'cancelled\';\n        reason: string | null;\n        reviewerAgentId: string;\n        deliveryAgentId: string;\n        deliveryTaskId: string | null;\n    }[];\n}',
   },
   {
     name: 'SpaceProjectFileValue',
-    declaration: 'export interface SpaceProjectFileValue {\n    readonly relativePath: string;\n    readonly body: SpaceBodyValue;\n    readonly digest: string;\n    readonly byteSize: number;\n    readonly mediaType: string;\n    readonly writable: boolean;\n}',
+    declaration: 'export interface SpaceProjectFileValue {\n    readonly relativePath: string;\n    readonly body: SpaceBodyValue;\n    readonly digest: string;\n    readonly byteSize: number;\n    readonly mediaType: string;\n    readonly writable: boolean;\n    readonly desktopAvailable: boolean;\n}',
+  },
+  {
+    name: 'SpaceProjectOpenRequest',
+    declaration: 'export interface SpaceProjectOpenRequest extends SpaceProjectPathRequest {\n    readonly expectedDigest: string;\n    readonly action: \'open\' | \'reveal\';\n}',
+  },
+  {
+    name: 'SpaceProjectOpenValue',
+    declaration: 'export interface SpaceProjectOpenValue {\n    readonly opened: true;\n}',
   },
   {
     name: 'SpaceProjectPathRequest',

@@ -6536,6 +6536,9 @@ importers:
       '@moonweaveai/dsh-data-tree':
         specifier: workspace:*
         version: link:../../workspace/data-tree
+      '@moonweaveai/dsh-fs-local':
+        specifier: workspace:*
+        version: link:../../fs/fs-local
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm

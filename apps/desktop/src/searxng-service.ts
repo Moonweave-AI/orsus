@@ -25,7 +25,8 @@ const JsExpr = new yaml.Type('tag:yaml.org,2002:js', {
   resolve: data => typeof data === 'string',
   construct: (data: string) => ({ __jsExpr: data }),
   predicate: (data: unknown) => typeof data === 'object' && data !== null && '__jsExpr' in data,
-  represent: (data: unknown) => (typeof data === 'object' && data !== null && '__jsExpr' in data && typeof data.__jsExpr === 'string' ? data.__jsExpr : ''),
+  represent: (data: unknown) => (typeof data === 'object' && data !== null && '__jsExpr' in data
+    && typeof data.__jsExpr === 'string' ? data.__jsExpr : ''),
 })
 
 const patchSchema = yaml.JSON_SCHEMA.extend(JsExpr)
@@ -123,17 +124,36 @@ export async function migrateDesktopWebSearchSettings(home: string): Promise<num
   return changed
 }
 
-/** True when the local SearXNG port accepts a connection. */
-export function desktopSearxngPortOpen(): Promise<boolean> {
-  return new Promise((resolve) => {
+/** Check the fixed local port and close the probe socket before settling.
+ * @param signal - Optional cancellation of the owned socket probe.
+ * @returns Whether the port accepted a connection; cancellation rejects.
+ */
+export function desktopSearxngPortOpen(signal?: AbortSignal): Promise<boolean> {
+  signal?.throwIfAborted()
+  return new Promise((resolve, reject) => {
     const socket = createConnection({ host: '127.0.0.1', port: SEARXNG_PORT })
-    const done = (open: boolean) => {
-      socket.removeAllListeners()
+    let settled = false
+    const done = (open: boolean, cancelled = false) => {
+      if (settled) return
+      settled = true
+      signal?.removeEventListener('abort', abort)
+      socket.removeListener('connect', connected)
+      socket.once('close', () => {
+        socket.removeListener('error', failed)
+        if (cancelled) {
+          const reason: unknown = signal?.reason
+          reject(reason instanceof Error ? reason : new Error('desktop: SearXNG port probe cancelled', { cause: reason }))
+        } else resolve(open)
+      })
       socket.destroy()
-      resolve(open)
     }
-    socket.once('connect', () => { done(true) })
-    socket.once('error', () => { done(false) })
+    const connected = () => { done(true) }
+    const failed = () => { done(false) }
+    const abort = () => { done(false, true) }
+    socket.once('connect', connected)
+    socket.on('error', failed)
+    signal?.addEventListener('abort', abort, { once: true })
+    if (signal?.aborted) abort()
   })
 }
 
@@ -148,8 +168,10 @@ export function desktopSearxngPackages(primaryRuntime: string): string {
 }
 
 export interface DesktopSearxngProcess {
-  /** Stop the process this launch started. An already-running instance is left alone. */
-  stop(): Promise<void>
+  /** Terminate and await this launch's process, escalating after two seconds; reject if forced exit remains unobserved.
+   * @returns Shared shutdown completion; an already-running external instance is left alone.
+   */
+  stop(this: void): Promise<void>
 }
 
 /**
@@ -188,29 +210,49 @@ export async function startDesktopSearxng(options: {
     },
     stdio: 'inherit',
   })
-  const exited = new Promise<void>((resolve) => { child.once('exit', () => { resolve() }) })
-  const stop = async (): Promise<void> => {
-    const hasExited = (): boolean => child.exitCode !== null
-    if (hasExited() || child.killed) return
-    child.kill('SIGTERM')
-    await Promise.race([exited, delay(2000)])
-    if (!hasExited()) child.kill('SIGKILL')
+  const exited = new Promise<void>((resolve, reject) => {
+    child.once('exit', () => { resolve() })
+    child.once('error', reject)
+  })
+  const readiness = new AbortController()
+  const ready = (async () => {
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      readiness.signal.throwIfAborted()
+      if (await desktopSearxngPortOpen(readiness.signal)) return
+      await delay(500, undefined, { signal: readiness.signal })
+    }
+    throw new Error(`desktop: SearXNG did not listen on ${DESKTOP_SEARXNG_ORIGIN}`)
+  })()
+  // Startup reports readiness failures; shutdown only drains that already-observed operation.
+  const readinessSettled = ready.then(() => undefined, () => undefined)
+  const waitForExit = async (): Promise<boolean> => {
+    const deadline = new AbortController()
+    try { return await Promise.race([exited.then(() => true), delay(2000, false, { signal: deadline.signal })]) }
+    finally { deadline.abort() }
   }
+  let stopping: Promise<void> | undefined
+  const stop = (): Promise<void> => stopping ??= (async () => {
+    readiness.abort()
+    try {
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return
+      child.kill('SIGTERM')
+      if (await waitForExit()) return
+      child.kill('SIGKILL')
+      if (!await waitForExit()) throw new Error('desktop: SearXNG did not exit after SIGKILL')
+    } finally { await readinessSettled }
+  })()
   try {
-    const ready = (async () => {
-      for (let attempt = 0; attempt < 120; attempt += 1) {
-        if (await desktopSearxngPortOpen()) return
-        await delay(500)
-      }
-      throw new Error(`desktop: SearXNG did not listen on ${DESKTOP_SEARXNG_ORIGIN}`)
-    })()
     await Promise.race([
       ready,
       exited.then(() => { throw new Error('desktop: SearXNG exited before it accepted connections') }),
     ])
   } catch (error) {
-    await stop()
+    try { await stop() }
+    catch (cleanupError) { throw new AggregateError([error, cleanupError], 'desktop: SearXNG startup and shutdown failed') }
     throw error
+  } finally {
+    readiness.abort()
+    await readinessSettled
   }
   console.log(`desktop: SearXNG listening at ${DESKTOP_SEARXNG_ORIGIN}`)
   return { stop }

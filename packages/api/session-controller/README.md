@@ -74,6 +74,8 @@ Attachment authorization reads declared content fields of built-in Session event
 
 The controller composes `ArchivedSessionGate` through `ctx.plugin`: it loads once the Agent registry, Session store, and Workspace registry exist and unwinds with the controller. Its `agent/pre-step` listener rejects a step proposed for an archived Session or for a subagent descendant of one — read from the Session header's lineage fields, never a fork — so a late waking delivery ends its turn as `blocked` without a model request; unarchiving lifts the gate for the whole lineage. The work an archived Session still runs is reported and stopped by its owners through the Workspace registry's archive admission ([seam](../../workspace/workspace/README.md)): the running turn by the [Agent registry](../../core/agent/README.md), owned jobs by the [job registry seam](../../jobs/jobs/README.md), subagent descendants by the [Subagent](../../subagent/subagent/README.md) runtime, reminders by the [Schedule](../../schedule/schedule/README.md) plugin; this controller reports nothing itself.
 
+The Host-only `openAuthorizedWorkspacePath` method also accepts an asynchronous domain validator that returns a final synchronous grant check. It verifies the same filesystem mapping, waits for domain validation, checks cancellation, runs that final check and immediately invokes the existing native adapter. The project controller uses it to recheck its actor, mount writer, canonical file and loaded digest after asynchronous path verification. This callback is not a Remote parameter; the ordinary `openWorkspacePath` signature and behavior remain unchanged.
+
 <a id="client-references"></a>
 ## Client references
 
