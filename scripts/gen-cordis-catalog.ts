@@ -1031,7 +1031,6 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   MemoryPageRequest: 'memory.md',
   MemoryWrite: 'memory.md',
   RecallQuery: 'memory.md',
-  ResidentId: 'memory.md',
   ModDefinition: 'claude-code-mods.md',
   SurfaceSnapshot: 'claude-code-mods.md',
   TokenMeasurement: 'token-meter.md',
@@ -1190,6 +1189,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  ResidentId: 'resident identity is owned by packages/experimental/resident/src/types.ts',
   UsageReport: 'GUI usage report fields are owned by packages/api/session-controller/src/types.ts',
   CommentMentioned: 'Agent mention payloads are owned by packages/workspace/space/README.md',
   ProductEvent: 'Desktop event fields are owned by packages/client/product-analytics/README.md and src/events.ts',

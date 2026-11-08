@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-memory",
-  "description": "Experimental bitemporal resident memory Service Definition: ctx.memory, FactId, trust levels, and as-of recall",
+  "description": "Experimental resident memory Service Definition: ctx.memory, FactId, trust levels, and as-of recall",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"

@@ -2,11 +2,11 @@
 
 [English](memory.md) | 中文
 
-实验性记忆 Service Definition 把 resident 所知的内容存为双时间轴事实与 episode 摘要。本页记录 [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) 与 [`semantics.ts`](../../packages/experimental/memory/src/semantics.ts) 中的共享类型与语义；相关决策由 [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md) 负责。`ctx.memory` 是抽象服务：provider 负责存储与索引，消费方负责召回与写入。
+实验性记忆 Service Definition 把 resident 所知的内容存为有效时间事实与 episode 摘要。本页记录 [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) 与 [`semantics.ts`](../../packages/experimental/memory/src/semantics.ts) 中的共享类型与语义；相关决策由 [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md) 负责。`ctx.memory` 是抽象服务：provider 负责存储与索引，消费方负责召回与写入。
 
 ## 标识
 
-`FactId`、`ResidentId` 与 `PrincipalId` 是[品牌化](core.zh.md#branded-ids)字符串。`FactId` 在所有 resident 之间唯一，且在事实失效后仍然有效，因为失效从不删除记录。`ResidentId` 与 `PrincipalId` 使用 resident 与 Space 包所用的品牌名，因此来自任一声明的值可以互换。
+`FactId` 与 `ResidentId` 是[品牌化](core.zh.md#branded-ids)字符串。`FactId` 在所有 resident 之间唯一，且在事实失效后仍然有效，因为失效从不删除记录。`ResidentId` 在本包中以品牌名 `ResidentId` 声明而不是导入，因为 resident 包依赖 memory，反向导入会形成包循环；来自任一声明的值可以互换。`human` 操作者的 principal 是普通 `string`。
 
 ## 事实与可信等级
 
@@ -26,6 +26,15 @@ type Trust = 'verified' | 'internal' | 'untrusted'
 ```
 
 `recall` 把 `untrusted` 事实的分数乘以 provider 配置的权重，并设置 `untrustedMarker`。`minTrust` 只接纳该等级及更可信的事实；省略时接纳所有等级。
+
+```ts type-equiv
+/** The Session event a fact was derived from; every memory write names one. */
+interface MemorySource {
+  readonly session: SessionId
+  /** Sequence number of the event within {@link session}. */
+  readonly seq: number
+}
+```
 
 ```ts type-equiv
 /**
@@ -94,6 +103,18 @@ interface RecallQuery {
 }
 ```
 
+```ts type-equiv
+/** A {@link RecallQuery} with every default applied; providers search with this value. */
+interface RecallSpec {
+  readonly resident: ResidentId
+  readonly text: string
+  readonly entities: readonly string[]
+  readonly asOf: Date
+  readonly limit: number
+  readonly minTrust: Trust
+}
+```
+
 `resolveRecallQuery` 把 `RecallQuery` 转为已填充 `asOf`、`entities` 与 `minTrust` 的 `RecallSpec`，并拒绝不是正安全整数的 `limit` 和无效的 `asOf`。provider 用该 spec 搜索，以 `scoreFact` 构造条目，并返回 `selectRecall(items, spec)`。
 
 `selectRecall` 仅当 `validFrom <= asOf`，且 `invalidAt` 不存在或 `invalidAt > asOf`，并且可信等级满足 `minTrust` 时保留条目。排序依次为 `score` 降序、`validFrom` 较晚者优先、`FactId` 较小者优先，最多保留 `limit` 条。因此以过去的 `asOf` 召回会返回后来被失效的事实，而在 `invalidAt` 或之后召回则不会。
@@ -107,9 +128,14 @@ interface RecallQuery {
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */
 type MemoryActor =
-  | { readonly kind: 'human'; readonly principal: PrincipalId }
+  | { readonly kind: 'human'; readonly principal: string }
   | { readonly kind: 'agent'; readonly resident: ResidentId }
   | { readonly kind: 'system'; readonly job: MemorySystemJob }
+```
+
+```ts type-equiv
+/** Provider-internal jobs that invalidate facts: nightly consolidation and replacement by a superseding write. */
+type MemorySystemJob = 'consolidation' | 'supersession'
 ```
 
 `formatActor` 把操作者渲染为 `human:<principal>`、`agent:<resident>` 或 `system:<job>`。agent 操作者只能使自己 resident 的事实失效。
@@ -134,6 +160,16 @@ interface MemoryPage<T> {
   readonly items: readonly T[]
   /** The `after` value that continues the list; absent when this page is the last. */
   readonly next?: FactId
+}
+```
+
+```ts type-equiv
+/** A commitment extracted from an episode; the resident's commitment ledger, not memory, is its system of record. */
+interface EpisodeCommitment {
+  /** Counterparty as extracted, before resolution to a member. */
+  readonly to: string
+  readonly what: string
+  readonly due?: Date
 }
 ```
 
@@ -203,7 +239,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).
 
-Facts are bitemporal in valid time: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.
+Facts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.
 
 Implementations must honor these semantics:
 

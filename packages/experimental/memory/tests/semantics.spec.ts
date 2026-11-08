@@ -2,7 +2,7 @@
 import { SessionId } from '@moonweaveai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import {
-  FactId, MemoryError, PrincipalId, ResidentId, TRUST_LEVELS, compareListedFacts, compareRecallItems, formatActor,
+  FactId, MemoryError, ResidentId, TRUST_LEVELS, compareListedFacts, compareRecallItems, formatActor,
   isCurrentAt, isTrustAtLeast, resolveRecallQuery, scoreFact, selectRecall,
   type MemoryFact, type MemoryItem, type RecallSpec, type Trust,
 } from '../src/index.ts'
@@ -45,6 +45,14 @@ describe('trust', () => {
     expect(scoreFact(fact('a', 1, { trust: 'untrusted' }), 0.8, 0.5)).toMatchObject({ score: 0.4, untrustedMarker: true, trust: 'untrusted' })
     expect(scoreFact(fact('b', 1, { trust: 'internal' }), 0.8, 0.5)).toMatchObject({ score: 0.8, untrustedMarker: false })
     expect(scoreFact(fact('c', 1, { trust: 'verified' }), 0.8, 0.5)).toMatchObject({ score: 0.8, untrustedMarker: false })
+  })
+
+  it('copies exactly the fact fields, keeping invalidAt only when present', () => {
+    const open = scoreFact(fact('d', 1), 1, 1)
+    expect(Object.keys(open).sort()).toEqual(['entities', 'id', 'score', 'source', 'statement', 'trust', 'untrustedMarker', 'validFrom'])
+    const closed = scoreFact({ ...fact('e', 1), invalidAt: at(5), extra: 'dropped' } as MemoryFact, 1, 1)
+    expect(closed.invalidAt).toEqual(at(5))
+    expect(Object.keys(closed)).not.toContain('extra')
   })
 })
 
@@ -107,7 +115,7 @@ describe('selectRecall', () => {
 
 describe('formatActor', () => {
   it('renders each actor kind', () => {
-    expect(formatActor({ kind: 'human', principal: PrincipalId('p1') })).toBe('human:p1')
+    expect(formatActor({ kind: 'human', principal: 'p1' })).toBe('human:p1')
     expect(formatActor({ kind: 'agent', resident })).toBe('agent:r1')
     expect(formatActor({ kind: 'system', job: 'consolidation' })).toBe('system:consolidation')
     expect(formatActor({ kind: 'system', job: 'supersession' })).toBe('system:supersession')

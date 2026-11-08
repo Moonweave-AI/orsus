@@ -1,5 +1,5 @@
 /**
- * Service Definition for `ctx.memory`, a resident's bitemporal fact memory and episode record. Providers such as
+ * Service Definition for `ctx.memory`, a resident's valid-time fact memory and episode record. Providers such as
  * `memory-sqlite` implement the abstract service; model tools and residents consume it.
  * @module @moonweaveai/dsh-experimental-memory
  */
@@ -45,7 +45,7 @@ declare module '@moonweaveai/cordis' {
  * Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it
  * registers as `ctx.memory` (one provider per context).
  *
- * Facts are bitemporal in valid time: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating
+ * Facts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating
  * a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without
  * erasure. Every fact names the Session event it came from and carries a {@link Trust} level.
  *

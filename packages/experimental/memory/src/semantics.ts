@@ -63,7 +63,17 @@ export function resolveRecallQuery(query: RecallQuery, now: Date): RecallSpec {
  */
 export function scoreFact(fact: MemoryFact, relevance: number, untrustedWeight: number): MemoryItem {
   const untrusted = fact.trust === 'untrusted'
-  return { ...fact, score: untrusted ? relevance * untrustedWeight : relevance, untrustedMarker: untrusted }
+  return {
+    id: fact.id,
+    statement: fact.statement,
+    entities: fact.entities,
+    validFrom: fact.validFrom,
+    ...(fact.invalidAt === undefined ? {} : { invalidAt: fact.invalidAt }),
+    source: fact.source,
+    trust: fact.trust,
+    score: untrusted ? relevance * untrustedWeight : relevance,
+    untrustedMarker: untrusted,
+  }
 }
 
 /**

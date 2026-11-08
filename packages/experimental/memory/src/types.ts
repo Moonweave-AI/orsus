@@ -1,9 +1,9 @@
 /** Memory requests, records, and results shared by providers, model tools, and clients. Types only. */
 
 import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { FactId, PrincipalId, ResidentId } from './ids.ts'
+import type { FactId, ResidentId } from './ids.ts'
 
-export type { FactId, PrincipalId, ResidentId } from './ids.ts'
+export type { FactId, ResidentId } from './ids.ts'
 
 /**
  * How far the origin of a fact is trusted, from most to least trusted.
@@ -92,7 +92,7 @@ export interface RecallSpec {
 
 /** Who invalidated a fact; recorded with the invalidation. */
 export type MemoryActor =
-  | { readonly kind: 'human'; readonly principal: PrincipalId }
+  | { readonly kind: 'human'; readonly principal: string }
   | { readonly kind: 'agent'; readonly resident: ResidentId }
   | { readonly kind: 'system'; readonly job: MemorySystemJob }
 

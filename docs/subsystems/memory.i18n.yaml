@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/memory.md
 /memory:
-  en: 9e1cc7f11b5d514b
-  zh: 4e5a8423979a392c
+  en: 697bd582914073e4
+  zh: aeead57cad56b225
 /memory/identities:
-  en: d33d1d1dfa27999d
-  zh: 560c7848d3874f3e
+  en: dc20046f5bfcccf0
+  zh: 2279311ae944fe33
 /memory/facts-and-trust:
   en: e777242896a406f7
   zh: 05b1950789b8c19d

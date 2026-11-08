@@ -1,5 +1,5 @@
 ---
-description: "面向编写 memory provider 与消费方的开发者：resident 记忆的 ctx.memory Service Definition，含双时间轴事实、可信等级与 as-of 召回。"
+description: "面向编写 memory provider 与消费方的开发者：resident 记忆的 ctx.memory Service Definition，含有效时间事实、可信等级与 as-of 召回。"
 kind: "package-reference"
 ---
 
@@ -26,6 +26,8 @@ kind: "package-reference"
 ## 使用本包
 
 消费方读取 `ctx.memory`；provider 包继承 `MemoryService` 并作为插件加载，每个 context 一个 provider。本包不声明配置：权重、调度与存储路径属于 provider。
+
+这是库式的 Service Definition，没有默认 provider。本包不导出插件，`MemoryService` 又是抽象类，因此加载本包什么也不会注册，对未定义的 `ctx.memory` 的首次消费调用会失败。由于没有可在组合行中点名的导出类，像 `dsh-jobs` 那样的 `new.target` 守卫永远不会触发。请改为加载 `memory-sqlite` 等 provider。
 
 | 方法 | 用途 |
 |---|---|
@@ -78,7 +80,7 @@ kind: "package-reference"
 - `compareListedFacts` 为 `listCurrent` 排序。由于排序不依赖列表时刻，翻页期间已列出的事实被失效时，`after` 仍然有效。
 - `formatActor(actor)` 渲染随失效一并存储的文本。
 
-`ResidentId` 与 `PrincipalId` 在此声明，品牌名与 resident 和 Space 包所用的相同；来自任一声明的品牌化值可以互换。`./types` 导出只含类型，供浏览器代码使用。
+`ResidentId` 在此以品牌名 `ResidentId` 声明而不是导入，因为 resident 包依赖 memory，反向导入会形成包循环；来自任一声明的值可以互换。`human` 操作者的 principal 是普通 `string`。`./types` 导出只含类型，供浏览器代码使用。
 
 -----
 
@@ -98,7 +100,7 @@ kind: "package-reference"
 |---|---|
 | [`src/index.ts`](src/index.ts) | 抽象 `MemoryService` 与包导出 |
 | [`src/types.ts`](src/types.ts) | 请求、记录与结果；仅含类型 |
-| [`src/ids.ts`](src/ids.ts) | `FactId`、`ResidentId`、`PrincipalId` 品牌与构造函数 |
+| [`src/ids.ts`](src/ids.ts) | `FactId` 与 `ResidentId` 品牌与构造函数 |
 | [`src/semantics.ts`](src/semantics.ts) | as-of 可见性、可信度加权、排序、请求解析 |
 | [`src/errors.ts`](src/errors.ts) | `MemoryError` 及其 code 分类 |
 
@@ -131,7 +133,7 @@ kind: "package-reference"
 - **不支持事务时间查询**——`asOf` 只选取有效时刻；调用方无法询问记忆在过去某一时刻包含什么，追溯失效会从此改变过去时刻的结果。
 - **没有 episode 读取**——`recordEpisode` 没有对应的读取方法，episode 中的承诺是为承诺账本传递的，不在此处查询。
 - **没有过程性技能或人物模型**——服务只存储事实与 episode。
-- **`MemoryWrite` 上的 `supersedes`**——该字段扩展了 Agent Note 的 `MemoryWrite`，使提取流程能指明新事实所取代的事实；Note 列出的形态不含该字段。
+- **`MemoryWrite` 上的 `supersedes`**——该字段扩展了 Agent Note 的 `MemoryWrite`，使提取流程能指明新事实所取代的事实；Note 中的接口尚未列出该字段。
 
 -----
 

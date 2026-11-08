@@ -16,7 +16,9 @@ export function FactId(id: string): FactId {
 
 /**
  * Identifies one resident, the owner of every memory record.
- * The brand name is shared with the resident package's identity: both declarations denote the same values.
+ * Declared here, not imported from the resident package, because that package depends on memory and an import back
+ * would form a package cycle. The brand name `ResidentId` is the same, so values from either declaration are
+ * interchangeable.
  */
 export type ResidentId = Branded<'ResidentId'>
 
@@ -27,19 +29,4 @@ export type ResidentId = Branded<'ResidentId'>
  */
 export function ResidentId(id: string): ResidentId {
   return brandString<ResidentId>(id)
-}
-
-/**
- * Identifies one human principal, the actor of a manual invalidation.
- * The brand name is shared with the principal identity used by the resident and Space packages.
- */
-export type PrincipalId = Branded<'PrincipalId'>
-
-/**
- * Brand a human principal id.
- * @param id - principal identity.
- * @returns the same string branded as a principal identity.
- */
-export function PrincipalId(id: string): PrincipalId {
-  return brandString<PrincipalId>(id)
 }

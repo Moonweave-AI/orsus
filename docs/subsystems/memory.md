@@ -2,11 +2,11 @@
 
 English | [中文](memory.zh.md)
 
-The experimental memory Service Definition stores what a resident knows as bitemporal facts and episode summaries. This page records the shared types and semantics from [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) and [`semantics.ts`](../../packages/experimental/memory/src/semantics.ts); the [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) owns the decisions. `ctx.memory` is an abstract service: providers store and index, and consumers recall and write.
+The experimental memory Service Definition stores what a resident knows as valid-time facts and episode summaries. This page records the shared types and semantics from [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) and [`semantics.ts`](../../packages/experimental/memory/src/semantics.ts); the [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) owns the decisions. `ctx.memory` is an abstract service: providers store and index, and consumers recall and write.
 
 ## Identities
 
-`FactId`, `ResidentId`, and `PrincipalId` are [branded](core.md#branded-ids) strings. A `FactId` is unique across residents and stays valid after its fact is invalidated, because invalidation never deletes a row. `ResidentId` and `PrincipalId` use the brand names that the resident and Space packages use, so values from either declaration are interchangeable.
+`FactId` and `ResidentId` are [branded](core.md#branded-ids) strings. A `FactId` is unique across residents and stays valid after its fact is invalidated, because invalidation never deletes a row. `ResidentId` is declared in this package under the brand name `ResidentId` instead of being imported, because the resident package depends on memory and an import back would form a package cycle; values from either declaration are interchangeable. The principal of a `human` actor is a plain `string`.
 
 ## Facts and trust
 
@@ -26,6 +26,15 @@ type Trust = 'verified' | 'internal' | 'untrusted'
 ```
 
 `recall` multiplies the score of an `untrusted` fact by the provider's configured weight and sets `untrustedMarker`. `minTrust` admits facts at that level or more trusted; omitted, it admits every level.
+
+```ts type-equiv
+/** The Session event a fact was derived from; every memory write names one. */
+interface MemorySource {
+  readonly session: SessionId
+  /** Sequence number of the event within {@link session}. */
+  readonly seq: number
+}
+```
 
 ```ts type-equiv
 /**
@@ -94,6 +103,18 @@ interface RecallQuery {
 }
 ```
 
+```ts type-equiv
+/** A {@link RecallQuery} with every default applied; providers search with this value. */
+interface RecallSpec {
+  readonly resident: ResidentId
+  readonly text: string
+  readonly entities: readonly string[]
+  readonly asOf: Date
+  readonly limit: number
+  readonly minTrust: Trust
+}
+```
+
 `resolveRecallQuery` turns a `RecallQuery` into a `RecallSpec` with `asOf`, `entities`, and `minTrust` filled in, and rejects a `limit` that is not a positive safe integer and an invalid `asOf`. A provider searches with the spec, builds items with `scoreFact`, and returns `selectRecall(items, spec)`.
 
 `selectRecall` keeps an item only when `validFrom <= asOf` and (`invalidAt` is absent or `invalidAt > asOf`), and its trust meets `minTrust`. It orders items by descending `score`, then later `validFrom`, then smaller `FactId`, and keeps at most `limit`. A recall with a past `asOf` therefore returns a fact that was later invalidated, and a recall at or after `invalidAt` does not.
@@ -107,9 +128,14 @@ Time is valid time only: the service has no query for the facts a resident held 
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */
 type MemoryActor =
-  | { readonly kind: 'human'; readonly principal: PrincipalId }
+  | { readonly kind: 'human'; readonly principal: string }
   | { readonly kind: 'agent'; readonly resident: ResidentId }
   | { readonly kind: 'system'; readonly job: MemorySystemJob }
+```
+
+```ts type-equiv
+/** Provider-internal jobs that invalidate facts: nightly consolidation and replacement by a superseding write. */
+type MemorySystemJob = 'consolidation' | 'supersession'
 ```
 
 `formatActor` renders an actor as `human:<principal>`, `agent:<resident>`, or `system:<job>`. An agent actor may invalidate only its own resident's facts.
@@ -134,6 +160,16 @@ interface MemoryPage<T> {
   readonly items: readonly T[]
   /** The `after` value that continues the list; absent when this page is the last. */
   readonly next?: FactId
+}
+```
+
+```ts type-equiv
+/** A commitment extracted from an episode; the resident's commitment ledger, not memory, is its system of record. */
+interface EpisodeCommitment {
+  /** Counterparty as extracted, before resolution to a member. */
+  readonly to: string
+  readonly what: string
+  readonly due?: Date
 }
 ```
 
@@ -203,7 +239,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).
 
-Facts are bitemporal in valid time: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.
+Facts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.
 
 Implementations must honor these semantics:
 

@@ -2,16 +2,26 @@
 import { Context } from '@moonweaveai/cordis'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { describe, expect, it } from 'vitest'
-import { FactId, MemoryError, MemoryService, PrincipalId, ResidentId, type MemoryWrite } from '../src/index.ts'
+import { FactId, MemoryError, MemoryService, ResidentId, type MemoryWrite } from '../src/index.ts'
 import { InMemoryMemory } from './in-memory-memory.ts'
 
 const alice = ResidentId('alice')
 const bob = ResidentId('bob')
-const human = { kind: 'human', principal: PrincipalId('owner') } as const
+const human = { kind: 'human', principal: 'owner' } as const
 const at = (day: number): Date => new Date(Date.UTC(2026, 10, day))
 const source = { session: SessionId('s1'), seq: 7 }
 const write = (statement: string, extra: Partial<MemoryWrite> = {}): MemoryWrite =>
   ({ resident: alice, statement, entities: [], validFrom: at(1), source, trust: 'internal', ...extra })
+
+async function failure(run: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await run()
+  } catch (error: unknown) {
+    if (error instanceof MemoryError) return [error.code, error.fact]
+    throw error
+  }
+  return 'resolved'
+}
 
 async function provider(now = { value: at(10) }, untrustedWeight = 0.3) {
   const ctx = new Context()
@@ -61,6 +71,20 @@ describe('as-of recall through a provider', () => {
     expect(next).not.toBe(old)
   })
 
+  it('stores no fact when the superseded fact is unknown, foreign, or already invalid', async () => {
+    const { memory } = await provider()
+    const foreign = await memory.remember(write('bob fact', { resident: bob }))
+    const closed = await memory.remember(write('closed fact'))
+    await memory.invalidate(closed, at(4), 'done', human)
+    const before = memory.rows.size
+    const attempt = (supersedes: FactId) => failure(() => memory.remember(write('replacement', { validFrom: at(6), supersedes })))
+    expect(await attempt(FactId('missing'))).toEqual(['MEMORY_FACT_NOT_FOUND', 'missing'])
+    expect(await attempt(foreign)).toEqual(['MEMORY_FORBIDDEN', foreign])
+    expect(await attempt(closed)).toEqual(['MEMORY_FACT_ALREADY_INVALID', closed])
+    expect(memory.rows.size).toBe(before)
+    expect(memory.rows.get(foreign)?.fact.invalidAt).toBeUndefined()
+  })
+
   it('weights and marks untrusted facts and honors minTrust', async () => {
     const { memory } = await provider(undefined, 0.5)
     await memory.remember(write('deploy key is rotated weekly', { trust: 'untrusted' }))
@@ -68,6 +92,12 @@ describe('as-of recall through a provider', () => {
     const all = await memory.recall({ resident: alice, text: 'deploy key', limit: 5 })
     expect(all.map(entry => [entry.trust, entry.score, entry.untrustedMarker])).toEqual([['verified', 2, false], ['untrusted', 1, true]])
     expect((await memory.recall({ resident: alice, text: 'deploy key', limit: 5, minTrust: 'internal' })).map(entry => entry.trust)).toEqual(['verified'])
+  })
+
+  it('matches entities case-insensitively', async () => {
+    const { memory } = await provider()
+    await memory.remember(write('quarterly plan', { entities: ['Q4'] }))
+    expect(await memory.recall({ resident: alice, text: 'unrelated', entities: ['q4'], limit: 5 })).toHaveLength(1)
   })
 
   it('returns only the addressed resident facts and honors entities', async () => {
@@ -89,15 +119,7 @@ describe('invalidate failures', () => {
   it('names the code and the fact, and leaves the fact unchanged', async () => {
     const { memory } = await provider()
     const id = await memory.remember(write('fact', { validFrom: at(3) }))
-    const code = async (run: () => Promise<void>): Promise<unknown> => {
-      try {
-        await run()
-      } catch (error: unknown) {
-        if (error instanceof MemoryError) return [error.code, error.fact]
-        throw error
-      }
-      return 'resolved'
-    }
+    const code = failure
     expect(await code(() => memory.invalidate(FactId('missing'), at(5), 'x', human))).toEqual(['MEMORY_FACT_NOT_FOUND', 'missing'])
     expect(await code(() => memory.invalidate(id, at(5), 'x', { kind: 'agent', resident: bob }))).toEqual(['MEMORY_FORBIDDEN', id])
     expect(await code(() => memory.invalidate(id, at(2), 'x', human))).toEqual(['MEMORY_INVALID_INTERVAL', id])
@@ -122,6 +144,23 @@ describe('listing and episodes', () => {
     const second = await memory.listCurrent(alice, { limit: 2, after: b })
     expect(second.items.map(entry => entry.id)).toEqual([a])
     expect(second.next).toBeUndefined()
+  })
+
+  it('keeps the cursor valid when the cursor fact is invalidated between pages', async () => {
+    const { memory } = await provider()
+    const a = await memory.remember(write('a', { validFrom: at(1) }))
+    const b = await memory.remember(write('b', { validFrom: at(2) }))
+    await memory.remember(write('c', { validFrom: at(3) }))
+    await memory.invalidate(b, at(4), 'wrong', human)
+    expect((await memory.listCurrent(alice, { limit: 5, after: b })).items.map(entry => entry.id)).toEqual([a])
+  })
+
+  it('rejects an unknown or foreign cursor and a non-positive limit', async () => {
+    const { memory } = await provider()
+    const foreign = await memory.remember(write('bob fact', { resident: bob }))
+    expect(await failure(() => memory.listCurrent(alice, { limit: 2, after: FactId('missing') }))).toEqual(['MEMORY_FACT_NOT_FOUND', 'missing'])
+    expect(await failure(() => memory.listCurrent(alice, { limit: 2, after: foreign }))).toEqual(['MEMORY_FACT_NOT_FOUND', foreign])
+    expect(await failure(() => memory.listCurrent(alice, { limit: 0 }))).toEqual(['MEMORY_INVALID_REQUEST', undefined])
   })
 
   it('accepts episodes and consolidation windows', async () => {

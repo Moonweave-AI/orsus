@@ -1,5 +1,5 @@
 ---
-description: "The ctx.memory Service Definition for resident memory: bitemporal facts, trust levels, and as-of recall, for developers writing memory providers and consumers."
+description: "The ctx.memory Service Definition for resident memory: valid-time facts, trust levels, and as-of recall, for developers writing memory providers and consumers."
 kind: "package-reference"
 ---
 
@@ -26,6 +26,8 @@ English | [中文](README.zh.md)
 ## Use this package
 
 Consumers read `ctx.memory`; a provider package extends `MemoryService` and is loaded as a plugin, one provider per context. The package declares no configuration: weights, schedules, and storage paths belong to the provider.
+
+This is a library-style Service Definition with no default provider. The package exports no plugin, and `MemoryService` is abstract, so loading the package registers nothing and the first consumer call on an undefined `ctx.memory` fails. Because no exported class can be named in a composition row, a `new.target` guard like the one in `dsh-jobs` would never fire. Load a provider such as `memory-sqlite` instead.
 
 | Method | Purpose |
 |---|---|
@@ -78,7 +80,7 @@ Extend `MemoryService`, implement the six methods, and compose the helpers so ev
 - `compareListedFacts` orders `listCurrent`. Because the order does not depend on the listing instant, `after` stays valid when a listed fact is invalidated between pages.
 - `formatActor(actor)` renders the text stored with an invalidation.
 
-`ResidentId` and `PrincipalId` are declared here with the same brand names the resident and Space packages use; branded values from either declaration are interchangeable. The `./types` export carries the types alone for browser code.
+`ResidentId` is declared here under the brand name `ResidentId` rather than imported, because the resident package depends on memory and an import back would form a package cycle; values from either declaration are interchangeable. The principal of a `human` actor is a plain `string`. The `./types` export carries the types alone for browser code.
 
 -----
 
@@ -98,7 +100,7 @@ The trust weight is applied by the provider because the weight is provider confi
 |---|---|
 | [`src/index.ts`](src/index.ts) | Abstract `MemoryService` and the package exports |
 | [`src/types.ts`](src/types.ts) | Requests, records, and results; types only |
-| [`src/ids.ts`](src/ids.ts) | `FactId`, `ResidentId`, `PrincipalId` brands and constructors |
+| [`src/ids.ts`](src/ids.ts) | `FactId` and `ResidentId` brands and constructors |
 | [`src/semantics.ts`](src/semantics.ts) | As-of visibility, trust weighting, ordering, request resolution |
 | [`src/errors.ts`](src/errors.ts) | `MemoryError` and its code taxonomy |
 
@@ -131,7 +133,7 @@ No direct effect; the consuming packages own any request-prefix changes.
 - **No transaction-time queries** — `asOf` selects a validity instant only; a caller cannot ask what the memory contained at a past moment, and a retroactive invalidation changes past-instant results from then on.
 - **No episode read** — `recordEpisode` has no matching read method, and commitments in an episode are carried for the commitment ledger rather than queried here.
 - **No procedural skills or person models** — the service stores facts and episodes only.
-- **`supersedes` on `MemoryWrite`** — the field extends the Agent Note's `MemoryWrite` so extraction can name the fact a new one replaces; the Note lists the shape without it.
+- **`supersedes` on `MemoryWrite`** — the field extends the Agent Note's `MemoryWrite` so extraction can name the fact a new one replaces; the Note's interface does not list it yet.
 
 -----
 

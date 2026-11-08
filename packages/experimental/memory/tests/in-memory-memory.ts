@@ -23,7 +23,8 @@ export class InMemoryMemory extends MemoryService {
     const words = spec.text.toLowerCase().split(/\s+/).filter(Boolean)
     const candidates = [...this.rows.values()].filter(row => row.resident === spec.resident).map(({ fact }) => {
       const hits = words.filter(word => fact.statement.toLowerCase().includes(word)).length
-      const entityHits = spec.entities.filter(entity => fact.entities.includes(entity)).length
+      const known = fact.entities.map(entity => entity.toLowerCase())
+      const entityHits = spec.entities.filter(entity => known.includes(entity.toLowerCase())).length
       return scoreFact(fact, hits + entityHits, this.untrustedWeight)
     }).filter(item => item.score > 0)
     return selectRecall(candidates, spec)
@@ -31,6 +32,10 @@ export class InMemoryMemory extends MemoryService {
 
   async remember(write: MemoryWrite): Promise<FactId> {
     if (write.supersedes !== undefined) {
+      const replaced = this.rows.get(write.supersedes)
+      if (replaced !== undefined && replaced.resident !== write.resident) {
+        throw new MemoryError('foreign fact', 'MEMORY_FORBIDDEN', { fact: write.supersedes })
+      }
       await this.invalidate(write.supersedes, write.validFrom, 'superseded', { kind: 'system', job: 'supersession' })
     }
     const id = FactId(`fact-${this.next++}`)
@@ -54,13 +59,20 @@ export class InMemoryMemory extends MemoryService {
   }
 
   async listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>> {
+    if (!Number.isSafeInteger(page.limit) || page.limit < 1) {
+      throw new MemoryError(`page limit must be a positive safe integer, got ${page.limit}`, 'MEMORY_INVALID_REQUEST')
+    }
     const now = this.now()
     const current = [...this.rows.values()].filter(row => row.resident === resident).map(row => row.fact)
       .filter(fact => isCurrentAt(fact, now)).sort(compareListedFacts)
-    const start = page.after === undefined ? 0 : current.findIndex(fact => fact.id === page.after) + 1
-    const items = current.slice(start, start + page.limit)
+    const cursor = page.after === undefined ? undefined : this.rows.get(page.after)
+    if (page.after !== undefined && (cursor === undefined || cursor.resident !== resident)) {
+      throw new MemoryError(`unknown fact ${page.after}`, 'MEMORY_FACT_NOT_FOUND', { fact: page.after })
+    }
+    const remaining = cursor === undefined ? current : current.filter(fact => compareListedFacts(fact, cursor.fact) > 0)
+    const items = remaining.slice(0, page.limit)
     const last = items.at(-1)
-    return start + page.limit < current.length && last !== undefined ? { items, next: last.id } : { items }
+    return remaining.length > page.limit && last !== undefined ? { items, next: last.id } : { items }
   }
 
   async recordEpisode(episode: MemoryEpisode): Promise<void> {
