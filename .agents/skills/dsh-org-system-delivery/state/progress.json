@@ -33,6 +33,24 @@
  },
  "log": [
   "2026-11-08 bootstrap complete: org/integration pushed; doc checks (note-format, note-classification, translation-pairing, md-links, doc-refs) passed; started P0-3 P0-5 P1-B1 P1-B5 U1-1",
-  "2026-11-08 P0-3 merged (5675ead3): reviewer approved after fixes; verify-agent-note-format, -classification, verify-translation-pairing, verify-md-links, verify-doc-refs passed on org/integration after merge. Also: design-note ts blocks marked ignore-check (doc-typecheck), probationPassRate added to identifiers.md, workforce note probation wording aligned. Builders re-spawned twice after rate-limit and connection errors."
- ]
+  "2026-11-08 P0-3 merged (5675ead3): reviewer approved after fixes; verify-agent-note-format, -classification, verify-translation-pairing, verify-md-links, verify-doc-refs passed on org/integration after merge. Also: design-note ts blocks marked ignore-check (doc-typecheck), probationPassRate added to identifiers.md, workforce note probation wording aligned. Builders re-spawned twice after rate-limit and connection errors.",
+  "2026-11-08 P0-5/P1-B1/P1-B5 reviewed; fix rounds sent. Lead amendments: snake_case storage names, resident one-domain layout, P0-5 clock design. Extra work package clock-port-1 created. Pre-existing on org/integration: gen-module-graph --check stale; vendor rescope check crashes (git ls-files ENOBUFS)."
+ ],
+ "extra": {
+  "clock-port-1": {
+   "title": "Shared Clock port in packages/util/time",
+   "deps": [
+    "P0-5"
+   ],
+   "paths": [
+    "packages/util/time",
+    "packages/test-support/agent-loop-testkit/src/fake-clock.ts"
+   ],
+   "out": "Zero-dependency Clock interface (now, setTimeout, clearTimeout, setInterval, clearInterval, opaque timer handle) and systemClock in packages/util/time; FakeClock satisfies Clock",
+   "mustLandBefore": [
+    "P1-B3"
+   ],
+   "reason": "P0-5 review: no clock seam existed; duty, rituals, autonomy and resident idle close each need one shared port"
+  }
+ }
 }
