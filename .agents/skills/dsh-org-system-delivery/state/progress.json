@@ -31,7 +31,7 @@
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Owner kept full-file coverage and authorized serial workspace/space ownership for Space authentication. U1-1 temporarily owns only client/ui-space test work; baseline Registry coverage is checkpointed. Client entry tranche covered 58 more V8 locations, now 45.21% lines in focused output."
+   "note": "Owner kept the full-file gate. Serialized Space authentication source is reviewed and frozen, so U1-1 can resume disjoint Registry test coverage as well as Client tests. Assembled Client entry now reaches 200/230 lines in focused coverage; no full-file exception."
   },
   "P1-B8": {
    "branch": "org/P1/P1-B8",
@@ -41,7 +41,7 @@
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Owner approved original expiry and hash-backed revocation verifier. Temporarily owns workspace/space while U1-1 works only on disjoint Client tests."
+   "note": "Independent re-review approved the Host-only Space login verifier and irreversible membership revocation. Space source is frozen and released; remaining ownership is Connection, transport adapter and generated docs. Full-file coverage is pending inherited Space Registry paths."
   }
  },
  "parked": {},
@@ -96,7 +96,8 @@
   "Owner approved P1-B8 extraction design, including durable range/attempt ledger, tool isolation, atomic idempotent SQLite receipt, conservative trust and P2-owned commitments.",
   "Owner chose a Space-bound RPC connection for resident profile authentication. Added the separate space-peer-auth prerequisite to resident-profile-host.",
   "Parked space-peer-auth under condition 5. Existing Space login APIs omit original expiry and token-free revocation; the proposed safe verifier requires a path owned by U1-1. Owner decision requested in Chinese.",
-  "Owner approved the Space login expiry and hash-backed revocation verifier and serial ownership. Assigned workspace/space to space-peer-auth and limited U1-1 to disjoint Client test work until that interface is merged."
+  "Owner approved the Space login expiry and hash-backed revocation verifier and serial ownership. Assigned workspace/space to space-peer-auth and limited U1-1 to disjoint Client test work until that interface is merged.",
+  "The Space Host-only verifier passed independent re-review. Released workspace/space after freezing its source changes, so U1-1 can resume Registry coverage without concurrent Space source edits."
  ],
  "extra": {
   "clock-port-1": {
