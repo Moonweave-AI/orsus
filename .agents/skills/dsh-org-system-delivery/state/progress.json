@@ -29,19 +29,12 @@
   "P1-B3": {
    "branch": "org/P1/P1-B3",
    "worktree": "../cantilune-org-worktrees/P1-B3",
-   "note": "13 uncommitted files; resume"
-  },
-  "verify-P1-B2": {
-   "branch": "org/integration",
-   "worktree": "(review only)"
+   "note": "13 uncommitted files; resume; also carries the verify-P1-B2 JSDoc fix"
   },
   "verify-P1-B6": {
-   "branch": "org/integration",
-   "worktree": "(review only)"
-  },
-  "verify-clock-port-1": {
-   "branch": "org/integration",
-   "worktree": "(review only)"
+   "branch": "org/P1/verify-P1-B6",
+   "worktree": "../cantilune-org-worktrees/verify-P1-B6",
+   "note": "also fixes verify-clock-port-1 (lockfile)"
   }
  },
  "parked": {},
@@ -58,7 +51,8 @@
   "2026-11-08 clock-port-1 merged (23d1c75f): Clock interface, systemClock and FakeClock contract; 100% per-file coverage on modified files, build:check passed, verify-export-jsdoc passed, verify-translation-pairing passed, gen-module-graph --check passed; reviewed by independent reviewer, pnpm-workspace reverted; merged into org/integration and pushed.",
   "2026-11-08 P1-B2 merged: charter validation and approval references; 94 tests in resident passed with 100% coverage, build:check passed, verify-export-jsdoc and verify-translation-pairing passed, README summary word budget resolved; merged into org/integration.",
   "2026-11-08 P1-B6 merged: memory-sqlite provider; bitemporal facts, entities, episodes, FTS5 trigram, monotonic SCHEMA_VERSION=1, optional cosine vectors; 96 tests passing with 100% per-file coverage; independent review passed; merged into org/integration.",
-  "2026-11-08 Lead handover to session 'Cantilune agent-human cooperation system': previous Lead's subagents confirmed stopped; unreviewed U1-1 merge aborted (backup outside repo); verification reviews queued for clock-port-1, P1-B2, P1-B6; see state/notes.md and state/reviews/U1-1.md."
+  "2026-11-08 Lead handover to session 'Cantilune agent-human cooperation system': previous Lead's subagents confirmed stopped; unreviewed U1-1 merge aborted (backup outside repo); verification reviews queued for clock-port-1, P1-B2, P1-B6; see state/notes.md and state/reviews/U1-1.md.",
+  "2026-11-08 verification review done (state/reviews/verify-merged.md): one blocking finding each in clock-port-1, P1-B2, P1-B6; fixes assigned to org/P1/verify-P1-B6 and the P1-B3 builder."
  ],
  "extra": {
   "clock-port-1": {
