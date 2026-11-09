@@ -31,30 +31,20 @@
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Owner kept the 100% full-file gate. Affected union passed 1147 tests with one skip. Three Registry test tranches closed 138 reported gap locations and project 96.31% Registry line coverage; a fresh union is still required, and five other files remain below threshold. Verified fixture-only GIF and additive inspection replay available."
+   "note": "Owner kept full-file coverage and authorized serial workspace/space ownership for Space authentication. U1-1 temporarily owns only client/ui-space test work; baseline Registry coverage is checkpointed. Client entry tranche covered 58 more V8 locations, now 45.21% lines in focused output."
   },
   "P1-B8": {
    "branch": "org/P1/P1-B8",
    "worktree": "../cantilune-org-worktrees/P1-B8",
    "note": "Owner approved extraction design. Resident, memory and SQLite runtime ownership stays with P1-B8 during implementation."
+  },
+  "space-peer-auth": {
+   "branch": "org/P1/space-peer-auth",
+   "worktree": "../cantilune-org-worktrees/space-peer-auth",
+   "note": "Owner approved original expiry and hash-backed revocation verifier. Temporarily owns workspace/space while U1-1 works only on disjoint Client tests."
   }
  },
- "parked": {
-  "resident-profile-host": {
-   "condition": 6,
-   "evidence": "Production Typert peers identify the Host owner only and carry no Space member identity. Space login tokens are separate, and the unary RPC path has no Space credential metadata or no-capture contract.",
-   "decision": "Choose how the profile controller establishes a verified human Space member.",
-   "recommendation": "Use a Space-bound authenticated peer with an explicit transport lifecycle and current Space membership and persona-page ACL checks. A verified bearer route would require a no-capture or redaction contract.",
-   "branch": "org/P1/resident-profile-host",
-   "worktree": "../cantilune-org-worktrees/resident-profile-host",
-   "draft": "reviews/resident-profile-auth-proposed.md",
-   "blocks": [
-    "U1-5",
-    "P1-B10",
-    "P1-Q1"
-   ]
-  }
- },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -103,7 +93,10 @@
   "Merged P1-B9 after independent review, 156 affected tests with 100% coverage, all 7 artifact gates, 2 aggregate checks, 3 built keyless replays, 2-process real Loader smoke and 43 documentation gates. Scheduled P1-B8 next while the profile Host authentication seam is under audit.",
   "Parked resident-profile-host pending owner decision on Space identity at the transport. Existing production Typert peer distinguishes only the Host owner. The design draft records the peer and verified bearer options and shared atomic mutation checks.",
   "Parked P1-B8 under stop condition 6. Proposed bounded opt-in extraction, tool isolation, durable retry and atomic memory receipt, and P2-owned commitment promotion and duty trust.",
-  "Owner approved P1-B8 extraction design, including durable range/attempt ledger, tool isolation, atomic idempotent SQLite receipt, conservative trust and P2-owned commitments."
+  "Owner approved P1-B8 extraction design, including durable range/attempt ledger, tool isolation, atomic idempotent SQLite receipt, conservative trust and P2-owned commitments.",
+  "Owner chose a Space-bound RPC connection for resident profile authentication. Added the separate space-peer-auth prerequisite to resident-profile-host.",
+  "Parked space-peer-auth under condition 5. Existing Space login APIs omit original expiry and token-free revocation; the proposed safe verifier requires a path owned by U1-1. Owner decision requested in Chinese.",
+  "Owner approved the Space login expiry and hash-backed revocation verifier and serial ownership. Assigned workspace/space to space-peer-auth and limited U1-1 to disjoint Client test work until that interface is merged."
  ],
  "extra": {
   "clock-port-1": {
@@ -209,7 +202,8 @@
    "deps": [
     "P1-B3",
     "P1-B6",
-    "P1-B9"
+    "P1-B9",
+    "space-peer-auth"
    ],
    "paths": [
     "packages/experimental/resident-profile-controller",
@@ -247,6 +241,25 @@
    ],
    "out": "Scope supplement for P1-B8. Implement opt-in bounded logged maintenance, denied tools, durable range ledger and atomic idempotent memory receipt, with conservative trust and P2-owned commitment promotion.",
    "reason": "Owner approved the P1-B8 extraction design amendment."
+  },
+  "space-peer-auth": {
+   "title": "Bind verified Space human identity to an RPC connection",
+   "deps": [
+    "P1-B9"
+   ],
+   "paths": [
+    "packages/api/gateway",
+    "packages/typert/protocol",
+    "packages/client/connection",
+    "packages/experimental/space-peer-auth",
+    "packages/workspace/space"
+   ],
+   "out": "Provide an opt-in Space authentication transport seam, bind a verified login to its own connection or per-login peer, carry exact Space and human principal as trusted invocation metadata, and reject unbound/expired/revoked identity without changing existing Host-owner behavior.",
+   "verify": "Source and Loader tests for trusted login, separate peers, forged identity denial, expiration/revocation and redacted/no-capture credential path.",
+   "mustLandBefore": [
+    "resident-profile-host"
+   ],
+   "reason": "Owner selected a Space-bound RPC peer, without bearer parameters on the profile controller."
   }
  },
  "approvedDecisions": {
@@ -255,6 +268,8 @@
   "U1-5": "reviews/U1-5-proposed.md",
   "resident-memory-link": "reviews/resident-memory-link-proposed.md",
   "P1-B4": "reviews/P1-B4-proposed.md",
-  "P1-B8": "reviews/P1-B8-proposed.md"
+  "P1-B8": "reviews/P1-B8-proposed.md",
+  "resident-profile-host": "reviews/resident-profile-auth-proposed.md#space-bound-peer-option",
+  "space-peer-auth": "reviews/space-peer-auth-proposed.md"
  }
 }
