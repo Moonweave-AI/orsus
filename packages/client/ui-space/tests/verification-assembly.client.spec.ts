@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+/** Verification records and project execution feedback in the mounted Teams panel. */
+import { expect, onTestFinished, vi } from 'vitest'
+import { fireEvent, within } from '@testing-library/react'
+import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
+import { createClientTest, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
+import { structuredPlan } from '@moonweaveai/dsh-space/types'
+import { en } from '../src/client/locales.ts'
+import { api } from './space-api.ts'
+
+usePinnedBrowserLanguages('en-US')
+
+const test = createClientTest({ roster: webApp }, { mount: true })
+
+test('opens retained verification history on demand while showing a refused project execution read', async ({ mock, start }) => {
+  const host = await api({ revisionPageLimit: 1 })
+  onTestFinished(host.dispose)
+  const { space: registry, ctx: { teamController, spaceController } } = host
+  const space = await registry.createSpace('Verification work')
+  const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'project',
+    action: 'create', project: { title: 'Instrument checks' } })
+  const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Verifier', duty: 'Verify calibration', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const draft = await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', requestId: 'plan',
+    action: 'create_draft', expectedRevision: 0, plan: structuredPlan.parse({ goal: 'Verify calibration', phases: [],
+      milestones: [{ id: 'calibration', title: 'Calibration', taskIds: [], acceptance: ['Check measurement units'] }] }) })
+  await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', requestId: 'activate',
+    action: 'activate', expectedRevision: draft.revision })
+  const spec = { planVersion: 1, assigneeAgentId: agent.id, policyScope: 'fixture-policy', inputs: [], dependencies: [],
+    sourceEvidence: [], sourceDigest: 'source-v1', deliveryBaselineId: null, instruction: 'Check measurement units',
+    agreement: { objective: 'Check calibration', acceptanceCriteria: ['Units recorded'], expectedOutputs: ['Calibration report'] } }
+  const allocation = { projectId: project.projectId, milestoneId: 'calibration', projectRunId: 'verification-execution',
+    actorId: 'owner', title: 'Calibration checks', maxAttempts: 2 }
+  const older = await registry.ensureVerificationCase({ ...allocation, requestId: 'first', spec }, () => {})
+  const latest = await registry.ensureVerificationCase({ ...allocation, requestId: 'latest',
+    spec: { ...spec, agreement: { ...spec.agreement, acceptanceCriteria: ['Units and tolerances recorded'] } },
+  }, () => {})
+  expect(latest.caseId).not.toBe(older.caseId)
+  const firstPage = registry.verificationHistory(latest.targetId, 'owner', { limit: 1 })
+  const nextCursor = firstPage.nextCursor
+  if (nextCursor === null) throw new Error('The two retained cases must have a continuation cursor')
+  const firstLabel = firstPage.items[0]?.id === latest.caseId ? 'verification.currentCase' : 'verification.historicalCase'
+  const secondLabel = firstLabel === 'verification.currentCase' ? 'verification.historicalCase' : 'verification.currentCase'
+
+  const targets = vi.fn((request: Parameters<typeof spaceController.verificationTargets>[0]) => ({
+    ok: true, value: spaceController.verificationTargets(request),
+  }))
+  const history = vi.fn((request: Parameters<typeof spaceController.verificationHistory>[0]) => ({
+    ok: true, value: spaceController.verificationHistory(request),
+  }))
+  const denied = 'Project execution details require local product access.'
+  const projectState = vi.fn().mockResolvedValue({
+    ok: false, error: new RemoteError('space/forbidden', denied, {}),
+  })
+  mock.load({ unary: {
+    'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
+    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/nativeProjectState': projectState,
+    'teams/overview': (request: Parameters<typeof teamController.overview>[0]) => ({
+      ok: true, value: teamController.overview(request),
+    }),
+    'space/verificationTargets': targets, 'space/verificationHistory': history,
+  } })
+
+  const { container } = await start()
+  if (container === undefined) throw new Error('The Teams panel requires the mounted Web shell')
+  const web = within(container)
+  fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
+  const section = await web.findByRole('region', { name: en['verification.history'] }, { timeout: 5000 })
+  const verification = within(section)
+  const milestone = await verification.findByText('calibration · Calibration checks', {}, { timeout: 5000 })
+  expect(targets).toHaveBeenCalledWith({ projectId: project.projectId, actorId: 'owner' })
+  expect(history).not.toHaveBeenCalled()
+
+  const execution = await web.findByRole('region', { name: en['native.automaticVerification'] }, { timeout: 5000 })
+  expect((await within(execution).findByRole('alert', {}, { timeout: 5000 })).textContent).toContain(denied)
+  expect(projectState).toHaveBeenCalledWith({ projectId: project.projectId })
+
+  fireEvent.click(milestone)
+  expect(await verification.findByText(en[firstLabel], {}, { timeout: 5000 })).toBeDefined()
+  expect(history).toHaveBeenCalledWith({ targetId: latest.targetId, actorId: 'owner' })
+  fireEvent.click(await verification.findByRole('button', { name: en['verification.older'] }, { timeout: 5000 }))
+  expect(await verification.findByText(en[secondLabel], {}, { timeout: 5000 })).toBeDefined()
+  expect(history).toHaveBeenCalledWith({ targetId: latest.targetId, actorId: 'owner', cursor: nextCursor })
+}, 60_000)
