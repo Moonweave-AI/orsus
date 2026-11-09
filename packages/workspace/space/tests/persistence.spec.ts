@@ -183,6 +183,56 @@ describe('space comment persistence', () => {
     expect(restored.snapshot(space.id).comments.filter(comment => comment.parentId === answered.id)).toHaveLength(1)
   })
 
+  it('reconciles interrupted replies only when their recorded local process has stopped', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Reviewer', duty: 'Review', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const page = await registry.createPage({ spaceId: space.id, title: 'Discussion',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    const request = { pageId: page.page.id, revisionId: page.revision.id, anchor: 'page', authorId: 'owner',
+      body: 'Review this', mentionedPrincipalIds: [agent.id] }
+    const missing = (await registry.addComment(request)).comment
+    const saved = (await registry.addComment(request)).comment
+    const live = (await registry.addComment(request)).comment
+    const denied = (await registry.addComment(request)).comment
+    await registry.addReply(saved.id, 'Persisted reply', 'saved-session')
+    const stoppedPid = process.pid + 1, livePid = process.pid + 2, deniedPid = process.pid + 3
+    const kill = process.kill.bind(process)
+    const probe = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (signal === 0) {
+        if (pid === stoppedPid) throw Object.assign(new Error('Process missing'), { code: 'ESRCH' })
+        if (pid === deniedPid) throw Object.assign(new Error('Probe denied'), { code: 'EPERM' })
+        if (pid === livePid) return true
+      }
+      return kill(pid, signal)
+    })
+    try {
+      const restored = await reopen(async () => {
+        using database = new DatabaseSync(join(directory, 'space.db'))
+        const interrupted = database.prepare(`UPDATE u_space_comments
+          SET value = json_set(value, '$.replyState', 'pending', '$.replyOwner.pid', ?) WHERE key = ?`)
+        interrupted.run(stoppedPid, missing.id)
+        interrupted.run(stoppedPid, saved.id)
+        interrupted.run(livePid, live.id)
+        interrupted.run(deniedPid, denied.id)
+      })
+      const comments = restored.listComments(page.page.id)
+      expect(comments.find(comment => comment.id === missing.id)).toMatchObject({
+        replyState: 'failed', replyError: expect.stringContaining('interrupted'),
+      })
+      expect(comments.find(comment => comment.id === saved.id)).toMatchObject({
+        replyState: 'answered', replyError: null, sessionId: 'saved-session',
+      })
+      expect(comments.find(comment => comment.id === live.id)?.replyState).toBe('pending')
+      expect(comments.find(comment => comment.id === denied.id)?.replyState).toBe('pending')
+      expect(comments.filter(comment => comment.parentId === saved.id)).toHaveLength(1)
+      expect(probe).toHaveBeenCalledWith(livePid, 0)
+      expect(probe).toHaveBeenCalledWith(deniedPid, 0)
+    } finally {
+      probe.mockRestore()
+    }
+  })
+
   it('rejects late AI replies after comment access or the mentioned member is revoked', async () => {
     const { registry, space } = await boot()
     const author = await registry.inviteMember(space.id, 'owner', 'Author', 'member', 'secret')
@@ -1216,6 +1266,40 @@ describe('space writes on SQLite', () => {
     }
   })
 
+  it('flushes the index on shutdown after a pending mounted write publishes its revision', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    const mount = await registry.attachMount(space.id, 'project', null, null, 'host')
+    const path = join(directory, 'document.txt')
+    await writeFile(path, 'original text')
+    const { page, revision } = await registry.createPage({ spaceId: space.id, title: 'Document', kind: 'content',
+      bodyKind: 'mount-file', mountId: mount.id, mountRelativePath: 'document.txt', mediaType: 'text/plain', text: 'original text' })
+    const entered = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    const writing = registry.appendRevision(page.id, revision.id, { text: 'replacement text' }, {
+      writeMountedFile: async () => {
+        entered.resolve(undefined)
+        await resume.promise
+        await writeFile(path, 'replacement text')
+        return { digest: createHash('sha256').update('replacement text').digest('hex'), byteSize: 16 }
+      },
+    })
+    try {
+      await Promise.race([entered.promise, writing])
+      const reopening = reopen()
+      resume.resolve(undefined)
+      const [saved, restored] = await Promise.all([writing, reopening])
+      expect(restored.getPage(page.id)?.headRevisionId).toBe(saved.id)
+      expect(restored.search(space.id, 'replacement text')).toMatchObject([{ pageId: page.id }])
+      expect(restored.search(space.id, 'original text')).toEqual([])
+      using database = new DatabaseSync(join(directory, 'space.db'))
+      expect(database.prepare("SELECT json_extract(value, '$.body') AS body FROM u_space_search_index WHERE key = ?").get(page.id))
+        .toMatchObject({ body: 'replacement text' })
+    } finally {
+      resume.resolve(undefined)
+      await writing
+    }
+  })
+
   it('invalidates a preview when references change and records the refused confirmation', async () => {
     const { registry, space } = await boot()
     const source = await registry.createPage({ spaceId: space.id, title: 'Source', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
@@ -1271,6 +1355,48 @@ describe('space writes on SQLite', () => {
     expect(registry.snapshot(space.id, 'visitor').recentVisits).toEqual([])
     await expect(registry.recordVisit(space.id, created.page.id, 'visitor')).rejects.toMatchObject({ code: 'page/forbidden' })
     expect(registry.snapshot(space.id).recentVisits).toHaveLength(1)
+  })
+
+  it('restores one cursor per member and page within its own Space', async () => {
+    const { registry, space, reopen } = await boot()
+    const other = await registry.createSpace('Other')
+    const first = await registry.createPage({ spaceId: space.id, title: 'First',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    const second = await registry.createPage({ spaceId: other.id, title: 'Second',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    await registry.setCursor(space.id, 'owner', first.page.id, 'line', '1')
+    await registry.setCursor(space.id, 'owner', first.page.id, 'line', '2')
+    await registry.setCursor(other.id, 'owner', second.page.id, 'line', '3')
+
+    const restored = await reopen()
+    expect(restored.listCursors(space.id)).toMatchObject([{ principalId: 'owner', pageId: first.page.id, unit: 'line', anchor: '2' }])
+    expect(restored.listCursors(other.id)).toMatchObject([{ principalId: 'owner', pageId: second.page.id, unit: 'line', anchor: '3' }])
+  })
+
+  it('filters restored search by author, parent, date, and the revision the viewer can read', async () => {
+    const { registry, space, reopen } = await boot()
+    const prose = { spaceId: space.id, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const parent = await registry.createPage({ ...prose, title: 'Reports' })
+    const pinned = await registry.createPage({ ...prose, title: 'Quarterly report', actorId: 'owner',
+      parentId: parent.page.id, text: 'published forecast' })
+    const sibling = await registry.createPage({ ...prose, title: 'Sibling report', text: 'draft forecast' })
+    await registry.setMember(space.id, 'pinned-reader', 'guest')
+    await registry.appendRevision(pinned.page.id, pinned.revision.id, { text: 'draft forecast' })
+    const share = { pageId: pinned.page.id, actorId: 'owner', granteePrincipalId: 'pinned-reader', actions: ['read'] as const,
+      pinRevisionId: pinned.revision.id, expiresAt: null, previewId: null }
+    await registry.share({ ...share, previewId: await registry.share(share) })
+
+    const restored = await reopen()
+    expect(restored.search(space.id, 'published forecast', 'pinned-reader')).toMatchObject([
+      { pageId: pinned.page.id, inTitle: false },
+    ])
+    expect(restored.search(space.id, 'draft forecast', 'pinned-reader')).toEqual([])
+    expect(restored.search(space.id, 'draft forecast', 'owner').map(hit => hit.pageId))
+      .toEqual(expect.arrayContaining([pinned.page.id, sibling.page.id]))
+    expect(restored.search(space.id, 'forecast', 'owner', { createdBy: 'owner', parentId: parent.page.id }))
+      .toMatchObject([{ pageId: pinned.page.id }])
+    expect(restored.search(space.id, 'forecast', 'owner', { parentId: sibling.page.id })).toEqual([])
+    expect(restored.search(space.id, 'forecast', 'owner', { since: '2099-01-01T00:00:00.000Z' })).toEqual([])
   })
 
   it('persists declined previews and refuses to consume them afterwards', async () => {
