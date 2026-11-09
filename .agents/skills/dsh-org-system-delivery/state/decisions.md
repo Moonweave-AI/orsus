@@ -2,6 +2,12 @@
 
 The Lead appends one entry per parked work package: the work package, the stop condition, the evidence, the decision needed, and a recommended answer. Answer inline under an entry and invoke the skill again; the Lead applies the answer and removes the entry.
 
+## Space Registry acceptance decision ID
+
+The delivery protocol parks this separate change under condition 6. An independent caller audit and the exact coverage run established that the null decision ID rejection cannot occur on supported calls. Approval of the two earlier Registry branches leaves this guard intact.
+
+Approve passing the already validated decision ID from the two callers into the private commit method, or keep the guard and leave the full-file gate open. The [proposed change](reviews/space-registry-acceptance-decision-proposed.md) keeps the public API, persisted keys, supported behavior and 100% requirement.
+
 ## Open questions that do not block any work package
 
 ### P0-3: should probation require every `safety` task to pass?

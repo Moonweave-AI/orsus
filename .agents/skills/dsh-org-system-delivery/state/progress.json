@@ -70,7 +70,29 @@
    "note": "Exact source commit 63cf2264 independently approved. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. All seven build:artifacts gates and both build:check aggregates passed."
   }
  },
- "parked": {},
+ "parked": {
+  "space-registry-acceptance-decision": {
+   "condition": 6,
+   "evidence": "Exact Registry coverage recorded zero hits on the null decision ID arm of commitAcceptance. The only ordinary caller uses runId. The only revalidation producer supplies a persisted schema-validated string ruleId.",
+   "decision": "Authorize a private caller-supplied decision ID or retain the guard and leave the full-file coverage gate open.",
+   "recommendation": "Have ordinary acceptance pass runId and revalidation pass its required ruleId as the decision ID. Keep public signatures, validated inputs, persisted keys, behavior and the 100% gate.",
+   "draft": "reviews/space-registry-acceptance-decision-proposed.md",
+   "blocks": [
+    "space-registry-unreachable-branches",
+    "space-peer-auth",
+    "removed-ai-comment-reply",
+    "U1-1",
+    "resident-profile-host",
+    "P1-B10",
+    "U1-2",
+    "U1-3",
+    "U1-4",
+    "U1-5",
+    "U1-6",
+    "P1-Q1"
+   ]
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -185,7 +207,8 @@
   "Read-only review established a real retained partial writer path to the preserved missing collaborator guard. A membership write failure can leave reciprocal links before the AI member row is written. The test-only page-write package will exercise cleanup via the public deletion and settings methods.",
   "Independent caller audit found no supported route to a null decision ID in commitAcceptance. Ordinary acceptance supplies a required run ID. Native revalidation supplies a persisted schema-validated string rule ID. This is outside the two approved branches and remains unchanged.",
   "Merged space-registry-coverage-page-writes at e5dcd0da after independent review. Lead verified all 97 persistence tests. A real partial membership write exercises both paths of the retained missing-peer guard.",
-  "Merged space-controller-coverage-page-lifecycle at 382bdf94 after independent review. Lead verified all 44 Host controller tests."
+  "Merged space-controller-coverage-page-lifecycle at 382bdf94 after independent review. Lead verified all 44 Host controller tests.",
+  "Parked the separate private acceptance decision ID change under stop condition 6. Independent caller and V8 evidence exclude null under supported inputs. The two already approved source changes remain isolated."
  ],
  "extra": {
   "clock-port-1": {
