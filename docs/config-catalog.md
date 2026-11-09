@@ -1279,7 +1279,7 @@ export interface InspectorOptions {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:72`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:73`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */

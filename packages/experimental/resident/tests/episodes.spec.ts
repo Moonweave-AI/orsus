@@ -1,13 +1,16 @@
 /** Episode extraction through resident threads, real Agent turns and SQLite memory. */
 
+import { readFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import SqliteMemory from '@moonweaveai/dsh-experimental-memory-sqlite'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { TopicKey } from '../src/index.ts'
+import { Config, createResidentPlugin, TopicKey } from '../src/index.ts'
 import type { EpisodeExtractionConfig } from '../src/episodes.ts'
 import { approval, provisionRequest } from './harness.ts'
 import { bootHost, makeDisk, prompt, stopHost, storedEvents, threadsOf } from './threads-fixtures.ts'
@@ -31,7 +34,18 @@ describe('episode extraction', () => {
   it('runs a logged, tool-free maintenance turn and remembers only the original source range once', async () => {
     const disk = await makeDisk()
     const config = { episodeExtraction: limits }
-    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.'), textResponse(response)] })
+    const host = await bootHost(disk, {
+      config, setup: compose(disk), script: [
+        textResponse('Work completed.'),
+        (request) => {
+          const path = join(disk.sessions, '_no-cwd', request.sessionId!, `session.v${SESSION_FORMAT_VERSION}.jsonl`)
+          const log = readFileSync(path, 'utf8')
+          expect(log).toContain('"type":"request/header"')
+          expect(log).toContain('"kind":"resident-extraction"')
+          return textResponse(response)
+        },
+      ],
+    })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const agent = await host.ctx.residents.openThread(id, TopicKey('work/extraction'))
     await prompt(host.ctx, agent.id, 'Please finish the work.')
@@ -55,6 +69,8 @@ describe('episode extraction', () => {
     const next = await bootHost(disk, { config, setup: compose(disk) })
     expect(next.adapter.requests).toHaveLength(0)
     expect(await next.ctx.memory.listCurrent(id, { limit: 5 })).toEqual(facts)
+    await expect(next.ctx.agents.resume({ resumeSessionId: maintenance!.sessionId }))
+      .rejects.toThrow('owns this maintenance Session')
   })
 
   it('keeps disabled profiles inert and rejects opt-in without a capable provider', async () => {
@@ -68,6 +84,91 @@ describe('episode extraction', () => {
     await stopHost(host.ctx)
     await expect(bootHost(disk, { config: { episodeExtraction: limits } }))
       .rejects.toThrow('requires atomic memory extraction support')
+  })
+
+  it('ignores a work thread without a durable completed turn on restart', async () => {
+    const disk = await makeDisk()
+    const config = { episodeExtraction: limits }
+    const host = await bootHost(disk, { config, setup: compose(disk) })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    await host.ctx.residents.openThread(id, TopicKey('work/unstarted'))
+    await stopHost(host.ctx)
+    const next = await bootHost(disk, { config, setup: compose(disk) })
+    await next.unloadResident()
+    expect(next.adapter.requests).toHaveLength(0)
+    expect(jobs(disk)).toEqual([])
+  })
+
+  it('waits for a live source range to become durable and extracts once on the next flush', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse('Work completed.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/late-source'))
+    const persistence = host.ctx.sessionPersistence
+    const open = persistence.open.bind(persistence)
+    let flushed = false
+    vi.spyOn(persistence, 'open').mockImplementation(async (id, mode, options) => {
+      const handle = await open(id, mode, options)
+      if (id === work.id && mode === 'read') {
+        const read = handle.read.bind(handle)
+        vi.spyOn(handle, 'read').mockImplementation(async (from, length, options) => {
+          const result = await read(from, length, options)
+          return flushed || length === undefined ? result : { ...result, events: result.events.slice(0, -1) }
+        })
+      }
+      return handle
+    })
+    await prompt(host.ctx, work.id, 'Please finish the work.')
+    await expect.poll(() => host.warn).toHaveBeenCalledWith(
+      'Resident episode extraction is waiting for the source Session to flush.', expect.any(Object),
+    )
+    expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
+    expect(host.adapter.requests).toHaveLength(1)
+    flushed = true
+    await host.ctx.sessions.flush(work.session)
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    expect(host.adapter.requests).toHaveLength(2)
+  })
+
+  it('records missing durable source ranges as terminal failures after restart', async () => {
+    const disk = await makeDisk()
+    const config = { episodeExtraction: limits }
+    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.')] })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/missing-source'))
+    vi.spyOn(host.ctx.agents, 'create').mockRejectedValueOnce(new Error('Maintenance creation unavailable'))
+    await prompt(host.ctx, work.id, 'Please finish the work.')
+    await expect.poll(() => host.warn).toHaveBeenCalled()
+    expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
+    await stopHost(host.ctx)
+    await rm(join(disk.sessions, '_no-cwd', work.id), { recursive: true })
+    const next = await bootHost(disk, { config, setup: compose(disk) })
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'source-unavailable' }])
+    expect(next.adapter.requests).toHaveLength(0)
+    expect((await next.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
+  })
+
+  it('reuses the claimed excerpt budget after a deployment lowers the configured limit', async () => {
+    const disk = await makeDisk()
+    const config = { episodeExtraction: limits }
+    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.')] })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/retained-bounds'))
+    vi.spyOn(host.ctx.agents, 'create').mockRejectedValueOnce(new Error('Maintenance creation unavailable'))
+    const original = 'Report a unique detail from the source range. '.repeat(5)
+    await prompt(host.ctx, work.id, original)
+    await expect.poll(() => host.warn).toHaveBeenCalled()
+    expect(jobs(disk)).toMatchObject([{ state: 'queued', limits: { excerptMaxChars: limits.excerptMaxChars } }])
+    await stopHost(host.ctx)
+    const next = await bootHost(disk, {
+      config: { episodeExtraction: { ...limits, excerptMaxChars: 128 } },
+      setup: compose(disk), script: [textResponse(response)],
+    })
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', limits: { excerptMaxChars: limits.excerptMaxChars } }])
+    expect(JSON.stringify(next.adapter.requests[0]?.messages)).toContain(original)
   })
 
   it('reconciles a committed memory receipt when the resident job completion write failed', async () => {
@@ -174,6 +275,55 @@ describe('episode extraction', () => {
     expect(next.adapter.requests).toHaveLength(0)
   })
 
+  it('disposes owned maintenance on unload and reopens the same daily Session after same-Host reload', async () => {
+    const disk = await makeDisk()
+    const config = { episodeExtraction: limits }
+    const host = await bootHost(disk, {
+      config, setup: compose(disk),
+      script: [textResponse('First work.'), textResponse(response), textResponse('Second work.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/reload'))
+    await prompt(host.ctx, work.id, 'Record the first sample.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    const first = threadsOf(host, id).find(thread => thread.kind === 'maintenance')!
+    await expect.poll(() => host.ctx.agents.get(first.sessionId)).toBeUndefined()
+    await host.unloadResident()
+    expect(host.ctx.agents.get(first.sessionId)).toBeUndefined()
+    await host.ctx.plugin(createResidentPlugin({ clock: host.clock }), Config(config))
+    const resumedWork = await host.ctx.residents.openThread(id, TopicKey('work/reload'))
+    await prompt(host.ctx, resumedWork.id, 'Record the next sample.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }, { state: 'complete' }])
+    expect(threadsOf(host, id).filter(thread => thread.kind === 'maintenance').map(thread => thread.sessionId))
+      .toEqual([first.sessionId])
+    await expect.poll(() => host.ctx.agents.get(first.sessionId)).toBeUndefined()
+    expect((await storedEvents(host.ctx, first.sessionId)).filter(event => event.type === 'assistant/message')).toHaveLength(2)
+  })
+
+  it('releases the previous daily Agent while retaining its maintenance Session', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse('First work.'), textResponse(response), textResponse('Second work.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const topic = TopicKey('work/two-days')
+    const work = await host.ctx.residents.openThread(id, topic)
+    await prompt(host.ctx, work.id, 'Record the first sample.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    const first = threadsOf(host, id).find(thread => thread.kind === 'maintenance')!
+    await host.clock.advance(24 * 60 * 60_000)
+    const reopened = await host.ctx.residents.openThread(id, topic)
+    await prompt(host.ctx, reopened.id, 'Record another sample today.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }, { state: 'complete' }])
+    expect(host.ctx.agents.get(first.sessionId)).toBeUndefined()
+    const threads = threadsOf(host, id).filter(thread => thread.kind === 'maintenance')
+    expect(threads).toHaveLength(2)
+    const second = threads.find(thread => thread.sessionId !== first.sessionId)!
+    await expect.poll(() => host.ctx.agents.get(second.sessionId)).toBeUndefined()
+    expect((await storedEvents(host.ctx, first.sessionId)).some(event => event.type === 'assistant/message')).toBe(true)
+  })
+
   it('records malformed output on idle close without writing facts', async () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
@@ -189,13 +339,60 @@ describe('episode extraction', () => {
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
   })
 
-  it('denies a proposed tool and does not allow the maintenance turn to continue', async () => {
+  it('counts recorded tool result text toward a large work turn and carries untrusted source data', async () => {
     const disk = await makeDisk()
-    let calls = 0
+    const result = 'The tool observed evidence for Ada. '.repeat(10)
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: { ...limits, turnMinChars: 300, excerptMaxChars: 1024 } },
+      setup: async (ctx) => {
+        await compose(disk)(ctx)
+        ctx.tools.register(defineContentToolFixture({
+          name: 'sample', description: 'Read sample evidence', parameters: {},
+          execute: () => Promise.resolve([{ type: 'text', text: result }]),
+        }))
+      },
+      script: [toolCallResponse('call-sample', 'sample', {}), textResponse('Done.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/tool-evidence'))
+    await prompt(host.ctx, work.id, 'Read evidence.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    expect(JSON.stringify(host.adapter.requests.at(-1)?.messages)).toContain(result)
+    expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toMatchObject([{ trust: 'untrusted' }])
+  })
+
+  it('pins the maintenance model and stops after the provider reports a failed attempt', async () => {
+    const disk = await makeDisk()
+    const retry = vi.fn(() => Promise.resolve({ kind: 'retry' as const }))
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits },
       setup: async (ctx) => {
         await compose(disk)(ctx)
+        ctx.on('agent/request', async (_event, next) => ({ ...await next(), model: 'work-override' }))
+        ctx.on('agent/request-error', retry)
+      },
+      script: [
+        textResponse('Work completed.'),
+        [{ type: 'finish', reason: { kind: 'error', failure: { message: 'provider error', code: 'SERVER' } } }],
+      ],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/failed-request'))
+    await prompt(host.ctx, work.id, 'Record the sample.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'unknown-outcome' }])
+    expect(host.adapter.requests.map(request => request.model)).toEqual(['work-override', limits.model])
+    expect(retry).not.toHaveBeenCalled()
+  })
+
+  it('denies a proposed tool and does not allow the maintenance turn to continue', async () => {
+    const disk = await makeDisk()
+    let calls = 0
+    const approvalPolicy = vi.fn(() => Promise.resolve({ kind: 'ask' as const }))
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits },
+      setup: async (ctx) => {
+        await compose(disk)(ctx)
+        ctx.on('tools/pre-execute', approvalPolicy)
         ctx.tools.register(defineContentToolFixture({
           name: 'dangerous', description: 'A test tool', parameters: {},
           execute: () => { calls++; return Promise.resolve([{ type: 'text', text: 'unsafe' }]) },
@@ -208,6 +405,7 @@ describe('episode extraction', () => {
     await prompt(host.ctx, agent.id, 'Run legitimate work')
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed' }])
     expect(calls).toBe(0)
+    expect(approvalPolicy).not.toHaveBeenCalled()
     expect(host.adapter.requests).toHaveLength(2)
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
   })

@@ -15,27 +15,28 @@ const source = {
   from: sequence,
   to: sequence,
   omitted: z.boolean(),
-}
-const attempt = {
-  maintenance: session,
-  message: z.string().min(1).transform(MessageId),
   limits: z.strictObject({
-    excerptMaxChars: z.number().int().min(64),
+    excerptMaxChars: z.number().int().min(128),
     maxFacts: z.number().int().positive(),
     maxCommitments: z.number().int().positive(),
   }),
 }
+const attempt = {
+  maintenance: session,
+  message: z.string().min(1).transform(MessageId),
+}
 
 /** Stored job states. Failed or unknown attempts are retained for inspection and never automatically rerun. */
-export const extractionJobSchema = z.discriminatedUnion('state', [
+export const extractionJobSchema = z.union([
   z.strictObject({ ...source, state: z.literal('queued') }),
   z.strictObject({ ...source, ...attempt, state: z.literal('attempted') }),
   z.strictObject({ ...source, ...attempt, result: sequence, state: z.literal('complete') }),
   z.strictObject({
     ...source, ...attempt, result: sequence.optional(),
-    state: z.literal('failed'), code: z.enum(['invalid-output', 'unknown-outcome', 'commit-refused']),
+    state: z.literal('failed'), code: z.enum(['invalid-output', 'unknown-outcome', 'commit-refused', 'source-unavailable']),
   }),
-])
+  z.strictObject({ ...source, state: z.literal('failed'), code: z.literal('source-unavailable') }),
+]).refine(job => job.from <= job.to, { message: 'The extraction source range is reversed.' })
 
 /** A persisted episode extraction job. */
 export type ExtractionJob = z.infer<typeof extractionJobSchema>

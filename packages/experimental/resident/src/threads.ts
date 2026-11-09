@@ -137,12 +137,12 @@ export class ResidentThreads {
    * @param day - UTC date of the maintenance day.
    * @param model - configured extraction route and token limit.
    * @param setup - installs the maintenance-only tool and turn restrictions.
-   * @returns the exact managed Agent.
+   * @returns the managed Agent handle. The extraction worker releases it after the job.
    */
   async openExtraction(
     residentId: ResidentId, day: string, model: AgentOptions, setup: (ctx: Context, agent: Agent) => void,
-  ): Promise<Agent> {
-    return await this.open(residentId, TopicKey(`maintenance:${day}`), {
+  ): Promise<AgentHandle> {
+    const agent = await this.open(residentId, TopicKey(`maintenance:${day}`), {
       model, setup: (ctx, agent) => {
         setup(ctx, agent)
         return { commit: () => {
@@ -152,6 +152,9 @@ export class ResidentThreads {
         } }
       },
     })
+    const handle = this.handles.get(agent.id)
+    if (handle === undefined) throw new ResidentThreadsClosed()
+    return handle
   }
 
   private async open(

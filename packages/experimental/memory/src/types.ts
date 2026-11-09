@@ -123,7 +123,7 @@ export interface MemoryEpisode {
 export interface MemoryExtraction {
   readonly id: ExtractionId
   readonly episode: MemoryEpisode
-  readonly facts: readonly Omit<MemoryWrite, 'resident' | 'source'>[]
+  readonly facts: readonly (Omit<MemoryWrite, 'resident' | 'source' | 'trust'> & { readonly trust: Exclude<Trust, 'verified'> })[]
 }
 
 /** Identifies the facts durably written by an extraction, in output order. */

@@ -1337,6 +1337,15 @@ describe('headless recorded-session snapshots', () => {
           },
           inspect: async (cwd) => {
             actualLogs = await persistedSessions(cwd)
+            if (scenario.name === 'resident-episode-extraction') {
+              const work = actualLogs.find(log => log.header.agentPreset === 'episode-fixture')
+              const maintenance = actualLogs.find(log => parseSessionLog(log.content)
+                .some(event => event.type === 'user/message' && event.data.source.kind === 'resident-extraction'))
+              if (work === undefined || maintenance === undefined || work === maintenance || actualLogs.length !== 3) {
+                throw new Error('Episode extraction replay requires one headless, work, and maintenance Session.')
+              }
+              actualLogs = [...actualLogs.filter(log => log !== work && log !== maintenance), work, maintenance]
+            }
             if (retainedToolInput !== undefined) {
               verifyToolResultWriterParity(primaryFixture, actualLogs[0]!.content)
             }

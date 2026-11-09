@@ -66,7 +66,7 @@ export const Config: z<ConfigInput, Config> = z.object({
     provider: z.string().min(1).required(),
     model: z.string().min(1).required(),
     turnMinChars: z.number().step(1).min(1).default(12_000),
-    excerptMaxChars: z.number().step(1).min(64).default(24_000),
+    excerptMaxChars: z.number().step(1).min(128).default(24_000),
     maxOutputTokens: z.number().step(1).min(1).default(2_048),
     maxFacts: z.number().step(1).min(1).default(16),
     maxCommitments: z.number().step(1).min(1).default(8),
