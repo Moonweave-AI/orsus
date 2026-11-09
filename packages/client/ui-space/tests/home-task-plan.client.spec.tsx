@@ -2,7 +2,7 @@
 /** Weighted task plan editing through the Home task details and SQLite. */
 import { useSyncExternalStore } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
 import { createSpaceActions, SpaceScreenStore } from '../src/client/store.ts'
@@ -35,7 +35,15 @@ it('revises a weighted task plan and retains its progress when the task reopens'
 
     const store = new SpaceScreenStore(host.api)
     await store.refresh()
-    store.navigate('home')
+    const refresh = vi.spyOn(store, 'refresh')
+    try {
+      store.navigate('home')
+    } finally {
+      pending.push(...refresh.mock.results.flatMap(result => result.type === 'return' ? [result.value] : []))
+      refresh.mockRestore()
+    }
+    expect(pending).toHaveLength(1)
+    await Promise.all(pending)
     const actions = createSpaceActions(store)
     const track = <T,>(operation: Promise<T>): Promise<T> => {
       pending.push(operation)
