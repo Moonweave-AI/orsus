@@ -69,6 +69,30 @@ async function approveSuccessor(registry: SpaceRegistry, taskId: string, runId: 
   })
 }
 
+it('serializes competing run controls and keeps the revision on a denied reservation', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Run control')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  const { runId } = await task(registry, space.id, 'Producer', output.page.id)
+  const initial = registry.getRun(runId)
+  const denied = new Error('write authority was revoked')
+  await expect(registry.reserveRunControl(runId, {
+    expectedRevision: initial.revision,
+    authorize: () => { throw denied },
+  })).rejects.toBe(denied)
+  expect(registry.getRun(runId)).toEqual(initial)
+
+  const attempts = await Promise.allSettled([
+    registry.reserveRunControl(runId, { expectedRevision: initial.revision }),
+    registry.reserveRunControl(runId, { expectedRevision: initial.revision }),
+  ])
+  expect(attempts).toEqual(expect.arrayContaining([
+    expect.objectContaining({ status: 'fulfilled', value: expect.objectContaining({ revision: initial.revision + 1 }) }),
+    expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ code: 'page/revision-conflict' }) }),
+  ]))
+  expect(registry.getRun(runId)).toEqual({ ...initial, revision: initial.revision + 1 })
+})
+
 it('publishes submission, task state and canonical evidence together, with no cache publication on failure', async () => {
   const { registry, pool, ctx } = await boot(), space = await registry.createSpace('Atomic selected submission')
   const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Result' })

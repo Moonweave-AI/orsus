@@ -71,6 +71,26 @@ it.each(['json', 'sqlite'] as const)('reopens %s spaces containing an agent prod
   expect(restored.getAgent(agent.id)?.avatar).toEqual(avatar)
 })
 
+it('keeps the active host lease across reopen and admits a new holder after expiry', async () => {
+  const { registry, space, reopen } = await boot()
+  let now = Date.parse('2026-06-01T12:00:00.000Z')
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+  try {
+    await expect(registry.acquireLease('missing-space', 'host-a', 5_000)).rejects.toThrow()
+    expect(await registry.acquireLease(space.id, 'host-a', 5_000)).toBe('2026-06-01T12:00:05.000Z')
+    now += 2_000
+    expect(await registry.acquireLease(space.id, 'host-a', 5_000)).toBe('2026-06-01T12:00:07.000Z')
+    const restored = await reopen()
+    now += 3_000
+    await expect(restored.acquireLease(space.id, 'host-b', 5_000)).rejects.toMatchObject({ code: 'forbidden' })
+    now += 2_000
+    expect(await restored.acquireLease(space.id, 'host-b', 5_000)).toBe('2026-06-01T12:00:12.000Z')
+    await expect(restored.acquireLease(space.id, 'host-a', 5_000)).rejects.toMatchObject({ code: 'forbidden' })
+  } finally {
+    clock.mockRestore()
+  }
+})
+
 describe('space comment persistence', () => {
   it('persists authorized attachment discussions, private mentions, edits, and resolved tombstones', async () => {
     const { registry, space, reopen } = await boot()
@@ -477,6 +497,39 @@ describe('space writes on SQLite', () => {
     const started = await restored.prepareRecordRun({ ...request, previewId: next.previewId })
     expect(started.previewId).toBeNull()
     expect(restored.snapshot(space.id).runs).toHaveLength(1)
+  })
+
+  it('leaves a record unmodified when execution preparation no longer matches its page, member, or inputs', async () => {
+    const { registry, space } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Review', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const record = await registry.createPage({ spaceId: space.id, title: 'Analysis', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Original brief', assigneeAgentId: agent.id })
+    const input = await registry.createPage({ spaceId: space.id, title: 'Evidence', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Review this source.' })
+    const request = { pageId: record.page.id, actorId: 'owner', expectedHeadId: record.revision.id,
+      toolPreset: 'read', instruction: 'Review the supplied evidence.', inputPageIds: [input.page.id],
+      sessionId: null, previewId: null }
+
+    await expect(registry.prepareRecordRun({ ...request, toolPreset: 'write' }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'the member permissions changed' })
+    await expect(registry.prepareRecordRun({ ...request, command: { mountId: 'missing-mount', command: 'check' } }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'select an active project and an explicit command' })
+    await expect(registry.prepareRecordRun({ ...request, pinRanges: [
+      { pageId: input.page.id, start: 0, end: 1, unit: 'block', blockId: 'absent' },
+    ] })).rejects.toMatchObject({ code: 'page/forbidden',
+      message: 'the selected block is absent from the confirmed input' })
+    await registry.trashPage(input.page.id)
+    await expect(registry.prepareRecordRun(request))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'a selected task input is unavailable' })
+    await registry.setAgentStatus(agent.id, 'paused')
+    await expect(registry.prepareRecordRun(request))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'the responsible AI member cannot execute this record' })
+    const updated = await registry.appendRevision(record.page.id, record.revision.id, { text: 'Updated brief' })
+    await expect(registry.prepareRecordRun(request)).rejects.toMatchObject({ name: 'SpaceRevisionConflictError',
+      pageId: record.page.id, expected: record.revision.id, actual: updated.id })
+    expect(registry.getPage(record.page.id)).toMatchObject({ kind: 'content', headRevisionId: updated.id })
+    expect(registry.snapshot(space.id).runs).toEqual([])
   })
 
   it('rejects an execution confirmation after its authorizer is removed', async () => {
