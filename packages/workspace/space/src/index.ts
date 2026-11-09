@@ -1484,9 +1484,7 @@ export default class SpaceRegistry extends Service {
    */
   async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }> {
     return this.exclusive(`comments:${input.pageId}`, async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
-      const { page, agents, mentionedPrincipalIds, agent, stored } = await domain.transaction((tx) => {
+      const { page, agents, mentionedPrincipalIds, agent, stored } = await this.ready(this.domain).transaction((tx) => {
         const page = this.requirePage(input.pageId)
         if (page.lifecycle !== 'active') throw new SpaceStateError('page/forbidden', 'the discussion page is not active')
         this.requireRevisionOnPage(input.revisionId, input.pageId)
@@ -1607,9 +1605,7 @@ export default class SpaceRegistry extends Service {
     this.assertCommentText(body)
     const pageId = this.requireComment(parentId).pageId
     return this.exclusive(`comments:${pageId}`, async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
-      const { reply, spaceId } = await domain.transaction((tx) => {
+      const { reply, spaceId } = await this.ready(this.domain).transaction((tx) => {
         const parent = this.requireComment(parentId)
         const page = this.requirePage(parent.pageId)
         if (!this.commentDiscussionOpen(parent)) {
@@ -5804,9 +5800,9 @@ export default class SpaceRegistry extends Service {
     return this.blobs
   }
 
-  private ready<T>(table: KvTable<string, T> | undefined): KvTable<string, T> {
-    if (table === undefined) throw new Error('space registry is not ready')
-    return table
+  private ready<T>(value: T | undefined): T {
+    if (value === undefined) throw new Error('space registry is not ready')
+    return value
   }
 
   private requireReceipts(): KvTable<string, ReceiptRecord> { return this.ready(this.receipts) }

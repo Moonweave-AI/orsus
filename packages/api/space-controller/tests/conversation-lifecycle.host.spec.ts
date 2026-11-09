@@ -14,7 +14,7 @@ import * as Space from '@moonweaveai/dsh-cantilune-tools/space'
 import * as Work from '@moonweaveai/dsh-cantilune-tools/work'
 import DataTree from '@moonweaveai/dsh-data-tree'
 import { spaceAdapter } from '@moonweaveai/dsh-data-sources/src/space.ts'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage, type StreamChunk } from '@moonweaveai/dsh-llm'
 import PermissionPresets from '@moonweaveai/dsh-permission-presets'
 import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
@@ -207,9 +207,21 @@ it('keeps an active task attached when reopening and relays only through its cur
   })])
 })
 
-it.each(['persona', 'prepare', 'stream'] as const)('fails a pending mention when its AI member is removed during %s', async (boundary) => {
+it('delegates a model request without a Session while Space Controller is active', async () => {
   const boot = await conversationFixture()
-  const { ctx, adapter, space, controller } = await boot(['The retained measurement was checked.'])
+  const answer = 'A Session-less answer'
+  const { ctx, adapter } = await boot([answer])
+  const chunks: StreamChunk[] = []
+  for await (const chunk of ctx.llm.stream({ provider: 'mock', model: 'mock', messages: [] })) chunks.push(chunk)
+  expect(chunks).toEqual(textResponse(answer))
+  expect(adapter.requests).toHaveLength(1)
+  expect(adapter.requests[0]?.sessionId).toBeUndefined()
+})
+
+it.each(['persona', 'prepare', 'stream', 'empty stream'] as const)('fails a pending mention when its AI member is removed during %s', async (boundary) => {
+  const boot = await conversationFixture()
+  const answer = boundary === 'empty stream' ? ' ' : 'The retained measurement was checked.'
+  const { ctx, adapter, space, controller } = await boot([answer])
   let titleFinished = false
   const titleRelease = Promise.withResolvers<undefined>()
   if (boundary === 'prepare') {
@@ -249,8 +261,10 @@ it.each(['persona', 'prepare', 'stream'] as const)('fails a pending mention when
         return prepare(...args)
       })
       : vi.spyOn(adapter, 'stream').mockImplementationOnce(async function* (options) {
-        await hold()
-        yield* stream(options)
+        for await (const chunk of stream(options)) {
+          if (chunk.type === 'finish') await hold()
+          yield chunk
+        }
       })
   let commentId: string | undefined
   const current = () => space.listComments(page.page.id).find(comment => comment.id === commentId)
@@ -280,8 +294,10 @@ it.each(['persona', 'prepare', 'stream'] as const)('fails a pending mention when
     await expect.poll(() => titleFinished).toBe(true)
     expect(live.session.snapshotEvents().some(event => event.type === 'session/title-llm-request')).toBe(true)
   }
-  expect(adapter.requests).toHaveLength(boundary === 'stream' ? 1 : 0)
-  expect(live.session.snapshotEvents().some(event => event.type === 'assistant/message')).toBe(boundary === 'stream')
+  const dispatched = boundary === 'stream' || boundary === 'empty stream'
+  expect(adapter.requests).toHaveLength(dispatched ? 1 : 0)
+  const messages = live.session.deriveMessages().filter(message => message.role === 'assistant')
+  expect(messages).toEqual(dispatched ? [expect.objectContaining({ content: [{ type: 'text', text: answer }] })] : [])
   expect(space.listComments(page.page.id)).toHaveLength(1)
 })
 
