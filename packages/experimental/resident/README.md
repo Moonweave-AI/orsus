@@ -145,15 +145,15 @@ Validation runs before the transaction, because resolvers are asynchronous and a
 
 #### What the model sees
 
-Nothing from this package. Thread Agents see what their charter's `presetId` and the deployment compose; the package registers no tools, injects no prompts, and appends no Session events.
+A resident thread receives the required `resident:identity` runtime context with its current charter and self-summary. The loop records it in the Session. Human escalation names require a Host resolver scoped to the authorized persona Space. If it cannot resolve a name, the context uses the charter's member identifier. An ordinary fork has no active resident identity. Unloading the resident plugin detaches identity from Agents resumed outside the resident thread service.
 
 #### Token effect
 
-Zero: no text from this package enters any model request.
+The identity adds text to resident thread requests. Its size follows the charter.
 
 #### KV Cache effect
 
-Independent: registry reads and writes never touch request prefixes, so nothing here can invalidate provider cache reuse.
+The loop records a new runtime-context snapshot when the rendered identity changes.
 
 ## Known Limitations and Deferred Work
 

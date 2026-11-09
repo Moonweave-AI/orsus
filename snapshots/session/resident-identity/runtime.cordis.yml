@@ -1,0 +1,3 @@
+- insert:
+    - id: resident-identity-fixture
+      name: '../../../packages/experimental/resident/tests/context-snapshot.fixture.ts'

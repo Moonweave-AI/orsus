@@ -16,6 +16,8 @@ import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persis
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import { registerResidentIdentity } from './context.ts'
+import type { ResidentDisplayNameResolver } from './context.ts'
 import { ResidentArchived, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
 import { threadKindOf } from './threads-schema.ts'
@@ -30,6 +32,8 @@ export interface ResidentThreadsOptions {
   readonly domain: Domain<typeof residentDomainSpec>
   /** Reads the current view of a resident. */
   readonly resident: (id: ResidentId) => ResidentView | undefined
+  /** Optional lookup for human escalation names scoped to the persona Space. */
+  readonly humanDisplayName?: ResidentDisplayNameResolver | undefined
   /** Milliseconds a work thread may stay idle before it closes. */
   readonly idleCloseMs: number
   /** Time source and timer scheduler. */
@@ -61,6 +65,9 @@ export class ResidentThreads {
   private readonly handles = new Map<SessionId, AgentHandle>()
   private readonly timers = new Map<SessionId, TimerHandle>()
   private readonly pendingOpens = new Map<AbortController, ResidentId>()
+  private readonly ownedAgents = new WeakSet<Agent>()
+  private readonly identities = new Map<Agent, () => void>()
+  private readonly stopIdentity: () => void
   private readonly stopIdle: () => void
   private readonly stopArchive: () => void
   private disposed = false
@@ -82,7 +89,16 @@ export class ResidentThreads {
         }
       }
     }, { prepend: true })
-    options.ctx.on('agent/disposed', ({ agent }) => { this.handles.delete(agent.id) })
+    this.stopIdentity = options.ctx.on('agent/created', ({ agent }) => {
+      if (this.disposed) return
+      const thread = options.domain.table('resident_thread').get(agent.id)
+      if (thread !== undefined) this.ensureIdentity(agent, thread.residentId)
+    }, { prepend: true })
+    options.ctx.on('agent/disposed', ({ agent }) => {
+      this.handles.delete(agent.id)
+      this.identities.get(agent)?.()
+      this.identities.delete(agent)
+    })
     for (const [, record] of options.domain.table('resident_thread').entries()) {
       if (record.state === 'open') this.schedule(record)
     }
@@ -115,7 +131,10 @@ export class ResidentThreads {
       await this.write({ residentId, topicKey, sessionId, kind, state: 'open', lastActivityAt: now })
       this.activeResident(residentId)
       const live = services.agents.get(sessionId)
-      if (live !== undefined) return live
+      if (live !== undefined) {
+        this.ensureIdentity(live, residentId)
+        return live
+      }
       const controller = new AbortController()
       this.pendingOpens.set(controller, residentId)
       try {
@@ -143,6 +162,12 @@ export class ResidentThreads {
   async dispose(): Promise<void> {
     this.disposed = true
     this.stopIdle()
+    this.stopIdentity()
+    for (const [agent, dispose] of this.identities) {
+      // Thread-created Agents release their own effects during Agent teardown.
+      if (!this.ownedAgents.has(agent)) dispose()
+    }
+    this.identities.clear()
     this.stopArchive()
     for (const controller of this.pendingOpens.keys()) controller.abort(new ResidentThreadsClosed())
     for (const timer of this.timers.values()) this.options.clock.clearTimeout(timer)
@@ -157,10 +182,25 @@ export class ResidentThreads {
 
   private activeResident(residentId: ResidentId): ResidentView {
     this.assertOpen()
-    const resident = this.options.resident(residentId)
-    if (resident === undefined) throw new ResidentNotFound(residentId)
+    const resident = this.resident(residentId)
     if (resident.state === 'archived') throw new ResidentArchived(residentId, 'open a thread')
     return resident
+  }
+
+  private resident(id: ResidentId): ResidentView {
+    const resident = this.options.resident(id)
+    if (resident === undefined) throw new ResidentNotFound(id)
+    return resident
+  }
+
+  private ensureIdentity(agent: Agent, residentId: ResidentId): void {
+    if (this.identities.has(agent)) return
+    this.identities.set(agent, registerResidentIdentity(
+      agent,
+      () => this.disposed ? undefined : this.resident(residentId),
+      this.options.resident,
+      this.options.humanDisplayName,
+    ))
   }
 
   private services(): ThreadServices {
@@ -215,9 +255,12 @@ export class ResidentThreads {
   }
 
   private mountPreset(services: ThreadServices, residentId: ResidentId, presetId: string): AgentSetup {
-    return async (agentCtx) => {
+    return async (agentCtx, agent) => {
       await services.presets.mount(agentCtx, presetId)
-      return { commit: () => { this.activeResident(residentId) } }
+      return { commit: () => {
+        this.activeResident(residentId)
+        this.ownedAgents.add(agent)
+      } }
     }
   }
 

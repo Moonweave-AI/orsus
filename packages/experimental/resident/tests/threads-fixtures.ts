@@ -24,7 +24,7 @@ import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, createResidentPlugin } from '../src/index.ts'
-import type { ResidentId, ResidentThreadRecord } from '../src/index.ts'
+import type { ResidentDisplayNameResolver, ResidentId, ResidentThreadRecord } from '../src/index.ts'
 import { residentThreadRecordSchema } from '../src/threads-schema.ts'
 import { acceptAllResolver } from './charter-fixtures.ts'
 
@@ -64,6 +64,8 @@ export interface HostOptions {
   readonly config?: Partial<Config>
   /** Agent presets to register; defaults to `default`. */
   readonly presets?: readonly string[]
+  /** Scoped Host lookup for human escalation names. */
+  readonly humanDisplayName?: ResidentDisplayNameResolver
 }
 
 /** One booted Host. */
@@ -99,7 +101,8 @@ export async function bootHost(disk: Disk, options: HostOptions = {}): Promise<H
   ctx.llm.registerAdapter(['mock'], adapter)
   await mountMemoryStorageDomain(ctx, { media: disk.media })
   const clock = createFakeClock(options.start ?? new Date('2026-11-08T09:00:00.000Z'))
-  const resident = await ctx.plugin(createResidentPlugin({ clock }), Config(options.config ?? {}))
+  const plugin = createResidentPlugin({ clock, humanDisplayName: options.humanDisplayName })
+  const resident = await ctx.plugin(plugin, Config(options.config ?? {}))
   ctx.residents.registerCharterResolver(acceptAllResolver)
   return { ctx, clock, adapter, warn, disk, unloadResident: () => resident.dispose() }
 }

@@ -9815,6 +9815,9 @@ importers:
       '@moonweaveai/dsh-agent-preset-registry':
         specifier: workspace:*
         version: link:../../preset/agent-preset-registry
+      '@moonweaveai/dsh-compaction':
+        specifier: workspace:*
+        version: link:../../compaction/compaction
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory
@@ -9839,6 +9842,9 @@ importers:
       '@moonweaveai/dsh-storage-json':
         specifier: workspace:*
         version: link:../../storage/storage-json
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
 
   packages/experimental/session-inspector:
     devDependencies:
