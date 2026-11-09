@@ -28,3 +28,17 @@ The Lead appends one entry per parked work package: the work package, the stop c
 
 - Evidence: `memory_request_forget` must record a pending invalidation request in the resident domain, which belongs to another package. The P1-B7 builder added a small Service Definition `ctx.residentMemory` (`ResidentMemoryLink` with `residentOf(session)` and `requestForget(request)`) in tool-memory, provided by the resident package.
 - Applied by the Lead (amended after the P1-B7 review): the Service Definition `ctx.residentMemory` and the branded `ForgetRequestId` move into `packages/experimental/resident`, which also provides them (pending requests in the `resident` domain); tool-memory consumes them. `identifiers.md` lists both. Extra work package `resident-memory-link` does the move after P1-B3; P1-B7 merges after it. Veto inline to have tool-memory open the resident domain directly instead.
+
+### P1-B3
+
+- Stop condition 6. The resident Agent Note requires a cold resume after idle close. P1-B3 specifies finding an open row or creating a Session. The inherited idle-close test expects a new Session.
+- Decision needed. Confirm whether idle close preserves the thread’s Session.
+- Recommended answer. Reopen the same Session for the same resident and topic. Keep the binding in resident_thread and mount the charter preset through existing Agent setup.
+- Blocked work. P1-B4, P1-B8, resident-memory-link, P1-B7, P1-B10, P1-Q1.
+
+### U1-5
+
+- Stop condition 6. The client-only scope lacks a Host RPC and a thread-list service, and the inbox is introduced in P2. Memory invalidation requires trusted actor and resident/fact scoping.
+- Decision needed. Approve a Host controller and its authorization, ownership, and dependencies.
+- Recommended answer. Use a Host-resolved human principal, current persona-page ACL, and resident-bound fact checks. Add P1-B3 and P1-B9 dependencies. Store drafts in P1 and route to the inbox in P2.
+- Blocked work. P1-Q1.

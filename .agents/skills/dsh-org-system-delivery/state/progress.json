@@ -19,30 +19,48 @@
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Round-1 fixes at 94f6af60; independent review restarted."
+   "note": "Round-2 review found live slot reactivity and lockfile issues; fix builder started. Full coverage, GIF, and snapshot applicability outstanding."
   },
   "P1-B7": {
    "branch": "org/P1/P1-B7",
    "worktree": "../cantilune-org-worktrees/P1-B7",
-   "note": "Resumed inherited source-sequence fixes; final integration depends on resident-memory-link."
-  },
-  "P1-B3": {
-   "branch": "org/P1/P1-B3",
-   "worktree": "../cantilune-org-worktrees/P1-B3",
-   "note": "Resumed inherited worktree changes; separate verify-P1-B2 JSDoc fix at e048af3d."
+   "note": "Source-sequence fix underway; merge blocked by parked P1-B3 through resident-memory-link."
   },
   "verify-P1-B6": {
    "branch": "org/P1/verify-P1-B6",
    "worktree": "../cantilune-org-worktrees/verify-P1-B6",
-   "note": "Independent review restarted on 6b8b3354."
-  },
-  "U1-5": {
-   "branch": "org/P1/U1-5",
-   "worktree": "../cantilune-org-worktrees/U1-5",
-   "note": "Builder scheduled; verify Host authorization and existing RPC before deciding client integration."
+   "note": "Round-1 review found public clock compatibility and idle timer liveness regressions; fix builder started."
   }
  },
- "parked": {},
+ "parked": {
+  "P1-B3": {
+   "condition": 6,
+   "evidence": "The resident Agent Note requires a cold resume after idle close. P1-B3 specifies finding an open row or creating a Session. The inherited idle-close test expects a new Session.",
+   "decision": "Confirm whether idle close preserves the thread’s Session.",
+   "recommendation": "Reopen the same Session for the same resident and topic. Keep the binding in resident_thread and mount the charter preset through existing Agent setup.",
+   "branch": "org/P1/P1-B3",
+   "worktree": "../cantilune-org-worktrees/P1-B3",
+   "blocks": [
+    "P1-B4",
+    "P1-B8",
+    "resident-memory-link",
+    "P1-B7",
+    "P1-B10",
+    "P1-Q1"
+   ]
+  },
+  "U1-5": {
+   "condition": 6,
+   "evidence": "The client-only scope lacks a Host RPC and a thread-list service, and the inbox is introduced in P2. Memory invalidation requires trusted actor and resident/fact scoping.",
+   "decision": "Approve a Host controller and its authorization, ownership, and dependencies.",
+   "recommendation": "Use a Host-resolved human principal, current persona-page ACL, and resident-bound fact checks. Add P1-B3 and P1-B9 dependencies. Store drafts in P1 and route to the inbox in P2.",
+   "branch": "org/P1/U1-5",
+   "worktree": "../cantilune-org-worktrees/U1-5",
+   "blocks": [
+    "P1-Q1"
+   ]
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -63,7 +81,8 @@
   "2026-11-08 verify-P1-B6 fix builder returned: lockfile, shared clock in memory-sqlite, supersedes entity check, util/time README gate; memory-sqlite 97 tests 100%; frozen install, build:check and gates passed; independent review started.",
   "2026-11-08 U1-1 builder returned (94f6af60): all round-1 items resolved per report; focused tests 591 passed, build:check and doc gates passed; second review started.",
   "Resumed P1: restarted independent reviews of U1-1 and verify-P1-B6 and resumed the P1-B3 and P1-B7 builders.",
-  "Scheduled U1-5 from the P1 ready set."
+  "Scheduled U1-5 from the P1 ready set.",
+  "Parked P1-B3 and U1-5 under stop condition 6 with dependent work and recommended decisions. Assigned U1-1 and verify-P1-B6 review fixes."
  ],
  "extra": {
   "clock-port-1": {
