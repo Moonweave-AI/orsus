@@ -11,6 +11,7 @@ import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { ResidentStoreInvalid } from './errors.ts'
 import { findStoreIssues } from './integrity.ts'
+import { ResidentMemoryProvider } from './memory-link.ts'
 import { ResidentRegistry } from './registry.ts'
 import { residentDomainSpec } from './schema.ts'
 import type {} from './service.ts'
@@ -23,6 +24,8 @@ export type { CharterResolver } from './charter-resolvers.ts'
 export type { ApprovalVerdict, CharterIssue, CharterIssueKind, ProtectedField, RejectedApprovalVerdict } from './charter-types.ts'
 export { AUTONOMY_CAPS, PROTECTED_FIELDS } from './charter-types.ts'
 export * from './errors.ts'
+export { ForgetRequestId, ResidentMemoryLink } from './memory-link.ts'
+export type { ForgetReceipt, ForgetRequest, ForgetRequestStatus } from './memory-link.ts'
 export type * from './service.ts'
 export * from './threads-errors.ts'
 export { classifyTopicKey, MAIN_TOPIC_KEY, threadKindOf } from './threads-schema.ts'
@@ -106,9 +109,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
 async function start(ctx: Context, config: Config, clock: Clock): Promise<void> {
   const domain = await ctx.storageDomain.open(residentDomainSpec)
-  const lifecycle: { threads?: ResidentThreads } = {}
+  const lifecycle: { threads?: ResidentThreads; memory?: ResidentMemoryProvider } = {}
   ctx.effect(() => async () => {
-    await lifecycle.threads?.dispose()
+    await Promise.all([lifecycle.threads?.dispose(), lifecycle.memory?.close()])
     await domain.close()
   }, 'resident.storage')
   const issues = findStoreIssues(domain)
@@ -127,5 +130,6 @@ async function start(ctx: Context, config: Config, clock: Clock): Promise<void> 
   })
   lifecycle.threads = threads
   ctx.effect(() => () => { registry.dispose() }, 'resident.listeners')
+  lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
   ctx.provide('residents', registry)
 }

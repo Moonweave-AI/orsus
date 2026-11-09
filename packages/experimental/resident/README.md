@@ -46,7 +46,7 @@ Both fields must be integers of at least 1. A plugin row with another value fail
 
 ### Using the service
 
-`ctx.residents` is the `ResidentService` type exported by this package.
+`ctx.residents` is the `ResidentService` type exported by this package. The package also provides `ctx.residentMemory` for memory tools. It resolves an exact Session id through the durable thread binding and records one pending forget request per resident and fact. A request needs a capable memory provider and a current fact owned by the calling resident. A later approval must recheck ownership and validity before withdrawing the fact.
 
 | Call | Result |
 |---|---|

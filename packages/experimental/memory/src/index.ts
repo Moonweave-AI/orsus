@@ -18,6 +18,7 @@ import type {
   RecallQuery,
 } from './types.ts'
 import type { FactId, ResidentId } from './ids.ts'
+import { MemoryError } from './errors.ts'
 
 export * from './ids.ts'
 export type * from './types.ts'
@@ -114,6 +115,21 @@ export abstract class MemoryService extends Service {
    * `after`.
    */
   abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>>
+
+  /**
+   * Check one resident's fact at the provider's current time without changing memory.
+   * @param resident - resident whose fact may be checked.
+   * @param fact - the exact fact id.
+   * @returns true when the fact belongs to the resident and holds at the sampled time; false for a missing,
+   * foreign, future, or invalid fact.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support exact current-fact lookup.
+   */
+  hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support exact current-fact lookup for resident "${resident}"`,
+      'MEMORY_INVALID_REQUEST', { fact },
+    ))
+  }
 
   /**
    * Record the summary of a Session event range.

@@ -9806,6 +9806,9 @@ importers:
       '@moonweaveai/dsh-agent-preset-registry':
         specifier: workspace:*
         version: link:../../preset/agent-preset-registry
+      '@moonweaveai/dsh-experimental-memory':
+        specifier: workspace:*
+        version: link:../memory
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm

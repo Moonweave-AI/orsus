@@ -6,7 +6,7 @@ import type { FactId } from './ids.ts'
 /**
  * Stable machine-routable memory failure taxonomy.
  *
- * - `MEMORY_INVALID_REQUEST`: a limit, page, date, or window is outside its allowed range. Nothing changed.
+ * - `MEMORY_INVALID_REQUEST`: the provider cannot accept an input or does not support the requested operation. Nothing changed.
  * - `MEMORY_INVALID_INTERVAL`: an invalidation instant precedes the fact's `validFrom`. Nothing changed.
  * - `MEMORY_FACT_NOT_FOUND`: the fact id is unknown to the provider. Nothing changed.
  * - `MEMORY_FACT_ALREADY_INVALID`: the fact already has an `invalidAt`; the first invalidation is kept.

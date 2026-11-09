@@ -1,0 +1,150 @@
+/** Resident-owned Session lookup and the durable queue for memory withdrawal requests. */
+
+import { randomUUID } from 'node:crypto'
+import { Service, type Context } from '@moonweaveai/cordis'
+import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
+import type { FactId, MemorySource } from '@moonweaveai/dsh-experimental-memory'
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
+import type { residentDomainSpec } from './schema.ts'
+import type { ResidentId } from './types.ts'
+
+/** Identity of one pending forget request. */
+export type ForgetRequestId = Branded<'ForgetRequestId'>
+
+/**
+ * Brand an id issued by the forget-request provider.
+ * @param id - the provider-issued id.
+ * @returns the branded id.
+ */
+export function ForgetRequestId(id: string): ForgetRequestId {
+  return brandString<ForgetRequestId>(id)
+}
+
+/** A resident's request to withdraw one of its own facts. */
+export interface ForgetRequest {
+  readonly resident: ResidentId
+  readonly fact: FactId
+  readonly reason: string
+  /** The tool call that carried the request. */
+  readonly source: MemorySource
+}
+
+/** Whether the request was recorded by this call or was already pending. */
+export type ForgetRequestStatus = 'pending' | 'already-pending'
+
+/** The pending request identity and whether it was newly recorded. */
+export interface ForgetReceipt {
+  readonly id: ForgetRequestId
+  readonly status: ForgetRequestStatus
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    residentMemory: ResidentMemoryLink
+  }
+}
+
+/** Resident capabilities used by memory tools. */
+export abstract class ResidentMemoryLink extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'residentMemory')
+  }
+
+  /**
+   * Resolve the resident that owns a durable resident-thread Session, including an idle-closed Session.
+   * @param session - the exact Session id.
+   * @returns the resident, or undefined for an unbound Session, fork, or archived resident.
+   */
+  abstract residentOf(session: SessionId): Promise<ResidentId | undefined>
+
+  /**
+   * Record one pending request per resident and fact for review. Applying an approval owns fact withdrawal.
+   * @param request - the resident, fact, reason, and the Session and event that carried the request.
+   * @returns the identity of the recorded or already pending request.
+   * @throws {MemoryError} `MEMORY_FORBIDDEN` when the Session does not belong to the non-archived resident,
+   * `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive, or `MEMORY_INVALID_REQUEST`
+   * when this provider is closing or there is no capable memory service.
+   */
+  abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>
+}
+
+type ResidentDomain = Domain<typeof residentDomainSpec>
+type ResidentReads = Pick<DomainTransaction<typeof residentDomainSpec>, 'table'>
+  | Pick<ResidentDomain, 'table'>
+
+/** Holds the resident domain open until admitted forget requests finish. */
+export class ResidentMemoryProvider extends ResidentMemoryLink {
+  private closed = false
+  private readonly pending = new Set<Promise<ForgetReceipt>>()
+
+  /**
+   * @param ctx - context that owns the registration and resolves the memory service.
+   * @param domain - the resident storage domain, owned by the caller.
+   */
+  constructor(ctx: Context, private readonly domain: ResidentDomain) {
+    super(ctx)
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async returns failures from the domain as rejections
+  async residentOf(session: SessionId): Promise<ResidentId | undefined> {
+    this.assertOpen()
+    return residentOf(this.domain, session)
+  }
+
+  /** @inheritDoc */
+  async requestForget(request: ForgetRequest): Promise<ForgetReceipt> {
+    this.assertOpen()
+    const pending = Promise.resolve().then(() => this.record(request))
+    this.pending.add(pending)
+    try {
+      return await pending
+    } finally {
+      this.pending.delete(pending)
+    }
+  }
+
+  /** Reject new requests and wait for admitted requests before the owning plugin closes storage. */
+  async close(): Promise<void> {
+    this.closed = true
+    await Promise.allSettled(this.pending)
+  }
+
+  private assertOpen(): void {
+    if (this.closed) throw new MemoryError('Resident memory is shutting down.', 'MEMORY_INVALID_REQUEST')
+  }
+
+  private async record(request: ForgetRequest): Promise<ForgetReceipt> {
+    verifyOwner(this.domain, request)
+    const memory = this.ctx.get('memory')
+    if (memory === undefined) throw new MemoryError('Load a memory provider before requesting withdrawal.', 'MEMORY_INVALID_REQUEST')
+    if (!await memory.hasCurrentFact(request.resident, request.fact)) {
+      throw new MemoryError('No current fact matches this request.', 'MEMORY_FACT_NOT_FOUND', { fact: request.fact })
+    }
+    return await this.domain.transaction((tx): ForgetReceipt => {
+      verifyOwner(tx, request)
+      const requests = tx.table('pending_forget_requests')
+      const key = JSON.stringify([request.resident, request.fact])
+      const pending = requests.get(key)
+      if (pending !== undefined) return { id: pending.id, status: 'already-pending' }
+      const id = ForgetRequestId(randomUUID())
+      requests.put(key, { ...request, id })
+      return { id, status: 'pending' }
+    })
+  }
+}
+
+function residentOf(store: ResidentReads, session: SessionId): ResidentId | undefined {
+  const thread = store.table('resident_thread').get(session)
+  if (thread === undefined) return undefined
+  const resident = store.table('residents').get(thread.residentId)
+  return resident === undefined || resident.state === 'archived' ? undefined : resident.id
+}
+
+function verifyOwner(store: ResidentReads, request: ForgetRequest): void {
+  if (residentOf(store, request.source.session) !== request.resident) {
+    throw new MemoryError('This Session cannot request withdrawal for that resident.', 'MEMORY_FORBIDDEN')
+  }
+}

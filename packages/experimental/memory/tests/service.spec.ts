@@ -32,6 +32,17 @@ async function provider(now = { value: at(10) }, untrustedWeight = 0.3) {
   return { ctx, fiber, memory: ctx.get('memory') as InMemoryMemory, now }
 }
 
+it('diagnoses providers that inherit the unsupported exact lookup', async () => {
+  const { memory, fiber } = await provider()
+  try {
+    const id = FactId('check')
+    await expect(MemoryService.prototype.hasCurrentFact.call(memory, alice, id))
+      .rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST', fact: id })
+  } finally {
+    await fiber.dispose()
+  }
+})
+
 describe('service registration', () => {
   it('registers a MemoryService provider under ctx.memory and unregisters it on disposal', async () => {
     const { ctx, fiber, memory } = await provider()

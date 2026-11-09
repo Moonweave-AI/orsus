@@ -36,6 +36,7 @@ This is a library-style Service Definition with no default provider. The package
 | `invalidate(id, at, reason, actor)` | Withdraw a fact from `at` onward without deleting it |
 | `consolidate(resident, window)` | Merge duplicates, invalidate contradicted facts, decay unused facts, refresh the self-summary |
 | `listCurrent(resident, page)` | Facts that hold now, newest first, in pages |
+| `hasCurrentFact(resident, fact)` | Whether the exact fact belongs to the resident and holds at the provider’s current time |
 | `recordEpisode(episode)` | Store the summary of a Session event range |
 
 ### Facts and time
@@ -64,7 +65,7 @@ Failures are `MemoryError` values with a stable `code`; every code leaves stored
 
 | Code | Raised when |
 |---|---|
-| `MEMORY_INVALID_REQUEST` | A limit, page, date, or window is out of range |
+| `MEMORY_INVALID_REQUEST` | An input is out of range or the provider does not support the requested operation |
 | `MEMORY_INVALID_INTERVAL` | `at` precedes the fact's `validFrom` |
 | `MEMORY_FACT_NOT_FOUND` | A fact id, including `supersedes` or `after`, is unknown |
 | `MEMORY_FACT_ALREADY_INVALID` | The fact already has an `invalidAt` |
@@ -72,7 +73,7 @@ Failures are `MemoryError` values with a stable `code`; every code leaves stored
 
 ### Writing a provider
 
-Extend `MemoryService`, implement the six methods, and compose the helpers so every provider ranks and filters identically:
+Extend `MemoryService`, implement the required methods and override `hasCurrentFact` to support exact current-fact lookup. The inherited method rejects with `MEMORY_INVALID_REQUEST`. Compose the helpers so every provider ranks and filters identically:
 
 - `resolveRecallQuery(query, now)` applies the defaults (`asOf`, `entities`, `minTrust`) and rejects a non-positive `limit` or an invalid `asOf`.
 - `scoreFact(fact, relevance, untrustedWeight)` builds a `MemoryItem` with the trust weighting and marker.

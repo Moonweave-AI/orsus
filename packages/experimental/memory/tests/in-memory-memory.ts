@@ -75,6 +75,11 @@ export class InMemoryMemory extends MemoryService {
     return remaining.length > page.limit && last !== undefined ? { items, next: last.id } : { items }
   }
 
+  override async hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean> {
+    const row = this.rows.get(fact)
+    return row !== undefined && row.resident === resident && isCurrentAt(row.fact, this.now())
+  }
+
   async recordEpisode(episode: MemoryEpisode): Promise<void> {
     this.episodes.push(episode)
   }
