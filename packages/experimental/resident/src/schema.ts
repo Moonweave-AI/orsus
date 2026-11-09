@@ -8,7 +8,7 @@
 
 import { z } from 'zod'
 import { SessionId } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { CharterProposalId } from './charter-proposal.ts'
 import { pendingForgetRequestSchema, type PendingForgetRequest } from './memory-link.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
@@ -105,6 +105,13 @@ const charterFields = z.strictObject({
 export const charterPatchSchema = charterFields.partial().transform((patch): CharterPatch =>
   Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)))
 
+/** Validated, detached charter proposal input. */
+export const charterProposalRequestSchema = z.strictObject({
+  baseRevision: z.number().int().min(1),
+  patch: charterPatchSchema,
+  reason: z.string().trim().min(1),
+})
+
 /** Stored charter, one per revision. */
 export const charterSchema: z.ZodType<Charter> = charterFields.extend({
   residentId,
@@ -179,18 +186,11 @@ const charterRevisionRecordSchema = z.discriminatedUnion('state', [appliedCharte
 /** One stored charter revision or proposal. */
 export type CharterRevisionRecord = z.infer<typeof charterRevisionRecordSchema>
 
-const legacyCharterRevisionTable = z.record(z.string(), legacyCharterRevisionSchema)
-
-/** Mark legacy revisions applied while retaining their keys and recorded fields. */
-export const residentCharterMigration = {
-  fromVersion: 1,
-  prepare: snapshot => Object.entries(legacyCharterRevisionTable.parse(snapshot.tables['charter_revisions'])).map(([key, record]) => ({
-    operation: 'put',
-    table: 'charter_revisions',
-    key,
-    value: { ...record, state: 'applied' },
-  })),
-} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
+/** Parse legacy rows into applied records under their existing keys. */
+export const legacyCharterRevisionTableSchema = z.record(
+  z.string(),
+  legacyCharterRevisionSchema.transform(record => appliedCharterRevisionSchema.parse({ ...record, state: 'applied' })),
+)
 
 /**
  * Storage key of a charter revision.

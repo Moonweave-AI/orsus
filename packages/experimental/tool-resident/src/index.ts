@@ -49,7 +49,7 @@ export function apply(ctx: Context): void {
       const session = sessionOf(exec)
       const baseRevision = ctx.residentCharters.charterForSession(session).revision
       const patch = charterPatchSchema.parse(args.patch)
-      const proposalId = await ctx.residentCharters.proposeCharter(session, { baseRevision, patch, reason: args.reason })
+      const proposalId = await ctx.residentCharters.proposeCharter(session, { baseRevision, patch, reason: args.reason }, exec.signal)
       return { proposalId, baseRevision, state: 'draft' as const }
     },
     presentCall: args => ({ card: 'generic', kind: 'edit', title: 'Propose charter change', rawInput: args.reason }),

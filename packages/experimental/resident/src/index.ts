@@ -10,14 +10,12 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { ResidentDisplayNameResolver } from './context.ts'
-import { ResidentStoreInvalid } from './errors.ts'
-import { findStoreIssues } from './integrity.ts'
+import { residentCharterMigration } from './charter-migration.ts'
+import { validateResidentStore } from './integrity.ts'
 import { ResidentMemoryProvider } from './memory-link.ts'
 import { ResidentRegistry } from './registry.ts'
-import { residentCharterMigration, residentDomainSpec } from './schema.ts'
+import { residentDomainSpec } from './schema.ts'
 import type {} from './service.ts'
-import { ThreadStoreInvalid } from './threads-errors.ts'
-import { findThreadStoreIssues } from './threads-integrity.ts'
 import { ResidentThreads } from './threads.ts'
 
 export * from './charter-errors.ts'
@@ -115,15 +113,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
 async function start(ctx: Context, config: Config, options: ResidentPluginOptions): Promise<void> {
   const domain = await ctx.storageDomain.open(residentDomainSpec, residentCharterMigration)
-  const lifecycle: { threads?: ResidentThreads; memory?: ResidentMemoryProvider } = {}
+  const lifecycle: { threads?: ResidentThreads; memory?: ResidentMemoryProvider; registry?: ResidentRegistry } = {}
   ctx.effect(() => async () => {
-    await Promise.all([lifecycle.threads?.dispose(), lifecycle.memory?.close()])
+    await Promise.all([lifecycle.threads?.dispose(), lifecycle.memory?.close(), lifecycle.registry?.closeCharters()])
+    lifecycle.registry?.dispose()
     await domain.close()
   }, 'resident.storage')
-  const issues = findStoreIssues(domain)
-  if (issues.length > 0) throw new ResidentStoreInvalid(issues)
-  const threadIssues = findThreadStoreIssues(domain)
-  if (threadIssues.length > 0) throw new ThreadStoreInvalid(threadIssues)
+  validateResidentStore(domain.table('residents'), domain.table('charter_revisions'), domain.table('resident_thread'))
   const registry: ResidentRegistry = new ResidentRegistry(domain, config.maxResidents, ctx.logger, {
     openThread: (id, topic) => threads.openThread(id, topic),
   })
@@ -136,7 +132,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     humanDisplayName: options.humanDisplayName,
   })
   lifecycle.threads = threads
-  ctx.effect(() => () => { registry.dispose() }, 'resident.listeners')
+  lifecycle.registry = registry
   lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
   ctx.provide('residents', registry)
   ctx.provide('residentCharters', registry)

@@ -75,7 +75,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-工具保存草案。Host 工作流提供人工审批。审批收件箱路由留待后续实现。
+工具保存草案。Host 工作流提供人工审批。审批收件箱路由留待后续实现。取消调用会在暂存草案写入前停止。已暂存的事务可以完成。
 
 <a id="dev-note"></a>
 ### 开发说明

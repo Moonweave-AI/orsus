@@ -174,3 +174,12 @@ export class CharterProposalNotFound extends ResidentError {
     super(`No charter proposal has id '${proposal}'.`)
   }
 }
+
+/** The charter service has stopped accepting calls. */
+export class ResidentChartersClosed extends ResidentError {
+  readonly code = 'charters-closed'
+
+  constructor() {
+    super('The resident charter service is shutting down.')
+  }
+}

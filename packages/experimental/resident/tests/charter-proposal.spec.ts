@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { descriptorOf } from '@moonweaveai/dsh-storage-domain'
@@ -55,6 +57,99 @@ describe('resident charter proposals', () => {
     await expect(restarted.ctx.residentCharters.applyCharterProposal(second, approval)).rejects.toMatchObject({ code: 'revision-conflict' })
   })
 
+  it('detaches queued proposals and the approval that was submitted for validation', async () => {
+    const host = await bootHost(await makeDisk())
+    const { residents, residentCharters } = host.ctx
+    const resident = await residents.provision(provisionRequest('Ada'), approval)
+    const session = (await residents.openThread(resident.id, TopicKey('work'))).session.id
+    const proposal = await residentCharters.proposeCharter(session, {
+      baseRevision: 1, patch: { purpose: 'Review projects' }, reason: 'Change responsibilities',
+    })
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const expectedTime = approval.at.getTime()
+    const checked: Array<{ principal: string; at: number; requestId: string }> = []
+    residents.registerCharterResolver({
+      async verifyApproval(ref) {
+        entered.resolve(undefined)
+        await release.promise
+        checked.push({ principal: ref.principal, at: ref.at.getTime(), requestId: ref.requestId })
+        return 'accepted'
+      },
+    })
+
+    const submittedApproval = { ...approval, at: new Date(approval.at) }
+    const applying = residentCharters.applyCharterProposal(proposal, submittedApproval)
+    await entered.promise
+    const request = {
+      baseRevision: 2,
+      patch: { budget: { dailyTokenLimit: 200 } },
+      reason: 'Lower the daily budget',
+    }
+    const queued = residentCharters.proposeCharter(session, request)
+    request.baseRevision = 1
+    request.patch.budget.dailyTokenLimit = 999
+    request.reason = 'Mutated'
+    submittedApproval.at.setTime(0)
+    submittedApproval.principal = 'other-principal'
+    submittedApproval.requestId = 'other-request'
+    release.resolve(undefined)
+
+    await expect(applying).resolves.toMatchObject({ charterRevision: 2 })
+    const draftId = await queued
+    expect(checked).toEqual([{ principal: approval.principal, at: expectedTime, requestId: approval.requestId }])
+    const saved = host.disk.media.records('resident', 'charter_revisions')
+    expect(saved[charterRevisionKey(resident.id, 2)]).toMatchObject({
+      approvedBy: { principal: approval.principal, at: expectedTime, requestId: approval.requestId },
+    })
+    expect(saved[charterProposalKey(draftId)]).toMatchObject({
+      baseRevision: 2, charter: { budget: { dailyTokenLimit: 200 } }, reason: 'Lower the daily budget',
+    })
+  })
+
+  it('drains a held approval before clearing charter resolvers and closing storage', async () => {
+    const host = await bootHost(await makeDisk())
+    const { residents, residentCharters } = host.ctx
+    const resident = await residents.provision(provisionRequest('Ada'), approval)
+    const session = (await residents.openThread(resident.id, TopicKey('work'))).session.id
+    const request = { baseRevision: 1, patch: { budget: { dailyTokenLimit: 100 } }, reason: 'Limit spending' }
+    const draft = await residentCharters.proposeCharter(session, request)
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    residents.registerCharterResolver({
+      async verifyApproval() {
+        entered.resolve(undefined)
+        await release.promise
+        return 'accepted'
+      },
+    })
+
+    const applying = residentCharters.applyCharterProposal(draft, approval)
+    await entered.promise
+    let unloaded = false
+    const unloading = host.unloadResident().then(() => { unloaded = true })
+    try {
+      await expect.poll(() => {
+        try {
+          residentCharters.charterForSession(session)
+          return false
+        } catch (error: unknown) {
+          return error instanceof Error && error.message.includes('shutting down')
+        }
+      }).toBe(true)
+      await expect(residentCharters.proposeCharter(session, request)).rejects.toMatchObject({ code: 'charters-closed' })
+      await expect(residentCharters.applyCharterProposal(draft, approval)).rejects.toMatchObject({ code: 'charters-closed' })
+      expect(unloaded).toBe(false)
+    } finally {
+      release.resolve(undefined)
+      await unloading
+    }
+
+    await expect(applying).resolves.toMatchObject({ charterRevision: 2, charter: { budget: { dailyTokenLimit: 100 } } })
+    expect(host.disk.media.records('resident', 'charter_revisions')[charterRevisionKey(resident.id, 2)])
+      .toMatchObject({ state: 'applied' })
+  })
+
   it('rejects invalid proposals, unrelated Sessions, and a Session of an archived resident', async () => {
     const host = await bootHost(await makeDisk())
     const { residents, residentCharters: charters } = host.ctx
@@ -95,11 +190,13 @@ describe('stored charter draft proposer', () => {
 })
 
 describe('resident charter migration', () => {
-  async function legacyRecords(root: string, charter: unknown): Promise<void> {
+  async function legacyRecords(
+    root: string, charter: unknown, links: { revision?: number; threadResident?: string } = {},
+  ): Promise<void> {
     const backend = new JsonStorageBackend(root)
     const unit = await backend.kv.open({ ...descriptorOf(residentDomainSpec), version: 1 })
     try {
-      await unit.putRecord('residents', 'ada', { id: 'ada', name: 'Ada', state: 'active', charterRevision: 1, createdAt: 12 })
+      await unit.putRecord('residents', 'ada', { id: 'ada', name: 'Ada', state: 'active', charterRevision: links.revision ?? 1, createdAt: 12 })
       await unit.putRecord('charter_revisions', 'ada:1', {
         residentId: 'ada', revision: 1, charter, createdAt: 12,
         approvedBy: { kind: 'human', principal: 'principal-owner', at: 10, requestId: 'provision' },
@@ -108,7 +205,7 @@ describe('resident charter migration', () => {
         id: 'withdrawal', resident: 'ada', fact: 'fact', reason: 'Expired', source: { session: 'session', seq: 15 },
       })
       await unit.putRecord('resident_thread', 'session', {
-        residentId: 'ada', sessionId: 'session', topicKey: 'test', kind: 'work', state: 'open', lastActivityAt: 15,
+        residentId: links.threadResident ?? 'ada', sessionId: 'session', topicKey: 'test', kind: 'work', state: 'open', lastActivityAt: 15,
       })
     } finally {
       await unit.close()
@@ -152,4 +249,17 @@ describe('resident charter migration', () => {
       await backend.close()
     }
   })
+
+  it.each([
+    [{ revision: 2 }, 'store-invalid'],
+    [{ threadResident: 'missing' }, 'thread-store-invalid'],
+  ])('preserves the exact legacy bytes when stored links are inconsistent (%j)', async (links, code) => {
+    const root = await makeRoot()
+    await legacyRecords(root, { ...charterDraft(), residentId: 'ada', revision: 1 }, links)
+    const file = join(root, 'resident.json')
+    const previous = await readFile(file)
+    await expect(boot(root)).rejects.toMatchObject({ code })
+    expect(await readFile(file)).toEqual(previous)
+  })
+
 })

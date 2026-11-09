@@ -5,6 +5,7 @@ import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import { scopeOf } from '@moonweaveai/dsh-scope'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { TopicKey } from '@moonweaveai/dsh-experimental-resident'
+import { acceptAllResolver } from '../../resident/tests/charter-fixtures.ts'
 import { approval, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import * as plugin from '../src/index.ts'
@@ -86,4 +87,37 @@ describe('resident charter tools', () => {
     expect(cancelled.isError).toBe(true)
     expect(Object.keys(disk.media.records('resident', 'charter_revisions'))).toHaveLength(1)
   })
+
+  it('cancels a proposal while its charter reference is being checked', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const host = await bootHost(await makeDisk(), {
+      charterResolver: {
+        ...acceptAllResolver,
+        async hasPreset(id) {
+          if (id === 'held-preset') {
+            entered.resolve(undefined)
+            await release.promise
+          }
+          return true
+        },
+      },
+    })
+    const { ctx, disk } = host
+    await ctx.plugin(plugin)
+    const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
+    const agent = await ctx.residents.openThread(resident.id, TopicKey('work'))
+    const cancel = new AbortController()
+    const result = call(ctx, 'resident_charter_propose', {
+      patch: { presetId: 'held-preset' }, reason: 'Change the preset',
+    }, agent, cancel.signal)
+    await entered.promise
+    cancel.abort()
+    release.resolve(undefined)
+
+    expect((await result).isError).toBe(true)
+    await host.unloadResident()
+    expect(Object.keys(disk.media.records('resident', 'charter_revisions'))).toHaveLength(1)
+  })
+
 })

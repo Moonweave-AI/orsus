@@ -62,6 +62,7 @@ Session-bound charter reads, durable draft creation, and human-approved applicat
  * Read the current charter of the live resident bound to a Session.
  * @param session - the trusted calling Session id.
  * @returns the applied charter.
+ * @throws ResidentChartersClosed when the charter service is shutting down.
  * @throws ResidentSessionUnbound when the Session has no durable binding or the resident is archived.
  */
 charterForSession(session: SessionId): Charter
@@ -70,18 +71,21 @@ charterForSession(session: SessionId): Charter
  * Store a candidate for review without advancing the active charter revision.
  * @param session - the trusted calling Session id, recorded as the proposer.
  * @param request - expected base revision, replacement fields, and reason.
- * @returns the proposal id.
+ * @param signal - optional cancellation checked before staging the durable write.
+ * @returns the proposal id. A staged transaction is allowed to finish.
+ * @throws ResidentChartersClosed when the charter service is shutting down.
  * @throws ResidentSessionUnbound when the Session has no durable binding or the resident is archived.
  * @throws CharterRevisionConflict when the base revision is stale.
  * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
  */
-proposeCharter(session: SessionId, request: CharterProposalRequest): Promise<CharterProposalId>
+proposeCharter(session: SessionId, request: CharterProposalRequest, signal?: AbortSignal): Promise<CharterProposalId>
 
 /**
  * Apply a stored proposal against its original base through the normal approval checks.
  * @param id - proposal to apply.
  * @param approval - the human approval for applying the proposal.
  * @returns the resident with the new applied charter.
+ * @throws ResidentChartersClosed when the charter service is shutting down.
  * @throws CharterProposalNotFound when no proposal has this id.
  * @throws CharterRevisionConflict when the base revision is stale. The draft stays stored.
  * @throws ResidentArchived, CharterApprovalRejected, CharterInvalid, or CharterVerificationFailed on refusal.
