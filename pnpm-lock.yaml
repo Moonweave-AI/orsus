@@ -3407,6 +3407,9 @@ importers:
       '@moonweaveai/dsh-credentials':
         specifier: workspace:*
         version: link:../../credentials/credentials
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -3435,9 +3438,6 @@ importers:
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
-      '@moonweaveai/dsh-typert-protocol':
-        specifier: workspace:*
-        version: link:../../typert/protocol
 
   packages/client/file-upload:
     dependencies:

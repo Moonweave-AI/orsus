@@ -11,6 +11,8 @@ import { createScope, type Scope } from '@moonweaveai/dsh-scope'
 import { restrictPeerToUnary, type PeerId, type PeerScope, type Principal } from '@moonweaveai/dsh-typert-protocol'
 import type { PeerOptions } from './rpc.ts'
 
+export type { PeerOptions } from './rpc.ts'
+
 /**
  * One Peer's scope. The instance is its own scope key, so `scopeOf(peer.ctx)`
  * returns it and events dispatched with `scopeTarget(subject, peer)` reach
