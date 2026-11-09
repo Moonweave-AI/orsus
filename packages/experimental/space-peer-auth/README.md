@@ -66,6 +66,7 @@ The model request prefix stays unchanged.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Scoped identity travels on native Web and browser Worker unary requests. Streams, raw Gateway calls, and decoded-only Client carriers cannot carry the proof.
+- Worker authentication requires an existing Space login. Fresh password sign-in depends on the Space Host's scrypt and constant-time comparison APIs.
 
 <a id="dev-note"></a>
 ### Dev Note

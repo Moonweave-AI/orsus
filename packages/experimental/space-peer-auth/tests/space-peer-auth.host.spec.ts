@@ -21,6 +21,13 @@ import * as SpacePeerAuth from '../src/index.ts'
 import { bindSpacePeer } from '../src/client/index.ts'
 import { spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
 
+// Exercise the Worker's proof and hash primitives while native scrypt provisions the fixtures.
+vi.mock('node:crypto', async (importOriginal) => {
+  const native = await importOriginal<typeof import('node:crypto')>()
+  const worker = await import('@moonweaveai/dsh-experimental-webworker-runtime/src/node/builtin_modules/implemented/crypto.ts')
+  return { ...native, randomBytes: worker.randomBytes, createHash: worker.createHash }
+})
+
 const nativeFetch = globalThis.fetch
 const profileEndpoint = 'residentProfile/getProfile'
 const holdEndpoint = 'residentProfile/listFacts'
@@ -241,7 +248,7 @@ describe('Space peer authentication', () => {
       shared.fetch(new Request(new URL(path, ctx.webServer.getOrigin()), init), peers[0]!), proof)
     expect(nonOwner.status).toBe(401)
     const missing = await rawProfile(fetch)
-    const forged = await rawProfile(fetch, 'A'.repeat(43))
+    const forged = await rawProfile(fetch, 'a'.repeat(64))
     expect(missing.status).toBe(401)
     expect(forged.status).toBe(401)
     expect(await forged.text()).toBe('unauthorized')
@@ -282,7 +289,7 @@ describe('Space peer authentication', () => {
     const bind = request.mock.calls[0]!
     const rpc = request.mock.calls[1]!
     const proof = new Headers(rpc[1].headers).get(spacePeerProofHeader)
-    expect(proof).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(proof).toMatch(/^[a-f0-9]{64}$/)
     expect(bind[1].body).toBeUndefined()
     expect(bind[0]).toBe('api/space-peer.bind')
     expect(rpc[1].body).not.toContain(login.token)
@@ -481,7 +488,7 @@ describe('Space peer authentication', () => {
   })
 
   it.each(['rejected', 'HTTP failure'])('clears local authorization after a %s release', async (failure) => {
-    const proof = 'A'.repeat(43)
+    const proof = 'a'.repeat(64)
     const fetch = vi.fn<RpcFetch>(async (path) => {
       if (path === spacePeerBindRoute.slice(1)) return Response.json({ proof })
       if (path === spacePeerUnbindRoute.slice(1)) {

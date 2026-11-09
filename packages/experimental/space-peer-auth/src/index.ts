@@ -113,7 +113,7 @@ export function apply(ctx: Context): void {
         spaceId: brandString<SpaceMemberPrincipal['spaceId']>(login.spaceId),
         principalId: brandString<SpaceMemberPrincipal['principalId']>(login.principalId),
       })
-      const proof = randomBytes(32).toString('base64url')
+      const proof = randomBytes(32).toString('hex')
       const key = hash(proof)
       const peer = ctx.connection.createPeer({ principal: identity, interactions: 'none' })
       bindings.set(key, {

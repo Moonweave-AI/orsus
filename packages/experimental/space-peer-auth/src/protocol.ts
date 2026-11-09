@@ -17,5 +17,5 @@ export const spacePeerUnbindRoute = '/api/space-peer.unbind'
 /** Header carrying the scoped proof outside the Remote envelope. */
 export const spacePeerProofHeader = 'x-dsh-space-peer-proof'
 
-/** Wire format for the 32-byte, URL-safe connection proof. */
-export const spacePeerProofPattern = /^[A-Za-z0-9_-]{43}$/
+/** Lowercase hex wire format for the 32-byte connection proof. */
+export const spacePeerProofPattern = /^[a-f0-9]{64}$/

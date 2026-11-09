@@ -66,6 +66,7 @@ Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Wor
 <a id="known-limitations-and-deferred-work"></a>
 
 - 原生 Web 和浏览器 Worker 的一元请求可以传递受限身份。流式请求、直接 Gateway 调用和仅支持解码后 RPC 的 Client 传输无法传递连接凭据。
+- Worker 认证需要现有 Space 登录。新的密码登录依赖 Space Host 的 scrypt 和常量时间比较 API。
 
 <a id="dev-note"></a>
 ### 开发备注
