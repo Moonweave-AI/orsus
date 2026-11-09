@@ -28,7 +28,9 @@
   "episode-extraction-scope",
   "space-registry-coverage",
   "space-registry-coverage-followup",
-  "space-controller-coverage"
+  "space-controller-coverage",
+  "P1-B8",
+  "space-registry-coverage-references"
  ],
  "inProgress": {
   "U1-1": {
@@ -36,20 +38,10 @@
    "worktree": "../cantilune-org-worktrees/U1-1",
    "note": "Full-file gate retained. Exact ten-spec Client entry run passed 20 tests and measured 228/230 lines, 116/124 branches, 298/303 statements and 111/112 functions. Shared Registry and controller test additions are ready for merge-forward."
   },
-  "P1-B8": {
-   "branch": "org/P1/P1-B8",
-   "worktree": "../cantilune-org-worktrees/P1-B8",
-   "note": "Exact candidate passed artifacts, both build aggregates and all 43 documentation gates before the latest cancellation fixes. Both SDK projections and headless replay passed. The latest coverage candidate reached 100% lines/functions for episodes.ts with four branch locations remaining. Final independent review and coverage still required."
-  },
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Independent review approved Host-only per-Peer restriction across protocol module copies. Built Node and Worker loader smokes deny raw calls, stream and events. The persistence catalog matches unchanged. Exact aggregate and full-file checks are pending."
-  },
-  "space-registry-coverage-references": {
-   "branch": "org/P1/space-registry-coverage-references",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-references",
-   "note": "Test-only work. Registry production source remains frozen. Exact Space peer branch coverage passed 1417 tests with one skip; Registry remains at 96.20% lines and 90.20% branches."
+   "note": "Independent review approved the per-Peer transport restrictions and final test-only follow-up. Built Node and Worker loader smokes, 7 artifact gates, 2 build aggregates and all 43 doc gates passed. Exact affected run passed 1417 tests with one skip. Focused adapter coverage is 100%; inherited Registry is at 96.20% lines and 90.20% branches before the latest shared tests."
   }
  },
  "parked": {},
@@ -115,7 +107,9 @@
   "Merged the reviewed shared Registry lifecycle follow-up. Lead verified 111 focused tests, both build:check aggregates and all 43 documentation gates. The tranche changes tests only.",
   "Merged the reviewed shared Space controller test tranche. Lead verified 39 Host tests and both build:check aggregates. The tranche changes tests only.",
   "Independent U1-1 fixture re-review approved bounded and drained cancellation tests. The exact ten-spec Client run passed 20 tests, with 228 of 230 Client entry lines and 116 of 124 branches covered. U1-1 is still below the required full-file threshold.",
-  "Space peer authentication passed 7 artifact gates, both build aggregates and all 43 documentation gates. Exact 1417 passing tests with one skip left Space Registry and one Space adapter guard below full-file coverage. Scheduled inherited reference and retention tests."
+  "Space peer authentication passed 7 artifact gates, both build aggregates and all 43 documentation gates. Exact 1417 passing tests with one skip left Space Registry and one Space adapter guard below full-file coverage. Scheduled inherited reference and retention tests.",
+  "Merged P1-B8 after independent review. Lead verified 432 affected tests at 100% full-file coverage, a keyless built headless replay, both SDK projections, all 7 artifact gates, both build aggregates and all 43 doc gates. The three Session generations are new fixtures and extraction remains opt-in.",
+  "Merged the independent Registry reference and retention tranche after review, 34 focused tests and both build aggregates. No Registry production source changes."
  ],
  "extra": {
   "clock-port-1": {
