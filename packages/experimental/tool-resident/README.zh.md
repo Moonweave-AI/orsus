@@ -71,8 +71,9 @@ kind: "package-reference"
 
 结果追加到 Session，已有消息保持原样。
 
-<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
 
 工具保存草案。Host 工作流提供人工审批。审批收件箱路由留待后续实现。
 

@@ -71,8 +71,9 @@ The result is a compact receipt. It omits the candidate charter.
 
 The result appends to the Session and leaves existing messages intact.
 
-<a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
 
 The tools store drafts. A Host workflow supplies human approvals. Inbox routing is deferred.
 
