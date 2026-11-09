@@ -30,7 +30,7 @@
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Owner retained full-file coverage. Union passed 1147 tests with one skip; the same six inherited full-file thresholds remain below 100%. Legitimate owner-local registry coverage tranches are in progress. Verified keyless inspection fixture and earlier no-model GIF are available on the U1 branch."
+   "note": "Owner kept the 100% full-file gate. Affected union passed 1147 tests with one skip. Three Registry test tranches closed 138 reported gap locations and project 96.31% Registry line coverage; a fresh union is still required, and five other files remain below threshold. Verified fixture-only GIF and additive inspection replay available."
   },
   "P1-B8": {
    "branch": "org/P1/P1-B8",
@@ -38,7 +38,22 @@
    "note": "Scheduled episode summaries and fact extraction after P1-B3/P1-B6 and release of resident paths."
   }
  },
- "parked": {},
+ "parked": {
+  "resident-profile-host": {
+   "condition": 6,
+   "evidence": "Production Typert peers identify the Host owner only and carry no Space member identity. Space login tokens are separate, and the unary RPC path has no Space credential metadata or no-capture contract.",
+   "decision": "Choose how the profile controller establishes a verified human Space member.",
+   "recommendation": "Use a Space-bound authenticated peer with an explicit transport lifecycle and current Space membership and persona-page ACL checks. A verified bearer route would require a no-capture or redaction contract.",
+   "branch": "org/P1/resident-profile-host",
+   "worktree": "../cantilune-org-worktrees/resident-profile-host",
+   "draft": "reviews/resident-profile-auth-proposed.md",
+   "blocks": [
+    "U1-5",
+    "P1-B10",
+    "P1-Q1"
+   ]
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -84,7 +99,8 @@
   "Merged P1-B4 after independent re-review. Lead ran 229 affected tests at 100% coverage, 3 built keyless replays, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Scheduled P1-B9 charter drafts.",
   "Quiet U1-1 affected run passed 978 tests with one skip, resolving repeated runner timeouts. It measured six changed files below per-file coverage thresholds. Resumed targeted coverage investigation.",
   "Owner kept the full-file U1-1 coverage requirement after the matched baseline confirmed the same six threshold gaps. No coverage exception. Added an independently reviewed assembled Space test for remaining changed locations.",
-  "Merged P1-B9 after independent review, 156 affected tests with 100% coverage, all 7 artifact gates, 2 aggregate checks, 3 built keyless replays, 2-process real Loader smoke and 43 documentation gates. Scheduled P1-B8 next while the profile Host authentication seam is under audit."
+  "Merged P1-B9 after independent review, 156 affected tests with 100% coverage, all 7 artifact gates, 2 aggregate checks, 3 built keyless replays, 2-process real Loader smoke and 43 documentation gates. Scheduled P1-B8 next while the profile Host authentication seam is under audit.",
+  "Parked resident-profile-host pending owner decision on Space identity at the transport. Existing production Typert peer distinguishes only the Host owner. The design draft records the peer and verified bearer options and shared atomic mutation checks."
  ],
  "extra": {
   "clock-port-1": {
