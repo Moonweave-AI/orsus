@@ -40,7 +40,8 @@
   "native-verification-coverage-budget",
   "space-registry-coverage-discussions",
   "space-registry-coverage-run-admission",
-  "native-verification-suite-budget"
+  "native-verification-suite-budget",
+  "space-registry-coverage-file-lifecycle"
  ],
  "inProgress": {
   "U1-1": {
@@ -57,11 +58,6 @@
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
    "note": "Host-only identity and scoped transport are independently approved. Session schemas unchanged, Node/Worker loader checks and build/doc gates passed. Expanded coverage passed 763 tests with one skip and no timeouts. Registry remains at 97.73% lines and 92.53% branches. Registry source is frozen in this branch during the separate owner-approved cleanup."
-  },
-  "space-registry-coverage-file-lifecycle": {
-   "branch": "org/P1/space-registry-coverage-file-lifecycle",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-file-lifecycle",
-   "note": "Tests only, using disposable temporary files and existing confirmation policies."
   },
   "space-registry-unreachable-branches": {
    "branch": "org/P1/space-registry-unreachable-branches",
@@ -165,7 +161,8 @@
   "Merged the reviewed Registry retained run admission and rollback tests. Lead verified 123 tests and both build aggregates.",
   "Merged the independently reviewed native verification suite budget repair. Both previously timed-out cases and all 58 instrumented owning tests passed. Scoped source and both build aggregates passed. Resumed space-peer-auth with the full-file gate intact.",
   "Scheduled shared Registry external-file lifecycle tests while exact auth coverage resumes.",
-  "Owner approved removing only the independently verified unreachable arms in projectOverview and syncCollaborators. The Registry source changes are serialized and the 100% gate is unchanged."
+  "Owner approved removing only the independently verified unreachable arms in projectOverview and syncCollaborators. The Registry source changes are serialized and the 100% gate is unchanged.",
+  "Merged Registry file lifecycle tests at 3608911b after independent review. Lead verified all 91 owning persistence tests and both build:check aggregates on integration."
  ],
  "extra": {
   "clock-port-1": {
@@ -569,7 +566,7 @@
   "space-registry-unreachable-branches": {
    "title": "Remove two unreachable Space Registry branches",
    "deps": [
-    "space-registry-coverage-run-admission"
+    "space-registry-coverage-file-lifecycle"
    ],
    "paths": [
     "packages/workspace/space/src/index.ts"
