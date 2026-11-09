@@ -30,27 +30,14 @@
    "branch": "org/P1/P1-B9",
    "worktree": "../cantilune-org-worktrees/P1-B9",
    "note": "Owner-approved charter draft design. Both resident prerequisite packages are complete and resident paths are free."
-  }
- },
- "parked": {
+  },
   "U1-1": {
-   "condition": 3,
-   "evidence": "Two affected-suite attempts encountered timeouts. The CI-budget attempt passed 962, timed out 16, and skipped 1. The representative explicit 15-second timeout reproduced on integration without the U1-1 changes. Vitest emitted no coverage report for that run. The narrower run passed 141 tests, but eight existing files still lacked complete coverage in that subset.",
-   "decision": "Use a runner that can complete the affected coverage suite and rerun final doc-sync after generated catalog refresh.",
-   "recommendation": "Run coverage without competing builds on a less-loaded runner. Inspect any remaining true coverage gaps before merge.",
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "blocks": [
-    "U1-2",
-    "U1-3",
-    "U1-4",
-    "U1-6",
-    "P1-Q1"
-   ],
-   "review": "Existing renderer code cleared independent review. Final artifact/build checks, UI i18n, and Cordis catalog freshness passed. The earlier aggregate doc-sync failed on stale catalog output and was stopped; the generator repair passed its direct check.",
-   "gif": "Find space-saved-view-fallback.gif in the U1-1 worktree under .playwright-mcp/u1-1."
+   "note": "Quiet single-worker run passed 978 affected tests with one skip and zero timeouts. Required per-file coverage is below threshold in six changed legacy files. Audit new lines and baseline test ownership. The verified fixture-only GIF and final build/localization checks are available on the worktree."
   }
  },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -93,7 +80,8 @@
   "Merged resident-memory-link provider after independent re-review, 273 focused tests at 100%, two built keyless inspection replays, all 7 artifact gates, 2 aggregate checks and 43 documentation gates. Resumed P1-B7 consumer and scheduled P1-B4.",
   "Owner approved the P1-B4 identity amendment. Resume implementation with required runtime context and defer trigger-driven memory recall to P2.",
   "Merged P1-B7 after independent review, 83 focused tests and 100% tool-memory coverage, built keyless memory-tools replay, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Original Session fixture and sidecars were preserved.",
-  "Merged P1-B4 after independent re-review. Lead ran 229 affected tests at 100% coverage, 3 built keyless replays, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Scheduled P1-B9 charter drafts."
+  "Merged P1-B4 after independent re-review. Lead ran 229 affected tests at 100% coverage, 3 built keyless replays, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Scheduled P1-B9 charter drafts.",
+  "Quiet U1-1 affected run passed 978 tests with one skip, resolving repeated runner timeouts. It measured six changed files below per-file coverage thresholds. Resumed targeted coverage investigation."
  ],
  "extra": {
   "clock-port-1": {
