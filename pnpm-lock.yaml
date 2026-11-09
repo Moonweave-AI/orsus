@@ -9602,6 +9602,31 @@ importers:
         specifier: workspace:*
         version: link:../../util/values
 
+  packages/experimental/memory-sqlite:
+    dependencies:
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-experimental-memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@moonweaveai/dsh-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/dsh-schedule':
+        specifier: workspace:*
+        version: link:../../schedule/schedule
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+
   packages/experimental/messages:
     dependencies:
       '@moonweaveai/dsh-app-boot':
