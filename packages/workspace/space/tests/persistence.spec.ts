@@ -1441,6 +1441,47 @@ describe('space writes on SQLite', () => {
     })
   })
 
+  it('records a batch revision write even when advancing its page head fails', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    await registry.updateSettings(space.id, space.settings.revision, {
+      confirm: { ...space.settings.confirm, edit: 'auto' },
+    })
+    const source = await registry.createPage({ spaceId: space.id, title: 'Original Markdown', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/markdown', text: 'Retained text' })
+    const spare = await registry.createPage({ spaceId: space.id, title: 'Unused page', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    const database = new DatabaseSync(join(directory, 'space.db'))
+    cleanups.push(async () => { database.close() })
+    database.exec(`CREATE TRIGGER reject_batch_head BEFORE UPDATE ON u_space_pages
+      WHEN OLD.key = '${source.page.id}'
+      BEGIN SELECT RAISE(ABORT, 'batch head unavailable'); END`)
+    const conversion = { kind: 'convert' as const, pageId: source.page.id }
+    const result = await registry.executeBatch({ spaceId: space.id, actorId: 'owner', ops: [conversion] })
+    expect(result).toMatchObject({ status: 'partial', items: [{ targetId: source.page.id, status: 'failed' }] })
+    expect(result.receiptIds).toHaveLength(1)
+    expect(registry.getPage(source.page.id)?.headRevisionId).toBe(source.revision.id)
+    const recorded = registry.listRevisions(source.page.id).find(item => item.origin === 'convert')
+    expect(recorded).toMatchObject({ mediaType: 'text/plain', text: 'Retained text' })
+    expect(registry.listReceipts(space.id).find(item => item.id === result.receiptIds[0])).toMatchObject({
+      status: 'partial', writtenRevisionIds: [recorded?.id],
+      items: [{ targetId: source.page.id, status: 'failed', errorCode: 'operation/failed' }],
+    })
+
+    database.exec('DROP TRIGGER reject_batch_head')
+    const restored = await reopen()
+    expect(restored.getPage(source.page.id)?.headRevisionId).toBe(source.revision.id)
+    expect(restored.listRevisions(source.page.id)).toContainEqual(recorded)
+    const completed = await restored.executeBatch({ spaceId: space.id, actorId: 'owner', ops: [
+      conversion, { kind: 'trash', pageId: spare.page.id },
+    ] })
+    expect(completed).toMatchObject({ status: 'succeeded', items: [
+      { targetId: source.page.id, status: 'succeeded' }, { targetId: spare.page.id, status: 'succeeded' },
+    ] })
+    expect(restored.getPage(source.page.id)).toMatchObject({ mediaType: 'text/plain' })
+    expect(restored.getPage(source.page.id)?.headRevisionId).not.toBe(source.revision.id)
+    expect(restored.getPage(spare.page.id)?.lifecycle).toBe('trashed')
+  })
+
   it('reports a purge as partial when its head advances but filesystem cleanup fails', async () => {
     const { registry, space } = await boot()
     const uploaded = await registry.upload({ spaceId: space.id, parentId: null, fileName: 'retained.txt',
