@@ -15,23 +15,16 @@
   "P1-B2",
   "P1-B6",
   "verify-P1-B2",
-  "verify-P0-5-docs"
+  "verify-P0-5-docs",
+  "verify-clock-port-1",
+  "verify-P1-B6",
+  "resident-catalog-fix"
  ],
  "inProgress": {
   "P1-B7": {
    "branch": "org/P1/P1-B7",
    "worktree": "../cantilune-org-worktrees/P1-B7",
-   "note": "Source sequence fix passed independent review on org/P1/P1-B7. All 46 focused tests passed with 100% coverage. Export JSDoc and unknown-cast gates passed. Keyless replay timed out at 30s. Merge depends on resident-memory-link after parked P1-B3."
-  },
-  "verify-P1-B6": {
-   "branch": "org/P1/verify-P1-B6",
-   "worktree": "../cantilune-org-worktrees/verify-P1-B6",
-   "note": "Independent review approved the clock repair. Builder and Lead coverage each passed 99 tests and 100%. Build pending. Doc-sync found pre-existing catalog and P0-5 snippet failures and a util/time README summary over budget."
-  },
-  "resident-catalog-fix": {
-   "branch": "org/P1/resident-catalog-fix",
-   "worktree": "../cantilune-org-worktrees/resident-catalog-fix",
-   "note": "Scheduled narrow repair of existing resident type link classification."
+   "note": "Source-event fix reviewed and committed on its package branch. Focused memory-tools keyless replay passed on retry. All 46 focused tests passed with 100% coverage; export JSDoc and unknown-cast checks passed. Merge depends on resident-memory-link after parked P1-B3."
   }
  },
  "parked": {
@@ -90,7 +83,7 @@
     "U1-6",
     "P1-Q1"
    ],
-   "review": "Round 3 found no blocking code findings. Coverage, build, and GIF remain open."
+   "review": "Independent review cleared the fix. Single-worker rerun passed 10 focused tests and reached 100% coverage in the two targeted renderer modules. Full affected-package coverage, build:check, and GIF remain open."
   }
  },
  "gates": {
@@ -122,7 +115,9 @@
   "Parked U1-1 after local reactive renderer fix. Live mount/unmount regression and i18n/unknown-casts passed. Focused coverage attempt passed 7 of 10; three existing page tests exceeded the 5s timeout. GIF, passing coverage, and build:check remain outstanding. P1-B7 checkpoint with committed Session generation unchanged.",
   "Added resident-catalog-fix after doc-sync reported the existing CharterResolver link failure in verify-cordis-catalog and verify-doc-graphs. U1-1 code re-review found no blockers.",
   "Changed progress and review records to use branch and draft paths because verify-repository-references rejects commit ids in tracked files. Scheduled P0-5 README example repair.",
-  "verify-P0-5-docs merged after independent review. Lead compiled 35 code blocks and 35 paired derivatives scoped to the two README pairs, verified both translation pairs and checked staged whitespace. Builder also executed both revised examples. Repository references check passed after removing bare commit ids from state."
+  "verify-P0-5-docs merged after independent review. Lead compiled 35 code blocks and 35 paired derivatives scoped to the two README pairs, verified both translation pairs and checked staged whitespace. Builder also executed both revised examples. Repository references check passed after removing bare commit ids from state.",
+  "Merged the reviewed clock compatibility and resident catalog repairs. Builder and Lead each verified 99 memory-sqlite tests with 100% coverage. New resident inspection snapshot passed independent review, focused keyless replay, and snapshot corpus policy. Integration doc-sync passed 43 gates, build:artifacts passed 7, and build:check passed 2. The clock testkit importer is recorded in the lockfile.",
+  "P1 has no ready unblocked work. P1-B3, P1-B9, U1-1 and U1-5 remain parked. P1-B7 has a reviewed checkpoint waiting for resident-memory-link. G1 remains pending."
  ],
  "extra": {
   "clock-port-1": {
