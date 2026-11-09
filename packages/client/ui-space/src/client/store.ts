@@ -213,10 +213,6 @@ export interface SpaceApi {
   trashPage(request: { pageId: string }): Promise<RemoteResult<{ page: PageRecord & { id: string } }>>
   untrashPage(request: { pageId: string }): Promise<RemoteResult<{ page: PageRecord & { id: string } }>>
   duplicatePage(request: { pageId: string }): Promise<RemoteResult<SpacePageValue>>
-  setArchived(request: {
-    spaceId: string
-    archived: boolean
-  }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
   search(request: {
     spaceId: string
     query: string
@@ -433,14 +429,6 @@ export interface SpaceApi {
     propertyId: string
     agentId: string
   }): Promise<RemoteResult<{ triggerId: string }>>
-  addProperty(request: {
-    previewId?: string | null
-    actorId: string
-    expectedRevision: number
-    pageId: string
-    name: string
-    type: SpacePropertyType
-  }): Promise<RemoteResult<{ count: number | null; previewId: string | null }>>
   savePropertyDefinition(request: {
     previewId?: string | null
     pageId: string
@@ -3117,7 +3105,7 @@ export class SpaceScreenStore {
    * Save the open document’s complete block content.
    * @param blocks - replacement prose.
    */
-  async replaceBlocks(blocks: readonly SpaceBlock[]): Promise<void> {
+  private async replaceBlocks(blocks: readonly SpaceBlock[]): Promise<void> {
     const page = this.page()
     if (page === undefined || page.locked) return
     const text = blocks.flatMap(block => ('text' in block ? [block.text] : [])).join('\n')
@@ -3157,18 +3145,6 @@ export class SpaceScreenStore {
     status: stale || existing?.status === 'error' ? 'error' : 'saving',
     issue: stale ? 'conflict' : existing?.issue ?? null, error: existing?.error ?? null })
     await this.drainAgreement(page.id)
-  }
-
-  /**
-   * Save an inline task objective against its loaded agreement revision.
-   * @param pageId - task row being edited.
-   * @param objective - proposed objective.
-   * @param expectedRevision - agreement revision captured when editing began.
-   * @returns whether the host accepted this objective.
-   */
-  async saveTaskObjective(pageId: string, objective: string, expectedRevision: number): Promise<boolean> {
-    await this.saveAgreement({ objective }, expectedRevision, pageId)
-    return this.screen.agreementDrafts[pageId] === undefined
   }
 
   /**
@@ -3306,23 +3282,6 @@ export class SpaceScreenStore {
   }
 
   /**
-   * Add a property to the open database schema.
-   * @param name - property name.
-   * @param type - property type.
-   */
-  async addDatabaseProperty(
-    name: string,
-    type: SpacePropertyType,
-  ): Promise<void> {
-    const page = this.page()
-    if (page === undefined) return
-    const database = this.screen.snapshot?.databases.find(item => item.pageId === page.id)
-    if (database === undefined) return
-    const request = { pageId: page.id, name, type, actorId: this.screen.actorId ?? 'owner', expectedRevision: database.revision }
-    await this.commitEdit(page.id, previewId => this.api.addProperty({ ...request, previewId }))
-  }
-
-  /**
    * Add or update a property definition on its owning page.
    * @param input - property identity, schema owner, and edited fields.
    * @returns whether the host accepted the loaded schema revision.
@@ -3385,34 +3344,6 @@ export class SpaceScreenStore {
     if (!result.ok) { this.fail(result.error.message); return null }
     await this.refresh()
     return result.value.sessionId
-  }
-
-  /**
-   * Create a task with a named agent and an explicit agreement.
-   * @param agentId - member receiving the task.
-   * @param title - task title.
-   * @param objective - requested work.
-   * @param acceptanceCriteria - evidence required for human acceptance.
-   * @param parentPageId - page owning the task list.
-   * @returns the created page, or null after a visible failure.
-   */
-  async createAgentTask(
-    agentId: string, title: string, objective: string, acceptanceCriteria: string, parentPageId: string,
-  ): Promise<string | null> {
-    const agent = this.screen.snapshot?.agents.find(item => item.id === agentId)
-    if (agent === undefined) return null
-    const actorId = this.screen.actorId ?? 'owner'
-    const requestKey = JSON.stringify([agent.spaceId, actorId, agentId, title, objective, acceptanceCriteria, parentPageId])
-    const requestId = this.taskRequests.get(requestKey) ?? randomUUID()
-    this.taskRequests.set(requestKey, requestId)
-    const created = await this.api.createPage({
-      spaceId: agent.spaceId, parentId: parentPageId, kind: 'task', title, bodyKind: 'prose', mediaType: 'text/plain', text: objective,
-      actorId, assigneeAgentId: agentId, taskAgreement: { requestId, objective, acceptanceCriteria },
-    })
-    if (!created.ok) { this.fail(created.error.message); return null }
-    this.taskRequests.delete(requestKey)
-    await this.refresh()
-    return created.value.page.id
   }
 
   /**
@@ -3761,61 +3692,6 @@ export class SpaceScreenStore {
       return
     }
     await this.refresh()
-  }
-
-  /**
-   * Change the current space’s archive state.
-   * @param archived - whether the space leaves the ordinary list.
-   */
-  async archiveSpace(archived: boolean): Promise<void> {
-    const spaceId = this.screen.spaceId
-    if (spaceId === null) return
-    const saved = await this.api.setArchived({ spaceId, archived })
-    if (!saved.ok) {
-      this.fail(saved.error.message)
-      return
-    }
-    await this.refresh()
-  }
-
-  /**
-   * Search pages with type, parent, and time constraints.
-   * @param query - search text.
-   * @param createdBy - member filter.
-   * @param parentId - page filter.
-   * @param since - earliest update.
-   */
-  async findFiltered(
-    query: string,
-    createdBy: string | null,
-    parentId: string | null,
-    since: string | null,
-  ): Promise<void> {
-    const spaceId = this.screen.spaceId
-    if (spaceId === null) return
-    const found = await this.api.search({
-      spaceId,
-      query,
-      actorId: this.screen.actorId,
-      ...(createdBy === null ? {} : { createdBy }),
-      ...(parentId === null ? {} : { parentId }),
-      ...(since === null ? {} : { since }),
-    })
-    if (!found.ok) {
-      this.fail(found.error.message)
-      return
-    }
-    this.replace({ ...this.screen, hits: found.value.hits.map(hit => hit.pageId) })
-  }
-
-  /**
-   * Report whether the open page has unsaved edits.
-   * @param dirty - the editor has text that is not saved yet.
-   */
-  async markDirty(dirty: boolean): Promise<void> {
-    const page = this.page()
-    if (page === undefined) return
-    await this.api.setDirty({ pageId: page.id, dirty })
   }
 
   /**
@@ -4594,18 +4470,14 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     appearance: store.appearance.bind(store),
     signOut: store.signOut.bind(store),
     assign: store.assign.bind(store),
-    replaceBlocks: store.replaceBlocks.bind(store),
     saveAgreement: store.saveAgreement.bind(store),
-    saveTaskObjective: store.saveTaskObjective.bind(store),
     retryAgreement: store.retryAgreement.bind(store),
     discardAgreement: store.discardAgreement.bind(store),
-    addDatabaseProperty: store.addDatabaseProperty.bind(store),
     savePageProperty: store.savePageProperty.bind(store),
     removePageProperty: store.removePageProperty.bind(store),
     addAutomation: store.addAutomation.bind(store),
     configurePropertyButton: store.configurePropertyButton.bind(store),
     openAgentConversation: store.openAgentConversation.bind(store),
-    createAgentTask: store.createAgentTask.bind(store),
     saveSettings: store.saveSettings.bind(store),
     removeMember: store.removeMember.bind(store),
     setRole: store.setRole.bind(store),
@@ -4626,9 +4498,6 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     dropPlan: store.dropPlan.bind(store),
     cancel: store.cancel.bind(store),
     reopen: store.reopen.bind(store),
-    archiveSpace: store.archiveSpace.bind(store),
-    findFiltered: store.findFiltered.bind(store),
-    markDirty: store.markDirty.bind(store),
     saveDatabaseView: store.saveDatabaseView.bind(store),
     selectDatabaseView: store.selectDatabaseView.bind(store),
     sharePage: store.sharePage.bind(store),
