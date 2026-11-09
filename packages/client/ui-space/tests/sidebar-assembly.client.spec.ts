@@ -2,12 +2,13 @@
 /** Opening a saved Space page through the mounted Web sidebar. */
 import { expect, onTestFinished, vi } from 'vitest'
 import { act, fireEvent, within } from '@testing-library/react'
-import { usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
+import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
 import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import type { SessionFollowFrame } from '@moonweaveai/dsh-api-session-controller/types'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session/types'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { en } from '../src/client/locales.ts'
@@ -48,6 +49,34 @@ test('opens a saved page from the Web sidebar and selects the visible row', asyn
   await expect.poll(() => row.getAttribute('aria-current'), { timeout: 5000 }).toBe('page')
   expect(await web.findByText('The field readings are retained.', {}, { timeout: 5000 })).toBeDefined()
   expect(visit).toHaveBeenCalledExactlyOnceWith({ pageId: target.page.id, principalId: 'owner' })
+}, 60_000)
+
+test('retries Space Session bindings from the Workspace sidebar', async ({ mock, start }) => {
+  const { host } = await evidenceLibrary(mock)
+  const message = 'Space Session bindings are temporarily unavailable'
+  const recover = Promise.withResolvers<undefined>()
+  let retrying = false
+  const bindings = vi.fn(async (request: Parameters<typeof host.api.bindings>[0]) => {
+    if (!retrying) return { ok: false, error: new RemoteError('gateway/internal', message, {}) }
+    await recover.promise
+    return host.api.bindings(request)
+  })
+  mock.unary('space/bindings', bindings)
+
+  const { container, ctx } = await start()
+  if (container === undefined) throw new Error('The Web shell did not mount')
+  const web = within(container)
+  const error = await web.findByText(message, {}, { timeout: 5000 })
+  const alert = error.closest('[role="alert"]')
+  if (!(alert instanceof HTMLElement)) throw new Error('Workspace hierarchy failure did not render an alert')
+  bindings.mockClear()
+  retrying = true
+  fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+  await expect.poll(() => bindings.mock.calls, { timeout: 5000 }).toEqual([[{ actorId: 'owner' }]])
+  expect(ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: true, error: null })
+  await act(async () => { recover.resolve(undefined) })
+  await expect.poll(() => ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: false, error: null })
+  expect(web.queryByText(message)).toBeNull()
 }, 60_000)
 
 test('adds context once and reopens the retained assistant from Teams', async ({ mock, start }) => {

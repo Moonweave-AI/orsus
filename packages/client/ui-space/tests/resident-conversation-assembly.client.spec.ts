@@ -19,7 +19,7 @@ usePinnedBrowserLanguages('en-US')
 
 const test = createClientTest({ roster: webApp }, { mount: true })
 
-test('opens a resident profile from its Session and follows a cited file', async ({ mock, start }) => {
+test('follows resident evidence and preserves newer navigation over pending authored links', async ({ mock, start }) => {
   const host = await api()
   onTestFinished(host.dispose)
   const { space: registry } = host
@@ -29,6 +29,8 @@ test('opens a resident profile from its Session and follows a cited file', async
   })
   const document = await registry.createPage({ spaceId: space.id, title: 'Calibration evidence', kind: 'content',
     bodyKind: 'prose', mediaType: 'text/plain', text: 'The stored calibration result is 3 ms.' })
+  const delayed = await registry.createPage({ spaceId: space.id, title: 'Pending evidence', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'An older click must not open this evidence.' })
   const sessionId = SessionId('retained-resident-session')
   await registry.bindWorkSet({ spaceId: space.id, aiMemberId: agent.id, authorizedBy: 'owner', runId: null, sessionId,
     purpose: 'conversation', readablePageIds: [document.page.id], writablePageIds: [], searchRootIds: [],
@@ -39,12 +41,18 @@ test('opens a resident profile from its Session and follows a cited file', async
   const staleReference = { type: 'page', spaceId: formerSpace.id, pageId: document.page.id, revisionId: document.revision.id } as const
   const label = 'Earlier calibration link'
   const mention = contentReferenceMention(label, contentReferenceLink(staleReference))
+  const liveReference = { type: 'page', spaceId: space.id, pageId: delayed.page.id } as const
+  const pinnedReference = { ...liveReference, revisionId: delayed.revision.id }
+  const pinnedLabel = 'Open saved evidence'
+  const liveLabel = 'Open current evidence'
+  const links = [mention, contentReferenceMention(pinnedLabel, contentReferenceLink(pinnedReference)),
+    contentReferenceMention(liveLabel, contentReferenceLink(liveReference))].join(' ')
   const session = Session.create(sessionId)
   const answer = 'The resident checked the retained calibration evidence.'
   const events = [
     session.append('turn/start', { turn: 1 }),
     session.append('user/message', createUserMessage({
-      content: [{ type: 'text', text: `Check the retained calibration evidence ${mention}` }], source: { kind: 'user' },
+      content: [{ type: 'text', text: `Check the retained calibration evidence ${links}` }], source: { kind: 'user' },
     }), { surfaceOp: 'append' }),
     session.append('step/start', { turn: 1, step: 1 }),
     session.append('assistant/message', { turn: 1, step: 1, stream: [], message: createMessage({
@@ -79,6 +87,8 @@ test('opens a resident profile from its Session and follows a cited file', async
       return { ok: false, error }
     }
   })
+  const readBody = vi.fn(host.api.readBody)
+  const visit = vi.fn(host.api.visitPage)
   mock.stream('session/follow', (_args, stream) => { stream.push(frame) })
   mock.stream('job/list', (_args, stream) => { stream.push({ type: 'rows', jobs: [] }) })
   mock.load({ unary: {
@@ -86,8 +96,8 @@ test('opens a resident profile from its Session and follows a cited file', async
     'skills/list': { ok: true, value: { skills: [] } },
     'schedule/list': { ok: true, value: [] }, 'schedule/catalog': { ok: true, value: [] },
     'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
-    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/bindings': host.api.bindings,
-    'space/taskSessions': catalog, 'space/visitPage': host.api.visitPage, 'space/cite': host.api.cite,
+    'space/snapshot': host.api.snapshot, 'space/readBody': readBody, 'space/bindings': host.api.bindings,
+    'space/taskSessions': catalog, 'space/visitPage': visit, 'space/cite': host.api.cite,
     'space/setCursor': host.api.setCursor, 'space/resolveContentReference': resolve,
   } })
 
@@ -113,5 +123,43 @@ test('opens a resident profile from its Session and follows a cited file', async
   fireEvent.click(await web.findByRole('button', { name: /^Calibration evidence /u }, { timeout: 5000 }))
   expect(await web.findByText('The stored calibration result is 3 ms.', {}, { timeout: 5000 })).toBeDefined()
   await expect.poll(() => retained.getSnapshot().retainedBy, { timeout: 5000 }).not.toHaveProperty('spaceAgentConversation')
+  await act(async () => { client.ctx.uiWorkspace.openSession(sessionId) })
+  visit.mockClear()
+  const pinned = await controller.resolveContentReference({ actorId: 'owner', reference: pinnedReference })
+  const lookup = Promise.withResolvers<Awaited<ReturnType<typeof resolve>>>()
+  resolve.mockReturnValueOnce(lookup.promise)
+  const pinnedChip = await web.findByRole('button', { name: pinnedLabel }, { timeout: 5000 })
+  fireEvent.click(pinnedChip)
+  await expect.poll(() => resolve.mock.calls.at(-1)?.[0].reference).toEqual(pinnedReference)
+
+  const pendingRead = Promise.withResolvers<undefined>()
+  const completeRead = Promise.withResolvers<undefined>()
+  readBody.mockImplementation(async (request) => {
+    const result = await host.api.readBody(request)
+    if (request.pageId === delayed.page.id) {
+      pendingRead.resolve(undefined)
+      await completeRead.promise
+    }
+    return result
+  })
+  fireEvent.click(web.getByRole('button', { name: liveLabel }))
+  await pendingRead.promise
+  await act(async () => { lookup.resolve({ ok: true, value: pinned }) })
+  expect(pinnedChip.closest('[aria-busy]')?.getAttribute('aria-busy')).toBe('false')
+  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+
+  const sidebar = web.getByRole('navigation', { name: en['nav.label'] })
+  const newest = within(sidebar).getByRole('button', { name: document.page.title })
+  fireEvent.click(newest)
+  expect(await web.findByText('The stored calibration result is 3 ms.', {}, { timeout: 5000 })).toBeDefined()
+  expect(newest.getAttribute('aria-current')).toBe('page')
+  const [newSession] = web.getAllByRole('button', { name: 'New session' })
+  if (newSession === undefined) throw new Error('The Web sidebar did not render a New session button')
+  fireEvent.click(newSession)
+  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+  await act(async () => { completeRead.resolve(undefined) })
+  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+  expect(web.queryByText('An older click must not open this evidence.')).toBeNull()
+  expect(visit).toHaveBeenCalledExactlyOnceWith({ pageId: document.page.id, principalId: 'owner' })
   expect(mock.log.requests('session/prompt')).toEqual([])
 }, 60_000)
