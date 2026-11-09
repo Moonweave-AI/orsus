@@ -24,7 +24,7 @@
   "P1-B7": {
    "branch": "org/P1/P1-B7",
    "worktree": "../cantilune-org-worktrees/P1-B7",
-   "note": "98 uncommitted files from the cut-off builder; resume"
+   "note": "built (head 9677e06c); under independent review"
   },
   "P1-B3": {
    "branch": "org/P1/P1-B3",
@@ -52,7 +52,8 @@
   "2026-11-08 P1-B2 merged: charter validation and approval references; 94 tests in resident passed with 100% coverage, build:check passed, verify-export-jsdoc and verify-translation-pairing passed, README summary word budget resolved; merged into org/integration.",
   "2026-11-08 P1-B6 merged: memory-sqlite provider; bitemporal facts, entities, episodes, FTS5 trigram, monotonic SCHEMA_VERSION=1, optional cosine vectors; 96 tests passing with 100% per-file coverage; independent review passed; merged into org/integration.",
   "2026-11-08 Lead handover to session 'Cantilune agent-human cooperation system': previous Lead's subagents confirmed stopped; unreviewed U1-1 merge aborted (backup outside repo); verification reviews queued for clock-port-1, P1-B2, P1-B6; see state/notes.md and state/reviews/U1-1.md.",
-  "2026-11-08 verification review done (state/reviews/verify-merged.md): one blocking finding each in clock-port-1, P1-B2, P1-B6; fixes assigned to org/P1/verify-P1-B6 and the P1-B3 builder."
+  "2026-11-08 verification review done (state/reviews/verify-merged.md): one blocking finding each in clock-port-1, P1-B2, P1-B6; fixes assigned to org/P1/verify-P1-B6 and the P1-B3 builder.",
+  "2026-11-08 P1-B7 builder returned: tool-memory on org/P1/P1-B7 at 9677e06c; all requested checks passed except a baseline util/time README gate (assigned to the verify-P1-B6 fix builder); independent review started; extra resident-memory-link queued."
  ],
  "extra": {
   "clock-port-1": {
@@ -96,6 +97,21 @@
    "paths": [],
    "out": "Independent review report; package checks re-run on org/integration; fixes on org/P1/verify-P1-B6",
    "reason": "Merged by a builder subagent after the previous Lead lost track of it"
+  },
+  "resident-memory-link": {
+   "title": "Provide ctx.residentMemory from the resident package",
+   "deps": [
+    "P1-B3",
+    "P1-B7"
+   ],
+   "paths": [
+    "packages/experimental/resident"
+   ],
+   "out": "ResidentMemoryLink provider: residentOf(session) from resident threads; requestForget stores pending invalidation requests in the resident domain; tests at 100%",
+   "mustLandBefore": [
+    "P1-B10"
+   ],
+   "reason": "P1-B7 defined the link; provider belongs to resident"
   }
  }
 }
