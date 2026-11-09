@@ -32,7 +32,12 @@ export interface UnaryAuthorization {
  */
 export type UnaryAuthorizer = (endpoint: string) => UnaryAuthorization | undefined
 
-/** Fetch used by the served Client's own authenticated carrier. */
+/**
+ * Fetch used by the served Client's own authenticated carrier.
+ * @param input - document-relative route or URL.
+ * @param init - request options.
+ * @returns the carrier response.
+ */
 export const pageRpcFetch: RpcFetch = (input, init) => globalThis.fetch(input, init)
 
 /** Worker-local opener for decoded Gateway Remote streams; `uplink` carries the Client's items for the stream. */
@@ -45,7 +50,7 @@ export type RpcStreamOpen = (
 
 /**
  * Create the browser-backed generic RPC caller.
- * @param doFetch - transport override; defaults to the page's global fetch.
+ * @param send - transport override; defaults to the page's global fetch.
  * @param openStream - optional worker-local Gateway stream carrier.
  * @param authorize - optional request metadata for shared unary endpoints.
  * @returns caller that owns request correlation and response-envelope validation.
