@@ -1,0 +1,3 @@
+- insert:
+    - id: resident-extraction-fixture
+      name: './resident-extraction.fixture.ts'

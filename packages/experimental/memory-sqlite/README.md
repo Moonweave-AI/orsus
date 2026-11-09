@@ -93,7 +93,7 @@ The package is the Service Provider role of the `ctx.memory` capability seam; [`
 
 ### Schema
 
-All tables are `STRICT`. Schema version 1 creates:
+All tables are `STRICT`.
 
 | Table | Holds |
 |---|---|
@@ -104,6 +104,7 @@ All tables are `STRICT`. Schema version 1 creates:
 | `episodes` | Resident, Session range, summary, `created_at`, and the commitments as JSON |
 | `facts_fts`, `episodes_fts` | FTS5 `trigram` indexes over statements and episode summaries |
 | `fact_vectors` | Unit float32 vectors by fact and model route; created only while `embedding` is configured |
+| `extraction_receipts` | Schema version 2 adds one input digest and the committed fact ids per extraction id. The receipt, episode, facts, and supersessions commit together. Extraction supersession requires the same resident and a target whose recorded trust is no higher than the candidate’s. |
 
 Times are epoch milliseconds. Rows in `facts` are never deleted and a statement is never rewritten; a CHECK constraint keeps `invalid_at` at or after `valid_from`.
 

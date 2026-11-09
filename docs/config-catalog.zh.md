@@ -1281,7 +1281,7 @@ export interface InspectorOptions {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:72`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:73`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
@@ -1590,7 +1590,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:45`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:47`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -1599,6 +1599,26 @@ export interface Config {
   maxResidents: number
   /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
+  /** Enable bounded automatic episode extraction with a dedicated model route. */
+  episodeExtraction?: EpisodeExtractionConfig | undefined
+}
+
+/** Bounds and model route for automatic episode extraction. */
+export interface EpisodeExtractionConfig {
+  /** Provider route for the maintenance turn. */
+  readonly provider: string
+  /** Text model on that route. */
+  readonly model: string
+  /** Minimum textual characters in a completed work turn. */
+  readonly turnMinChars: number
+  /** Maximum serialized transcript characters in the maintenance input. */
+  readonly excerptMaxChars: number
+  /** Maximum output tokens from the model. */
+  readonly maxOutputTokens: number
+  /** Maximum accepted facts in one reply. */
+  readonly maxFacts: number
+  /** Maximum unresolved commitment candidates in one reply. */
+  readonly maxCommitments: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->

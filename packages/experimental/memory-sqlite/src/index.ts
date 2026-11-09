@@ -4,14 +4,15 @@
  * @module @moonweaveai/dsh-experimental-memory-sqlite
  */
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute, join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
 import {
   FactId, MemoryError, MemoryService, TRUST_LEVELS, isTrustAtLeast, resolveRecallQuery, scoreFact, selectRecall,
-  type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryEpisode, type MemoryFact, type MemoryItem,
+  type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryEpisode,
+  type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryItem,
   type MemoryPage, type MemoryPageRequest, type MemoryWrite, type RecallQuery, type RecallSpec, type ResidentId,
 } from '@moonweaveai/dsh-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
@@ -277,6 +278,38 @@ export class SqliteMemory extends MemoryService {
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async recordEpisode(episode: MemoryEpisode): Promise<void> {
     this.store.insertEpisode(randomUUID(), episode, this.clock.now().getTime())
+  }
+
+  /** This provider commits episode and fact bundles in one SQLite transaction. */
+  override readonly supportsExtraction = true
+
+  /**
+   * Commit one atomic extraction or return its original receipt.
+   * @param input - validated episode, facts, and idempotency key.
+   * @returns fact ids committed under the extraction key.
+   */
+  override async commitExtraction(input: MemoryExtraction): Promise<MemoryExtractionReceipt> {
+    return this.track(this.writeExtraction(structuredClone(input)))
+  }
+
+  private async writeExtraction(input: MemoryExtraction): Promise<MemoryExtractionReceipt> {
+    const { episode, facts } = input
+    const digest = createHash('sha256').update(JSON.stringify([
+      episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary,
+      episode.commitments.map(item => [item.to, item.what, item.due?.toISOString()]),
+      facts.map(fact => [fact.statement, fact.entities, fact.validFrom.toISOString(), fact.trust, fact.supersedes]),
+    ])).digest('hex')
+    const previous = this.store.extractionReceipt(input.id, digest)
+    if (previous !== undefined) return previous
+    const prepared = []
+    for (const fact of facts) {
+      const vector = await this.embed(fact.statement)
+      prepared.push({
+        id: FactId(randomUUID()), vector,
+        write: { ...fact, resident: episode.resident, source: { session: episode.session, seq: episode.toSeq } },
+      })
+    }
+    return this.store.commitExtraction(input, digest, prepared, this.clock.now().getTime())
   }
 
   /**

@@ -909,9 +909,6 @@ importers:
 
   apps/web:
     devDependencies:
-      '@prelude.so/js-sdk':
-        specifier: 0.14.0
-        version: 0.14.0
       '@moonweaveai/cordis-plugin-group':
         specifier: workspace:~
         version: link:../../vendor/group
@@ -996,6 +993,9 @@ importers:
       '@moonweaveai/dsh-workspace-changes':
         specifier: workspace:*
         version: link:../../packages/deliverables/workspace-changes
+      '@prelude.so/js-sdk':
+        specifier: 0.14.0
+        version: 0.14.0
       '@types/node':
         specifier: ^22.20.1
         version: 22.20.1
@@ -9857,6 +9857,9 @@ importers:
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory
+      '@moonweaveai/dsh-experimental-memory-sqlite':
+        specifier: workspace:*
+        version: link:../memory-sqlite
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -9881,6 +9884,9 @@ importers:
       '@moonweaveai/dsh-system-prompt':
         specifier: workspace:*
         version: link:../../core/system-prompt
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
 
   packages/experimental/session-inspector:
     devDependencies:

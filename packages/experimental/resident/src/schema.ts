@@ -9,6 +9,8 @@
 import { z } from 'zod'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import type { ExtractionId } from '@moonweaveai/dsh-experimental-memory'
+import { extractionJobSchema, type ExtractionJob } from './episodes-schema.ts'
 import { CharterProposalId } from './charter-proposal.ts'
 import { pendingForgetRequestSchema, type PendingForgetRequest } from './memory-link.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
@@ -214,6 +216,7 @@ export const residentDomainSpec = defineDomain({
     residents: domainTable<ResidentId, ResidentRecord>(residentRecordSchema),
     charter_revisions: domainTable<string, CharterRevisionRecord>(charterRevisionRecordSchema),
     resident_thread: domainTable<SessionId, ResidentThreadRecord>(residentThreadRecordSchema),
+    episode_extraction_jobs: domainTable<ExtractionId, ExtractionJob>(extractionJobSchema),
     pending_forget_requests: domainTable<string, PendingForgetRequest>(pendingForgetRequestSchema),
   },
 })

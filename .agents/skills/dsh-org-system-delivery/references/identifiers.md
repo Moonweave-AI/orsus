@@ -6,7 +6,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 
 | Package | Service key | Storage domains | Lane |
 |---|---|---|---|
-| `resident` | `ctx.residents` | `resident` (tables `residents`, `charter_revisions`, `resident_thread`), `commitment` | B |
+| `resident` | `ctx.residents` | `resident` (tables `residents`, `charter_revisions`, `resident_thread`, `episode_extraction_jobs`), `commitment` | B |
 | `resident` (link) | `ctx.residentMemory` | pending forget requests in the `resident` domain | B |
 | `resident` (charters) | `ctx.residentCharters` | draft rows in `charter_revisions` keyed by `CharterProposalId` | B |
 | `tool-resident` | — | — | B |
@@ -40,7 +40,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 
 ## Branded ids
 
-`ResidentId`, `CharterProposalId`, `ForgetRequestId`, `DutyId`, `TopicKey`, `FactId`, `CircleId`, `RoleId`, `ThreadId`, `EnvelopeId`, `RequisitionId`, `BudgetAccountId`, `InboxItemId`, `AutomationId`, `SignalId`, `StoryId`, `ProposalId`, `ObjectiveId`, `KeyResultId`, `ChannelId`, `ChatMessageId`, `RitualId`.
+`ResidentId`, `CharterProposalId`, `ForgetRequestId`, `DutyId`, `TopicKey`, `FactId`, `ExtractionId`, `CircleId`, `RoleId`, `ThreadId`, `EnvelopeId`, `RequisitionId`, `BudgetAccountId`, `InboxItemId`, `AutomationId`, `SignalId`, `StoryId`, `ProposalId`, `ObjectiveId`, `KeyResultId`, `ChannelId`, `ChatMessageId`, `RitualId`.
 
 ## Session-visible inputs
 
@@ -49,6 +49,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 | Trigger delivery | `user/message` source kind `duty-trigger` | `duty` |
 | Bus delivery | `user/message` source kind `bus_envelope` | `agent-bus` |
 | Chat delivery | `user/message` source kind `chat` | `space-chat` |
+| Episode extraction | `user/message` source kind `resident-extraction` | `resident` |
 | Resident identity | required runtime context `resident:identity` | `resident` |
 | Recalled memory | `agent.inject()` block labelled `resident:memory` | `resident` |
 
@@ -58,6 +59,13 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 |---|---|---|
 | `resident` | `maxResidents` | 24 |
 | `resident` | `threadIdleCloseMinutes` | 120 |
+| `resident` | `episodeExtraction` | disabled when absent |
+| `resident` | `episodeExtraction.provider`, `episodeExtraction.model` | required when enabled |
+| `resident` | `episodeExtraction.turnMinChars` | 12000 |
+| `resident` | `episodeExtraction.excerptMaxChars` | 24000 |
+| `resident` | `episodeExtraction.maxOutputTokens` | 2048 |
+| `resident` | `episodeExtraction.maxFacts` | 16 |
+| `resident` | `episodeExtraction.maxCommitments` | 8 |
 | `memory-sqlite` | `consolidationCron` | `0 3 * * *` |
 | `memory-sqlite` | `untrustedRecallWeight` | 0.3 |
 | `duty` | `heartbeatMinutes` | 30 |

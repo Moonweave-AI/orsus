@@ -38,6 +38,7 @@ kind: "package-reference"
 | `listCurrent(resident, page)` | 当前成立的事实，最新优先，分页返回 |
 | `hasCurrentFact(resident, fact)` | 指定事实是否归该常驻 agent 所有且在 provider 的当前时刻成立 |
 | `recordEpisode(episode)` | 存储某个 Session 事件区间的摘要 |
+| `commitExtraction(extraction)` | 按提取标识原子存储一个片段及其事实。仅在 `supportsExtraction` 为 true 时使用。 |
 
 ### 事实与时间
 
