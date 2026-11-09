@@ -5,6 +5,7 @@ import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry, { SpaceRevisionConflictError, SpaceStateError, mentionedAgent } from '../src/index.ts'
 import { agentRecord, blobRecord, commentRecord, credentialRecord, grantRecord, memberRecord, memberRole, pageRecord, receiptRecord, referenceRecord, revisionRecord, runRecord, spaceRecord, taskMetaRecord, workSetRecord } from '../src/spec.ts'
+import { AcceptanceConsumerId } from '../src/acceptance-outbox-records.ts'
 import { pageReferences } from '../src/references.ts'
 import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTask } from '../src/tasks.ts'
 
@@ -132,6 +133,15 @@ describe('space ledger', () => {
     expect(() => registry.listMembers('x')).toThrow(/not ready/)
     expect(() => registry.getBlob('x')).toThrow(/not ready/)
     expect(() => registry.listReceipts('x')).toThrow(/not ready/)
+  })
+
+  it('refuses domain, delivery and acceptance-event work before the Registry starts', async () => {
+    const registry = new SpaceRegistry(new Context())
+    await expect(registry.rebuildIndex('x')).rejects.toThrow('the space domain is unavailable')
+    expect(() => registry.deliveryBaselineState('p', 'a')).toThrow('the delivery service is unavailable')
+    expect(() => registry.listProjects('s', 'a')).toThrow('space registry is not ready')
+    expect(() => registry.activeVerificationCaseId('t')).toThrow('the verification service is unavailable')
+    expect(() => registry.registerAcceptanceConsumer(AcceptanceConsumerId('c'), async () => {})).toThrow('the acceptance event service is unavailable')
   })
 
   it('opens the Registry only after storage is ready and refuses early work', async () => {
