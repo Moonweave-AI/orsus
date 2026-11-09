@@ -23,6 +23,10 @@ import {
   IconTrashOutlineRegular,
   IconAgentPresetOutlineRegular,
   IconPlayOutlineRegular,
+  IconPlanOutlineRegular,
+  IconGaugeOutlineRegular,
+  IconQueueOutlineRegular,
+  IconCordisPluginOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AgentRecord, PageRecord, SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
 import { evaluate } from 'mathjs'
@@ -261,7 +265,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                 onSelectView(view.id)
               }}
             >
-              {isLegacyViewKind(view.kind) ? <ViewIcon kind={view.kind} /> : <IconFlatListOutlineRegular />}
+              <ViewIcon kind={view.kind} />
               <span>{view.name}</span>
             </button>
           ))}
@@ -1340,13 +1344,18 @@ function isComputed(type: string) {
 function label(kind: Kind, t: Translate): string {
   return kind === 'dashboard' ? t('db.view.dashboard') : t(`view.${kind}`)
 }
-function ViewIcon({ kind }: { kind: Kind }) {
+/** Tab icon of a stored view kind; a kind no built-in icon names shows the plugin icon. */
+function ViewIcon({ kind }: { kind: string }) {
   if (kind === 'table' || kind === 'gallery') return <IconDatabaseOutlineRegular />
   if (kind === 'board') return <IconChecklistOutlineRegular />
   if (kind === 'calendar' || kind === 'timeline') return <IconClockOutlineRegular />
   if (kind === 'chart' || kind === 'dashboard') return <IconDataOutlineRegular />
   if (kind === 'form') return <IconDeliverDocRegular />
-  return <IconFlatListOutlineRegular />
+  if (kind === 'list') return <IconFlatListOutlineRegular />
+  if (kind === 'gantt') return <IconPlanOutlineRegular />
+  if (kind === 'workload') return <IconGaugeOutlineRegular />
+  if (kind === 'activity') return <IconQueueOutlineRegular />
+  return <IconCordisPluginOutlineRegular />
 }
 function cellText(
   page: Row,

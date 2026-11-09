@@ -24,9 +24,15 @@ Every person-valued field uses `MemberRef`, which names either a human principal
 
 ### Views
 
-Saved views gain the kinds `list`, `board`, `gantt`, `calendar`, `workload`, `form`, and `activity` beside the existing `table`. The Host validates each kind's configuration; a client plugin registers the renderer for each kind through `ui-slots`. The view kind union is merge-extensible: a reader that meets an unknown kind shows which plugin provides it and does not alter the saved configuration. Board and Gantt views remain responsive at 2,000 records, and that target is added to `benchmarks/`.
+Saved views gain the kinds `list`, `board`, `gantt`, `calendar`, `workload`, `form`, and `activity` beside the existing `table`. The Host validates each kind's configuration; a client plugin registers the renderer for each kind through `ui-slots`. The view kind union is merge-extensible. The database page hands a view to the renderer slot whenever a renderer is registered for its kind; an existing kind without one keeps the page's own drawing from the flat view fields, and any other kind shows that the view is unavailable, points to the Plugins page, and does not alter the saved configuration. Board and Gantt views remain responsive at 2,000 records, and that target is added to `benchmarks/`.
 
 ```ts ignore-check
+type PropertyRef = string
+type CapacitySource = { readonly kind: 'fixed'; readonly hoursPerWeek: number } | { readonly kind: 'property'; readonly property: PropertyRef }
+type MemberFilter = { readonly kind: 'all' } | { readonly kind: 'humans' } | { readonly kind: 'agents' } | { readonly kind: 'selected'; readonly memberIds: readonly string[] }
+type AutomationRef = string
+type ActivityKind = string
+
 type SavedViewConfig =
   | { readonly kind: 'table'; readonly columns: readonly PropertyRef[]; readonly sort: readonly SortSpec[]; readonly filter: FilterSpec; readonly groupBy?: PropertyRef }
   | { readonly kind: 'list'; readonly groupBy: PropertyRef; readonly columns: readonly PropertyRef[]; readonly expandSubtasks: boolean; readonly filter: FilterSpec }
@@ -37,6 +43,8 @@ type SavedViewConfig =
   | { readonly kind: 'form'; readonly fields: readonly PropertyRef[]; readonly submitter: 'members' | 'guests' | 'public-link'; readonly onSubmit: readonly AutomationRef[] }
   | { readonly kind: 'activity'; readonly actions: readonly ActivityKind[]; readonly actors: MemberFilter }
 ```
+
+`PropertyRef` is a property definition id of the view's database or a `$`-prefixed system field such as `$status`. `CapacitySource` reads a member's weekly capacity as a fixed number of hours, greater than 0 and at most 168, or from a property. `MemberFilter` selects all members, only humans, only agents, or the listed member ids. `AutomationRef` is the id of an automation that a form submission runs; `ctx.automations` resolves it. `ActivityKind` is an audit action name, and an empty `actions` list includes every action. `gantt.dependencies` is the literal `'project-graph'`, which reads dependencies from the project graph, or a relation property that carries them. `calendar.date` is one date property, or a `[start, end]` pair of date properties for a span. Board WIP limits are positive integers. `gantt`, `workload`, and `activity` require a configuration; `table`, `list`, `board`, `calendar`, and `form` also accept none and keep the flat view fields.
 
 ### Fields
 

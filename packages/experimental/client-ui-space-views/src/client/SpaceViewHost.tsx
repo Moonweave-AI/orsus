@@ -15,6 +15,6 @@ export type SpaceViewHostProps =
 export function SpaceViewHost({ renderSlot, t, view, properties, rows, values, onOpen }: SpaceViewHostProps): ReactNode {
   return renderSlot('space.view', { view, properties, rows, values, onOpen }, {
     entryKey: view.kind,
-    fallback: <ViewInstallNotice kind={view.kind} t={t} />,
+    fallback: <ViewInstallNotice t={t} />,
   })
 }

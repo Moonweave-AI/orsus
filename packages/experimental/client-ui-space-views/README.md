@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package occupies the Space database page's `space.database.view` slot, which shows a saved view of a kind the page cannot draw, and declares the keyed slot `space.view`. A renderer for a kind registers there with the kind as its key. When none is registered, the view area shows a notice that names the providing plugin and says the saved view is unchanged. The package renders no kind itself yet: list, board, Gantt, calendar, workload, form, and activity renderers come later. The database page still draws the kinds in `LEGACY_VIEW_KINDS` itself.
+This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. A renderer for a kind registers there with the kind as its key. The database page routes a selected view to the slot whenever a renderer is registered for its kind, including `list`, `board`, `calendar`, and `form`; a kind in `LEGACY_VIEW_KINDS` without a renderer keeps the page's own drawing from the flat view fields. Any other kind without a renderer shows a notice that the view is unavailable, points to the Plugins page, and says the saved view is unchanged. The package renders no kind itself yet: list, board, Gantt, calendar, workload, form, and activity renderers come later.
 
 ## Table of Contents
 
@@ -29,11 +29,11 @@ Enable the package as a Web Client plugin; the Host export is inert and the pack
 
 ### Register a renderer
 
-A plugin renders one kind with `ctx.slots.register({ name: 'space.view', key: '<kind>', locale }, Component)`. The component receives the selected view (`kind` and its typed `config`), the database's property definitions, its active rows, the stored cell values, and an `onOpen` callback. It filters and groups rows itself from `config`. The key is the stored kind, so a kind registered by a Host plugin through the Space view-kind registry is rendered the same way.
+A plugin renders one kind with `ctx.slots.register({ name: 'space.view', key: '<kind>', locale }, Component)`. The component receives the selected view (`kind` and its typed `config`), the database's property definitions, its active rows with their active descendants in tree order, the stored cell values of those rows only, and an `onOpen` callback. It filters and groups rows itself from `config` and ignores a configured property reference that matches no definition, because removing a property leaves the stored `config` unchanged. The page draws only the view tabs above the renderer, so the renderer draws its own toolbar. The key is the stored kind, so a kind registered by a Host plugin through the Space view-kind registry is rendered the same way.
 
 ### Install notice
 
-A saved view whose kind has no registered renderer shows a notice in place of the view. The notice names the package that provides the kind when this package knows it, and otherwise says that no installed plugin shows the kind. The notice never edits the saved view, and the Space ledger refuses writes to a view whose kind has no registered validator.
+A saved view routed to the slot whose kind has no registered renderer shows a notice in place of the view. The notice says that the view is unavailable and asks the user to install or enable a plugin that shows it from the Plugins page. The notice never edits the saved view, and the Space ledger refuses writes to a view whose kind has no registered validator.
 
 -----
 
@@ -48,9 +48,9 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | File | Role |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | Locale and slot registrations |
-| [`src/client/slots.ts`](src/client/slots.ts) | `space.view` contract; owner props come from the database page |
+| [`src/client/slots.ts`](src/client/slots.ts) | `space.view` slot declaration; owner props come from the database page |
 | [`src/client/SpaceViewHost.tsx`](src/client/SpaceViewHost.tsx) | Dispatch by view kind |
-| [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | Notice for kinds without a renderer |
+| [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | Notice for views without a renderer |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese notice copy |
 | [`src/index.ts`](src/index.ts) | Inert Host entry |
 
@@ -80,9 +80,9 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **No renderer yet** — no view kind has a renderer in this package, so every registered kind shows the install notice.
+- **No renderer yet** — no view kind has a renderer in this package, so a `gantt`, `workload`, `activity`, or plugin-registered view shows the install notice until a renderer is installed.
 - **Without this package** — the database page shows a generic notice for a view of a kind it cannot draw, and the saved view stays unchanged.
-- **Plugin provider names** — the notice names only the packages in this package's provider table; a kind registered by another plugin shows the generic notice.
+- **No provider names** — the notice does not name the plugin that renders a view; the user finds it on the Plugins page.
 
 <a id="dev-note"></a>
 ### Dev Note

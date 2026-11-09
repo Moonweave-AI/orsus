@@ -128,7 +128,9 @@ kind: "package-reference"
 
 已保存视图保存 `kind`、已发布表格使用的平铺筛选、排序和分组字段，以及可选的 `config` 对象。内置类型有 `table`、`board`、`calendar`、`list`、`form`、`gallery`、`timeline`、`chart`、`dashboard`、`gantt`、`workload` 和 `activity`。`gallery`、`timeline`、`chart` 和 `dashboard` 不接受 `config`。`table`、`board`、`calendar`、`list` 和 `form` 接受空 `config`（保留平铺字段，行为与以前相同）或带类型的 `config`。`gantt`、`workload` 和 `activity` 必须带类型的 `config`。`/types` 导出的 `SavedViewConfig` 类型以 `kind` 标签描述每个内置 `config`；已发布的表格渲染器只读取平铺字段。
 
-`saveView` 在存储前校验写入。没有已注册校验器的类型会以 `view/unknown-kind` 拒绝。`config` 与其类型不符、引用视图所在数据库未定义的属性（`$status` 等系统字段可以）或序列化后超过 65,536 个字符时，以 `view/invalid-config` 拒绝。省略 `config` 的重写在类型不变时保留已存储的 `config`，类型改变时将其清除。移除属性不会修改 `config`，因此在客户端或调用方重写之前，配置可能仍引用已移除的属性。把数据库复制到另一个页面时，会重命名每个被复制 `config` 中的属性引用。
+`config` 中的属性引用是视图所在数据库的属性定义 id 或系统字段。负载视图的 `capacity` 是每周固定小时数（大于 0 且不超过 168）或某个属性；负载和活动视图的成员筛选选择全部成员、仅人类、仅 agent 或列出的成员 id。表单的 `onSubmit` 列出自动化 id，活动视图的 `actions` 列出审计动作名称，空列表包含所有动作。甘特视图的 `dependencies` 字段是字面值 `project-graph` 或某个关系属性。日历视图的 `date` 是一个属性或 `[start, end]` 属性对。看板 `wipLimits` 的值是正整数。
+
+`saveView` 在存储前校验写入。没有已注册校验器的类型会以 `view/unknown-kind` 拒绝。`config` 与其类型不符、引用视图所在数据库未定义的属性（`$status` 等系统字段可以）或序列化后超过 65,536 个字符时，以 `view/invalid-config` 拒绝。已注册的校验器抛出异常时，以 `view/validator-failed` 拒绝写入，抛出的值作为错误的 `cause`。省略 `config` 的重写在类型不变时保留已存储的 `config`，类型改变时将其清除。移除属性不会修改 `config`，因此在客户端或调用方重写之前，配置可能仍引用已移除的属性。把数据库复制到另一个页面时，会重命名每个被复制 `config` 中的属性引用。
 
 `registerViewKind(kind, spec)` 添加一种类型并返回其注销函数。`spec.validate` 校验已存储的 `config`，`spec.propertyRefPaths` 列出 `config` 中保存属性引用的位置（`field`、`field.field`、`field[]`、`field[].field`），供 Host 检查和重命名。注册内置类型或已注册的类型会失败。类型没有校验器的已存储视图会原样读回（含其 `config`）并原样复制，但在重新注册校验器之前，任何写入都会被拒绝。
 

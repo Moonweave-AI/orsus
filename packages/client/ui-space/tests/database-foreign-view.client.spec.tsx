@@ -2,6 +2,13 @@
 /** A saved view of a kind the page cannot draw, or with a registered renderer, is drawn by the page owner's callback. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  IconCordisPluginOutlineRegular,
+  IconFlatListOutlineRegular,
+  IconGaugeOutlineRegular,
+  IconPlanOutlineRegular,
+  IconQueueOutlineRegular,
+} from '@moonweaveai/dsh-client-ui-primitives'
 import { SpaceDatabaseView, type DatabaseProps } from '../src/client/SpaceDatabaseView.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
@@ -72,4 +79,17 @@ it('lets a registered renderer take over a drawable kind and keeps flat renderin
   rerender(<SpaceDatabaseView {...props({ views: [table, board], selectedViewId: 'lanes', renderView })} />)
   expect(screen.getByLabelText(translate('db.search'))).toBeTruthy()
   expect(renderView).not.toHaveBeenCalled()
+})
+
+it('marks each saved view tab with an icon for its kind and a plugin icon for kinds without one', () => {
+  const kinds = ['list', 'gantt', 'workload', 'activity', 'mind-map'] as const
+  const icons = [IconFlatListOutlineRegular, IconPlanOutlineRegular, IconGaugeOutlineRegular, IconQueueOutlineRegular,
+    IconCordisPluginOutlineRegular]
+  const views = kinds.map(kind => ({ id: kind, databasePageId: 'db', name: kind, kind, ...flat }))
+  render(<SpaceDatabaseView {...props({ views, renderView: () => null })} />)
+  kinds.forEach((kind, index) => {
+    const Icon = icons[index]!
+    const expected = render(<Icon />).container.innerHTML
+    expect(screen.getByRole('tab', { name: kind }).querySelector('svg')?.outerHTML).toBe(expected)
+  })
 })

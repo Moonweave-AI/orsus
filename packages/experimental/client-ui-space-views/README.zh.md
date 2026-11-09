@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包占用空间数据库页面的 `space.database.view` 插槽，用来显示页面无法自行绘制的类型的已保存视图，并声明按键插槽 `space.view`。某个类型的渲染器以该类型作为键注册到其中。没有已注册的渲染器时，视图区域显示一条提示，指出提供该类型的插件，并说明已保存的视图保持不变。本包目前不渲染任何类型：列表、看板、甘特、日历、负载、表单和活动渲染器由后续工作加入。数据库页面仍自行绘制 `LEGACY_VIEW_KINDS` 中的类型。
+本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。某个类型的渲染器以该类型作为键注册到其中。只要某个类型注册了渲染器，数据库页面就把该类型的当前视图交给插槽，包括 `list`、`board`、`calendar` 和 `form`；`LEGACY_VIEW_KINDS` 中没有渲染器的类型仍由页面根据扁平视图字段自行绘制。其他没有渲染器的类型显示一条提示，说明此视图不可用、指向“插件”页面，并说明已保存的视图保持不变。本包目前不渲染任何类型：列表、看板、甘特、日历、负载、表单和活动渲染器由后续工作加入。
 
 ## 目录
 
@@ -29,11 +29,11 @@ kind: "package-reference"
 
 ### 注册渲染器
 
-插件通过 `ctx.slots.register({ name: 'space.view', key: '<kind>', locale }, Component)` 渲染一种类型。组件会收到当前视图（含 `kind` 及其带类型的 `config`）、数据库的属性定义、活动行、已存储的单元格值，以及 `onOpen` 回调。组件根据 `config` 自行筛选和分组行。键就是已存储的类型，因此 Host 插件通过空间视图类型注册表注册的类型，也以同样方式渲染。
+插件通过 `ctx.slots.register({ name: 'space.view', key: '<kind>', locale }, Component)` 渲染一种类型。组件会收到当前视图（含 `kind` 及其带类型的 `config`）、数据库的属性定义、按树顺序排列的活动行及其活动后代、仅属于这些行的已存储单元格值，以及 `onOpen` 回调。组件根据 `config` 自行筛选和分组行，并忽略不匹配任何定义的属性引用，因为移除属性不会修改已存储的 `config`。页面在渲染器上方只绘制视图标签页，因此渲染器自行绘制工具栏。键就是已存储的类型，因此 Host 插件通过空间视图类型注册表注册的类型，也以同样方式渲染。
 
 ### 安装提示
 
-已保存视图的类型没有已注册的渲染器时，用提示替代该视图。本包知道提供该类型的包时，提示会指出它，否则说明没有已安装的插件显示该类型。提示从不编辑已保存的视图，空间账本也会拒绝写入类型没有已注册校验器的视图。
+交给插槽的已保存视图没有已注册的渲染器时，用提示替代该视图。提示说明此视图不可用，并请用户在“插件”页面安装或启用能显示它的插件。提示从不编辑已保存的视图，空间账本也会拒绝写入类型没有已注册校验器的视图。
 
 -----
 
@@ -48,9 +48,9 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | 文件 | 作用 |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | 语言词典与插槽注册 |
-| [`src/client/slots.ts`](src/client/slots.ts) | `space.view` 的约定；所有者属性来自数据库页面 |
+| [`src/client/slots.ts`](src/client/slots.ts) | `space.view` 的插槽声明；所有者属性来自数据库页面 |
 | [`src/client/SpaceViewHost.tsx`](src/client/SpaceViewHost.tsx) | 按视图类型分发 |
-| [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | 无渲染器类型的提示 |
+| [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | 无渲染器视图的提示 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 中英文提示文案 |
 | [`src/index.ts`](src/index.ts) | 不做任何事的 Host 入口 |
 
@@ -80,9 +80,9 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **尚无渲染器** — 本包目前没有任何视图类型的渲染器，因此每个已注册的类型都会显示安装提示。
+- **尚无渲染器** — 本包目前没有任何视图类型的渲染器，因此 `gantt`、`workload`、`activity` 或插件注册的视图在安装渲染器之前显示安装提示。
 - **没有本包时** — 数据库页面对无法绘制的类型的视图显示通用提示，已保存的视图保持不变。
-- **插件提供者名称** — 提示只指出本包提供者表中的包；其他插件注册的类型显示通用提示。
+- **不显示提供者名称** — 提示不指出渲染该视图的插件；用户在“插件”页面查找。
 
 <a id="dev-note"></a>
 ### 开发备注

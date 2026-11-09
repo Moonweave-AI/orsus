@@ -305,9 +305,10 @@ export class SpaceStateError extends Error {
   /**
    * @param code - refusal.
    * @param message - what the caller can change.
+   * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config', message: string) {
-    super(message)
+  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed', message: string, options?: ErrorOptions) {
+    super(message, options)
   }
 }
 
@@ -4335,7 +4336,11 @@ export default class SpaceRegistry extends Service {
     const systemFields = new Set<string>(Object.values(databaseSystemFields))
     const check = this.viewKinds.check(input.kind, config,
       ref => carried || properties.has(ref) || systemFields.has(ref))
-    if (!check.ok) throw new SpaceStateError(check.code, check.message)
+    if (!check.ok) {
+      throw check.code === 'view/validator-failed'
+        ? new SpaceStateError(check.code, check.message, { cause: check.cause })
+        : new SpaceStateError(check.code, check.message)
+    }
     const value = viewRecord.parse({ ...existing, ...input, config })
     await this.requireViews().put(id, value)
     return { id, ...value }

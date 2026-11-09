@@ -24,9 +24,15 @@ ClickUp 的层级映射到现有 Space 对象上。工作区是现有的 workspa
 
 ### 视图
 
-保存视图在现有 `table` 之外增加 `list`、`board`、`gantt`、`calendar`、`workload`、`form` 和 `activity` 类型。Host 校验每种类型的配置；客户端插件通过 `ui-slots` 为每种类型注册渲染器。视图类型联合可合并扩展：读取方遇到未知类型时显示由哪个插件提供它，并且不修改保存的配置。看板和甘特视图在 2,000 条记录下保持流畅，该目标加入 `benchmarks/`。
+保存视图在现有 `table` 之外增加 `list`、`board`、`gantt`、`calendar`、`workload`、`form` 和 `activity` 类型。Host 校验每种类型的配置；客户端插件通过 `ui-slots` 为每种类型注册渲染器。视图类型联合可合并扩展。只要某个类型注册了渲染器，数据库页面就把该类型的视图交给渲染器插槽；没有渲染器的已有类型仍由页面根据扁平视图字段自行绘制，其他类型显示此视图不可用、指向“插件”页面，并且不修改保存的配置。看板和甘特视图在 2,000 条记录下保持流畅，该目标加入 `benchmarks/`。
 
 ```ts ignore-check
+type PropertyRef = string
+type CapacitySource = { readonly kind: 'fixed'; readonly hoursPerWeek: number } | { readonly kind: 'property'; readonly property: PropertyRef }
+type MemberFilter = { readonly kind: 'all' } | { readonly kind: 'humans' } | { readonly kind: 'agents' } | { readonly kind: 'selected'; readonly memberIds: readonly string[] }
+type AutomationRef = string
+type ActivityKind = string
+
 type SavedViewConfig =
   | { readonly kind: 'table'; readonly columns: readonly PropertyRef[]; readonly sort: readonly SortSpec[]; readonly filter: FilterSpec; readonly groupBy?: PropertyRef }
   | { readonly kind: 'list'; readonly groupBy: PropertyRef; readonly columns: readonly PropertyRef[]; readonly expandSubtasks: boolean; readonly filter: FilterSpec }
@@ -37,6 +43,8 @@ type SavedViewConfig =
   | { readonly kind: 'form'; readonly fields: readonly PropertyRef[]; readonly submitter: 'members' | 'guests' | 'public-link'; readonly onSubmit: readonly AutomationRef[] }
   | { readonly kind: 'activity'; readonly actions: readonly ActivityKind[]; readonly actors: MemberFilter }
 ```
+
+`PropertyRef` 是视图所在数据库的属性定义 id，或 `$status` 等以 `$` 开头的系统字段。`CapacitySource` 以固定小时数（大于 0 且不超过 168）或从某个属性读取成员的每周容量。`MemberFilter` 选择全部成员、仅人类、仅 agent，或列出的成员 id。`AutomationRef` 是表单提交时运行的自动化 id，由 `ctx.automations` 解析。`ActivityKind` 是审计动作名称，`actions` 为空列表时包含所有动作。`gantt.dependencies` 是字面值 `'project-graph'`（从项目图读取依赖），或承载依赖的关系属性。`calendar.date` 是一个日期属性，或表示时间段的 `[start, end]` 日期属性对。看板 WIP 上限是正整数。`gantt`、`workload` 和 `activity` 必须有配置；`table`、`list`、`board`、`calendar` 和 `form` 也可以没有配置，此时保留扁平视图字段。
 
 ### 字段
 

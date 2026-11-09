@@ -1,77 +1,87 @@
 // @vitest-environment jsdom
-
-import { Context } from '@moonweaveai/cordis'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+/** Saved-view dispatch through the production slot renderer. */
+import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { SlotTestRuntime, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
 import { apply as nodeApply } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
-import { SpaceViewHost, type SpaceViewHostProps } from '../src/client/SpaceViewHost.tsx'
+import { SpaceViewHost } from '../src/client/SpaceViewHost.tsx'
 import { ViewInstallNotice } from '../src/client/ViewInstallNotice.tsx'
 
-afterEach(() => { cleanup() })
+const runtimes: SlotTestRuntime[] = []
 
-const view = {
-  id: 'view-1', spaceId: 's', databasePageId: 'd', name: 'Plan', kind: 'gantt', config: null,
-  titleName: null, titleIcon: null, showAssignee: false, chartType: 'bar' as const, chartPropertyId: null,
-  filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
+afterEach(async () => {
+  cleanup()
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
+})
+
+function owner(kind: string): SpaceViewOwnerProps {
+  return {
+    view: {
+      id: 'view-1', spaceId: 's', databasePageId: 'd', name: 'Plan', kind, config: null,
+      titleName: null, titleIcon: null, showAssignee: false, chartType: 'bar', chartPropertyId: null,
+      filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
+    },
+    properties: [], rows: [], values: [], onOpen: () => {},
+  }
 }
 
-function hostProps(kind: string, renderSlot: unknown): SpaceViewHostProps {
-  return {
-    view: { ...view, kind }, properties: [], rows: [], values: [], onOpen: () => {}, renderSlot, t: makeTranslate(en),
-  } as unknown as SpaceViewHostProps
+async function setup() {
+  const runtime = await SlotTestRuntime.create()
+  runtimes.push(runtime)
+  const locale = new LocaleRuntime(runtime.ctx)
+  runtime.ctx.provide('locale', locale)
+  runtime.slots.installLocale(locale)
+  locale.setLocale('en')
+  await runtime.declare({ 'space.database.view': { kind: 'single', scope: 'root' } })
+  const handle = await runtime.mount({ inject: [...inject], apply })
+  return { runtime, handle }
 }
 
 describe('ViewInstallNotice', () => {
-  it('names the providing package of a delivered kind', () => {
-    render(<ViewInstallNotice kind="gantt" t={makeTranslate(en)} />)
-    expect(screen.getByRole('status').textContent).toContain('This view cannot be shown')
-    expect(screen.getByRole('status').textContent).toContain('"gantt" come from @moonweaveai/dsh-experimental-client-ui-space-views')
+  it('says the view is unavailable and points to the Plugins page', () => {
+    render(<ViewInstallNotice t={makeTranslate(en)} />)
+    expect(screen.getByRole('status').textContent).toBe(`${en['notice.title']}${en['notice.body']}`)
     expect(screen.getByRole('status').textContent).toContain('Plugins page')
   })
 
-  it('says no installed plugin shows an unknown kind, in Chinese too', () => {
-    render(<ViewInstallNotice kind="mind-map" t={makeTranslate(zh)} />)
-    expect(screen.getByRole('status').textContent).toBe('无法显示此视图没有已安装的插件能显示“mind-map”视图。请在“插件”页面安装或启用能显示它的插件。已保存的视图配置保持不变')
-  })
-})
-
-describe('SpaceViewHost', () => {
-  it('dispatches to the renderer registered for the view kind and falls back to the notice', () => {
-    const renderSlot = vi.fn((_slot: string, _owner: unknown, options: { fallback: React.ReactNode }) => options.fallback)
-    const props = hostProps('mind-map', renderSlot)
-    render(<>{SpaceViewHost(props)}</>)
-    expect(renderSlot).toHaveBeenCalledWith('space.view',
-      { view: props.view, properties: [], rows: [], values: [], onOpen: props.onOpen },
-      expect.objectContaining({ entryKey: 'mind-map' }))
-    expect(screen.getByRole('status').textContent).toContain('"mind-map"')
+  it('uses the Chinese dictionary', () => {
+    render(<ViewInstallNotice t={makeTranslate(zh)} />)
+    expect(screen.getByRole('status').textContent).toBe('此视图不可用请在“插件”页面安装或启用能显示此视图的插件。已保存的视图保持不变。')
   })
 })
 
 describe('Space views browser plugin', () => {
+  it('dispatches the selected view to the renderer keyed by its kind and falls back to the notice', async () => {
+    const { runtime } = await setup()
+    const seen: SpaceViewOwnerProps[] = []
+    const dispose = runtime.slots.register({ name: 'space.view', key: 'gantt' }, (props: SpaceViewOwnerProps) => {
+      seen.push(props)
+      return <p>{`gantt:${props.view.name}`}</p>
+    })
+    const gantt = owner('gantt')
+    const slot = runtime.renderSlot('space.database.view', gantt)
+    expect(slot.view.getByText('gantt:Plan')).toBeTruthy()
+    expect(seen.at(-1)).toMatchObject({ view: gantt.view, rows: [], values: [], properties: [], onOpen: gantt.onOpen })
+    slot.update(owner('mind-map'))
+    expect(slot.view.getByRole('status').textContent).toBe(`${en['notice.title']}${en['notice.body']}`)
+    dispose()
+    slot.update(gantt)
+    expect(slot.view.getByRole('status')).toBeTruthy()
+  })
+
   it('registers one disposable occupant and its dictionary', async () => {
-    const ctx = new Context()
-    ctx.provide('locale', new LocaleRuntime(ctx))
-    await ctx.plugin(SlotRegistry).await()
-    const root = ctx.slots.register({
-      name: 'root',
-      children: { 'space.database.view': { kind: 'single', scope: 'root' } },
-    } as never, () => null)
+    const { runtime, handle } = await setup()
     expect(inject).toEqual(['slots', 'locale'])
-    const fiber = ctx.plugin({ inject: [...inject], apply })
-    await fiber.await()
-    const entries = () => ctx.slots.entries('space.database.view')
+    const entries = () => runtime.slots.entries('space.database.view')
     expect(entries()).toHaveLength(1)
     expect(entries()[0]).toMatchObject({ component: SpaceViewHost, locale: 'space-views' })
-    expect(ctx.locale.bind('space-views')('notice.title')).toBe('This view cannot be shown')
-    await fiber.dispose()
+    expect(runtime.ctx.locale.bind('space-views')('notice.title')).toBe(en['notice.title'])
+    await handle.dispose()
     expect(entries()).toHaveLength(0)
-    root()
-    await ctx.fiber.dispose()
   })
 
   it('keeps the node half inert', () => {

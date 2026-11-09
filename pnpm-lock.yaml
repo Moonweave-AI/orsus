@@ -8970,9 +8970,6 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../../client/ui-primitives
       '@moonweaveai/dsh-client-ui-renderer':
         specifier: workspace:*
         version: link:../../client/ui-renderer

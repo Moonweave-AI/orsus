@@ -53,15 +53,15 @@ const flat = { filterPropertyId: null, filterEquals: null, sortPropertyId: null,
 describe('ViewKindRegistry', () => {
   const always = () => true
 
-  it('reports a throwing validator as an invalid configuration', () => {
+  it('reports a throwing validator as a validator failure carrying the thrown value', () => {
     const registry = new ViewKindRegistry()
-    registry.register('fragile', { validate: () => { throw new Error('boom') } })
+    const boom = new Error('boom')
+    registry.register('fragile', { validate: () => { throw boom } })
     registry.register('careless', { validate: () => { throw 'plain' } })
-    expect(registry.check('fragile', {}, always)).toEqual({ ok: false, code: 'view/invalid-config',
-      message: "view kind 'fragile': the validator of kind 'fragile' failed: boom" })
-    const checked = registry.check('careless', {}, always)
-    expect(checked.ok).toBe(false)
-    if (!checked.ok) expect(checked.message).toContain('plain')
+    expect(registry.check('fragile', {}, always)).toEqual({ ok: false, code: 'view/validator-failed', cause: boom,
+      message: "view kind 'fragile': its validator failed (boom); the view was not saved" })
+    expect(registry.check('careless', {}, always)).toEqual({ ok: false, code: 'view/validator-failed', cause: 'plain',
+      message: "view kind 'careless': its validator failed (plain); the view was not saved" })
   })
 
   it('recognizes the kinds the shipped database page renders', () => {
@@ -266,6 +266,17 @@ describe('saved view configuration in the Space ledger', () => {
     await expect(registry.saveView({ ...base, kind: 'chart', config: { x: 1 } })).rejects.toMatchObject({ code: 'view/invalid-config' })
     await expect(registry.saveView({ ...view, kind: 'gantt' }, view.id)).rejects.toMatchObject({ code: 'view/invalid-config' })
     expect(registry.snapshot(space.id).views).toEqual([expect.objectContaining({ id: view.id, kind: 'table', config: null })])
+  })
+
+  it('refuses a write whose plugin validator throws with a typed error that keeps the cause', async () => {
+    const { registry, space, page } = await boot()
+    const boom = new Error('boom')
+    const dispose = registry.registerViewKind('fragile', { validate: () => { throw boom } })
+    const write = registry.saveView({ spaceId: space.id, databasePageId: page.id, name: 'F', kind: 'fragile', config: {}, ...flat })
+    await expect(write).rejects.toBeInstanceOf(SpaceStateError)
+    await expect(write).rejects.toMatchObject({ code: 'view/validator-failed', cause: boom })
+    expect(registry.snapshot(space.id).views.map(item => item.kind)).toEqual(['table'])
+    dispose()
   })
 
   it('keeps the stored configuration when a rewrite omits it and clears it when the kind changes', async () => {

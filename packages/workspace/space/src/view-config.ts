@@ -186,6 +186,8 @@ export interface ViewKindSpec {
 export type ViewKindCheck =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: 'view/unknown-kind' | 'view/invalid-config'; readonly message: string }
+  /** The kind's validator threw; `cause` is the thrown value, and the write was not checked. */
+  | { readonly ok: false; readonly code: 'view/validator-failed'; readonly message: string; readonly cause: unknown }
 
 /** Kind spellings accepted at registration; stored kinds are read back without this restriction. */
 const KIND_NAME = /^[a-z][a-z0-9-]{0,63}$/
@@ -324,7 +326,13 @@ export class ViewKindRegistry {
     if (config !== null && JSON.stringify(config).length > MAX_VIEW_CONFIG_CHARS) {
       return { ok: false, code: 'view/invalid-config', message: `view kind '${kind}': configuration exceeds ${MAX_VIEW_CONFIG_CHARS} characters` }
     }
-    const reason = this.validate(kind, spec, config)
+    let reason: string | null
+    try {
+      reason = spec.validate(config)
+    } catch (error) {
+      return { ok: false, code: 'view/validator-failed', cause: error,
+        message: `view kind '${kind}': its validator failed (${error instanceof Error ? error.message : String(error)}); the view was not saved` }
+    }
     if (reason !== null) return { ok: false, code: 'view/invalid-config', message: `view kind '${kind}': ${reason}` }
     const missing = config === null ? [] : this.propertyRefs(spec, config).filter(ref => !resolves(ref))
     if (missing.length > 0) {
@@ -348,22 +356,6 @@ export class ViewKindRegistry {
     let next = config
     for (const path of spec.propertyRefPaths) next = renameField(next, path, renamed)
     return next
-  }
-
-  /**
-   * Run a plugin validator, reporting a thrown error as a refusal so one faulty validator never escapes as an untyped failure.
-   * @param kind - kind being checked.
-   * @param spec - validator of the kind.
-   * @param config - configuration to validate.
-   * @returns null when valid, otherwise the refusal reason.
-   */
-  private validate(kind: string, spec: ViewKindSpec, config: ViewConfig | null): string | null {
-    try {
-      return spec.validate(config)
-    } catch (error) {
-      // A throwing plugin validator is a refusal of this write, not a failure of the ledger.
-      return `the validator of kind '${kind}' failed: ${error instanceof Error ? error.message : String(error)}`
-    }
   }
 
   private propertyRefs(spec: ViewKindSpec, config: ViewConfig): string[] {

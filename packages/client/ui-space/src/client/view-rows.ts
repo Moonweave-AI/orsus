@@ -1,6 +1,7 @@
 /** Rows and cell values handed to a saved-view renderer. */
 
-import type { SpaceViewRow } from './SpaceViewSlot.ts'
+/** Fields of a page that place it in the page tree. */
+type TreeNode = { readonly id: string; readonly parentId: string | null }
 
 /**
  * Collect the rows of a database and all their descendants in tree order, so a renderer can show subtasks.
@@ -8,13 +9,15 @@ import type { SpaceViewRow } from './SpaceViewSlot.ts'
  * @param databaseId - database page whose rows are collected.
  * @returns the database's rows, each followed by its descendants; pages outside the database are excluded.
  */
-export function databaseRows(pages: readonly SpaceViewRow[], databaseId: string): SpaceViewRow[] {
-  const children = new Map<string, SpaceViewRow[]>()
+export function databaseRows<R extends TreeNode>(pages: readonly R[], databaseId: string): R[] {
+  const children = new Map<string, R[]>()
   for (const page of pages) {
     if (page.parentId === null) continue
-    children.set(page.parentId, [...children.get(page.parentId) ?? [], page])
+    const siblings = children.get(page.parentId)
+    if (siblings === undefined) children.set(page.parentId, [page])
+    else siblings.push(page)
   }
-  const rows: SpaceViewRow[] = []
+  const rows: R[] = []
   const visit = (parentId: string): void => {
     for (const child of children.get(parentId) ?? []) {
       rows.push(child)
@@ -41,7 +44,7 @@ export function hasKindRenderer(entries: readonly { readonly options: { readonly
  * @param rows - rows handed to the renderer.
  * @returns the values whose page is one of the rows.
  */
-export function rowValues<V extends { readonly pageId: string }>(values: readonly V[], rows: readonly SpaceViewRow[]): V[] {
+export function rowValues<V extends { readonly pageId: string }>(values: readonly V[], rows: readonly { readonly id: string }[]): V[] {
   const ids = new Set(rows.map(row => row.id))
   return values.filter(value => ids.has(value.pageId))
 }

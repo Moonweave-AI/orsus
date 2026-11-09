@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { databaseRows, rowValues } from '../src/client/view-rows.ts'
-import type { SpaceViewRow } from '../src/client/SpaceViewSlot.ts'
+import { databaseRows, hasKindRenderer, rowValues } from '../src/client/view-rows.ts'
 
-function page(id: string, parentId: string | null): SpaceViewRow {
-  return { id, parentId } as SpaceViewRow
+function page(id: string, parentId: string | null): { id: string; parentId: string | null } {
+  return { id, parentId }
 }
 
 describe('saved-view rows', () => {
@@ -18,5 +17,11 @@ describe('saved-view rows', () => {
     const rows = [page('a', 'db'), page('a1', 'a')]
     const values = [{ pageId: 'a', text: '1' }, { pageId: 'a1', text: '2' }, { pageId: 'z', text: '3' }]
     expect(rowValues(values, rows)).toEqual(values.slice(0, 2))
+  })
+
+  it('finds a keyed renderer by its key', () => {
+    const entries = [{ options: { key: 'board' } }, { options: {} }]
+    expect(hasKindRenderer(entries, 'board')).toBe(true)
+    expect(hasKindRenderer(entries, 'gantt')).toBe(false)
   })
 })
