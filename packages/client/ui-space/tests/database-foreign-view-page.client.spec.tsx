@@ -2,7 +2,7 @@
 /** The database page hands a saved view of a kind it cannot draw to the `space.database.view` slot. */
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { afterEach, expect, it } from 'vitest'
-import { SlotCore, type HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import { SlotCore, type HostObservable, type PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { api } from './space-api.ts'
 import { zh, type SpaceKey } from '../src/client/locales.ts'
@@ -21,6 +21,12 @@ function translate(key: SpaceKey, values?: Record<string, string | number>): str
 
 function isOwner(value: unknown): value is SpaceViewOwnerProps {
   return typeof value === 'object' && value !== null && 'view' in value && 'rows' in value
+}
+
+function declareViewSlot(slots: SlotCore): void {
+  slots.register({
+    name: 'root', children: { 'space.view': { kind: 'keyed', scope: 'root' } },
+  }, (_props: PropsRenderSlots<'space.view'>) => null)
 }
 
 async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactNode) => ReactNode, kind = 'mind-map',
@@ -69,7 +75,7 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
 it('hands the renderer the rows with their descendants and only their values, for a drawable kind with a registered renderer', async () => {
   const seen: SpaceViewOwnerProps[] = []
   const slots = new SlotCore()
-  slots.register({ name: 'root', children: { 'space.view': { kind: 'keyed', scope: 'root' } } }, () => null)
+  declareViewSlot(slots)
   slots.register({ name: 'space.view', key: 'board' }, () => null)
   const { host, store } = await mounted((owner) => {
     seen.push(owner)
@@ -128,7 +134,7 @@ it('switches an open board to an installed renderer and restores the built-in vi
     expect(renderers.getSnapshot()).toBe(original)
     let remove = () => {}
     await act(async () => {
-      slots.register({ name: 'root', children: { 'space.view': { kind: 'keyed', scope: 'root' } } }, () => null)
+      declareViewSlot(slots)
       remove = slots.register({ name: 'space.view', key: 'board' }, () => null)
     })
     expect(await screen.findByText('drawn board')).toBeTruthy()
