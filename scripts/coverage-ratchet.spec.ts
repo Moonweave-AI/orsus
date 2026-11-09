@@ -11,7 +11,6 @@ import {
   verifyCoverageRatchet,
 } from './coverage-ratchet.ts'
 import type { CoverageMetrics, CoverageRatchetEntry, CoverageRatchetViolation } from './coverage-ratchet.ts'
-import config from '../vitest.config.ts'
 import { coverageRatchetRecord } from './coverage-ratchet-record.ts'
 
 const [first, second] = ratchetEligiblePaths as readonly [string, string]
@@ -31,11 +30,17 @@ describe('coverage ratchet record', () => {
 })
 
 describe('ratchetEligiblePaths', () => {
-  const coverage = config.test?.coverage
-  const include = coverage?.include ?? []
-  const exclude = coverage?.exclude ?? []
+  // Loaded by URL so the config's own typing issues stay out of this spec's program.
+  const loadCoverage = async (): Promise<{ include: string[]; exclude: string[] }> => {
+    const module = await import(new URL('../vitest.config.ts', import.meta.url).href) as {
+      default: { test?: { coverage?: { include?: string[]; exclude?: string[] } } }
+    }
+    const coverage = module.default.test?.coverage
+    return { include: coverage?.include ?? [], exclude: coverage?.exclude ?? [] }
+  }
 
-  it.each(ratchetEligiblePaths)('%s exists, is measured, and is not excluded', (path) => {
+  it.each(ratchetEligiblePaths)('%s exists, is measured, and is not excluded', async (path) => {
+    const { include, exclude } = await loadCoverage()
     expect(existsSync(resolve(import.meta.dirname, '..', path))).toBe(true)
     expect(include.some(glob => matchesGlob(path, glob))).toBe(true)
     expect(exclude.some(glob => matchesGlob(path, glob))).toBe(false)

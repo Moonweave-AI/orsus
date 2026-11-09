@@ -8,6 +8,8 @@
  * does not measure.
  */
 
+import type { CoverageOptions } from 'vitest/node'
+
 /** Coverage metrics a ratchet entry records, in report order. */
 export const RATCHET_METRICS = ['statements', 'branches', 'functions', 'lines'] as const
 
@@ -37,8 +39,8 @@ export type CoverageMetrics = { readonly [metric in RatchetMetric]: number }
 /** Measured per-file coverage keyed by repository-relative POSIX path. */
 export type CoverageSummaryByPath = ReadonlyMap<string, CoverageMetrics>
 
-/** Vitest threshold values for one glob or for the global level. */
-export type RatchetThresholdValue = number | boolean | CoverageMetrics
+/** Vitest `coverage.thresholds`: global keys plus one glob key per ratchet group. */
+export type RatchetThresholds = NonNullable<CoverageOptions['thresholds']>
 
 /** Failure for a ratchet record or coverage summary that cannot be interpreted. */
 export class CoverageRatchetError extends Error {
@@ -95,11 +97,11 @@ export function assertValidRatchetRecord(record: readonly CoverageRatchetEntry[]
  * @param record - Validated ratchet entries.
  * @returns the threshold object for `coverage.thresholds`.
  */
-export function coverageThresholds(record: readonly CoverageRatchetEntry[]): Record<string, RatchetThresholdValue> {
+export function coverageThresholds(record: readonly CoverageRatchetEntry[]): RatchetThresholds {
   assertValidRatchetRecord(record)
   const full: CoverageMetrics = { statements: 100, branches: 100, functions: 100, lines: 100 }
   if (record.length === 0) return { perFile: true, ...full }
-  const thresholds: Record<string, RatchetThresholdValue> = {
+  const thresholds: Record<string, CoverageMetrics | boolean> = {
     perFile: true,
     [`!@(${record.map(entry => entry.path).join('|')})`]: full,
   }
