@@ -66,6 +66,16 @@
    "branch": "org/P1/space-registry-unreachable-branches",
    "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
    "note": "Exact source commit 63cf2264 independently approved. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. Full build checks are running."
+  },
+  "space-registry-coverage-page-writes": {
+   "branch": "org/P1/space-registry-coverage-page-writes",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-page-writes",
+   "note": "Test-only. Product source remains separate."
+  },
+  "space-controller-coverage-page-lifecycle": {
+   "branch": "org/P1/space-controller-coverage-page-lifecycle",
+   "worktree": "../cantilune-org-worktrees/space-controller-coverage-page-lifecycle",
+   "note": "Test-only. Product source remains separate."
   }
  },
  "parked": {},
@@ -175,7 +185,8 @@
   "Merged space-controller-coverage-task-lifecycle at 3e73d373 after independent review. Lead verified all 41 Host controller tests.",
   "Merged space-registry-coverage-verification-membership at c952245f after independent review. Lead verified all 107 owning verification and persistence tests.",
   "Merged space-registry-coverage-retained-evidence at 76b76c39 after independent review. Lead verified all 62 owning candidate, workstream, and prerequisite tests.",
-  "The exact Registry cleanup coverage map has no projectOverview fallback and no duplicate human guard. The missing-peer path remains. The 764-test run passed with one skip and the full-file threshold failed."
+  "The exact Registry cleanup coverage map has no projectOverview fallback and no duplicate human guard. The missing-peer path remains. The 764-test run passed with one skip and the full-file threshold failed.",
+  "Scheduled test-only Registry page validation and Host page lifecycle packages in separate owning fixtures."
  ],
  "extra": {
   "clock-port-1": {
@@ -644,6 +655,39 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The coverage audit identified reachable refresh paths in an independent owning test file."
+  },
+  "space-registry-coverage-page-writes": {
+   "title": "Cover page creation and update validation",
+   "deps": [
+    "space-registry-coverage-verification-membership"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise stale page revisions, agent identity validation, project rename, and discussion attachment restrictions through the actual Registry.",
+   "verify": "Run owning tests, scoped TypeScript, focused coverage, and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply",
+    "space-peer-auth"
+   ],
+   "reason": "The exact coverage map identified reachable paths in the existing product fixture."
+  },
+  "space-controller-coverage-page-lifecycle": {
+   "title": "Cover controller page lifecycle and retained revisions",
+   "deps": [
+    "space-controller-coverage-task-lifecycle"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/space-controller.host.spec.ts"
+   ],
+   "out": "Exercise page duplication, trash, recovery, and retained revision queries through the actual Host controller.",
+   "verify": "Run owning tests, scoped TypeScript, focused coverage, and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The exact coverage map identified reachable paths in the existing product fixture."
   }
  },
  "approvedDecisions": {
