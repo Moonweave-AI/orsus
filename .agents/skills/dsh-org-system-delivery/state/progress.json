@@ -110,6 +110,11 @@
    "branch": "org/P1/U1-1-store-content-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-store-content-coverage",
    "note": "Test-only. Existing source behavior and persisted formats."
+  },
+  "space-registry-validated-projections": {
+   "branch": "org/P1/space-registry-validated-projections",
+   "worktree": "../cantilune-org-worktrees/space-registry-validated-projections",
+   "note": "Stacked on the current combined candidate. Retain all search visibility checks and revalidation denial."
   }
  },
  "parked": {},
@@ -257,7 +262,8 @@
   "Merged Registry rollback fault tests after independent review and Lead verification of all 107 owning persistence tests.",
   "Independent review approved the exact run status invariant. The combined source passed all seven artifact gates.",
   "Scheduled independent retained review and U1-1 Store content test tranches.",
-  "Independent review accepted mounted view menu, chart measure and gallery blur tests. The DatabaseView same-source projection now covers 390 of 404 lines and 572 of 624 branch arms."
+  "Independent review accepted mounted view menu, chart measure and gallery blur tests. The DatabaseView same-source projection now covers 390 of 404 lines and 572 of 624 branch arms.",
+  "Scheduled only the proved complete-index page and revalidation predecessor fallbacks under the approved private invariant policy."
  ],
  "extra": {
   "clock-port-1": {
@@ -998,6 +1004,23 @@
     "U1-1"
    ],
    "reason": "The measured affected-file map has uncovered paths in these existing fixtures."
+  },
+  "space-registry-validated-projections": {
+   "title": "Reuse validated search pages and revalidation predecessor",
+   "deps": [
+    "space-registry-coverage-delegation"
+   ],
+   "paths": [
+    "packages/workspace/space/src/index.ts"
+   ],
+   "out": "Remove only the impossible missing page fallback after complete search index proof and the impossible missing predecessor fallback after revalidation validation.",
+   "verify": "Independent review, owning search and revalidation tests, scoped TypeScript and exact affected gates.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Independent call-chain and exact V8 evidence proved both branches redundant under the approved private invariant policy."
   }
  },
  "approvedDecisions": {
