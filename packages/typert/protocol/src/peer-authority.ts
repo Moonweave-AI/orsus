@@ -2,7 +2,11 @@
 
 import type { PeerScope } from './types.ts'
 
-const unaryRestrictions = new WeakMap<PeerScope, (endpoint: string) => boolean>()
+const unaryRestriction = Symbol.for('@moonweaveai/dsh-typert-protocol/peer-unary-restriction.v1')
+
+interface RestrictedPeerScope extends PeerScope {
+  readonly [unaryRestriction]?: (endpoint: string) => boolean
+}
 
 /**
  * Fix the unary endpoints an in-process Peer may use through an authenticated carrier.
@@ -11,9 +15,9 @@ const unaryRestrictions = new WeakMap<PeerScope, (endpoint: string) => boolean>(
  * @throws Error when this Peer already has a restriction.
  */
 export function restrictPeerToUnary(peer: PeerScope, endpoints: readonly string[]): void {
-  if (unaryRestrictions.has(peer)) throw new Error('typert: Peer unary authority is already fixed')
+  if (Object.hasOwn(peer, unaryRestriction)) throw new Error('typert: Peer unary authority is already fixed')
   const allowed = new Set(endpoints)
-  unaryRestrictions.set(peer, endpoint => allowed.has(endpoint))
+  Object.defineProperty(peer, unaryRestriction, { value: (endpoint: string) => allowed.has(endpoint) })
 }
 
 /**
@@ -22,5 +26,5 @@ export function restrictPeerToUnary(peer: PeerScope, endpoints: readonly string[
  * @returns an endpoint test for a restricted Peer, or undefined for an ordinary Peer.
  */
 export function peerUnaryRestriction(peer: PeerScope): ((endpoint: string) => boolean) | undefined {
-  return unaryRestrictions.get(peer)
+  return Object.hasOwn(peer, unaryRestriction) ? (peer as RestrictedPeerScope)[unaryRestriction] : undefined
 }

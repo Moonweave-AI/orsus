@@ -12,7 +12,7 @@ import WebServer, { type WebRoute } from '@moonweaveai/dsh-host-webserver'
 import Space, { resolvePeerLogin, spaceDomainSpec } from '@moonweaveai/dsh-space'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import { Remote, RemoteScope, TypertRemoteService, restrictPeerToUnary, type PeerScope, type TypertContext } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteScope, TypertRemoteService, peerUnaryRestriction, restrictPeerToUnary, type PeerScope, type TypertContext } from '@moonweaveai/dsh-typert-protocol'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -280,7 +280,15 @@ describe('Space peer authentication', () => {
     expect(Object.isFrozen(SpacePeerAuth.verifiedSpaceMember(peer))).toBe(true)
     expect(() => restrictPeerToUnary(peer, [ownerEndpoint])).toThrow('authority is already fixed')
     expect(SpacePeerAuth.verifiedSpaceMember(owner)).toBeUndefined()
-    expect(SpacePeerAuth.verifiedSpaceMember({ ...peer, dispose: () => Promise.resolve() })).toBeUndefined()
+    const clone = { ...peer, dispose: () => Promise.resolve() }
+    expect(SpacePeerAuth.verifiedSpaceMember(clone)).toBeUndefined()
+    expect(peerUnaryRestriction(clone)).toBeUndefined()
+    const property = Object.getOwnPropertySymbols(peer).find(symbol =>
+      Object.getOwnPropertyDescriptor(peer, symbol)?.value === peerUnaryRestriction(peer))
+    expect(property).toBeDefined()
+    expect(Object.getOwnPropertyDescriptor(peer, property!)).toMatchObject({
+      configurable: false, enumerable: false, writable: false,
+    })
     await expect(ctx.typertGateway.invoke({ peer, namespace: 'residentProfile', method: 'getProfile', args: {} }))
       .rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(ctx.typertGateway.stream({ peer, namespace: 'residentProfile', method: 'ownerStream', args: {} }))
