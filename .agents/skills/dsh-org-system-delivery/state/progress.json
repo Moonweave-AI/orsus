@@ -185,7 +185,7 @@
   "The exact Registry cleanup coverage map has no projectOverview fallback and no duplicate human guard. The missing-peer path remains. The 764-test run passed with one skip and the full-file threshold failed.",
   "Scheduled test-only Registry page validation and Host page lifecycle packages in separate owning fixtures.",
   "The exact two-branch cleanup passed all seven artifact gates and both build aggregates. Its full-file coverage gate remains open.",
-  "Independent review approved U1-1 mounted duplicate, trash, sweep and restore test 056d8e2b. Scoped case and TypeScript passed.",
+  "Independent review approved U1-1 mounted duplicate, trash, sweep and restore test. Scoped case and TypeScript passed.",
   "Disposable SQLite reproduction confirmed that uploadCommentAttachment on a trashed discussion rejects before page publication but retains an unreferenced blob row and exact bytes with refCount 1 across reopen and trash sweep. The temporary repro was removed. The approved two-branch cleanup has no upload changes.",
   "Read-only review established a real retained partial writer path to the preserved missing collaborator guard. A membership write failure can leave reciprocal links before the AI member row is written. The test-only page-write package will exercise cleanup via the public deletion and settings methods.",
   "Independent caller audit found no supported route to a null decision ID in commitAcceptance. Ordinary acceptance supplies a required run ID. Native revalidation supplies a persisted schema-validated string rule ID. This is outside the two approved branches and remains unchanged.",
