@@ -41,7 +41,12 @@
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Independent re-review approved the Host-only Space login verifier and irreversible membership revocation. Space source is frozen and released; remaining ownership is Connection, transport adapter and generated docs. Full-file coverage is pending inherited Space Registry paths."
+   "note": "Reviewed transport liveness and secret-free Worker fallback; all changed paths covered, but inherited Workspace Space index remains below full-file gate. Final Worker proof encoding compatibility and exact build/docs pending."
+  },
+  "space-registry-coverage": {
+   "branch": "org/P1/space-registry-coverage",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage",
+   "note": "Test-only migration of already written legacy behavior cases. U1-1 temporarily continues disjoint Client tests."
   }
  },
  "parked": {},
@@ -97,7 +102,8 @@
   "Owner chose a Space-bound RPC connection for resident profile authentication. Added the separate space-peer-auth prerequisite to resident-profile-host.",
   "Parked space-peer-auth under condition 5. Existing Space login APIs omit original expiry and token-free revocation; the proposed safe verifier requires a path owned by U1-1. Owner decision requested in Chinese.",
   "Owner approved the Space login expiry and hash-backed revocation verifier and serial ownership. Assigned workspace/space to space-peer-auth and limited U1-1 to disjoint Client test work until that interface is merged.",
-  "The Space Host-only verifier passed independent re-review. Released workspace/space after freezing its source changes, so U1-1 can resume Registry coverage without concurrent Space source edits."
+  "The Space Host-only verifier passed independent re-review. Released workspace/space after freezing its source changes, so U1-1 can resume Registry coverage without concurrent Space source edits.",
+  "Scheduled a test-only Space Registry baseline branch to share feature-independent tests across U1-1 and space-peer-auth. Both full-file gates remain required."
  ],
  "extra": {
   "clock-port-1": {
@@ -261,6 +267,15 @@
     "resident-profile-host"
    ],
    "reason": "Owner selected a Space-bound RPC peer, without bearer parameters on the profile controller."
+  },
+  "space-registry-coverage": {
+   "title": "Land feature-independent Space Registry coverage",
+   "deps": [],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Bring existing feature-independent behavior tests from the U1-1 coverage worktree into the integration baseline so the authentication and saved-view branches can share them. Keep U1-only assertions on U1-1. No production code or threshold changes.",
+   "reason": "Both Space peer authentication and U1-1 are held by the same pre-existing Space Registry full-file coverage gaps."
   }
  },
  "approvedDecisions": {
