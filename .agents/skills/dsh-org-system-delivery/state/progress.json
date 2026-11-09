@@ -24,7 +24,7 @@
   "P1-B7": {
    "branch": "org/P1/P1-B7",
    "worktree": "../cantilune-org-worktrees/P1-B7",
-   "note": "built (head 9677e06c); under independent review"
+   "note": "review: 2 blocking (B1 seam ownership -> resident-memory-link; B2 source seq -> fix builder); merges after resident-memory-link"
   },
   "P1-B3": {
    "branch": "org/P1/P1-B3",
@@ -53,7 +53,8 @@
   "2026-11-08 P1-B6 merged: memory-sqlite provider; bitemporal facts, entities, episodes, FTS5 trigram, monotonic SCHEMA_VERSION=1, optional cosine vectors; 96 tests passing with 100% per-file coverage; independent review passed; merged into org/integration.",
   "2026-11-08 Lead handover to session 'Cantilune agent-human cooperation system': previous Lead's subagents confirmed stopped; unreviewed U1-1 merge aborted (backup outside repo); verification reviews queued for clock-port-1, P1-B2, P1-B6; see state/notes.md and state/reviews/U1-1.md.",
   "2026-11-08 verification review done (state/reviews/verify-merged.md): one blocking finding each in clock-port-1, P1-B2, P1-B6; fixes assigned to org/P1/verify-P1-B6 and the P1-B3 builder.",
-  "2026-11-08 P1-B7 builder returned: tool-memory on org/P1/P1-B7 at 9677e06c; all requested checks passed except a baseline util/time README gate (assigned to the verify-P1-B6 fix builder); independent review started; extra resident-memory-link queued."
+  "2026-11-08 P1-B7 builder returned: tool-memory on org/P1/P1-B7 at 9677e06c; all requested checks passed except a baseline util/time README gate (assigned to the verify-P1-B6 fix builder); independent review started; extra resident-memory-link queued.",
+  "2026-11-08 P1-B7 review: blocking B1 (residentMemory seam without provider, wrong owner) and B2 (fact source seq is latest event, not tool/call). B1 resolved by Lead amendment (seam moves to resident; identifiers.md updated); B2 fix builder started. Review report: state/reviews/P1-B7.md."
  ],
  "extra": {
   "clock-port-1": {
@@ -101,14 +102,16 @@
   "resident-memory-link": {
    "title": "Provide ctx.residentMemory from the resident package",
    "deps": [
-    "P1-B3",
-    "P1-B7"
+    "P1-B3"
    ],
    "paths": [
-    "packages/experimental/resident"
+    "packages/experimental/resident",
+    "packages/experimental/tool-memory/src/link.ts",
+    "packages/experimental/tool-memory/src/index.ts"
    ],
-   "out": "ResidentMemoryLink provider: residentOf(session) from resident threads; requestForget stores pending invalidation requests in the resident domain; tests at 100%",
+   "out": "Move the ResidentMemoryLink Service Definition and ForgetRequestId brand from tool-memory into resident; implement residentOf (from resident threads) and requestForget (pending requests in the resident domain); tool-memory imports them; tests 100%",
    "mustLandBefore": [
+    "P1-B7",
     "P1-B10"
    ],
    "reason": "P1-B7 defined the link; provider belongs to resident"
