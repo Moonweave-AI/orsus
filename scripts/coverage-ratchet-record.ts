@@ -12,9 +12,16 @@ import type { CoverageRatchetEntry } from './coverage-ratchet.ts'
  * reaches 100% on every metric. Only paths in `ratchetEligiblePaths` may be
  * listed.
  *
- * PLACEHOLDER: intentionally empty. Each lane adds its entry, with the floors
- * printed by `pnpm exec tsx scripts/verify-coverage-ratchet.ts --record <path>`,
- * in the same PR that finishes splitting and deleting unreachable code in
- * that file.
+ * Each lane adds its entry, with the floors printed by
+ * `pnpm exec tsx scripts/verify-coverage-ratchet.ts --record <path>`, in the
+ * same PR that finishes splitting and deleting unreachable code in that file.
  */
-export const coverageRatchetRecord: readonly CoverageRatchetEntry[] = []
+export const coverageRatchetRecord: readonly CoverageRatchetEntry[] = [
+  {
+    path: 'packages/workspace/space/src/index.ts',
+    statements: 99.2,
+    branches: 97.16,
+    functions: 100,
+    lines: 100,
+  },
+]

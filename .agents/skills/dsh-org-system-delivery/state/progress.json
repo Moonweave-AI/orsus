@@ -68,7 +68,8 @@
   "space-registry-coverage-verification-linkage",
   "space-registry-coverage-trash-evidence-scope",
   "tool-catalog-fix",
-  "coverage-ratchet"
+  "coverage-ratchet",
+  "space-registry-combined"
  ],
  "inProgress": {
   "removed-ai-comment-reply": {
@@ -125,11 +126,6 @@
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
    "note": "Unparked 2026-11-09: owner chose option 3 (split and delete unreachable code first, then a documented per-file ratchet exception only for files still short; new files keep 100%). Lanes: coverage-ratchet (infrastructure), Registry requireDomain simplification and tests, U1-1 split of store.ts/SpacePage.tsx and deletion of unreachable branches."
-  },
-  "space-registry-combined": {
-   "branch": "org/P1/space-registry-combined",
-   "worktree": "../cantilune-org-worktrees/space-registry-combined",
-   "note": "Owner option 3: simplify unstarted-registry guards and add tests for reachable gaps."
   }
  },
  "parked": {},
@@ -308,7 +304,8 @@
   "2026-11-09 U1-1 parked (coverage gate decision); branch org/P1/U1-1. Dependents U1-1-page-preview-coverage and U1-1-agent-form-coverage stay in progress, blocked.",
   "2026-11-09 Registry re-measure reported; org/P1/space-registry-combined stays unmerged and parked with U1-1.",
   "2026-11-09 Owner answered the coverage-gate decision: 'Split, then exception' (option 3). U1-1 unparked; three lanes started.",
-  "2026-11-09 coverage-ratchet merged (branch org/P1/coverage-ratchet): empty ratchet record, four eligible paths, verify-coverage-ratchet gate in run-gates, docs/testing triplet, doc budget 1350 to 1400. Independent review requested one blocking fix (two eligible paths did not exist) and five non-blocking items; all fixed; Lead re-ran coverage-ratchet, verify-coverage-ratchet and run-gates specs 186/186 and confirmed the four paths exist. Not run: non-empty record on the real repo, full test:coverage. Lanes must add floors with verify-coverage-ratchet --record after their splits."
+  "2026-11-09 coverage-ratchet merged (branch org/P1/coverage-ratchet): empty ratchet record, four eligible paths, verify-coverage-ratchet gate in run-gates, docs/testing triplet, doc budget 1350 to 1400. Independent review requested one blocking fix (two eligible paths did not exist) and five non-blocking items; all fixed; Lead re-ran coverage-ratchet, verify-coverage-ratchet and run-gates specs 186/186 and confirmed the four paths exist. Not run: non-empty record on the real repo, full test:coverage. Lanes must add floors with verify-coverage-ratchet --record after their splits.",
+  "2026-11-09 space-registry-combined merged (branch org/P1/space-registry-combined): six approved cleanups plus requireDomain/ready() guard helpers, dead search() re-check removed, 23 lifecycle scenarios. Independent review approved with no blocking findings (specs 3x, tsc clean). Registry index.ts measured 99.20% statements, 97.16% branches, 100% functions and lines in a filtered run; first ratchet floor recorded at those values. Lead re-ran ratchet, run-gates, registry-lifecycle-scenarios and space specs 222/222. Not run: full test:coverage, gate against the real non-empty record."
  ],
  "extra": {
   "clock-port-1": {
