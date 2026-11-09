@@ -449,6 +449,22 @@ it('freezes actual producer read identities separately from declared inputs and 
   expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance?.current).toBe(true)
   expect(await registry.recordTaskEvidenceRead(read)).toBe(id)
   await expect(registry.recordTaskEvidenceRead({ ...read, toolCallId: 'after-submit' })).rejects.toMatchObject({ code: 'illegal-transition' })
+
+  const disposable = await registry.createPage({ spaceId: space.id, title: 'Unreferenced notes', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Temporary bytes' })
+  await registry.trashPage(source.page.id)
+  await registry.trashPage(output.page.id)
+  await registry.trashPage(disposable.page.id)
+  expect(await registry.sweepTrash(space.id, '2099-01-01T00:00:00.000Z')).toBe(1)
+  expect(registry.getPage(disposable.page.id)?.lifecycle).toBe('purged')
+  expect(registry.getPage(source.page.id)?.lifecycle).toBe('trashed')
+  expect(registry.getPage(output.page.id)?.lifecycle).toBe('trashed')
+  expect(registry.listRevisions(source.page.id)).toContainEqual(expect.objectContaining({
+    id: source.revision.id, text: source.revision.text,
+  }))
+  expect(registry.getAcceptanceDecision(attempt.runId)?.artifacts).toContainEqual(expect.objectContaining({
+    pageId: output.page.id, revisionId: output.revision.id,
+  }))
 })
 
 it('preserves original observed retention while requiring an exact successful capture before durable acceptance', async () => {
