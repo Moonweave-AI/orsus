@@ -9,6 +9,7 @@ import SpaceRegistry, { TaskEvidenceCandidateId, type RunArtifactRecord, type Ta
   type TaskEvidenceInputBinding } from '../src/index.ts'
 import { acceptanceRecord, taskMetaRecord, type RevisionRecord } from '../src/spec.ts'
 import { makeTaskEvidenceCandidate, taskEvidenceCandidateRecord } from '../src/task-candidate.ts'
+import { structuredPlan } from '../src/workstreams.ts'
 
 const contexts: Context[] = []
 afterEach(async () => { for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose() })
@@ -717,6 +718,73 @@ it('rechecks declared producer completeness after a queued dependency edit befor
   release()
   await Promise.all([holding, changing, rejected])
   expect(selected(registry, c.taskId)).toEqual(original)
+})
+
+it('refreshes phase prerequisites only from independently accepted outputs and preserves the selected evidence on retry', async () => {
+  const { ctx, registry, pool } = await boot(), space = await registry.createSpace('Phase evidence refresh')
+  const createOutput = (title: string) => registry.createPage({ spaceId: space.id, title, kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: title })
+  const measurements = await createOutput('Measurements'), method = await createOutput('Method')
+  const checks = await createOutput('Independent checks'), report = await createOutput('Final report')
+  const background = await createOutput('Pinned background')
+  const research = await task(registry, space.id, 'Collect measurements', measurements.page.id)
+  await register(registry, research.runId, measurements.page.id, measurements.revision.id)
+  await register(registry, research.runId, method.page.id, method.revision.id)
+  await registry.submitRun(research.runId)
+  const researchDecision = await registry.acceptRun(research.runId, 'owner', 'Reviewed the measurements and method')
+  const verification = await task(registry, space.id, 'Check measurements', checks.page.id)
+  await register(registry, verification.runId, checks.page.id, checks.revision.id)
+  await registry.submitRun(verification.runId)
+  const integration = await task(registry, space.id, 'Integrate findings', report.page.id,
+    [{ pageId: background.page.id, revisionId: background.revision.id }])
+  await register(registry, integration.runId, report.page.id, report.revision.id)
+  await registry.submitRun(integration.runId)
+  const original = selected(registry, integration.taskId)
+
+  const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'evidence-project',
+    project: { title: 'Reviewed findings' } })
+  for (const { taskId } of [research, verification, integration]) {
+    await registry.relateTask({ taskPageId: taskId, actorId: 'owner', requestId: `map:${taskId}`, expectedRevision: 0,
+      projectIds: [project.projectId], primaryProjectId: project.projectId })
+  }
+  const plan = structuredPlan.parse({ goal: 'Publish independently checked findings', phases: [
+    { id: 'research', title: 'Gather and verify', taskIds: [research.taskId, verification.taskId] },
+    { id: 'report', title: 'Report', taskIds: [integration.taskId], dependsOn: ['research'] },
+  ] })
+  const draft = await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', requestId: 'draft',
+    action: 'create_draft', expectedRevision: 0, plan })
+  const refresh = (candidate: TaskEvidenceCandidate) => registry.refreshTaskEvidenceDependencies(integration.runId, 'owner',
+    { expectedCandidateId: candidate.id })
+  expect(await refresh(original)).toEqual(original)
+  await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', requestId: 'activate',
+    action: 'activate', expectedRevision: draft.revision })
+
+  expect(() => refresh(original)).toThrow('no available independent accepted artifact')
+  expect(selected(registry, integration.taskId)).toEqual(original)
+  const verificationDecision = await registry.acceptRun(verification.runId, 'owner', 'Reviewed the independent checks')
+  const refreshed = await refresh(original)
+  expect(refreshed.id).not.toBe(original.id)
+  expect(refreshed.artifacts).toEqual(original.artifacts)
+  expect(refreshed.inputBindings).toHaveLength(3)
+  const contributions = [[research, measurements], [research, method], [verification, checks]] as const
+  expect(refreshed.inputBindings).toEqual(expect.arrayContaining(contributions.map(([producer, output]) =>
+    expect.objectContaining({ kind: 'task-output', producerTaskId: producer.taskId,
+      pageId: output.page.id, revisionId: output.revision.id }))))
+  expect(refreshed.inputPins).toHaveLength(4)
+  expect(refreshed.inputPins).toEqual(expect.arrayContaining([measurements, method, checks, background].map(output =>
+    expect.objectContaining({ pageId: output.page.id, revisionId: output.revision.id }))))
+  expect(() => refresh(original)).toThrow('Read the selected task evidence')
+  expect(await refresh(refreshed)).toEqual(refreshed)
+
+  await ctx.fiber.dispose()
+  const { registry: restored } = await boot(pool)
+  expect(selected(restored, integration.taskId)).toEqual(refreshed)
+  expect(restored.getTaskEvidenceCandidate(integration.taskId, 'owner', original.id)).toEqual(original)
+  expect(restored.getAcceptanceDecision(research.runId)).toEqual(researchDecision)
+  expect(restored.getAcceptanceDecision(verification.runId)).toEqual(verificationDecision)
+  expect(restored.getAcceptanceDecision(integration.runId)).toBeUndefined()
+  await expect(restored.refreshTaskEvidenceDependencies(integration.runId, 'owner', { expectedCandidateId: refreshed.id }))
+    .resolves.toEqual(refreshed)
 })
 
 it('commits only the exact reviewed evidence and replays the same acceptance without changing history', async () => {
