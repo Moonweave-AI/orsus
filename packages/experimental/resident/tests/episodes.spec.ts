@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { appendFile, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Context } from '@moonweaveai/cordis'
+import { Context } from '@moonweaveai/cordis'
+import type { AgentHandle } from '@moonweaveai/dsh-agent'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
@@ -15,7 +16,7 @@ import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, createResidentPlugin, TopicKey } from '../src/index.ts'
-import type { EpisodeExtractionConfig } from '../src/episodes.ts'
+import { ResidentEpisodes, type EpisodeExtractionConfig } from '../src/episodes.ts'
 import { approval, bootStorage, makeRoot, provisionRequest } from './harness.ts'
 import { bootHost, makeDisk, prompt, stopHost, storedEvents, threadsOf } from './threads-fixtures.ts'
 import type { Disk } from './threads-fixtures.ts'
@@ -166,9 +167,11 @@ describe('episode extraction', () => {
       await prompt(host.ctx, work.id, 'Please finish the work.')
       await expect.poll(() => reading).toBe(true)
       if (timing === 'after-read') {
-        await expect.poll(() => host.warn).toHaveBeenCalledWith(
-          'Resident episode extraction is waiting for the source Session to flush.', expect.any(Object),
-        )
+        const waiting = () => host.warn.mock.calls.filter(([message]) =>
+          message === 'Resident episode extraction is waiting for the source Session to flush.').length
+        await expect.poll(waiting).toBe(1)
+        await host.ctx.sessions.flush(work.session)
+        await expect.poll(waiting).toBe(2)
       }
       expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
       expect(host.adapter.requests).toHaveLength(1)
@@ -179,6 +182,83 @@ describe('episode extraction', () => {
     }
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
     expect(host.adapter.requests).toHaveLength(2)
+  })
+
+  it.each(['flush', 'dispose'] as const)('handles a %s before an incomplete source range can be claimed', async (signal) => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse('Work completed.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    let handle: AgentHandle | undefined
+    const create = host.ctx.agents.create.bind(host.ctx.agents)
+    vi.spyOn(host.ctx.agents, 'create').mockImplementationOnce(async (options) => {
+      handle = await create(options)
+      return handle
+    })
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/pending-discovery'))
+    const persistence = host.ctx.sessionPersistence
+    const open = persistence.open.bind(persistence)
+    const release = Promise.withResolvers<undefined>()
+    let reading = false
+    vi.spyOn(persistence, 'open').mockImplementation(async (id, mode, options) => {
+      const store = await open(id, mode, options)
+      if (id === work.id && mode === 'read') {
+        const read = store.read.bind(store)
+        vi.spyOn(store, 'read').mockImplementation(async (from, length, options) => {
+          const result = await read(from, length, options)
+          if (reading || from !== 0 || length === undefined) return result
+          reading = true
+          await release.promise
+          return { ...result, events: [] }
+        })
+      }
+      return store
+    })
+    let disposing: Promise<void> | undefined
+    try {
+      await prompt(host.ctx, work.id, 'Record the sample.')
+      await expect.poll(() => reading).toBe(true)
+      expect(jobs(disk)).toEqual([])
+      if (signal === 'flush') await host.ctx.sessions.flush(work.session)
+      else {
+        disposing = handle!.dispose()
+        await expect.poll(() => host.ctx.sessions.get(work.id)).toBeUndefined()
+      }
+    } finally {
+      release.resolve(undefined)
+      await disposing
+    }
+    if (signal === 'flush') {
+      await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+      expect(host.adapter.requests).toHaveLength(2)
+    } else {
+      await expect.poll(() => host.warn).toHaveBeenCalledWith(
+        'Resident episode extraction source is unavailable.', expect.any(Object),
+      )
+      expect(jobs(disk)).toEqual([])
+      expect(host.adapter.requests).toHaveLength(1)
+    }
+  })
+
+  it('refuses to dispatch from an isolated maintenance scope without its tool and prompt services', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk), script: [textResponse('Work completed.')],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/missing-isolation'))
+    const setup = ResidentEpisodes.prototype.setup
+    vi.spyOn(ResidentEpisodes.prototype, 'setup').mockImplementationOnce(function (this: ResidentEpisodes, _ctx, agent) {
+      setup.call(this, new Context(), agent)
+    })
+    await prompt(host.ctx, work.id, 'Record the sample.')
+    await expect.poll(() => host.warn).toHaveBeenCalledWith(
+      'resident episode extraction failed', expect.objectContaining({ message: expect.stringContaining('tool and prompt isolation') }),
+    )
+    expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
+    expect(host.adapter.requests).toHaveLength(1)
   })
 
   it('retries source discovery after an initial flush failure without calling the model early', async () => {
@@ -477,7 +557,10 @@ describe('episode extraction', () => {
     const host = await bootHost(disk, {
       config: { threadIdleCloseMinutes: 1, episodeExtraction: limits },
       setup: compose(disk),
-      script: [textResponse('First work.'), textResponse(response), textResponse('Second work.'), textResponse(response)],
+      script: [
+        textResponse('First work.'), textResponse(response), textResponse('Second work.'), textResponse(response),
+        textResponse('Other work.'), textResponse(response),
+      ],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const agent = await host.ctx.residents.openThread(id, TopicKey('work/disjoint'))
@@ -492,6 +575,12 @@ describe('episode extraction', () => {
     await host.clock.advance(60_000)
     expect(jobs(disk)).toHaveLength(2)
     expect(host.adapter.requests).toHaveLength(4)
+    const independent = await host.ctx.residents.openThread(id, TopicKey('work/disjoint-other'))
+    await prompt(host.ctx, independent.id, 'Record independent work.')
+    await expect.poll(() => jobs(disk)).toMatchObject([
+      { state: 'complete', session: agent.id }, { state: 'complete', session: agent.id },
+      { state: 'complete', session: independent.id },
+    ])
   })
 
   it('keeps an escaped excerpt within its serialized budget and rejects extra response fields', async () => {
@@ -516,6 +605,22 @@ describe('episode extraction', () => {
     expect(framed.length).toBeLessThanOrEqual(excerptMaxChars)
     expect(JSON.parse(framed)).toEqual([{ sourceOmitted: true }, expect.objectContaining({ kind: 'assistant/message', truncated: true })])
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
+  })
+
+  it('retains newer text and marks an older oversized message as omitted', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: { ...limits, excerptMaxChars: 256 } },
+      setup: compose(disk), script: [textResponse('Newest work output.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/older-overflow'))
+    await prompt(host.ctx, work.id, 'Older text. '.repeat(500))
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', omitted: true }])
+    const messages = JSON.stringify(host.adapter.requests.at(-1)?.messages)
+    expect(messages).toContain('sourceOmitted')
+    expect(messages).toContain('Newest work output.')
+    expect(messages).not.toContain('Older text.')
   })
 
   it('retains a deterministic memory refusal with no automatic retry', async () => {
