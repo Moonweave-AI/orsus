@@ -1,10 +1,33 @@
 /**
- * The cron-driven timer behind nightly consolidation, armed on the shared {@link Clock} port.
+ * The cron-driven timer behind nightly consolidation, armed through {@link MemoryClock}.
  * @module @moonweaveai/dsh-experimental-memory-sqlite/src/schedule
  */
 
 import { ScheduleId, createCronScheduleRecord } from '@moonweaveai/dsh-schedule'
-import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/dsh-util-time'
+import { MAX_CLOCK_DELAY_MS, systemClock as sharedSystemClock, type Clock } from '@moonweaveai/dsh-util-time'
+
+/** Time source and one-shot timers. Injected clocks may use any opaque handle type. */
+export interface MemoryClock extends Pick<Clock, 'now'> {
+  /**
+   * Run a callback once after a delay.
+   * @param callback - work to run.
+   * @param delayMs - delay in milliseconds, at most {@link MAX_CLOCK_DELAY_MS}.
+   * @returns an opaque handle for {@link clearTimeout}.
+   */
+  setTimeout(callback: () => void, delayMs: number): unknown
+  /**
+   * Cancel a pending timer.
+   * @param handle - value returned by {@link setTimeout}.
+   */
+  clearTimeout(handle: unknown): void
+}
+
+/** Platform clock whose pending timers allow the process to exit. */
+export const systemClock: MemoryClock = {
+  now: sharedSystemClock.now,
+  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs).unref(),
+  clearTimeout: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>) },
+}
 
 /** A five-field cron rule and the IANA zone it is evaluated in. */
 export interface CronRule {
@@ -32,11 +55,10 @@ export function nextOccurrence(rule: CronRule, after: Date): Date {
  * occurrence is still armed, so one bad night does not stop the schedule. A wait longer than
  * {@link MAX_CLOCK_DELAY_MS} is split: the timer fires early and re-arms until the occurrence is due.
  *
- * On `systemClock` the pending timer keeps the process alive, as platform timers do, until {@link stop} clears it;
- * the owner calls `stop` on disposal.
+ * The owner calls {@link stop} on disposal.
  */
 export class ConsolidationSchedule {
-  private handle: TimerHandle | undefined
+  private handle: unknown
   private target = 0
   private stopped = false
   private running: Promise<void> | undefined
@@ -48,7 +70,7 @@ export class ConsolidationSchedule {
    * @param report - receives a rejection from `job`.
    */
   constructor(
-    private readonly clock: Clock,
+    private readonly clock: MemoryClock,
     private readonly rule: CronRule,
     private readonly job: (at: Date) => Promise<void>,
     private readonly report: (error: unknown) => void,
@@ -65,7 +87,7 @@ export class ConsolidationSchedule {
    */
   async stop(): Promise<void> {
     this.stopped = true
-    if (this.handle !== undefined) this.clock.clearTimeout(this.handle)
+    this.clock.clearTimeout(this.handle)
     await this.running
   }
 

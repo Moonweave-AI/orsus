@@ -53,7 +53,7 @@ Load the package as a plugin; it registers the `MemoryService` of [`dsh-experime
 
 The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-memory-sqlite) lists every field with its JSDoc. A value that cannot work fails when the plugin loads and opens nothing: an invalid cron rule or zone (`MEMORY_SQLITE_CONFIG`), `embedding` without an embedder (`MEMORY_SQLITE_EMBEDDER_MISSING`), or a file written by a newer schema (`MEMORY_SQLITE_SCHEMA_NEWER`).
 
-The embedder and a replacement clock are constructor options, not configuration: a subclass passes `{ embedder, clock }` as the third constructor argument. `clock` takes the shared `Clock` port of [`@moonweaveai/dsh-util-time`](../../util/time/README.md) and defaults to its `systemClock`.
+The embedder and a replacement clock are constructor options, not configuration: a subclass passes `{ embedder, clock }` as the third constructor argument. `clock` takes a `MemoryClock` with one-shot timers. The shared [`Clock`](../../util/time/README.md) is also accepted.
 
 ### Facts and time
 
@@ -73,7 +73,7 @@ The text index uses the `trigram` tokenizer. Words of three or more characters m
 
 `consolidate(resident, window)` runs in one transaction. It folds current duplicates of the same resident, trust, whitespace- and case-normalized statement, and entity set, when one member of the group was created inside the window: the fact valid earliest survives, and each other member is invalidated at its own `validFrom`, so it never held, by `system:consolidation`. It then multiplies the recall weight of current facts by `decayFactor`, down to `decayFloor`, when they were created and last recalled at least `decayAfterDays` before `window.to`; decay is not limited to the window. No model runs, so `invalidated` is always empty and no self-summary is written.
 
-At every occurrence of `consolidationCron` the provider consolidates each resident that has facts. The window starts at the previous pass of this process (the epoch after a restart) and ends at the pass; a resident whose pass fails is logged and skipped, and the next occurrence is still scheduled. On `systemClock` the pending timer keeps the process alive, as platform timers do; disposal cancels the timer and waits for a pass in progress.
+At every occurrence of `consolidationCron` the provider consolidates each resident that has facts. The window starts at the previous pass of this process (the epoch after a restart) and ends at the pass; a resident whose pass fails is logged and skipped, and the next occurrence is still scheduled. The default `systemClock` allows the process to exit while a timer is pending. Disposal cancels the timer and waits for a pass in progress.
 
 ### Vector index
 
@@ -155,7 +155,6 @@ No direct effect; recalled facts enter a request only through the consuming pack
 - **Recording time is kept for facts only** — `created_at` records when a fact was written; the time of an invalidation is not stored, and queries select valid time only.
 - **Short words miss the text index** — the `trigram` tokenizer needs three characters, so a two-character word finds facts only through an entity match, and any substring of a word matches.
 - **One Host per file** — SQLite locking serializes writers, but a second process that holds the write lock makes a call fail immediately instead of waiting.
-- **The nightly timer keeps the process alive** — on `systemClock` the pending consolidation timer holds a Node process open until the plugin is disposed, so a host disposes its plugins before it expects the process to exit.
 - **Supersession ignores aliases** — a `supersedes` fact must share an entity name with the new fact; an alias set through `setEntityAliases` does not count as shared.
 
 -----

@@ -1,6 +1,7 @@
 /** Cron occurrence lookup and the cron timer. */
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
+import { systemClock, type MemoryClock } from '../src/index.ts'
 import { ConsolidationSchedule, nextOccurrence } from '../src/schedule.ts'
 import { FakeClock, day, deferred } from './support.ts'
 
@@ -72,6 +73,15 @@ describe('ConsolidationSchedule', () => {
     expect(job).not.toHaveBeenCalled()
   })
 
+  it('cancels a timeout from a one-shot clock with a numeric handle', async () => {
+    const clearTimeout = vi.fn<(handle: unknown) => void>()
+    const clock: MemoryClock = { now: () => day(10), setTimeout: () => 17, clearTimeout }
+    const schedule = new ConsolidationSchedule(clock, rule, vi.fn(), () => undefined)
+    schedule.start()
+    await schedule.stop()
+    expect(clearTimeout).toHaveBeenCalledExactlyOnceWith(17)
+  })
+
   it('stops cleanly before it was started', async () => {
     const clock = new FakeClock(day(10))
     const schedule = new ConsolidationSchedule(clock, rule, vi.fn(), () => undefined)
@@ -90,5 +100,19 @@ describe('ConsolidationSchedule', () => {
     expect(clock.pendingTimers()).toBe(1)
     clock.advance(Date.UTC(2027, 0, 1) - clock.now().getTime())
     expect(job).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('systemClock', () => {
+  it('reads the wall clock and schedules a cancellable timer that allows the process to exit', () => {
+    expect(systemClock.now()).toBeInstanceOf(Date)
+    const callback = vi.fn()
+    const handle = systemClock.setTimeout(callback, 60_000)
+    try {
+      expect((handle as NodeJS.Timeout).hasRef()).toBe(false)
+    } finally {
+      systemClock.clearTimeout(handle)
+    }
+    expect(callback).not.toHaveBeenCalled()
   })
 })

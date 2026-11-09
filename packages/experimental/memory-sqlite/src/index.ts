@@ -9,7 +9,6 @@ import { isAbsolute, join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import {
   FactId, MemoryError, MemoryService, TRUST_LEVELS, isTrustAtLeast, resolveRecallQuery, scoreFact, selectRecall,
   type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryEpisode, type MemoryFact, type MemoryItem,
@@ -18,7 +17,7 @@ import {
 import { MemorySqliteError } from './errors.ts'
 import { openMemoryDatabase, type JournalMode } from './schema.ts'
 import { blendRelevance, entityKey, ftsQuery, recencyScore, unitVector } from './search.ts'
-import { ConsolidationSchedule, nextOccurrence, type CronRule } from './schedule.ts'
+import { ConsolidationSchedule, nextOccurrence, systemClock, type CronRule, type MemoryClock } from './schedule.ts'
 import { MemoryStore, type DecayPolicy, type RecallPlan, type StoredVector } from './store.ts'
 
 export { MemorySqliteError } from './errors.ts'
@@ -26,6 +25,8 @@ export type { MemorySqliteErrorCode } from './errors.ts'
 export { MEMORY_SQLITE_SCHEMA_VERSION } from './schema.ts'
 export type { JournalMode } from './schema.ts'
 export { RECALL_WEIGHTS } from './search.ts'
+export { systemClock } from './schedule.ts'
+export type { MemoryClock } from './schedule.ts'
 
 /** Default file below the Harness home, used when `path` is omitted. */
 export const DEFAULT_MEMORY_PATH = 'memory/memory.sqlite'
@@ -61,11 +62,8 @@ export interface MemoryEmbedder {
 
 /** Code-level inputs that a `cordis.yml` row cannot carry. */
 export interface MemorySqliteOptions {
-  /**
-   * Time source and timer; defaults to `systemClock` from `@moonweaveai/dsh-util-time`, whose pending nightly timer
-   * keeps the process alive until the provider is disposed.
-   */
-  clock?: Clock | undefined
+  /** Time source and one-shot timers. Defaults to the provider's {@link systemClock}. */
+  clock?: MemoryClock | undefined
   /** Required exactly when `embedding` is configured. */
   embedder?: MemoryEmbedder | undefined
 }
@@ -167,7 +165,7 @@ export class SqliteMemory extends MemoryService {
   readonly config: ResolvedConfig
 
   private readonly store: MemoryStore
-  private readonly clock: Clock
+  private readonly clock: MemoryClock
   private readonly vectors: { readonly config: EmbeddingConfig; readonly embedder: MemoryEmbedder } | undefined
   private readonly abort = new AbortController()
   private readonly pending = new Set<Promise<unknown>>()
