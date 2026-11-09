@@ -4,7 +4,7 @@ Facts carried between Lead sessions that are not part of the manifest.
 
 ## Takeover on 2026-11-08 20:3x PT
 
-The previous Lead session stopped after its subagents hit a rate limit. Merges of clock-port-1, P1-B2 and P1-B6 into `org/integration` (after commit 96c738d1) were made without the previous Lead's verification, most likely by its builder subagents. They stay merged; each gets a `verify-*` work package in `extra` (independent review plus the package checks on `org/integration`; fixes on a `org/P1/verify-*` branch). An unreviewed U1-1 merge in progress was aborted; the backup patch is outside the repository.
+The previous Lead session stopped after its subagents hit a rate limit. Merges of clock-port-1, P1-B2 and P1-B6 into `org/integration` were made without the previous Lead's verification, most likely by its builder subagents. They stay merged; each gets a `verify-*` work package in `extra` (independent review plus the package checks on `org/integration`; fixes on a `org/P1/verify-*` branch). An unreviewed U1-1 merge in progress was aborted; the backup patch is outside the repository.
 
 ## Baseline failures on org/integration (not caused by any work package)
 

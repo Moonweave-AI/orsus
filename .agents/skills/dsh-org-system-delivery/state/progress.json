@@ -20,17 +20,22 @@
   "P1-B7": {
    "branch": "org/P1/P1-B7",
    "worktree": "../cantilune-org-worktrees/P1-B7",
-   "note": "Local fix a124dd49, round-2 review started. 46 tests with 100% focused coverage, export JSDoc and unknown-cast gates passed. Keyless replay timed out at 30s; aggregate artifact/doc runs interrupted. Merge blocked by P1-B3 through resident-memory-link."
+   "note": "Source sequence fix passed independent review on org/P1/P1-B7. All 46 focused tests passed with 100% coverage. Export JSDoc and unknown-cast gates passed. Keyless replay timed out at 30s. Merge depends on resident-memory-link after parked P1-B3."
   },
   "verify-P1-B6": {
    "branch": "org/P1/verify-P1-B6",
    "worktree": "../cantilune-org-worktrees/verify-P1-B6",
-   "note": "Independent review approved 6de0b172. Builder and Lead coverage each passed 99 tests and 100%. Build pending; doc-sync failed on CLI help timeout and unclassified CharterResolver in existing resident catalog."
+   "note": "Independent review approved the clock repair. Builder and Lead coverage each passed 99 tests and 100%. Build pending. Doc-sync found pre-existing catalog and P0-5 snippet failures and a util/time README summary over budget."
   },
   "resident-catalog-fix": {
    "branch": "org/P1/resident-catalog-fix",
    "worktree": "../cantilune-org-worktrees/resident-catalog-fix",
    "note": "Scheduled narrow repair of existing resident type link classification."
+  },
+  "verify-P0-5-docs": {
+   "branch": "org/P1/verify-P0-5-docs",
+   "worktree": "../cantilune-org-worktrees/verify-P0-5-docs",
+   "note": "Repair two inherited README examples and check against Host contracts."
   }
  },
  "parked": {
@@ -48,7 +53,7 @@
     "U1-5",
     "resident-memory-link"
    ],
-   "draft": "12f33ff4"
+   "draft": "reviews/P1-B3-proposed.md"
   },
   "U1-5": {
    "condition": 6,
@@ -58,7 +63,7 @@
    "branch": "org/P1/U1-5",
    "worktree": "../cantilune-org-worktrees/U1-5",
    "blocks": [],
-   "draft": "af1765c4"
+   "draft": "reviews/U1-5-proposed.md"
   },
   "P1-B9": {
    "condition": 6,
@@ -67,7 +72,7 @@
    "recommendation": "Use a separate key namespace for drafts in charter_revisions and migrate old rows as applied. Validate draft content and require current-base and protected-field approvals when applying. Resolve the resident through the Host-owned Session binding.",
    "branch": "org/P1/P1-B9",
    "worktree": "../cantilune-org-worktrees/P1-B9",
-   "draft": "3721453b",
+   "draft": "reviews/P1-B9-proposed.md",
    "blocks": [
     "U1-5",
     "P1-B10",
@@ -81,7 +86,7 @@
    "recommendation": "Explicitly allow a fixture-only recording for this renderer interaction or provide a no-cost real model route. Make ffmpeg and ffprobe available. Rerun scoped coverage and build checks before merge.",
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "draft": "3187ed23",
+   "draft": "org/P1/U1-1",
    "blocks": [
     "U1-2",
     "U1-3",
@@ -89,7 +94,7 @@
     "U1-6",
     "P1-Q1"
    ],
-   "review": "Round 3 reviewed 3187ed23 without blocking code findings; coverage, build, and GIF remain open."
+   "review": "Round 3 found no blocking code findings. Coverage, build, and GIF remain open."
   }
  },
  "gates": {
@@ -97,29 +102,30 @@
  },
  "log": [
   "2026-11-08 bootstrap complete: org/integration pushed; doc checks (note-format, note-classification, translation-pairing, md-links, doc-refs) passed; started P0-3 P0-5 P1-B1 P1-B5 U1-1",
-  "2026-11-08 P0-3 merged (5675ead3): reviewer approved after fixes; verify-agent-note-format, -classification, verify-translation-pairing, verify-md-links, verify-doc-refs passed on org/integration after merge. Also: design-note ts blocks marked ignore-check (doc-typecheck), probationPassRate added to identifiers.md, workforce note probation wording aligned. Builders re-spawned twice after rate-limit and connection errors.",
+  "2026-11-08 P0-3 merged: reviewer approved after fixes; verify-agent-note-format, -classification, verify-translation-pairing, verify-md-links, verify-doc-refs passed on org/integration after merge. Also: design-note ts blocks marked ignore-check (doc-typecheck), probationPassRate added to identifiers.md, workforce note probation wording aligned. Builders re-spawned twice after rate-limit and connection errors.",
   "2026-11-08 P0-5/P1-B1/P1-B5 reviewed; fix rounds sent. Lead amendments: snake_case storage names, resident one-domain layout, P0-5 clock design. Extra work package clock-port-1 created. Pre-existing on org/integration: gen-module-graph --check stale; vendor rescope check crashes (git ls-files ENOBUFS).",
-  "2026-11-08 P1-B5 merged (5646178d): reviewer blocking finding fixed (brand ownership); on org/integration after merge: memory vitest 35 pass, verify-export-jsdoc, verify-translation-pairing, build:artifacts and build:check passed. Second independent review of the fixes not run. TYPE_LINK_EXEMPTIONS ResidentId entry will conflict with P1-B1.",
-  "2026-11-08 P0-5 merged (696e3c2b) and P1-B1 merged (ed8ad55c) after reviews with fixes; on org/integration: build:artifacts and build:check passed; vitest over resident, memory, test-support passed (1616 passed); gen-cordis-catalog, gen-config-catalog, gen-doc-graphs --check and verify-translation-pairing passed. Second review of the fixes not run. Started P1-B6, P1-B7.",
+  "2026-11-08 P1-B5 merged: reviewer blocking finding fixed (brand ownership); on org/integration after merge: memory vitest 35 pass, verify-export-jsdoc, verify-translation-pairing, build:artifacts and build:check passed. Second independent review of the fixes not run. TYPE_LINK_EXEMPTIONS ResidentId entry will conflict with P1-B1.",
+  "2026-11-08 P0-5 merged and P1-B1 merged after reviews with fixes; on org/integration: build:artifacts and build:check passed; vitest over resident, memory, test-support passed (1616 passed); gen-cordis-catalog, gen-config-catalog, gen-doc-graphs --check and verify-translation-pairing passed. Second review of the fixes not run. Started P1-B6, P1-B7.",
   "2026-11-08 started P1-B2 and clock-port-1",
-  "2026-11-08 clock-port-1 merged (23d1c75f): Clock interface, systemClock and FakeClock contract; 100% per-file coverage on modified files, build:check passed, verify-export-jsdoc passed, verify-translation-pairing passed, gen-module-graph --check passed; reviewed by independent reviewer, pnpm-workspace reverted; merged into org/integration and pushed.",
+  "2026-11-08 clock-port-1 merged: Clock interface, systemClock and FakeClock contract; 100% per-file coverage on modified files, build:check passed, verify-export-jsdoc passed, verify-translation-pairing passed, gen-module-graph --check passed; reviewed by independent reviewer, pnpm-workspace reverted; merged into org/integration and pushed.",
   "2026-11-08 P1-B2 merged: charter validation and approval references; 94 tests in resident passed with 100% coverage, build:check passed, verify-export-jsdoc and verify-translation-pairing passed, README summary word budget resolved; merged into org/integration.",
   "2026-11-08 P1-B6 merged: memory-sqlite provider; bitemporal facts, entities, episodes, FTS5 trigram, monotonic SCHEMA_VERSION=1, optional cosine vectors; 96 tests passing with 100% per-file coverage; independent review passed; merged into org/integration.",
   "2026-11-08 Lead handover to session 'Cantilune agent-human cooperation system': previous Lead's subagents confirmed stopped; unreviewed U1-1 merge aborted (backup outside repo); verification reviews queued for clock-port-1, P1-B2, P1-B6; see state/notes.md and state/reviews/U1-1.md.",
   "2026-11-08 verification review done (state/reviews/verify-merged.md): one blocking finding each in clock-port-1, P1-B2, P1-B6; fixes assigned to org/P1/verify-P1-B6 and the P1-B3 builder.",
-  "2026-11-08 P1-B7 builder returned: tool-memory on org/P1/P1-B7 at 9677e06c; all requested checks passed except a baseline util/time README gate (assigned to the verify-P1-B6 fix builder); independent review started; extra resident-memory-link queued.",
+  "2026-11-08 P1-B7 builder returned: tool-memory on org/P1/P1-B7; all requested checks passed except a baseline util/time README gate (assigned to the verify-P1-B6 fix builder); independent review started; extra resident-memory-link queued.",
   "2026-11-08 P1-B7 review: blocking B1 (residentMemory seam without provider, wrong owner) and B2 (fact source seq is latest event, not tool/call). B1 resolved by Lead amendment (seam moves to resident; identifiers.md updated); B2 fix builder started. Review report: state/reviews/P1-B7.md.",
   "2026-11-08 verify-P1-B6 fix builder returned: lockfile, shared clock in memory-sqlite, supersedes entity check, util/time README gate; memory-sqlite 97 tests 100%; frozen install, build:check and gates passed; independent review started.",
-  "2026-11-08 U1-1 builder returned (94f6af60): all round-1 items resolved per report; focused tests 591 passed, build:check and doc gates passed; second review started.",
+  "2026-11-08 U1-1 builder returned: all round-1 items resolved per report; focused tests 591 passed, build:check and doc gates passed; second review started.",
   "Resumed P1: restarted independent reviews of U1-1 and verify-P1-B6 and resumed the P1-B3 and P1-B7 builders.",
   "Scheduled U1-5 from the P1 ready set.",
   "Parked P1-B3 and U1-5 under stop condition 6 with dependent work and recommended decisions. Assigned U1-1 and verify-P1-B6 review fixes.",
   "Scheduled P1-B9 and isolated verify-P1-B2 JSDoc fix.",
-  "P1-B3 draft 12f33ff4 and U1-5 draft af1765c4 preserve proposed amendments on their branches. P1-B3 focused resident coverage passed 125 tests at 100%, including five in-process Host restarts using durable Session storage. P1-B3 behavior remains parked.",
-  "Parked P1-B9 under stop condition 6. The trusted Session binding depends on P1-B3 and the charter draft format needs an owner decision. Draft 3721453b. Copied the three proposed amendments into integration state for review.",
-  "verify-P1-B2 merged locally (8ed5a27, fix 066e9637). Independent review approved the corrected JSDoc; Lead ran the export JSDoc collector scoped to resident, checked four changed Markdown files with verify-md-links and ran git diff --cached --check. All passed, as did pre-commit lint and guards. Full export JSDoc and Markdown link scans were interrupted during host contention.",
-  "Parked U1-1 after local reactive renderer fix 3187ed23. Live mount/unmount regression and i18n/unknown-casts passed. Focused coverage attempt passed 7 of 10; three existing page tests exceeded the 5s timeout. GIF, passing coverage, and build:check remain outstanding. P1-B7 checkpoint a124dd49 with committed Session generation unchanged.",
-  "Added resident-catalog-fix after doc-sync reported the existing CharterResolver link failure in verify-cordis-catalog and verify-doc-graphs. U1-1 code re-review found no blockers."
+  "P1-B3 and U1-5 draft amendments are committed to their branches. P1-B3 focused resident coverage passed 125 tests at 100%, including five in-process Host restarts using durable Session storage. P1-B3 behavior remains parked.",
+  "Parked P1-B9 under stop condition 6. The trusted Session binding depends on P1-B3 and the charter draft format needs an owner decision. Copied the three proposed amendments into integration state for review.",
+  "verify-P1-B2 merged into the integration branch. Independent review approved the corrected JSDoc; Lead ran the export JSDoc collector scoped to resident, checked four changed Markdown files with verify-md-links and ran git diff --cached --check. All passed, as did pre-commit lint and guards. Full export JSDoc and Markdown link scans were interrupted during host contention.",
+  "Parked U1-1 after local reactive renderer fix. Live mount/unmount regression and i18n/unknown-casts passed. Focused coverage attempt passed 7 of 10; three existing page tests exceeded the 5s timeout. GIF, passing coverage, and build:check remain outstanding. P1-B7 checkpoint with committed Session generation unchanged.",
+  "Added resident-catalog-fix after doc-sync reported the existing CharterResolver link failure in verify-cordis-catalog and verify-doc-graphs. U1-1 code re-review found no blockers.",
+  "Changed progress and review records to use branch and draft paths because verify-repository-references rejects commit ids in tracked files. Scheduled P0-5 README example repair."
  ],
  "extra": {
   "clock-port-1": {
@@ -194,6 +200,18 @@
    ],
    "out": "Classify the existing CharterResolver type against its owning resident documentation and regenerate only affected catalogs and graphs.",
    "reason": "verify-P1-B6 doc-sync failed in both doc graphs and Cordis catalog on the pre-existing unclassified CharterResolver signature type."
+  },
+  "verify-P0-5-docs": {
+   "title": "Repair P0-5 README examples",
+   "deps": [
+    "P0-5"
+   ],
+   "paths": [
+    "packages/test-support/agent-loop-testkit/README*",
+    "packages/test-support/llm-mock-server/README*"
+   ],
+   "out": "Fix typechecked examples of in-memory storage setup and mock route authentication in bilingual docs.",
+   "reason": "doc-typecheck failed on existing examples while verifying the clock repair."
   }
  }
 }
