@@ -41,7 +41,10 @@
   "space-registry-coverage-discussions",
   "space-registry-coverage-run-admission",
   "native-verification-suite-budget",
-  "space-registry-coverage-file-lifecycle"
+  "space-registry-coverage-file-lifecycle",
+  "space-controller-coverage-task-lifecycle",
+  "space-registry-coverage-verification-membership",
+  "space-registry-coverage-retained-evidence"
  ],
  "inProgress": {
   "U1-1": {
@@ -62,22 +65,7 @@
   "space-registry-unreachable-branches": {
    "branch": "org/P1/space-registry-unreachable-branches",
    "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
-   "note": "Exact source commit 63cf2264 independently approved. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead coverage and build checks are in progress before any merge."
-  },
-  "space-controller-coverage-task-lifecycle": {
-   "branch": "org/P1/space-controller-coverage-task-lifecycle",
-   "worktree": "../cantilune-org-worktrees/space-controller-coverage-task-lifecycle",
-   "note": "Test-only coverage on the existing Host controller and Registry fixture."
-  },
-  "space-registry-coverage-verification-membership": {
-   "branch": "org/P1/space-registry-coverage-verification-membership",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-verification-membership",
-   "note": "Test-only cases from the exact Registry coverage audit. The approved two-branch source diff remains separate."
-  },
-  "space-registry-coverage-retained-evidence": {
-   "branch": "org/P1/space-registry-coverage-retained-evidence",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-retained-evidence",
-   "note": "Test-only retained evidence refresh on actual Registry state."
+   "note": "Exact source commit 63cf2264 independently approved. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. Full build checks are running."
   }
  },
  "parked": {},
@@ -183,7 +171,11 @@
   "Independent review approved U1-1 Inbox test 1dbf10cb. The mounted SQLite-backed case passed with scoped TypeScript. Same-map projection adds 11 covered SpacePage lines and five Store lines. Full-file thresholds remain open.",
   "Scheduled test-only Registry cases for verification classification, member responsibility and historical Session origins.",
   "Scheduled test-only retained evidence refresh cases in the owning Registry fixture.",
-  "Independent review approved U1-1 Settings test 00809a0b. The mounted test verifies a concurrent saved setting survives rejection, Host invalidation and retry against the current revision. Focused test and scoped TypeScript passed."
+  "Independent review approved U1-1 Settings test 00809a0b. The mounted test verifies a concurrent saved setting survives rejection, Host invalidation and retry against the current revision. Focused test and scoped TypeScript passed.",
+  "Merged space-controller-coverage-task-lifecycle at 3e73d373 after independent review. Lead verified all 41 Host controller tests.",
+  "Merged space-registry-coverage-verification-membership at c952245f after independent review. Lead verified all 107 owning verification and persistence tests.",
+  "Merged space-registry-coverage-retained-evidence at 76b76c39 after independent review. Lead verified all 62 owning candidate, workstream, and prerequisite tests.",
+  "The exact Registry cleanup coverage map has no projectOverview fallback and no duplicate human guard. The missing-peer path remains. The 764-test run passed with one skip and the full-file threshold failed."
  ],
  "extra": {
   "clock-port-1": {
