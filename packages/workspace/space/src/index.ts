@@ -7349,11 +7349,10 @@ export default class SpaceRegistry extends Service {
         return { id, ...next }
       }
       if (run.endedAt !== null || (run.phase === 'submitted' && phase !== 'cancelled')) throw new SpaceStateError('illegal-transition', 'this run has ended')
-      const allowed = run.phase === 'starting'
-        ? phase === 'running' || phase === 'failed' || phase === 'cancelled'
-        : phase === 'failed' || phase === 'cancelled' || (run.phase === 'running' ? phase === 'waiting'
-          || phase === 'paused' : phase === 'running')
-      if (!allowed) throw new SpaceStateError('illegal-transition', `cannot move a run from ${run.phase} to ${phase}`)
+      if (phase !== 'running' && phase !== 'failed' && phase !== 'cancelled'
+        && !(run.phase === 'running' && (phase === 'waiting' || phase === 'paused'))) {
+        throw new SpaceStateError('illegal-transition', `cannot move a run from ${run.phase} to ${phase}`)
+      }
       if (phase === 'failed' && failure === null) throw new SpaceStateError('forbidden', 'a failed run needs a failure')
       const now = new Date().toISOString()
       const { id, ...body } = run
@@ -7361,9 +7360,8 @@ export default class SpaceRegistry extends Service {
       await this.requireRuns().put(id, next)
       await this.requireStageEvents().put(randomUUID(), { runId, phase, at: now })
       const page = this.requirePage(run.taskPageId)
-      const status = phase === 'starting' || phase === 'submitted' ? page.status : phase
-      if (status !== page.status) {
-        await this.requirePages().put(run.taskPageId, { ...page, status, updatedAt: now })
+      if (phase !== page.status) {
+        await this.requirePages().put(run.taskPageId, { ...page, status: phase, updatedAt: now })
         await this.putTaskMeta(run.taskPageId, { revision: (this.requireTaskMeta().get(run.taskPageId)?.revision ?? 1) + 1 })
       }
       if (phase === 'failed' && failure !== null) {
