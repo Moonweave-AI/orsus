@@ -1,0 +1,36 @@
+- id: llm-cantilune
+  disabled: true
+
+- id: plugin-package-inventory-cantilune
+  disabled: true
+
+- id: session-title-llm
+  disabled: true
+
+- id: agent-default-model
+  config:
+    provider: cantilune-official
+    model: cantilune-v4-flash
+
+- id: session-persistence-jsonl
+  config:
+    root: !!js dshHomePath('sessions')
+    compression: none
+
+- id: tools
+  config:
+    mode: native
+
+- insert:
+    - id: resident-charter-replay
+      name: '@moonweaveai/dsh-llm-replay'
+      config:
+        providers:
+          - id: cantilune-official
+            name: Replay
+            models:
+              - id: cantilune-v4-flash
+    - id: resident
+      name: '@moonweaveai/dsh-experimental-resident'
+    - id: tool-resident
+      name: '@moonweaveai/dsh-experimental-tool-resident'
