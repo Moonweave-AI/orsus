@@ -38,7 +38,9 @@
   "space-controller-coverage-project-tools",
   "space-registry-coverage-team-dispatch",
   "native-verification-coverage-budget",
-  "space-registry-coverage-discussions"
+  "space-registry-coverage-discussions",
+  "space-registry-coverage-run-admission",
+  "native-verification-suite-budget"
  ],
  "inProgress": {
   "U1-1": {
@@ -51,33 +53,13 @@
    "worktree": "../cantilune-org-worktrees/removed-ai-comment-reply",
    "note": "Owner-approved removal checks cover admission, automatic Agent and title dispatch, and reply publication. The bridge owns and drains exact automatic Agents before unloading its guard. Independent review approved the product, test-only dependency, additive snapshot, and latest readiness reuse. The affected run passed 3555 tests with one skip; four whole-file thresholds remain red. Focused follow-up passed 98 tests. Lead exact 7 artifact gates, both build aggregates, keyless replay and all 43 documentation checks passed on the readiness checkpoint. An isolated follow-up covers denied compaction continuation and failure paths. The exact auxiliary-request revision passed 43 documentation gates and both builds. New account usage coverage passed 1051 tests at 100% on Session Controller index. The reply bridge has 100% lines in focused tests with function and branch gaps remaining. Reply bridge reached exact 100% statements, branches, functions and lines in 22 focused tests."
   },
-  "space-registry-coverage-run-admission": {
-   "branch": "org/P1/space-registry-coverage-run-admission",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-run-admission",
-   "note": "Tests only. The reviewed AI reply Registry source is frozen; no shared production edits."
-  },
-  "native-verification-suite-budget": {
-   "branch": "org/P1/native-verification-suite-budget",
-   "worktree": "../cantilune-org-worktrees/native-verification-suite-budget",
-   "note": "Tests only. Two distinct existing cases reproduced the same case-level override."
-  }
- },
- "parked": {
   "space-peer-auth": {
-   "condition": 3,
-   "evidence": "Two affected coverage runs hit an existing native project verification case's explicit 15-second limit outside the auth package. The latest run passed 760, failed one and skipped one; Registry reached 97.58% lines and 92.33% branches.",
-   "decision": "Resume after the shared verification suite honors the configured lane budget.",
-   "recommendation": "Integrate the scoped test-only budget repair, then rerun with the existing 90-second coverage configuration and unchanged per-file thresholds.",
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "blocks": [
-    "resident-profile-host",
-    "U1-5",
-    "P1-B10",
-    "P1-Q1"
-   ]
+   "note": "Host-only identity and scoped transport are independently approved. Session schemas unchanged, Node/Worker loader checks and build/doc gates passed. Last expanded Registry run reached 97.58% lines and 92.33% branches with one inherited timeout. Shared verification suite now honors the configured lane, so resume exact coverage with unchanged thresholds."
   }
  },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -169,7 +151,9 @@
   "Froze reviewed Workspace Space source for the AI reply package and resumed disjoint shared Registry coverage work. Scheduled a focused run admission tranche.",
   "The reply bridge and Session Controller index each reached exact 100% per-file coverage. Scheduled the shared native verification suite's configured budget for a second inherited explicit timeout.",
   "Parked space-peer-auth under condition 3 for repeated explicit native verification timeouts outside its paths. Shared test-only repair is in progress. Registry coverage is still below 100% independently.",
-  "Separate inherited run input finding: a dual-member author can explicitly pin a readable foreign page for initial task input, but the resulting local Work Set denies later reads. The shipped prompt assembly uses current authorizer ACL. No unauthorized actor access or provider invocation was demonstrated. The initial-input cross-Space policy remains a separate decision."
+  "Separate inherited run input finding: a dual-member author can explicitly pin a readable foreign page for initial task input, but the resulting local Work Set denies later reads. The shipped prompt assembly uses current authorizer ACL. No unauthorized actor access or provider invocation was demonstrated. The initial-input cross-Space policy remains a separate decision.",
+  "Merged the reviewed Registry retained run admission and rollback tests. Lead verified 123 tests and both build aggregates.",
+  "Merged the independently reviewed native verification suite budget repair. Both previously timed-out cases and all 58 instrumented owning tests passed. Scoped source and both build aggregates passed. Resumed space-peer-auth with the full-file gate intact."
  ],
  "extra": {
   "clock-port-1": {
