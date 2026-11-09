@@ -136,7 +136,7 @@ test('keeps a block background when the document toolbar changes the foreground'
     await expect.poll(() => paragraph.style.color, { timeout: 5000 }).toBe('inherit')
     await choose(`${en['editor.color.foreground']}: ${en['editor.color.red']}`)
     await expect.poll(() => paragraph.style.color, { timeout: 5000 }).toBe(foreground)
-    expect(setColor.mock.calls).toEqual([
+    expect(setColor.mock.calls).toStrictEqual([
       [{ ...target, color: 'inherit', backgroundColor: background }],
       [{ ...target, color: foreground }],
     ])
