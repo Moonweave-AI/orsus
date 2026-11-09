@@ -1305,6 +1305,93 @@ it('creates database columns and the first view in the same visible page request
 })
 
 
+it('keeps a member identity across credential changes and enforces its current membership role', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Membership administration' })
+  const spaceId = created.id
+  const password = 'original-fixture-password'
+  const replacement = 'replacement-fixture-password'
+  const { member: owner } = await controller.inviteMember({ spaceId, actorId: null, name: 'Workspace owner', role: 'owner', password })
+  const { member } = await controller.inviteMember({ spaceId, actorId: owner.principalId, name: 'Reviewer', role: 'member', password })
+  const { member: guest } = await controller.inviteMember({ spaceId, actorId: owner.principalId, name: 'Observer', role: 'guest', password })
+  const signedIn = await controller.login({ spaceId, name: member.name, password })
+  expect(controller.whoami({ token: signedIn.token })).toEqual({ member: { spaceId, principalId: member.principalId,
+    role: 'member', name: 'Reviewer' } })
+  expect(controller.whoami({ token: 'unused-fixture-token' })).toEqual({ member: null })
+
+  await expect(controller.inviteMember({ spaceId, actorId: signedIn.principalId, name: 'Uninvited', role: 'guest', password }))
+    .rejects.toMatchObject({ code: 'forbidden' })
+  await expect(controller.login({ spaceId, name: 'Uninvited', password })).rejects.toMatchObject({ code: 'not-member' })
+  const rename = { spaceId, principalId: member.principalId }
+  await expect(controller.setDisplayName({ ...rename, displayName: '  ' })).rejects.toThrow('a member needs a name')
+  expect(space.getPrincipal(member.principalId)?.displayName).toBe('Reviewer')
+  expect(await controller.setDisplayName({ ...rename, displayName: '  Review lead  ' })).toEqual({ stored: true })
+  expect(space.getPrincipal(member.principalId)?.displayName).toBe('Review lead')
+  expect(controller.whoami({ token: signedIn.token }).member).toMatchObject({ principalId: member.principalId, name: 'Review lead' })
+  await expect(controller.login({ spaceId, name: 'Reviewer', password })).rejects.toMatchObject({ code: 'not-member' })
+
+  await expect(controller.resetPassword({ ...rename, actorId: guest.principalId, password: replacement }))
+    .rejects.toMatchObject({ code: 'forbidden' })
+  await expect(controller.login({ spaceId, name: 'Review lead', password: replacement })).rejects.toThrow('password does not match')
+  expect(await controller.resetPassword({ ...rename, actorId: owner.principalId, password: replacement })).toEqual({ stored: true })
+  await expect(controller.login({ spaceId, name: 'Review lead', password })).rejects.toThrow('password does not match')
+  const renewed = await controller.login({ spaceId, name: 'Review lead', password: replacement })
+  expect(renewed).toMatchObject({ principalId: member.principalId, name: 'Review lead' })
+
+  const removeGuest = { spaceId, actorId: renewed.principalId, principalId: guest.principalId }
+  await expect(controller.removeMember(removeGuest)).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(space.listMembers(spaceId)).toContainEqual(expect.objectContaining({ principalId: guest.principalId, status: 'active' }))
+  expect(await controller.setRole({ spaceId, actorId: owner.principalId, principalId: member.principalId, role: 'admin' }))
+    .toEqual({ principalId: member.principalId })
+  await expect(controller.setRole({ ...removeGuest, role: 'admin' })).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(await controller.removeMember(removeGuest)).toEqual({ principalId: guest.principalId })
+  await expect(controller.removeMember({ ...removeGuest, principalId: owner.principalId }))
+    .rejects.toMatchObject({ code: 'forbidden', message: 'a space keeps one owner' })
+  await expect(controller.removeMember({ spaceId, actorId: guest.principalId, principalId: member.principalId }))
+    .rejects.toMatchObject({ code: 'space/not-member' })
+  expect(Object.fromEntries(space.listMembers(spaceId).map(({ principalId, role }) => [principalId, role])))
+    .toEqual({ [owner.principalId]: 'owner', [member.principalId]: 'admin' })
+})
+
+it('keeps a newer settings policy intact after a stale save and applies it to organization moves', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Organization policy' })
+  const spaceId = created.id
+  const { member: admin } = await controller.inviteMember({ spaceId, actorId: null, name: 'Administrator', role: 'admin',
+    password: 'administrator-fixture-password' })
+  const organization = (title: string) => controller.createPage({ spaceId, title, kind: 'organization', bodyKind: 'prose',
+    mediaType: 'text/plain' })
+  const page = await organization('Research')
+  const parent = await organization('Departments')
+  const before = created.settings
+  const settings = {
+    orgStructureMinRole: 'owner' as const, memberCanReadInherited: false, memberCanWriteOwn: false, agentMayStartRuns: true,
+    confirm: { ...before.confirm, move: 'confirm' as const },
+    residency: 'EU', inputUsdPerMillion: 2.5, outputUsdPerMillion: 7.5, auditEnabled: false,
+    samlMetadataUrl: 'https://identity.example.test/metadata', scimEndpoint: 'https://identity.example.test/scim',
+    directoryUrl: 'https://identity.example.test/directory',
+  }
+  const saved = await controller.updateSettings({ spaceId, expectedRevision: before.revision, ...settings })
+  expect(saved.revision).toBe(before.revision + 1)
+  await expect(controller.updateSettings({ spaceId, expectedRevision: before.revision, orgStructureMinRole: 'admin',
+    inputUsdPerMillion: 0 })).rejects.toMatchObject({ code: 'page/revision-conflict' })
+  expect(space.getSpace(spaceId)?.settings).toEqual({ ...before, ...settings, revision: saved.revision })
+
+  const move = { pageId: page.page.id, parentId: parent.page.id, expectedHeadId: page.revision.id, actorId: admin.principalId }
+  await expect(controller.updatePage(move)).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(space.getPage(page.page.id)?.parentId).toBeNull()
+  expect(space.snapshot(spaceId).previews).toEqual([])
+
+  const relaxed = await controller.updateSettings({ spaceId, expectedRevision: saved.revision, orgStructureMinRole: 'admin' })
+  expect(relaxed.revision).toBe(saved.revision + 1)
+  expect(space.getSpace(spaceId)?.settings).toEqual({ ...before, ...settings, orgStructureMinRole: 'admin', revision: relaxed.revision })
+  const pending = await controller.updatePage(move)
+  expect(pending).toMatchObject({ page: null, previewId: expect.any(String) })
+  expect(space.getPage(page.page.id)?.parentId).toBeNull()
+  await controller.updatePage({ ...move, previewId: pending.previewId })
+  expect(space.getPage(page.page.id)?.parentId).toBe(parent.page.id)
+})
+
 it('authorizes ordinary page creation without a retry id against the actor and destination', async () => {
   const { controller, space } = await boot()
   const created = await controller.createSpace({ title: 'Create permissions' })
