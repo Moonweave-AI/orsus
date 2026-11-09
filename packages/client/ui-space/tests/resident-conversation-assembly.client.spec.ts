@@ -11,6 +11,7 @@ import { createClientTest, webApp } from '@moonweaveai/dsh-client-test-runtime/s
 import { createMessage, createUserMessage } from '@moonweaveai/dsh-llm'
 import { Session, SessionId } from '@moonweaveai/dsh-session'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { contentReferenceMention } from '../src/client/conversation-references.ts'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
@@ -78,13 +79,24 @@ test('follows resident evidence and preserves newer navigation over pending auth
     type: 'snapshot', header: session.header, cursor, records,
     hasMore: false, projections: { asOfSeq: cursor, values: { title } }, assistantStream: { revision: 0 },
   }
+  let closing = false
+  const admitted: Promise<unknown>[] = []
+  const closed = { ok: false, error: new RemoteError('gateway/internal', 'The test Host is closing', {}) } as const
+  function whileOpen<Request, Result>(handle: (request: Request) => Promise<RemoteResult<Result>>) {
+    return (request: Request): Promise<RemoteResult<Result>> => {
+      if (closing) return Promise.resolve(closed)
+      const call = handle(request)
+      admitted.push(call)
+      return call
+    }
+  }
   const catalog = vi.fn(host.api.taskSessions)
   const controller = host.ctx.spaceController
   const resolve = vi.fn(async (request: Parameters<typeof controller.resolveContentReference>[0]) => {
-    try { return { ok: true, value: await controller.resolveContentReference(request) } }
+    try { return { ok: true, value: await controller.resolveContentReference(request) } as const }
     catch (error) {
       if (!(error instanceof RemoteError)) throw error
-      return { ok: false, error }
+      return { ok: false, error } as const
     }
   })
   const readBody = vi.fn(host.api.readBody)
@@ -96,9 +108,9 @@ test('follows resident evidence and preserves newer navigation over pending auth
     'skills/list': { ok: true, value: { skills: [] } },
     'schedule/list': { ok: true, value: [] }, 'schedule/catalog': { ok: true, value: [] },
     'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
-    'space/snapshot': host.api.snapshot, 'space/readBody': readBody, 'space/bindings': host.api.bindings,
-    'space/taskSessions': catalog, 'space/visitPage': visit, 'space/cite': host.api.cite,
-    'space/setCursor': host.api.setCursor, 'space/resolveContentReference': resolve,
+    'space/snapshot': whileOpen(host.api.snapshot), 'space/readBody': whileOpen(readBody), 'space/bindings': whileOpen(host.api.bindings),
+    'space/taskSessions': whileOpen(catalog), 'space/visitPage': whileOpen(visit), 'space/cite': whileOpen(host.api.cite),
+    'space/setCursor': whileOpen(host.api.setCursor), 'space/resolveContentReference': whileOpen(resolve),
   } })
 
   const client = await start()
@@ -129,7 +141,6 @@ test('follows resident evidence and preserves newer navigation over pending auth
   const lookup = Promise.withResolvers<Awaited<ReturnType<typeof resolve>>>()
   const pinnedReply = { ok: true, value: pinned } as const
   const completeRead = Promise.withResolvers<undefined>()
-  const readsBeforeRace = readBody.mock.results.length
   let readPending = false
   try {
     resolve.mockReturnValueOnce(lookup.promise)
@@ -165,11 +176,11 @@ test('follows resident evidence and preserves newer navigation over pending auth
     expect(web.queryByText('An older click must not open this evidence.')).toBeNull()
     expect(visit).toHaveBeenCalledExactlyOnceWith({ pageId: document.page.id, principalId: 'owner' })
   } finally {
+    closing = true
     await act(async () => {
       lookup.resolve(pinnedReply)
       completeRead.resolve(undefined)
-      await Promise.allSettled([lookup.promise, ...readBody.mock.results.slice(readsBeforeRace)
-        .flatMap(result => result.type === 'return' ? [result.value] : [])])
+      await Promise.allSettled(admitted)
     })
   }
   expect(mock.log.requests('session/prompt')).toEqual([])

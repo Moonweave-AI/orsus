@@ -52,12 +52,15 @@ test('opens a saved page from the Web sidebar and selects the visible row', asyn
 }, 60_000)
 
 test('retries Space Session bindings from the Workspace sidebar', async ({ mock, start }) => {
-  const { host } = await evidenceLibrary(mock)
+  const host = await api()
+  onTestFinished(host.dispose)
+  mock.unary('space/listSpaces', { ok: true, value: { spaces: [] } })
   const message = 'Space Session bindings are temporarily unavailable'
   const recover = Promise.withResolvers<undefined>()
   let retrying = false
+  let closing = false
   const bindings = vi.fn(async (request: Parameters<typeof host.api.bindings>[0]) => {
-    if (!retrying) return { ok: false, error: new RemoteError('gateway/internal', message, {}) }
+    if (closing || !retrying) return { ok: false, error: new RemoteError('gateway/internal', message, {}) }
     await recover.promise
     return host.api.bindings(request)
   })
@@ -79,6 +82,7 @@ test('retries Space Session bindings from the Workspace sidebar', async ({ mock,
     await expect.poll(() => ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: false, error: null })
     expect(web.queryByText(message)).toBeNull()
   } finally {
+    closing = true
     await act(async () => {
       recover.resolve(undefined)
       await Promise.allSettled(bindings.mock.results.flatMap(result => result.type === 'return' ? [result.value] : []))
