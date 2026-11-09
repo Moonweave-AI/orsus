@@ -70,7 +70,7 @@ const agent = {
 
 ### Fake the clock
 
-`createFakeClock(start)` returns a clock whose time moves only when the test calls `advance(ms)` or `runUntilIdle()`. Code under test schedules through the clock's `setTimeout` and `setInterval`; timers fire in due-time order, creation order breaks ties, and each callback sees `now()` at its own due instant. The clock patches no globals, so code under test must accept a clock through its own option and call these methods instead of the global timers.
+`createFakeClock(start)` returns a clock whose time moves only when the test calls `advance(ms)` or `runUntilIdle()`. Code under test schedules through the clock's `setTimeout` and `setInterval`; timers fire in due-time order, creation order breaks ties, and each callback sees `now()` at its own due instant. The fake implements the `Clock` port of `@moonweaveai/dsh-util-time`, whose `systemClock` is the platform implementation. Code under test accepts a `clock: Clock` option, defaulting to `systemClock`, and calls its methods instead of the global timers; the test passes the fake. The clock patches no globals.
 
 ```ts
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -81,7 +81,7 @@ clock.setTimeout(() => { /* idle close */ }, 120 * 60_000)
 await clock.advance(120 * 60_000)
 ```
 
-A returned promise is awaited before the next timer fires, so asynchronous callbacks settle in order. A failing callback rejects `advance` with that failure and leaves later timers pending. `advanceTo(date)` moves to an absolute instant. `advance`, `advanceTo`, and `runUntilIdle` share one firing budget per call (`idleLimit`, default 10 000), so an interval that is never cleared rejects with `idle-limit` instead of looping; clear intervals first. A timer delay above 2147483647 ms, which Node would collapse to 1 ms, and an Invalid Date start or target are rejected with a `FakeClockError`. Starting a second `advance`, `advanceTo`, or `runUntilIdle` before the previous call was awaited, or from inside a timer callback, rejects with `reentrant`. Timer handles are opaque objects that are only passed back to `clearTimeout` and `clearInterval`.
+A returned promise is awaited before the next timer fires, so asynchronous callbacks settle in order. A failing callback rejects `advance` with that failure and leaves later timers pending. `advanceTo(date)` moves to an absolute instant. `advance`, `advanceTo`, and `runUntilIdle` share one firing budget per call (`idleLimit`, default 10 000), so an interval that is never cleared rejects with `idle-limit` instead of looping; clear intervals first. A timer delay above 2147483647 ms, which Node would collapse to 1 ms, is rejected with `ClockError` (`invalid-duration`) exactly as `systemClock` rejects it; an Invalid Date start or target is rejected with a `FakeClockError`. Starting a second `advance`, `advanceTo`, or `runUntilIdle` before the previous call was awaited, or from inside a timer callback, rejects with `reentrant`. Timer handles are opaque objects that are only passed back to `clearTimeout` and `clearInterval`.
 
 ### Emit trigger events by hand
 
@@ -137,7 +137,7 @@ This section explains the design of the test utilities; the observable behavior 
 
 ### Design
 
-`mountAgentLoopTestDependencies` mounts six service plugins in a fixed dependency order — LLM, session, session-projection registry, system-prompt registry, tool registry, then agent registry — and stops before `AgentLoop`, so the caller controls loop load order. [`src/fake-clock.ts`](src/fake-clock.ts), [`src/fake-trigger-source.ts`](src/fake-trigger-source.ts), and [`src/memory-storage.ts`](src/memory-storage.ts) hold the fixtures that need no AgentLoop; the clock keeps its own timer queue, and the storage backend keeps records as JSON text so values a durable medium would reject fail here too. `mountAgentLoopTestHarness` mounts the public production plugin, creates Agents through its service, and exposes the production driver's claim operation without exporting the loop's concrete Inbox class or projection definition. [`src/inbox.ts`](src/inbox.ts) contains only the process-local mutable stub and the fail-fast unsupported placeholder; it owns no projection or durable event implementation. The mounting and driver implementation lives in [`src/index.ts`](src/index.ts).
+`mountAgentLoopTestDependencies` mounts six service plugins in a fixed dependency order — LLM, session, session-projection registry, system-prompt registry, tool registry, then agent registry — and stops before `AgentLoop`, so the caller controls loop load order. [`src/fake-clock.ts`](src/fake-clock.ts), [`src/fake-trigger-source.ts`](src/fake-trigger-source.ts), and [`src/memory-storage.ts`](src/memory-storage.ts) hold the fixtures that need no AgentLoop; the clock keeps its own timer queue behind the shared `Clock` interface, and the storage backend keeps records as JSON text so values a durable medium would reject fail here too. `mountAgentLoopTestHarness` mounts the public production plugin, creates Agents through its service, and exposes the production driver's claim operation without exporting the loop's concrete Inbox class or projection definition. [`src/inbox.ts`](src/inbox.ts) contains only the process-local mutable stub and the fail-fast unsupported placeholder; it owns no projection or durable event implementation. The mounting and driver implementation lives in [`src/index.ts`](src/index.ts).
 
 </details>
 
@@ -174,7 +174,7 @@ These limits define what the utilities do not share. They are current package co
 - **Only the mandatory prerequisite spine is shared** — adapters, optional plugins, scenario-specific load order, and context teardown remain caller-owned.
 - **The production harness has no adapter default** — tests that start the loop must register the route they exercise.
 - **The mutable Inbox stub is process-local only** — use a harness-created Agent whenever durable events, projection recovery or validation, live notifications, or claim policy matter.
-- **The fake clock reaches only code that accepts a clock** — `packages/util/time` has no clock seam yet, so each consumer exposes its own clock option; global timers and `Date.now()` are not patched.
+- **The fake clock reaches only code that accepts a clock** — a consumer takes a `clock: Clock` option from `dsh-util-time`; global timers and `Date.now()` are not patched. Unlike `systemClock`, the fake awaits an asynchronous callback and rejects `advance` with its failure.
 - **The trigger types are structural copies** — `TriggerEvent`, `TriggerSource`, and `ResidentId` mirror the resident Note until the `duty` and `resident` packages own them; `duty` asserts `createFakeTriggerSource('x') satisfies TriggerSource` in its own tests.
 - **The memory backend omits `migrate`** — a domain whose version changed rejects with `migration-unsupported`; test migrations against a real backend.
 - **The unsupported Inbox accepts no mutations** — use the mutable stub or a harness-created Agent whenever pending input is part of the test subject.

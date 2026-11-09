@@ -39,7 +39,8 @@
     "@moonweaveai/dsh-fs-local": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*"
   },
   "dependencies": {},
   "devDependencies": {
@@ -56,6 +57,7 @@
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
     "zod": "4.4.3"
   }
 }

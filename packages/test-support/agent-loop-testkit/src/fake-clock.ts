@@ -1,13 +1,17 @@
 /**
  * Deterministic clock for tests of time-driven behavior (idle close, quiet
- * hours, cooldowns, heartbeats). The clock owns its own timer queue and never
- * patches `globalThis`; code under test receives it through whatever clock
- * option it exposes and schedules through {@link FakeClock.setTimeout} and
- * {@link FakeClock.setInterval}.
+ * hours, cooldowns, heartbeats). The clock implements the shared {@link Clock}
+ * port of `@moonweaveai/dsh-util-time`, owns its own timer queue, and never
+ * patches `globalThis`; code under test accepts a `clock: Clock` option and
+ * schedules through it, so a test passes the fake and production passes
+ * `systemClock`.
  * @module @moonweaveai/dsh-agent-loop-testkit/src/fake-clock
  */
 
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { MAX_CLOCK_DELAY_MS, normalizeTimerDelay } from '@moonweaveai/dsh-util-time'
+import type { Clock, ClockCallback, TimerHandle } from '@moonweaveai/dsh-util-time'
+
 /**
  * Opaque handle of one timer scheduled on a {@link FakeClock}. Consumers pass it
  * back to `clearTimeout` or `clearInterval` and never read it, so a real-clock
@@ -18,13 +22,16 @@ export interface FakeTimerHandle {
   readonly id: number
 }
 
-/** Largest delay in milliseconds that Node timers keep; larger values collapse to 1 ms there, so the fake clock rejects them. */
-export const MAX_FAKE_TIMER_DELAY_MS = 2_147_483_647
+/** Largest delay in milliseconds that Node timers keep; the fake clock rejects larger ones like every {@link Clock}. */
+export const MAX_FAKE_TIMER_DELAY_MS = MAX_CLOCK_DELAY_MS
 
 /** Timer callback; a returned promise is awaited before the next timer fires. */
-export type FakeTimerCallback = () => void | Promise<void>
+export type FakeTimerCallback = ClockCallback
 
-/** Machine-readable failure classes of {@link FakeClockError}. */
+/**
+ * Machine-readable failure classes of {@link FakeClockError}. A timer delay
+ * above the maximum throws `ClockError` from `dsh-util-time` instead.
+ */
 export type FakeClockErrorCode = 'invalid-duration' | 'invalid-time' | 'reentrant' | 'idle-limit'
 
 /** Failure raised by clock misuse rather than by a timer callback. */
@@ -41,7 +48,7 @@ export class FakeClockError extends Error {
 }
 
 /** Test clock whose time moves only when the test advances it. */
-export interface FakeClock {
+export interface FakeClock extends Clock {
   /**
    * Read the current fake time.
    * @returns a new `Date` at the current fake instant.
@@ -80,28 +87,28 @@ export interface FakeClock {
    * @param callback - runs once when time reaches the due instant.
    * @param delayMs - milliseconds after `now()`, at most {@link MAX_FAKE_TIMER_DELAY_MS}.
    * @returns the handle for {@link clearTimeout}.
-   * @throws {@link FakeClockError} with `invalid-duration` when the delay exceeds the maximum.
+   * @throws `ClockError` from `dsh-util-time` with `invalid-duration` when the delay exceeds the maximum.
    */
   setTimeout(callback: FakeTimerCallback, delayMs: number): FakeTimerHandle
   /**
    * Cancel a pending timeout; unknown or already fired handles are ignored.
    * @param handle - handle from {@link setTimeout}.
    */
-  clearTimeout(handle: FakeTimerHandle): void
+  clearTimeout(handle: TimerHandle): void
   /**
    * Schedule a repeating callback, rescheduled before each firing so the
    * callback may clear its own handle.
    * @param callback - runs every `delayMs` of fake time.
    * @param delayMs - period; below 1 ms or not a number counts as 1 ms; at most {@link MAX_FAKE_TIMER_DELAY_MS}.
    * @returns the handle for {@link clearInterval}.
-   * @throws {@link FakeClockError} with `invalid-duration` when the period exceeds the maximum.
+   * @throws `ClockError` from `dsh-util-time` with `invalid-duration` when the period exceeds the maximum.
    */
   setInterval(callback: FakeTimerCallback, delayMs: number): FakeTimerHandle
   /**
    * Cancel a repeating timer; unknown handles are ignored.
    * @param handle - handle from {@link setInterval}.
    */
-  clearInterval(handle: FakeTimerHandle): void
+  clearInterval(handle: TimerHandle): void
   /** Number of timeouts and intervals currently pending. */
   readonly pendingTimers: number
 }
@@ -127,16 +134,6 @@ const DEFAULT_IDLE_LIMIT = 10_000
 /** Latest instant a `Date` can represent. */
 const MAX_DATE_MS = 8.64e15
 
-function normalizeDelay(delayMs: number): number {
-  if (delayMs > MAX_FAKE_TIMER_DELAY_MS) {
-    throw new FakeClockError(
-      'invalid-duration',
-      `timer delay ${delayMs} ms exceeds ${MAX_FAKE_TIMER_DELAY_MS} ms, which Node would collapse to 1 ms`,
-    )
-  }
-  return delayMs >= 1 ? Math.trunc(delayMs) : 1
-}
-
 /**
  * Create a fake clock starting at a fixed instant.
  * @param start - the instant `now()` returns until time advances.
@@ -146,7 +143,7 @@ function normalizeDelay(delayMs: number): number {
  */
 export function createFakeClock(start: Date, options: FakeClockOptions = {}): FakeClock {
   const idleLimit = options.idleLimit ?? DEFAULT_IDLE_LIMIT
-  const timers = new Map<FakeTimerHandle, PendingTimer>()
+  const timers = new Map<TimerHandle, PendingTimer>()
   let current = start.getTime()
   if (!Number.isFinite(current)) throw new FakeClockError('invalid-time', 'createFakeClock expects a valid start date')
   let nextHandle = 0
@@ -154,7 +151,7 @@ export function createFakeClock(start: Date, options: FakeClockOptions = {}): Fa
   let running = false
 
   const schedule = (callback: FakeTimerCallback, delayMs: number, repeat: boolean): FakeTimerHandle => {
-    const delay = normalizeDelay(delayMs)
+    const delay = normalizeTimerDelay(delayMs)
     nextHandle += 1
     nextOrder += 1
     const handle: FakeTimerHandle = Object.freeze({ id: nextHandle })
@@ -162,8 +159,8 @@ export function createFakeClock(start: Date, options: FakeClockOptions = {}): Fa
     return handle
   }
 
-  const earliest = (limit: number): [FakeTimerHandle, PendingTimer] | undefined => {
-    let best: [FakeTimerHandle, PendingTimer] | undefined
+  const earliest = (limit: number): [TimerHandle, PendingTimer] | undefined => {
+    let best: [TimerHandle, PendingTimer] | undefined
     for (const entry of timers) {
       const timer = entry[1]
       if (timer.due > limit) continue
@@ -174,7 +171,7 @@ export function createFakeClock(start: Date, options: FakeClockOptions = {}): Fa
     return best
   }
 
-  const fire = async (handle: FakeTimerHandle, timer: PendingTimer): Promise<void> => {
+  const fire = async (handle: TimerHandle, timer: PendingTimer): Promise<void> => {
     current = timer.due
     if (timer.period === undefined) {
       timers.delete(handle)
