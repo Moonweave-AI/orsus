@@ -169,7 +169,8 @@
   "Owner approved removing only the independently verified unreachable arms in projectOverview and syncCollaborators. The Registry source changes are serialized and the 100% gate is unchanged.",
   "Merged Registry file lifecycle tests at 3608911b after independent review. Lead verified all 91 owning persistence tests and both build:check aggregates on integration.",
   "Scheduled actual Host controller task plan and lifecycle tests as a separate test-only package.",
-  "Independent reviewer approved 63cf2264 for the two Registry branches. The scoped 146 tests and TypeScript passed. Started the exact affected Registry coverage gate and full build checks."
+  "Independent reviewer approved 63cf2264 for the two Registry branches. The scoped 146 tests and TypeScript passed. Started the exact affected Registry coverage gate and full build checks.",
+  "Independent review approved U1-1 Inbox test 1dbf10cb. The mounted SQLite-backed case passed with scoped TypeScript. Same-map projection adds 11 covered SpacePage lines and five Store lines. Full-file thresholds remain open."
  ],
  "extra": {
   "clock-port-1": {
