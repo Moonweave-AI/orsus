@@ -70,6 +70,7 @@ import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceDatabaseView } from './SpaceDatabaseView.tsx'
 import './SpaceViewSlot.ts'
 import { databaseRows, rowValues } from './view-rows.ts'
+import type { ViewRendererKindsInjected } from './view-renderer-kinds.ts'
 
 /** Translate one space-page key. */
 export type SpaceTranslate = (key: SpaceKey, values?: Record<string, string | number>) => string
@@ -77,6 +78,7 @@ export type SpaceTranslate = (key: SpaceKey, values?: Record<string, string | nu
 /** Props the page reads. The slot host also passes framework fields. */
 export type SpacePageProps = Omit<SpaceInjected, 'navigate' | 'saveHumanResponsibility' | 'humanTask'>
 & PropsRenderFactories & PropsRenderSlots<'space.agent.conversation' | 'space.database.view'> & Pick<PropsRuntime<'main'>, 'useResource'>
+& ViewRendererKindsInjected
 
 type NativeReviewProps = Pick<SpaceInjected, 'requestNativeReview'> & Pick<PropsRuntime<'main'>, 'useResource'>
 
@@ -94,7 +96,7 @@ export function SpacePage({
   openSession,
   renderFactorySlot,
   renderSlot,
-  hasViewRenderer,
+  useViewRendererKinds,
   loadModels,
   loadPermissionPresets,
   loadDirectories,
@@ -106,6 +108,7 @@ export function SpacePage({
   useResource,
 }: SpacePageProps) {
   const screen = useSpace(value => value)
+  const viewRendererKinds = useViewRendererKinds(value => value)
   const [models, setModels] = useState<Awaited<ReturnType<SpaceInjected['loadModels']>> | null>(null)
   const [modelError, setModelError] = useState<string | null>(null)
   const [modelLoading, setModelLoading] = useState(false)
@@ -644,7 +647,7 @@ export function SpacePage({
                   properties={databaseProperties}
                   dependencies={snapshot?.dependencies ?? []}
                   views={snapshot?.views ?? []}
-                  hasViewRenderer={hasViewRenderer}
+                  viewRendererKinds={viewRendererKinds}
                   renderView={(view) => {
                     const viewRows = databaseRows(activePages, page.id)
                     return renderSlot('space.database.view', {

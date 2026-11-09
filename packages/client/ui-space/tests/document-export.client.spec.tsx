@@ -45,6 +45,7 @@ it('downloads the selected saved page as structured Markdown through the normal 
       loadPermissionPresets={host.loadPermissionPresets} renderSlot={() => null} renderFactorySlot={() => null}
       loadModels={async () => { throw new Error('No model catalog requested') }}
       actions={createSpaceActions(store)} t={key => en[key]}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       openPage={(id) => { void store.selectPage(id) }} openSession={() => {}} startChat={() => {}} />)
     const menu = screen.getAllByRole('button', { name: en['page.menu'] }).at(-1)

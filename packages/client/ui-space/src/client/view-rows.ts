@@ -29,16 +29,6 @@ export function databaseRows<R extends TreeNode>(pages: readonly R[], databaseId
 }
 
 /**
- * Whether a keyed renderer is registered for a view kind.
- * @param entries - registered entries of the keyed `space.view` slot.
- * @param kind - stored view kind.
- * @returns true when an entry's key is the kind.
- */
-export function hasKindRenderer(entries: readonly { readonly options: { readonly key?: string } }[], kind: string): boolean {
-  return entries.some(entry => entry.options.key === kind)
-}
-
-/**
  * Keep the cell values that belong to the given rows.
  * @param values - stored cell values of the whole space.
  * @param rows - rows handed to the renderer.

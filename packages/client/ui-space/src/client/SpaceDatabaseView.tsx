@@ -115,8 +115,8 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
   }[]
   /** Saved views of every kind, in tab order. */
   readonly views: readonly V[]
-  /** Whether a plugin renderer is registered for a view kind; a registered renderer takes over even a kind drawn here. */
-  readonly hasViewRenderer?: ((kind: string) => boolean) | undefined
+  /** View kinds with a registered renderer, including kinds this page can draw itself. */
+  readonly viewRendererKinds?: readonly string[] | undefined
   /** Draw the selected view in place of the toolbar and rows when its kind is outside `LEGACY_VIEW_KINDS` or has a registered renderer. */
   readonly renderView?: ((view: V) => ReactNode) | undefined
   readonly selectedViewId: string | null
@@ -182,7 +182,8 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   } = props
   const savedViews = props.queryRows === undefined ? views.filter(view => view.databasePageId === databaseId) : []
   const selected = savedViews.find(view => view.id === selectedViewId) ?? savedViews[0]
-  const selectedRouted = selected !== undefined && (!isLegacyViewKind(selected.kind) || props.hasViewRenderer?.(selected.kind) === true)
+  const selectedRouted = selected !== undefined
+    && (!isLegacyViewKind(selected.kind) || props.viewRendererKinds?.includes(selected.kind) === true)
     ? selected
     : undefined
   const onView = (patch: Filter) => {

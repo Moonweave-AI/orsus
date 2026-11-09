@@ -54,6 +54,7 @@ describe('space page', () => {
           throw new Error('No model catalog requested in this document scenario')
         }}
         actions={createSpaceActions(store)}
+        useViewRendererKinds={selector => selector([])}
         useSpace={selector =>
           selector(
             useSyncExternalStore(
@@ -477,6 +478,7 @@ describe('CSV editing through the host ledger', () => {
         openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
         openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} renderSlot={() => { throw new Error('No embedded conversation expected in this scenario') }}
         actions={createSpaceActions(store)} t={translate}
+        useViewRendererKinds={selector => selector([])}
         useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
         renderFactorySlot={() => { throw new Error('No factory required for CSV') }}
         loadModels={async () => { throw new Error('No model catalog requested') }}
@@ -630,6 +632,7 @@ describe('Markdown file presentation', () => {
         loadContentReferences={async () => { throw new Error('No content references requested') }}
         openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
         openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} renderSlot={() => { throw new Error('No embedded conversation expected in this scenario') }} actions={createSpaceActions(store)} t={translate}
+        useViewRendererKinds={selector => selector([])}
         useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
         renderFactorySlot={() => { throw new Error('No file factory requested') }}
         loadModels={async () => { throw new Error('No model catalog requested') }}
@@ -718,6 +721,7 @@ it('edits labeled task properties and chooses the exact output page among duplic
       loadContentReferences={async () => { throw new Error('No content references requested') }}
       openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation expected') }}
       renderFactorySlot={() => { throw new Error('No preview expected') }}
@@ -811,6 +815,7 @@ describe('agent settings with the live model directory', () => {
         loadContentReferences={async () => { throw new Error('No content references requested') }}
         openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
         openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} renderSlot={() => { throw new Error('No embedded conversation expected in this scenario') }} actions={createSpaceActions(store)}
+        useViewRendererKinds={selector => selector([])}
         useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
         t={translate} loadModels={() => buildModelCatalog(catalogContext, { provider: 'provider', model: 'model' })}
         renderFactorySlot={() => { throw new Error('No document preview expected') }}
@@ -871,6 +876,7 @@ describe('agent settings with the live model directory', () => {
         openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
         openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} renderSlot={() => { throw new Error('No embedded conversation expected in this scenario') }}
         actions={createSpaceActions(store)}
+        useViewRendererKinds={selector => selector([])}
         useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
         t={translate}
         loadModels={() => buildModelCatalog(catalogContext, { provider: 'provider', model: 'model' })}
@@ -1026,6 +1032,7 @@ it('manages one task across Home views while ordinary task pages retain only the
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory requested') }}
       pickDirectory={async () => { throw new Error('No directory requested') }} loadPermissionPresets={host.loadPermissionPresets}
       actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation requested') }}
       renderFactorySlot={() => { throw new Error('No preview requested') }}
@@ -1126,6 +1133,7 @@ it('keeps one properties section and one editor through page navigation and fore
       loadContentReferences={async () => { throw new Error('No content references requested') }}
       openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation expected') }}
       renderFactorySlot={() => { throw new Error('No file preview expected') }}
@@ -1181,6 +1189,7 @@ it('searches page bodies and opens a distinct Home with real recent-page navigat
       loadContentReferences={async () => { throw new Error('No content references requested') }}
       openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation requested') }}
       renderFactorySlot={() => { throw new Error('No file preview requested') }}
@@ -1292,6 +1301,7 @@ it('retains conflicting task instructions across navigation and blocks execution
       loadContentReferences={async () => { throw new Error('No content references requested') }}
       openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation requested') }}
       renderFactorySlot={() => { throw new Error('No preview requested') }}
@@ -1356,6 +1366,7 @@ it('changes a task status from its own menu and asks for a cancellation reason',
       loadContentReferences={async () => { throw new Error('No content references requested') }}
       openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation expected') }}
       renderFactorySlot={() => { throw new Error('No preview expected') }}
@@ -1448,6 +1459,7 @@ it('restores the visible agent switch when the host rejects its settings update'
       loadContentReferences={async () => { throw new Error('No content references requested') }}
       openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }} pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets} actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       loadModels={() => buildModelCatalog(catalogContext, { provider: 'provider', model: 'model' })}
       renderSlot={() => { throw new Error('No conversation requested') }}
@@ -1522,6 +1534,7 @@ it('requires an explicit conversation choice before reviewing execution, includi
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory requested') }}
       pickDirectory={async () => { throw new Error('No directory requested') }} loadPermissionPresets={host.loadPermissionPresets}
       actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation requested') }}
       renderFactorySlot={() => { throw new Error('No preview requested') }}
@@ -1602,6 +1615,7 @@ it('keeps accepted and closed attempt history separate from the task current sta
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory requested') }}
       pickDirectory={async () => { throw new Error('No directory requested') }} loadPermissionPresets={host.loadPermissionPresets}
       actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation requested') }}
       renderFactorySlot={() => { throw new Error('No preview requested') }}
@@ -1662,6 +1676,7 @@ it('saves acceptance criteria focused before the preceding objective write finis
       openContentReference={async () => { throw new Error('No content reference navigation requested') }} loadDirectories={async () => { throw new Error('No directory catalog requested') }}
       pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets}
       actions={createSpaceActions(store)} t={translate}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       renderSlot={() => { throw new Error('No conversation requested') }}
       renderFactorySlot={() => { throw new Error('No preview requested') }}

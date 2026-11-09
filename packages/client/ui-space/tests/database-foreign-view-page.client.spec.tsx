@@ -2,12 +2,14 @@
 /** The database page hands a saved view of a kind it cannot draw to the `space.database.view` slot. */
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { afterEach, expect, it } from 'vitest'
+import { SlotCore, type HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { api } from './space-api.ts'
 import { zh, type SpaceKey } from '../src/client/locales.ts'
 import { SpaceScreenStore, createSpaceActions } from '../src/client/store.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
 import type { SpaceViewOwnerProps } from '../src/client/SpaceViewSlot.ts'
+import { viewRendererKindsSource } from '../src/client/view-renderer-kinds.ts'
 
 afterEach(cleanup)
 
@@ -22,7 +24,7 @@ function isOwner(value: unknown): value is SpaceViewOwnerProps {
 }
 
 async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactNode) => ReactNode, kind = 'mind-map',
-  hasViewRenderer?: (kind: string) => boolean) {
+  renderers: HostObservable<readonly string[]> = viewRendererKindsSource(new SlotCore())) {
   const host = await api()
   host.space.registerViewKind('mind-map', { validate: () => null })
   const store = new SpaceScreenStore(host.api)
@@ -46,7 +48,7 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
       loadDirectories={missing('directory catalog')}
       pickDirectory={missing('folder picker')}
       loadPermissionPresets={host.loadPermissionPresets}
-      hasViewRenderer={hasViewRenderer}
+      useViewRendererKinds={selector => selector(useSyncExternalStore(renderers.subscribe, renderers.getSnapshot))}
       renderSlot={(name: string, owner: unknown, options?: { fallback?: ReactNode }): ReactNode => {
         if (name !== 'space.database.view' || !isOwner(owner)) throw new Error(`Unexpected slot ${name}`)
         return renderView(owner, options?.fallback)
@@ -66,10 +68,13 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
 
 it('hands the renderer the rows with their descendants and only their values, for a drawable kind with a registered renderer', async () => {
   const seen: SpaceViewOwnerProps[] = []
+  const slots = new SlotCore()
+  slots.register({ name: 'root', children: { 'space.view': { kind: 'keyed', scope: 'root' } } }, () => null)
+  slots.register({ name: 'space.view', key: 'board' }, () => null)
   const { host, store } = await mounted((owner) => {
     seen.push(owner)
     return <p>drawn board</p>
-  }, 'board', kind => kind === 'board')
+  }, 'board', viewRendererKindsSource(slots))
   try {
     await screen.findByText('drawn board')
     const first = store.getSnapshot().snapshot!.pages.find(page => page.title === 'First row')!
@@ -108,6 +113,30 @@ it('passes the selected view with the database rows to the slot occupant and ope
     const button = await screen.findByRole('button', { name: 'mind-map:1:2' })
     fireEvent.click(button)
     await waitFor(() => { expect(store.getSnapshot().pageId).toBe(store.getSnapshot().snapshot!.pages.find(page => page.title === 'First row')!.id) })
+  } finally {
+    await host.dispose()
+  }
+})
+
+it('switches an open board to an installed renderer and restores the built-in view when it is removed', async () => {
+  const slots = new SlotCore()
+  const renderers = viewRendererKindsSource(slots)
+  const { host } = await mounted(() => <p>drawn board</p>, 'board', renderers)
+  try {
+    expect(screen.getByLabelText(zh['db.search'])).toBeTruthy()
+    const original = renderers.getSnapshot()
+    expect(renderers.getSnapshot()).toBe(original)
+    let remove = () => {}
+    await act(async () => {
+      slots.register({ name: 'root', children: { 'space.view': { kind: 'keyed', scope: 'root' } } }, () => null)
+      remove = slots.register({ name: 'space.view', key: 'board' }, () => null)
+    })
+    expect(await screen.findByText('drawn board')).toBeTruthy()
+    expect(screen.queryByLabelText(zh['db.search'])).toBeNull()
+    expect(renderers.getSnapshot()).toEqual(['board'])
+    await act(async () => { remove() })
+    expect(screen.getByLabelText(zh['db.search'])).toBeTruthy()
+    expect(screen.queryByText('drawn board')).toBeNull()
   } finally {
     await host.dispose()
   }

@@ -33,6 +33,7 @@ function Workspace({ host, store }: { host: Awaited<ReturnType<typeof api>>; sto
     loadContentReferences={async () => { throw new Error('No content references requested') }}
     openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
     openContentReference={async () => { throw new Error('No content reference navigation requested') }} actions={createSpaceActions(store)} t={t}
+    useViewRendererKinds={selector => selector([])}
     useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
     loadDirectories={async () => { throw new Error('No directory catalog requested') }}
     pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets}
