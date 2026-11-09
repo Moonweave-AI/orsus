@@ -139,8 +139,9 @@ A fixed schema cost while mounted; each call appends its reason and one short re
 
 Unchanged tool schemas keep their request prefix. Results append after earlier history.
 
-<a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - **Forget requests are only recorded** — the model cannot read a request's state or withdraw it, and nothing acts on a pending request until the human inbox exists.
 - **Remembered facts are internal trust** — a resident that stores content copied from an untrusted source writes it at `internal` trust. The tool description forbids this, but no code checks the origin of the statement.

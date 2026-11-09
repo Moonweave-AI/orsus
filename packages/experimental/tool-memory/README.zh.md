@@ -139,8 +139,9 @@ kind: "package-reference"
 
 未变化的工具 schema 保持其请求前缀。结果追加在既有历史之后。
 
-<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - **遗忘请求只被记录**——模型无法读取请求的状态或撤回它，在人工收件箱出现之前，没有任何组件处理待处理请求。
 - **被记住的事实为 internal 可信等级**——resident 若存入从不受信任来源复制的内容，会以 `internal` 可信等级写入。工具描述禁止这样做，但没有代码检查陈述的来源。
