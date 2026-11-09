@@ -7,7 +7,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-storage-domain'
-import { MAX_CLOCK_DELAY_MS, systemClock } from '@moonweaveai/dsh-util-time'
+import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { ResidentStoreInvalid } from './errors.ts'
 import { findStoreIssues } from './integrity.ts'
@@ -40,7 +40,7 @@ export const inject = ['storageDomain']
 export interface Config {
   /** Most non-archived residents a deployment can hold; provisioning beyond it fails. */
   maxResidents: number
-  /** Minutes a work thread may stay idle before it closes; at most 35791, the longest timer delay a clock keeps. */
+  /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
 }
 
@@ -50,7 +50,7 @@ export type ConfigInput = Partial<Config>
 /** Loader config. */
 export const Config: z<ConfigInput, Config> = z.object({
   maxResidents: z.number().step(1).min(1).default(24),
-  threadIdleCloseMinutes: z.number().step(1).min(1).max(Math.floor(MAX_CLOCK_DELAY_MS / 60_000)).default(120),
+  threadIdleCloseMinutes: z.number().step(1).min(1).default(120),
 })
 
 /** Same-process dependencies of a resident plugin built by {@link createResidentPlugin}. */
@@ -106,7 +106,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
 async function start(ctx: Context, config: Config, clock: Clock): Promise<void> {
   const domain = await ctx.storageDomain.open(residentDomainSpec)
-  ctx.effect(() => () => domain.close(), 'resident.domainClose')
+  const lifecycle: { threads?: ResidentThreads } = {}
+  ctx.effect(() => async () => {
+    await lifecycle.threads?.dispose()
+    await domain.close()
+  }, 'resident.storage')
   const issues = findStoreIssues(domain)
   if (issues.length > 0) throw new ResidentStoreInvalid(issues)
   const threadIssues = findThreadStoreIssues(domain)
@@ -114,14 +118,14 @@ async function start(ctx: Context, config: Config, clock: Clock): Promise<void> 
   const registry: ResidentRegistry = new ResidentRegistry(domain, config.maxResidents, ctx.logger, {
     openThread: (id, topic) => threads.openThread(id, topic),
   })
-  const threads = new ResidentThreads({
+  const threads: ResidentThreads = new ResidentThreads({
     ctx,
     domain,
     resident: id => registry.get(id),
     idleCloseMs: config.threadIdleCloseMinutes * 60_000,
     clock,
   })
-  ctx.effect(() => () => { threads.dispose() }, 'resident.threads')
+  lifecycle.threads = threads
   ctx.effect(() => () => { registry.dispose() }, 'resident.listeners')
   ctx.provide('residents', registry)
 }

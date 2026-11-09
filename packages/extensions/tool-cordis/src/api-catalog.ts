@@ -2962,7 +2962,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Return the Agent of the resident\'s thread for a topic key. A stored thread reopens on its existing Session. A new topic creates a Session with the charter preset and the deployment default model. The topic key fixes the thread kind: `main`, `triage:YYYY-MM-DD`, `maintenance:YYYY-MM-DD`, or `work` for any other key. Concurrent calls for one key receive the same Agent.',
         parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic key of the thread.' }],
         returns: 'the thread\'s Agent.',
-        throws: ['ThreadTopicInvalid when the topic key names no valid thread.', 'ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.'],
+        throws: ['ThreadTopicInvalid when the topic key names no valid thread.', 'ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.', 'ResidentThreadsClosed when the resident plugin unloads.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.'],
       },
       {
         signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',

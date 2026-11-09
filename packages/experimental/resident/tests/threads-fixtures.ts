@@ -73,6 +73,8 @@ export interface Host {
   readonly adapter: MockAdapter
   readonly warn: ReturnType<typeof vi.fn>
   readonly disk: Disk
+  /** Unload only the resident plugin. */
+  readonly unloadResident: () => Promise<void>
 }
 
 /**
@@ -97,9 +99,9 @@ export async function bootHost(disk: Disk, options: HostOptions = {}): Promise<H
   ctx.llm.registerAdapter(['mock'], adapter)
   await mountMemoryStorageDomain(ctx, { media: disk.media })
   const clock = createFakeClock(options.start ?? new Date('2026-11-08T09:00:00.000Z'))
-  await ctx.plugin(createResidentPlugin({ clock }), Config(options.config ?? {}))
+  const resident = await ctx.plugin(createResidentPlugin({ clock }), Config(options.config ?? {}))
   ctx.residents.registerCharterResolver(acceptAllResolver)
-  return { ctx, clock, adapter, warn, disk }
+  return { ctx, clock, adapter, warn, disk, unloadResident: () => resident.dispose() }
 }
 
 /**

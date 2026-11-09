@@ -42,7 +42,7 @@ Choose it when residents, their charters, and their lifecycle state must survive
 | `maxResidents` | `24` | Most non-archived residents; provisioning one more fails with `ResidentLimitReached`. Archived residents do not count. |
 | `threadIdleCloseMinutes` | `120` | Minutes a work thread may stay idle before it closes. |
 
-Both fields must be integers of at least 1, and `threadIdleCloseMinutes` at most 35791, the longest timer delay a clock keeps; a plugin row with another value fails when it loads. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-resident) is the exhaustive source for every accepted field.
+Both fields must be integers of at least 1. A plugin row with another value fails when it loads. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-resident) is the exhaustive source for every accepted field.
 
 ### Using the service
 
@@ -58,7 +58,7 @@ Both fields must be integers of at least 1, and `threadIdleCloseMinutes` at most
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
 
-Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `archived`, `revision-conflict`, `limit-reached`, `input-invalid`, `threads-unavailable`, `store-invalid`, the thread failures `topic-invalid` and `thread-store-invalid`, and the charter failures `charter-invalid`, `approval-required`, `approval-rejected`, and `verification-failed` described below. A `CharterRevisionConflict` carries `expected` and `current`. Read the resident again and resubmit against `current`. Every refused call leaves storage unchanged. An input that violates the stored record schemas, such as an empty name, rejects with `ResidentInputInvalid`, which lists every `{ path, message }` issue, before anything is written.
+Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `archived`, `revision-conflict`, `limit-reached`, `input-invalid`, `threads-unavailable`, `threads-closed`, `store-invalid`, the thread failures `topic-invalid` and `thread-store-invalid`, and the charter failures `charter-invalid`, `approval-required`, `approval-rejected`, and `verification-failed` described below. A `CharterRevisionConflict` carries `expected` and `current`. Read the resident again and resubmit against `current`. A refused charter change leaves storage unchanged. An input that violates the stored record schemas, such as an empty name, rejects with `ResidentInputInvalid`, which lists every `{ path, message }` issue, before anything is written.
 
 ### Charter validation and approvals
 
@@ -90,7 +90,7 @@ A thread is one Agent and Session that works one topic key for one resident. The
 
 A work thread closes after `threadIdleCloseMinutes` without an `openThread` call while its Agent is idle; a running Agent counts as active, and becoming idle restarts the idle time. Closing disposes the Agent if this package created it, then marks the record `closed`. The next call for the key reopens the thread on the same Session. `main`, `triage`, and `maintenance` threads never close idle. A failed close is logged and retried after another idle period.
 
-Thread Agents belong to the plugin and stop when it unloads; their records stay open. After a Host restart the next call resumes the stored Session, and an Agent that never wrote an event, which has no stored Session, is created again under its id. Open work threads found at load keep their idle deadline, so a stale one closes right after load.
+During unload, new and queued opens reject with `ResidentThreadsClosed`. The plugin drains thread operations already in flight before it closes storage. The Agents it owns stop. After a Host restart the next call resumes the stored Session, and an Agent that never wrote an event, which has no stored Session, is created again under its id. Open work threads found at load keep their idle deadline, so a stale one closes right after load.
 
 A Host or test that needs another time source loads `createResidentPlugin({ clock })`, which builds the same plugin over a `Clock` from `@moonweaveai/dsh-util-time`.
 
@@ -163,7 +163,7 @@ These are current package constraints, not a task backlog.
 
 - **Sessions carry no resident binding** — the `resident_thread` record is the only link from a Session to its resident; Session metadata holds the preset id but no resident id or topic key.
 - **Resume binds the current charter preset** — a resumed thread mounts the charter's current `presetId` without appending a preset-selection event, so after a charter change the Session's recorded preset can differ from the bound one.
-- **Archiving leaves threads open** — archiving a resident closes none of its threads; only later `openThread` calls are refused.
+- **Archiving leaves threads open** — archiving leaves already-open threads running. Opens reject if archive commits before they return an Agent.
 - **Thread lookups scan** — `openThread` scans stored thread records.
 - **No resolvers ship with the package** — until a provider calls `registerCharterResolver`, provision, amendment, and archive reject with `CharterVerificationFailed`. Nothing here yet bridges to the Space member registry, the agent preset registry, the skill registry, or `user-approval`.
 - **Approvals are checked at call time** — a principal whose rights change after validation still has its recorded approval; the registry keeps no approval ledger of its own.

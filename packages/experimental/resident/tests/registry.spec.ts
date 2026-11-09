@@ -98,7 +98,7 @@ describe('Config', () => {
     expect(Config({})).toEqual({ maxResidents: 24, threadIdleCloseMinutes: 120 })
   })
 
-  it.each([{ maxResidents: 0 }, { maxResidents: 1.5 }, { threadIdleCloseMinutes: 0 }, { threadIdleCloseMinutes: 35_792 }])('rejects %j at load', async (config) => {
+  it.each([{ maxResidents: 0 }, { maxResidents: 1.5 }, { threadIdleCloseMinutes: 0 }])('rejects %j at load', async (config) => {
     await expect(boot(await makeRoot(), config)).rejects.toThrow()
   })
 })

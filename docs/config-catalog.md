@@ -1595,7 +1595,7 @@ export interface Config {
 export interface Config {
   /** Most non-archived residents a deployment can hold; provisioning beyond it fails. */
   maxResidents: number
-  /** Minutes a work thread may stay idle before it closes; at most 35791, the longest timer delay a clock keeps. */
+  /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
 }
 ```

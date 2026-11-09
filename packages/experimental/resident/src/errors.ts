@@ -112,6 +112,15 @@ export class ResidentThreadsUnavailable extends ResidentError {
   }
 }
 
+/** Thread requests stop when the resident plugin unloads. */
+export class ResidentThreadsClosed extends ResidentError {
+  readonly code = 'threads-closed'
+
+  constructor() {
+    super('Resident threads are shutting down. Wait for the resident plugin to load before trying again.')
+  }
+}
+
 /** One inconsistency found in stored resident data. */
 export interface ResidentStoreIssue {
   /**

@@ -111,6 +111,7 @@ export interface ResidentService {
    * @returns the thread's Agent.
    * @throws ThreadTopicInvalid when the topic key names no valid thread.
    * @throws ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.
+   * @throws ResidentThreadsClosed when the resident plugin unloads.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
    */

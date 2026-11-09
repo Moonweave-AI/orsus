@@ -6,6 +6,7 @@ import { agentEvents } from '@moonweaveai/dsh-agent'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
   classifyTopicKey, ResidentArchived, ResidentId, ResidentNotFound, threadKindOf, ThreadStoreInvalid, ThreadTopicInvalid,
@@ -100,6 +101,32 @@ describe('openThread', () => {
     await host.ctx.residents.archive(id, approval)
     await expect(host.ctx.residents.openThread(id, TopicKey('feature/a'))).rejects.toBeInstanceOf(ResidentArchived)
     expect(threadsOf(host, id)).toEqual([])
+  })
+
+  it('rejects an open that races archive and releases its newly created Agent', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const { agents } = host.ctx
+    const create = agents.create
+    const created = Promise.withResolvers<SessionId>()
+    const returnHandle = Promise.withResolvers<undefined>()
+    const creation = vi.spyOn(agents, 'create').mockImplementationOnce(async function (this: typeof agents, options) {
+      const handle = await create.call(this, options)
+      created.resolve(handle.agent.id)
+      await returnHandle.promise
+      return handle
+    })
+    const opening = host.ctx.residents.openThread(id, TopicKey('feature/a')).finally(() => creation.mockRestore())
+    const rejected = expect(opening).rejects.toBeInstanceOf(ResidentArchived)
+    const sessionId = await created.promise
+    try {
+      await host.ctx.residents.archive(id, approval)
+    } finally {
+      returnHandle.resolve(undefined)
+    }
+    await rejected
+    expect(agents.get(sessionId)).toBeUndefined()
+    expect(only(host, id).sessionId).toBe(sessionId)
   })
 
   it('keeps the record open when Agent creation fails and creates the Session under it on the next call', async () => {
@@ -376,6 +403,53 @@ describe('idle close', () => {
     await prompt(host.ctx, agent.id, 'go')
     await waitFor(() => host.warn.mock.calls.length > 0)
     expect(host.warn).toHaveBeenCalledWith(expect.stringContaining('recording activity failed: Error: disk full'))
+  })
+
+  it('keeps an idle thread open through the platform timer limit', async () => {
+    const timeout = Math.ceil(MAX_CLOCK_DELAY_MS / MINUTE) + 1
+    const host = await bootHost(await makeDisk(), { config: { threadIdleCloseMinutes: timeout } })
+    const id = await provisioned(host)
+    await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await host.clock.advance(MAX_CLOCK_DELAY_MS)
+    expect(only(host, id).state).toBe('open')
+    await host.clock.advance(timeout * MINUTE - MAX_CLOCK_DELAY_MS)
+    expect(only(host, id).state).toBe('closed')
+  })
+
+  it('drains an in-flight idle close before releasing the domain and refuses queued opens', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk)
+    const id = await provisioned(host)
+    const { agents, residents } = host.ctx
+    const create = agents.create
+    const disposing = Promise.withResolvers<undefined>()
+    const allowDispose = Promise.withResolvers<undefined>()
+    const creation = vi.spyOn(agents, 'create').mockImplementationOnce(async function (this: typeof agents, options) {
+      const handle = await create.call(this, options)
+      return {
+        agent: handle.agent,
+        async dispose() {
+          disposing.resolve(undefined)
+          await allowDispose.promise
+          await handle.dispose()
+        },
+      }
+    })
+    const topic = TopicKey('feature/a')
+    const agent = await residents.openThread(id, topic).finally(() => creation.mockRestore())
+    const advancing = host.clock.advance(IDLE)
+    await disposing.promise
+    const queued = expect(residents.openThread(id, topic)).rejects.toMatchObject({ code: 'threads-closed' })
+    const unloading = host.unloadResident()
+    try {
+      await expect(residents.openThread(id, TopicKey('feature/b'))).rejects.toMatchObject({ code: 'threads-closed' })
+      expect(only(host, id).state).toBe('open')
+    } finally {
+      allowDispose.resolve(undefined)
+    }
+    await Promise.all([advancing, unloading, queued])
+    expect(only(host, id)).toMatchObject({ state: 'closed', sessionId: agent.id })
+    expect(host.warn).not.toHaveBeenCalled()
   })
 
   it('stops closing threads after the plugin unloads', async () => {

@@ -42,7 +42,7 @@ kind: "package-reference"
 | `maxResidents` | `24` | 未归档常驻 agent 的数量上限；再创建一个会以 `ResidentLimitReached` 失败。已归档的不计入。 |
 | `threadIdleCloseMinutes` | `120` | 工作线程关闭前可空闲的分钟数。 |
 
-两个字段都必须是不小于 1 的整数，且 `threadIdleCloseMinutes` 不超过 35791，即时钟能保持的最长定时器延迟；使用其他值的插件行在加载时失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-resident)是所有受支持字段的完整真源。
+两个字段都必须是不小于 1 的整数。使用其他值的插件行在加载时失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-resident)是所有受支持字段的完整真源。
 
 ### 使用服务
 
@@ -58,7 +58,7 @@ kind: "package-reference"
 | `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended` 与 `archived`，并返回移除订阅的函数。 |
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。 |
 
-失败是带稳定 `code` 的 `ResidentError` 子类：`not-found`、`archived`、`revision-conflict`、`limit-reached`、`input-invalid`、`threads-unavailable`、`store-invalid`，线程失败 `topic-invalid` 与 `thread-store-invalid`，以及下文说明的章程失败 `charter-invalid`、`approval-required`、`approval-rejected` 与 `verification-failed`。`CharterRevisionConflict` 携带 `expected` 与 `current`；请重新读取该常驻 agent，并针对 `current` 重新提交。每次被拒绝的调用都不会改变存储。违反存储记录 schema 的输入（例如空名称）会在写入任何内容之前以 `ResidentInputInvalid` 拒绝，它列出每一个 `{ path, message }` 问题。
+失败是带稳定 `code` 的 `ResidentError` 子类：`not-found`、`archived`、`revision-conflict`、`limit-reached`、`input-invalid`、`threads-unavailable`、`threads-closed`、`store-invalid`，线程失败 `topic-invalid` 与 `thread-store-invalid`，以及下文说明的章程失败 `charter-invalid`、`approval-required`、`approval-rejected` 与 `verification-failed`。`CharterRevisionConflict` 携带 `expected` 与 `current`；请重新读取该常驻 agent，并针对 `current` 重新提交。被拒绝的章程修改不会改变存储。违反存储记录 schema 的输入（例如空名称）会在写入任何内容之前以 `ResidentInputInvalid` 拒绝，它列出每一个 `{ path, message }` 问题。
 
 ### 章程校验与审批
 
@@ -90,7 +90,7 @@ kind: "package-reference"
 
 工作线程在 Agent 空闲期间连续 `threadIdleCloseMinutes` 没有 `openThread` 调用后关闭；运行中的 Agent 视为活跃，变为空闲会重新开始计时。关闭时先释放由本包创建的 Agent，再把记录标记为 `closed`。该键的下一次调用会在同一个 Session 上重新打开线程。`main`、`triage` 与 `maintenance` 线程从不因空闲关闭。关闭失败会被记录日志，并在又一个空闲期后重试。
 
-线程 Agent 属于插件，插件卸载时停止；它们的记录保持打开。Host 重启后，下一次调用恢复已存的 Session；从未写入事件的 Agent 没有已存 Session，会以原 id 重新创建。加载时发现的打开工作线程保留其空闲截止时间，因此过期的线程会在加载后立即关闭。
+卸载插件时，新的与排队中的打开请求会以 `ResidentThreadsClosed` 拒绝。插件等待已开始的线程操作完成后再释放存储领域。插件所属的线程 Agent 会停止。Host 重启后，下一次调用恢复已存的 Session；从未写入事件的 Agent 没有已存 Session，会以原 id 重新创建。加载时发现的打开工作线程保留其空闲截止时间，因此过期的线程会在加载后立即关闭。
 
 需要其他时间源的 Host 或测试加载 `createResidentPlugin({ clock })`，它基于 `@moonweaveai/dsh-util-time` 的 `Clock` 构建同一个插件。
 
@@ -163,7 +163,7 @@ kind: "package-reference"
 
 - **Session 不携带常驻 agent 绑定**——`resident_thread` 记录是 Session 到其常驻 agent 的唯一联系；Session 元数据只保存预设 id，不保存常驻 agent id 或主题键。
 - **恢复时绑定当前章程预设**——恢复的线程挂载章程当前的 `presetId`，不追加预设选择事件，因此章程变更后 Session 记录的预设可能与实际绑定的不同。
-- **归档不关闭线程**——归档常驻 agent 不会关闭它的任何线程；只有之后的 `openThread` 调用会被拒绝。
+- **归档不关闭线程**——归档后，已经打开的线程仍然运行。如果在返回 Agent 前已提交归档，打开请求会被拒绝。
 - **线程查找需要扫描**——`openThread` 扫描已存线程记录。
 - **本包不附带解析器**——在提供方调用 `registerCharterResolver` 之前，创建、修改与归档都会以 `CharterVerificationFailed` 拒绝。目前这里还没有桥接到 Space 成员注册表、agent 预设注册表、技能注册表或 `user-approval` 的实现。
 - **审批只在调用时检查**——校验之后权限发生变化的主体，其已记录的审批仍然保留；注册表自身不保存审批账本。

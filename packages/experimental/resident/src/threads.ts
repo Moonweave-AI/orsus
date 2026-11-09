@@ -14,8 +14,9 @@ import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
-import { ResidentArchived, ResidentNotFound, ResidentThreadsUnavailable } from './errors.ts'
+import { ResidentArchived, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
 import { threadKindOf } from './threads-schema.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
@@ -59,6 +60,7 @@ export class ResidentThreads {
   private readonly queues = new Map<string, Promise<undefined>>()
   private readonly handles = new Map<SessionId, AgentHandle>()
   private readonly timers = new Map<SessionId, TimerHandle>()
+  private readonly stopIdle: () => void
   private disposed = false
 
   /**
@@ -66,7 +68,7 @@ export class ResidentThreads {
    * @param options - dependencies.
    */
   constructor(private readonly options: ResidentThreadsOptions) {
-    options.ctx.on('agent/status', ({ agent, status }) => {
+    this.stopIdle = options.ctx.on('agent/status', ({ agent, status }) => {
       if (status === 'idle') this.noteIdle(agent)
     })
     options.ctx.on('agent/disposed', ({ agent }) => { this.handles.delete(agent.id) })
@@ -84,34 +86,58 @@ export class ResidentThreads {
    * @returns the thread's Agent.
    * @throws ThreadTopicInvalid when the topic key names no valid thread.
    * @throws ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not composed.
+   * @throws ResidentThreadsClosed when the resident plugin unloads.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
    */
   async openThread(residentId: ResidentId, topicKey: TopicKey): Promise<Agent> {
+    this.assertOpen()
     const kind = threadKindOf(topicKey)
     return await this.serialized(JSON.stringify([residentId, topicKey]), async () => {
+      this.assertOpen()
       const services = this.services()
-      const resident = this.options.resident(residentId)
-      if (resident === undefined) throw new ResidentNotFound(residentId)
-      if (resident.state === 'archived') throw new ResidentArchived(residentId, 'open a thread')
+      const resident = this.activeResident(residentId)
       const presetId = resident.charter.presetId
       const now = this.options.clock.now().getTime()
       const stored = this.findThread(residentId, topicKey)
-      if (stored !== undefined) {
-        await this.write({ ...stored, state: 'open', lastActivityAt: now })
-        return services.agents.get(stored.sessionId) ?? await this.resume(services, stored.sessionId, presetId)
-      }
-      const sessionId = SessionId(`resident-${randomUUID()}`)
+      const sessionId = stored?.sessionId ?? SessionId(`resident-${randomUUID()}`)
       await this.write({ residentId, topicKey, sessionId, kind, state: 'open', lastActivityAt: now })
-      return (await this.create(services, sessionId, presetId)).agent
+      this.activeResident(residentId)
+      const live = services.agents.get(sessionId)
+      if (live !== undefined) return live
+      const handle = stored === undefined
+        ? await this.create(services, sessionId, presetId)
+        : await this.resume(services, sessionId, presetId)
+      try {
+        this.activeResident(residentId)
+      } catch (error: unknown) {
+        await handle.dispose()
+        throw error
+      }
+      return handle.agent
     })
   }
 
-  /** Cancel every idle-close timer; called when the plugin unloads, before the domain closes. */
-  dispose(): void {
+  /** Stop accepting requests, cancel timers, and drain thread operations before the domain closes. */
+  async dispose(): Promise<void> {
     this.disposed = true
+    this.stopIdle()
     for (const timer of this.timers.values()) this.options.clock.clearTimeout(timer)
     this.timers.clear()
+    await Promise.all(this.queues.values())
+    this.handles.clear()
+  }
+
+  private assertOpen(): void {
+    if (this.disposed) throw new ResidentThreadsClosed()
+  }
+
+  private activeResident(residentId: ResidentId): ResidentView {
+    this.assertOpen()
+    const resident = this.options.resident(residentId)
+    if (resident === undefined) throw new ResidentNotFound(residentId)
+    if (resident.state === 'archived') throw new ResidentArchived(residentId, 'open a thread')
+    return resident
   }
 
   private services(): ThreadServices {
@@ -131,7 +157,7 @@ export class ResidentThreads {
   }
 
   /** Resume the Agent on a stored Session; a Session that was never stored is created under its id. */
-  private async resume(services: ThreadServices, sessionId: SessionId, presetId: string): Promise<Agent> {
+  private async resume(services: ThreadServices, sessionId: SessionId, presetId: string): Promise<AgentHandle> {
     let handle: AgentHandle
     try {
       handle = await services.agents.resume({
@@ -142,10 +168,10 @@ export class ResidentThreads {
     } catch (error: unknown) {
       // An Agent that never wrote an event has no stored Session; every other failure stays loud.
       if (!(error instanceof SessionPersistenceNotFoundError)) throw error
-      return (await this.create(services, sessionId, presetId)).agent
+      return await this.create(services, sessionId, presetId)
     }
     this.handles.set(sessionId, handle)
-    return handle.agent
+    return handle
   }
 
   private async create(services: ThreadServices, sessionId: SessionId, presetId: string): Promise<AgentHandle> {
@@ -189,7 +215,8 @@ export class ResidentThreads {
       this.timers.delete(record.sessionId)
     }
     if (record.state === 'closed') return
-    const delay = Math.max(record.lastActivityAt + idleCloseMs - clock.now().getTime(), 0)
+    const remaining = record.lastActivityAt + idleCloseMs - clock.now().getTime()
+    const delay = Math.min(Math.max(remaining, 0), MAX_CLOCK_DELAY_MS)
     this.timers.set(record.sessionId, clock.setTimeout(() => this.expire(record), delay))
   }
 
@@ -201,10 +228,9 @@ export class ResidentThreads {
     this.timers.delete(record.sessionId)
     try {
       await this.serialized(JSON.stringify([record.residentId, record.topicKey]), async () => {
-        const table = this.options.domain.table('resident_thread')
-        const current = table.get(record.sessionId)
-        /* v8 ignore next -- reached only when dispose lands while this close waits in the per-key queue. */
-        if (this.disposed || current?.state !== 'open') return
+        const current = this.options.domain.table('resident_thread').get(record.sessionId)
+        /* v8 ignore next -- a timer belongs to an open row; closing the row cancels its timer. */
+        if (current?.state !== 'open') return
         const agent = this.options.ctx.get('agents')?.get(current.sessionId)
         const now = this.options.clock.now().getTime()
         if (agent?.status === 'running') {
