@@ -2413,10 +2413,6 @@ export default class SpaceRegistry extends Service {
       if (filter.createdBy != null && page.createdBy !== filter.createdBy) continue
       if (filter.parentId != null && page.parentId !== filter.parentId) continue
       if (filter.since != null && page.updatedAt < filter.since) continue
-      if (actorId !== null && actorId !== 'owner') {
-        const status = this.readFor(pageId, actorId, null).status
-        if (status !== 'full' && status !== 'partial') continue
-      }
       const inTitle = page.title.toLowerCase().includes(needle)
       if (inTitle) titles.push({ pageId, title: page.title, inTitle: true })
       else if ((actorId === null || actorId === 'owner' ? text : this.readFor(pageId, actorId,
