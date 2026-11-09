@@ -11,7 +11,10 @@ import {
   CharterRevisionConflict, ResidentArchived, ResidentInputInvalid, ResidentLimitReached, ResidentNotFound,
   ResidentStoreInvalid, ResidentThreadsUnavailable,
 } from './errors.ts'
-import { charterRevisionKey, charterRevisionRecordSchema, residentRecordSchema } from './schema.ts'
+import type { CharterResolver } from './charter-resolvers.ts'
+import { CharterResolvers } from './charter-resolvers.ts'
+import { CharterValidator } from './charter-validation.ts'
+import { charterRevisionKey, charterRevisionRecordSchema, charterSchema, residentRecordSchema } from './schema.ts'
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
 import type { ProvisionRequest, ResidentChange, ResidentChangeListener, ResidentService } from './service.ts'
 import { ResidentId } from './types.ts'
@@ -86,6 +89,9 @@ function parseRecord<T>(schema: ZodType<T>, value: unknown): T {
  */
 export class ResidentRegistry implements ResidentService {
   private readonly listeners = new Set<ResidentChangeListener>()
+  private readonly queues = new Map<ResidentId, Promise<undefined>>()
+  private readonly resolvers = new CharterResolvers()
+  private readonly validator = new CharterValidator(this.resolvers, id => this.isLive(id))
 
   /**
    * @param domain - the opened `resident` domain, closed by the caller.
@@ -101,22 +107,23 @@ export class ResidentRegistry implements ResidentService {
   async provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView> {
     const spec = resolveProvision(request)
     const id = ResidentId(randomUUID())
+    const now = Date.now()
+    const resident = parseRecord(residentRecordSchema, {
+      id, name: spec.name, state: spec.state, charterRevision: 1, createdAt: now,
+    })
+    const revision = parseRecord(charterRevisionRecordSchema, {
+      residentId: id,
+      revision: 1,
+      charter: { ...spec.charter, residentId: id, revision: 1 },
+      approvedBy: storeApproval(approval),
+      createdAt: now,
+    })
+    await this.validator.checkProvision(revision.charter, approval)
     const view = await this.domain.transaction((tx) => {
-      const now = Date.now()
       const residents = tx.table('residents')
       let live = 0
       for (const [, record] of residents.entries()) if (record.state !== 'archived') live += 1
       if (live >= this.maxResidents) throw new ResidentLimitReached(this.maxResidents)
-      const resident = parseRecord(residentRecordSchema, {
-        id, name: spec.name, state: spec.state, charterRevision: 1, createdAt: now,
-      })
-      const revision = parseRecord(charterRevisionRecordSchema, {
-        residentId: id,
-        revision: 1,
-        charter: { ...spec.charter, residentId: id, revision: 1 },
-        approvedBy: storeApproval(approval),
-        createdAt: now,
-      })
       tx.table('charter_revisions').put(charterRevisionKey(id, 1), revision)
       residents.put(id, resident)
       return toView(resident, revision.charter)
@@ -136,12 +143,26 @@ export class ResidentRegistry implements ResidentService {
     return records.map(record => toView(record, this.currentCharter(record)))
   }
 
-  async amendCharter(
+  amendCharter(
     id: ResidentId,
     patch: CharterPatch,
     expectedRevision: number,
     approval?: ApprovalRef,
   ): Promise<ResidentView> {
+    return this.serialized(id, () => this.amend(id, patch, expectedRevision, approval))
+  }
+
+  private async amend(
+    id: ResidentId,
+    patch: CharterPatch,
+    expectedRevision: number,
+    approval: ApprovalRef | undefined,
+  ): Promise<ResidentView> {
+    const base = this.amendableCharter(id, expectedRevision)
+    if (base !== undefined) {
+      const next = parseRecord(charterSchema, { ...base, ...patch, residentId: id, revision: base.revision + 1 })
+      await this.validator.checkAmendment(base, next, approval)
+    }
     const view = await this.domain.transaction((tx) => {
       const now = Date.now()
       const residents = tx.table('residents')
@@ -174,7 +195,15 @@ export class ResidentRegistry implements ResidentService {
     return Promise.reject(new ResidentThreadsUnavailable())
   }
 
-  async archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
+  archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
+    return this.serialized(id, () => this.retire(id, approval))
+  }
+
+  private async retire(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
+    const record = this.domain.table('residents').get(id)
+    if (record !== undefined && record.state !== 'archived') {
+      await this.validator.checkArchive(this.currentCharter(record), approval)
+    }
     const view = await this.domain.transaction((tx) => {
       const now = Date.now()
       const residents = tx.table('residents')
@@ -193,6 +222,10 @@ export class ResidentRegistry implements ResidentService {
     return view
   }
 
+  registerCharterResolver(resolver: CharterResolver): () => void {
+    return this.resolvers.register(resolver)
+  }
+
   onChange(listener: ResidentChangeListener): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
@@ -201,6 +234,40 @@ export class ResidentRegistry implements ResidentService {
   /** Remove every listener; called when the plugin unloads. */
   dispose(): void {
     this.listeners.clear()
+    this.resolvers.clear()
+  }
+
+  /**
+   * Run an operation after earlier operations on the same resident settle.
+   * Validation reads the charter before its transaction, so operations that
+   * change one resident must not interleave between that read and the commit.
+   */
+  private async serialized<T>(id: ResidentId, run: () => Promise<T>): Promise<T> {
+    const result = (this.queues.get(id) ?? Promise.resolve()).then(run)
+    // A failure reaches the caller through `result`; the queue only orders the next operation.
+    const tail = result.then(() => undefined, (_failure: unknown) => undefined)
+    this.queues.set(id, tail)
+    try {
+      return await result
+    } finally {
+      if (this.queues.get(id) === tail) this.queues.delete(id)
+    }
+  }
+
+  private isLive(id: ResidentId): boolean {
+    const record = this.domain.table('residents').get(id)
+    return record !== undefined && record.state !== 'archived'
+  }
+
+  /**
+   * The charter an amendment would build on, or `undefined` when the
+   * transaction is going to refuse it (unknown or archived resident, or a
+   * revision other than the current one) so it can raise the precise error.
+   */
+  private amendableCharter(id: ResidentId, expectedRevision: number): Charter | undefined {
+    const record = this.domain.table('residents').get(id)
+    if (record === undefined || record.state === 'archived' || record.charterRevision !== expectedRevision) return undefined
+    return this.currentCharter(record)
   }
 
   private currentCharter(record: ResidentRecord): Charter {

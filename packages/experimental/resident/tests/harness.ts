@@ -9,6 +9,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
 import * as residentPlugin from '../src/index.ts'
+import { acceptAllResolver } from './charter-fixtures.ts'
 import type { ApprovalRef, CharterDraft, ProvisionRequest } from '../src/index.ts'
 import { DutyId } from '../src/index.ts'
 
@@ -58,7 +59,8 @@ export async function bootStorage(root: string): Promise<Booted> {
 }
 
 /**
- * Compose storage over `root` and load the resident plugin with `config`.
+ * Compose storage over `root` and load the resident plugin with `config`. The
+ * resident registry resolves every charter reference and accepts every approval.
  * @param root - directory the JSON backend stores units in.
  * @param config - plugin config; resolved through the plugin's schema.
  * @returns the context, facility, and warning spy.
@@ -66,6 +68,7 @@ export async function bootStorage(root: string): Promise<Booted> {
 export async function boot(root: string, config: Partial<residentPlugin.Config> = {}): Promise<Booted> {
   const booted = await bootStorage(root)
   await booted.ctx.plugin(residentPlugin, residentPlugin.Config(config))
+  booted.ctx.residents.registerCharterResolver(acceptAllResolver)
   return booted
 }
 

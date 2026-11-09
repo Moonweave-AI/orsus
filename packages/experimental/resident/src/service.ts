@@ -5,6 +5,7 @@
  */
 
 import type { Agent } from '@moonweaveai/dsh-agent'
+import type { CharterResolver } from './charter-resolvers.ts'
 import type {
   ApprovalRef, CharterDraft, CharterPatch, ResidentId, ResidentState, ResidentView, TopicKey,
 } from './types.ts'
@@ -49,8 +50,12 @@ export interface ResidentService {
    * @param request - name, initial charter, and optional initial state.
    * @param approval - the human approval for creating the resident, recorded on revision 1.
    * @returns the stored resident.
-   * @throws ResidentLimitReached when `maxResidents` non-archived residents exist.
    * @throws ResidentInputInvalid when the name or charter violates the stored record schemas.
+   * @throws CharterApprovalRejected when the approval's principal is not a human editor of the charter's persona page.
+   * @throws CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target,
+   *   or exceeds an autonomy cap.
+   * @throws CharterVerificationFailed when a reference or the approval cannot be checked.
+   * @throws ResidentLimitReached when `maxResidents` non-archived residents exist.
    */
   provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>
 
@@ -74,12 +79,18 @@ export interface ResidentService {
    * @param id - resident to amend.
    * @param patch - fields to replace; absent fields keep their current value.
    * @param expectedRevision - the revision the caller read.
-   * @param approval - human approval, recorded on the new revision when present.
+   * @param approval - human approval, required when the patch changes `autonomy`, `budget`, `scopes`, or `escalation`;
+   *   recorded on the new revision when present.
    * @returns the resident at revision `expectedRevision + 1`.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
    * @throws CharterRevisionConflict when `expectedRevision` is not the current revision.
    * @throws ResidentInputInvalid when the patched charter violates the stored record schemas.
+   * @throws CharterApprovalRequired when the patch changes a protected field and no approval is supplied.
+   * @throws CharterApprovalRejected when the approval's principal is not a human editor of the persona page.
+   * @throws CharterInvalid when a changed field names an unknown preset, skill, scope, or escalation target,
+   *   or the charter exceeds an autonomy cap.
+   * @throws CharterVerificationFailed when a reference or the approval cannot be checked.
    */
   amendCharter(
     id: ResidentId,
@@ -104,8 +115,19 @@ export interface ResidentService {
    * @returns the archived resident.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is already archived.
+   * @throws CharterApprovalRejected when the approval's principal is not a human editor of the persona page.
+   * @throws CharterVerificationFailed when the approval cannot be checked.
    */
   archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>
+
+  /**
+   * Contribute answers about the objects charters name and about who may
+   * approve. Provision, amendment, and archive fail with
+   * `CharterVerificationFailed` while no resolver implements a check they need.
+   * @param resolver - the checks the provider owns.
+   * @returns a function that removes the resolver; calling it again has no effect.
+   */
+  registerCharterResolver(resolver: CharterResolver): () => void
 
   /**
    * Subscribe to durable resident changes.

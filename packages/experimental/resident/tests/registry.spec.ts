@@ -7,6 +7,7 @@ import type { ResidentChange } from '../src/index.ts'
 import * as residentPlugin from '../src/index.ts'
 import { ResidentRegistry } from '../src/registry.ts'
 import { charterRevisionKey, residentDomainSpec } from '../src/schema.ts'
+import { acceptAllResolver } from './charter-fixtures.ts'
 import { approval, boot, bootStorage, charterDraft, makeRoot, provisionRequest } from './harness.ts'
 import { Config } from '../src/index.ts'
 
@@ -167,6 +168,7 @@ describe('amendCharter', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-08T09:00:00.000Z') })
     const { ctx, facility } = await bootStorage(await makeRoot())
     const fiber = await ctx.plugin(residentPlugin, residentPlugin.Config({}))
+    ctx.residents.registerCharterResolver(acceptAllResolver)
     const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
     const first = ctx.residents.amendCharter(resident.id, { purpose: 'A' }, 1)
     const second = ctx.residents.amendCharter(resident.id, { purpose: 'B' }, 2)
@@ -307,6 +309,7 @@ describe('onChange', () => {
     const seen: ResidentChange[] = []
     registry.onChange((change) => { seen.push(change) })
     registry.dispose()
+    registry.registerCharterResolver(acceptAllResolver)
     await registry.provision(provisionRequest('Ada'), approval)
     expect(seen).toEqual([])
   })
