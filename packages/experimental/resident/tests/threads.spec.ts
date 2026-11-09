@@ -392,8 +392,14 @@ describe('idle close', () => {
     await prompt(first.ctx, agent.id, 'start')
     await stopHost(first.ctx)
 
-    const second = await bootHost(disk, { script: [textResponse('two')] })
+    const second = await bootHost(disk, { script: [textResponse('direct'), textResponse('two')] })
     const handle = await second.ctx.agents.resume({ resumeSessionId: agent.id, agentOptions: { provider: 'mock', model: 'mock' } })
+    await prompt(second.ctx, agent.id, 'continue directly')
+    expect(second.adapter.requests[0]?.messages).toContainEqual(expect.objectContaining({
+      source: expect.objectContaining({ kind: 'runtime-context', sections: expect.arrayContaining([
+        expect.objectContaining({ name: 'resident:identity' }),
+      ]) }),
+    }))
     expect(await second.ctx.residents.openThread(id, TopicKey('feature/a'))).toBe(handle.agent)
     await second.clock.advance(IDLE)
     expect(only(second, id).state).toBe('closed')

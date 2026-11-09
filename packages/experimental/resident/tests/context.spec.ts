@@ -1,6 +1,7 @@
 /** Required identity is logged by the AgentLoop and scoped to the bound thread. */
 
 import { expect, it } from 'vitest'
+import { assembleContextFor } from '@moonweaveai/dsh-agent'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { CompactionId, compactCheckpointSource } from '@moonweaveai/dsh-compaction'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
@@ -8,7 +9,9 @@ import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { DutyId, TopicKey } from '../src/index.ts'
 import { registerResidentIdentity } from '../src/context.ts'
 import { approval, charterDraft, provisionRequest } from './harness.ts'
-import { bootHost, makeDisk, prompt, storedEvents } from './threads-fixtures.ts'
+import { bootHost, makeDisk, prompt, stopHost, storedEvents } from './threads-fixtures.ts'
+
+const clearedContext = 'Current runtime context: none. Earlier runtime-context snapshots no longer apply.'
 
 it('records current literal identity, restores it after a checkpoint, and clears it for ordinary forks', async () => {
   const host = await bootHost(await makeDisk(), {
@@ -35,14 +38,25 @@ it('records current literal identity, restores it after a checkpoint, and clears
     ],
   } }), approval)
   const agent = await ctx.residents.openThread(id, TopicKey('main'))
+  const diagnostics = assembleContextFor(agent)
+  delete diagnostics.agent
+  const diagnosticPrompt = await ctx.systemPrompt.assemble(diagnostics)
+  expect(diagnosticPrompt.contexts).not.toContainEqual(expect.objectContaining({
+    text: expect.stringContaining('Resident name:'),
+  }))
   const messages = () => agent.session.snapshotEvents().flatMap(event =>
     event.type === 'user/message' && event.data.source.kind === 'runtime-context' ? [event] : [])
   await prompt(ctx, agent.id, 'Start.')
   const [first] = messages()
   expect(first?.data.source).toMatchObject({ sections: [{ name: 'resident:identity' }] })
-  expect(first?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('Escalation: ["Space owner","unresolved-human","Reviewer"]') }])
+  expect(first?.data.content).toEqual([{
+    type: 'text', text: expect.stringContaining('Escalation: ["Space owner","unresolved-human","Reviewer"]'),
+  }])
   expect(first?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('Purpose: "Check {{model}} literally."') }])
-  expect(first?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('Duties: [{"kind":"routine","summary":"Review evidence."},{"kind":"routine","summary":"review"}]') }])
+  expect(first?.data.content).toEqual([{
+    type: 'text',
+    text: expect.stringContaining('Duties: [{"kind":"routine","summary":"Review evidence."},{"kind":"routine","summary":"review"}]'),
+  }])
   await ctx.sessionPersistence.flush()
   expect((await storedEvents(ctx, agent.id)).some(event => event.seq === first?.seq
     && event.type === 'user/message')).toBe(true)
@@ -87,7 +101,19 @@ it('records current literal identity, restores it after a checkpoint, and clears
   expect(await ctx.residentMemory.residentOf(fork.id)).toBeUndefined()
   const current = adapter.requests.at(-1)?.messages.findLast(message =>
     message.role === 'user' && message.source?.kind === 'runtime-context')
-  expect(current?.content).toEqual([{ type: 'text', text: 'Current runtime context: none. Earlier runtime-context snapshots no longer apply.' }])
+  await ctx.sessionPersistence.flush()
+  const compactedLog = await storedEvents(ctx, agent.id)
+  const persistedContexts = compactedLog.filter(event =>
+    event.type === 'user/message' && event.data.source.kind === 'runtime-context')
+  expect(persistedContexts[1]).toMatchObject({ data: { content: first.data.content } })
+  expect(persistedContexts.at(-1)).toMatchObject({
+    data: { content: [{ type: 'text', text: expect.stringContaining('Purpose: "New purpose."') }] },
+  })
+  expect(compactedLog.some(event => event.type === 'compaction/summary' && event.data.shadowedSeqs.includes(first.seq))).toBe(true)
+  const forkLog = await storedEvents(ctx, fork.id)
+  expect(forkLog.findLast(event => event.type === 'user/message' && event.data.source.kind === 'runtime-context'))
+    .toMatchObject({ data: { content: current?.content } })
+  expect(current?.content).toEqual([{ type: 'text', text: clearedContext }])
 })
 
 it('uses the charter identifier when a resident escalation name is unavailable', async () => {
@@ -99,10 +125,78 @@ it('uses the charter identifier when a resident escalation name is unavailable',
   const { agent } = await ctx.agents.create({
     sessionId: SessionId('resident-unresolved-name'),
     agentOptions: { provider: 'mock', model: 'mock' },
-    setup: (agentCtx) => { registerResidentIdentity(agentCtx, () => current, () => undefined, undefined) },
+    setup: (_agentCtx, agent) => { registerResidentIdentity(agent, () => current, () => undefined, undefined) },
   })
   await prompt(ctx, agent.id, 'Start.')
   const context = adapter.requests[0]?.messages.find(message =>
     message.role === 'user' && message.source?.kind === 'runtime-context')
   expect(context?.content).toEqual([{ type: 'text', text: expect.stringContaining(`Escalation: ["${peer.id}"]`) }])
+})
+
+it('keeps the last assembled identity available while an admitted request unwinds during unload', async () => {
+  const host = await bootHost(await makeDisk(), { script: [textResponse('unused')] })
+  const { ctx } = host
+  const residents = ctx.residents
+  const { id } = await residents.provision(provisionRequest('Ada'), approval)
+  const agent = await residents.openThread(id, TopicKey('main'))
+  const held = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  ctx.on('agent/request', async (_event, next) => {
+    held.resolve(undefined)
+    await release.promise
+    return next()
+  })
+  const scope = assembleContextFor(agent)
+  const assembly = await ctx.systemPrompt.assemble(scope)
+  const turn = prompt(ctx, agent.id, 'Start.')
+  await held.promise
+  const unloading = host.unloadResident()
+  try {
+    await expect.poll(() => {
+      try {
+        residents.get(id)
+        return false
+      } catch (error: unknown) {
+        return error instanceof Error && error.message.includes('closed')
+      }
+    }).toBe(true)
+    const refreshed = ctx.systemPrompt.refreshContext(assembly, scope)
+    expect(refreshed.contexts).toContainEqual(expect.objectContaining({
+      name: 'resident:identity', text: expect.stringContaining('Resident name: "Ada"'),
+    }))
+  } finally {
+    release.resolve(undefined)
+    await Promise.all([turn, unloading])
+  }
+  expect(host.adapter.requests).toHaveLength(0)
+})
+
+it('does not attach identity after unload during publication of a directly resumed Agent', async () => {
+  const disk = await makeDisk()
+  const first = await bootHost(disk, { script: [textResponse('one')] })
+  const { id } = await first.ctx.residents.provision(provisionRequest('Ada'), approval)
+  const original = await first.ctx.residents.openThread(id, TopicKey('main'))
+  await prompt(first.ctx, original.id, 'Start.')
+  await stopHost(first.ctx)
+
+  const second = await bootHost(disk, { script: [textResponse('two')] })
+  const held = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  second.ctx.on('agent/created', async ({ agent }) => {
+    if (agent.id !== original.id) return
+    held.resolve(undefined)
+    await release.promise
+  }, { prepend: true })
+  const resumed = second.ctx.agents.resume({ resumeSessionId: original.id, agentOptions: { provider: 'mock', model: 'mock' } })
+  await held.promise
+  try {
+    await second.unloadResident()
+  } finally {
+    release.resolve(undefined)
+  }
+  const { agent } = await resumed
+  await prompt(second.ctx, agent.id, 'Continue.')
+  const current = second.adapter.requests[0]?.messages.findLast(message =>
+    message.role === 'user' && message.source?.kind === 'runtime-context')
+  expect(current?.content).toEqual([{ type: 'text', text: clearedContext }])
 })

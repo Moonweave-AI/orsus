@@ -65,6 +65,8 @@ export class ResidentThreads {
   private readonly handles = new Map<SessionId, AgentHandle>()
   private readonly timers = new Map<SessionId, TimerHandle>()
   private readonly pendingOpens = new Map<AbortController, ResidentId>()
+  private readonly identities = new Map<Agent, () => void>()
+  private readonly stopIdentity: () => void
   private readonly stopIdle: () => void
   private readonly stopArchive: () => void
   private disposed = false
@@ -86,7 +88,16 @@ export class ResidentThreads {
         }
       }
     }, { prepend: true })
-    options.ctx.on('agent/disposed', ({ agent }) => { this.handles.delete(agent.id) })
+    this.stopIdentity = options.ctx.on('agent/created', ({ agent }) => {
+      if (this.disposed) return
+      const thread = options.domain.table('resident_thread').get(agent.id)
+      if (thread !== undefined) this.ensureIdentity(agent, thread.residentId)
+    }, { prepend: true })
+    options.ctx.on('agent/disposed', ({ agent }) => {
+      this.handles.delete(agent.id)
+      this.identities.get(agent)?.()
+      this.identities.delete(agent)
+    })
     for (const [, record] of options.domain.table('resident_thread').entries()) {
       if (record.state === 'open') this.schedule(record)
     }
@@ -119,7 +130,10 @@ export class ResidentThreads {
       await this.write({ residentId, topicKey, sessionId, kind, state: 'open', lastActivityAt: now })
       this.activeResident(residentId)
       const live = services.agents.get(sessionId)
-      if (live !== undefined) return live
+      if (live !== undefined) {
+        this.ensureIdentity(live, residentId)
+        return live
+      }
       const controller = new AbortController()
       this.pendingOpens.set(controller, residentId)
       try {
@@ -147,6 +161,12 @@ export class ResidentThreads {
   async dispose(): Promise<void> {
     this.disposed = true
     this.stopIdle()
+    this.stopIdentity()
+    for (const [agent, dispose] of this.identities) {
+      if (agent.status === 'idle') dispose()
+      else void agent.whenIdle().then(dispose)
+    }
+    this.identities.clear()
     this.stopArchive()
     for (const controller of this.pendingOpens.keys()) controller.abort(new ResidentThreadsClosed())
     for (const timer of this.timers.values()) this.options.clock.clearTimeout(timer)
@@ -170,6 +190,16 @@ export class ResidentThreads {
     const resident = this.options.resident(id)
     if (resident === undefined) throw new ResidentNotFound(id)
     return resident
+  }
+
+  private ensureIdentity(agent: Agent, residentId: ResidentId): void {
+    if (this.identities.has(agent)) return
+    this.identities.set(agent, registerResidentIdentity(
+      agent,
+      () => this.disposed ? undefined : this.resident(residentId),
+      this.options.resident,
+      this.options.humanDisplayName,
+    ))
   }
 
   private services(): ThreadServices {
@@ -226,7 +256,6 @@ export class ResidentThreads {
   private mountPreset(services: ThreadServices, residentId: ResidentId, presetId: string): AgentSetup {
     return async (agentCtx) => {
       await services.presets.mount(agentCtx, presetId)
-      registerResidentIdentity(agentCtx, () => this.resident(residentId), this.options.resident, this.options.humanDisplayName)
       return { commit: () => { this.activeResident(residentId) } }
     }
   }

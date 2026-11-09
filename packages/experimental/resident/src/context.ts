@@ -1,6 +1,6 @@
 /** Required, literal runtime identity for the Agent of a resident thread. */
 
-import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-system-prompt'
 import type { MemberRef, PageRef, ResidentId, ResidentView } from './types.ts'
 import { ACTION_CLASSES } from './types.ts'
@@ -13,25 +13,31 @@ export type ResidentDisplayNameResolver = (page: PageRef, principal: HumanPrinci
 
 /**
  * Register the current identity in the thread Agent's own scope.
- * @param ctx - the thread Agent context.
- * @param current - current charter and identity for the bound resident.
+ * @param agent - the exact thread Agent.
+ * @param current - current charter for the bound resident, or undefined during teardown.
  * @param resident - looks up resident escalation targets.
  * @param humanName - optional Host resolver for scoped human display names.
+ * @returns the disposer of the Agent-scoped context.
  */
 export function registerResidentIdentity(
-  ctx: Context,
-  current: () => ResidentView,
+  agent: Agent,
+  current: () => ResidentView | undefined,
   resident: (id: ResidentId) => ResidentView | undefined,
   humanName: ResidentDisplayNameResolver | undefined,
-): void {
-  ctx.systemPrompt.context({
+): () => void {
+  const { systemPrompt } = agent.ctx
+  let latest = ''
+  return systemPrompt.context({
     name: 'resident:identity',
-    // After the Team identity position, before host-specific context.
-    order: 126,
+    order: systemPrompt.getContextOrder('RESIDENT_IDENTITY'),
     required: true,
     interpolate: false,
-    text: () => {
-      const { name, charter } = current()
+    text: ({ agent: subject }) => {
+      if (subject !== agent) return ''
+      const view = current()
+      // Request preparation may finish during teardown, after the resident store closes.
+      if (view === undefined) return latest
+      const { name, charter } = view
       const duties = charter.duties.map((duty) => {
         const summary = typeof duty.procedure === 'string' ? duty.procedure.split(/\r?\n/, 1)[0] : duty.procedure.skill
         return { kind: duty.kind, summary }
@@ -39,7 +45,7 @@ export function registerResidentIdentity(
       const escalation = charter.escalation.map(member => member.kind === 'agent'
         ? resident(member.resident)?.name ?? member.resident
         : humanName?.(charter.personaPage, member.principal) ?? member.principal)
-      return [
+      latest = [
         `Resident name: ${JSON.stringify(name)}`,
         `Role: ${JSON.stringify(charter.role.title)}`,
         `Purpose: ${JSON.stringify(charter.purpose)}`,
@@ -49,6 +55,7 @@ export function registerResidentIdentity(
         `Escalation: ${JSON.stringify(escalation)}`,
         'Self-summary: ""',
       ].join('\n')
+      return latest
     },
   })
 }
