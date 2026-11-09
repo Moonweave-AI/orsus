@@ -242,6 +242,37 @@ it('keeps legacy submissions without a retained authorizer pending instead of as
   expect(test.ctx.spaceRegistry.snapshot(test.space.id).acceptances).toEqual([])
 })
 
+it('rejects legacy submission of a pinned input without a retained authorizer', async () => {
+  const test = await fixture()
+  const { ctx, registry, space, worker, output } = test
+  const task = await registry.createPage({ spaceId: space.id, kind: 'task', title: 'Use the retained report',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Assess the report as an input.' })
+  await registry.transitionTask(task.page.id, 'queued', 'owner')
+  const { run, workSet } = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: worker.id, actorId: 'owner',
+    readablePageIds: [output.page.id], toolPreset: 'workspace-write' })
+  expect(run.inputPins).toEqual([{ pageId: output.page.id, revisionId: output.revision.id, anchor: null }])
+  expect(run.artifacts).toEqual([])
+  expect(registry.taskOutputPageIds(task.page.id, 'owner')).toEqual([])
+  await test.plugin.dispose()
+  await test.registryPlugin.dispose()
+  const store = await ctx.storageDomain.open(spaceDomainSpec)
+  const { id, ...legacyWork } = workSet
+  try { await store.table('work_sets').put(id, { ...legacyWork, authorizedBy: null }) }
+  finally { await store.close() }
+  await ctx.plugin(SpaceRegistry)
+
+  const restored = ctx.spaceRegistry
+  expect(restored.getRunWorkSet(run.id).authorizedBy).toBeNull()
+  await expect(restored.submitRun(run.id, null, 'The retained report was assessed.')).rejects.toMatchObject({
+    code: 'page/forbidden', message: 'The submitted evidence has no retained authorizer.',
+  })
+  expect(restored.getRun(run.id)).toEqual(run)
+  expect(restored.getPage(task.page.id)?.status).toBe('running')
+  expect(restored.getTaskEvidenceCandidate(task.page.id, 'owner')).toBeUndefined()
+  expect(restored.snapshot(space.id).acceptances).toEqual([])
+  expect(test.prompts).toEqual([])
+})
+
 it('refuses independent review by the retained exact candidate author even when another member owns the run', async () => {
   const test = await fixture()
   const revision = await test.registry.appendRevision(test.output.page.id, test.output.revision.id,
@@ -2092,6 +2123,69 @@ it.each(['unchanged', 'changed_criteria', 'explicit_reopen', 'approved_successor
   expect(registry.getAcceptanceDecision(originalRun.id)).toEqual(originalDecision)
   expect(test.ctx.nativeReviews.get(review.id)?.phase).toBe('approved')
   expect(test.prompts).toHaveLength(mode === 'approved_successor' ? 2 : 1)
+})
+
+it('does not restore an older legacy acceptance selector after a newer accepted attempt', async () => {
+  const test = await fixture()
+  const { ctx, registry, task, space, worker, output } = test
+  const review = await ctx.nativeReviews.request(test.request, () => {})
+  if (review.reviewerSessionId === null) throw new Error('Original reviewer missing')
+  await test.decide(review.id, review.reviewerSessionId, 'approve')
+  const original = registry.getRun(test.started.run.id)
+  const originalDecision = registry.getAcceptanceDecision(original.id)
+  expect(originalDecision).toMatchObject({ id: original.id, ruleId: review.ruleId })
+
+  await registry.reopenTask(task.page.id, 'The report needs a second pass.', 'owner')
+  const { run: next } = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: worker.id, actorId: 'owner',
+    readablePageIds: [task.page.id], toolPreset: 'workspace-write' })
+  expect(next.attempt).toBe(original.attempt + 1)
+  const revision = await registry.appendRevision(output.page.id, output.revision.id, { text: 'A revised, independently checked report.' })
+  await registry.registerRunArtifacts(next.id, 'owner', [{ kind: 'page', pageId: output.page.id, revisionId: revision.id,
+    version: revision.id, evidence: 'Updated measurements were independently checked.' }])
+  await registry.submitRun(next.id, null, 'The updated report is ready.')
+  const nextDecision = await registry.acceptRun(next.id, 'owner', 'Checked the updated measurements.')
+  const newest = registry.getRun(next.id)
+  const agreement = registry.snapshot(space.id).taskMeta.find(item => item.pageId === task.page.id)
+  if (agreement === undefined) throw new Error('Task agreement missing')
+  await registry.saveTask(task.page.id, agreement.revision, { reopenReason: null })
+  const candidate = registry.getTaskEvidenceCandidate(task.page.id, 'owner')
+  expect(candidate).toMatchObject({ runId: next.id })
+
+  await test.plugin.dispose()
+  await test.registryPlugin.dispose()
+  const store = await ctx.storageDomain.open(spaceDomainSpec)
+  try {
+    const meta = store.table('task_meta').get(task.page.id)
+    if (meta === undefined) throw new Error('Task agreement missing')
+    await store.table('task_meta').put(task.page.id, { ...meta, acceptedRunId: null,
+      acceptedDecisionId: undefined, acceptedAt: null, acceptedBy: null })
+  } finally { await store.close() }
+  await ctx.plugin(SpaceRegistry)
+  const restored = ctx.spaceRegistry
+  const repair = vi.spyOn(restored, 'restoreAcceptanceAssociation')
+  try {
+    await ctx.plugin(NativeReviewController, { autoReview: false, autoReviewMaxParallel: 2,
+      runtime: test.runtime, maxReviewsPerTask: 4, reviewDecisionRetryDelayMs: 0,
+      reviewDecisionRetryMaxDelayMs: 30_000, maxReviewDecisionContinuations: 0 })
+    expect(repair).toHaveBeenCalledExactlyOnceWith(original.id, {
+      expectedRevision: original.revision, authorize: expect.any(Function),
+    })
+    await expect(repair.mock.results[0]?.value).resolves.toBe(false)
+  } finally { repair.mockRestore() }
+
+  const snapshot = restored.snapshot(space.id)
+  expect(snapshot.taskMeta.find(item => item.pageId === task.page.id)).toMatchObject({
+    acceptedRunId: null, acceptedAt: null, acceptedBy: null, currentAcceptance: { current: false },
+  })
+  expect(snapshot.audits.some(audit => audit.action === 'acceptance-association-restored')).toBe(false)
+  expect(restored.getPage(task.page.id)?.status).toBe('done')
+  expect(restored.getRun(original.id)).toEqual(original)
+  expect(restored.getRun(newest.id)).toEqual(newest)
+  expect(restored.getAcceptanceDecision(original.id)).toEqual(originalDecision)
+  expect(restored.getAcceptanceDecision(newest.id)).toEqual(nextDecision)
+  expect(restored.getTaskEvidenceCandidate(task.page.id, 'owner')).toEqual(candidate)
+  expect(ctx.nativeReviews.get(review.id)?.phase).toBe('approved')
+  expect(test.prompts).toHaveLength(1)
 })
 
 it('renews the bounded independent review allowance only after the exact evidence version changes', async () => {
