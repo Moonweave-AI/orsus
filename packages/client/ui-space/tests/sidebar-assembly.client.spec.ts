@@ -14,6 +14,7 @@ import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { Session } from '@moonweaveai/dsh-session'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
 
@@ -52,6 +53,89 @@ test('opens a saved page from the Web sidebar and selects the visible row', asyn
   await expect.poll(() => row.getAttribute('aria-current'), { timeout: 5000 }).toBe('page')
   expect(await web.findByText('The field readings are retained.', {}, { timeout: 5000 })).toBeDefined()
   expect(visit).toHaveBeenCalledExactlyOnceWith({ pageId: target.page.id, principalId: 'owner' })
+}, 60_000)
+
+test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
+  const host = await api()
+  let closing = false
+  const admitted: Promise<unknown>[] = []
+  const closed = { ok: false, error: new RemoteError('gateway/internal', 'The test Host is closing', {}) } as const
+  function whileOpen<Request, Result>(handle: (request: Request) => Promise<RemoteResult<Result>>) {
+    return (request: Request): Promise<RemoteResult<Result>> => {
+      if (closing) return Promise.resolve(closed)
+      const call = handle(request)
+      admitted.push(call)
+      return call
+    }
+  }
+
+  try {
+    const space = await host.space.createSpace('Membership review')
+    const observer = await host.space.inviteMember(space.id, null, 'Former observer', 'guest', 'fixture-observer')
+    const invite = vi.fn(host.api.inviteMember)
+    const login = vi.fn(host.api.login)
+    const setRole = vi.fn(host.api.setRole)
+    const remove = vi.fn(host.api.removeMember)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/inviteMember': whileOpen(invite), 'space/login': whileOpen(login), 'space/setRole': whileOpen(setRole),
+      'space/removeMember': whileOpen(remove),
+    } })
+
+    const client = await start()
+    if (client.container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(client.container)
+    const menus = within(document.body)
+    const sidebar = await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 })
+    fireEvent.click(within(sidebar).getByRole('button', { name: en['page.menu'] }))
+    fireEvent.click(await menus.findByRole('menuitem', { name: en['nav.members'] }, { timeout: 5000 }))
+    const dialog = within(await menus.findByRole('dialog', { name: en['page.members'] }, { timeout: 5000 }))
+    const inviteButton = dialog.getByRole('button', { name: en['member.invite'] })
+    const form = inviteButton.closest('form')
+    if (form === null) throw new Error('The member dialog did not render an invite form')
+    const fields = within(form)
+    const signIn = fields.getByRole('button', { name: en['member.login'] })
+    expect(inviteButton).toHaveProperty('disabled', true)
+    expect(signIn).toHaveProperty('disabled', true)
+
+    const name = 'New administrator'
+    const password = 'fixture-admin'
+    fireEvent.change(fields.getByRole('textbox', { name: en['member.name'] }), { target: { value: name } })
+    fireEvent.change(fields.getByLabelText(en['member.password']), { target: { value: password } })
+    fireEvent.click(fields.getByRole('button', { name: en['member.role'] }))
+    fireEvent.click(await menus.findByRole('menuitem', { name: en['role.guest'] }, { timeout: 5000 }))
+    fireEvent.click(inviteButton)
+    const member = await dialog.findByText(name, { exact: true }, { timeout: 5000 })
+    const row = member.parentElement
+    if (row === null) throw new Error('The invited member did not render a member row')
+    const invited = host.space.snapshot(space.id).principals.find(principal => principal.displayName === name)
+    if (invited === undefined) throw new Error('The invite did not create a principal')
+    expect(host.space.snapshot(space.id).members.find(item => item.principalId === invited.id)?.role).toBe('guest')
+    expect(invite).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null, name, password, role: 'guest' })
+
+    const role = within(row).getByRole('button', { name: en['member.role'] })
+    expect(role.textContent).toContain(en['role.guest'])
+    fireEvent.click(role)
+    fireEvent.click(await menus.findByRole('menuitem', { name: en['role.admin'] }, { timeout: 5000 }))
+    await expect.poll(() => role.textContent, { timeout: 5000 }).toContain(en['role.admin'])
+    expect(setRole).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: 'owner', principalId: invited.id, role: 'admin' })
+    expect(host.space.snapshot(space.id).members.find(item => item.principalId === invited.id)?.role).toBe('admin')
+
+    fireEvent.click(signIn)
+    await menus.findByText(en['member.signed'].replace('{name}', name), {}, { timeout: 5000 })
+    expect(login).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, name, password })
+    const signedInDialog = within(menus.getByRole('dialog', { name: en['page.members'] }))
+    const removeName = `${en['member.remove']} Former observer`
+    fireEvent.click(await signedInDialog.findByRole('button', { name: removeName }, { timeout: 5000 }))
+    await expect.poll(() => signedInDialog.queryByRole('button', { name: removeName }), { timeout: 5000 }).toBeNull()
+    expect(remove).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: invited.id, principalId: observer.principalId })
+    expect(host.space.snapshot(space.id).members.find(item => item.principalId === observer.principalId)?.status).toBe('removed')
+  } finally {
+    closing = true
+    await Promise.allSettled(admitted)
+    await host.dispose()
+  }
 }, 60_000)
 
 test('retries Space Session bindings from the Workspace sidebar', async ({ mock, start }) => {
