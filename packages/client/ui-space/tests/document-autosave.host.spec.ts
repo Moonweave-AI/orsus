@@ -1,7 +1,11 @@
 /** Revision acknowledgements from real SQLite saves remain valid for an editor that is still catching up. */
 import { expect, it, vi } from 'vitest'
+import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
+
+// Leave time to release and drain pending operations after two 5s checkpoints.
+const heldResponseTimeout = Math.max(20_000, coverageTestTimeoutOptions(process.env[COVERAGE_TEST_TIMEOUT_ENV]).testTimeout ?? 0)
 
 it('continues from an intermediate local acknowledgement and rejects a separate writer', async () => {
   const host = await api()
@@ -89,7 +93,7 @@ it('rebases a queued edit onto the first save and retains it when a separate wri
   }
 })
 
-it('keeps a newer draft for its own confirmation while the previous edit is committing', async () => {
+it('keeps a newer draft for its own confirmation while the previous edit is committing', { timeout: heldResponseTimeout }, async () => {
   const host = await api()
   const release = Promise.withResolvers<undefined>()
   const pending: Promise<unknown>[] = []
@@ -146,7 +150,7 @@ it('keeps a newer draft for its own confirmation while the previous edit is comm
   }
 })
 
-it('does not publish an old member save acknowledgement into the owner after sign-out', async () => {
+it('does not publish an old member save acknowledgement into the owner after sign-out', { timeout: heldResponseTimeout }, async () => {
   const host = await api()
   const release = Promise.withResolvers<undefined>()
   let committed = false
@@ -173,9 +177,14 @@ it('does not publish an old member save acknowledgement into the owner after sig
     await expect.poll(() => committed, { timeout: 5000 }).toBe(true)
     const stored = host.space.getPage(pageId)?.headRevisionId
     expect(stored).not.toBe(initial)
+    const refresh = vi.spyOn(store, 'refresh')
     store.signOut()
-    const refreshing = store.refresh()
+    const started = refresh.mock.results[0]
+    if (started?.type !== 'return') throw new Error('Sign-out did not start a refresh')
+    const refreshing = started.value
     pending.push(refreshing)
+    expect(refresh).toHaveBeenCalledOnce()
+    refresh.mockRestore()
     const settled = vi.fn()
     void refreshing.then(settled, settled)
     await expect.poll(() => settled, { timeout: 5000 }).toHaveBeenCalledOnce()

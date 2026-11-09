@@ -1,6 +1,7 @@
 /** Store preparation uses real SQLite, permission services, and uploaded file bytes. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { createServer } from 'node:http'
+import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
 import SessionStore from '../../../core/session/src/index.ts'
 import SubprocessLocal from '../../../subprocess/subprocess-local/src/index.ts'
@@ -10,6 +11,9 @@ import BashSandbox from '../../../shell/bash-sandbox/src/index.ts'
 import Approval from '../../../interaction/user-approval/src/index.ts'
 import PermissionPresets from '../../../interaction/permission-presets/src/index.ts'
 import { api, taskComposerFixture } from './space-api.ts'
+
+// Leave time to release and drain pending operations after two 5s checkpoints.
+const heldResponseTimeout = Math.max(20_000, coverageTestTimeoutOptions(process.env[COVERAGE_TEST_TIMEOUT_ENV]).testTimeout ?? 0)
 
 const resources: Awaited<ReturnType<typeof taskComposerFixture>>[] = []
 afterEach(async () => { for (const resource of resources.splice(0)) await resource.host.dispose() })
@@ -75,7 +79,7 @@ it('reuses the prepared selection task after a real runtime failure and preserve
   expect(snapshot.runs).toHaveLength(0)
 })
 
-it('keeps a read-only multi-block task preview unconsumed while its source has a pending edit', async () => {
+it('keeps a read-only multi-block task preview unconsumed while its source has a pending edit', { timeout: heldResponseTimeout }, async () => {
   const { host, store, sourceId, spaceId, agent } = await fixture()
   await mountPermissions(host)
   const blocks = [
@@ -142,7 +146,7 @@ it('keeps a read-only multi-block task preview unconsumed while its source has a
   }
 })
 
-it('keeps a newer composer open when an older selection task creation returns', async () => {
+it('keeps a newer composer open when an older selection task creation returns', { timeout: heldResponseTimeout }, async () => {
   const { host, store, sourceId, spaceId, agent } = await fixture()
   await store.createPage('content', 'New selection')
   const nextId = store.getSnapshot().pageId
