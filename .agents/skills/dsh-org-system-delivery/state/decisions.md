@@ -28,3 +28,11 @@ The Lead appends one entry per parked work package: the work package, the stop c
 
 - Evidence: `memory_request_forget` must record a pending invalidation request in the resident domain, which belongs to another package. The P1-B7 builder added a small Service Definition `ctx.residentMemory` (`ResidentMemoryLink` with `residentOf(session)` and `requestForget(request)`) in tool-memory, provided by the resident package.
 - Applied by the Lead (amended after the P1-B7 review): the Service Definition `ctx.residentMemory` and the branded `ForgetRequestId` move into `packages/experimental/resident`, which also provides them (pending requests in the `resident` domain); tool-memory consumes them. `identifiers.md` lists both. Extra work package `resident-memory-link` does the move after P1-B3; P1-B7 merges after it. Veto inline to have tool-memory open the resident domain directly instead.
+
+### space-peer-auth and Session types
+
+- Stop condition 6. The approved PrincipalMap registration widens four declared Session event types. The persistence review lists `agent/inbox/spliced`, `developer/message`, `session/title-llm-request` and `user/message`.
+- Decision needed. Keep the verified human identity in Host-only Peer metadata, or retain the PrincipalMap entry and review both Session readers.
+- Recommended answer. Use Host-only metadata with the same endpoint restrictions, original expiry, revocation check and persona permission checks.
+- Blocked work. resident-profile-host, U1-5, P1-B10 and P1-Q1.
+- [Proposed amendment](reviews/space-peer-auth-session-isolation-proposed.md).
