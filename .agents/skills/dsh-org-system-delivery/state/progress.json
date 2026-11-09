@@ -44,7 +44,7 @@
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Exact affected coverage passed 1193 tests with one skip and one inherited 15-second timeout. The timed-out scenario passed an isolated instrumented retry. Six changed files still miss 100%. Client entry reached 99.13% lines and 96.77% branches; the Registry reached 97.10% lines and 91.52% branches. The next Client tests target the mounted database table. Independently reviewed mounted Form, Calendar and Timeline tests passed 16 cases with scoped TypeScript. Matching coverage maps now project 347/404 DatabaseView lines and 524/624 branch paths; exact whole affected gate remains open. Independently reviewed SQLite autosave conflict recovery and mounted membership authorization tests passed their focused gates. Reviewed mounted file preview verifies real PNG bytes and revision-bound rectangle annotation. Reviewed MountForm test verifies catalog retry, a real attach/browse/detach and persisted state. Independently reviewed Board/List coverage projects 354/404 DatabaseView lines and 541/624 branches against matching source. Reviewed mounted property button authorization covers inherited and owned properties, revocation and partial receipts. Reviewed Home query verifies five-row limit, expansion, Status sorting and a durable task visit without modifying saved views."
+   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue."
   },
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
@@ -54,7 +54,7 @@
   "removed-ai-comment-reply": {
    "branch": "org/P1/removed-ai-comment-reply",
    "worktree": "../cantilune-org-worktrees/removed-ai-comment-reply",
-   "note": "Owner approved revocation at admission, dispatch and publication. This is the only active Workspace Space source writer. U1 and auth may run read-only checks."
+   "note": "Owner approved revocation at admission, dispatch and publication. This is the only active Workspace Space source writer. U1 and auth may run read-only checks. Review found auxiliary Session title dispatch and controller unload races. Added the disjoint Host-only Session Controller ownership path so the bridge can drain its exact Agent and title work."
   }
  },
  "parked": {},
@@ -141,7 +141,9 @@
   "Scheduled scoped fixed-revision discussion and block styling tests from the latest Registry coverage map.",
   "Parked the separate removed-AI comment reply semantics decision under condition 6. Registry reproduction reached pending mention and shipped source reaches model enqueue. No real provider call was made. Shared coverage work can continue.",
   "Merged reviewed discussion and presentation tests plus the coverage lane budget repair. Lead verified 86 focused Registry tests, the focused native verification case, and both build aggregates. The builder's instrumented owning file passed all 58 cases.",
-  "Owner approved revoking comment reply authority on explicit AI membership removal. Scheduled serialized source ownership with local scripted verification and retained histories."
+  "Owner approved revoking comment reply authority on explicit AI membership removal. Scheduled serialized source ownership with local scripted verification and retained histories.",
+  "Extended approved AI reply implementation scope to the disjoint Session Controller package. Its additive Host creation path returns an owning Agent handle so Space can quiesce automatic work on controller unload. Existing Remote Session creation remains unchanged.",
+  "Lead ran the exact U1 affected gate after restoring the native lane budget: 1223 tests passed, one skipped, six files below 100%. The U1 artifact gates and built saved-view replay passed. Independent review approved the one-line DataFiles test aggregate reference, and both build aggregates passed on the fixed tip."
  ],
  "extra": {
   "clock-port-1": {
@@ -486,7 +488,8 @@
    "deps": [],
    "paths": [
     "packages/workspace/space",
-    "packages/api/space-controller"
+    "packages/api/space-controller",
+    "packages/api/session-controller"
    ],
    "out": "Stop comment-triggered AI replies after explicit membership removal, while preserving Agent archival as a separate operation.",
    "verify": "Keyless tests through comment admission, delayed dispatch and reply publication, including a revocation race and preserved supported legacy inputs.",
