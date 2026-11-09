@@ -46,7 +46,7 @@ it('reports one public error for missing, foreign, future, and invalidated facts
   const foreign = await write(other)
   const future = await write(resident, new Date(now.getTime() + 1))
   const invalid = await write()
-  await memory.invalidate(invalid, now, 'withdrawn', { kind: 'system', job: 'test' })
+  await memory.invalidate(invalid, now, 'withdrawn', { kind: 'human', principal: approval.principal })
   for (const fact of [FactId('missing'), foreign, future, invalid]) {
     await expect(ctx.residentMemory.requestForget({ resident, fact, source, reason: 'withdraw' }))
       .rejects.toMatchObject({ code: 'MEMORY_FACT_NOT_FOUND', message: 'No current fact matches this request.' })
@@ -107,4 +107,42 @@ it('drains an admitted request before unload closes the domain', async () => {
   await expect(recorded).resolves.toMatchObject({ status: 'pending' })
   await unloaded
   expect(Object.values(disk.media.records('resident', 'pending_forget_requests'))).toHaveLength(1)
+})
+
+it('records the validated request when caller-owned fields change during lookup', async () => {
+  const { ctx, disk, resident, other, source, memory, write } = await setup()
+  const fact = await write()
+  const foreign = await write(other)
+  const { id: otherSession } = await ctx.residents.openThread(other, TopicKey('main'))
+  const request = { resident, fact, source: { ...source }, reason: 'withdraw' }
+  const lookupStarted = Promise.withResolvers<boolean>()
+  const lookup = Promise.withResolvers<boolean>()
+  vi.spyOn(memory, 'hasCurrentFact').mockImplementationOnce(() => {
+    lookupStarted.resolve(true)
+    return lookup.promise
+  })
+  const recording = ctx.residentMemory.requestForget(request)
+  await lookupStarted.promise
+  request.fact = foreign
+  request.source.session = otherSession
+  lookup.resolve(true)
+  const receipt = await recording
+  expect(Object.values(disk.media.records('resident', 'pending_forget_requests')))
+    .toEqual([{ resident, fact, source, reason: 'withdraw', id: receipt.id }])
+})
+
+it('rejects malformed direct requests and keeps the resident store reloadable', async () => {
+  const { ctx, disk, resident, session, source, memory, write } = await setup()
+  const fact = await write()
+  const request = { resident, fact, source, reason: 'withdraw' }
+  const lookup = vi.spyOn(memory, 'hasCurrentFact')
+  await expect(ctx.residentMemory.requestForget({ ...request, reason: '' }))
+    .rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+  await expect(ctx.residentMemory.requestForget({ ...request, source: { ...source, seq: -1 } }))
+    .rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+  expect(lookup).not.toHaveBeenCalled()
+  await stopHost(ctx)
+  const restarted = await bootHost(disk)
+  await expect(restarted.ctx.residentMemory.residentOf(session)).resolves.toBe(resident)
+  expect(disk.media.records('resident', 'pending_forget_requests')).toEqual({})
 })

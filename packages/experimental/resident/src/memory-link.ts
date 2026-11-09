@@ -1,14 +1,15 @@
 /** Resident-owned Session lookup and the durable queue for memory withdrawal requests. */
 
 import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
 import { Service, type Context } from '@moonweaveai/cordis'
 import { brandString, type Branded } from '@moonweaveai/dsh-brand'
-import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
-import type { FactId, MemorySource } from '@moonweaveai/dsh-experimental-memory'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import { FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
+import type { MemorySource } from '@moonweaveai/dsh-experimental-memory'
+import { SessionId } from '@moonweaveai/dsh-session'
 import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
 import type { residentDomainSpec } from './schema.ts'
-import type { ResidentId } from './types.ts'
+import { ResidentId } from './types.ts'
 
 /** Identity of one pending forget request. */
 export type ForgetRequestId = Branded<'ForgetRequestId'>
@@ -30,6 +31,20 @@ export interface ForgetRequest {
   /** The tool call that carried the request. */
   readonly source: MemorySource
 }
+
+/** One stored forget request with its provider-issued identity. */
+export interface PendingForgetRequest extends ForgetRequest {
+  readonly id: ForgetRequestId
+}
+
+/** Stored and newly submitted forget requests share the same validation. */
+export const pendingForgetRequestSchema: z.ZodType<PendingForgetRequest> = z.object({
+  id: z.string().min(1).transform(ForgetRequestId),
+  resident: z.string().min(1).transform(ResidentId),
+  fact: z.string().min(1).transform(FactId),
+  reason: z.string().min(1),
+  source: z.object({ session: z.string().min(1).transform(SessionId), seq: z.number().int().nonnegative() }),
+})
 
 /** Whether the request was recorded by this call or was already pending. */
 export type ForgetRequestStatus = 'pending' | 'already-pending'
@@ -97,7 +112,11 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
   /** @inheritDoc */
   async requestForget(request: ForgetRequest): Promise<ForgetReceipt> {
     this.assertOpen()
-    const pending = Promise.resolve().then(() => this.record(request))
+    const owned = pendingForgetRequestSchema.safeParse({ ...request, id: ForgetRequestId(randomUUID()) })
+    if (!owned.success) {
+      throw new MemoryError('A forget request requires a resident id, fact id, nonempty reason, and valid source event.', 'MEMORY_INVALID_REQUEST')
+    }
+    const pending = Promise.resolve().then(() => this.record(owned.data))
     this.pending.add(pending)
     try {
       return await pending
@@ -116,7 +135,7 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
     if (this.closed) throw new MemoryError('Resident memory is shutting down.', 'MEMORY_INVALID_REQUEST')
   }
 
-  private async record(request: ForgetRequest): Promise<ForgetReceipt> {
+  private async record(request: PendingForgetRequest): Promise<ForgetReceipt> {
     verifyOwner(this.domain, request)
     const memory = this.ctx.get('memory')
     if (memory === undefined) throw new MemoryError('Load a memory provider before requesting withdrawal.', 'MEMORY_INVALID_REQUEST')
@@ -129,9 +148,8 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
       const key = JSON.stringify([request.resident, request.fact])
       const pending = requests.get(key)
       if (pending !== undefined) return { id: pending.id, status: 'already-pending' }
-      const id = ForgetRequestId(randomUUID())
-      requests.put(key, { ...request, id })
-      return { id, status: 'pending' }
+      requests.put(key, request)
+      return { id: request.id, status: 'pending' }
     })
   }
 }
