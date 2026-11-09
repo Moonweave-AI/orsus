@@ -59,7 +59,9 @@ describe('ViewKindRegistry', () => {
     registry.register('careless', { validate: () => { throw 'plain' } })
     expect(registry.check('fragile', {}, always)).toEqual({ ok: false, code: 'view/invalid-config',
       message: "view kind 'fragile': the validator of kind 'fragile' failed: boom" })
-    expect(registry.check('careless', {}, always)).toMatchObject({ ok: false, message: expect.stringContaining('plain') })
+    const checked = registry.check('careless', {}, always)
+    expect(checked.ok).toBe(false)
+    if (!checked.ok) expect(checked.message).toContain('plain')
   })
 
   it('recognizes the kinds the shipped database page renders', () => {
