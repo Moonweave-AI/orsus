@@ -153,9 +153,11 @@ test('accepts a submitted human task as the Space owner from Teams', async ({ mo
   if (pageId == null) throw new Error('The manual assignment did not create a task')
   await teamController.humanTask({ pageId, actorId: worker.principalId, action: 'start' })
   await teamController.humanTask({ pageId, actorId: worker.principalId, action: 'submit', note: 'The reading was 3 ms.' })
-  const advance = vi.fn(async (request: Parameters<typeof teamController.humanTask>[0]) => ({
-    ok: true as const, value: await teamController.humanTask(request),
-  }))
+  let closing = false
+  const advance = vi.fn(async (request: Parameters<typeof teamController.humanTask>[0]) => {
+    if (closing) return { ok: false as const, error: new RemoteError('gateway/internal', 'The test Host is closing', {}) }
+    return { ok: true as const, value: await teamController.humanTask(request) }
+  })
   mock.load({ unary: {
     'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
     'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/bindings': host.api.bindings,
@@ -166,7 +168,8 @@ test('accepts a submitted human task as the Space owner from Teams', async ({ mo
     'teams/task': (request: Parameters<typeof teamController.task>[0]) => ({ ok: true, value: teamController.task(request) }),
     'teams/humanTask': advance,
   } })
-  const { container } = await start()
+  const client = await start()
+  const { container } = client
   if (container === undefined) throw new Error('The Teams panel requires the mounted Web shell')
   const web = within(container)
   fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
@@ -176,9 +179,25 @@ test('accepts a submitted human task as the Space owner from Teams', async ({ mo
   expect(accept).toHaveProperty('disabled', true)
   const note = 'Checked the source measurement independently.'
   fireEvent.change(basis, { target: { value: note } })
-  fireEvent.click(accept)
-  await expect.poll(() => registry.getPage(pageId)?.status, { timeout: 5000 }).toBe('done')
-  expect(advance).toHaveBeenCalledExactlyOnceWith({ pageId, actorId: 'owner', action: 'accept', note })
-  expect(registry.snapshot(space.id).runs).toEqual([])
-  expect(mock.log.requests('session/create')).toEqual([])
+  try {
+    fireEvent.click(accept)
+    await expect.poll(() => advance.mock.calls, { timeout: 5000 }).toEqual([[{ pageId, actorId: 'owner', action: 'accept', note }]])
+    const result = advance.mock.results[0]
+    if (result?.type !== 'return') throw new Error('The Host did not start the acceptance operation')
+    await expect(result.value).resolves.toEqual({ ok: true, value: { pageId } })
+
+    const snapshot = registry.snapshot(space.id)
+    expect(snapshot.pages.find(page => page.id === pageId)?.status).toBe('done')
+    expect(snapshot.taskMeta.find(meta => meta.pageId === pageId)?.humanTask?.acceptance).toMatchObject({ acceptedBy: 'owner', note })
+    const activity = registry.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 20, cursor: null }).items
+    expect(activity).toContainEqual(expect.objectContaining({
+      actorId: 'owner', action: 'human-task-accept', detail: note, target: expect.objectContaining({ pageId }),
+    }))
+    expect(snapshot.runs).toEqual([])
+    expect(mock.log.requests('session/create')).toEqual([])
+  } finally {
+    closing = true
+    await Promise.allSettled(advance.mock.results.flatMap(result => result.type === 'return' ? [result.value] : []))
+    await client.flush()
+  }
 }, 60_000)
