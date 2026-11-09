@@ -532,6 +532,45 @@ describe('space writes on SQLite', () => {
     expect(registry.snapshot(space.id).runs).toEqual([])
   })
 
+  it('keeps command preparation tied to an active local mount and an assigned prose record', async () => {
+    const { registry, space } = await boot()
+    const analyst = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Review', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const record = await registry.createPage({ spaceId: space.id, title: 'Command brief', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Compare reports' })
+    const file = await registry.createPage({ spaceId: space.id, title: 'Unstructured file', kind: 'content',
+      bodyKind: 'file', mediaType: 'text/plain', text: 'File bytes', assigneeAgentId: analyst.id })
+    const active = await registry.attachMount(space.id, 'active-directory', 'Local source', null)
+    const detached = await registry.attachMount(space.id, 'old-directory', 'Detached source', null)
+    await registry.detachMount(detached.id)
+    const other = await registry.createSpace('Other Space')
+    const foreign = await registry.attachMount(other.id, 'other-directory', 'Other source', null)
+    const request = { pageId: record.page.id, actorId: 'owner', expectedHeadId: record.revision.id, toolPreset: 'read',
+      instruction: 'Review the source', inputPageIds: [record.page.id], sessionId: null, previewId: null }
+    await expect(registry.prepareRecordRun({ ...request, pageId: file.page.id, expectedHeadId: file.revision.id }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'only an active prose record can be executed' })
+    await expect(registry.prepareRecordRun(request))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'select a responsible AI member before execution' })
+    await registry.updatePage(record.page.id, { assigneeAgentId: analyst.id })
+
+    for (const command of [{ mountId: foreign.id, command: 'compare' }, { mountId: detached.id, command: 'compare' },
+      { mountId: active.id, command: '  ' }]) {
+      await expect(registry.prepareRecordRun({ ...request, command })).rejects.toMatchObject({
+        code: 'page/forbidden', message: 'select an active project and an explicit command',
+      })
+    }
+    expect(registry.getPage(record.page.id)).toMatchObject({ kind: 'content', headRevisionId: record.revision.id })
+    expect(registry.snapshot(space.id)).toMatchObject({ runs: [], workSets: [] })
+
+    const command = { mountId: active.id, command: 'compare' }
+    const preview = await registry.prepareRecordRun({ ...request, command })
+    expect(preview).toMatchObject({ run: null, workSet: null, review: { command } })
+    expect(preview.previewId).toEqual(expect.any(String))
+    const prepared = await registry.prepareRecordRun({ ...request, command, previewId: preview.previewId })
+    expect(prepared).toMatchObject({ previewId: null, run: { phase: 'starting' }, execution: { command } })
+    expect(registry.getPage(record.page.id)).toMatchObject({ kind: 'task', headRevisionId: record.revision.id })
+  })
+
   it('rejects an execution confirmation after its authorizer is removed', async () => {
     const { registry, space } = await boot()
     await registry.setMember(space.id, 'operator', 'admin')
