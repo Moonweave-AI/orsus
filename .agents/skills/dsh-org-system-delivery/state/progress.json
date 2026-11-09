@@ -30,18 +30,20 @@
   "space-registry-coverage-followup",
   "space-controller-coverage",
   "P1-B8",
-  "space-registry-coverage-references"
+  "space-registry-coverage-references",
+  "space-registry-coverage-properties",
+  "space-controller-coverage-conversations"
  ],
  "inProgress": {
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Full-file gate retained. Exact ten-spec Client entry run passed 20 tests and measured 228/230 lines, 116/124 branches, 298/303 statements and 111/112 functions. Shared Registry and controller test additions are ready for merge-forward."
+   "note": "Exact affected coverage passed 1193 tests with one skip and one inherited 15-second timeout. The timed-out scenario passed an isolated instrumented retry. Six changed files still miss 100%. Client entry reached 99.13% lines and 96.77% branches; the Registry reached 97.10% lines and 91.52% branches. The next Client tests target the mounted database table. Independently reviewed mounted Form, Calendar and Timeline tests passed 16 cases with scoped TypeScript. Matching coverage maps now project 347/404 DatabaseView lines and 524/624 branch paths; exact whole affected gate remains open."
   },
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Independent review approved the per-Peer transport restrictions and final test-only follow-up. Built Node and Worker loader smokes, 7 artifact gates, 2 build aggregates and all 43 doc gates passed. Exact affected run passed 1417 tests with one skip. Focused adapter coverage is 100%; inherited Registry is at 96.20% lines and 90.20% branches before the latest shared tests."
+   "note": "Independent review approved the per-Peer transport restrictions and final test-only follow-up. Built Node and Worker loader smokes, 7 artifact gates, 2 build aggregates and all 43 doc gates passed. Exact affected run passed 1417 tests with one skip. Focused adapter coverage is 100%; inherited Registry is at 96.20% lines and 90.20% branches before the latest shared tests. Merge-forward kept auth source and integrated persistence records identical; six owning catalog/graph checks passed."
   }
  },
  "parked": {},
@@ -109,7 +111,12 @@
   "Independent U1-1 fixture re-review approved bounded and drained cancellation tests. The exact ten-spec Client run passed 20 tests, with 228 of 230 Client entry lines and 116 of 124 branches covered. U1-1 is still below the required full-file threshold.",
   "Space peer authentication passed 7 artifact gates, both build aggregates and all 43 documentation gates. Exact 1417 passing tests with one skip left Space Registry and one Space adapter guard below full-file coverage. Scheduled inherited reference and retention tests.",
   "Merged P1-B8 after independent review. Lead verified 432 affected tests at 100% full-file coverage, a keyless built headless replay, both SDK projections, all 7 artifact gates, both build aggregates and all 43 doc gates. The three Session generations are new fixtures and extraction remains opt-in.",
-  "Merged the independent Registry reference and retention tranche after review, 34 focused tests and both build aggregates. No Registry production source changes."
+  "Merged the independent Registry reference and retention tranche after review, 34 focused tests and both build aggregates. No Registry production source changes.",
+  "U1-1 exact affected coverage still missed six full-file thresholds. Lead verified 1193 passes, one skip and one inherited 15-second timeout, then an isolated pass for the timed-out test. The timed-out scenario is byte-identical on both branches. No threshold or timeout was changed.",
+  "Scheduled the next shared Registry tranche for property cleanup and run phases. U1-1 continues disjoint mounted Client tests.",
+  "Scheduled a second shared controller test tranche for retained conversations and authority, disjoint from Registry and Client tests.",
+  "Merged reviewed Registry property cleanup and run-stage persistence cases. Lead verified 81 focused tests, all 7 artifact gates and both build aggregates.",
+  "Merged reviewed controller conversation tests covering private recovery across two real Host instances and collaborator relay authority. Lead verified both tests and both build aggregates."
  ],
  "extra": {
   "clock-port-1": {
@@ -322,6 +329,37 @@
     "U1-1"
    ],
    "reason": "Exact affected coverage still leaves inherited gaps in the shared Registry file."
+  },
+  "space-registry-coverage-properties": {
+   "title": "Cover Registry property removal and run-state behavior",
+   "deps": [
+    "space-registry-coverage-references"
+   ],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Add feature-independent tests that exercise cleanup after deleting property definitions and valid and invalid run transitions.",
+   "verify": "Run focused specs, scoped source TypeScript and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1"
+   ],
+   "reason": "Property and lifecycle branches remain uncovered in the shared Registry file."
+  },
+  "space-controller-coverage-conversations": {
+   "title": "Cover durable Space conversation admission and recovery",
+   "deps": [
+    "space-controller-coverage"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests"
+   ],
+   "out": "Add existing-behavior tests for supported local conversation creation, concurrent open and authority loss or durable resume.",
+   "verify": "Run focused Host tests, scoped source TypeScript and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "Existing conversation admission and recovery remain uncovered in the affected controller file."
   }
  },
  "approvedDecisions": {
