@@ -32,7 +32,10 @@ export interface ReferenceQueryHost {
 export function projectReferences(
   store: ReferenceReadStore, host: ReferenceQueryHost, actorId: string, query: ReferenceQuery,
 ): ReferenceView[] {
-  const grouped = new Map<ReferenceRelationId, { relation: ReferenceRelationRecord; claims: ReferenceClaimView[] }>()
+  const grouped = new Map<ReferenceRelationId, {
+    relation: ReferenceRelationRecord
+    claims: [ReferenceClaimView, ...ReferenceClaimView[]]
+  }>()
   for (const [id, claim] of store.claims.entries()) {
     const relation = store.relations.get(claim.relationId)
     if (relation === undefined || query.fromPageId !== undefined && relation.fromPageId !== query.fromPageId
@@ -45,13 +48,13 @@ export function projectReferences(
     if (query.history !== true && !current) continue
     const view: ReferenceClaimView = { id, ...structuredClone(claim), current,
       canRetract: claim.retractedAt === null && host.canRetract(claim, relation, actorId) }
-    const group = grouped.get(claim.relationId) ?? { relation, claims: [] }
-    group.claims.push(view); grouped.set(claim.relationId, group)
+    const group = grouped.get(claim.relationId)
+    if (group === undefined) grouped.set(claim.relationId, { relation, claims: [view] })
+    else group.claims.push(view)
   }
   return [...grouped].sort(([a], [b]) => a.localeCompare(b)).map(([relationId, group]) => {
     group.claims.sort((a, b) => Number(b.canRetract) - Number(a.canRetract) || a.id.localeCompare(b.id))
     const representative = group.claims[0]
-    if (representative === undefined) throw new Error('A visible relation requires at least one authorized assertion')
     return { id: representative.id, ...structuredClone(group.relation), relationId,
       createdAt: representative.createdAt, createdBy: representative.createdBy, claims: group.claims }
   })
