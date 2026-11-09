@@ -11,6 +11,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
 import * as Domain from '@moonweaveai/dsh-storage-domain'
 import SpaceRegistry from '@moonweaveai/dsh-space'
+import { structuredPlan } from '@moonweaveai/dsh-space/types'
 import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
 import AgentRegistry from '@moonweaveai/dsh-agent'
 import type { Agent } from '@moonweaveai/dsh-agent'
@@ -193,6 +194,93 @@ it('rechecks read-only mode and edit confirmation even for cached successful mut
   expect(denied.isError).toBe(true)
   expect(JSON.stringify(denied)).toContain('APPROVAL_REQUIRED')
   expect(ctx.spaceRegistry.listProjects(space.id, 'owner')).toHaveLength(1)
+})
+
+it('observes and controls a retained project only with current ordinary owner authority', async () => {
+  const { ctx, agent, prompt, run } = await fixture()
+  const registry = ctx.spaceRegistry
+  const space = await registry.createSpace('Independent project review')
+  const profile = { spaceId: space.id, duty: '', instructions: '', modelId: 'fixture/selected',
+    toolPreset: 'workspace-write', avatar: { kind: 'monogram' } } as const
+  const reviewer = await registry.upsertAgent({ ...profile, name: 'Reviewer', mayOwnTasks: false })
+  const delivery = await registry.upsertAgent({ ...profile, name: 'Delivery', mayOwnTasks: true })
+  const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'review-project',
+    project: { title: 'Measured result' } })
+  const other = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'unrelated-project',
+    project: { title: 'Unrelated project' } })
+  const draft = await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', action: 'create_draft',
+    expectedRevision: 0, requestId: 'review-plan', plan: structuredPlan.parse({ goal: 'Deliver a measured result',
+      phases: [{ id: 'measure', title: 'Measure' }], acceptanceRules: ['Independent review of the retained result.'] }) })
+  await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', action: 'activate',
+    expectedRevision: draft.revision, requestId: 'active-review-plan' })
+  const task = await registry.createPage({ spaceId: space.id, kind: 'task', title: 'Verify the result',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  const prerequisite = await registry.createPage({ spaceId: space.id, kind: 'task', title: 'Provide source data',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  await registry.saveTask(task.page.id, 1, { objective: 'Verify the source calculations', expectedOutputs: ['A checked result'],
+    acceptanceCriteria: 'The result matches the source data' })
+  await registry.updatePage(task.page.id, { assigneeAgentId: delivery.id })
+  await registry.relateTask({ taskPageId: task.page.id, actorId: 'owner', requestId: 'link-review-task', expectedRevision: 0,
+    projectIds: [project.projectId], primaryProjectId: project.projectId, dependencyTaskIds: [prerequisite.page.id] })
+
+  const projectRun = (args: object) => run('canti_project_run', { projectId: project.projectId, ...args })
+  const resultValue = (result: Awaited<ReturnType<typeof projectRun>>): unknown => {
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true)
+    const text = result.content.find(item => item.type === 'text')
+    if (text === undefined) throw new Error('The project tool did not return a JSON result')
+    return JSON.parse(text.text)
+  }
+  const observe = { action: 'observe', requestId: 'observe-project' }
+  const start = { action: 'start', reviewerAgentId: reviewer.id, deliveryAgentId: delivery.id, requestId: 'start-project' }
+  const unauthorized = await projectRun(observe)
+  expect(unauthorized.isError).toBe(true)
+  expect(JSON.stringify(unauthorized.content)).toContain('current local-owner conversation prompt')
+  prompt()
+  ctx.permissionPresets.set(agent.session, 'read-only')
+  expect(resultValue(await projectRun(observe))).toEqual({ items: [] })
+  const readOnlyStart = await projectRun(start)
+  expect(readOnlyStart.isError).toBe(true)
+  expect(JSON.stringify(readOnlyStart.content)).toContain('permit reading only')
+  expect(ctx.nativeProjectRuns.list(project.projectId, 'owner')).toEqual([])
+
+  ctx.permissionPresets.set(agent.session, 'workspace-write')
+  const missingMembers = await projectRun({ action: 'start', requestId: 'start-without-members' })
+  expect(missingMembers.isError).toBe(true)
+  expect(JSON.stringify(missingMembers.content)).toContain('select actual independent reviewer and delivery members')
+  const started = resultValue(await projectRun(start))
+  const retained = ctx.nativeProjectRuns.list(project.projectId, 'owner')[0]
+  if (retained === undefined) throw new Error('The project execution was not retained')
+  expect(started).toMatchObject({ id: retained.id, projectId: project.projectId, authorizer: 'owner',
+    initiatorSessionId: agent.id, taskIds: [task.page.id] })
+  await expect.poll(() => ctx.nativeProjectRuns.get(retained.id).phase).toBe('waiting')
+  const waiting = ctx.nativeProjectRuns.get(retained.id)
+  const observation = { items: [{ ...waiting, sourceRepairReceipts: [] }] }
+  expect(resultValue(await projectRun(observe))).toEqual(observation)
+  expect(resultValue(await projectRun({ ...observe, projectRunId: retained.id }))).toEqual(observation)
+  const foreignObservation = await projectRun({ ...observe, projectId: other.projectId, projectRunId: retained.id })
+  expect(foreignObservation.isError).toBe(true)
+  expect(JSON.stringify(foreignObservation.content)).toContain('belongs to another scope')
+
+  const pause = { action: 'pause', projectRunId: retained.id, expectedRevision: waiting.revision, requestId: 'pause-project' }
+  const otherScope = await projectRun({ ...pause, projectId: other.projectId })
+  expect(otherScope.isError).toBe(true)
+  expect(JSON.stringify(otherScope.content)).toContain('belongs to another scope')
+  const stale = await projectRun({ ...pause, expectedRevision: waiting.revision - 1, requestId: 'stale-pause-project' })
+  expect(stale.isError).toBe(true)
+  expect(JSON.stringify(stale.content)).toContain('read its current revision')
+  expect(ctx.nativeProjectRuns.get(retained.id)).toEqual(waiting)
+  expect(resultValue(await projectRun(pause))).toMatchObject({ id: retained.id, phase: 'paused' })
+  const paused = ctx.nativeProjectRuns.get(retained.id)
+  ctx.permissionPresets.set(agent.session, 'read-only')
+  const cancel = { action: 'cancel', projectRunId: retained.id, expectedRevision: paused.revision, requestId: 'cancel-project' }
+  const readOnlyCancel = await projectRun(cancel)
+  expect(readOnlyCancel.isError).toBe(true)
+  expect(JSON.stringify(readOnlyCancel.content)).toContain('permit reading only')
+  expect(ctx.nativeProjectRuns.get(retained.id)).toEqual(paused)
+  ctx.permissionPresets.set(agent.session, 'workspace-write')
+  expect(resultValue(await projectRun(cancel))).toMatchObject({ id: retained.id, phase: 'cancelled' })
+  expect(registry.snapshot(space.id, 'owner').runs).toEqual([])
+  expect(registry.snapshot(space.id, 'owner').acceptances).toEqual([])
 })
 
 it('withdraws controller-owned native registrations on reload and reinstalls existing root Sessions', async () => {
