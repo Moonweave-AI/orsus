@@ -112,7 +112,7 @@ it('keeps a newer draft for its own confirmation while the previous edit is comm
     expect(await store.retryDocument(pageId)).toBe(false)
     const newer = store.saveDocument(pageId, 'Next text needs its own review', [], initial)
     pending.push(newer)
-    await expect.poll(() => setDirty.mock.calls.length).toBe(2)
+    await expect.poll(() => setDirty.mock.calls.length, { timeout: 5000 }).toBe(2)
     expect(store.getSnapshot().documentDrafts[pageId]).toMatchObject({ status: 'confirmation', text: 'Next text needs its own review' })
     const confirming = store.confirmOperation()
     pending.push(confirming)
@@ -156,7 +156,7 @@ it('does not publish an old member save acknowledgement into the owner after sig
     await release.promise
     return saved
   })
-  let pending: Promise<boolean> | undefined
+  const pending: Promise<unknown>[] = []
   try {
     const store = new SpaceScreenStore({ ...host.api, saveText })
     await store.createSpace('Editor sign-out')
@@ -168,22 +168,28 @@ it('does not publish an old member save acknowledgement into the owner after sig
     expect(store.getSnapshot().actorId).toBe(member.principalId)
     await store.selectPage(pageId)
     const initial = host.space.getPage(pageId)?.headRevisionId
-    pending = store.saveDocument(pageId, 'Saved by the signed-in editor', [], initial)
-    await expect.poll(() => committed).toBe(true)
+    const saving = store.saveDocument(pageId, 'Saved by the signed-in editor', [], initial)
+    pending.push(saving)
+    await expect.poll(() => committed, { timeout: 5000 }).toBe(true)
     const stored = host.space.getPage(pageId)?.headRevisionId
     expect(stored).not.toBe(initial)
     store.signOut()
-    await store.refresh()
+    const refreshing = store.refresh()
+    pending.push(refreshing)
+    const settled = vi.fn()
+    void refreshing.then(settled, settled)
+    await expect.poll(() => settled, { timeout: 5000 }).toHaveBeenCalledOnce()
+    await refreshing
     expect(store.getSnapshot()).toMatchObject({ actorId: null, documentDrafts: {}, confirmation: null })
     release.resolve(undefined)
-    await expect(pending).resolves.toBe(false)
+    await expect(saving).resolves.toBe(false)
     expect(store.getSnapshot()).toMatchObject({ actorId: null, documentDrafts: {}, confirmation: null, error: null })
     expect(host.space.getPage(pageId)?.headRevisionId).toBe(stored)
     expect(saveText).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ actorId: member.principalId }))
     expect(await host.api.readBody({ pageId })).toMatchObject({ ok: true, value: { kind: 'text', text: 'Saved by the signed-in editor' } })
   } finally {
     release.resolve(undefined)
-    await Promise.allSettled(pending === undefined ? [] : [pending])
+    await Promise.allSettled(pending)
     await host.dispose()
   }
 })

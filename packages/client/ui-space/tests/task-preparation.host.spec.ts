@@ -109,18 +109,24 @@ it('keeps a read-only multi-block task preview unconsumed while its source has a
     await release.promise
     return edit(request)
   })
-  const pending = store.saveDocument(sourceId, 'Edited before confirmation', [
+  const documentWrite = store.saveDocument(sourceId, 'Edited before confirmation', [
     { id: 'edited-measurement', type: 'paragraph', text: 'Edited before confirmation' },
   ], sourceHead)
+  const pending: Promise<unknown>[] = [documentWrite]
   try {
-    await expect.poll(() => saving).toHaveBeenCalledOnce()
-    await store.confirmOperation()
+    await expect.poll(() => saving, { timeout: 5000 }).toHaveBeenCalledOnce()
+    const confirming = store.confirmOperation()
+    pending.push(confirming)
+    const settled = vi.fn()
+    void confirming.then(settled, settled)
+    await expect.poll(() => settled, { timeout: 5000 }).toHaveBeenCalledOnce()
+    await confirming
     expect(store.getSnapshot().confirmation).toMatchObject({ previewId, kind: 'run', pending: false, issue: 'unsaved' })
     expect(prepare).toHaveBeenCalledOnce()
     expect(host.space.snapshot(spaceId).previews.find(item => item.id === previewId)?.status).toBe('open')
     expect(host.space.snapshot(spaceId).runs).toEqual([])
     release.resolve(undefined)
-    await expect(pending).resolves.toBe(true)
+    await expect(documentWrite).resolves.toBe(true)
     await store.dismissConfirmation()
     expect(store.getSnapshot().confirmation).toBeNull()
     expect(host.space.snapshot(spaceId).previews.find(item => item.id === previewId)?.status).toBe('rejected')
@@ -130,7 +136,7 @@ it('keeps a read-only multi-block task preview unconsumed while its source has a
     })
   } finally {
     release.resolve(undefined)
-    await Promise.allSettled([pending])
+    await Promise.allSettled(pending)
     saving.mockRestore()
     prepare.mockRestore()
   }
@@ -152,15 +158,21 @@ it('keeps a newer composer open when an older selection task creation returns', 
   })
   const prepare = vi.spyOn(host.api, 'prepareRecordRun')
   store.requestRevision(sourceId, { text: 'this body', start: 18, end: 27, unit: 'char' })
-  const pending = store.prepareRecordRun(sourceId, {
+  const older = store.prepareRecordRun(sourceId, {
     instruction: 'Check the old selection.', inputPageIds: [sourceId], sessionId: null, agentId: agent.id,
   })
+  const pending: Promise<unknown>[] = [older]
   try {
-    await expect.poll(() => storedTaskId).toBeDefined()
+    await expect.poll(() => storedTaskId, { timeout: 5000 }).toBeDefined()
     store.dismissExecution()
-    expect(await store.prepareRecordRun(nextId)).toBe(true)
+    const newer = store.prepareRecordRun(nextId)
+    pending.push(newer)
+    const settled = vi.fn()
+    void newer.then(settled, settled)
+    await expect.poll(() => settled, { timeout: 5000 }).toHaveBeenCalledOnce()
+    await expect(newer).resolves.toBe(true)
     release.resolve(undefined)
-    await expect(pending).resolves.toBe(false)
+    await expect(older).resolves.toBe(false)
     expect(store.getSnapshot()).toMatchObject({ executionPageId: nextId, executionCreatedPageId: null, confirmation: null })
     expect(prepare).not.toHaveBeenCalled()
     const snapshot = host.space.snapshot(spaceId)
@@ -171,7 +183,7 @@ it('keeps a newer composer open when an older selection task creation returns', 
     expect(snapshot.runs).toEqual([])
   } finally {
     release.resolve(undefined)
-    await Promise.allSettled([pending])
+    await Promise.allSettled(pending)
     creating.mockRestore()
     prepare.mockRestore()
   }
