@@ -9,6 +9,7 @@ import { isAbsolute, join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
+import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import {
   FactId, MemoryError, MemoryService, TRUST_LEVELS, isTrustAtLeast, resolveRecallQuery, scoreFact, selectRecall,
   type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryEpisode, type MemoryFact, type MemoryItem,
@@ -17,7 +18,7 @@ import {
 import { MemorySqliteError } from './errors.ts'
 import { openMemoryDatabase, type JournalMode } from './schema.ts'
 import { blendRelevance, entityKey, ftsQuery, recencyScore, unitVector } from './search.ts'
-import { ConsolidationSchedule, nextOccurrence, systemClock, type CronRule, type MemoryClock } from './schedule.ts'
+import { ConsolidationSchedule, nextOccurrence, type CronRule } from './schedule.ts'
 import { MemoryStore, type DecayPolicy, type RecallPlan, type StoredVector } from './store.ts'
 
 export { MemorySqliteError } from './errors.ts'
@@ -25,8 +26,6 @@ export type { MemorySqliteErrorCode } from './errors.ts'
 export { MEMORY_SQLITE_SCHEMA_VERSION } from './schema.ts'
 export type { JournalMode } from './schema.ts'
 export { RECALL_WEIGHTS } from './search.ts'
-export { systemClock } from './schedule.ts'
-export type { MemoryClock } from './schedule.ts'
 
 /** Default file below the Harness home, used when `path` is omitted. */
 export const DEFAULT_MEMORY_PATH = 'memory/memory.sqlite'
@@ -62,8 +61,11 @@ export interface MemoryEmbedder {
 
 /** Code-level inputs that a `cordis.yml` row cannot carry. */
 export interface MemorySqliteOptions {
-  /** Time source and timer; defaults to the system clock. */
-  clock?: MemoryClock | undefined
+  /**
+   * Time source and timer; defaults to `systemClock` from `@moonweaveai/dsh-util-time`, whose pending nightly timer
+   * keeps the process alive until the provider is disposed.
+   */
+  clock?: Clock | undefined
   /** Required exactly when `embedding` is configured. */
   embedder?: MemoryEmbedder | undefined
 }
@@ -165,7 +167,7 @@ export class SqliteMemory extends MemoryService {
   readonly config: ResolvedConfig
 
   private readonly store: MemoryStore
-  private readonly clock: MemoryClock
+  private readonly clock: Clock
   private readonly vectors: { readonly config: EmbeddingConfig; readonly embedder: MemoryEmbedder } | undefined
   private readonly abort = new AbortController()
   private readonly pending = new Set<Promise<unknown>>()
@@ -222,7 +224,12 @@ export class SqliteMemory extends MemoryService {
     return this.track(this.search(resolveRecallQuery(query, this.clock.now())))
   }
 
-  /** @inheritDoc */
+  /**
+   * A `supersedes` fact must share at least one entity with the write, compared case- and space-insensitively without
+   * aliases; otherwise the call rejects with {@link MemorySqliteError} `MEMORY_SQLITE_SUPERSEDES_UNRELATED` and
+   * changes nothing.
+   * @inheritDoc
+   */
   async remember(write: MemoryWrite): Promise<FactId> {
     assertDate(write.validFrom, 'validFrom')
     return this.track(this.insert(write))

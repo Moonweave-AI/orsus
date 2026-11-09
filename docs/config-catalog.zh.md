@@ -1281,7 +1281,7 @@ export interface InspectorOptions {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:72`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:74`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
@@ -1590,7 +1590,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:27`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:31`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */

@@ -1,41 +1,10 @@
-/** The clock port and the cron-driven timer behind nightly consolidation. */
+/**
+ * The cron-driven timer behind nightly consolidation, armed on the shared {@link Clock} port.
+ * @module @moonweaveai/dsh-experimental-memory-sqlite/src/schedule
+ */
 
 import { ScheduleId, createCronScheduleRecord } from '@moonweaveai/dsh-schedule'
-
-/**
- * Timer and time source the provider uses. A structural subset of the shared clock port, so a fake clock can replace
- * the system clock in tests.
- */
-export interface MemoryClock {
-  /** @returns the current instant. */
-  now(): Date
-  /**
-   * Run `callback` once after `delayMs`.
-   * @param callback - work to run.
-   * @param delayMs - delay in milliseconds, at most 2^31 - 1.
-   * @returns an opaque handle for {@link clearTimeout}.
-   */
-  setTimeout(callback: () => void, delayMs: number): unknown
-  /**
-   * Cancel a pending timer.
-   * @param handle - value returned by {@link setTimeout}.
-   */
-  clearTimeout(handle: unknown): void
-}
-
-/** The wall clock. Its timers do not keep the process alive. */
-export const systemClock: MemoryClock = {
-  now: () => new Date(),
-  setTimeout: (callback, delayMs) => {
-    const timer = setTimeout(callback, delayMs)
-    timer.unref()
-    return timer
-  },
-  clearTimeout: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>) },
-}
-
-/** Largest delay `setTimeout` accepts; longer waits re-arm when the timer fires early. */
-export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
+import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/dsh-util-time'
 
 /** A five-field cron rule and the IANA zone it is evaluated in. */
 export interface CronRule {
@@ -60,10 +29,14 @@ export function nextOccurrence(rule: CronRule, after: Date): Date {
 
 /**
  * Repeating timer that runs one job at every occurrence of a cron rule. A failed run is reported and the next
- * occurrence is still armed, so one bad night does not stop the schedule.
+ * occurrence is still armed, so one bad night does not stop the schedule. A wait longer than
+ * {@link MAX_CLOCK_DELAY_MS} is split: the timer fires early and re-arms until the occurrence is due.
+ *
+ * On `systemClock` the pending timer keeps the process alive, as platform timers do, until {@link stop} clears it;
+ * the owner calls `stop` on disposal.
  */
 export class ConsolidationSchedule {
-  private handle: unknown
+  private handle: TimerHandle | undefined
   private target = 0
   private stopped = false
   private running: Promise<void> | undefined
@@ -75,7 +48,7 @@ export class ConsolidationSchedule {
    * @param report - receives a rejection from `job`.
    */
   constructor(
-    private readonly clock: MemoryClock,
+    private readonly clock: Clock,
     private readonly rule: CronRule,
     private readonly job: (at: Date) => Promise<void>,
     private readonly report: (error: unknown) => void,
@@ -92,14 +65,14 @@ export class ConsolidationSchedule {
    */
   async stop(): Promise<void> {
     this.stopped = true
-    this.clock.clearTimeout(this.handle)
+    if (this.handle !== undefined) this.clock.clearTimeout(this.handle)
     await this.running
   }
 
   private arm(): void {
     const now = this.clock.now()
     this.target = nextOccurrence(this.rule, now).getTime()
-    this.handle = this.clock.setTimeout(() => { this.fire() }, Math.min(this.target - now.getTime(), MAX_TIMER_DELAY_MS))
+    this.handle = this.clock.setTimeout(() => { this.fire() }, Math.min(this.target - now.getTime(), MAX_CLOCK_DELAY_MS))
   }
 
   private fire(): void {

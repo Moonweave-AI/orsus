@@ -1,6 +1,7 @@
-/** Cron occurrence lookup, the cron timer, and the system clock. */
+/** Cron occurrence lookup and the cron timer. */
 import { describe, expect, it, vi } from 'vitest'
-import { ConsolidationSchedule, MAX_TIMER_DELAY_MS, nextOccurrence, systemClock } from '../src/schedule.ts'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
+import { ConsolidationSchedule, nextOccurrence } from '../src/schedule.ts'
 import { FakeClock, day, deferred } from './support.ts'
 
 describe('nextOccurrence', () => {
@@ -71,28 +72,23 @@ describe('ConsolidationSchedule', () => {
     expect(job).not.toHaveBeenCalled()
   })
 
+  it('stops cleanly before it was started', async () => {
+    const clock = new FakeClock(day(10))
+    const schedule = new ConsolidationSchedule(clock, rule, vi.fn(), () => undefined)
+    await schedule.stop()
+    expect(clock.pendingTimers()).toBe(0)
+  })
+
   it('re-arms when a wait longer than the timer limit fires early', () => {
     const clock = new FakeClock(day(10))
     const job = vi.fn().mockResolvedValue(undefined)
     const yearly = { expression: '0 0 1 1 *', timeZone: 'UTC' }
     const schedule = new ConsolidationSchedule(clock, yearly, job, () => undefined)
     schedule.start()
-    clock.advance(MAX_TIMER_DELAY_MS)
+    clock.advance(MAX_CLOCK_DELAY_MS)
     expect(job).not.toHaveBeenCalled()
     expect(clock.pendingTimers()).toBe(1)
     clock.advance(Date.UTC(2027, 0, 1) - clock.now().getTime())
     expect(job).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('systemClock', () => {
-  it('reads the wall clock and arms a timer that does not keep the process alive and can be cancelled', () => {
-    const before = Date.now()
-    expect(systemClock.now().getTime()).toBeGreaterThanOrEqual(before)
-    const callback = vi.fn()
-    const handle = systemClock.setTimeout(callback, 60_000)
-    expect((handle as { hasRef(): boolean }).hasRef()).toBe(false)
-    systemClock.clearTimeout(handle)
-    expect(callback).not.toHaveBeenCalled()
   })
 })
