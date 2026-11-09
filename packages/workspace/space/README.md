@@ -21,6 +21,8 @@ English | [中文](README.zh.md)
 <a id="access-and-durable-writes"></a>
 ## Access and durable writes
 
+Host adapters can exchange an existing Space sign-in token for its original expiry and a verifier for the active human membership. `resolvePeerLogin` retains only the login hash. The `space/member-removed` event lets adapters immediately end connections for a removed membership.
+
 Verification executor changes update the stable task page and its agreement owner in the same domain transaction. Historical attempts and acceptance decisions retain their original producer identities.
 
 `sessionExecutionOrigins(actorId)` exposes the earliest retained execution offset for each authorized Session. Consumers use this ledger fact with the pre-execution Session prefix to distinguish automatic execution records from user conversations that were later reused; titles are not identity evidence.

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
@@ -429,6 +429,37 @@ describe('space ledger', () => {
     expect(favored.page.favorite).toBe(true)
     expect((await space.setArchived(created.id, true)).archived).toBe(true)
     expect((await space.setArchived(created.id, false)).archived).toBe(false)
+  })
+
+  it('resolves a sign-in for an active human member until its original expiry', async () => {
+    const { ctx, space } = await boot()
+    const start = new Date('2026-11-09T00:00:00Z')
+    vi.setSystemTime(start)
+    try {
+      const { id } = await space.createSpace('Peer login')
+      const member = await space.inviteMember(id, null, 'Member', 'member', 'test-password')
+      const { token } = await space.login(id, member.name, 'test-password')
+      const expiresAt = start.getTime() + 12 * 60 * 60 * 1000
+      const peerLogin = space.resolvePeerLogin(token)
+      expect(peerLogin).toMatchObject({ spaceId: id, principalId: member.principalId, expiresAt })
+      expect(space.resolvePeerLogin('forged-login')).toBeUndefined()
+      const removed = vi.fn()
+      ctx.on('space/member-removed', removed)
+      await space.removeMember(id, 'owner', member.principalId)
+      expect(removed).toHaveBeenCalledWith({ spaceId: id, principalId: member.principalId })
+      expect(peerLogin?.isCurrent()).toBe(false)
+      expect(space.resolvePeerLogin(token)).toBeUndefined()
+      await space.setMember(id, member.principalId, 'member')
+      vi.setSystemTime(expiresAt - 1)
+      const rejoined = space.resolvePeerLogin(token)
+      expect(rejoined?.isCurrent()).toBe(true)
+      vi.setSystemTime(expiresAt)
+      expect(rejoined?.isCurrent()).toBe(false)
+      expect(space.resolvePeerLogin(token)).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+      await ctx.fiber.dispose()
+    }
   })
 
   it('records receipts, sign-in, work sets, acceptance, and database views', async () => {
