@@ -484,7 +484,7 @@ it.each(['member', 'authorizer'] as const)('denies title generation for a mentio
   expect(adapter.requests).toHaveLength(1)
 })
 
-it('reports a revoked mention whose failure cannot be written and recovers the pending receipt on restart', async () => {
+it('reports a refused receipt write and retains the graceful shutdown repair after reopening', async () => {
   const boot = await conversationFixture()
   const { ctx, adapter, space, controller, controllerPlugin, registryPlugin, sqlitePath } = await boot()
   const { created, member, page, mention } = await reviewDiscussion(space)
@@ -505,6 +505,8 @@ it('reports a revoked mention whose failure cannot be written and recovers the p
     database.exec(`CREATE TRIGGER reject_failed_mention BEFORE INSERT ON u_space_comments
       WHEN json_extract(NEW.value, '$.replyState') = 'failed'
       BEGIN SELECT RAISE(ABORT, 'failure receipt unavailable'); END`)
+    const receipt = database.prepare(`SELECT json_extract(value, '$.replyState') AS state,
+      json_extract(value, '$.replyError') AS error FROM u_space_comments WHERE key = ?`)
     try {
       const submitted = await controller.addComment(mention)
       commentId = submitted.comment.id
@@ -520,17 +522,19 @@ it('reports a revoked mention whose failure cannot be written and recovers the p
         expect.objectContaining({ message: expect.stringContaining('failure receipt unavailable') }),
       ])
       expect(space.listComments(page.page.id)).toEqual([expect.objectContaining({ id: commentId, replyState: 'pending' })])
-      expect(database.prepare(`SELECT json_extract(value, '$.replyState') AS state
-        FROM u_space_comments WHERE key = ?`).get(commentId)).toMatchObject({ state: 'pending' })
+      expect(receipt.get(commentId)).toMatchObject({ state: 'pending', error: null })
       expect(adapter.requests).toEqual([])
     } finally {
       release.resolve(undefined)
       prepare.mockRestore()
       database.exec('DROP TRIGGER reject_failed_mention')
     }
+    await controllerPlugin.dispose()
+    await registryPlugin.dispose()
+    expect(receipt.get(commentId)).toMatchObject({
+      state: 'failed', error: expect.stringContaining('interrupted by a host restart'),
+    })
   }
-  await controllerPlugin.dispose()
-  await registryPlugin.dispose()
   const restored = await boot()
   expect(restored.space.listComments(page.page.id)).toEqual([expect.objectContaining({
     id: commentId, replyState: 'failed', replyError: expect.stringContaining('interrupted by a host restart'),
