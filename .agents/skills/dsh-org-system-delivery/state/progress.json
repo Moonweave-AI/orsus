@@ -13,7 +13,8 @@
   "P1-B1",
   "clock-port-1",
   "P1-B2",
-  "P1-B6"
+  "P1-B6",
+  "verify-P1-B2"
  ],
  "inProgress": {
   "U1-1": {
@@ -29,12 +30,7 @@
   "verify-P1-B6": {
    "branch": "org/P1/verify-P1-B6",
    "worktree": "../cantilune-org-worktrees/verify-P1-B6",
-   "note": "Round-1 review found public clock compatibility and idle timer liveness regressions; fix builder started."
-  },
-  "verify-P1-B2": {
-   "branch": "org/P1/verify-P1-B2",
-   "worktree": "../cantilune-org-worktrees/verify-P1-B2",
-   "note": "Isolated ApprovalRef JSDoc correction; independent review found e048af3d omitted archivedBy and unavailable resolver behavior."
+   "note": "Independent review approved 6de0b172. Builder isolated coverage passed 99 tests and 100%; Lead coverage and branch build/doc gates pending."
   }
  },
  "parked": {
@@ -103,7 +99,8 @@
   "Parked P1-B3 and U1-5 under stop condition 6 with dependent work and recommended decisions. Assigned U1-1 and verify-P1-B6 review fixes.",
   "Scheduled P1-B9 and isolated verify-P1-B2 JSDoc fix.",
   "P1-B3 draft 12f33ff4 and U1-5 draft af1765c4 preserve proposed amendments on their branches. P1-B3 focused resident coverage passed 125 tests at 100%, including five in-process Host restarts using durable Session storage. P1-B3 behavior remains parked.",
-  "Parked P1-B9 under stop condition 6. The trusted Session binding depends on P1-B3 and the charter draft format needs an owner decision. Draft 3721453b. Copied the three proposed amendments into integration state for review."
+  "Parked P1-B9 under stop condition 6. The trusted Session binding depends on P1-B3 and the charter draft format needs an owner decision. Draft 3721453b. Copied the three proposed amendments into integration state for review.",
+  "verify-P1-B2 merged locally (8ed5a27, fix 066e9637). Independent review approved the corrected JSDoc; Lead ran the export JSDoc collector scoped to resident, checked four changed Markdown files with verify-md-links and ran git diff --cached --check. All passed, as did pre-commit lint and guards. Full export JSDoc and Markdown link scans were interrupted during host contention."
  ],
  "extra": {
   "clock-port-1": {
