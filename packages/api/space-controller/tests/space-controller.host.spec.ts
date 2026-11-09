@@ -16,6 +16,8 @@ import SpaceRegistry from '@moonweaveai/dsh-space'
 import { contentReferenceLink, parseContentReferenceLink, pageReferences } from '@moonweaveai/dsh-space/references'
 import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
 import AgentRegistry from '@moonweaveai/dsh-agent'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
@@ -29,12 +31,15 @@ import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import * as SessionTurnOutline from '@moonweaveai/dsh-session-turn-outline'
 import { titleProjectionDefinition } from '@moonweaveai/dsh-session-title'
 import { createAssistantMessage, createToolResultMessage, freezeMessage, MessageId, ToolCallId } from '@moonweaveai/dsh-llm'
+import PermissionPresets from '@moonweaveai/dsh-permission-presets'
+import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
 import type { PeerId, RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import { assistantReplyText, BODY_WITHHELD, commentPrompt, REPLY_CLOSING } from '../src/prompt.ts'
 import { embeddedInputResources } from '../src/input.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
+import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface PrincipalMap {
@@ -51,7 +56,7 @@ afterEach(async () => {
   }
 })
 
-async function boot(config: Config = {}) {
+async function boot(config: Config = {}, withAgentLoop = false) {
   const root = await mkdtemp(join(tmpdir(), 'cantilune-space-host-'))
   const ctx = new Context()
   resources.push({ ctx, root })
@@ -64,8 +69,11 @@ async function boot(config: Config = {}) {
   await ctx.plugin(DataTree)
   await ctx.plugin(ProjectGraph)
   ctx.effect(() => ctx.dataTree.register(spaceAdapter(ctx)))
-  await ctx.plugin(SystemPrompt, {})
-  await ctx.plugin(ToolRuntime)
+  if (withAgentLoop) await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
+  else {
+    await ctx.plugin(SystemPrompt, {})
+    await ctx.plugin(ToolRuntime)
+  }
   await ctx.plugin(CantiluneToolRegistry)
   for (const provider of [CantiluneSpace, CantiluneContent, CantiluneWork, CantiluneAgency]) await ctx.plugin(provider)
   await ctx.plugin(SpaceController, config)
@@ -506,6 +514,50 @@ describe('space file commands', () => {
     expect(space.listRevisions(adopted.page.id)).toHaveLength(2)
   })
 
+  it('restores retained mounted text only while the current file still matches its head', async () => {
+    const { ctx, root, controller, space } = await boot()
+    const folder = join(root, 'restore-project')
+    await mkdir(folder)
+    const path = join(folder, 'notes.txt')
+    const binaryPath = join(folder, 'measurement.bin')
+    await writeFile(path, 'Original measurement')
+    await writeFile(binaryPath, Buffer.from([0, 7, 128, 255]))
+    const workspace = await ctx.workspaceRegistry.create(folder, 'Measurements')
+    const created = await controller.createSpace({ title: 'Restoration', mountWorkspaceId: workspace.id })
+    const adopted = await controller.adopt({ actorId: 'owner', spaceId: created.space.id, relativePath: 'notes.txt', title: 'Notes' })
+    const binary = await controller.adopt({ actorId: 'owner', spaceId: created.space.id, relativePath: 'measurement.bin', title: 'Binary measurement' })
+    const pageId = adopted.page.id
+    const saved = await controller.saveMount({ pageId, actorId: 'owner', expectedHeadId: adopted.revision.id, text: 'New measurement' })
+    if (saved.revision === null) throw new Error('The mounted edit was not stored')
+    const restore = { pageId, actorId: 'owner', revisionId: adopted.revision.id, expectedHeadId: saved.revision.id }
+    expect(await controller.readBody({ pageId, revisionId: adopted.revision.id }))
+      .toMatchObject({ kind: 'text', text: 'Original measurement' })
+    await expect(controller.readBody({ pageId, revisionId: binary.revision.id }))
+      .rejects.toThrow('the requested revision does not belong to this page')
+    await expect(controller.restore({ ...restore, revisionId: binary.revision.id }))
+      .rejects.toThrow('this mounted revision has no retained text to restore')
+    await expect(controller.restore({
+      ...restore, pageId: binary.page.id, expectedHeadId: binary.revision.id, revisionId: binary.revision.id,
+    }))
+      .rejects.toThrow('this mounted revision has no retained text to restore')
+    await writeFile(binaryPath, Buffer.from([0, 7, 128, 254]))
+    await expect(controller.readBody({ pageId: binary.page.id, revisionId: binary.revision.id }))
+      .rejects.toThrow('the mounted file no longer matches this revision')
+
+    await writeFile(path, 'External measurement')
+    await expect(controller.restore(restore)).rejects.toMatchObject({ name: 'SpaceRevisionConflictError' })
+    expect(await readFile(path, 'utf8')).toBe('External measurement')
+    expect(space.listRevisions(pageId).map(revision => revision.id)).toEqual([adopted.revision.id, saved.revision.id])
+
+    await writeFile(path, 'New measurement')
+    const restored = await controller.restore(restore)
+    expect(restored).toMatchObject({ previewId: null, revision: { id: expect.any(String), text: 'Original measurement' } })
+    expect(await readFile(path, 'utf8')).toBe('Original measurement')
+    expect(space.getPage(pageId)?.headRevisionId).toBe(restored.revision?.id)
+    expect(space.listRevisions(pageId).map(revision => revision.id))
+      .toEqual([adopted.revision.id, saved.revision.id, restored.revision?.id])
+  })
+
   it('returns uploaded bytes and text, keeps revision history, and refuses stale edits', async () => {
     const { controller, space } = await boot()
     const created = await controller.createSpace({ title: 'Files' })
@@ -525,6 +577,101 @@ describe('space file commands', () => {
     await controller.untrashPage({ pageId: page.page.id })
     expect(space.getPage(page.page.id)?.lifecycle).toBe('active')
   })
+})
+
+it('paginates retained revision metadata and enforces a pinned reader grant', async () => {
+  const { controller, space } = await boot({ revisionPageLimit: 1 })
+  const created = await controller.createSpace({ title: 'Retained revisions' })
+  const first = await controller.createPage({ spaceId: created.space.id, title: 'Measurements',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'First measurement' })
+  const pageId = first.page.id
+  const edited = await controller.saveText({ pageId, actorId: 'owner', expectedHeadId: first.revision.id, text: 'Second measurement' })
+  if (edited.revision === null) throw new Error('The edit was not stored')
+  const second = edited.revision
+  const head = controller.pageRevisions({ pageId, actorId: 'owner' })
+  expect(head).toMatchObject({ items: [{ id: second.id, sequence: second.sequence }], nextBeforeSequence: second.sequence })
+  const history = controller.pageRevisions({ pageId, actorId: 'owner', beforeSequence: head.nextBeforeSequence })
+  expect(history).toMatchObject({ items: [{ id: first.revision.id }], nextBeforeSequence: null })
+  expect(history.items[0]).not.toHaveProperty('text')
+  expect(history.items[0]).not.toHaveProperty('blocks')
+
+  await space.setMember(created.space.id, 'pinned-reader', 'guest')
+  await space.updatePage(pageId, { aclMode: 'restrict' })
+  const grant = { pageId, actorId: 'owner', granteePrincipalId: 'pinned-reader', actions: ['read'] as const,
+    pinRevisionId: first.revision.id, expiresAt: null, previewId: null }
+  const previewId = await space.share(grant)
+  if (previewId !== null) await space.share({ ...grant, previewId })
+  const reader = { pageId, actorId: 'pinned-reader' }
+  expect(controller.pageRevisions(reader)).toEqual(history)
+  expect(controller.pageRevision({ ...reader, revisionId: first.revision.id }).revision.text).toBe('First measurement')
+  const unavailable = { code: 'page/forbidden', message: 'the requested page revision is unavailable' }
+  expect(() => controller.pageRevision({ ...reader, revisionId: second.id })).toThrow(expect.objectContaining(unavailable))
+  expect(() => controller.pageRevision({ ...reader, revisionId: 'missing-revision' })).toThrow(expect.objectContaining(unavailable))
+  await space.removeMember(created.space.id, 'owner', reader.actorId)
+  expect(() => controller.pageRevision({ ...reader, revisionId: first.revision.id })).toThrow(expect.objectContaining(unavailable))
+  expect(() => controller.pageRevisions(reader)).toThrow(expect.objectContaining({ code: 'page/forbidden' }))
+})
+
+it('pages retained task outputs and distinguishes stale history from revoked access', async () => {
+  const { controller, space } = await boot({ revisionPageLimit: 1, autoReview: false })
+  const created = await controller.createSpace({ title: 'Output versions' })
+  const task = await controller.createPage({ spaceId: created.space.id, title: 'Compare measurements',
+    kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  const output = await controller.createPage({ spaceId: created.space.id, title: 'Output report',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'First report' })
+  const taskId = task.page.id
+  const pageId = output.page.id
+  await controller.saveTask({ pageId: taskId, expectedRevision: 1, objective: 'Submit the checked report', outputPageId: pageId })
+  await controller.transitionTask({ pageId: taskId, status: 'queued', actorId: 'owner' })
+  const { run } = await space.startRun({ taskPageId: taskId, ownerPrincipalId: 'owner',
+    readablePageIds: [pageId], toolPreset: 'read-only' })
+  const register = (revisionId: string) => space.registerRunArtifacts(run.id, 'owner',
+    [{ kind: 'page', pageId, revisionId, version: revisionId, evidence: 'Retain the exact report' }])
+  await register(output.revision.id)
+  const save = async (expectedHeadId: string, text: string) => {
+    const next = await controller.saveText({ pageId, actorId: 'owner', expectedHeadId, text })
+    if (next.revision === null) throw new Error('The report revision was not stored')
+    await register(next.revision.id)
+    return next.revision.id
+  }
+  const second = await save(output.revision.id, 'Second report')
+  const selected = await save(second, 'Selected report')
+  await controller.submitRun({ runId: run.id })
+  expect(space.getTaskEvidenceCandidate(taskId, 'owner')?.artifacts).toMatchObject([{ pageId, revisionId: selected }])
+
+  const actorId = 'history-reader'
+  await space.setMember(created.space.id, actorId, 'member')
+  const request = { taskId, actorId }
+  const firstPage = controller.taskOutputHistory(request)
+  expect(firstPage.items).toHaveLength(1)
+  const cursor = firstPage.nextCursor
+  if (cursor === null) throw new Error('The historical report requires a continuation cursor')
+  const secondPage = controller.taskOutputHistory({ ...request, cursor })
+  expect(secondPage.items).toHaveLength(1)
+  expect(secondPage.nextCursor).toBeNull()
+  const history = [...firstPage.items, ...secondPage.items]
+  expect(history.map(item => item.revisionId).toSorted()).toEqual([output.revision.id, second].toSorted())
+  for (const item of history) expect(item).toMatchObject({ pageId, selected: false, workingCopyChanged: true })
+  expect(controller.pageRevision({ pageId, revisionId: output.revision.id, actorId }).revision.text).toBe('First report')
+  expect(() => controller.taskOutputHistory({ ...request, cursor: 'unrecognized-history-cursor' }))
+    .toThrow(expect.objectContaining({ code: 'page/revision-conflict' }))
+
+  await space.removeMember(created.space.id, 'owner', actorId)
+  const unavailable = { code: 'space/forbidden', message: 'This history is no longer available to the current reader.' }
+  expect(() => controller.taskOutputHistory({ ...request, cursor })).toThrow(expect.objectContaining(unavailable))
+
+  const disposable = await controller.createPage({ spaceId: created.space.id, title: 'Unrelated draft',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Disposable text' })
+  await controller.trashPage({ pageId })
+  const draftTrash = await controller.trashPage({ pageId: disposable.page.id })
+  const lastTrashed = draftTrash.page.trashedAt
+  if (lastTrashed === null) throw new Error('The draft did not enter the trash')
+  const afterRetention = new Date(Date.parse(lastTrashed) + 31 * 24 * 60 * 60 * 1000).toISOString()
+  expect(await controller.sweepTrash({ spaceId: created.space.id, now: afterRetention })).toEqual({ purged: 1 })
+  expect(space.getPage(pageId)?.lifecycle).toBe('trashed')
+  expect(await controller.readBody({ pageId, revisionId: output.revision.id })).toMatchObject({ kind: 'text', text: 'First report' })
+  expect(await controller.readBody({ pageId: disposable.page.id, revisionId: disposable.revision.id }))
+    .toEqual({ kind: 'unavailable', reason: 'purged' })
 })
 
 it('acknowledges persisted task revisions and broadcasts only accepted agreement edits', async () => {
@@ -552,6 +699,130 @@ it('acknowledges persisted task revisions and broadcasts only accepted agreement
   expect(published.at(-1)).toEqual({ spaceId: created.space.id, revision: 3,
     objective: 'Compare sources', acceptanceCriteria: 'Cite each source' })
   expect(published).toHaveLength(2)
+})
+
+it('stores a nested task plan and recalculates progress after accepting and dropping items', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Measurement plan' })
+  const createTask = (title: string) => controller.createPage({ spaceId: created.id, title,
+    kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  const task = await createTask('Validate the result')
+  const prerequisite = await createTask('Collect the raw measurements')
+  const request = {
+    taskPageId: task.page.id,
+    items: [
+      { title: 'Review', weight: 0, countable: false, parentIndex: null, orderKey: '1' },
+      { title: 'Compare measurements', weight: 2, countable: true, parentIndex: 0, orderKey: '2' },
+      { title: 'Check the optional source', weight: 3, countable: true, parentIndex: 0, orderKey: '3' },
+    ],
+    dependsOn: [prerequisite.page.id],
+  }
+  expect(await controller.savePlan(request)).toEqual({ planRevision: 1 })
+  const items = () => space.snapshot(created.id).planItems.filter(item => item.taskPageId === task.page.id)
+  const [parent, accepted, dropped] = items().toSorted((a, b) => a.orderKey.localeCompare(b.orderKey))
+  if (parent === undefined || accepted === undefined || dropped === undefined) throw new Error('The plan items were not stored')
+  expect(accepted.parentItemId).toBe(parent.id)
+  expect(dropped.parentItemId).toBe(parent.id)
+  expect(await controller.acceptPlanItem({ itemId: accepted.id, acceptedBy: 'owner' })).toEqual({ itemId: accepted.id })
+  expect(space.snapshot(created.id).planProgress).toMatchObject({ accepted: 2, planned: 5, ratio: 0.4 })
+  expect(await controller.dropPlanItem({ itemId: dropped.id })).toEqual({ itemId: dropped.id })
+  await expect(controller.acceptPlanItem({ itemId: dropped.id, acceptedBy: 'owner' })).rejects.toThrow('a dropped plan item cannot be accepted')
+  await expect(controller.savePlan({ taskPageId: prerequisite.page.id, items: [], dependsOn: [task.page.id] }))
+    .rejects.toThrow('dependency cycle')
+  expect(items()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: accepted.id, state: 'accepted', acceptedBy: 'owner', acceptedAt: expect.any(String) }),
+    expect.objectContaining({ id: dropped.id, state: 'dropped', countable: false }),
+  ]))
+  const saved = space.snapshot(created.id)
+  expect(saved.planProgress).toMatchObject({ accepted: 2, planned: 2, ratio: 1 })
+  expect(saved.taskMeta.find(item => item.pageId === task.page.id)).toMatchObject({ planRevision: 1 })
+})
+
+it('pauses, resumes, and retries a task in the same retained Session', async () => {
+  const { ctx, root, controller, space } = await boot({ autoReview: false }, true)
+  const adapter = new class extends MockAdapter {
+    override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'fixture', name: 'Fixture model' }]) }
+  }(['hang', 'hang', 'hang', 'hang', 'hang'])
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } } })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const { sessionId } = await sessions.create({})
+  const agent = ctx.agents.get(sessionId)
+  if (agent === undefined) throw new Error('The task Session was not published')
+  const { space: created } = await controller.createSpace({ title: 'Execution lifecycle' })
+  const member = await space.upsertAgent({ spaceId: created.id, name: 'Analyst', duty: 'Measure', instructions: 'Use the fixed source.',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const task = await controller.createPage({ spaceId: created.id, title: 'Check measurements', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Measure the reference twice.' })
+  await controller.saveTask({ pageId: task.page.id, expectedRevision: 1,
+    objective: 'Verify the reading', acceptanceCriteria: 'Include the replacement measurement' })
+  const transition = (status: Parameters<typeof controller.transitionTask>[0]['status']) =>
+    controller.transitionTask({ pageId: task.page.id, status, actorId: 'owner' })
+  await transition('queued')
+  await expect(transition('done')).rejects.toThrow('accept the submitted run')
+  await expect(transition('review')).rejects.toThrow('submit the current run')
+  await expect(transition('cancelled')).rejects.toThrow('cancel the task with an explicit reason')
+  await expect(transition('running')).rejects.toThrow('start a task run before changing its execution stage')
+  const start = () => controller.startRun({ taskPageId: task.page.id, ownerPrincipalId: member.id, actorId: 'owner',
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId })
+  const first = await start()
+  expect(first.run).toMatchObject({ sessionId, phase: 'running', attempt: 1 })
+
+  const halt = async (status: 'paused' | 'waiting' | 'failed', calls: number) => {
+    await expect.poll(() => adapter.requests.length).toBe(calls)
+    expect((await transition(status)).page.status).toBe(status)
+    expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+    await agent.whenIdle()
+    expect(space.getRun(first.run.id).phase).toBe(status)
+  }
+  await halt('paused', 1)
+  expect((await transition('running')).page.status).toBe('running')
+  await halt('waiting', 2)
+  expect((await transition('running')).page.status).toBe('running')
+  await halt('failed', 3)
+  await expect.poll(() => space.getRun(first.run.id)).toMatchObject({ sessionId, endedAt: expect.any(String),
+    sessionSeqTo: expect.any(Number),
+    failure: { code: 'manual', message: 'The task was marked failed by owner.' } })
+  expect(agent.session.deriveMessages().filter(message => message.role === 'user'
+    && message.content.some(part => part.type === 'text' && part.text.startsWith('Resume the task from its saved work set'))))
+    .toHaveLength(2)
+
+  await transition('rework')
+  await transition('queued')
+  const second = await start()
+  expect(second.run).toMatchObject({ sessionId, attempt: 2 })
+  await expect.poll(() => adapter.requests.length).toBe(4)
+  const evidence = await controller.createPage({ spaceId: created.id, title: 'Replacement measurement',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'The replacement measurement is 3 ms.' })
+  await space.appendOutput(second.run.id, evidence.revision.id)
+  expect((await controller.submitRun({ runId: second.run.id })).run).toMatchObject({
+    sessionId, phase: 'submitted', outputRevisionIds: [evidence.revision.id],
+  })
+  expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+  await agent.whenIdle()
+  const accepted = await controller.acceptRun({ runId: second.run.id, acceptedBy: 'owner', basis: 'Verified the replacement measurement.' })
+  expect(accepted.acceptance).toMatchObject({ runId: second.run.id, acceptedBy: 'owner', basis: 'Verified the replacement measurement.' })
+  expect(space.getPage(task.page.id)?.status).toBe('done')
+  expect(await controller.reopenTask({ pageId: task.page.id, reason: 'Check a later reference.' })).toEqual({ pageId: task.page.id })
+  expect(space.getPage(task.page.id)?.status).toBe('queued')
+  expect(space.snapshot(created.id).taskMeta.find(meta => meta.pageId === task.page.id)).toMatchObject({
+    reopenReason: 'Check a later reference.', acceptedRunId: null,
+  })
+  const third = await start()
+  await expect.poll(() => adapter.requests.length).toBe(5)
+  expect(await controller.cancelTask({ pageId: task.page.id, actorId: 'owner', reason: 'Use the accepted measurement.' }))
+    .toEqual({ pageId: task.page.id })
+  expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+  await agent.whenIdle()
+  await expect.poll(() => space.getRun(third.run.id)).toMatchObject({
+    attempt: 3, sessionId, phase: 'cancelled', endedAt: expect.any(String), sessionSeqTo: expect.any(Number),
+  })
+  expect(space.getPage(task.page.id)?.status).toBe('cancelled')
+  expect(adapter.requests.map(request => request.sessionId)).toEqual([sessionId, sessionId, sessionId, sessionId, sessionId])
 })
 
 it('refuses a task start without an executable session before creating a run', async () => {
@@ -1250,6 +1521,8 @@ it('rejects external project callers before resolving their requested page', asy
     requestId: 'denied-relations', projectIds: [] })).rejects.toMatchObject({ code: 'space/forbidden' })
   await expect(external.graphOverview({ spaceId: workspace.id, projectId: 'unavailable-project' }))
     .rejects.toMatchObject({ code: 'data/forbidden' })
+  expect(() => external.taskOutputHistory({ taskId: 'unavailable-task', actorId: 'owner' }))
+    .toThrow(expect.objectContaining({ code: 'space/forbidden', message: 'History browsing requires the local product session.' }))
   expect(space.listProjects(workspace.id, 'owner')).toEqual([])
 })
 

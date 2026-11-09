@@ -40,13 +40,19 @@
   "native-verification-coverage-budget",
   "space-registry-coverage-discussions",
   "space-registry-coverage-run-admission",
-  "native-verification-suite-budget"
+  "native-verification-suite-budget",
+  "space-registry-coverage-file-lifecycle",
+  "space-controller-coverage-task-lifecycle",
+  "space-registry-coverage-verification-membership",
+  "space-registry-coverage-retained-evidence",
+  "space-registry-coverage-page-writes",
+  "space-controller-coverage-page-lifecycle"
  ],
  "inProgress": {
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue."
+   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue. Independent review accepted mounted Inbox and stale settings tests through 00809a0b. The same-map projections now cover 550/853 SpacePage lines and 1148/1618 Store lines; these are focused additions, not a new full-file result. Reviewed mounted duplicate/trash/sweep/restore at 056d8e2b. Focused test and scoped TypeScript passed. Same-map projections cover 554/853 SpacePage lines and 1163/1618 Store lines."
   },
   "removed-ai-comment-reply": {
    "branch": "org/P1/removed-ai-comment-reply",
@@ -58,18 +64,35 @@
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
    "note": "Host-only identity and scoped transport are independently approved. Session schemas unchanged, Node/Worker loader checks and build/doc gates passed. Expanded coverage passed 763 tests with one skip and no timeouts. Registry remains at 97.73% lines and 92.53% branches. Registry source is frozen in this branch during the separate owner-approved cleanup."
   },
-  "space-registry-coverage-file-lifecycle": {
-   "branch": "org/P1/space-registry-coverage-file-lifecycle",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-file-lifecycle",
-   "note": "Tests only, using disposable temporary files and existing confirmation policies."
-  },
   "space-registry-unreachable-branches": {
    "branch": "org/P1/space-registry-unreachable-branches",
    "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
-   "note": "Only the two independently verified unreachable branches. Registry source changes in the other worktrees are paused."
+   "note": "Exact source commit 63cf2264 independently approved. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. All seven build:artifacts gates and both build:check aggregates passed."
   }
  },
- "parked": {},
+ "parked": {
+  "space-registry-acceptance-decision": {
+   "condition": 6,
+   "evidence": "Exact Registry coverage recorded zero hits on the null decision ID arm of commitAcceptance. The only ordinary caller uses runId. The only revalidation producer supplies a persisted schema-validated string ruleId.",
+   "decision": "Authorize a private caller-supplied decision ID or retain the guard and leave the full-file coverage gate open.",
+   "recommendation": "Have ordinary acceptance pass runId and revalidation pass its required ruleId as the decision ID. Keep public signatures, validated inputs, persisted keys, behavior and the 100% gate.",
+   "draft": "reviews/space-registry-acceptance-decision-proposed.md",
+   "blocks": [
+    "space-registry-unreachable-branches",
+    "space-peer-auth",
+    "removed-ai-comment-reply",
+    "U1-1",
+    "resident-profile-host",
+    "P1-B10",
+    "U1-2",
+    "U1-3",
+    "U1-4",
+    "U1-5",
+    "U1-6",
+    "P1-Q1"
+   ]
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -165,7 +188,27 @@
   "Merged the reviewed Registry retained run admission and rollback tests. Lead verified 123 tests and both build aggregates.",
   "Merged the independently reviewed native verification suite budget repair. Both previously timed-out cases and all 58 instrumented owning tests passed. Scoped source and both build aggregates passed. Resumed space-peer-auth with the full-file gate intact.",
   "Scheduled shared Registry external-file lifecycle tests while exact auth coverage resumes.",
-  "Owner approved removing only the independently verified unreachable arms in projectOverview and syncCollaborators. The Registry source changes are serialized and the 100% gate is unchanged."
+  "Owner approved removing only the independently verified unreachable arms in projectOverview and syncCollaborators. The Registry source changes are serialized and the 100% gate is unchanged.",
+  "Merged Registry file lifecycle tests at 3608911b after independent review. Lead verified all 91 owning persistence tests and both build:check aggregates on integration.",
+  "Scheduled actual Host controller task plan and lifecycle tests as a separate test-only package.",
+  "Independent reviewer approved 63cf2264 for the two Registry branches. The scoped 146 tests and TypeScript passed. Started the exact affected Registry coverage gate and full build checks.",
+  "Independent review approved U1-1 Inbox test 1dbf10cb. The mounted SQLite-backed case passed with scoped TypeScript. Same-map projection adds 11 covered SpacePage lines and five Store lines. Full-file thresholds remain open.",
+  "Scheduled test-only Registry cases for verification classification, member responsibility and historical Session origins.",
+  "Scheduled test-only retained evidence refresh cases in the owning Registry fixture.",
+  "Independent review approved U1-1 Settings test 00809a0b. The mounted test verifies a concurrent saved setting survives rejection, Host invalidation and retry against the current revision. Focused test and scoped TypeScript passed.",
+  "Merged space-controller-coverage-task-lifecycle at 3e73d373 after independent review. Lead verified all 41 Host controller tests.",
+  "Merged space-registry-coverage-verification-membership at c952245f after independent review. Lead verified all 107 owning verification and persistence tests.",
+  "Merged space-registry-coverage-retained-evidence at 76b76c39 after independent review. Lead verified all 62 owning candidate, workstream, and prerequisite tests.",
+  "The exact Registry cleanup coverage map has no projectOverview fallback and no duplicate human guard. The missing-peer path remains. The 764-test run passed with one skip and the full-file threshold failed.",
+  "Scheduled test-only Registry page validation and Host page lifecycle packages in separate owning fixtures.",
+  "Exact cleanup 63cf2264 passed all seven artifact gates and both build aggregates. Its full-file coverage gate remains open.",
+  "Independent review approved U1-1 mounted duplicate, trash, sweep and restore test 056d8e2b. Scoped case and TypeScript passed.",
+  "Disposable SQLite reproduction confirmed that uploadCommentAttachment on a trashed discussion rejects before page publication but retains an unreferenced blob row and exact bytes with refCount 1 across reopen and trash sweep. The temporary repro was removed. The approved two-branch cleanup has no upload changes.",
+  "Read-only review established a real retained partial writer path to the preserved missing collaborator guard. A membership write failure can leave reciprocal links before the AI member row is written. The test-only page-write package will exercise cleanup via the public deletion and settings methods.",
+  "Independent caller audit found no supported route to a null decision ID in commitAcceptance. Ordinary acceptance supplies a required run ID. Native revalidation supplies a persisted schema-validated string rule ID. This is outside the two approved branches and remains unchanged.",
+  "Merged space-registry-coverage-page-writes at e5dcd0da after independent review. Lead verified all 97 persistence tests. A real partial membership write exercises both paths of the retained missing-peer guard.",
+  "Merged space-controller-coverage-page-lifecycle at 382bdf94 after independent review. Lead verified all 44 Host controller tests.",
+  "Parked the separate private acceptance decision ID change under stop condition 6. Independent caller and V8 evidence exclude null under supported inputs. The two already approved source changes remain isolated."
  ],
  "extra": {
   "clock-port-1": {
@@ -569,7 +612,7 @@
   "space-registry-unreachable-branches": {
    "title": "Remove two unreachable Space Registry branches",
    "deps": [
-    "space-registry-coverage-run-admission"
+    "space-registry-coverage-file-lifecycle"
    ],
    "paths": [
     "packages/workspace/space/src/index.ts"
@@ -582,6 +625,91 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The owner approved only these two independently verified unreachable branches and retained the 100% requirement."
+  },
+  "space-controller-coverage-task-lifecycle": {
+   "title": "Cover task plan and lifecycle controller methods",
+   "deps": [
+    "space-controller-coverage-project-tools"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/space-controller.host.spec.ts"
+   ],
+   "out": "Add tests for reachable task plan and execution lifecycle methods on the actual Host controller.",
+   "verify": "Run the owning instrumented tests, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The full-file controller gate has existing untested task lifecycle paths."
+  },
+  "space-registry-coverage-verification-membership": {
+   "title": "Cover verification classification and member responsibility",
+   "deps": [
+    "space-registry-coverage-file-lifecycle"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/verification.spec.ts",
+    "packages/workspace/space/tests/teams.spec.ts",
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Add real Registry cases for immutable verification classification, member responsibility validation, and historical task Session origins.",
+   "verify": "Run owning tests with instrumented Registry, scoped TypeScript, and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Coverage audit identified reachable behavior in existing fixtures. This package changes only tests."
+  },
+  "space-registry-coverage-retained-evidence": {
+   "title": "Cover refresh of retained task evidence",
+   "deps": [
+    "space-registry-coverage-evidence"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/task-candidate.spec.ts"
+   ],
+   "out": "Use real retained candidate and artifact fixtures to exercise evidence refresh, stale selection, and immutable prior results.",
+   "verify": "Run the owning instrumented tests, scoped TypeScript, and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The coverage audit identified reachable refresh paths in an independent owning test file."
+  },
+  "space-registry-coverage-page-writes": {
+   "title": "Cover page creation and update validation",
+   "deps": [
+    "space-registry-coverage-verification-membership"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise stale page revisions, agent identity validation, project rename, and discussion attachment restrictions through the actual Registry.",
+   "verify": "Run owning tests, scoped TypeScript, focused coverage, and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply",
+    "space-peer-auth"
+   ],
+   "reason": "The exact coverage map identified reachable paths in the existing product fixture."
+  },
+  "space-controller-coverage-page-lifecycle": {
+   "title": "Cover controller page lifecycle and retained revisions",
+   "deps": [
+    "space-controller-coverage-task-lifecycle"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/space-controller.host.spec.ts"
+   ],
+   "out": "Exercise page duplication, trash, recovery, and retained revision queries through the actual Host controller.",
+   "verify": "Run owning tests, scoped TypeScript, focused coverage, and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The exact coverage map identified reachable paths in the existing product fixture."
   }
  },
  "approvedDecisions": {
