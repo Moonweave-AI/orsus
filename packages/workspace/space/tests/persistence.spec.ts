@@ -9,7 +9,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility, descriptorOf } from '@moonweaveai/dsh-storage-domain'
 import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
 import { Config, SqliteStorageBackend } from '@moonweaveai/dsh-storage-sqlite'
-import SpaceRegistry from '../src/index.ts'
+import SpaceRegistry, { pageMutationRevision } from '../src/index.ts'
 import { spaceDomainSpec } from '../src/spec.ts'
 import { spaceBlobPath } from '../src/blob-file.ts'
 
@@ -189,6 +189,13 @@ describe('space comment persistence', () => {
     await restored.trashPage(page.page.id)
     await expect(restored.addComment(request))
       .rejects.toMatchObject({ code: 'page/forbidden', message: 'the discussion page is not active' })
+    const beforeUpload = restored.snapshot(space.id)
+    await expect(restored.uploadCommentAttachment(page.page.id, author.principalId, {
+      fileName: 'too-late.txt', mediaType: 'text/plain', data: Buffer.from('Late attachment').toString('base64'),
+    })).rejects.toMatchObject({ code: 'page/forbidden', message: 'a discussion upload must be a file under its comment page' })
+    expect(restored.snapshot(space.id)).toMatchObject({
+      pages: beforeUpload.pages, revisions: beforeUpload.revisions, comments: beforeUpload.comments,
+    })
     expect(restored.listComments(page.page.id)).toHaveLength(1)
   })
 
@@ -1478,6 +1485,90 @@ describe('space writes on SQLite', () => {
     expect(registry.getSpace(space.id)?.settings.memberCanWriteOwn).toBe(space.settings.memberCanWriteOwn)
   })
 
+  it('requires the current Space revision and an active local page to change its home', async () => {
+    const { registry, space, reopen } = await boot()
+    const other = await registry.createSpace('Other Space')
+    const prose = { kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const home = await registry.createPage({ ...prose, spaceId: space.id, title: 'Active home' })
+    const discarded = await registry.createPage({ ...prose, spaceId: space.id, title: 'Discarded home' })
+    const foreign = await registry.createPage({ ...prose, spaceId: other.id, title: 'Foreign home' })
+    await registry.trashPage(discarded.page.id)
+    const renamed = await registry.renameSpace(space.id, 'Measurement Space', { expectedRevision: space.revision })
+    await expect(registry.renameSpace(space.id, 'Stale title', { expectedRevision: space.revision }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict' })
+    await expect(registry.setArchived(space.id, true, { expectedRevision: space.revision }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict' })
+    await expect(registry.setSpaceHome(space.id, home.page.id, 'owner', { expectedRevision: space.revision }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'space revision changed; refresh before saving its home' })
+    for (const invalid of [discarded, foreign]) {
+      await expect(registry.setSpaceHome(space.id, invalid.page.id, 'owner', { expectedRevision: renamed.revision }))
+        .rejects.toMatchObject({ code: 'page/forbidden', message: 'the home page must be active in this logical space' })
+    }
+    expect(registry.getSpace(space.id)).toEqual(renamed)
+    const assigned = await registry.setSpaceHome(space.id, home.page.id, 'owner', { expectedRevision: renamed.revision })
+    const archived = await registry.setArchived(space.id, true, { expectedRevision: assigned.revision })
+
+    const restored = await reopen()
+    expect(restored.getSpace(space.id)).toEqual(archived)
+    expect(archived).toMatchObject({ title: renamed.title, homeNodeId: home.page.id, lifecycle: 'archived', revision: space.revision + 3 })
+    expect(restored.getPage(home.page.id)).toEqual(home.page)
+    expect(restored.listRevisions(home.page.id)).toEqual([home.revision])
+  })
+
+  it('keeps page history intact when stale trash and purge requests are refused', async () => {
+    const { registry, space, reopen } = await boot()
+    const created = await registry.createPage({ spaceId: space.id, title: 'Measurements', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'First measurement' })
+    const { id } = created.page
+    const last = await registry.appendRevision(id, created.revision.id, { text: 'Current measurement' })
+    const page = registry.getPage(id)
+    if (page === undefined) throw new Error('The current page must exist')
+    await expect(registry.trashPage(id, { expectedStateRevision: pageMutationRevision(created.page) }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict' })
+    await expect(registry.purgePage(id, created.revision.id))
+      .rejects.toMatchObject({ name: 'SpaceRevisionConflictError', pageId: id, expected: created.revision.id, actual: last.id })
+    expect(() => registry.pageRevisions(id, 'owner', 1, 0)).toThrow('the revision cursor must be a positive integer')
+
+    const restored = await reopen()
+    expect(restored.getPage(id)).toEqual(page)
+    expect(restored.listRevisions(id)).toEqual([created.revision, last])
+    const receipts = restored.listReceipts(space.id).filter(receipt => ['page-trashed', 'purge'].includes(receipt.operation))
+    expect(receipts).toHaveLength(2)
+    expect(receipts).toEqual(expect.arrayContaining(['page-trashed', 'purge'].map(operation => expect.objectContaining({
+      operation, status: 'failed', items: [expect.objectContaining({ targetId: id, errorCode: 'page/revision-conflict' })],
+      writtenRevisionIds: [],
+    }))))
+    await restored.trashPage(id, { expectedStateRevision: pageMutationRevision(page) })
+    expect(restored.getPage(id)).toMatchObject({ lifecycle: 'trashed', headRevisionId: last.id })
+    await restored.untrashPage(id)
+    expect(restored.getPage(id)).toMatchObject({ lifecycle: 'active', headRevisionId: last.id })
+    expect(restored.listRevisions(id)).toEqual([created.revision, last])
+  })
+
+  it('refuses to adopt a detached mount or write directory bytes through a prose page', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    const mount = await registry.attachMount(space.id, 'fixture-workspace', null, null, 'host-a')
+    const page = await registry.createPage({ spaceId: space.id, title: 'Prose', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Stored prose' })
+    const file = join(directory, 'source.txt')
+    await writeFile(file, 'Original mounted bytes')
+    await registry.detachMount(mount.id)
+    const writeMountedFile = vi.fn(async () => {
+      await writeFile(file, 'Unconfirmed bytes')
+      return { digest: createHash('sha256').update('Unconfirmed bytes').digest('hex'), byteSize: Buffer.byteLength('Unconfirmed bytes') }
+    })
+    await expect(registry.appendRevision(page.page.id, page.revision.id, { text: 'Unconfirmed prose' }, { writeMountedFile }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'only a mounted page can write directory bytes' })
+    await expect(registry.createPage({ spaceId: space.id, title: 'Detached file', kind: 'content',
+      bodyKind: 'mount-file', mediaType: 'text/plain', mountRelativePath: 'source.txt', mountId: mount.id }))
+      .rejects.toMatchObject({ code: 'page/not-found', message: 'mount is not active in this space' })
+    expect(writeMountedFile).not.toHaveBeenCalled()
+    const restored = await reopen()
+    expect(restored.listPages(space.id)).toEqual([page.page])
+    expect(restored.listRevisions(page.page.id)).toEqual([page.revision])
+    expect(await readFile(file, 'utf8')).toBe('Original mounted bytes')
+  })
+
   it('binds confirmations to their actor, parameters and head, and consumes them once', async () => {
     const { registry, space } = await boot()
     const { page, revision } = await registry.createPage({ spaceId: space.id, title: 'Decision', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'approved' })
@@ -1705,6 +1796,34 @@ describe('space writes on SQLite', () => {
     ])
     expect(attempts.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
     expect(registry.snapshot(destination.id).mounts).toEqual([])
+  })
+
+  it('keeps views, property definitions, and automation within their owning database', async () => {
+    const { registry, space, reopen } = await boot()
+    const prose = { spaceId: space.id, kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const first = await registry.createPage({ ...prose, title: 'Measurements' })
+    const second = await registry.createPage({ ...prose, title: 'Forecast' })
+    const local = await registry.defineDatabase(first.page.id, [{ name: 'Reading', type: 'number' }], 'owner')
+    const other = await registry.defineDatabase(second.page.id, [{ name: 'Estimate', type: 'number' }], 'owner')
+    const [reading] = local.database.properties, [estimate] = other.database.properties
+    if (reading === undefined || estimate === undefined) throw new Error('Both databases must have a column')
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const before = registry.snapshot(space.id)
+    await expect(registry.saveView({ ...local.view, databasePageId: second.page.id }, local.view.id, 'owner'))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'a view cannot change its database' })
+    await expect(registry.savePropertyDefinition({ pageId: first.page.id, actorId: 'owner', scope: 'database',
+      propertyId: estimate.id, name: 'Wrong column', type: 'number', expectedRevision: local.database.revision }))
+      .rejects.toMatchObject({ code: 'page/not-found', message: 'property definition does not exist' })
+    await expect(registry.addTrigger(space.id, first.page.id, estimate.id, agent.id))
+      .rejects.toMatchObject({ code: 'page/not-found', message: 'automation requires a property and agent in this database space' })
+
+    const restored = await reopen()
+    expect(restored.snapshot(space.id)).toMatchObject({ databases: before.databases, views: before.views, triggers: [] })
+    const trigger = await restored.addTrigger(space.id, first.page.id, reading.id, agent.id)
+    expect(restored.snapshot(space.id).triggers).toMatchObject([{
+      id: trigger, databasePageId: first.page.id, propertyId: reading.id, agentId: agent.id,
+    }])
   })
 
   it('updates a saved view in place and recomputes statistics after a grant is revoked', async () => {

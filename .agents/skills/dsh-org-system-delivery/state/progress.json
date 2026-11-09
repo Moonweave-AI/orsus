@@ -46,13 +46,18 @@
   "space-registry-coverage-verification-membership",
   "space-registry-coverage-retained-evidence",
   "space-registry-coverage-page-writes",
-  "space-controller-coverage-page-lifecycle"
+  "space-controller-coverage-page-lifecycle",
+  "space-registry-coverage-evidence-refusals",
+  "space-registry-coverage-workspace-refusals",
+  "U1-1-store-coverage",
+  "space-registry-coverage-delegation",
+  "space-project-save-race-test"
  ],
  "inProgress": {
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue. Independent review accepted mounted Inbox and stale settings tests. The same-map projections now cover 550/853 SpacePage lines and 1148/1618 Store lines; these are focused additions, not a new full-file result. Reviewed mounted duplicate/trash/sweep/restore. Focused test and scoped TypeScript passed. Same-map projections cover 554/853 SpacePage lines and 1163/1618 Store lines. Reviewed real slot startChat and scope guards. Same-source projection reaches 230/230 Client entry lines, 302/303 statements, 112/112 functions and 122/124 branch arms."
+   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue. Independent review accepted mounted Inbox and stale settings tests. The same-map projections now cover 550/853 SpacePage lines and 1148/1618 Store lines; these are focused additions, not a new full-file result. Reviewed mounted duplicate/trash/sweep/restore. Focused test and scoped TypeScript passed. Same-map projections cover 554/853 SpacePage lines and 1163/1618 Store lines. Reviewed real slot startChat and scope guards. Same-source projection reaches 230/230 Client entry lines, 302/303 statements, 112/112 functions and 122/124 branch arms. Independently reviewed mounted Share with authoritative no-write assertions and Home task-plan lifecycle with awaited navigation refresh."
   },
   "removed-ai-comment-reply": {
    "branch": "org/P1/removed-ai-comment-reply",
@@ -67,12 +72,27 @@
   "space-registry-unreachable-branches": {
    "branch": "org/P1/space-registry-unreachable-branches",
    "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
-   "note": "Independent review approved the exact two-branch source change. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. All seven build:artifacts gates and both build:check aggregates passed."
+   "note": "Independent review approved the exact two-branch source change. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. All seven build:artifacts gates and both build:check aggregates passed. After merging the reviewed baseline tests into the candidate, the exact run passed 777 tests with one skip. Registry reached 98.40% lines, 93.31% branches, 96.10% statements and 99.32% functions. The full-file gate remains open."
   },
   "space-registry-acceptance-decision": {
    "branch": "org/P1/space-registry-acceptance-decision",
    "worktree": "../cantilune-org-worktrees/space-registry-acceptance-decision",
-   "note": "Independent review approved the isolated third branch. All 59 focused Registry tests, three native revalidation tests and scoped TypeScript passed. Whole-file coverage and builds still apply."
+   "note": "Independent review approved the isolated third branch. All 59 focused Registry tests, three native revalidation tests and scoped TypeScript passed. Whole-file coverage and builds still apply. All seven artifact gates and both aggregate checks passed. The exact whole-file run remains below 100%. Exact run measured 98.39% lines and 93.32% branches, with 776 passing, one skip and one inherited linked-project compare-and-swap test failing its assumed winner. The test-only repair is separate."
+  },
+  "space-registry-remaining-invariants": {
+   "branch": "org/P1/space-registry-remaining-invariants",
+   "worktree": "../cantilune-org-worktrees/space-registry-remaining-invariants",
+   "note": "Exact three verified cleanups and two approved local coverage annotations independently reviewed. All 130 owning tests and scoped TypeScript passed. Focused V8 omits the two annotated defaults and measures the neighboring cases. Whole-file coverage and builds remain required."
+  },
+  "space-reference-nonempty-projection": {
+   "branch": "org/P1/space-reference-nonempty-projection",
+   "worktree": "../cantilune-org-worktrees/space-reference-nonempty-projection",
+   "note": "Independent review approved the private grouping change. Exact affected module run passed 159 tests at 100% lines, statements, branches and functions. Scoped TypeScript passed. Combined build and Registry gate remain."
+  },
+  "space-registry-coverage-execution-views": {
+   "branch": "org/P1/space-registry-coverage-execution-views",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-execution-views",
+   "note": "Test-only on disposable retained fixtures."
   }
  },
  "parked": {},
@@ -195,7 +215,24 @@
   "The owner approved the separate acceptance decision ID cleanup. Independent review and focused Registry, native revalidation and scoped TypeScript passed.",
   "The owner requested a stopping point after P0 and P1 are both complete. P2 will not start in this invocation.",
   "Independent audit verified the repeated null-authorizer check after requireExecutionWorkSet in createWorkSetPage. It remains outside the three approved source changes.",
-  "The repository-reference gate flagged short commit IDs in delivery state prose. The references were replaced with stable work package names or descriptions."
+  "The repository-reference gate flagged short commit IDs in delivery state prose. The references were replaced with stable work package names or descriptions.",
+  "The exact two-branch retest after the shared test tranches passed 777 tests with one skip and no failures. The unchanged Registry full-file gate reached 98.40% lines and 93.31% branches.",
+  "The document aggregate passed 42 gates and flagged only the delivery commit references. The corrected repository-reference gate passed separately, and the regular push typecheck passed.",
+  "Scheduled isolated U1-1 Store coverage for task preparation and document interaction fixtures.",
+  "Scheduled two test-only Registry tranches for retained evidence and workspace mutation refusals based on the latest exact map.",
+  "All seven artifact gates and both aggregate checks passed for the three approved Registry changes. The exact whole-file coverage run continues.",
+  "Parked a single batched decision on three additional proven Registry invariants and the local coverage treatment of two required exhaustive defaults. The runtime guards remain unchanged pending the owner.",
+  "The owner approved the three verified invariant cleanups and exactly two local V8 annotations on the retained exhaustive defaults.",
+  "Merged space-registry-coverage-evidence-refusals after independent review and Lead verification of all 26 owning tests.",
+  "Merged space-registry-coverage-workspace-refusals after independent review and Lead verification of all 101 owning tests.",
+  "Independent review accepted the verified Registry invariants and two exact closed-union annotations. Scoped tests and V8 behavior passed. Scheduled test-only Work Set and reader projection cases.",
+  "The changed internal reference projection passed 159 tests and the Cordis catalog check. Its one remaining branch and statement are the impossible empty claim group. Parked a separate typed nonempty group proposal and a bounded policy for equivalent P1 Space cleanups.",
+  "The owner approved the nonempty reference projection and the same rule for future private P1 Space redundancies. Each needs independent proof and review. Public API, persisted formats, runtime authorization, new V8 exclusions and thresholds are outside that policy.",
+  "Merged the independently reviewed Store cases into U1-1. Lead verified 20 owning tests and 42 related tests after that merge.",
+  "The three-change exact run exposed an inherited concurrent linked-project test assumption. It observed one successful write and one conflict, with the second request winning. Scheduled a test-only check for the actual winner and durable bytes.",
+  "The affected internal reference projection passed 159 tests at 100% per-file coverage after independent review. Scheduled test-only Registry execution view and button cases.",
+  "Merged space-registry-coverage-delegation after independent review and Lead verification of all 18 owning tests.",
+  "Merged space-project-save-race-test after independent review and Lead verification of all 44 owning tests."
  ],
  "extra": {
   "clock-port-1": {
@@ -714,6 +751,143 @@
     "removed-ai-comment-reply"
    ],
    "reason": "Owner approved this independently verified unreachable branch."
+  },
+  "U1-1-store-coverage": {
+   "title": "Cover Space Store task and document interactions",
+   "deps": [
+    "P0-4"
+   ],
+   "paths": [
+    "packages/client/ui-space/tests/task-preparation.host.spec.ts",
+    "packages/client/ui-space/tests/document-autosave.host.spec.ts"
+   ],
+   "out": "Exercise existing Space Store behavior against the actual Host and SQLite fixtures.",
+   "verify": "Run focused instrumented Store owners, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "The U1-1 Store full-file threshold still has reachable task and document gaps."
+  },
+  "space-registry-coverage-evidence-refusals": {
+   "title": "Cover retained evidence refusals",
+   "deps": [
+    "space-registry-coverage-retained-evidence"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/task-candidate.spec.ts"
+   ],
+   "out": "Exercise candidate and artifact mismatch, authority, revision, and terminal retention refusals through real Registry methods.",
+   "verify": "Run owning tests, scoped TypeScript, instrumented Registry coverage and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The latest exact Registry coverage identified these reachable paths in separate existing fixtures."
+  },
+  "space-registry-coverage-workspace-refusals": {
+   "title": "Cover page and workspace mutation refusals",
+   "deps": [
+    "space-registry-coverage-page-writes"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise stale workspace settings, page lifecycle, directory writer, database or mount refusals through real Registry methods.",
+   "verify": "Run owning tests, scoped TypeScript, instrumented Registry coverage and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The latest exact Registry coverage identified these reachable paths in separate existing fixtures."
+  },
+  "space-registry-remaining-invariants": {
+   "title": "Clean verified Registry invariants",
+   "deps": [
+    "space-registry-coverage-page-writes"
+   ],
+   "paths": [
+    "packages/workspace/space/src/index.ts",
+    "packages/workspace/space/src/reference-query.ts"
+   ],
+   "out": "Apply only three verified internal cleanups and two local V8 closed-union annotations.",
+   "verify": "Independent review, owning tests and TypeScript, exact instrumented maps, and existing build and coverage gates.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The owner approved this exact set of verified invariants and the two local annotations."
+  },
+  "space-registry-coverage-delegation": {
+   "title": "Cover delegation and reader projection refusals",
+   "deps": [
+    "space-registry-coverage-workspace-refusals"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/work-set-history.spec.ts",
+    "packages/workspace/space/tests/verification.spec.ts"
+   ],
+   "out": "Exercise old and unavailable Work Sets, current scope and visible reader projections using real retained fixtures.",
+   "verify": "Run owning tests, scoped TypeScript, instrumented Registry coverage and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Exact coverage identified reachable delegation and projection paths after the shared Registry tranches."
+  },
+  "space-reference-nonempty-projection": {
+   "title": "Keep authorized reference claim groups nonempty",
+   "deps": [
+    "space-registry-coverage-workspace-refusals"
+   ],
+   "paths": [
+    "packages/workspace/space/src/reference-query.ts"
+   ],
+   "out": "Initialize each private claim group with its first authorized claim. Preserve decoded-row checks, authorization, order and public output.",
+   "verify": "Independent review, focused reference owners, and exact affected file coverage and builds.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The owner approved the proved nonempty invariant and equivalent independently verified P1 Space cleanups."
+  },
+  "space-project-save-race-test": {
+   "title": "Verify the actual winning concurrent project save",
+   "deps": [
+    "space-controller-coverage-page-lifecycle"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/space-controller.host.spec.ts"
+   ],
+   "out": "Keep the concurrent compare-and-swap check while verifying the actual winning request and typed losing conflict.",
+   "verify": "Run the focused project-save race and owning Controller tests, scoped TypeScript, and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The exact acceptance cleanup run reached one inherited assertion that assumed asynchronous admission order."
+  },
+  "space-registry-coverage-execution-views": {
+   "title": "Cover retained execution views and inherited button actions",
+   "deps": [
+    "space-registry-coverage-workspace-refusals"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise native human-assignment refusal, exact discussion revision reads, and inherited database property actions using retained Registry fixtures.",
+   "verify": "Run focused owning tests, exact V8, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "These actual workflows reach outstanding Registry functions and guards in the exact affected map."
   }
  },
  "approvedDecisions": {
@@ -728,6 +902,9 @@
   "space-peer-auth-session-isolation": "reviews/space-peer-auth-session-isolation-proposed.md",
   "removed-ai-comment-reply": "reviews/removed-ai-comment-reply-proposed.md",
   "space-registry-unreachable-branches": "reviews/space-registry-unreachable-branches-approved.md",
-  "space-registry-acceptance-decision": "reviews/space-registry-acceptance-decision-proposed.md"
+  "space-registry-acceptance-decision": "reviews/space-registry-acceptance-decision-proposed.md",
+  "space-registry-remaining-invariants": "reviews/space-registry-remaining-invariants-proposed.md",
+  "space-reference-nonempty-projection": "reviews/space-reference-nonempty-projection-proposed.md",
+  "P1-space-private-invariant-policy": "reviews/space-reference-nonempty-projection-proposed.md"
  }
 }
