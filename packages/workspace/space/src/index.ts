@@ -2407,10 +2407,7 @@ export default class SpaceRegistry extends Service {
     const indexedIds = new Set(indexed.map(row => row.pageId))
     const complete = pages.length > 0 && pages.every(item => indexedIds.has(item.pageId)) && indexedIds.size === pages.length
     const source = complete
-      ? indexed.flatMap((row) => {
-        const page = this.requirePages().get(row.pageId)
-        return page === undefined ? [] : [{ pageId: row.pageId, page, text: row.body }]
-      })
+      ? indexed.map(row => ({ pageId: row.pageId, page: this.requirePage(row.pageId), text: row.body }))
       : pages
     for (const { pageId, page, text } of source) {
       if (!this.pageVisible(pageId, page, actorId ?? 'owner')) continue
@@ -3715,11 +3712,15 @@ export default class SpaceRegistry extends Service {
         if (run.phase !== 'submitted') throw new SpaceStateError('illegal-transition', 'the run is not waiting for acceptance')
         if (basis.trim() === '') throw new Error('acceptance needs a basis')
         const previous = this.getAcceptanceDecision(runId)
+        let previousAcceptanceId: string | null = null
         if (revalidation === undefined) {
           if (run.endedAt !== null || task.status !== 'review') throw new SpaceStateError('illegal-transition', 'the run is no longer waiting for acceptance')
-        } else if (run.endedAt === null || task.status !== 'done' || previous === undefined
-          || (meta.acceptedDecisionId ?? meta.acceptedRunId) !== revalidation.expectedAcceptanceDecisionId) {
-          throw new SpaceStateError('page/revision-conflict', 'The previously accepted execution or decision changed.')
+        } else {
+          if (run.endedAt === null || task.status !== 'done' || previous === undefined
+            || (meta.acceptedDecisionId ?? meta.acceptedRunId) !== revalidation.expectedAcceptanceDecisionId) {
+            throw new SpaceStateError('page/revision-conflict', 'The previously accepted execution or decision changed.')
+          }
+          previousAcceptanceId = previous.id
         }
         if (ruleId !== null && meta.acceptanceRuleId !== ruleId) {
           throw new SpaceStateError('forbidden', 'the acceptance rule is not authorized by this task')
@@ -3760,7 +3761,7 @@ export default class SpaceRegistry extends Service {
         const acceptedAt = new Date().toISOString()
         const record: AcceptanceRecord = { runId, candidateId, acceptedBy: acceptor, acceptedAt, basis, ruleId, artifacts,
           reviewedInputs: [...pins].map(pin => ({ pageId: pin.pageId, revisionId: pin.revisionId })),
-          previousAcceptanceId: revalidation === undefined ? null : previous?.id ?? null,
+          previousAcceptanceId,
           requirementDigest: acceptanceRequirementDigest(meta) }
         if (ruleId !== null && tx.table('principals').get(acceptor) === undefined) {
           tx.table('principals').put(acceptor, { kind: 'automation', displayName: ruleId.slice(0, 80), accountId: null, createdAt: acceptedAt })
