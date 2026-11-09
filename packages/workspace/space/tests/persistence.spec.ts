@@ -1548,8 +1548,8 @@ describe('space writes on SQLite', () => {
         const first = await Promise.race([entered.promise.then(() => 'entered'), writing.then(() => 'completed')])
         expect(first).toBe('entered')
         deletion = Promise.allSettled([registry.deleteExternalOriginal(page.id, operator.principalId, previewId, deleteFile)])
-        await expect(registry.rejectPreview(space.id, previewId, operator.principalId))
-          .rejects.toMatchObject({ code: 'confirm/required', message: 'the preview has already been consumed' })
+        await expect.poll(() => registry.snapshot(space.id, operator.principalId).previews
+          .find(preview => preview.id === previewId)?.status, { timeout: 2_000 }).toBe('consumed')
         expect(deleteFile).not.toHaveBeenCalled()
         if (changed === 'authority') await registry.revoke(page.id, operator.principalId)
         resume.resolve(undefined)
