@@ -60,7 +60,16 @@
    "note": "Tests only, using real page/revision access and SQLite persistence."
   }
  },
- "parked": {},
+ "parked": {
+  "removed-ai-comment-reply": {
+   "condition": 6,
+   "evidence": "The Registry queues a pending mention after explicit AI membership removal when its Agent remains active. Shipped comment and reply code can reach model enqueue without another membership check. The reproduction stopped at pending state.",
+   "decision": "Treat explicit removal as revoking comment reply authority, or retain the current separate membership and Agent status behavior.",
+   "recommendation": "Reject new mentions and recheck before model dispatch and reply publication after explicit membership removal. Keep archival separate.",
+   "draft": "reviews/removed-ai-comment-reply-proposed.md",
+   "blocks": []
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -141,7 +150,8 @@
   "Merged reviewed collaborator notice and Send reservation tests. Lead verified 83 focused tests and both build aggregates.",
   "Independent reproduction found a separate trusted-Host partial write in notifyTeamMember: with a mismatched Space ID the notice is stored before the audit rejects. The shipped caller derives page and Space from live execution authority. The test-only tranche leaves Registry source frozen.",
   "Scheduled a scoped test budget repair after recurring inherited native project verification timeouts. The configured coverage lane budget is currently overridden by the individual 15-second case.",
-  "Scheduled scoped fixed-revision discussion and block styling tests from the latest Registry coverage map."
+  "Scheduled scoped fixed-revision discussion and block styling tests from the latest Registry coverage map.",
+  "Parked the separate removed-AI comment reply semantics decision under condition 6. Registry reproduction reached pending mention and shipped source reaches model enqueue. No real provider call was made. Shared coverage work can continue."
  ],
  "extra": {
   "clock-port-1": {
@@ -480,6 +490,18 @@
     "U1-1"
    ],
    "reason": "The shared Registry file still has uncovered discussion and presentation behavior."
+  },
+  "removed-ai-comment-reply": {
+   "title": "Define how removing an AI member affects automatic comment replies",
+   "deps": [],
+   "paths": [
+    "packages/workspace/space",
+    "packages/api/space-controller"
+   ],
+   "out": "If approved, stop comment-triggered AI replies after explicit membership removal while preserving Agent archival as a separate operation.",
+   "verify": "Keyless tests through comment admission, delayed dispatch and reply publication, including a revocation race and preserved supported legacy inputs.",
+   "mustLandBefore": [],
+   "reason": "An active Agent record can outlive its Space membership and still qualify for an automatic reply."
   }
  },
  "approvedDecisions": {
