@@ -549,6 +549,43 @@ describe('space writes on SQLite', () => {
     expect(restored.sessionBindings(guest.principalId)).toEqual([])
   })
 
+  it('retains the earliest execution prefix of each viewer’s continued Session across tasks', async () => {
+    const { registry, space, reopen } = await boot()
+    const author = await registry.inviteMember(space.id, null, 'Author', 'member', 'fixture-password')
+    const peer = await registry.inviteMember(space.id, null, 'Other author', 'member', 'fixture-password')
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Reviewer', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const authorSession = 'continued-review'
+    const peerSession = 'separate-review'
+    for (const [authorizedBy, sessionId] of [[author.principalId, authorSession], [peer.principalId, peerSession]] as const) {
+      await registry.bindWorkSet({ spaceId: space.id, aiMemberId: agent.id, authorizedBy, runId: null, sessionId,
+        purpose: 'conversation', readablePageIds: [], writablePageIds: [], searchRootIds: [], includeChildren: false,
+        followReferences: false, toolPreset: 'read', maxTokens: null, instruction: null })
+    }
+    const start = async (actorId: string, sessionId: string, title: string, from: number, to: number) => {
+      const task = await registry.createPage({ spaceId: space.id, title, kind: 'task', bodyKind: 'prose',
+        mediaType: 'text/plain', actorId, assigneeAgentId: agent.id })
+      await registry.transitionTask(task.page.id, 'queued', actorId)
+      const { run } = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: agent.id,
+        actorId, readablePageIds: [], toolPreset: 'read', hold: true })
+      await registry.attachRunSession(run.id, sessionId)
+      await registry.activateRun(run.id)
+      return registry.pinSessionRange(run.id, from, to)
+    }
+    const first = await start(author.principalId, authorSession, 'First review', 4, 10)
+    await registry.setRunPhase(first.id, 'failed', null, { code: 'retry', message: 'First review ended' })
+    const second = await start(author.principalId, authorSession, 'Second review', 20, 26)
+    const separate = await start(peer.principalId, peerSession, 'Separate review', 8, 12)
+    const restored = await reopen()
+    expect(restored.getRun(first.id)).toMatchObject({ sessionId: authorSession, sessionSeqFrom: 4, sessionSeqTo: 10 })
+    expect(restored.getRun(second.id)).toMatchObject({ sessionId: authorSession, sessionSeqFrom: 20, sessionSeqTo: 26 })
+    expect(restored.getRun(separate.id)).toMatchObject({ sessionId: peerSession, sessionSeqFrom: 8, sessionSeqTo: 12 })
+    expect(restored.getSessionRun(authorSession)?.id).toBe(second.id)
+    expect(restored.resolveReadableRevision(second.taskPageId, peer.principalId)).toBeDefined()
+    expect(restored.sessionExecutionOrigins(author.principalId)).toEqual([{ sessionId: authorSession, seqFrom: 4 }])
+    expect(restored.sessionExecutionOrigins(peer.principalId)).toEqual([{ sessionId: peerSession, seqFrom: 8 }])
+  })
+
   it('uses authored instructions and selected revision inputs while reusing a private conversation across attempts', async () => {
     const { registry, space, reopen } = await boot()
     const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Editor', duty: '', instructions: 'Edit precisely',
@@ -2406,6 +2443,49 @@ it('filters activity before pagination and records the actual affected task or f
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('validates human responsibility and updates reciprocal human and AI collaborators', async () => {
+  const { registry, space, reopen } = await boot()
+  const person = await registry.inviteMember(space.id, null, 'Researcher', 'member', 'fixture-password')
+  const peer = await registry.inviteMember(space.id, null, 'Reviewer', 'member', 'fixture-password')
+  const inactive = await registry.inviteMember(space.id, null, 'Former reviewer', 'member', 'fixture-password')
+  await registry.removeMember(space.id, 'owner', inactive.principalId)
+  const other = await registry.createSpace('Other Space')
+  const foreign = await registry.inviteMember(other.id, null, 'External reviewer', 'member', 'fixture-password')
+  const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: '', instructions: '',
+    modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const settings = { collaboratorIds: [peer.principalId, agent.id, peer.principalId], roleDescription: 'Verify measurements.' }
+  const members = registry.listMembers(space.id)
+  for (const unavailable of [person.principalId, inactive.principalId, foreign.principalId]) {
+    await expect(registry.setMemberResponsibility(space.id, person.principalId, 'Check', person.principalId,
+      { ...settings, collaboratorIds: [peer.principalId, unavailable] }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'select another active space collaborator' })
+  }
+  for (const [responsibility, roleDescription] of [['r'.repeat(81), settings.roleDescription], ['Check', 'd'.repeat(4001)]] as const) {
+    await expect(registry.setMemberResponsibility(space.id, person.principalId, responsibility, person.principalId,
+      { ...settings, roleDescription }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'member responsibility or description is too long' })
+  }
+  await expect(registry.setMemberResponsibility(space.id, inactive.principalId, 'Check', 'owner'))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'select an existing human member in this space' })
+  await expect(registry.setMemberResponsibility(space.id, agent.id, 'Check', 'owner'))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'select an existing human member in this space' })
+  expect(registry.listMembers(space.id)).toEqual(members)
+  expect(registry.getAgent(agent.id)?.collaboratorIds).toEqual([])
+
+  const responsibility = 'Verify measurements'
+  const saved = await registry.setMemberResponsibility(space.id, person.principalId, responsibility, person.principalId, settings)
+  expect(saved).toMatchObject({ responsibility, roleDescription: settings.roleDescription, collaboratorIds: [peer.principalId, agent.id] })
+  const restored = await reopen()
+  const membership = (id: string) => restored.listMembers(space.id).find(member => member.principalId === id)
+  expect(membership(person.principalId)).toEqual(saved)
+  expect(membership(peer.principalId)?.collaboratorIds).toEqual([person.principalId])
+  expect(restored.getAgent(agent.id)?.collaboratorIds).toEqual([person.principalId])
+  await restored.setMemberResponsibility(space.id, person.principalId, responsibility, person.principalId, { collaboratorIds: [] })
+  expect(membership(person.principalId)?.collaboratorIds).toEqual([])
+  expect(membership(peer.principalId)?.collaboratorIds).toEqual([])
+  expect(restored.getAgent(agent.id)?.collaboratorIds).toEqual([])
 })
 
 it('keeps collaborator selection mutual and refuses inactive or cross-space recipients', async () => {
