@@ -5,6 +5,7 @@ import { spaceAdapter } from '@moonweaveai/dsh-data-sources/src/space.ts'
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
@@ -827,7 +828,7 @@ it('pauses, resumes, and retries a task in the same retained Session', async () 
 
 async function runScriptedTaskTools(
   ctx: Context, root: string, adapter: MockAdapter, taskPageId: string, ownerPrincipalId: string,
-  readablePageIds: readonly string[] = [],
+  readablePageIds: readonly string[] = [], actorId = 'owner',
 ) {
   ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
   await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
@@ -837,7 +838,7 @@ async function runScriptedTaskTools(
   await ctx.plugin(AgentLoop, { agents: [] })
   const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
   const { sessionId } = await sessions.create({})
-  const { run } = await ctx.spaceController.startRun({ taskPageId, ownerPrincipalId, actorId: 'owner',
+  const { run } = await ctx.spaceController.startRun({ taskPageId, ownerPrincipalId, actorId,
     readablePageIds, toolPreset: 'workspace-write', sessionId })
   const agent = ctx.agents.get(sessionId)
   if (agent === undefined) throw new Error('The task Session was not published')
@@ -853,6 +854,7 @@ async function runScriptedTaskTools(
 it('reads a pinned task input and writes only delegated outputs during the active attempt', async () => {
   const { ctx, root, controller, space } = await boot({ autoReview: false }, true)
   const { space: created } = await controller.createSpace({ title: 'Delegated measurements' })
+  const editor = await space.inviteMember(created.id, 'owner', 'Task editor', 'member', 'editor-fixture-password')
   const member = await space.upsertAgent({ spaceId: created.id, name: 'Analyst', duty: 'Measure', instructions: 'Use the fixed source.',
     modelId: 'fixture/fixture', toolPreset: 'workspace-write', readableScope: 'selected', writableScope: 'selected',
     mayOwnTasks: true, avatar: { kind: 'monogram' } })
@@ -865,6 +867,19 @@ it('reads a pinned task input and writes only delegated outputs during the activ
   await controller.saveTask({ pageId: task.page.id, expectedRevision: 1, outputPageId: output.page.id,
     objective: 'Verify the reading', acceptanceCriteria: 'Store the checked measurement' })
   await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: 'owner' })
+  for (const pageId of [output.page.id, task.page.id]) {
+    const grant = { pageId, actorId: 'owner', granteePrincipalId: editor.principalId, actions: ['read', 'write'] as const,
+      expiresAt: null, previewId: null }
+    const previewId = await space.share(grant)
+    if (previewId !== null) await space.share({ ...grant, previewId })
+  }
+
+  using database = new DatabaseSync(join(root, 'space.sqlite'), { readOnly: true })
+  const writeAudits = database.prepare(`SELECT key, json_extract(value, '$.action') AS action,
+    json_extract(value, '$.pageId') AS pageId, json_extract(value, '$.detail') AS detail, json_extract(value, '$.actorId') AS actorId
+    FROM u_space_audits WHERE json_extract(value, '$.spaceId') = ?
+      AND json_extract(value, '$.action') IN ('write-page', 'create-page') ORDER BY action, detail`)
+  const initialAuditKeys = new Set(writeAudits.all(created.id).map(row => row.key))
 
   const write = (pageId: string, revisionId: string, text: string) => ({ page_id: pageId, expected_head_id: revisionId, text })
   const adapter = new class extends MockAdapter {
@@ -873,6 +888,9 @@ it('reads a pinned task input and writes only delegated outputs during the activ
       if (this.requests.length === 0) {
         await controller.saveText({ pageId: input.page.id, expectedHeadId: input.revision.id,
           text: 'New measurement outside this attempt', actorId: 'owner' })
+      }
+      if (this.requests.length === 6) {
+        expect(await space.revoke(output.page.id, editor.principalId)).toBe(true)
       }
       yield* super.stream(options)
     }
@@ -883,15 +901,20 @@ it('reads a pinned task input and writes only delegated outputs during the activ
     toolCallResponse('write-output', 'space_write', write(output.page.id, output.revision.id, 'Checked measurement')),
     toolCallResponse('blank-title', 'space_create', { parent_page_id: output.page.id, title: ' ', text: 'Discard this' }),
     toolCallResponse('create-output', 'space_create', { parent_page_id: output.page.id, title: 'Supporting detail', text: 'Checked twice' }),
+    toolCallResponse('create-after-revocation', 'space_create', {
+      parent_page_id: output.page.id, title: 'Detail after revocation', text: 'Do not create this',
+    }),
     toolCallResponse('wait-attempt', 'space_run_status', { phase: 'waiting', message: 'Wait for a follow-up measurement.' }),
     toolCallResponse('write-while-waiting', 'space_write', write(output.page.id, output.revision.id, 'Do not overwrite')),
     textResponse('The result and supporting detail are recorded.'),
   ])
-  const { sessionId, run, results } = await runScriptedTaskTools(ctx, root, adapter, task.page.id, member.id, [input.page.id])
+  const { sessionId, run, results } = await runScriptedTaskTools(ctx, root, adapter, task.page.id, member.id,
+    [input.page.id], editor.principalId)
 
   expect(results.map(result => [result.source.callId, result.isError === true])).toEqual([
     ['read-pinned', false], ['read-outside', true], ['write-input', true], ['write-output', false],
-    ['blank-title', true], ['create-output', false], ['wait-attempt', false], ['write-while-waiting', true],
+    ['blank-title', true], ['create-output', false], ['create-after-revocation', true],
+    ['wait-attempt', false], ['write-while-waiting', true],
   ])
   const resultText = (callId: string) => results.find(result => result.source.callId === callId)?.content
   expect(resultText('read-pinned')).toEqual([{ type: 'text', text: JSON.stringify({
@@ -901,6 +924,9 @@ it('reads a pinned task input and writes only delegated outputs during the activ
   expect(resultText('read-outside')).toContainEqual({ type: 'text', text: expect.stringContaining('outside the current authorized execution scope') })
   expect(resultText('write-input')).toContainEqual({ type: 'text', text: expect.stringContaining('outside the current authorized execution scope') })
   expect(resultText('blank-title')).toContainEqual({ type: 'text', text: expect.stringContaining('an output page needs a title') })
+  expect(resultText('create-after-revocation')).toContainEqual({
+    type: 'text', text: expect.stringContaining('outside the current authorized execution scope'),
+  })
   expect(resultText('write-while-waiting')).toContainEqual({ type: 'text', text: expect.stringContaining('no longer accepts model operations') })
   expect(space.getTaskEvidenceReads(run.id, 'owner')).toMatchObject([{
     reference: { target: { sourceKind: 'space', scopeId: created.id, objectId: input.page.id },
@@ -912,15 +938,30 @@ it('reads a pinned task input and writes only delegated outputs during the activ
   expect(await controller.readBody({ pageId: unrelated.page.id }))
     .toMatchObject({ kind: 'text', text: 'Other measurements' })
   const updated = space.resolveReadableRevision(output.page.id, 'owner')
-  expect(updated).toMatchObject({ text: 'Checked measurement' })
+  expect(updated).toMatchObject({ text: 'Checked measurement', authorPrincipalId: editor.principalId })
+  if (updated === undefined) throw new Error('The delegated output revision was not saved')
   const children = space.listPages(created.id).filter(item => item.parentId === output.page.id)
   expect(children).toMatchObject([{ title: 'Supporting detail' }])
   const [child] = children
   if (child === undefined) throw new Error('The delegated output child was not created')
   expect(space.resolveReadableRevision(child.id, 'owner')).toMatchObject({ text: 'Checked twice' })
   expect(space.getRun(run.id)).toMatchObject({ sessionId, phase: 'waiting',
-    outputRevisionIds: [updated?.id, child.headRevisionId], artifacts: [] })
-  expect(adapter.requests).toHaveLength(9)
+    outputRevisionIds: [updated.id, child.headRevisionId], artifacts: [] })
+
+  const persisted = writeAudits.all(created.id).filter(row => !initialAuditKeys.has(row.key))
+  expect(persisted).toMatchObject([
+    { action: 'create-page', actorId: member.id, pageId: child.id, detail: 'Supporting detail' },
+    { action: 'create-page', actorId: editor.principalId, pageId: child.id, detail: 'succeeded: page created' },
+    { action: 'write-page', actorId: member.id, pageId: output.page.id, detail: `Saved revision ${updated.id}` },
+  ])
+  const activity = space.teamActivity({ spaceId: created.id, actorId: 'owner', memberId: member.id, limit: 20, cursor: null })
+    .items.filter(item => item.action === 'write-page' || item.action === 'create-page')
+  expect(activity).toHaveLength(2)
+  expect(activity).toEqual(expect.arrayContaining([
+    expect.objectContaining({ action: 'create-page', actorId: member.id, target: expect.objectContaining({ pageId: child.id }) }),
+    expect.objectContaining({ action: 'write-page', actorId: member.id, target: expect.objectContaining({ pageId: output.page.id }) }),
+  ]))
+  expect(adapter.requests).toHaveLength(10)
   expect(adapter.requests.every(request => request.sessionId === sessionId)).toBe(true)
 })
 
