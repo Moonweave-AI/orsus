@@ -88,3 +88,102 @@ it('rebases a queued edit onto the first save and retains it when a separate wri
     await host.dispose()
   }
 })
+
+it('keeps a newer draft for its own confirmation while the previous edit is committing', async () => {
+  const host = await api()
+  const release = Promise.withResolvers<undefined>()
+  const pending: Promise<unknown>[] = []
+  const setDirty = vi.fn(host.api.setDirty).mockImplementationOnce(host.api.setDirty)
+    .mockImplementationOnce(async (request) => { await release.promise; return host.api.setDirty(request) })
+  const saveText = vi.fn(host.api.saveText)
+  try {
+    const store = new SpaceScreenStore({ ...host.api, setDirty, saveText })
+    await store.createSpace('Confirmed document edits')
+    await store.createPage('content', 'Measurements')
+    const { spaceId, pageId } = store.getSnapshot()
+    if (spaceId === null || pageId === null) throw new Error('The document was not opened')
+    const settings = host.space.getSpace(spaceId)?.settings
+    const initial = host.space.getPage(pageId)?.headRevisionId
+    if (settings === undefined || initial === undefined) throw new Error('The document was not stored')
+    await host.space.updateSettings(spaceId, settings.revision, { confirm: { ...settings.confirm, edit: 'confirm' } })
+    expect(await store.saveDocument(pageId, 'First reviewed text', [], initial)).toBe(false)
+    const firstPreviewId = store.getSnapshot().confirmation?.previewId
+    expect(firstPreviewId).toEqual(expect.any(String))
+    expect(await store.retryDocument(pageId)).toBe(false)
+    const newer = store.saveDocument(pageId, 'Next text needs its own review', [], initial)
+    pending.push(newer)
+    await expect.poll(() => setDirty.mock.calls.length).toBe(2)
+    expect(store.getSnapshot().documentDrafts[pageId]).toMatchObject({ status: 'confirmation', text: 'Next text needs its own review' })
+    const confirming = store.confirmOperation()
+    pending.push(confirming)
+    await Promise.resolve()
+    expect(store.getSnapshot().confirmation).toMatchObject({ previewId: firstPreviewId, pending: true })
+    expect(saveText).toHaveBeenCalledOnce()
+    release.resolve(undefined)
+    await expect(newer).resolves.toBe(false)
+    await confirming
+
+    const reviewedHead = host.space.getPage(pageId)?.headRevisionId
+    expect(reviewedHead).not.toBe(initial)
+    expect(await host.api.readBody({ pageId })).toMatchObject({ ok: true, value: { kind: 'text', text: 'First reviewed text' } })
+    const secondPreviewId = store.getSnapshot().confirmation?.previewId
+    expect(secondPreviewId).toEqual(expect.any(String))
+    expect(secondPreviewId).not.toBe(firstPreviewId)
+    expect(saveText).toHaveBeenLastCalledWith(expect.objectContaining({
+      expectedHeadId: reviewedHead, text: 'Next text needs its own review', previewId: null,
+    }))
+    expect(store.getSnapshot().documentDrafts[pageId]).toMatchObject({ baseRevisionId: reviewedHead, status: 'confirmation' })
+    await store.confirmOperation()
+    expect(store.getSnapshot()).toMatchObject({ documentDrafts: {}, confirmation: null })
+    expect(store.hasUnsavedChanges()).toBe(false)
+    expect(await store.retryDocument(pageId)).toBe(true)
+    expect(await host.api.readBody({ pageId })).toMatchObject({ ok: true, value: { kind: 'text', text: 'Next text needs its own review' } })
+    expect(setDirty).toHaveBeenLastCalledWith({ pageId, dirty: false })
+  } finally {
+    release.resolve(undefined)
+    await Promise.allSettled(pending)
+    await host.dispose()
+  }
+})
+
+it('does not publish an old member save acknowledgement into the owner after sign-out', async () => {
+  const host = await api()
+  const release = Promise.withResolvers<undefined>()
+  let committed = false
+  const saveText = vi.fn(host.api.saveText).mockImplementationOnce(async (request) => {
+    const saved = await host.api.saveText(request)
+    committed = saved.ok
+    await release.promise
+    return saved
+  })
+  let pending: Promise<boolean> | undefined
+  try {
+    const store = new SpaceScreenStore({ ...host.api, saveText })
+    await store.createSpace('Editor sign-out')
+    await store.createPage('content', 'Observations')
+    const { spaceId, pageId } = store.getSnapshot()
+    if (spaceId === null || pageId === null) throw new Error('The document was not opened')
+    const member = await host.space.inviteMember(spaceId, 'owner', 'Editor', 'admin', 'editor-fixture-password')
+    await store.login('Editor', 'editor-fixture-password')
+    expect(store.getSnapshot().actorId).toBe(member.principalId)
+    await store.selectPage(pageId)
+    const initial = host.space.getPage(pageId)?.headRevisionId
+    pending = store.saveDocument(pageId, 'Saved by the signed-in editor', [], initial)
+    await expect.poll(() => committed).toBe(true)
+    const stored = host.space.getPage(pageId)?.headRevisionId
+    expect(stored).not.toBe(initial)
+    store.signOut()
+    await store.refresh()
+    expect(store.getSnapshot()).toMatchObject({ actorId: null, documentDrafts: {}, confirmation: null })
+    release.resolve(undefined)
+    await expect(pending).resolves.toBe(false)
+    expect(store.getSnapshot()).toMatchObject({ actorId: null, documentDrafts: {}, confirmation: null, error: null })
+    expect(host.space.getPage(pageId)?.headRevisionId).toBe(stored)
+    expect(saveText).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ actorId: member.principalId }))
+    expect(await host.api.readBody({ pageId })).toMatchObject({ ok: true, value: { kind: 'text', text: 'Saved by the signed-in editor' } })
+  } finally {
+    release.resolve(undefined)
+    await Promise.allSettled(pending === undefined ? [] : [pending])
+    await host.dispose()
+  }
+})
