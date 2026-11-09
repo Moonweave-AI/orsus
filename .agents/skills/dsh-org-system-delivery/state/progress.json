@@ -51,13 +51,11 @@
    "branch": "org/P1/P1-B3",
    "worktree": "../cantilune-org-worktrees/P1-B3",
    "blocks": [
-    "P1-B4",
-    "P1-B8",
-    "resident-memory-link",
-    "P1-B7",
     "P1-B10",
-    "P1-Q1"
-   ]
+    "P1-B7",
+    "resident-memory-link"
+   ],
+   "draft": "12f33ff4"
   },
   "U1-5": {
    "condition": 6,
@@ -66,9 +64,8 @@
    "recommendation": "Use a Host-resolved human principal, current persona-page ACL, and resident-bound fact checks. Add P1-B3 and P1-B9 dependencies. Store drafts in P1 and route to the inbox in P2.",
    "branch": "org/P1/U1-5",
    "worktree": "../cantilune-org-worktrees/U1-5",
-   "blocks": [
-    "P1-Q1"
-   ]
+   "blocks": [],
+   "draft": "af1765c4"
   }
  },
  "gates": {
@@ -93,7 +90,8 @@
   "Resumed P1: restarted independent reviews of U1-1 and verify-P1-B6 and resumed the P1-B3 and P1-B7 builders.",
   "Scheduled U1-5 from the P1 ready set.",
   "Parked P1-B3 and U1-5 under stop condition 6 with dependent work and recommended decisions. Assigned U1-1 and verify-P1-B6 review fixes.",
-  "Scheduled P1-B9 and isolated verify-P1-B2 JSDoc fix."
+  "Scheduled P1-B9 and isolated verify-P1-B2 JSDoc fix.",
+  "P1-B3 draft 12f33ff4 and U1-5 draft af1765c4 preserve proposed amendments on their branches. P1-B3 focused resident coverage passed 125 tests at 100%, including five in-process Host restarts using durable Session storage. P1-B3 behavior remains parked."
  ],
  "extra": {
   "clock-port-1": {
