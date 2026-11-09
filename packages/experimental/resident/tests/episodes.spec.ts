@@ -12,7 +12,7 @@ import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import SqliteMemory, { type Config as MemoryConfig } from '@moonweaveai/dsh-experimental-memory-sqlite'
 import LlmRuntime, { createUserMessage, type ImageBlock } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
+import { SESSION_FORMAT_VERSION, type SessionId } from '@moonweaveai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, createResidentPlugin, TopicKey } from '../src/index.ts'
@@ -447,6 +447,36 @@ describe('episode extraction', () => {
     expect(await next.ctx.memory.listCurrent(id, { limit: 5 })).toEqual(before)
   })
 
+  it('recovers a stored reply after an unexpected maintenance persistence failure', async () => {
+    const disk = await makeDisk()
+    const config = { episodeExtraction: limits }
+    const host = await bootHost(disk, {
+      config, setup: compose(disk), script: [textResponse('Work completed.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/maintenance-read-recovery'))
+    let maintenance: SessionId | undefined
+    host.ctx.on('agent/turn-stopping', ({ agent }) => {
+      if (agent.options.model === limits.model) maintenance = agent.id
+    })
+    const persistence = host.ctx.sessionPersistence
+    const open = persistence.open.bind(persistence)
+    vi.spyOn(persistence, 'open').mockImplementation((session, mode, options) => {
+      if (session === maintenance && mode === 'read') return Promise.reject(new Error('Temporary maintenance storage failure.'))
+      return open(session, mode, options)
+    })
+    await prompt(host.ctx, work.id, 'Record the sample.')
+    await expect.poll(() => host.warn).toHaveBeenCalledWith(
+      'resident episode extraction failed', expect.objectContaining({ message: 'Temporary maintenance storage failure.' }),
+    )
+    expect(jobs(disk)).toMatchObject([{ state: 'attempted' }])
+    await stopHost(host.ctx)
+    const next = await bootHost(disk, { config, setup: compose(disk) })
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    expect(next.adapter.requests).toHaveLength(0)
+    expect((await next.ctx.memory.listCurrent(id, { limit: 5 })).items).toHaveLength(1)
+  })
+
   it('reconciles a stored result after the memory provider disappeared before commit', async () => {
     const disk = await makeDisk()
     const config = { episodeExtraction: limits }
@@ -472,7 +502,7 @@ describe('episode extraction', () => {
     expect((await next.ctx.memory.listCurrent(id, { limit: 5 })).items).toHaveLength(1)
   })
 
-  it.each(['initial-read', 'claimed-read'] as const)('stops before dispatch when shutdown interrupts the %s', async (stage) => {
+  it.each(['initial-read', 'claimed-read', 'claimed-error'] as const)('stops before dispatch when shutdown interrupts the %s', async (stage) => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
@@ -493,6 +523,7 @@ describe('episode extraction', () => {
           if (length !== undefined && (from === 0) === (stage === 'initial-read')) {
             reading = true
             await release.promise
+            if (stage === 'claimed-error') throw new Error('Independent read failure during shutdown.')
           }
           return result
         })
@@ -510,6 +541,11 @@ describe('episode extraction', () => {
     }
     expect(host.adapter.requests).toHaveLength(1)
     expect(jobs(disk)).toMatchObject(stage === 'initial-read' ? [] : [{ state: 'queued' }])
+    if (stage === 'claimed-error') {
+      expect(host.warn).toHaveBeenCalledWith(
+        'resident episode extraction failed', expect.objectContaining({ message: 'Independent read failure during shutdown.' }),
+      )
+    }
   })
 
   it('retains a cancelled attempt across restart without requesting the model again', async () => {

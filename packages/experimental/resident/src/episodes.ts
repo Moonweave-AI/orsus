@@ -293,10 +293,12 @@ export class ResidentEpisodes {
   }
 
   private schedule(work: () => Promise<void>): void {
+    const { signal } = this.abort
     this.queue = this.queue.then(async () => {
-      if (!this.abort.signal.aborted) await work()
+      signal.throwIfAborted()
+      await work()
     }).catch((error: unknown) => {
-      if (!this.abort.signal.aborted) this.ctx.logger.warn('resident episode extraction failed', error)
+      if (!signal.aborted || error !== signal.reason) this.ctx.logger.warn('resident episode extraction failed', error)
     })
   }
 
@@ -352,7 +354,7 @@ export class ResidentEpisodes {
         return false
       }
     }
-    if (this.abort.signal.aborted) return true
+    this.abort.signal.throwIfAborted()
     const jobs = this.domain.table('episode_extraction_jobs')
     let from = 0
     for (const [, job] of jobs.entries()) {
@@ -362,7 +364,7 @@ export class ResidentEpisodes {
     }
     if (end !== undefined && end < from) return true
     const events = await this.read(sessionId, from, end === undefined ? undefined : end - from + 1)
-    if (this.abort.signal.aborted) return true
+    this.abort.signal.throwIfAborted()
     if (end !== undefined && (events.at(-1)?.seq ?? -1) < end) {
       if (sessions.get(sessionId) !== undefined) return false
       this.ctx.logger.warn('Resident episode extraction source is unavailable.', { session: sessionId, end })
@@ -407,12 +409,11 @@ export class ResidentEpisodes {
     try {
       source = await this.read(job.session, job.from, job.to - job.from + 1)
     } catch (error: unknown) {
-      if (this.abort.signal.aborted) return true
-      if (!unreadable(error)) throw error
+      if (this.abort.signal.aborted || !unreadable(error)) throw error
       await this.fail({ ...job, state: 'failed', code: 'source-unavailable' })
       return true
     }
-    if (this.abort.signal.aborted) return true
+    this.abort.signal.throwIfAborted()
     if (source[0]?.seq !== job.from || source.at(-1)?.seq !== job.to) {
       if (this.service('sessions').get(job.session) !== undefined) {
         this.ctx.logger.warn('Resident episode extraction is waiting for the source Session to flush.', {
@@ -437,15 +438,14 @@ export class ResidentEpisodes {
     try {
       handle = await this.threads.openExtraction(job.resident, day, this.config, (ctx, subject) => this.setup(ctx, subject))
     } catch (error: unknown) {
-      if (this.abort.signal.aborted) return true
-      if (!(error instanceof ResidentArchived || error instanceof ResidentNotFound
+      if (this.abort.signal.aborted || !(error instanceof ResidentArchived || error instanceof ResidentNotFound
         || error instanceof ResidentMaintenanceOccupied || unreadable(error))) throw error
       await this.fail({ ...job, state: 'failed', code: 'maintenance-unavailable' })
       return true
     }
     const { agent } = handle
     try {
-      if (this.abort.signal.aborted) return true
+      this.abort.signal.throwIfAborted()
       const text = `${instruction}\n${projection.json}`
       const message = createUserMessage({
         source: { kind: 'resident-extraction' },
@@ -454,16 +454,18 @@ export class ResidentEpisodes {
       const attempt: Attempt = { ...job, state: 'attempted', maintenance: agent.id, message: message.id }
       const claimed = await this.domain.transaction((tx) => {
         const jobs = tx.table('episode_extraction_jobs')
-        if (this.abort.signal.aborted || jobs.get(job.id)?.state !== 'queued') return false
+        this.abort.signal.throwIfAborted()
+        if (jobs.get(job.id)?.state !== 'queued') return false
         jobs.put(job.id, attempt)
         return true
       })
-      if (!claimed || this.abort.signal.aborted) return true
+      this.abort.signal.throwIfAborted()
+      if (!claimed) return true
       this.active = agent
       this.allowed.set(agent, { id: message.id, text })
       agent.followup(message)
       await agent.whenIdle()
-      if (this.abort.signal.aborted) return true
+      this.abort.signal.throwIfAborted()
       await this.service('sessions').flush(agent.session)
       await this.finish(attempt)
       return true
@@ -480,9 +482,9 @@ export class ResidentEpisodes {
     try {
       output = settled(await this.read(job.maintenance), job.message)
     } catch (error: unknown) {
-      if (!unreadable(error)) throw error
+      if (this.abort.signal.aborted || !unreadable(error)) throw error
     }
-    if (this.abort.signal.aborted) return
+    this.abort.signal.throwIfAborted()
     if (output === undefined) {
       await this.fail({ ...job, state: 'failed', code: 'unknown-outcome' })
       return
