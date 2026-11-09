@@ -1037,6 +1037,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   TokenMeasurement: 'token-meter.md',
   ApprovalRef: 'resident.md',
   CharterPatch: 'resident.md',
+  CharterResolver: 'resident.md',
   ProvisionRequest: 'resident.md',
   ResidentId: 'resident.md',
   ResidentView: 'resident.md',
