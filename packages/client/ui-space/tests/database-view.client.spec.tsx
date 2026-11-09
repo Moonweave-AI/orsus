@@ -317,6 +317,70 @@ it('creates a saved view from the compact menu and filters actual rows', async (
   })
 })
 
+it('shows stored record metadata and regroups Table rows after editing a formula', async () => {
+  const host = await database()
+  const registry = host.ctx.spaceRegistry
+  const definition = () => registry.snapshot(host.space.id).databases.find(item => item.pageId === host.page.id)!
+  const columns = [
+    { name: 'Created at', type: 'created-time' },
+    { name: 'Creator', type: 'created-by' },
+    { name: 'Edited at', type: 'last-edited' },
+    { name: 'Record ID', type: 'unique-id' },
+    { name: 'Calculated', type: 'formula' },
+  ] as const
+  for (const column of columns) {
+    await host.controller.addProperty({ ...column, pageId: host.page.id, actorId: 'owner', expectedRevision: definition().revision })
+  }
+  const formula = definition().properties.find(property => property.name === 'Calculated')!
+  const reading = host.definition.database.properties[0]!
+  const member = await registry.inviteMember(host.space.id, null, 'Lab recorder', 'admin', 'fixture-lab-recorder')
+  const authored = await host.controller.submitForm({ databasePageId: host.page.id, title: 'Recorded measurement',
+    actorId: member.principalId, values: [{ propertyId: reading.id, text: '4' }, { propertyId: formula.id, text: '=children + 2' }] })
+  await host.controller.submitForm({ databasePageId: host.page.id, title: 'Imported measurements', actorId: null,
+    values: [{ propertyId: formula.id, text: '=[1, 2]' }] })
+  host.refresh()
+
+  const authoredRow = within(screen.getByRole('button', { name: authored.page.title }).closest('tr')!)
+  expect(authoredRow.getByLabelText('Created at').textContent).toBe(authored.page.createdAt)
+  expect(authoredRow.getByLabelText('Creator').textContent).toBe('Lab recorder')
+  expect(authoredRow.getByLabelText('Edited at').textContent).toBe(authored.page.updatedAt)
+  expect(authoredRow.getByLabelText('Record ID').textContent).toBe(authored.page.id.slice(0, 8))
+  const importedRow = within(screen.getByRole('button', { name: 'Imported measurements' }).closest('tr')!)
+  expect(importedRow.getByLabelText('Creator').textContent).toBe('')
+  expect(importedRow.getByText('=[1, 2]', { selector: 'output' })).toBeDefined()
+
+  const group = en['database.group']
+  fireEvent.click(screen.getByRole('button', { name: group }))
+  fireEvent.click(screen.getAllByRole('button', { name: group }).at(-1)!)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('menuitem', { name: formula.name }))
+    await host.settled()
+  })
+  expect(registry.snapshot(host.space.id).views.find(view => view.id === host.definition.view.id)?.groupPropertyId).toBe(formula.id)
+  expect(screen.getByText('2', { selector: 'td' })).toBeDefined()
+  expect(screen.getByText('=[1, 2]', { selector: 'td' })).toBeDefined()
+
+  const editFormula = async (expression: string): Promise<void> => {
+    const row = screen.getByRole('button', { name: authored.page.title }).closest('tr')!
+    const editor = within(row).getByRole('textbox', { name: formula.name })
+    await act(async () => {
+      fireEvent.change(editor, { target: { value: expression } })
+      fireEvent.blur(editor)
+      await host.settled()
+    })
+  }
+  await editFormula('=children == 0')
+  expect(screen.getByText('true', { selector: 'td' })).toBeDefined()
+  expect(screen.queryByText('2', { selector: 'td' })).toBeNull()
+  await editFormula('=children +')
+  expect(screen.getByText(/^=children \+ — /u, { selector: 'td' })).toBeDefined()
+  expect(registry.snapshot(host.space.id).propertyValues
+    .find(value => value.pageId === authored.page.id && value.propertyId === formula.id)?.text).toBe('=children +')
+  await editFormula('="verified"')
+  expect(screen.getByText('verified', { selector: 'td' })).toBeDefined()
+  expect(screen.queryByText(/^=children \+ — /u, { selector: 'td' })).toBeNull()
+})
+
 it('aggregates only explicitly related records in a rollup cell', async () => {
   const host = await database()
   const readingId = host.definition.database.properties[0]!.id
