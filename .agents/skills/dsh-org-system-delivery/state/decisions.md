@@ -36,3 +36,11 @@ The Lead appends one entry per parked work package: the work package, the stop c
 - Recommended answer. Bind a verified Space login to its own trusted peer and recheck membership and persona-page authorization per operation.
 - Blocked work. U1-5, P1-B10, and P1-Q1.
 - [Proposed amendment](reviews/resident-profile-auth-proposed.md).
+
+### P1-B8
+
+- Stop condition 6. Extraction limits and tool isolation are unspecified. Independent episode and fact writes cannot safely retry as one extraction. P2 owns authoritative commitments and recorded duty provenance.
+- Decision needed. Approve the extraction configuration, execution isolation, durable receipt, and P2 ownership rules.
+- Recommended answer. Use opt-in, bounded and logged maintenance turns with tools denied. Store extraction ranges and an atomic idempotent SQLite receipt. Use recorded trust conservatively and leave commitment candidates pending until P2 promotion.
+- Blocked work. P1-Q1.
+- [Proposed amendment](reviews/P1-B8-proposed.md).

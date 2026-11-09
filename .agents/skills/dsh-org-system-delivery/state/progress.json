@@ -31,11 +31,6 @@
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
    "note": "Owner kept the 100% full-file gate. Affected union passed 1147 tests with one skip. Three Registry test tranches closed 138 reported gap locations and project 96.31% Registry line coverage; a fresh union is still required, and five other files remain below threshold. Verified fixture-only GIF and additive inspection replay available."
-  },
-  "P1-B8": {
-   "branch": "org/P1/P1-B8",
-   "worktree": "../cantilune-org-worktrees/P1-B8",
-   "note": "Scheduled episode summaries and fact extraction after P1-B3/P1-B6 and release of resident paths."
   }
  },
  "parked": {
@@ -50,6 +45,18 @@
    "blocks": [
     "U1-5",
     "P1-B10",
+    "P1-Q1"
+   ]
+  },
+  "P1-B8": {
+   "condition": 6,
+   "evidence": "The phase leaves extraction settings and maintenance tool isolation unspecified. Separate memory writes lack an atomic receipt and P2 owns authoritative commitments and duty provenance.",
+   "decision": "Approve the opt-in bounded extraction, isolation, atomic receipt, and P2 ownership rules.",
+   "recommendation": "Use logged tool-denied maintenance turns, persisted extraction ranges, an atomic SQLite commit with idempotent receipt, conservative recorded trust, and unresolved candidates until P2 promotes commitments.",
+   "branch": "org/P1/P1-B8",
+   "worktree": "../cantilune-org-worktrees/P1-B8",
+   "draft": "reviews/P1-B8-proposed.md",
+   "blocks": [
     "P1-Q1"
    ]
   }
@@ -100,7 +107,8 @@
   "Quiet U1-1 affected run passed 978 tests with one skip, resolving repeated runner timeouts. It measured six changed files below per-file coverage thresholds. Resumed targeted coverage investigation.",
   "Owner kept the full-file U1-1 coverage requirement after the matched baseline confirmed the same six threshold gaps. No coverage exception. Added an independently reviewed assembled Space test for remaining changed locations.",
   "Merged P1-B9 after independent review, 156 affected tests with 100% coverage, all 7 artifact gates, 2 aggregate checks, 3 built keyless replays, 2-process real Loader smoke and 43 documentation gates. Scheduled P1-B8 next while the profile Host authentication seam is under audit.",
-  "Parked resident-profile-host pending owner decision on Space identity at the transport. Existing production Typert peer distinguishes only the Host owner. The design draft records the peer and verified bearer options and shared atomic mutation checks."
+  "Parked resident-profile-host pending owner decision on Space identity at the transport. Existing production Typert peer distinguishes only the Host owner. The design draft records the peer and verified bearer options and shared atomic mutation checks.",
+  "Parked P1-B8 under stop condition 6. Proposed bounded opt-in extraction, tool isolation, durable retry and atomic memory receipt, and P2-owned commitment promotion and duty trust."
  ],
  "extra": {
   "clock-port-1": {
