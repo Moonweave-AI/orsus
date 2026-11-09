@@ -1007,6 +1007,68 @@ it('keeps the view name and selection when the SQLite service is unavailable', a
 })
 
 
+it('creates an icon-labeled date column and commits only changed dates from the table', async () => {
+  const host = await database()
+  const { page: record } = await host.controller.submitForm({
+    databasePageId: host.page.id, actorId: 'owner', title: 'Station observation', values: [],
+  })
+  await act(async () => { host.refresh() })
+
+  const view = within(screen.getByRole('region', { name: en['database.title'] }))
+  const titleColumn = view.getByRole('button', { name: en['title.placeholder'] })
+  const viewBefore = host.ctx.spaceRegistry.snapshot(host.space.id).views
+  fireEvent.click(titleColumn)
+  const name = { name: en['db.columnName'] }
+  fireEvent.change(screen.getByRole('textbox', name), { target: { value: 'Temporary title' } })
+  fireEvent.keyDown(screen.getByRole('textbox', name), { key: 'Escape' })
+  expect(screen.queryByRole('textbox', name)).toBeNull()
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).views).toEqual(viewBefore)
+
+  fireEvent.click(within(view.getAllByRole('columnheader').at(-1)!).getByRole('button', { name: en['page.properties'] }))
+  const columnName = 'Observed on'
+  fireEvent.change(screen.getByRole('textbox', name), { target: { value: columnName } })
+  fireEvent.click(screen.getByRole('button', { name: en['property.type'] }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: en['property.type.date'] }, { timeout: 5000 }))
+  fireEvent.click(screen.getByRole('button', { name: en['page.icon'] }))
+  fireEvent.click(await screen.findByRole('button', { name: translate('icon.named', { name: 'Clock' }) }, { timeout: 5000 }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: en['body.save'] }))
+    await host.settled()
+  })
+  const snapshot = () => host.ctx.spaceRegistry.snapshot(host.space.id)
+  const column = snapshot().databases.find(item => item.pageId === host.page.id)?.properties.find(item => item.name === columnName)
+  if (column === undefined) throw new Error('The new date column was unavailable')
+  expect(column).toMatchObject({ type: 'date', icon: 'icon:IconClockOutlineRegular' })
+
+  const row = view.getByRole('button', { name: record.title }).closest('tr')
+  if (row === null) throw new Error('The observation did not render a table row')
+  const date = within(row).getByLabelText<HTMLInputElement>(columnName)
+  expect(date.type).toBe('date')
+  const save = vi.spyOn(host.controller, 'setProperty')
+  const observed = '2026-11-09'
+  await act(async () => {
+    date.focus()
+    fireEvent.change(date, { target: { value: observed } })
+    fireEvent.keyDown(date, { key: 'Enter' })
+    await host.settled()
+  })
+  const request = { pageId: record.id, propertyId: column.id, text: observed, actorId: 'owner', expectedText: null }
+  expect(save).toHaveBeenCalledExactlyOnceWith(request)
+  expect(date).toHaveProperty('value', observed)
+
+  const originalValues = snapshot().propertyValues
+  await act(async () => {
+    date.focus()
+    fireEvent.change(date, { target: { value: '2026-11-10' } })
+    fireEvent.change(date, { target: { value: observed } })
+    fireEvent.keyDown(date, { key: 'Enter' })
+    await host.settled()
+  })
+  expect(save).toHaveBeenCalledExactlyOnceWith(request)
+  expect(snapshot().propertyValues).toEqual(originalValues)
+  expect(originalValues).toContainEqual(expect.objectContaining({ pageId: record.id, propertyId: column.id, text: observed }))
+})
+
 it('creates columns and retries a stale column save against the reopened schema', async () => {
   const host = await database()
   const reading = host.definition.database.properties[0]
