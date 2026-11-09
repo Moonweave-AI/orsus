@@ -54,7 +54,7 @@
   "removed-ai-comment-reply": {
    "branch": "org/P1/removed-ai-comment-reply",
    "worktree": "../cantilune-org-worktrees/removed-ai-comment-reply",
-   "note": "Owner approved revocation at admission, dispatch and publication. This is the only active Workspace Space source writer. U1 and auth may run read-only checks."
+   "note": "Owner approved revocation at admission, dispatch and publication. This is the only active Workspace Space source writer. U1 and auth may run read-only checks. Review found auxiliary Session title dispatch and controller unload races. Added the disjoint Host-only Session Controller ownership path so the bridge can drain its exact Agent and title work."
   }
  },
  "parked": {},
@@ -141,7 +141,8 @@
   "Scheduled scoped fixed-revision discussion and block styling tests from the latest Registry coverage map.",
   "Parked the separate removed-AI comment reply semantics decision under condition 6. Registry reproduction reached pending mention and shipped source reaches model enqueue. No real provider call was made. Shared coverage work can continue.",
   "Merged reviewed discussion and presentation tests plus the coverage lane budget repair. Lead verified 86 focused Registry tests, the focused native verification case, and both build aggregates. The builder's instrumented owning file passed all 58 cases.",
-  "Owner approved revoking comment reply authority on explicit AI membership removal. Scheduled serialized source ownership with local scripted verification and retained histories."
+  "Owner approved revoking comment reply authority on explicit AI membership removal. Scheduled serialized source ownership with local scripted verification and retained histories.",
+  "Extended approved AI reply implementation scope to the disjoint Session Controller package. Its additive Host creation path returns an owning Agent handle so Space can quiesce automatic work on controller unload. Existing Remote Session creation remains unchanged."
  ],
  "extra": {
   "clock-port-1": {
@@ -486,7 +487,8 @@
    "deps": [],
    "paths": [
     "packages/workspace/space",
-    "packages/api/space-controller"
+    "packages/api/space-controller",
+    "packages/api/session-controller"
    ],
    "out": "Stop comment-triggered AI replies after explicit membership removal, while preserving Agent archival as a separate operation.",
    "verify": "Keyless tests through comment admission, delayed dispatch and reply publication, including a revocation race and preserved supported legacy inputs.",
