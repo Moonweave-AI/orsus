@@ -542,19 +542,136 @@ it('freezes actual producer read identities separately from declared inputs and 
   }))
 })
 
+it('records exact Space reads only from the attached active producer with current source access', async () => {
+  const { registry, ctx, pool } = await boot()
+  const space = await registry.createSpace('Producer Space')
+  const other = await registry.createSpace('Other Space')
+  const member = await registry.inviteMember(space.id, null, 'Producer authorizer', 'member', 'fixture-password')
+  const worker = await registry.upsertAgent({ spaceId: space.id, name: 'Producer', duty: '', instructions: '',
+    modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const prose = { bodyKind: 'prose', mediaType: 'text/plain' } as const
+  const taskPage = await registry.createPage({ ...prose, spaceId: space.id, title: 'Read evidence', kind: 'task',
+    actorId: member.principalId, assigneeAgentId: worker.id })
+  const source = await registry.createPage({ ...prose, spaceId: space.id, title: 'Source', kind: 'content', text: 'Exact source bytes' })
+  const hidden = await registry.createPage({ ...prose, spaceId: space.id, title: 'Private source', kind: 'content', text: 'Private bytes' })
+  const foreign = await registry.createPage({ ...prose, spaceId: other.id, title: 'Foreign source',
+    kind: 'content', text: 'Foreign bytes' })
+  await registry.setMember(other.id, member.principalId, 'member')
+  await registry.setAudience(hidden.page.id, 'private', 'owner')
+  await registry.transitionTask(taskPage.page.id, 'queued', member.principalId)
+  const { run } = await registry.startRun({ taskPageId: taskPage.page.id, ownerPrincipalId: worker.id,
+    actorId: member.principalId, readablePageIds: [source.page.id], toolPreset: 'read', hold: true })
+  const sessionId = 'space-read-producer'
+  await registry.attachRunSession(run.id, sessionId)
+  const request = { runId: run.id, sessionId, toolCallId: 'read-source', toolName: 'contentRead', readIndex: 0,
+    reference: { target: { sourceKind: 'space', scopeId: space.id, objectId: source.page.id },
+      selection: { mode: 'pinned' as const, versionId: source.revision.id } },
+    digest: createHash('sha256').update('Exact source bytes').digest('hex'), range: null, truncated: false,
+    availability: 'readable' as const, retention: 'source' as const }
+  await expect(registry.recordTaskEvidenceRead(request)).rejects.toMatchObject({ code: 'illegal-transition' })
+  await registry.activateRun(run.id)
+  await expect(registry.recordTaskEvidenceRead({ ...request, sessionId: 'different-session' }))
+    .rejects.toMatchObject({ code: 'illegal-transition' })
+  await expect(registry.recordTaskEvidenceRead({ ...request, reference: { ...request.reference, selection: { mode: 'current' } } }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict' })
+  const wrongTarget = { code: 'page/forbidden', message: 'The observed Space revision does not belong to this authorized producer.' }
+  await expect(registry.recordTaskEvidenceRead({ ...request, reference: { ...request.reference,
+    selection: { mode: 'pinned', versionId: hidden.revision.id } } })).rejects.toMatchObject(wrongTarget)
+  expect(registry.resolveReadableRevision(foreign.page.id, member.principalId, foreign.revision.id)?.id).toBe(foreign.revision.id)
+  const foreignDigest = createHash('sha256').update('Foreign bytes').digest('hex')
+  await expect(registry.recordTaskEvidenceRead({ ...request, digest: foreignDigest, reference: {
+    target: { sourceKind: 'space', scopeId: other.id, objectId: foreign.page.id },
+    selection: { mode: 'pinned', versionId: foreign.revision.id },
+  } })).rejects.toMatchObject(wrongTarget)
+  const privateDigest = createHash('sha256').update('Private bytes').digest('hex')
+  await expect(registry.recordTaskEvidenceRead({ ...request, digest: privateDigest, reference: {
+    target: { sourceKind: 'space', scopeId: space.id, objectId: hidden.page.id },
+    selection: { mode: 'pinned', versionId: hidden.revision.id },
+  } })).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(registry.getTaskEvidenceReads(run.id, 'owner')).toEqual([])
+
+  const first = await registry.recordTaskEvidenceRead(request)
+  await registry.setRunPhase(run.id, 'waiting', null, null)
+  const waiting = await registry.recordTaskEvidenceRead({ ...request, toolCallId: 'finished-while-waiting' })
+  await registry.setRunPhase(run.id, 'running', null, null)
+  await registry.setRunPhase(run.id, 'paused', null, null)
+  const paused = await registry.recordTaskEvidenceRead({ ...request, toolCallId: 'finished-while-paused' })
+  await registry.setRunPhase(run.id, 'cancelled', null, null)
+  await expect(registry.recordTaskEvidenceRead({ ...request, toolCallId: 'after-cancellation' }))
+    .rejects.toMatchObject({ code: 'illegal-transition' })
+  await ctx.fiber.dispose()
+  const { registry: restored } = await boot(pool)
+  expect(await restored.recordTaskEvidenceRead(request)).toBe(first)
+  expect(restored.getTaskEvidenceReads(run.id, 'owner').map(read => read.id).sort()).toEqual([first, waiting, paused].sort())
+})
+
+it('requires the independent reviewer to read the exact observed Space revision before acceptance', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Independent read authority')
+  const reviewer = await registry.inviteMember(space.id, null, 'Reviewer', 'member', 'fixture-password')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Observed input',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Exact producer source' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Reviewed output' })
+  const sessionId = 'producer-session'
+  const attempt = await task(registry, space.id, 'Review an observed source', output.page.id, [], undefined, sessionId)
+  await registry.setAudience(source.page.id, 'private', 'owner')
+  const later = await registry.appendRevision(source.page.id, source.revision.id, { text: 'Private working revision' })
+  const read = await registry.recordTaskEvidenceRead({ runId: attempt.runId, sessionId, toolCallId: 'read-original',
+    toolName: 'contentRead', readIndex: 0, reference: { target: { sourceKind: 'space', scopeId: space.id, objectId: source.page.id },
+      selection: { mode: 'pinned', versionId: source.revision.id } },
+    digest: createHash('sha256').update('Exact producer source').digest('hex'), range: null,
+    truncated: false, availability: 'readable', retention: 'source' })
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  const submitted = await registry.submitRun(attempt.runId)
+  const taskAccess = { pageId: attempt.taskId, actorId: 'owner', granteePrincipalId: reviewer.principalId,
+    actions: ['read', 'write'] as const, expiresAt: null, previewId: null }
+  await registry.share({ ...taskAccess, previewId: await registry.share(taskAccess) })
+  const basis = 'Independent review of the submitted result'
+  const candidate = selected(registry, attempt.taskId)
+  expect(candidate.observedReadIds).toEqual([read])
+  expect(candidate.inputPins).toEqual([])
+  await expect(registry.acceptRun(attempt.runId, reviewer.principalId, basis))
+    .rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(registry.getAcceptanceDecision(attempt.runId)).toBeUndefined()
+  expect(registry.getRun(attempt.runId)).toEqual(submitted)
+
+  const sourceAccess = { ...taskAccess, pageId: source.page.id, actions: ['read'] as const, pinRevisionId: source.revision.id }
+  await registry.share({ ...sourceAccess, previewId: await registry.share(sourceAccess) })
+  expect(registry.resolveReadableRevision(source.page.id, reviewer.principalId, later.id)).toBeUndefined()
+  const accepted = await registry.acceptRun(attempt.runId, reviewer.principalId, basis)
+  expect(accepted).toMatchObject({ acceptedBy: reviewer.principalId, candidateId: candidate.id })
+})
+
 it('preserves original observed retention while requiring an exact successful capture before durable acceptance', async () => {
   const { registry } = await boot(), space = await registry.createSpace('Observed generic data')
   const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Result' })
   const attempt = await task(registry, space.id, 'Captured actual source', output.page.id, [], undefined, 'producer-session')
+  const bytes = 'Measured file bytes'
+  const digest = createHash('sha256').update(bytes).digest('hex')
   const observation = { runId: attempt.runId, sessionId: 'producer-session', toolCallId: 'data-call', toolName: 'dataObjectRead', readIndex: 0,
     reference: { target: { sourceKind: 'filesystem', scopeId: 'trusted-mount', objectId: 'file-identity' },
-      selection: { mode: 'pinned' as const, versionId: 'observed-digest' } }, digest: 'observed-digest',
-    range: { unit: 'bytes', start: 0, end: 8 }, truncated: false, availability: 'readable' as const, retention: 'observed' as const }
-  const captured = { ...observation, capture: { versionId: 'observed-digest', availability: 'readable' as const, retention: 'retained' as const } }
-  const id = await registry.recordTaskEvidenceRead(captured)
-  expect(await registry.recordTaskEvidenceRead({ ...observation, retention: 'retained' })).toBe(id)
-  expect(registry.getTaskEvidenceReads(attempt.runId, 'owner')[0]).toMatchObject({ id, retention: 'observed', capture: captured.capture })
-  await register(registry, attempt.runId, output.page.id, output.revision.id); await registry.submitRun(attempt.runId)
+      selection: { mode: 'pinned' as const, versionId: digest } }, digest,
+    range: { unit: 'bytes', start: 0, end: Buffer.byteLength(bytes) }, truncated: false,
+    availability: 'readable' as const, retention: 'observed' as const }
+  const id = await registry.recordTaskEvidenceRead(observation)
+  const original = registry.getTaskEvidenceReads(attempt.runId, 'owner')
+  const capture = { versionId: digest, availability: 'readable' as const, retention: 'retained' as const }
+  await expect(registry.recordTaskEvidenceRead({ ...observation, capture }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'The original read has no durable capture; read the retained version in a new tool call to preserve both observations.' })
+  expect(await registry.recordTaskEvidenceRead(observation)).toBe(id)
+  expect(registry.getTaskEvidenceReads(attempt.runId, 'owner')).toEqual(original)
+
+  const captured = { ...observation, toolCallId: 'captured-data-call', capture }
+  const capturedId = await registry.recordTaskEvidenceRead(captured)
+  expect(capturedId).not.toBe(id)
+  expect(await registry.recordTaskEvidenceRead({ ...observation, toolCallId: captured.toolCallId, retention: 'retained' })).toBe(capturedId)
+  expect(registry.getTaskEvidenceReads(attempt.runId, 'owner')).toMatchObject([
+    { id, retention: 'observed' }, { id: capturedId, retention: 'observed', capture },
+  ])
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  await registry.submitRun(attempt.runId)
+  expect(selected(registry, attempt.taskId).observedReadIds).toEqual([id, capturedId].sort())
   await registry.acceptRun(attempt.runId, 'owner', 'Independently checked the retained exact source and output')
   expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance?.current).toBe(true)
   const blocked = await task(registry, space.id, 'Uncaptured source', output.page.id, [], undefined, 'another-producer')
