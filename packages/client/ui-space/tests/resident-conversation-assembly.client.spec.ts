@@ -127,39 +127,50 @@ test('follows resident evidence and preserves newer navigation over pending auth
   visit.mockClear()
   const pinned = await controller.resolveContentReference({ actorId: 'owner', reference: pinnedReference })
   const lookup = Promise.withResolvers<Awaited<ReturnType<typeof resolve>>>()
-  resolve.mockReturnValueOnce(lookup.promise)
-  const pinnedChip = await web.findByRole('button', { name: pinnedLabel }, { timeout: 5000 })
-  fireEvent.click(pinnedChip)
-  await expect.poll(() => resolve.mock.calls.at(-1)?.[0].reference).toEqual(pinnedReference)
-
-  const pendingRead = Promise.withResolvers<undefined>()
+  const pinnedReply = { ok: true, value: pinned } as const
   const completeRead = Promise.withResolvers<undefined>()
-  readBody.mockImplementation(async (request) => {
-    const result = await host.api.readBody(request)
-    if (request.pageId === delayed.page.id) {
-      pendingRead.resolve(undefined)
-      await completeRead.promise
-    }
-    return result
-  })
-  fireEvent.click(web.getByRole('button', { name: liveLabel }))
-  await pendingRead.promise
-  await act(async () => { lookup.resolve({ ok: true, value: pinned }) })
-  expect(pinnedChip.closest('[aria-busy]')?.getAttribute('aria-busy')).toBe('false')
-  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+  const readsBeforeRace = readBody.mock.results.length
+  let readPending = false
+  try {
+    resolve.mockReturnValueOnce(lookup.promise)
+    const pinnedChip = await web.findByRole('button', { name: pinnedLabel }, { timeout: 5000 })
+    fireEvent.click(pinnedChip)
+    await expect.poll(() => resolve.mock.calls.at(-1)?.[0].reference).toEqual(pinnedReference)
 
-  const sidebar = web.getByRole('navigation', { name: en['nav.label'] })
-  const newest = within(sidebar).getByRole('button', { name: document.page.title })
-  fireEvent.click(newest)
-  expect(await web.findByText('The stored calibration result is 3 ms.', {}, { timeout: 5000 })).toBeDefined()
-  expect(newest.getAttribute('aria-current')).toBe('page')
-  const [newSession] = web.getAllByRole('button', { name: 'New session' })
-  if (newSession === undefined) throw new Error('The Web sidebar did not render a New session button')
-  fireEvent.click(newSession)
-  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
-  await act(async () => { completeRead.resolve(undefined) })
-  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
-  expect(web.queryByText('An older click must not open this evidence.')).toBeNull()
-  expect(visit).toHaveBeenCalledExactlyOnceWith({ pageId: document.page.id, principalId: 'owner' })
+    readBody.mockImplementation(async (request) => {
+      const result = await host.api.readBody(request)
+      if (request.pageId === delayed.page.id) {
+        readPending = true
+        await completeRead.promise
+      }
+      return result
+    })
+    fireEvent.click(web.getByRole('button', { name: liveLabel }))
+    await expect.poll(() => readPending, { timeout: 5000 }).toBe(true)
+    await act(async () => { lookup.resolve(pinnedReply) })
+    expect(pinnedChip.closest('[aria-busy]')?.getAttribute('aria-busy')).toBe('false')
+    expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+
+    const sidebar = web.getByRole('navigation', { name: en['nav.label'] })
+    const newest = within(sidebar).getByRole('button', { name: document.page.title })
+    fireEvent.click(newest)
+    expect(await web.findByText('The stored calibration result is 3 ms.', {}, { timeout: 5000 })).toBeDefined()
+    expect(newest.getAttribute('aria-current')).toBe('page')
+    const [newSession] = web.getAllByRole('button', { name: 'New session' })
+    if (newSession === undefined) throw new Error('The Web sidebar did not render a New session button')
+    fireEvent.click(newSession)
+    expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+    await act(async () => { completeRead.resolve(undefined) })
+    expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+    expect(web.queryByText('An older click must not open this evidence.')).toBeNull()
+    expect(visit).toHaveBeenCalledExactlyOnceWith({ pageId: document.page.id, principalId: 'owner' })
+  } finally {
+    await act(async () => {
+      lookup.resolve(pinnedReply)
+      completeRead.resolve(undefined)
+      await Promise.allSettled([lookup.promise, ...readBody.mock.results.slice(readsBeforeRace)
+        .flatMap(result => result.type === 'return' ? [result.value] : [])])
+    })
+  }
   expect(mock.log.requests('session/prompt')).toEqual([])
 }, 60_000)

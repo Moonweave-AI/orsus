@@ -63,20 +63,27 @@ test('retries Space Session bindings from the Workspace sidebar', async ({ mock,
   })
   mock.unary('space/bindings', bindings)
 
-  const { container, ctx } = await start()
-  if (container === undefined) throw new Error('The Web shell did not mount')
-  const web = within(container)
-  const error = await web.findByText(message, {}, { timeout: 5000 })
-  const alert = error.closest('[role="alert"]')
-  if (!(alert instanceof HTMLElement)) throw new Error('Workspace hierarchy failure did not render an alert')
-  bindings.mockClear()
-  retrying = true
-  fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
-  await expect.poll(() => bindings.mock.calls, { timeout: 5000 }).toEqual([[{ actorId: 'owner' }]])
-  expect(ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: true, error: null })
-  await act(async () => { recover.resolve(undefined) })
-  await expect.poll(() => ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: false, error: null })
-  expect(web.queryByText(message)).toBeNull()
+  try {
+    const { container, ctx } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const error = await web.findByText(message, {}, { timeout: 5000 })
+    const alert = error.closest('[role="alert"]')
+    if (!(alert instanceof HTMLElement)) throw new Error('Workspace hierarchy failure did not render an alert')
+    bindings.mockClear()
+    retrying = true
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await expect.poll(() => bindings.mock.calls, { timeout: 5000 }).toEqual([[{ actorId: 'owner' }]])
+    expect(ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: true, error: null })
+    await act(async () => { recover.resolve(undefined) })
+    await expect.poll(() => ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: false, error: null })
+    expect(web.queryByText(message)).toBeNull()
+  } finally {
+    await act(async () => {
+      recover.resolve(undefined)
+      await Promise.allSettled(bindings.mock.results.flatMap(result => result.type === 'return' ? [result.value] : []))
+    })
+  }
 }, 60_000)
 
 test('adds context once and reopens the retained assistant from Teams', async ({ mock, start }) => {
