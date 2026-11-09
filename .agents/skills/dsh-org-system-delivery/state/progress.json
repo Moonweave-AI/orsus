@@ -73,6 +73,11 @@
    "branch": "org/P1/space-registry-coverage-verification-membership",
    "worktree": "../cantilune-org-worktrees/space-registry-coverage-verification-membership",
    "note": "Test-only cases from the exact Registry coverage audit. The approved two-branch source diff remains separate."
+  },
+  "space-registry-coverage-retained-evidence": {
+   "branch": "org/P1/space-registry-coverage-retained-evidence",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-retained-evidence",
+   "note": "Test-only retained evidence refresh on actual Registry state."
   }
  },
  "parked": {},
@@ -176,7 +181,8 @@
   "Scheduled actual Host controller task plan and lifecycle tests as a separate test-only package.",
   "Independent reviewer approved 63cf2264 for the two Registry branches. The scoped 146 tests and TypeScript passed. Started the exact affected Registry coverage gate and full build checks.",
   "Independent review approved U1-1 Inbox test 1dbf10cb. The mounted SQLite-backed case passed with scoped TypeScript. Same-map projection adds 11 covered SpacePage lines and five Store lines. Full-file thresholds remain open.",
-  "Scheduled test-only Registry cases for verification classification, member responsibility and historical Session origins."
+  "Scheduled test-only Registry cases for verification classification, member responsibility and historical Session origins.",
+  "Scheduled test-only retained evidence refresh cases in the owning Registry fixture."
  ],
  "extra": {
   "clock-port-1": {
@@ -628,6 +634,23 @@
     "removed-ai-comment-reply"
    ],
    "reason": "Coverage audit identified reachable behavior in existing fixtures. This package changes only tests."
+  },
+  "space-registry-coverage-retained-evidence": {
+   "title": "Cover refresh of retained task evidence",
+   "deps": [
+    "space-registry-coverage-evidence"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/task-candidate.spec.ts"
+   ],
+   "out": "Use real retained candidate and artifact fixtures to exercise evidence refresh, stale selection, and immutable prior results.",
+   "verify": "Run the owning instrumented tests, scoped TypeScript, and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The coverage audit identified reachable refresh paths in an independent owning test file."
   }
  },
  "approvedDecisions": {
