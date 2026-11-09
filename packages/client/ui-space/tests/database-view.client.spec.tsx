@@ -1032,6 +1032,58 @@ it('persists chart types and numeric measures while sharing the same records acr
 })
 
 
+it('keeps zero and negative donut values visible until a table edit makes the chart valid', async () => {
+  const host = await database()
+  const { controller, definition } = host
+  const reading = definition.database.properties[0]
+  if (reading === undefined) throw new Error('The database did not retain the numeric reading column')
+  const { page: sample } = await controller.submitForm({
+    actorId: 'owner', databasePageId: host.page.id, title: 'Reference sample', values: [{ propertyId: reading.id, text: '0' }],
+  })
+  const { view: donut } = await controller.saveView({
+    actorId: 'owner', spaceId: host.space.id, databasePageId: host.page.id, name: 'Sample shares', kind: 'chart',
+    chartPropertyId: reading.id, chartType: 'donut', filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
+  })
+  const snapshot = () => host.ctx.spaceRegistry.snapshot(host.space.id)
+  await act(async () => { host.refresh() })
+
+  const openDonut = () => {
+    fireEvent.click(screen.getByRole('tab', { name: donut.name }))
+    return within(screen.getByRole('figure', { name: reading.name }))
+  }
+  const editReading = async (text: string): Promise<void> => {
+    fireEvent.click(screen.getByRole('tab', { name: definition.view.name }))
+    const input = screen.getByRole('spinbutton', { name: reading.name })
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: text } })
+    await act(async () => {
+      fireEvent.blur(input)
+      await host.settled()
+    })
+    expect(snapshot().propertyValues).toContainEqual(expect.objectContaining({
+      pageId: sample.id, propertyId: reading.id, text,
+    }))
+  }
+
+  const zero = openDonut()
+  expect(zero.getByRole('status').textContent).toBe(en['db.donutPositive'])
+  expect(zero.getByRole('cell', { name: '0' })).toBeDefined()
+  expect(zero.queryByRole('img', { name: reading.name })).toBeNull()
+
+  await editReading('-4')
+  const negative = openDonut()
+  expect(negative.getByRole('status').textContent).toBe(en['db.donutPositive'])
+  expect(negative.getByRole('cell', { name: '-4' })).toBeDefined()
+  expect(negative.queryByRole('img', { name: reading.name })).toBeNull()
+
+  await editReading('3')
+  const recovered = openDonut()
+  expect(recovered.getByRole('img', { name: reading.name })).toBeDefined()
+  expect(recovered.queryByRole('status')).toBeNull()
+  expect(recovered.getByRole('cell', { name: '3' })).toBeDefined()
+  expect(snapshot().views.find(view => view.id === donut.id)).toEqual(donut)
+})
+
 it('keeps status independent and persists an optional assignee column per view', async () => {
   const host = await database()
   expect(screen.getByRole('columnheader', { name: en['database.status'] })).toBeTruthy()
