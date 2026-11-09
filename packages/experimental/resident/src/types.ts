@@ -81,7 +81,10 @@ export type DutyOutput = (typeof DUTY_OUTPUTS)[number]
 
 /**
  * Approval by a human, supplied by the caller of an operation that needs one.
- * The resident registry records it without checking that the principal may approve.
+ * The resident registry asks the registered resolvers (`CharterResolvers.verifyApproval`)
+ * for a verdict against the resident's persona page, rejects with
+ * `CharterApprovalRejected` unless the verdict is `accepted`, and records the
+ * approval on the revision.
  */
 export interface ApprovalRef {
   readonly kind: 'human'
