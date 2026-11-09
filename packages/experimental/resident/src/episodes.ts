@@ -189,6 +189,7 @@ export class ResidentEpisodes {
 
   /**
    * @param ctx - resident plugin context.
+   * @param owner - scoped factory owner disposed after the worker quiesces.
    * @param domain - resident storage, kept open until {@link close} settles.
    * @param threads - owner of work and maintenance threads.
    * @param clock - time source for the daily maintenance Session.
@@ -196,6 +197,7 @@ export class ResidentEpisodes {
    */
   constructor(
     private readonly ctx: Context,
+    private readonly owner: Context,
     private readonly domain: DomainRead,
     private readonly threads: ResidentThreads,
     private readonly clock: Clock,
@@ -437,7 +439,7 @@ export class ResidentEpisodes {
     let handle: AgentHandle
     try {
       handle = await this.threads.openExtraction(
-        job.resident, day, this.config, this.abort.signal, (ctx, subject) => this.setup(ctx, subject),
+        job.resident, day, this.owner, this.config, this.abort.signal, (ctx, subject) => this.setup(ctx, subject),
       )
     } catch (error: unknown) {
       if (this.abort.signal.aborted || !(error instanceof ResidentArchived || error instanceof ResidentNotFound

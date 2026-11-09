@@ -54,6 +54,7 @@ interface ThreadServices {
 }
 
 interface ExtractionSetup {
+  readonly owner: Context
   readonly model: AgentOptions
   readonly signal: AbortSignal
   readonly setup: AgentSetup
@@ -142,17 +143,18 @@ export class ResidentThreads {
    * Open the daily extraction thread with its restricted model setup.
    * @param residentId - resident that owns the thread.
    * @param day - UTC date of the maintenance day.
+   * @param owner - factory caller whose teardown waits for the extraction worker.
    * @param model - configured extraction route and token limit.
    * @param signal - cancellation owned by the extraction worker.
    * @param setup - installs the maintenance-only tool and turn restrictions.
    * @returns the managed Agent handle. The extraction worker releases it after the job.
    */
   async openExtraction(
-    residentId: ResidentId, day: string, model: AgentOptions, signal: AbortSignal,
+    residentId: ResidentId, day: string, owner: Context, model: AgentOptions, signal: AbortSignal,
     setup: (ctx: Context, agent: Agent) => void,
   ): Promise<AgentHandle> {
     return await this.open(residentId, TopicKey(`maintenance:${day}`), {
-      model, signal, setup: (ctx, agent) => {
+      owner, model, signal, setup: (ctx, agent) => {
         setup(ctx, agent)
         return { commit: () => {
           signal.throwIfAborted()
@@ -173,7 +175,7 @@ export class ResidentThreads {
     return await this.serialized(JSON.stringify([residentId, topicKey]), async () => {
       extraction?.signal.throwIfAborted()
       this.assertOpen()
-      const services = this.services()
+      const services = this.services(extraction?.owner)
       const resident = this.activeResident(residentId)
       const presetId = resident.charter.presetId
       const setup = extraction?.setup ?? this.mountPreset(services, residentId, presetId)
@@ -266,8 +268,7 @@ export class ResidentThreads {
     ))
   }
 
-  private services(): ThreadServices {
-    const { ctx } = this.options
+  private services(ctx = this.options.ctx): ThreadServices {
     const agents = ctx.get('agents')
     const presets = ctx.get('agentPresets')
     const defaultModel = ctx.get('agentDefaultModel')

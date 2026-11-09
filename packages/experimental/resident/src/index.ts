@@ -146,9 +146,22 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     registry?: ResidentRegistry
     episodes?: ResidentEpisodes
   } = {}
+  const maintenance = extraction === undefined ? undefined : {
+    config: extraction,
+    owner: ctx.plugin({ name: 'resident-maintenance-owner', apply: () => undefined }),
+  }
+  let stopping: Promise<void> | undefined
+  const stopExtraction = () => stopping ??= lifecycle.episodes?.close()
+  if (maintenance !== undefined) {
+    ctx.effect(function* () {
+      // The worker aborts and drains before the factory owner unwinds its effects.
+      yield maintenance.owner.dispose
+      yield stopExtraction
+    }, 'resident.maintenance')
+  }
   ctx.effect(() => async () => {
     await Promise.all([
-      lifecycle.episodes?.close(), lifecycle.threads?.dispose(), lifecycle.memory?.close(), lifecycle.registry?.closeCharters(),
+      stopExtraction(), lifecycle.threads?.dispose(), lifecycle.memory?.close(), lifecycle.registry?.closeCharters(),
     ])
     lifecycle.registry?.dispose()
     await domain.close()
@@ -171,5 +184,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
   ctx.provide('residents', registry)
   ctx.provide('residentCharters', registry)
-  if (extraction !== undefined) lifecycle.episodes = new ResidentEpisodes(ctx, domain, threads, options.clock, extraction)
+  if (maintenance !== undefined) {
+    lifecycle.episodes = new ResidentEpisodes(ctx, maintenance.owner.ctx, domain, threads, options.clock, maintenance.config)
+  }
 }

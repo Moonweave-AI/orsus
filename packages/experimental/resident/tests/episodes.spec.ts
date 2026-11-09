@@ -583,6 +583,64 @@ describe('episode extraction', () => {
     else expect(host.warn).not.toHaveBeenCalled()
   })
 
+  it.each(['resume-load', 'resume-setup'] as const)('cancels a real factory %s before its owner unloads', async (stage) => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse('First work.'), textResponse(response), textResponse('Second work.')],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/factory-unload'))
+    await prompt(host.ctx, work.id, 'Record the first sample.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    const maintenance = threadsOf(host, id).find(thread => thread.kind === 'maintenance')!
+    await expect.poll(() => host.ctx.agents.get(maintenance.sessionId)).toBeUndefined()
+
+    const release = Promise.withResolvers<undefined>()
+    let entered = false
+    let ownerSignal: AbortSignal | undefined
+    async function gate(signal: AbortSignal | undefined): Promise<void> {
+      ownerSignal = signal
+      entered = true
+      await release.promise
+      signal?.throwIfAborted()
+    }
+    if (stage === 'resume-load') {
+      const persistence = host.ctx.sessionPersistence
+      const open = persistence.open.bind(persistence)
+      vi.spyOn(persistence, 'open').mockImplementation(async (session, mode, options) => {
+        if (session === maintenance.sessionId && mode === 'write') await gate(options?.signal)
+        return await open(session, mode, options)
+      })
+    } else {
+      const agents = host.ctx.agents
+      const resume = agents.resume
+      vi.spyOn(agents, 'resume').mockImplementationOnce(function (this: typeof agents, options) {
+        return resume.call(this, {
+          ...options,
+          setup: async (ctx, agent) => {
+            await gate(options.signal)
+            return await options.setup?.(ctx, agent)
+          },
+        })
+      })
+    }
+
+    let unloading: Promise<void> | undefined
+    try {
+      await prompt(host.ctx, work.id, 'Record the second sample.')
+      await expect.poll(() => entered).toBe(true)
+      unloading = host.unloadResident()
+      await expect.poll(() => ownerSignal?.aborted).toBe(true)
+    } finally {
+      release.resolve(undefined)
+      await (unloading ?? host.unloadResident())
+    }
+    expect(host.adapter.requests).toHaveLength(3)
+    expect(jobs(disk)).toMatchObject([{ state: 'complete' }, { state: 'queued' }])
+    expect(host.warn).not.toHaveBeenCalledWith('resident episode extraction failed', expect.anything())
+  })
+
   it('retains a cancelled attempt across restart without requesting the model again', async () => {
     const disk = await makeDisk()
     const config = { episodeExtraction: limits }

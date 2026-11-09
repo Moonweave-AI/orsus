@@ -35,7 +35,7 @@ async function sourceFixture(extra: ReturnType<typeof textResponse>[] = []) {
     ctx: host.ctx, domain, resident: id => id === resident.id ? resident : undefined,
     idleCloseMs: 120_000, clock: host.clock, humanDisplayName: undefined, extractionEnabled: true,
   })
-  const start = () => new ResidentEpisodes(host.ctx, domain, threads, host.clock, config)
+  const start = () => new ResidentEpisodes(host.ctx, host.ctx, domain, threads, host.clock, config)
   return { host, resident, work, reply, end, domain, threads, start }
 }
 
