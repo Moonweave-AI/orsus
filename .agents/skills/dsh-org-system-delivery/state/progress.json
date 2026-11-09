@@ -52,7 +52,8 @@
   "U1-1-store-coverage",
   "space-registry-coverage-delegation",
   "space-project-save-race-test",
-  "space-registry-coverage-execution-views"
+  "space-registry-coverage-execution-views",
+  "space-registry-coverage-rollback-failures"
  ],
  "inProgress": {
   "U1-1": {
@@ -93,12 +94,7 @@
   "space-registry-run-status-invariant": {
    "branch": "org/P1/space-registry-run-status-invariant",
    "worktree": "../cantilune-org-worktrees/space-registry-run-status-invariant",
-   "note": "Stacked on the combined approved changes. Existing admission, failure and authorization checks remain."
-  },
-  "space-registry-coverage-rollback-failures": {
-   "branch": "org/P1/space-registry-coverage-rollback-failures",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-rollback-failures",
-   "note": "Test-only with isolated SQLite faults and retained records."
+   "note": "Independent review approved the exact equivalent transition gate. All 151 owning lifecycle tests and scoped TypeScript passed. The combined source passed all seven artifact gates."
   },
   "space-controller-coverage-agent-tools": {
    "branch": "org/P1/space-controller-coverage-agent-tools",
@@ -247,7 +243,9 @@
   "Scheduled the independently proved post-allowlist run status cleanup under the owner-approved private invariant policy.",
   "Merged reviewed retained execution view cases. Lead verified all 105 owning persistence tests.",
   "Scheduled Registry execution rollback failure cases using disposable SQLite fault triggers.",
-  "Scheduled test-only Controller coverage for installed execution tools on real local Session fixtures."
+  "Scheduled test-only Controller coverage for installed execution tools on real local Session fixtures.",
+  "Merged Registry rollback fault tests after independent review and Lead verification of all 107 owning persistence tests.",
+  "Independent review approved the exact run status invariant. The combined source passed all seven artifact gates."
  ],
  "extra": {
   "clock-port-1": {
