@@ -751,25 +751,56 @@ it('dispatches each button activation and rejects missing or revoked authorizati
     mayOwnTasks: true,
     avatar: { kind: 'monogram' },
   })
+  const { view: gallery } = await host.controller.saveView({ actorId: 'owner', spaceId: host.space.id, databasePageId: host.page.id,
+    name: 'Experiment gallery', kind: 'gallery', filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null })
   host.refresh()
-  fireEvent.click(screen.getByRole('button', { name: 'Configure button' }))
+  const authorize = vi.spyOn(host.controller, 'addTrigger')
+  const configure = { name: en['property.configureButton'] }
+  const authorizeButton = { name: en['property.authorizeButton'] }
+  fireEvent.click(screen.getByRole('button', configure))
   fireEvent.click(screen.getByRole('option', { name: 'Analyst' }))
   expect(host.ctx.spaceRegistry.snapshot(host.space.id).triggers).toHaveLength(0)
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Authorize and save' }))
+    fireEvent.click(screen.getByRole('button', authorizeButton))
     await host.settled()
   })
-  expect(host.ctx.spaceRegistry.snapshot(host.space.id).triggers).toEqual([
+  const triggers = () => host.ctx.spaceRegistry.snapshot(host.space.id).triggers
+  const authorized = triggers()
+  expect(authorized).toEqual([
     expect.objectContaining({ propertyId: property.id, agentId: agent.agent.id, authorizedBy: 'owner' }),
   ])
+  const execute = vi.spyOn(host.controller, 'executePropertyButton')
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Analyze' }))
     await host.settled()
   })
+
+  fireEvent.click(screen.getByRole('tab', { name: gallery.name }))
+  const card = within(screen.getByRole('article'))
+  const configButton = card.getByRole('button', configure)
+  fireEvent.click(configButton)
+  fireEvent.click(screen.getByRole('option', { name: agent.agent.name }))
+  fireEvent.keyDown(screen.getByRole('button', authorizeButton), { key: 'Escape' })
+  expect(screen.queryByRole('listbox', { name: en['property.chooseAgent'] })).toBeNull()
+  expect(authorize).toHaveBeenCalledTimes(1)
+  expect(triggers()).toEqual(authorized)
+
+  fireEvent.click(configButton)
+  fireEvent.click(screen.getByRole('option', { name: agent.agent.name }))
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }))
+    fireEvent.click(screen.getByRole('button', authorizeButton))
     await host.settled()
   })
+  const authorization = { spaceId: host.space.id, databasePageId: host.page.id,
+    propertyId: property.id, agentId: agent.agent.id, authorizedBy: 'owner' }
+  expect(authorize.mock.calls).toEqual([[authorization], [authorization]])
+  expect(triggers()).toEqual(authorized)
+  await act(async () => {
+    fireEvent.click(card.getByRole('button', { name: 'Analyze' }))
+    await host.settled()
+  })
+  const run = { pageId: row.page.id, propertyId: property.id, actorId: 'owner' }
+  expect(execute.mock.calls).toEqual([[run], [run]])
   const snapshot = host.ctx.spaceRegistry.snapshot(host.space.id)
   expect(
     snapshot.comments.filter(comment => comment.pageId === row.page.id && comment.parentId === null),
@@ -895,6 +926,10 @@ it('suggests stored multi-select values and clears the edited row without changi
   fireEvent.click(labels)
   expect(screen.getByRole('option', { name: 'Reviewed' })).toBeTruthy()
   expect(screen.getByRole('option', { name: 'Published' })).toBeTruthy()
+  fireEvent.pointerDown(screen.getByRole('columnheader', { name: 'Labels' }))
+  expect(labels.getAttribute('aria-expanded')).toBe('false')
+  expect(setProperty).not.toHaveBeenCalled()
+  fireEvent.click(labels)
   await act(async () => {
     fireEvent.click(screen.getByRole('option', { name: 'Reviewed' }))
     await host.settled()
@@ -912,6 +947,12 @@ it('suggests stored multi-select values and clears the edited row without changi
     }),
   )
   await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: 'Reviewed', selected: true }))
+    await host.settled()
+  })
+  expect(within(labels).getByText('New label')).toBeDefined()
+  expect(within(labels).queryByText('Reviewed')).toBeNull()
+  await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: en['db.none'] }))
     await host.settled()
   })
@@ -919,7 +960,8 @@ it('suggests stored multi-select values and clears the edited row without changi
   expect(setProperty.mock.calls).toEqual([
     [{ ...target, text: 'Reviewed', expectedText: null }],
     [{ ...target, text: 'Reviewed, New label', expectedText: 'Reviewed' }],
-    [{ ...target, text: '', expectedText: 'Reviewed, New label' }],
+    [{ ...target, text: 'New label', expectedText: 'Reviewed, New label' }],
+    [{ ...target, text: '', expectedText: 'New label' }],
   ])
   expect(labels.getAttribute('aria-expanded')).toBe('false')
   expect(within(labels).getByText(en['database.emptyValue'])).toBeDefined()
