@@ -3,7 +3,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
@@ -829,7 +829,7 @@ it('renames a row in place and selects real related pages and members by label',
   ).toBeTruthy()
 })
 
-it('suggests stored select values while retaining new user-entered values', async () => {
+it('suggests stored multi-select values and clears the edited row without changing other rows', async () => {
   const host = await database()
   await host.controller.addProperty({
     actorId: 'owner',
@@ -843,7 +843,7 @@ it('suggests stored select values while retaining new user-entered values', asyn
   const property = host.ctx.spaceRegistry
     .snapshot(host.space.id)
     .databases[0]!.properties.find(item => item.name === 'Labels')!
-  await host.controller.submitForm({
+  const { page: existing } = await host.controller.submitForm({
     databasePageId: host.page.id,
     actorId: 'owner',
     title: 'Existing',
@@ -856,8 +856,10 @@ it('suggests stored select values while retaining new user-entered values', asyn
     values: [],
   })
   host.refresh()
+  const setProperty = vi.spyOn(host.controller, 'setProperty')
   const scope = within(screen.getByRole('button', { name: 'New' }).closest('tr')!)
-  fireEvent.click(scope.getByRole('button', { name: 'Labels' }))
+  const labels = scope.getByRole('button', { name: 'Labels' })
+  fireEvent.click(labels)
   expect(screen.getByRole('option', { name: 'Reviewed' })).toBeTruthy()
   expect(screen.getByRole('option', { name: 'Published' })).toBeTruthy()
   await act(async () => {
@@ -876,6 +878,22 @@ it('suggests stored select values while retaining new user-entered values', asyn
       text: 'Reviewed, New label',
     }),
   )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: en['db.none'] }))
+    await host.settled()
+  })
+  const target = { pageId: row.page.id, propertyId: property.id, actorId: 'owner' }
+  expect(setProperty.mock.calls).toEqual([
+    [{ ...target, text: 'Reviewed', expectedText: null }],
+    [{ ...target, text: 'Reviewed, New label', expectedText: 'Reviewed' }],
+    [{ ...target, text: '', expectedText: 'Reviewed, New label' }],
+  ])
+  expect(labels.getAttribute('aria-expanded')).toBe('false')
+  expect(within(labels).getByText(en['database.emptyValue'])).toBeDefined()
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).propertyValues).toEqual(expect.arrayContaining([
+    expect.objectContaining({ pageId: row.page.id, propertyId: property.id, text: '' }),
+    expect.objectContaining({ pageId: existing.id, propertyId: property.id, text: 'Reviewed, Published' }),
+  ]))
 })
 
 it('retains the original cell revision and draft through competing edits and rejected saves', async () => {
