@@ -8,7 +8,7 @@ import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-
 import SpaceRegistry, { TaskEvidenceCandidateId, type RunArtifactRecord, type TaskEvidenceCandidate,
   type TaskEvidenceInputBinding } from '../src/index.ts'
 import { acceptanceRecord, taskMetaRecord, type RevisionRecord } from '../src/spec.ts'
-import { makeTaskEvidenceCandidate, taskEvidenceCandidateRecord } from '../src/task-candidate.ts'
+import { makeTaskEvidenceCandidate, taskEvidenceCandidateRecord, type TaskEvidenceCandidateSelection } from '../src/task-candidate.ts'
 import { structuredPlan } from '../src/workstreams.ts'
 
 const contexts: Context[] = []
@@ -290,6 +290,103 @@ it('serializes competing candidate selections and publishes exactly one successo
   expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
   expect(selected(registry, attempt.taskId).artifacts[0]?.revisionId).toBe(first.id)
   expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner', original.id)).toEqual(original)
+})
+
+it('refuses changes to submitted evidence that cannot identify the exact outputs and inputs', async () => {
+  const { ctx, registry, pool } = await boot(), space = await registry.createSpace('Candidate evidence refusals')
+  const createEvidence = (spaceId: string, title: string) => registry.createPage({ spaceId, title, kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: title })
+  const source = await createEvidence(space.id, 'Independently reviewed source')
+  const report = await createEvidence(space.id, 'Submitted report')
+  const alternative = await createEvidence(space.id, 'Other report destination')
+  const otherSpace = await registry.createSpace('Other evidence')
+  const foreign = await createEvidence(otherSpace.id, 'Foreign source')
+  const producer = await task(registry, space.id, 'Produce source', source.page.id)
+  await register(registry, producer.runId, source.page.id, source.revision.id)
+  await registry.submitRun(producer.runId)
+  const producerDecision = await registry.acceptRun(producer.runId, 'owner', 'Checked exact source')
+  const acceptedSource = selected(registry, producer.taskId).artifacts[0]
+  if (acceptedSource === undefined) throw new Error('The accepted source is required')
+  const sourcePin = { pageId: source.page.id, revisionId: source.revision.id }
+  const binding = { ...sourcePin, kind: 'task-output', producerTaskId: producer.taskId,
+    digest: acceptedSource.digest, mediaType: acceptedSource.mediaType } satisfies TaskEvidenceInputBinding
+  const attempt = await task(registry, space.id, 'Write report', report.page.id, [sourcePin], [binding])
+  await register(registry, attempt.runId, report.page.id, report.revision.id)
+  await registry.submitRun(attempt.runId)
+  const original = selected(registry, attempt.taskId), artifact = original.artifacts[0]
+  if (artifact === undefined) throw new Error('The submitted report is required')
+  const laterSource = await registry.appendRevision(source.page.id, source.revision.id, { text: 'Unreviewed replacement' })
+  const unreviewedPin = { pageId: source.page.id, revisionId: laterSource.id }
+  const unreviewedArtifact = artifactAt(acceptedSource, laterSource)
+  const base = { expectedCandidateId: original.id }
+  const refusals: readonly [TaskEvidenceCandidateSelection, string, string][] = [
+    [{ ...base, artifacts: [artifactAt({ ...artifact, pageId: alternative.page.id }, alternative.revision)] },
+      'page/revision-conflict', 'exact submitted output destinations'],
+    [{ ...base, artifacts: [{ ...artifact, digest: unreviewedArtifact.digest }] },
+      'page/revision-conflict', 'retained digest does not match'],
+    [{ ...base, inputPins: [] }, 'page/revision-conflict', 'every submitted input page'],
+    [{ ...base, inputPins: [sourcePin, { pageId: foreign.page.id, revisionId: foreign.revision.id }] },
+      'page/revision-conflict', 'exact candidate input is unavailable'],
+    [{ ...base, inputPins: [unreviewedPin], inputBindings: [{ ...binding, ...unreviewedPin, digest: unreviewedArtifact.digest }] },
+      'dependency', 'exact available accepted producer artifact'],
+  ]
+  const retained = (reader: SpaceRegistry) => ({
+    candidate: selected(reader, attempt.taskId),
+    run: reader.getRun(attempt.runId),
+    task: reader.getPage(attempt.taskId),
+    references: reader.listReferences(space.id, 'owner', { fromPageId: attempt.taskId, history: true }),
+    decision: reader.getAcceptanceDecision(attempt.runId),
+  })
+  const submitted = retained(registry)
+  for (const [selection, code, message] of refusals) {
+    await expect(registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', selection))
+      .rejects.toMatchObject({ code, message: expect.stringContaining(message) })
+    expect(retained(registry)).toEqual(submitted)
+  }
+
+  await ctx.fiber.dispose()
+  const { registry: restored } = await boot(pool)
+  expect(retained(restored)).toEqual(submitted)
+  expect(restored.getAcceptanceDecision(producer.runId)).toEqual(producerDecision)
+  const decision = await restored.acceptRun(attempt.runId, 'owner', 'Reviewed the original report and source')
+  expect(decision).toMatchObject({ candidateId: original.id, artifacts: original.artifacts, reviewedInputs: [sourcePin] })
+})
+
+it('allows rework only after submission and refuses more artifacts on the closed attempt', async () => {
+  const { ctx, registry, pool } = await boot(), space = await registry.createSpace('Evidence rework')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'First attempt' })
+  const attempt = await task(registry, space.id, 'Produce result', output.page.id)
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  const running = registry.getRun(attempt.runId)
+  await expect(registry.reworkTask(attempt.taskId, 'owner'))
+    .rejects.toMatchObject({ code: 'illegal-transition', message: expect.stringContaining('only a failed or submitted task') })
+  await expect(registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: null }))
+    .rejects.toMatchObject({ code: 'illegal-transition', message: expect.stringContaining('Only submitted task evidence') })
+  expect(registry.getRun(attempt.runId)).toEqual(running)
+  expect(registry.getPage(attempt.taskId)?.status).toBe('running')
+  expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner')).toBeUndefined()
+
+  await registry.submitRun(attempt.runId)
+  const original = selected(registry, attempt.taskId)
+  expect(await registry.reworkTask(attempt.taskId, 'owner')).toMatchObject({ status: 'rework' })
+  const closed = registry.getRun(attempt.runId)
+  expect(closed).toMatchObject({ phase: 'submitted', endedAt: expect.any(String) })
+  const newOutput = await registry.appendRevision(output.page.id, output.revision.id, { text: 'Working revision for the next attempt' })
+  const artifact = { kind: 'page', pageId: output.page.id, revisionId: newOutput.id, version: newOutput.id,
+    evidence: 'A new report version' } as const
+  expect(() => registry.validateRunArtifacts(attempt.runId, 'owner', [artifact]))
+    .toThrow('a closed attempt cannot receive candidate artifacts')
+  await expect(registry.registerRunArtifacts(attempt.runId, 'owner', [artifact]))
+    .rejects.toMatchObject({ code: 'illegal-transition', message: 'a closed attempt cannot receive candidate artifacts' })
+  expect(registry.getRun(attempt.runId)).toEqual(closed)
+
+  await ctx.fiber.dispose()
+  const { registry: restored } = await boot(pool)
+  expect(restored.getRun(attempt.runId)).toEqual(closed)
+  expect(restored.getPage(attempt.taskId)?.status).toBe('rework')
+  expect(restored.getTaskEvidenceCandidate(attempt.taskId, 'owner', original.id)).toEqual(original)
+  expect(restored.getAcceptanceDecision(attempt.runId)).toBeUndefined()
 })
 
 it('rejects cycles through selected accepted producer evidence without replacing either selection', async () => {
