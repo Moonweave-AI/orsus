@@ -477,6 +477,36 @@ describe('space writes on SQLite', () => {
     expect(registry.sessionCatalog('owner')).toEqual({ bindings: [], managedSessionIds: ['guest-topic', 'former-topic'] })
   })
 
+  it('resolves each mention work set to its own discussion revision after the page advances', async () => {
+    const { registry, space, reopen } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' } })
+    const { page, revision: first } = await registry.createPage({ spaceId: space.id, title: 'Discussion',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Original observation' })
+    const bindMention = async (sessionId: string, revisionId: string) => {
+      const { comment } = await registry.addComment({ pageId: page.id, revisionId, anchor: 'page', authorId: 'owner',
+        body: 'Review this observation', mentionedPrincipalIds: [agent.id] })
+      const work = await registry.bindWorkSet({ spaceId: space.id, aiMemberId: agent.id, authorizedBy: 'owner', runId: null,
+        sessionId, purpose: 'mention', readablePageIds: [page.id], writablePageIds: [], searchRootIds: [page.id],
+        includeChildren: false, followReferences: false, toolPreset: 'read', maxTokens: null, instruction: null })
+      await registry.markReply(comment.id, 'pending', null, sessionId)
+      await registry.addReply(comment.id, 'Observation reviewed', sessionId)
+      return work
+    }
+    const firstWork = await bindMention('first-discussion', first.id)
+    const second = await registry.appendRevision(page.id, first.id, { text: 'Revised observation' })
+    const secondWork = await bindMention('second-discussion', second.id)
+    const head = await registry.appendRevision(page.id, second.id, { text: 'Current observation' })
+
+    const restored = await reopen()
+    expect(restored.getPage(page.id)?.headRevisionId).toBe(head.id)
+    expect(restored.resolveWorkSetRevision(firstWork.id, page.id)?.id).toBe(first.id)
+    expect(restored.resolveWorkSetRevision(secondWork.id, page.id, second.id)?.id).toBe(second.id)
+    expect(restored.resolveWorkSetRevision(secondWork.id, page.id)?.id).toBe(second.id)
+    expect(restored.resolveWorkSetRevision(secondWork.id, page.id, first.id)).toBeUndefined()
+    expect(restored.resolveWorkSetRevision(firstWork.id, page.id, head.id)).toBeUndefined()
+  })
+
   it('keeps ordinary owner conversation work sets outside managed IDs while retaining every delegated identity', async () => {
     const { registry, space, reopen } = await boot()
     const member = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: '', instructions: '',
@@ -1110,6 +1140,38 @@ describe('space writes on SQLite', () => {
     await expect(registry.createPage({ ...input, taskAgreement: { ...input.taskAgreement, requestId: 'paused-agent' } }))
       .rejects.toThrow('cannot own a task')
     expect(registry.snapshot(space.id).pages.filter(page => page.kind === 'task')).toHaveLength(1)
+  })
+
+  it('dispatches an inherited button from its parent database only on an eligible row', async () => {
+    const { registry, space, reopen } = await boot()
+    const { page: database } = await registry.createPage({ spaceId: space.id, title: 'Measurements',
+      kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' })
+    const { database: schema } = await registry.defineDatabase(database.id, [
+      { name: 'Review', type: 'button' }, { name: 'Count', type: 'number' },
+    ], 'owner')
+    const [button, count] = schema.properties
+    if (button === undefined || count === undefined) throw new Error('Expected both database columns')
+    const content = { spaceId: space.id, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const row = await registry.createPage({ ...content, title: 'Measured values', parentId: database.id })
+    const unrelated = await registry.createPage({ ...content, title: 'Unrelated values' })
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Reviewer', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' } })
+
+    await expect(registry.executePropertyButton(row.page.id, button.id, 'owner')).rejects.toThrow('no authorized operation')
+    await registry.addTrigger(space.id, database.id, button.id, agent.id)
+    await expect(registry.executePropertyButton(row.page.id, count.id, 'owner')).rejects.toThrow('property is not a button')
+    await expect(registry.executePropertyButton(unrelated.page.id, button.id, 'owner')).rejects.toThrow('property is not a button')
+    await registry.executePropertyButton(row.page.id, button.id, 'owner')
+    await registry.trashPage(row.page.id)
+    await expect(registry.executePropertyButton(row.page.id, button.id, 'owner')).rejects.toMatchObject({ code: 'page/forbidden' })
+
+    const restored = await reopen()
+    expect(restored.listComments(unrelated.page.id)).toEqual([])
+    expect(restored.listComments(row.page.id)).toMatchObject([{ revisionId: row.revision.id, anchor: button.id, anchorUnit: 'cell',
+      mentionAgentId: agent.id, body: '@Reviewer Execute button "Review" on row "Measured values".' }])
+    expect(restored.listReceipts(space.id).filter(receipt => receipt.operation === 'property-button')).toMatchObject([
+      { status: 'succeeded', items: [{ targetId: row.page.id, result: 'written' }] },
+    ])
   })
 
   it('persists page-local button authorization and rechecks it for each activation', async () => {
@@ -2300,6 +2362,28 @@ describe('space writes on SQLite', () => {
     expect(restored.getPage(spare.page.id)?.lifecycle).toBe('trashed')
   })
 
+  it('retains the uploaded file bytes for both pages when duplicating a file', async () => {
+    const { registry, space, reopen } = await boot()
+    const bytes = Buffer.from('Independent measurement file')
+    const original = await registry.upload({ spaceId: space.id, parentId: null, fileName: 'measurement.txt',
+      mediaType: 'text/plain', data: bytes.toString('base64'), authorId: 'owner' })
+    const blobId = original.revision.blobId
+    if (blobId === null) throw new Error('Expected uploaded bytes')
+    expect(registry.getBlob(blobId)?.refCount).toBe(1)
+
+    const copy = await registry.duplicatePage(original.page.id)
+    expect(copy.page.id).not.toBe(original.page.id)
+    expect(copy.revision.id).not.toBe(original.revision.id)
+    const restored = await reopen()
+    expect(restored.listRevisions(original.page.id)).toEqual([original.revision])
+    expect(restored.listRevisions(copy.page.id)).toMatchObject([{ origin: 'copy', blobId,
+      fileName: original.revision.fileName, digest: original.revision.digest, byteSize: bytes.byteLength }])
+    const retained = restored.getBlob(blobId)
+    expect(retained).toMatchObject({ refCount: 2, data: bytes.toString('base64') })
+    if (retained === undefined) throw new Error('Expected retained bytes')
+    expect(await readFile(spaceBlobPath(retained.storageKey))).toEqual(bytes)
+  })
+
   it('reports a purge as partial when its head advances but filesystem cleanup fails', async () => {
     const { registry, space } = await boot()
     const uploaded = await registry.upload({ spaceId: space.id, parentId: null, fileName: 'retained.txt',
@@ -2791,6 +2875,31 @@ it.each(['sqlite', 'json'] as const)('keeps %s workspace refreshes independent o
   if (previewId !== null) await registry.share({ ...share, previewId })
   expect(registry.pageRevisions(created.page.id, 'pinned-reader', 5, null).items.map(revision => revision.id)).toEqual([pinned.id])
   expect(registry.resolveReadableRevision(created.page.id, 'pinned-reader', current.id)).toBeUndefined()
+})
+
+it('rejects native execution of a human assignment even when another task has a run', async () => {
+  const { registry, space, reopen } = await boot()
+  const nativeTask = await registry.createPage({ spaceId: space.id, title: 'Collect measurements',
+    kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  await registry.transitionTask(nativeTask.page.id, 'queued', 'owner')
+  const { run } = await registry.startRun({ taskPageId: nativeTask.page.id, ownerPrincipalId: 'owner',
+    toolPreset: 'read', readablePageIds: [], actorId: 'owner' })
+  const human = await registry.inviteMember(space.id, null, 'Reviewer', 'member', 'secret')
+  const dispatch = await registry.reserveTeamDispatch({ spaceId: space.id, actorId: 'owner', targetPrincipalId: human.principalId,
+    requestId: 'manual-review', text: 'Review the collected measurements.' })
+  const taskPageId = await registry.prepareTeamTask(dispatch.id)
+  expect(registry.humanTaskActions(taskPageId, human.principalId)).toEqual(['start'])
+  const before = registry.getPage(taskPageId)
+  await expect(registry.startRun({ taskPageId, ownerPrincipalId: human.principalId, actorId: 'owner',
+    readablePageIds: [], toolPreset: 'read' }))
+    .rejects.toMatchObject({
+      code: 'forbidden', message: 'human assignments use manual task actions; select an AI member for native execution',
+    })
+
+  const restored = await reopen()
+  expect(restored.getPage(taskPageId)).toEqual(before)
+  expect(restored.snapshot(space.id).runs).toMatchObject([{ id: run.id, taskPageId: nativeTask.page.id }])
+  expect(restored.humanTaskActions(taskPageId, human.principalId)).toEqual(['start'])
 })
 
 it.each(['sqlite', 'json'] as const)('keeps human work and independent acceptance durable without native executions in %s', async (kind) => {
