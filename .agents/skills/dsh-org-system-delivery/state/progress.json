@@ -53,7 +53,10 @@
   "space-registry-coverage-delegation",
   "space-project-save-race-test",
   "space-registry-coverage-execution-views",
-  "space-registry-coverage-rollback-failures"
+  "space-registry-coverage-rollback-failures",
+  "space-controller-coverage-agent-tools",
+  "space-registry-coverage-retained-review",
+  "U1-1-store-content-coverage"
  ],
  "inProgress": {
   "U1-1": {
@@ -96,25 +99,20 @@
    "worktree": "../cantilune-org-worktrees/space-registry-run-status-invariant",
    "note": "Independent review approved the exact equivalent transition gate. All 151 owning lifecycle tests and scoped TypeScript passed. The combined source passed all seven artifact gates."
   },
-  "space-controller-coverage-agent-tools": {
-   "branch": "org/P1/space-controller-coverage-agent-tools",
-   "worktree": "../cantilune-org-worktrees/space-controller-coverage-agent-tools",
-   "note": "Test-only on actual local Agent Session and Registry fixtures."
-  },
-  "space-registry-coverage-retained-review": {
-   "branch": "org/P1/space-registry-coverage-retained-review",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-retained-review",
-   "note": "Test-only. Existing source behavior and persisted formats."
-  },
-  "U1-1-store-content-coverage": {
-   "branch": "org/P1/U1-1-store-content-coverage",
-   "worktree": "../cantilune-org-worktrees/U1-1-store-content-coverage",
-   "note": "Test-only. Existing source behavior and persisted formats."
-  },
   "space-registry-validated-projections": {
    "branch": "org/P1/space-registry-validated-projections",
    "worktree": "../cantilune-org-worktrees/space-registry-validated-projections",
    "note": "Stacked on the current combined candidate. Retain all search visibility checks and revalidation denial."
+  },
+  "space-registry-coverage-admission-edges": {
+   "branch": "org/P1/space-registry-coverage-admission-edges",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-admission-edges",
+   "note": "Test-only. Existing public contracts and retained fixtures."
+  },
+  "space-controller-coverage-member-settings": {
+   "branch": "org/P1/space-controller-coverage-member-settings",
+   "worktree": "../cantilune-org-worktrees/space-controller-coverage-member-settings",
+   "note": "Test-only. Existing public contracts and retained fixtures."
   }
  },
  "parked": {},
@@ -263,7 +261,11 @@
   "Independent review approved the exact run status invariant. The combined source passed all seven artifact gates.",
   "Scheduled independent retained review and U1-1 Store content test tranches.",
   "Independent review accepted mounted view menu, chart measure and gallery blur tests. The DatabaseView same-source projection now covers 390 of 404 lines and 572 of 624 branch arms.",
-  "Scheduled only the proved complete-index page and revalidation predecessor fallbacks under the approved private invariant policy."
+  "Scheduled only the proved complete-index page and revalidation predecessor fallbacks under the approved private invariant policy.",
+  "Merged space-controller-coverage-agent-tools after independent review and Lead verification of all 46 owning tests.",
+  "Merged space-registry-coverage-retained-review after independent review and Lead verification of all 28 owning tests.",
+  "Merged U1-1-store-content-coverage after independent review and Lead verification of all 40 owning tests.",
+  "Scheduled Registry admission and Host membership settings test-only tranches."
  ],
  "extra": {
   "clock-port-1": {
@@ -1021,6 +1023,39 @@
     "removed-ai-comment-reply"
    ],
    "reason": "Independent call-chain and exact V8 evidence proved both branches redundant under the approved private invariant policy."
+  },
+  "space-registry-coverage-admission-edges": {
+   "title": "Cover live page and Session admission conflicts",
+   "deps": [
+    "space-registry-coverage-execution-views"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise duplicate agent and Session ownership, project input and human access conflicts via actual retained Registry fixtures.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply",
+    "space-peer-auth"
+   ],
+   "reason": "The exact map has uncovered cases in these existing fixtures."
+  },
+  "space-controller-coverage-member-settings": {
+   "title": "Cover Space membership and settings through Host",
+   "deps": [
+    "space-controller-coverage-agent-tools"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/space-controller.host.spec.ts"
+   ],
+   "out": "Exercise coherent live Host membership and settings actions, verifying role and revision changes and current authorization.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The exact map has uncovered cases in these existing fixtures."
   }
  },
  "approvedDecisions": {
