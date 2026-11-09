@@ -245,7 +245,6 @@ export class SpaceController extends TypertRemoteService {
   private retentionSweep: Promise<void> | undefined
 
   private readonly registry: SpaceRegistry
-  private readonly replies: CommentReplyBridge
   private readonly watchers = new Map<string, FSWatcher>()
   private readonly dirtyPages = new Set<string>()
 
@@ -278,9 +277,15 @@ export class SpaceController extends TypertRemoteService {
       maxProducerContinuations: this.config.maxProducerContinuations,
       maxParallel: this.config.projectMaxParallel,
       maxAttemptsPerTask: this.config.projectMaxAttemptsPerTask, maxTasks: this.config.projectMaxTasks })
-    this.replies = new CommentReplyBridge(
+    const replyOwner = ctx.plugin({ name: 'space-automatic-reply-sessions', inject: ['agents'], apply() {} })
+    const replies = new CommentReplyBridge(
       this.registry,
       this.runtime,
+      (signal) => {
+        const sessions = replyOwner.ctx.get('sessionController')
+        if (sessions === undefined) throw new Error('session runtime is not available')
+        return sessions.createOwnedSession(replyOwner.ctx, signal)
+      },
       payload => this.pageText(payload),
       (sessionId, payload, pageText) => {
         const workSet = this.registry.getSessionWorkSet(sessionId)
@@ -338,13 +343,37 @@ export class SpaceController extends TypertRemoteService {
           await this.retentionSweep }
       }, 'space.trashRetention')
     }
-    ctx.on('space/comment-mentioned', (payload) => {
-      void this.replies.handle(payload).catch((error: unknown) =>{  ctx.logger.error('space mention failure could not be recorded', error) })
-    })
-    ctx.on('llm/stream', (options, next) => {
-      if (options.sessionId !== undefined && isAgentLoopRequest(options)) this.replies.assertPendingDispatch(options.sessionId)
-      return next()
-    })
+    const registry = this.registry
+    ctx.effect(function* () {
+      yield ctx.on('llm/stream', (options, next) => {
+        const sessionId = options.sessionId
+        if (sessionId === undefined) return next()
+        if (options.purpose === 'session-title') {
+          replies.assertOwnedDispatch(sessionId)
+          const work = registry.getSessionWorkSet(sessionId)
+          if (work?.purpose === 'mention') {
+            if (work.aiMemberId === null || work.authorizedBy === null) {
+              throw new SpaceStateError('page/forbidden', 'the mention Session has no authorized AI member')
+            }
+            registry.assertCommentReplyAgent(work.spaceId, work.aiMemberId, work.authorizedBy)
+          }
+        } else if (isAgentLoopRequest(options)) {
+          replies.assertPendingDispatch(sessionId)
+        }
+        return next()
+      })
+      yield replyOwner.dispose
+      yield async () => {
+        try {
+          await replies.close()
+        } catch (error) {
+          ctx.logger.error('Automatic comment replies could not be fully closed.', error)
+        }
+      }
+      yield ctx.on('space/comment-mentioned', (payload) => {
+        void replies.handle(payload).catch((error: unknown) =>{  ctx.logger.error('space mention failure could not be recorded', error) })
+      })
+    }, 'space.automaticReplies')
     ctx.on('agent/created', async ({ agent }) => {
       if (await this.executionSessions.isCoordinator(agent.id)) return
       const parentId = agent.session.header.origin === 'subagent' ? agent.session.header.parentSession : undefined

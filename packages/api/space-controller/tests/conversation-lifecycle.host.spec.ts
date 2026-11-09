@@ -20,6 +20,8 @@ import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import { SessionId } from '@moonweaveai/dsh-session'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import SessionTitleService from '@moonweaveai/dsh-session-title'
+import * as TitleProvider from '@moonweaveai/dsh-session-title-first-prompt-llm'
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import Storage from '@moonweaveai/dsh-storage'
 import * as Domain from '@moonweaveai/dsh-storage-domain'
@@ -70,8 +72,9 @@ async function conversationFixture() {
     ctx.effect(() => ctx.llm.registerAdapter(['mock'], adapter))
     await ctx.plugin(AgentLoop, { agents: [] })
     createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'mock', model: 'mock' }), cwd: root })
-    await ctx.plugin(SpaceController, { trashSweepIntervalMs: 0 })
-    return { ctx, adapter, space: ctx.spaceRegistry, controller: ctx.spaceController }
+    const controllerPlugin = ctx.plugin(SpaceController, { trashSweepIntervalMs: 0 })
+    await controllerPlugin
+    return { ctx, adapter, space: ctx.spaceRegistry, controller: ctx.spaceController, controllerPlugin }
   }
 }
 
@@ -79,6 +82,13 @@ const persona = {
   duty: 'Review independent observations', instructions: 'Answer with the source measurements.',
   modelId: 'mock/mock', toolPreset: 'read-only', mayOwnTasks: true, avatar: { kind: 'monogram' },
 } as const
+
+async function mountTitleProvider(ctx: Context): Promise<void> {
+  await ctx.plugin(SessionTitleService, { fallbackMaxWords: 5, fallbackMaxBytes: 40, maxTitleBytes: 80 })
+  await ctx.plugin(TitleProvider, {
+    targetWords: 5, targetCjkCharacters: 10, maxInputBytes: 4096, maxOutputTokens: 4096, timeoutMs: 60000,
+  })
+}
 
 it('coalesces same-person opens and restores the separate retained conversations in a new Host', async () => {
   const boot = await conversationFixture()
@@ -189,6 +199,23 @@ it('keeps an active task attached when reopening and relays only through its cur
 it.each(['persona', 'prepare', 'stream'] as const)('fails a pending mention when its AI member is removed during %s', async (boundary) => {
   const boot = await conversationFixture()
   const { ctx, adapter, space, controller } = await boot(['The retained measurement was checked.'])
+  let titleFinished = false
+  const titleRelease = Promise.withResolvers<undefined>()
+  if (boundary === 'prepare') {
+    await mountTitleProvider(ctx)
+    ctx.on('llm/stream', (options, next) => {
+      if (options.purpose !== 'session-title') return next()
+      return (async function* () {
+        await titleRelease.promise
+        try {
+          yield* next()
+        } finally {
+          titleFinished = true
+        }
+      })()
+    }, { prepend: true })
+    onTestFinished(() => { titleRelease.resolve(undefined) })
+  }
   const created = await space.createSpace('Comment review')
   const member = await space.upsertAgent({ ...persona, spaceId: created.id, name: 'Archivist' })
   const page = await space.createPage({ spaceId: created.id, title: 'Source measurements',
@@ -224,7 +251,7 @@ it.each(['persona', 'prepare', 'stream'] as const)('fails a pending mention when
       authorId: 'owner', body: 'Check the retained measurement.', mentionedPrincipalIds: [member.id] })
     commentId = submitted.comment.id
     expect(submitted.mentioned).toBe(true)
-    await expect.poll(() => entered).toBe(true)
+    await expect.poll(() => ({ entered, error: current()?.replyError })).toEqual({ entered: true, error: null })
     expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) })
     await space.removeMember(created.id, 'owner', member.id)
   } finally {
@@ -241,7 +268,112 @@ it.each(['persona', 'prepare', 'stream'] as const)('fails a pending mention when
   const live = ctx.agents.get(SessionId(sessionId))
   if (live === undefined) throw new Error('The reply attempt Session was not published')
   await live.whenIdle()
+  if (boundary === 'prepare') {
+    titleRelease.resolve(undefined)
+    await expect.poll(() => titleFinished).toBe(true)
+    expect(live.session.snapshotEvents().some(event => event.type === 'session/title-llm-request')).toBe(true)
+  }
   expect(adapter.requests).toHaveLength(boundary === 'stream' ? 1 : 0)
   expect(live.session.snapshotEvents().some(event => event.type === 'assistant/message')).toBe(boundary === 'stream')
   expect(space.listComments(page.page.id)).toHaveLength(1)
+})
+
+it('drains an automatic reply during controller unload and keeps an ordinary Session live', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller, controllerPlugin } = await boot(['Ordinary conversation', 'Ordinary answer'])
+  await mountTitleProvider(ctx)
+  const ordinary = await ctx.sessionController.create({})
+  const ordinaryAgent = ctx.agents.get(ordinary.sessionId)
+  if (ordinaryAgent === undefined) throw new Error('The ordinary Session was not published')
+  ordinaryAgent.followup(createUserMessage({ content: [{ type: 'text', text: 'Ordinary prompt' }], source: { kind: 'user' } }))
+  await ordinaryAgent.whenIdle()
+  await expect.poll(() => adapter.requests.map(request => request.sessionId)).toEqual([ordinary.sessionId, ordinary.sessionId])
+  expect(adapter.requests.filter(request => request.purpose === 'session-title')).toHaveLength(1)
+
+  const created = await space.createSpace('Comment review')
+  const member = await space.upsertAgent({ ...persona, spaceId: created.id, name: 'Archivist' })
+  const page = await space.createPage({ spaceId: created.id, title: 'Source measurements',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'The measurement is 3 ms.' })
+  const release = Promise.withResolvers<undefined>()
+  const prepare = adapter.prepareCall.bind(adapter)
+  let preparing: AbortSignal | undefined
+  const pause = vi.spyOn(adapter, 'prepareCall').mockImplementationOnce(async (provider, model, signal) => {
+    preparing = signal
+    await release.promise
+    return prepare(provider, model, signal)
+  })
+  let unloading: Promise<void> | undefined
+  let sessionId: SessionId | undefined
+  try {
+    const submitted = await controller.addComment({ pageId: page.page.id, revisionId: page.revision.id, anchor: 'page',
+      authorId: 'owner', body: 'Check the retained measurement.', mentionedPrincipalIds: [member.id] })
+    const current = () => space.listComments(page.page.id).find(comment => comment.id === submitted.comment.id)
+    await expect.poll(() => ({ preparing: preparing !== undefined, error: current()?.replyError }))
+      .toEqual({ preparing: true, error: null })
+    const replySessionId = current()?.sessionId
+    if (replySessionId == null) throw new Error('The automatic reply Session was not retained')
+    sessionId = SessionId(replySessionId)
+    expect(ctx.agents.get(sessionId)?.session.header.cwd).toBe(ordinaryAgent.session.header.cwd)
+    unloading = controllerPlugin.dispose()
+    await expect.poll(() => preparing?.aborted).toBe(true)
+    expect(current()).toMatchObject({ replyState: 'failed', replyError: expect.stringContaining('Space controller stopped') })
+  } finally {
+    release.resolve(undefined)
+    try {
+      await unloading
+    } finally {
+      pause.mockRestore()
+    }
+  }
+  expect(sessionId).toBeDefined()
+  if (sessionId === undefined) throw new Error('The automatic reply Session was not retained')
+  expect(ctx.agents.get(sessionId)).toBeUndefined()
+  expect(ctx.sessions.get(sessionId)).toBeUndefined()
+  expect(ctx.agents.get(ordinary.sessionId)).toBe(ordinaryAgent)
+  expect(adapter.requests.map(request => request.sessionId)).toEqual([ordinary.sessionId, ordinary.sessionId])
+  expect(space.listComments(page.page.id)).toHaveLength(1)
+})
+
+it('cancels a title preparation still running when its automatic reply Session detaches', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller, controllerPlugin } = await boot(['The measurement is 3 ms.'])
+  await mountTitleProvider(ctx)
+  const created = await space.createSpace('Comment review')
+  const member = await space.upsertAgent({ ...persona, spaceId: created.id, name: 'Archivist' })
+  const page = await space.createPage({ spaceId: created.id, title: 'Source measurements',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  const release = Promise.withResolvers<undefined>()
+  const prepared = Promise.withResolvers<undefined>()
+  const prepare = adapter.prepareCall.bind(adapter)
+  let titleSignal: AbortSignal | undefined
+  const pause = vi.spyOn(adapter, 'prepareCall')
+    .mockImplementationOnce(prepare)
+    .mockImplementationOnce(async (provider, model, signal) => {
+      titleSignal = signal
+      await release.promise
+      try {
+        return await prepare(provider, model, signal)
+      } finally {
+        prepared.resolve(undefined)
+      }
+    })
+  try {
+    const submitted = await controller.addComment({ pageId: page.page.id, revisionId: page.revision.id, anchor: 'page',
+      authorId: 'owner', body: 'Check the retained measurement.', mentionedPrincipalIds: [member.id] })
+    const current = () => space.listComments(page.page.id).find(comment => comment.id === submitted.comment.id)
+    await expect.poll(() => ({ titlePreparing: titleSignal !== undefined, replyState: current()?.replyState }))
+      .toEqual({ titlePreparing: true, replyState: 'answered' })
+    await controllerPlugin.dispose()
+    expect(titleSignal?.aborted).toBe(true)
+    expect(adapter.requests.map(request => request.sessionId)).toEqual([current()?.sessionId])
+  } finally {
+    release.resolve(undefined)
+    try {
+      if (titleSignal !== undefined) await prepared.promise
+    } finally {
+      pause.mockRestore()
+    }
+  }
+  expect(adapter.requests.filter(request => request.purpose === 'session-title')).toEqual([])
+  expect(space.listComments(page.page.id)).toHaveLength(2)
 })

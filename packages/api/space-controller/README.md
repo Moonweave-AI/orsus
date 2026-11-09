@@ -267,7 +267,9 @@ Each review uses a separate Session. Its initial evidence message and later tool
 
 ### Mention reply
 
-The Host checks current membership before admitting a mention prompt and again before model dispatch. If the member is removed while a reply is pending, the discussion shows the failed attempt. An answer already logged in its Session stays there. The page does not publish that answer.
+The Host checks current membership before admitting a mention prompt and before dispatching its model requests, including title generation from that prompt. If the member is removed while a reply is pending, the discussion shows the failed attempt. An answer already logged in its Session stays there. The page does not publish that answer.
+
+When the Space controller unloads, it stops admitting automatic replies, settles pending attempts, and disposes their Agents before removing the dispatch check. Their persisted Session histories remain available.
 
 #### What the model sees
 

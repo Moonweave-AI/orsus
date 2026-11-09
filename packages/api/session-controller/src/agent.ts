@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
 import { installModelSelection } from '@moonweaveai/dsh-agent'
 import type {
-  Agent, AgentOptions, AgentSetup, ModelSelection as AgentModelSelection, ModelSelectionRef,
+  Agent, AgentHandle, AgentOptions, AgentSetup, ModelSelection as AgentModelSelection, ModelSelectionRef,
 } from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-agent-default-model'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
@@ -282,6 +282,18 @@ export class ApiSessionAgentController {
   }
 
   /**
+   * Create a fresh Session whose exact Agent lifetime belongs to the Host caller.
+   * @param owner - caller's owning Context.
+   * @param cwd - Session Controller's default working directory.
+   * @param signal - cancellation during Agent creation.
+   * @returns the caller-owned Agent and disposer.
+   */
+  async createOwnedSession(owner: Context, cwd: string, signal: AbortSignal): Promise<AgentHandle> {
+    const composition = await this.composeAgent(undefined)
+    return this.createAgent(brandString<SessionId>(`session-${randomUUID()}`), cwd, composition, owner, signal)
+  }
+
+  /**
    * Install or return the Session-local model selection used by prompt assembly.
    * @param agent - live Agent that owns the selection.
    * @returns the installed mutable selection reference.
@@ -474,7 +486,7 @@ export class ApiSessionAgentController {
       observation = await this.ctx.sessionQuery.observeSession(sessionId)
     } catch (error: unknown) {
       if (!(error instanceof SessionQueryError) || error.code !== 'SESSION_QUERY_SESSION_NOT_FOUND') throw error
-      return this.createAgent(sessionId, request.cwd, await this.composeAgent(request.agentPreset))
+      return (await this.createAgent(sessionId, request.cwd, await this.composeAgent(request.agentPreset))).agent
     }
     let reusable: boolean
     {
@@ -556,17 +568,18 @@ export class ApiSessionAgentController {
     return { agent, agentPreset: this.presetForSession(agent.session) }
   }
 
-  private createMinted(cwd: string, composition: ApiSessionComposition): Promise<Agent> {
-    return this.createAgent(brandString<SessionId>(`session-${randomUUID()}`), cwd, composition)
+  private async createMinted(cwd: string, composition: ApiSessionComposition): Promise<Agent> {
+    return (await this.createAgent(brandString<SessionId>(`session-${randomUUID()}`), cwd, composition)).agent
   }
 
-  private async createAgent(sessionId: SessionId, cwd: string, composition: ApiSessionComposition): Promise<Agent> {
+  private async createAgent(sessionId: SessionId, cwd: string, composition: ApiSessionComposition,
+    owner: Context = this.ctx, signal?: AbortSignal): Promise<AgentHandle> {
     try {
       await mkdir(cwd, { recursive: true })
     } catch (error: unknown) {
       throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
     }
-    return (await this.ctx.agents.create({
+    return owner.agents.create({
       sessionId,
       agentOptions: this.agentOptions(),
       meta: {
@@ -574,7 +587,8 @@ export class ApiSessionAgentController {
         ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
       },
       setup: composition.setup,
-    })).agent
+      ...(signal === undefined ? {} : { signal }),
+    })
   }
 
   private agentOptions(): AgentOptions {

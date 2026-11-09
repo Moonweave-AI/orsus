@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-api-space-controller/src/reply
  */
 
+import type { AgentHandle } from '@moonweaveai/dsh-agent'
 import type { SessionPromptRequest } from '@moonweaveai/dsh-api-session-controller'
 import type SpaceRegistry from '@moonweaveai/dsh-space'
 import type { CommentMentioned } from '@moonweaveai/dsh-space'
@@ -56,12 +57,15 @@ export interface ReplyRuntime {
  */
 export class CommentReplyBridge {
   private readonly tails = new Map<string, Promise<void>>()
+  private readonly sessions = new Map<string, AgentHandle>()
   private readonly pendingDispatches = new Map<string, { payload: CommentMentioned; lifetime: AbortController }>()
+  private readonly shutdown = new AbortController()
 
   /**
    * Create the per-agent reply queue.
    * @param spaces - space ledger.
    * @param runtime - session runtime.
+   * @param openOwnedSession - creates an Agent owned by the automatic reply queue.
    * @param pageText - reads the page text the author delegated to the agent.
    * @param onRecord - records the page context before the prompt is admitted.
    * @param inputs - resolves the comment's explicitly attached immutable files under its author's access.
@@ -69,6 +73,7 @@ export class CommentReplyBridge {
   constructor(
     private readonly spaces: SpaceRegistry,
     private readonly runtime: ReplyRuntime,
+    private readonly openOwnedSession: (signal: AbortSignal) => Promise<AgentHandle>,
     private readonly pageText: (payload: CommentMentioned) => Promise<string | null>,
     private readonly onRecord?: (sessionId: string, payload: CommentMentioned, pageText: string | null) => number | undefined,
     private readonly inputs?: (sessionId: string, payload: CommentMentioned) => Promise<SessionPromptRequest['content']>,
@@ -86,6 +91,24 @@ export class CommentReplyBridge {
     return run
   }
 
+  /** Stop admitting prompts and dispose the automatic Agents after their queued replies settle. */
+  async close(): Promise<void> {
+    this.shutdown.abort(new Error('The Space controller stopped before the automatic reply finished. Mention the AI member again to retry.'))
+    const replies = await Promise.allSettled(this.tails.values())
+    const disposed = await Promise.allSettled([...this.sessions.values()].map(handle => handle.dispose()))
+    this.sessions.clear()
+    const failures = [...replies, ...disposed].filter(result => result.status === 'rejected').map(result => result.reason)
+    if (failures.length > 0) throw new AggregateError(failures, 'Automatic comment replies could not be fully closed.')
+  }
+
+  /**
+   * Refuse requests from an owned Session once controller teardown starts.
+   * @param sessionId - Session named by the model request.
+   */
+  assertOwnedDispatch(sessionId: string): void {
+    if (this.sessions.has(sessionId)) this.shutdown.signal.throwIfAborted()
+  }
+
   /**
    * Recheck the live automatic reply before the loop dispatches a model request.
    * A refusal also ends the bridge's wait so the comment can show the failure immediately.
@@ -93,6 +116,7 @@ export class CommentReplyBridge {
    * @throws When a pending reply no longer has authority to dispatch.
    */
   assertPendingDispatch(sessionId: string): void {
+    this.assertOwnedDispatch(sessionId)
     const attempt = this.pendingDispatches.get(sessionId)
     if (attempt === undefined) return
     try {
@@ -106,11 +130,15 @@ export class CommentReplyBridge {
   private async run(payload: CommentMentioned): Promise<void> {
     if (!this.discussionOpen(payload)) return
     const lifetime = new AbortController()
+    const signal = AbortSignal.any([lifetime.signal, this.shutdown.signal])
     let sessionId: string | null = null
     try {
+      signal.throwIfAborted()
       this.assertMentionAccess(payload)
-      // Mentions have their own session and scope; they never replace the member's main conversation.
-      sessionId = await this.runtime.openSession({ mountWorkspaceId: null, existingSessionId: null, unmountedCwd: null })
+      const handle = await this.openOwnedSession(signal)
+      sessionId = String(handle.agent.id)
+      this.sessions.set(sessionId, handle)
+      signal.throwIfAborted()
       await this.spaces.markReply(payload.comment.id, 'pending', null, sessionId)
       if (!this.discussionOpen(payload)) return
       await this.spaces.bindWorkSet({
@@ -152,8 +180,9 @@ export class CommentReplyBridge {
       )
       const inputs = await this.inputs?.(sessionId, payload)
       if (!this.discussionOpen(payload)) return
+      signal.throwIfAborted()
       this.assertMentionAccess(payload)
-      const settled = this.runtime.whenSettled(sessionId, lifetime.signal)
+      const settled = this.runtime.whenSettled(sessionId, signal)
       void settled.catch(() => undefined)
       this.pendingDispatches.set(sessionId, { payload, lifetime })
       await this.runtime.prompt(sessionId, commentPrompt({
@@ -163,6 +192,7 @@ export class CommentReplyBridge {
         pageText,
       }), inputs)
       const text = await settled
+      signal.throwIfAborted()
       if (text === null || text.trim().length === 0) {
         this.assertMentionAccess(payload)
         await this.spaces.markReply(payload.comment.id, 'failed', 'the agent finished without text', sessionId)
@@ -170,7 +200,7 @@ export class CommentReplyBridge {
       }
       await this.spaces.addReply(payload.comment.id, text, sessionId)
     } catch (error) {
-      await this.storeFailure(payload, lifetime.signal.aborted ? lifetime.signal.reason : error, sessionId)
+      await this.storeFailure(payload, signal.aborted ? signal.reason : error, sessionId)
     } finally {
       if (sessionId !== null) this.pendingDispatches.delete(sessionId)
       lifetime.abort()
