@@ -28,10 +28,3 @@ The Lead appends one entry per parked work package: the work package, the stop c
 
 - Evidence: `memory_request_forget` must record a pending invalidation request in the resident domain, which belongs to another package. The P1-B7 builder added a small Service Definition `ctx.residentMemory` (`ResidentMemoryLink` with `residentOf(session)` and `requestForget(request)`) in tool-memory, provided by the resident package.
 - Applied by the Lead (amended after the P1-B7 review): the Service Definition `ctx.residentMemory` and the branded `ForgetRequestId` move into `packages/experimental/resident`, which also provides them (pending requests in the `resident` domain); tool-memory consumes them. `identifiers.md` lists both. Extra work package `resident-memory-link` does the move after P1-B3; P1-B7 merges after it. Veto inline to have tool-memory open the resident domain directly instead.
-
-### Removing an AI member and automatic comment replies
-
-- Stop condition 6. Removing the AI membership leaves the Agent record active. The Registry can still persist a pending mention, and the shipped reply bridge can enqueue work when the author retains access. The reproduction stopped at the pending state.
-- Decision needed. Decide whether explicit removal revokes comment reply authority.
-- Recommended answer. Deny new automatic comment replies for a removed AI. Recheck before model dispatch and reply publication, and keep Agent archival separate.
-- [Proposed amendment](reviews/removed-ai-comment-reply-proposed.md).
