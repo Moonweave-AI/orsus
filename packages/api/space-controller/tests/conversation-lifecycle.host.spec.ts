@@ -712,10 +712,10 @@ it('records a nested mention failure when an active member finishes without text
     .toMatchObject({ state: 'failed', error: 'the agent finished without text' })
 })
 
-it('skips a nested mention when its root resolves during persona setup', async () => {
+it.each(['resolved', 'deleted'] as const)('skips a nested mention in a discussion %s during persona setup', async (closure) => {
   const boot = await conversationFixture()
   const { ctx, adapter, space, controller } = await boot(['The new discussion is active.'])
-  const { page, mention } = await reviewDiscussion(space)
+  const { created, page, mention } = await reviewDiscussion(space)
   const { root, parent } = await openNestedDiscussion(controller, mention)
   const release = Promise.withResolvers<undefined>()
   const sessions = ctx.sessionController
@@ -731,23 +731,36 @@ it('skips a nested mention when its root resolves during persona setup', async (
     expect(nested.mentioned).toBe(true)
     await expect.poll(() => prepare).toHaveBeenCalledOnce()
     expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) })
-    expect(await controller.resolveComment({ commentId: parent.id, resolved: true, actorId: 'owner' }))
-      .toEqual({ commentId: root.id })
-    const next = await controller.addComment({ ...mention, body: 'Check the measurements in this new discussion.' })
+    const skippedSessionId = current()?.sessionId
+    if (skippedSessionId == null) throw new Error('The skipped mention did not retain its Session')
+    let nextPage = page
+    if (closure === 'deleted') {
+      expect(await controller.deletePage({ pageId: page.page.id })).toEqual({ deleted: true })
+      expect(space.getPage(page.page.id)).toBeUndefined()
+      expect(comments()).toEqual([])
+      nextPage = await space.createPage({ spaceId: created.id, title: 'New measurements',
+        kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    } else {
+      expect(await controller.resolveComment({ commentId: parent.id, resolved: true, actorId: 'owner' }))
+        .toEqual({ commentId: root.id })
+      expect(comments()).toContainEqual(expect.objectContaining({ id: root.id, resolvedBy: 'owner', resolvedAt: expect.any(String) }))
+    }
+    const next = await controller.addComment({ ...mention, pageId: nextPage.page.id, revisionId: nextPage.revision.id,
+      body: 'Check the measurements in this new discussion.' })
     expect(next.mentioned).toBe(true)
     release.resolve(undefined)
 
-    const nextComment = () => comments().find(comment => comment.id === next.comment.id)
+    const nextComments = () => space.listComments(nextPage.page.id)
+    const nextComment = () => nextComments().find(comment => comment.id === next.comment.id)
     await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
-    const skippedSessionId = current()?.sessionId
-    if (skippedSessionId == null) throw new Error('The skipped mention did not retain its Session')
     const skipped = ctx.agents.get(SessionId(skippedSessionId))
     if (skipped === undefined) throw new Error('The skipped Agent was not published')
     expect(skipped.session.deriveMessages()).toEqual([])
+    expect(skipped.session.snapshotEvents().some(event => event.type === 'agent/inbox/spliced')).toBe(false)
     expect(adapter.requests.map(request => request.sessionId)).toEqual([nextComment()?.sessionId])
-    expect(comments()).toContainEqual(expect.objectContaining({ id: root.id, resolvedBy: 'owner', resolvedAt: expect.any(String) }))
-    expect(comments()).toContainEqual(expect.objectContaining({ parentId: next.comment.id, body: 'The new discussion is active.' }))
+    expect(nextComments()).toContainEqual(expect.objectContaining({ parentId: next.comment.id, body: 'The new discussion is active.' }))
     expect(comments().filter(comment => comment.parentId === nested.comment.id)).toEqual([])
+    if (closure === 'deleted') expect(comments()).toEqual([])
   } finally {
     release.resolve(undefined)
     prepare.mockRestore()
