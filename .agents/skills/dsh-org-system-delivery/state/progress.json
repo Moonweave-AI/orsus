@@ -35,6 +35,11 @@
    "branch": "org/P1/verify-P1-B6",
    "worktree": "../cantilune-org-worktrees/verify-P1-B6",
    "note": "Independent review restarted on 6b8b3354."
+  },
+  "U1-5": {
+   "branch": "org/P1/U1-5",
+   "worktree": "../cantilune-org-worktrees/U1-5",
+   "note": "Builder scheduled; verify Host authorization and existing RPC before deciding client integration."
   }
  },
  "parked": {},
@@ -57,7 +62,8 @@
   "2026-11-08 P1-B7 review: blocking B1 (residentMemory seam without provider, wrong owner) and B2 (fact source seq is latest event, not tool/call). B1 resolved by Lead amendment (seam moves to resident; identifiers.md updated); B2 fix builder started. Review report: state/reviews/P1-B7.md.",
   "2026-11-08 verify-P1-B6 fix builder returned: lockfile, shared clock in memory-sqlite, supersedes entity check, util/time README gate; memory-sqlite 97 tests 100%; frozen install, build:check and gates passed; independent review started.",
   "2026-11-08 U1-1 builder returned (94f6af60): all round-1 items resolved per report; focused tests 591 passed, build:check and doc gates passed; second review started.",
-  "Resumed P1: restarted independent reviews of U1-1 and verify-P1-B6 and resumed the P1-B3 and P1-B7 builders."
+  "Resumed P1: restarted independent reviews of U1-1 and verify-P1-B6 and resumed the P1-B3 and P1-B7 builders.",
+  "Scheduled U1-5 from the P1 ready set."
  ],
  "extra": {
   "clock-port-1": {
