@@ -8,7 +8,7 @@ import { FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import type { MemorySource } from '@moonweaveai/dsh-experimental-memory'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
-import type { residentDomainSpec } from './schema.ts'
+import type { residentDomainSpec, ResidentRecord } from './schema.ts'
 import { ResidentId } from './types.ts'
 
 /** Identity of one pending forget request. */
@@ -106,7 +106,7 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
   // oxlint-disable-next-line typescript/require-await -- async returns failures from the domain as rejections
   async residentOf(session: SessionId): Promise<ResidentId | undefined> {
     this.assertOpen()
-    return residentOf(this.domain, session)
+    return residentBoundTo(this.domain, session)?.id
   }
 
   /** @inheritDoc */
@@ -154,15 +154,21 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
   }
 }
 
-function residentOf(store: ResidentReads, session: SessionId): ResidentId | undefined {
+/**
+ * Resolve a live resident through the exact stored Session binding.
+ * @param store - resident domain or an active transaction.
+ * @param session - the exact Session id.
+ * @returns the bound resident, or undefined if unbound or archived.
+ */
+export function residentBoundTo(store: ResidentReads, session: SessionId): ResidentRecord | undefined {
   const thread = store.table('resident_thread').get(session)
   if (thread === undefined) return undefined
   const resident = store.table('residents').get(thread.residentId)
-  return resident === undefined || resident.state === 'archived' ? undefined : resident.id
+  return resident === undefined || resident.state === 'archived' ? undefined : resident
 }
 
 function verifyOwner(store: ResidentReads, request: ForgetRequest): void {
-  if (residentOf(store, request.source.session) !== request.resident) {
+  if (residentBoundTo(store, request.source.session)?.id !== request.resident) {
     throw new MemoryError('This Session cannot request withdrawal for that resident.', 'MEMORY_FORBIDDEN')
   }
 }

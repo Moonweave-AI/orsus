@@ -34,6 +34,8 @@ import * as ToolWorktree from '@moonweaveai/dsh-experimental-tool-worktree'
 import { MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
 import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
+import * as ToolResident from '@moonweaveai/dsh-experimental-tool-resident'
+import type { ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
 import { AttachmentStore } from '@moonweaveai/dsh-attachment'
 import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/dsh-attachment'
 import UserQuestionService from '@moonweaveai/dsh-user-questions'
@@ -755,6 +757,21 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolMemory)
     },
     note: 'Explicit experimental composition only. The three tools read and write the calling resident\'s own facts: `memory_remember` stores at `internal` trust and cites the model-requested `tool/call` event of the calling Session, and `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-tool-resident',
+    dir: 'tool-resident',
+    source: 'packages/experimental/tool-resident/src/index.ts',
+    requires: ['ctx.tools', 'ctx.residentCharters', 'a calling Agent whose Session a resident owns'],
+    writes: ['tool/call', 'charter proposal records', 'tool/result'],
+    async mount(ctx) {
+      const unavailable = (): never => { throw new Error('gen-tool-catalog: resident operations are unavailable during schema harvest') }
+      ctx.provide('residentCharters', {
+        charterForSession: unavailable, proposeCharter: unavailable, applyCharterProposal: unavailable,
+      } satisfies ResidentCharterService)
+      await ctx.plugin(ToolResident)
+    },
+    note: 'Explicit experimental composition. Reads the calling resident’s applied charter and stores proposed revisions for human review.',
   },
   {
     pkg: '@moonweaveai/dsh-tool-workflow',

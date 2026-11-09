@@ -2934,6 +2934,34 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentCharters',
+    summary: 'Session-bound charter reads, durable draft creation, and human-approved application.',
+    description: 'Session-bound charter reads, durable draft creation, and human-approved application.',
+    methods: [
+      {
+        signature: 'charterForSession(session: SessionId): Charter',
+        description: 'Read the current charter of the live resident bound to a Session.',
+        parameters: [{ name: 'session', description: 'the trusted calling Session id.' }],
+        returns: 'the applied charter.',
+        throws: ['ResidentSessionUnbound when the Session has no durable binding or the resident is archived.'],
+      },
+      {
+        signature: 'proposeCharter(session: SessionId, request: CharterProposalRequest): Promise<CharterProposalId>',
+        description: 'Store a candidate for review without advancing the active charter revision.',
+        parameters: [{ name: 'session', description: 'the trusted calling Session id, recorded as the proposer.' }, { name: 'request', description: 'expected base revision, replacement fields, and reason.' }],
+        returns: 'the proposal id.',
+        throws: ['ResidentSessionUnbound when the Session has no durable binding or the resident is archived.', 'CharterRevisionConflict when the base revision is stale.', 'ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.'],
+      },
+      {
+        signature: 'applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView>',
+        description: 'Apply a stored proposal against its original base through the normal approval checks.',
+        parameters: [{ name: 'id', description: 'proposal to apply.' }, { name: 'approval', description: 'the human approval for applying the proposal.' }],
+        returns: 'the resident with the new applied charter.',
+        throws: ['CharterProposalNotFound when no proposal has this id.', 'CharterRevisionConflict when the base revision is stale. The draft stays stored.', 'ResidentArchived, CharterApprovalRejected, CharterInvalid, or CharterVerificationFailed on refusal.'],
+      },
+    ],
+  },
+  {
     key: 'residentMemory',
     summary: 'Resident capabilities used by memory tools.',
     description: 'Resident capabilities used by memory tools.',
@@ -8439,6 +8467,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CharterPatch',
     declaration: 'export type CharterPatch = Partial<CharterDraft>;',
+  },
+  {
+    name: 'CharterProposalId',
+    declaration: 'export type CharterProposalId = Branded<\'CharterProposalId\'>;',
+  },
+  {
+    name: 'CharterProposalRequest',
+    declaration: 'export interface CharterProposalRequest {\n    readonly baseRevision: number;\n    readonly patch: CharterPatch;\n    readonly reason: string;\n}',
   },
   {
     name: 'CharterResolver',

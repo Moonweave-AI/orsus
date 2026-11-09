@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-resident/README.md
+/:
+  en: 0d1e199b22f845e5
+  zh: 8cd4663090c75189
+/moonweaveai-dsh-experimental-tool-resident:
+  en: 6d038cb31b3cd180
+  zh: d9555d92886adf84
+/moonweaveai-dsh-experimental-tool-resident/summary:
+  en: 5a063605214cf725
+  zh: 2c247574520a0273
+/moonweaveai-dsh-experimental-tool-resident/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: f308a46a9aeb44f9
+/moonweaveai-dsh-experimental-tool-resident/use-this-package:
+  en: 31a3e6acbd6c1c22
+  zh: 21bcc1fefa3486ca
+/moonweaveai-dsh-experimental-tool-resident/understand-the-implementation:
+  en: dc352a8b75052ed1
+  zh: 7705c5606e1ee504
+/moonweaveai-dsh-experimental-tool-resident/further-exploration:
+  en: 43d02f0eb2478de5
+  zh: 8aa5103e6334803e
+/moonweaveai-dsh-experimental-tool-resident/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-tool-resident/model-experience/read-charter:
+  en: e33035e5643545d0
+  zh: 4191af1c46293f3b
+/moonweaveai-dsh-experimental-tool-resident/model-experience/read-charter/what-the-model-sees:
+  en: 811cf111cbffbff0
+  zh: 354c028c5e397548
+/moonweaveai-dsh-experimental-tool-resident/model-experience/read-charter/token-effect:
+  en: b246aaa467f520b5
+  zh: f47b8e53392b1ca5
+/moonweaveai-dsh-experimental-tool-resident/model-experience/read-charter/kv-cache-effect:
+  en: f46c0904a2a12e98
+  zh: 98c27f045f3fe8b7
+/moonweaveai-dsh-experimental-tool-resident/model-experience/propose-a-charter-change:
+  en: fd06820a00a800fa
+  zh: 6abf8b103fb0155a
+/moonweaveai-dsh-experimental-tool-resident/model-experience/propose-a-charter-change/what-the-model-sees:
+  en: e17e21a365db90cb
+  zh: d4c2767523c4c654
+/moonweaveai-dsh-experimental-tool-resident/model-experience/propose-a-charter-change/token-effect:
+  en: 98e9515aa0c36158
+  zh: 710ae632bac2b8ca
+/moonweaveai-dsh-experimental-tool-resident/model-experience/propose-a-charter-change/kv-cache-effect:
+  en: 78cec98ce2ac6306
+  zh: 5c3317a7c25a7195
+/moonweaveai-dsh-experimental-tool-resident/known-limitations-and-deferred-work:
+  en: 5992da9535d756ac
+  zh: f1c1b1ea04b1e82c
+/moonweaveai-dsh-experimental-tool-resident/known-limitations-and-deferred-work/dev-note:
+  en: b9fd40a52d5723a2
+  zh: 28d50b74216765e4

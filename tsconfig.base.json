@@ -43,6 +43,7 @@
       "@moonweaveai/dsh-experimental-memory/types": ["./packages/experimental/memory/src/types.ts"],
       "@moonweaveai/dsh-experimental-memory-sqlite": ["./packages/experimental/memory-sqlite/src/index.ts"],
       "@moonweaveai/dsh-experimental-tool-memory": ["./packages/experimental/tool-memory/src/index.ts"],
+      "@moonweaveai/dsh-experimental-tool-resident": ["./packages/experimental/tool-resident/src/index.ts"],
       "@moonweaveai/dsh-client-product-analytics": ["./packages/client/product-analytics/src/index.ts"],
       "@moonweaveai/dsh-client-product-analytics/types": ["./packages/client/product-analytics/src/events.ts"],
       "@moonweaveai/dsh-client-product-analytics/client": ["./packages/client/product-analytics/src/client/index.ts"],

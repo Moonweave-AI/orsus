@@ -5,6 +5,7 @@
 
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { ResidentStoreIssue } from './errors.ts'
+import { charterProposalKey } from './charter-proposal.ts'
 import { charterRevisionKey } from './schema.ts'
 import type { residentDomainSpec } from './schema.ts'
 
@@ -23,17 +24,19 @@ export function findStoreIssues(domain: Domain<typeof residentDomainSpec>): Resi
   for (const [key, record] of residents.entries()) {
     if (key !== record.id) issues.push({ kind: 'key-mismatch', residentId: key })
     for (let revision = 1; revision <= record.charterRevision; revision += 1) {
-      if (revisions.get(charterRevisionKey(record.id, revision)) === undefined) {
+      if (revisions.get(charterRevisionKey(record.id, revision))?.state !== 'applied') {
         issues.push({ kind: 'missing-revision', residentId: record.id, revision })
       }
     }
   }
   for (const [key, record] of revisions.entries()) {
-    if (key !== charterRevisionKey(record.residentId, record.revision)) {
-      issues.push({ kind: 'key-mismatch', residentId: record.residentId, revision: record.revision })
-    }
+    const revision = record.charter.revision
+    const expectedKey = record.state === 'applied'
+      ? charterRevisionKey(record.residentId, record.revision)
+      : charterProposalKey(record.id)
+    if (key !== expectedKey) issues.push({ kind: 'key-mismatch', residentId: record.residentId, revision })
     if (residents.get(record.residentId) === undefined) {
-      issues.push({ kind: 'unknown-resident', residentId: record.residentId, revision: record.revision })
+      issues.push({ kind: 'unknown-resident', residentId: record.residentId, revision })
     }
   }
   return issues.sort((a, b) =>

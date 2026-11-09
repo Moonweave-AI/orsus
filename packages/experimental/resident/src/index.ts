@@ -14,13 +14,15 @@ import { ResidentStoreInvalid } from './errors.ts'
 import { findStoreIssues } from './integrity.ts'
 import { ResidentMemoryProvider } from './memory-link.ts'
 import { ResidentRegistry } from './registry.ts'
-import { residentDomainSpec } from './schema.ts'
+import { residentCharterMigration, residentDomainSpec } from './schema.ts'
 import type {} from './service.ts'
 import { ThreadStoreInvalid } from './threads-errors.ts'
 import { findThreadStoreIssues } from './threads-integrity.ts'
 import { ResidentThreads } from './threads.ts'
 
 export * from './charter-errors.ts'
+export { CharterProposalId } from './charter-proposal.ts'
+export { charterPatchSchema } from './schema.ts'
 export type { CharterResolver } from './charter-resolvers.ts'
 export type { ApprovalVerdict, CharterIssue, CharterIssueKind, ProtectedField, RejectedApprovalVerdict } from './charter-types.ts'
 export { AUTONOMY_CAPS, PROTECTED_FIELDS } from './charter-types.ts'
@@ -112,7 +114,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 
 async function start(ctx: Context, config: Config, options: ResidentPluginOptions): Promise<void> {
-  const domain = await ctx.storageDomain.open(residentDomainSpec)
+  const domain = await ctx.storageDomain.open(residentDomainSpec, residentCharterMigration)
   const lifecycle: { threads?: ResidentThreads; memory?: ResidentMemoryProvider } = {}
   ctx.effect(() => async () => {
     await Promise.all([lifecycle.threads?.dispose(), lifecycle.memory?.close()])
@@ -137,4 +139,5 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   ctx.effect(() => () => { registry.dispose() }, 'resident.listeners')
   lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
   ctx.provide('residents', registry)
+  ctx.provide('residentCharters', registry)
 }

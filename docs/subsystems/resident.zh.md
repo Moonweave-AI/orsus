@@ -20,6 +20,8 @@
 
 `amendCharter(id, patch, expectedRevision)` 是比较并交换。当 `expectedRevision` 不是已存的当前修订时，它以携带 `current` 的 `CharterRevisionConflict` 拒绝。否则，一个存储事务追加修订 `expectedRevision + 1` 并更新常驻 agent 记录，读取方不会只看到其中之一。已归档的常驻 agent 会拒绝修改。
 
+`proposeCharter` 根据调用 Session 的持久化线程绑定确定常驻 Agent，并用独立的 `draft:<proposalId>` 键保存草案。多个草案可以共享基础版本。草案不占用生效修订号。应用草案需要人工审批，且基础版本必须仍为当前版本。过期草案保留在历史记录中。
+
 ## 章程校验与审批
 
 保存章程（`provision` 与 `amendCharter`）时，在记录 schema 接受之后进行校验：
@@ -48,6 +50,48 @@
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxresidentcharters--residentcharterservice"></a>
+
+### `ctx.residentCharters` — `ResidentCharterService`
+
+Session-bound charter reads, durable draft creation, and human-approved application.
+
+```ts cordis-catalog
+/**
+ * Read the current charter of the live resident bound to a Session.
+ * @param session - the trusted calling Session id.
+ * @returns the applied charter.
+ * @throws ResidentSessionUnbound when the Session has no durable binding or the resident is archived.
+ */
+charterForSession(session: SessionId): Charter
+
+/**
+ * Store a candidate for review without advancing the active charter revision.
+ * @param session - the trusted calling Session id, recorded as the proposer.
+ * @param request - expected base revision, replacement fields, and reason.
+ * @returns the proposal id.
+ * @throws ResidentSessionUnbound when the Session has no durable binding or the resident is archived.
+ * @throws CharterRevisionConflict when the base revision is stale.
+ * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
+ */
+proposeCharter(session: SessionId, request: CharterProposalRequest): Promise<CharterProposalId>
+
+/**
+ * Apply a stored proposal against its original base through the normal approval checks.
+ * @param id - proposal to apply.
+ * @param approval - the human approval for applying the proposal.
+ * @returns the resident with the new applied charter.
+ * @throws CharterProposalNotFound when no proposal has this id.
+ * @throws CharterRevisionConflict when the base revision is stale. The draft stays stored.
+ * @throws ResidentArchived, CharterApprovalRejected, CharterInvalid, or CharterVerificationFailed on refusal.
+ */
+applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView>
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
 
 <a id="ctxresidentmemory--residentmemorylink-abstract-seam"></a>
 

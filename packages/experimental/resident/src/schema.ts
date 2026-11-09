@@ -7,14 +7,15 @@
  */
 
 import { z } from 'zod'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { CharterProposalId } from './charter-proposal.ts'
 import { pendingForgetRequestSchema, type PendingForgetRequest } from './memory-link.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import { residentThreadRecordSchema } from './threads-schema.ts'
 import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS, DutyId, ResidentId } from './types.ts'
 import type {
-  ActionClass, ApprovalRecord, AutonomyLevel, BudgetPolicy, Charter, CronWindow, DutySpec, KpiBinding, MemberRef, PageRef,
+  ActionClass, ApprovalRecord, AutonomyLevel, BudgetPolicy, Charter, CharterPatch, CronWindow, DutySpec, KpiBinding, MemberRef, PageRef,
   RoleRef, ScopeGrant, ScopeRef, SkillRef, TopicKeyRule, TriggerSpec,
 } from './types.ts'
 
@@ -84,10 +85,7 @@ const autonomyMatrix = z.object(
   Object.fromEntries(ACTION_CLASSES.map(action => [action, autonomyLevel])) as Record<ActionClass, typeof autonomyLevel>,
 )
 
-/** Stored charter, one per revision. */
-export const charterSchema: z.ZodType<Charter> = z.object({
-  residentId,
-  revision: z.number().int().min(1),
+const charterFields = z.strictObject({
   role: roleRef,
   purpose: z.string(),
   domains: z.array(scopeRef),
@@ -102,6 +100,16 @@ export const charterSchema: z.ZodType<Charter> = z.object({
   personaPage: pageRef,
   kpis: z.array(kpiBinding),
 })
+
+/** Caller-supplied charter fields. An absent field keeps its current value. */
+export const charterPatchSchema = charterFields.partial().transform((patch): CharterPatch =>
+  Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)))
+
+/** Stored charter, one per revision. */
+export const charterSchema: z.ZodType<Charter> = charterFields.extend({
+  residentId,
+  revision: z.number().int().min(1),
+}).strip()
 
 /** Stored human approval. */
 export const approvalRecordSchema: z.ZodType<ApprovalRecord> = z.object({
@@ -132,19 +140,57 @@ export const residentRecordSchema = z.object({
 export type ResidentRecord = z.infer<typeof residentRecordSchema>
 
 /** Stored charter revision. Records are appended and never rewritten. */
-export const charterRevisionRecordSchema = z.object({
+const legacyCharterRevisionSchema = z.object({
   residentId,
   revision: z.number().int().min(1),
   charter: charterSchema,
   approvedBy: approvalRecordSchema.optional(),
   createdAt: epochMs,
-}).refine(
+})
+
+/** Applied charter revision at its numbered key. */
+export const appliedCharterRevisionSchema = legacyCharterRevisionSchema.extend({ state: z.literal('applied') }).refine(
   record => record.charter.residentId === record.residentId && record.charter.revision === record.revision,
   { message: 'charter must carry the record\'s resident id and revision', path: ['charter'] },
 )
 
-/** One stored charter revision. */
+/** Draft at its independent proposal key. */
+export const draftCharterRevisionSchema = z.strictObject({
+  state: z.literal('draft'),
+  id: z.string().min(1).transform(CharterProposalId),
+  residentId,
+  baseRevision: z.number().int().min(1),
+  charter: charterSchema,
+  reason: z.string().trim().min(1),
+  proposer: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('agent'), residentId, sessionId: z.string().min(1).transform(SessionId) }),
+    z.strictObject({ kind: z.literal('human'), principal: z.string().min(1) }),
+  ]),
+  createdAt: epochMs,
+}).refine(
+  draft => draft.charter.residentId === draft.residentId
+    && (draft.proposer.kind === 'human' || draft.proposer.residentId === draft.residentId)
+    && draft.charter.revision === draft.baseRevision + 1,
+  { message: 'draft and proposer must match the resident and the candidate must follow the base revision' },
+)
+
+const charterRevisionRecordSchema = z.discriminatedUnion('state', [appliedCharterRevisionSchema, draftCharterRevisionSchema])
+
+/** One stored charter revision or proposal. */
 export type CharterRevisionRecord = z.infer<typeof charterRevisionRecordSchema>
+
+const legacyCharterRevisionTable = z.record(z.string(), legacyCharterRevisionSchema)
+
+/** Mark legacy revisions applied while retaining their keys and recorded fields. */
+export const residentCharterMigration = {
+  fromVersion: 1,
+  prepare: snapshot => Object.entries(legacyCharterRevisionTable.parse(snapshot.tables['charter_revisions'])).map(([key, record]) => ({
+    operation: 'put',
+    table: 'charter_revisions',
+    key,
+    value: { ...record, state: 'applied' },
+  })),
+} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
 
 /**
  * Storage key of a charter revision.
@@ -163,7 +209,7 @@ export function charterRevisionKey(id: ResidentId, revision: number): string {
  */
 export const residentDomainSpec = defineDomain({
   name: 'resident',
-  version: 1,
+  version: 2,
   tables: {
     residents: domainTable<ResidentId, ResidentRecord>(residentRecordSchema),
     charter_revisions: domainTable<string, CharterRevisionRecord>(charterRevisionRecordSchema),
