@@ -2581,6 +2581,45 @@ it('validates human responsibility and updates reciprocal human and AI collabora
   expect(restored.getAgent(agent.id)?.collaboratorIds).toEqual([])
 })
 
+it('clears a reciprocal link after a partial agent write loses its peer', async () => {
+  const { registry, space, directory, reopen } = await boot()
+  const person = await registry.inviteMember(space.id, null, 'Researcher', 'member', 'fixture-password')
+  const agentId = 'partial-membership-agent'
+  using database = new DatabaseSync(join(directory, 'space.db'))
+  database.exec(`CREATE TRIGGER reject_new_agent_membership BEFORE INSERT ON u_space_members
+    WHEN json_extract(NEW.value, '$.principalId') = 'partial-membership-agent'
+    BEGIN SELECT RAISE(ABORT, 'new agent membership unavailable'); END`)
+  try {
+    await expect(registry.upsertAgent({ agentId, spaceId: space.id, name: 'Interrupted analyst', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' },
+      collaboratorIds: [person.principalId] })).rejects.toThrow('new agent membership unavailable')
+  } finally {
+    database.exec('DROP TRIGGER reject_new_agent_membership')
+  }
+
+  const restored = await reopen()
+  const membership = database.prepare("SELECT value FROM u_space_members WHERE json_extract(value, '$.principalId') = ?")
+  const member = () => restored.listMembers(space.id).find(item => item.principalId === person.principalId)
+  const interrupted = restored.getAgent(agentId)
+  if (interrupted === undefined) throw new Error('The prior agent write must survive the membership failure')
+  expect(interrupted.collaboratorIds).toEqual([person.principalId])
+  expect(member()?.collaboratorIds).toEqual([agentId])
+  expect(membership.get(agentId)).toBeUndefined()
+
+  expect(await restored.deletePage(interrupted.pageId)).toBe(true)
+  expect(restored.getAgent(agentId)).toBeUndefined()
+  expect(membership.get(agentId)).toBeUndefined()
+  expect(member()?.collaboratorIds).toEqual([agentId])
+  const saved = await restored.setMemberResponsibility(space.id, person.principalId, 'Check measurements',
+    person.principalId, { collaboratorIds: [] })
+  expect(saved.collaboratorIds).toEqual([])
+  expect(member()).toEqual(saved)
+  const durable = database.prepare(
+    "SELECT json_extract(value, '$.collaboratorIds') AS collaborators FROM u_space_members WHERE json_extract(value, '$.principalId') = ?",
+  ).get(person.principalId)
+  expect(durable).toEqual({ collaborators: '[]' })
+})
+
 it('keeps collaborator selection mutual and refuses inactive or cross-space recipients', async () => {
   const { registry, space } = await boot()
   const settings = { spaceId: space.id, duty: '', instructions: '', modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true,
