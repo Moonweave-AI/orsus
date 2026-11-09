@@ -835,6 +835,7 @@ describe('space writes on SQLite', () => {
     const request = { pageId: task.page.id, actorId: 'owner', expectedHeadId: task.revision.id, toolPreset: 'read',
       instruction: 'New objective after confirmation', inputPageIds: [task.page.id], sessionId: null, previewId: null }
     const preview = await registry.prepareRecordRun(request)
+    if (preview.previewId === null) throw new Error('The run must require confirmation')
     using database = new DatabaseSync(join(directory, 'space.db'))
     database.exec(`CREATE TRIGGER reject_start_receipt BEFORE INSERT ON u_space_receipts
       WHEN json_extract(NEW.value, '$.operation') = 'start-run'
@@ -844,7 +845,10 @@ describe('space writes on SQLite', () => {
     expect(restored.getPage(task.page.id)).toEqual(page)
     expect(restored.snapshot(space.id)).toMatchObject({ runs: [], workSets: [], taskMeta: [agreement] })
     expect(database.prepare('SELECT COUNT(*) AS stages FROM u_space_stage_events').get()).toEqual({ stages: 0 })
-    expect(restored.listReceipts(space.id).at(-1)).toMatchObject({ operation: 'run', status: 'partial' })
+    const partialReceipts = restored.listReceipts(space.id).filter(receipt => receipt.operation === 'run'
+      && receipt.status === 'partial' && receipt.previewId === preview.previewId
+      && receipt.items.some(item => item.targetId === task.page.id))
+    expect(partialReceipts).toHaveLength(1)
     database.exec('DROP TRIGGER reject_start_receipt')
     await expect(restored.prepareRecordRun({ ...request, previewId: preview.previewId }))
       .rejects.toMatchObject({ code: 'confirm/required' })
