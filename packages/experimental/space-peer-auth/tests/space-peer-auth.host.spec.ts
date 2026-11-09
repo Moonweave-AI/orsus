@@ -38,6 +38,9 @@ const roots: Context[] = []
 const observations: FetchObserver[] = []
 
 declare module '@moonweaveai/dsh-typert-protocol' {
+  interface PrincipalMap {
+    'space-peer-test-guest': { readonly kind: 'space-peer-test-guest' }
+  }
   interface TypertContextMap {
     spacePeerFixtureScope: TypertContext<string>
   }
@@ -243,6 +246,10 @@ describe('Space peer authentication', () => {
     const nonOwner = await rawProfile((path, init) =>
       shared.fetch(new Request(new URL(path, ctx.webServer.getOrigin()), init), peers[0]!), proof)
     expect(nonOwner.status).toBe(403)
+    const guest = ctx.connection.createPeer({ principal: { kind: 'space-peer-test-guest' } })
+    const proofAsGuest = await rawProfile((path, init) =>
+      shared.fetch(new Request(new URL(path, ctx.webServer.getOrigin()), init), guest), proof)
+    expect(proofAsGuest.status).toBe(401)
     const missing = await rawProfile(fetch)
     const forged = await rawProfile(fetch, 'a'.repeat(64))
     expect(missing.status).toBe(401)
