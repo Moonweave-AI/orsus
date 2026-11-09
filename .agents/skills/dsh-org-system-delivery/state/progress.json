@@ -67,12 +67,17 @@
   "space-registry-unreachable-branches": {
    "branch": "org/P1/space-registry-unreachable-branches",
    "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
-   "note": "Independent review approved the exact two-branch source change. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. All seven build:artifacts gates and both build:check aggregates passed."
+   "note": "Independent review approved the exact two-branch source change. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. All seven build:artifacts gates and both build:check aggregates passed. After merging the reviewed baseline tests into the candidate, the exact run passed 777 tests with one skip. Registry reached 98.40% lines, 93.31% branches, 96.10% statements and 99.32% functions. The full-file gate remains open."
   },
   "space-registry-acceptance-decision": {
    "branch": "org/P1/space-registry-acceptance-decision",
    "worktree": "../cantilune-org-worktrees/space-registry-acceptance-decision",
    "note": "Independent review approved the isolated third branch. All 59 focused Registry tests, three native revalidation tests and scoped TypeScript passed. Whole-file coverage and builds still apply."
+  },
+  "U1-1-store-coverage": {
+   "branch": "org/P1/U1-1-store-coverage",
+   "worktree": "../cantilune-org-worktrees/U1-1-store-coverage",
+   "note": "Test-only stacked on U1-1. No product changes."
   }
  },
  "parked": {},
@@ -195,7 +200,10 @@
   "The owner approved the separate acceptance decision ID cleanup. Independent review and focused Registry, native revalidation and scoped TypeScript passed.",
   "The owner requested a stopping point after P0 and P1 are both complete. P2 will not start in this invocation.",
   "Independent audit verified the repeated null-authorizer check after requireExecutionWorkSet in createWorkSetPage. It remains outside the three approved source changes.",
-  "The repository-reference gate flagged short commit IDs in delivery state prose. The references were replaced with stable work package names or descriptions."
+  "The repository-reference gate flagged short commit IDs in delivery state prose. The references were replaced with stable work package names or descriptions.",
+  "The exact two-branch retest after the shared test tranches passed 777 tests with one skip and no failures. The unchanged Registry full-file gate reached 98.40% lines and 93.31% branches.",
+  "The document aggregate passed 42 gates and flagged only the delivery commit references. The corrected repository-reference gate passed separately, and the regular push typecheck passed.",
+  "Scheduled isolated U1-1 Store coverage for task preparation and document interaction fixtures."
  ],
  "extra": {
   "clock-port-1": {
@@ -714,6 +722,22 @@
     "removed-ai-comment-reply"
    ],
    "reason": "Owner approved this independently verified unreachable branch."
+  },
+  "U1-1-store-coverage": {
+   "title": "Cover Space Store task and document interactions",
+   "deps": [
+    "P0-4"
+   ],
+   "paths": [
+    "packages/client/ui-space/tests/task-preparation.host.spec.ts",
+    "packages/client/ui-space/tests/document-autosave.host.spec.ts"
+   ],
+   "out": "Exercise existing Space Store behavior against the actual Host and SQLite fixtures.",
+   "verify": "Run focused instrumented Store owners, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "The U1-1 Store full-file threshold still has reachable task and document gaps."
   }
  },
  "approvedDecisions": {
