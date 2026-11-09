@@ -1953,17 +1953,22 @@ export default class SpaceRegistry extends Service {
   private async syncCollaborators(
     spaceId: string, principalId: string, previous: readonly string[], current: readonly string[],
   ): Promise<void> {
-    for (const peerId of new Set([...previous, ...current])) {
-      const ai = this.requireAgents().get(peerId)
-      const membershipKey = `${spaceId}\0${peerId}`
-      const human = this.requireMembers().get(membershipKey)
-      const peer = ai ?? human
-      if (peer === undefined) continue
-      const peers = new Set(peer.collaboratorIds)
+    const updatedCollaborators = (peerId: string, collaboratorIds: readonly string[]): string[] => {
+      const peers = new Set(collaboratorIds)
       if (current.includes(peerId)) peers.add(principalId)
       else peers.delete(principalId)
-      if (ai !== undefined) await this.requireAgents().put(peerId, { ...ai, collaboratorIds: [...peers] })
-      else if (human !== undefined) await this.requireMembers().put(membershipKey, { ...human, collaboratorIds: [...peers] })
+      return [...peers]
+    }
+    for (const peerId of new Set([...previous, ...current])) {
+      const ai = this.requireAgents().get(peerId)
+      if (ai !== undefined) {
+        await this.requireAgents().put(peerId, { ...ai, collaboratorIds: updatedCollaborators(peerId, ai.collaboratorIds) })
+        continue
+      }
+      const membershipKey = `${spaceId}\0${peerId}`
+      const human = this.requireMembers().get(membershipKey)
+      if (human === undefined) continue
+      await this.requireMembers().put(membershipKey, { ...human, collaboratorIds: updatedCollaborators(peerId, human.collaboratorIds) })
     }
   }
 
@@ -4752,8 +4757,7 @@ export default class SpaceRegistry extends Service {
    */
   projectOverview(projectId: string, actorId: string, scope?: (pageId: string) => boolean): ProjectOverview {
     const overview = this.requireWorkstreams().projectOverview(projectId, actorId, scope)
-    if (this.deliveryBaselines === undefined) return overview
-    return { ...overview, delivery: this.deliveryBaselines.summary(projectId, actorId) }
+    return { ...overview, delivery: this.ready(this.deliveryBaselines).summary(projectId, actorId) }
   }
 
   /**
@@ -5774,9 +5778,9 @@ export default class SpaceRegistry extends Service {
     return this.blobs
   }
 
-  private ready<T>(table: KvTable<string, T> | undefined): KvTable<string, T> {
-    if (table === undefined) throw new Error('space registry is not ready')
-    return table
+  private ready<T>(value: T | undefined): T {
+    if (value === undefined) throw new Error('space registry is not ready')
+    return value
   }
 
   private requireReceipts(): KvTable<string, ReceiptRecord> { return this.ready(this.receipts) }
