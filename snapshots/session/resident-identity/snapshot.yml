@@ -1,0 +1,10 @@
+version: 1
+scenario: resident-identity
+profile: headless
+composition: advanced
+recording: authored
+header:
+  class: resident-identity
+  pin: true
+  systemPromptSource: cordis-inspect-jsdoc
+  toolSchemasSource: cordis-inspect-jsdoc
