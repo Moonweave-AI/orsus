@@ -92,7 +92,25 @@
    "note": "Test-only. Current and historical authorized work-set behavior."
   }
  },
- "parked": {},
+ "parked": {
+  "space-reference-nonempty-projection": {
+   "condition": 6,
+   "evidence": "The separately affected reference-query module passed 159 tests. Its only uncovered statement and branch are the empty representative rejection. Independent audit verified that the private map inserts each group only after adding an authorized claim, then only appends and sorts.",
+   "decision": "Approve encoding a nonempty group. Optionally authorize future equivalent private coverage cleanups in P1 Space after independent proof and scoped review.",
+   "recommendation": "Initialize private claim groups with their first authorized claim, retain sorting and projection, and remove the impossible empty-group rejection. Future equivalent changes retain every supported behavior and validation. New coverage exclusions remain separate.",
+   "draft": "reviews/space-reference-nonempty-projection-proposed.md",
+   "blocks": [
+    "space-registry-remaining-invariants",
+    "space-peer-auth",
+    "removed-ai-comment-reply",
+    "U1-1",
+    "resident-profile-host",
+    "P1-B10",
+    "U1-5",
+    "P1-Q1"
+   ]
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -222,7 +240,8 @@
   "The owner approved the three verified invariant cleanups and exactly two local V8 annotations on the retained exhaustive defaults.",
   "Merged space-registry-coverage-evidence-refusals after independent review and Lead verification of all 26 owning tests.",
   "Merged space-registry-coverage-workspace-refusals after independent review and Lead verification of all 101 owning tests.",
-  "Independent review accepted the verified Registry invariants and two exact closed-union annotations. Scoped tests and V8 behavior passed. Scheduled test-only Work Set and reader projection cases."
+  "Independent review accepted the verified Registry invariants and two exact closed-union annotations. Scoped tests and V8 behavior passed. Scheduled test-only Work Set and reader projection cases.",
+  "The changed internal reference projection passed 159 tests and the Cordis catalog check. Its one remaining branch and statement are the impossible empty claim group. Parked a separate typed nonempty group proposal and a bounded policy for equivalent P1 Space cleanups."
  ],
  "extra": {
   "clock-port-1": {
