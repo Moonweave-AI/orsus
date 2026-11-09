@@ -19,6 +19,7 @@ import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { Session } from '@moonweaveai/dsh-session'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { spaceDomainSpec } from '@moonweaveai/dsh-space'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import WorkspaceRegistry, { WorkspaceId } from '@moonweaveai/dsh-workspace'
@@ -395,6 +396,14 @@ test('cancels a private page share preview and confirms the retained edit grant'
     await host.space.setAudience(page.id, 'private', 'owner')
     const readable = () => host.space.resolveReadableRevision(page.id, guest.principalId)
     const snapshot = () => host.space.snapshot(space.id)
+    const domain = host.ctx.storageDomain.get(spaceDomainSpec.name)
+    if (domain === undefined) throw new Error('The Space ledger was unavailable')
+    const grantTable = domain.table('grants')
+    const grants = () => ({
+      visible: snapshot().grants.toSorted((left, right) => left.id.localeCompare(right.id)),
+      stored: [...grantTable.entries()].sort(([left], [right]) => left.localeCompare(right)),
+    })
+    const baselineGrants = grants()
     expect(readable()).toBeUndefined()
     const share = vi.fn(host.api.sharePage)
     const reject = vi.fn(host.api.rejectPreview)
@@ -438,6 +447,7 @@ test('cancels a private page share preview and confirms the retained edit grant'
       const dialog = within(await menus.findByRole('dialog', confirmation, { timeout: 5000 }))
       expect(dialog.getByText(en['confirm.share'])).toBeDefined()
       expect(readable()).toBeUndefined()
+      expect(grants()).toStrictEqual(baselineGrants)
       const preview = snapshot().previews.find(item => item.pageId === page.id && item.op === 'share' && item.status === 'open')
       if (preview === undefined) throw new Error('The share did not retain a review preview')
       return { dialog, preview }
@@ -448,6 +458,7 @@ test('cancels a private page share preview and confirms the retained edit grant'
     expect(reject).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: 'owner', previewId: cancelled.preview.id })
     expect(snapshot().previews.find(item => item.id === cancelled.preview.id)?.status).toBe('rejected')
     expect(readable()).toBeUndefined()
+    expect(grants()).toStrictEqual(baselineGrants)
 
     const accepted = await prepare()
     expect(accepted.preview.id).not.toBe(cancelled.preview.id)
