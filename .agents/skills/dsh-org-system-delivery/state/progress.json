@@ -36,7 +36,9 @@
   "space-registry-coverage-evidence",
   "space-registry-coverage-workstream-acl",
   "space-controller-coverage-project-tools",
-  "space-registry-coverage-team-dispatch"
+  "space-registry-coverage-team-dispatch",
+  "native-verification-coverage-budget",
+  "space-registry-coverage-discussions"
  ],
  "inProgress": {
   "U1-1": {
@@ -47,7 +49,12 @@
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Independent review approved the per-Peer transport restrictions and final test-only follow-up. Built Node and Worker loader smokes, 7 artifact gates, 2 build aggregates and all 43 doc gates passed. Exact affected run passed 1417 tests with one skip. Focused adapter coverage is 100%; inherited Registry is at 96.20% lines and 90.20% branches before the latest shared tests. Merge-forward kept auth source and integrated persistence records identical; six owning catalog/graph checks passed. Expanded exact Registry scope passed 751 tests with one skip. Registry improved to 96.97% lines, 91.55% branches, 94.52% statements and 97.97% functions. No mapped auth changes are uncovered."
+   "note": "Independent review approved the per-Peer transport restrictions and final test-only follow-up. Built Node and Worker loader smokes, 7 artifact gates, 2 build aggregates and all 43 doc gates passed. Exact affected run passed 1417 tests with one skip. Focused adapter coverage is 100%; inherited Registry is at 96.20% lines and 90.20% branches before the latest shared tests. Merge-forward kept auth source and integrated persistence records identical; six owning catalog/graph checks passed. Expanded exact Registry scope passed 751 tests with one skip. Registry improved to 96.97% lines, 91.55% branches, 94.52% statements and 97.97% functions. No mapped auth changes are uncovered. Next exact Registry run improved to 97.32% lines, 92.11% branches, 94.97% statements and 98.31% functions, with 756 passes, two inherited timeouts and one skip. Both timed-out cases passed isolated rerun."
+  },
+  "removed-ai-comment-reply": {
+   "branch": "org/P1/removed-ai-comment-reply",
+   "worktree": "../cantilune-org-worktrees/removed-ai-comment-reply",
+   "note": "Owner approved revocation at admission, dispatch and publication. This is the only active Workspace Space source writer. U1 and auth may run read-only checks."
   }
  },
  "parked": {},
@@ -129,7 +136,12 @@
   "Merged reviewed workstream participant and resource grants plus real native project tool tests. Lead verified 72 focused tests and both build aggregates.",
   "Scheduled a scoped Registry collaborator notification and Send reservation test tranche.",
   "Merged reviewed collaborator notice and Send reservation tests. Lead verified 83 focused tests and both build aggregates.",
-  "Independent reproduction found a separate trusted-Host partial write in notifyTeamMember: with a mismatched Space ID the notice is stored before the audit rejects. The shipped caller derives page and Space from live execution authority. The test-only tranche leaves Registry source frozen."
+  "Independent reproduction found a separate trusted-Host partial write in notifyTeamMember: with a mismatched Space ID the notice is stored before the audit rejects. The shipped caller derives page and Space from live execution authority. The test-only tranche leaves Registry source frozen.",
+  "Scheduled a scoped test budget repair after recurring inherited native project verification timeouts. The configured coverage lane budget is currently overridden by the individual 15-second case.",
+  "Scheduled scoped fixed-revision discussion and block styling tests from the latest Registry coverage map.",
+  "Parked the separate removed-AI comment reply semantics decision under condition 6. Registry reproduction reached pending mention and shipped source reaches model enqueue. No real provider call was made. Shared coverage work can continue.",
+  "Merged reviewed discussion and presentation tests plus the coverage lane budget repair. Lead verified 86 focused Registry tests, the focused native verification case, and both build aggregates. The builder's instrumented owning file passed all 58 cases.",
+  "Owner approved revoking comment reply authority on explicit AI membership removal. Scheduled serialized source ownership with local scripted verification and retained histories."
  ],
  "extra": {
   "clock-port-1": {
@@ -436,6 +448,50 @@
     "U1-1"
    ],
    "reason": "Registry coverage remains incomplete for organization messaging and scoped dispatch."
+  },
+  "native-verification-coverage-budget": {
+   "title": "Apply the configured coverage lane budget to the incremental verification test",
+   "deps": [
+    "space-controller-coverage-project-tools"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/native-project-auto-verify.host.spec.ts"
+   ],
+   "out": "Keep the case's normal 15-second bound and behavioral assertions, and honor the existing configured coverage lane's larger test, hook and polling budget.",
+   "verify": "Compare matching timeout reports, run the focused case without a coverage budget, and run the owning file under the configured instrumented coverage lane.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1"
+   ],
+   "reason": "The existing explicit per-case deadline bypasses the coverage job budget and times out on both inherited branches."
+  },
+  "space-registry-coverage-discussions": {
+   "title": "Cover fixed-revision discussions and block presentation metadata",
+   "deps": [
+    "space-registry-coverage-team-dispatch"
+   ],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Exercise real fixed-revision discussion validation, independent attachments or mentions, and durable block color updates.",
+   "verify": "Run owning focused specs, scoped source TypeScript and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1"
+   ],
+   "reason": "The shared Registry file still has uncovered discussion and presentation behavior."
+  },
+  "removed-ai-comment-reply": {
+   "title": "Define how removing an AI member affects automatic comment replies",
+   "deps": [],
+   "paths": [
+    "packages/workspace/space",
+    "packages/api/space-controller"
+   ],
+   "out": "Stop comment-triggered AI replies after explicit membership removal, while preserving Agent archival as a separate operation.",
+   "verify": "Keyless tests through comment admission, delayed dispatch and reply publication, including a revocation race and preserved supported legacy inputs.",
+   "mustLandBefore": [],
+   "reason": "An active Agent record can outlive its Space membership and still qualify for an automatic reply."
   }
  },
  "approvedDecisions": {
@@ -447,6 +503,7 @@
   "P1-B8": "reviews/P1-B8-proposed.md",
   "resident-profile-host": "reviews/resident-profile-auth-proposed.md#space-bound-peer-option",
   "space-peer-auth": "reviews/space-peer-auth-proposed.md",
-  "space-peer-auth-session-isolation": "reviews/space-peer-auth-session-isolation-proposed.md"
+  "space-peer-auth-session-isolation": "reviews/space-peer-auth-session-isolation-proposed.md",
+  "removed-ai-comment-reply": "reviews/removed-ai-comment-reply-proposed.md"
  }
 }
