@@ -50,6 +50,11 @@
    "branch": "org/P1/space-registry-coverage-workstream-acl",
    "worktree": "../cantilune-org-worktrees/space-registry-coverage-workstream-acl",
    "note": "Tests only. Real project relation writers and SQLite reload."
+  },
+  "space-controller-coverage-project-tools": {
+   "branch": "org/P1/space-controller-coverage-project-tools",
+   "worktree": "../cantilune-org-worktrees/space-controller-coverage-project-tools",
+   "note": "Tests only. Use supported native tool registrations, local scripted providers and bounded fixture lifetime."
   }
  },
  "parked": {},
@@ -126,7 +131,8 @@
   "Expanded exact Space peer Registry coverage passed 751 tests with one skip. The Registry gate remains below 100% despite complete changed-code coverage. Scheduled a focused evidence authorization tranche.",
   "Merged reviewed Registry evidence authorization and idempotence tests. Lead verified 23 focused tests and both build aggregates.",
   "Independent reproduction found an inherited trusted-Host ledger validation gap in recordTaskEvidenceRead. A direct caller with access to both Spaces can provide a foreign page revision labeled with the producer Space. The shipped native writer rejects this through stored page and work-set scope checks. No default native or remote bypass was demonstrated. The test-only tranche leaves Registry source frozen.",
-  "Scheduled scoped workstream participant and resource permission tests, while U1-1 resumes saved-view coverage."
+  "Scheduled scoped workstream participant and resource permission tests, while U1-1 resumes saved-view coverage.",
+  "Scheduled a focused native project tool test tranche for the inherited controller coverage gate."
  ],
  "extra": {
   "clock-port-1": {
@@ -402,6 +408,21 @@
     "U1-1"
    ],
    "reason": "Project participant and resource ACL branches remain uncovered in the shared Registry."
+  },
+  "space-controller-coverage-project-tools": {
+   "title": "Cover native project tool authority and project-run control",
+   "deps": [
+    "space-controller-coverage-conversations"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests"
+   ],
+   "out": "Exercise the actual installed native project tool against real owner conversation authority and project run services with scripted local replies.",
+   "verify": "Run focused Host tests, scoped source TypeScript and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "The shared controller file still lacks native project tool coverage."
   }
  },
  "approvedDecisions": {
