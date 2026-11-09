@@ -8,6 +8,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 |---|---|---|---|
 | `resident` | `ctx.residents` | `resident` (tables `residents`, `charter_revisions`, `resident_thread`), `commitment` | B |
 | `resident` (link) | `ctx.residentMemory` | pending forget requests in the `resident` domain | B |
+| `resident` (charters) | `ctx.residentCharters` | draft rows in `charter_revisions` keyed by `CharterProposalId` | B |
 | `tool-resident` | — | — | B |
 | `resident-profile-controller` | Typert Host controller | — | B |
 | `memory` | `ctx.memory` | — (Service Definition only) | B |

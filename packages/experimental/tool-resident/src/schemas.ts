@@ -1,0 +1,85 @@
+/** Model-visible charter field and receipt schemas. */
+
+import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS } from '@moonweaveai/dsh-experimental-resident'
+import type { ParameterSchemaSpec } from '@moonweaveai/dsh-tools'
+
+const text = { type: 'string' } as const
+const integer = { type: 'integer' } as const
+const requiredText = { ...text, required: true } as const
+const requiredInteger = { ...integer, required: true } as const
+const level = { ...requiredInteger, enum: [0, 1, 2, 3, 4] } as const
+
+function object<const P extends ParameterSchemaSpec>(properties: P) {
+  return { type: 'object', properties, additionalProperties: false } as const
+}
+
+const scope = object({
+  kind: { ...requiredText, enum: ['space-page', 'project-object'] },
+  id: requiredText,
+})
+
+const member = {
+  oneOf: [
+    object({ kind: { ...requiredText, const: 'human' }, principal: requiredText }),
+    object({ kind: { ...requiredText, const: 'agent' }, resident: requiredText }),
+  ],
+} as const
+
+const duty = object({
+  id: requiredText,
+  kind: { ...requiredText, enum: DUTY_KINDS },
+  triggers: {
+    type: 'array',
+    required: true,
+    items: object({
+      kind: requiredText,
+      config: { type: 'object', required: true, additionalProperties: true },
+    }),
+  },
+  procedure: { required: true, oneOf: [text, object({ skill: requiredText })] },
+  output: { ...requiredText, enum: DUTY_OUTPUTS },
+  autonomy: level,
+  topicKey: { ...object({ template: requiredText }), required: true },
+  cooldownMs: requiredInteger,
+  maxActivationsPerDay: requiredInteger,
+  responseDeadlineMs: integer,
+})
+
+const fields = {
+  role: object({ title: requiredText, roleId: text }),
+  purpose: text,
+  domains: { type: 'array', items: scope },
+  accountabilities: { type: 'array', items: text },
+  duties: { type: 'array', items: duty },
+  autonomy: object(Object.fromEntries(ACTION_CLASSES.map(action => [action, level]))),
+  budget: object({ dailyTokenLimit: integer, dailyCostLimitUsd: { type: 'number' } }),
+  scopes: { type: 'array', items: object({
+    scope: { ...scope, required: true },
+    access: { ...requiredText, enum: ['read', 'write'] },
+  }) },
+  escalation: { type: 'array', items: member },
+  quietHours: { type: 'array', items: object({ cron: requiredText, durationMinutes: requiredInteger, timeZone: text }) },
+  presetId: text,
+  personaPage: object({ spaceId: requiredText, pageId: requiredText }),
+  kpis: { type: 'array', items: object({ metric: requiredText, target: { type: 'number' } }) },
+} as const satisfies ParameterSchemaSpec
+
+/** Current applied charter returned to the model. */
+export const READ_OUTPUT = object({
+  ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, { ...value, required: true } as const])),
+  residentId: requiredText,
+  revision: requiredInteger,
+})
+
+/** Charter field replacements and human-readable reason. */
+export const PROPOSE_PARAMETERS = {
+  patch: { ...object(fields), required: true, description: 'Replace only the specified charter fields.' },
+  reason: { ...requiredText, description: 'Why a human should approve the proposed change.' },
+} as const
+
+/** Receipt for a stored proposal. */
+export const PROPOSE_OUTPUT = object({
+  proposalId: requiredText,
+  baseRevision: requiredInteger,
+  state: { ...requiredText, const: 'draft' },
+})

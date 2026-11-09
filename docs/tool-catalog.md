@@ -48,6 +48,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed. |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | Explicit experimental composition only. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout. |
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at `internal` trust and cites the model-requested `tool/call` event of the calling Session, and `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
+| `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_propose`, `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `charter proposal records`, `tool/result` | - | Explicit experimental composition. Reads the calling resident’s applied charter and stores proposed revisions for human review. |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
@@ -7263,6 +7264,472 @@ Ask for a stored fact to be withdrawn because it is wrong or outdated. A reviewe
 Source: [`packages/experimental/tool-memory/src/index.ts`](../packages/experimental/tool-memory/src/index.ts)
 
 Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at `internal` trust and cites the model-requested `tool/call` event of the calling Session, and `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused.
+
+<a id="moonweaveaidsh-experimental-tool-resident"></a>
+
+## `@moonweaveai/dsh-experimental-tool-resident`
+
+### `resident_charter_propose`
+
+Store a proposed change to your charter for human review. Your active charter and permissions stay the same.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "patch": {
+      "type": "object",
+      "description": "Replace only the specified charter fields.",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "roleId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ]
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "space-page",
+                  "project-object"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ]
+          }
+        },
+        "accountabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "duties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "watch",
+                  "patrol",
+                  "routine",
+                  "respond",
+                  "steward"
+                ]
+              },
+              "triggers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "config": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "config"
+                  ]
+                }
+              },
+              "procedure": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "skill": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "skill"
+                    ]
+                  }
+                ]
+              },
+              "output": {
+                "type": "string",
+                "enum": [
+                  "report-page",
+                  "message",
+                  "task-proposal",
+                  "memory-only"
+                ]
+              },
+              "autonomy": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              "topicKey": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "template"
+                ]
+              },
+              "cooldownMs": {
+                "type": "integer"
+              },
+              "maxActivationsPerDay": {
+                "type": "integer"
+              },
+              "responseDeadlineMs": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "triggers",
+              "procedure",
+              "output",
+              "autonomy",
+              "topicKey",
+              "cooldownMs",
+              "maxActivationsPerDay"
+            ]
+          }
+        },
+        "autonomy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "read": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "write-domain": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "task": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "message-agent": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "message-human": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "external-send": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "merge-deploy": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "spend": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "workforce": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          },
+          "required": [
+            "read",
+            "write-domain",
+            "task",
+            "message-agent",
+            "message-human",
+            "external-send",
+            "merge-deploy",
+            "spend",
+            "workforce"
+          ]
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dailyTokenLimit": {
+              "type": "integer"
+            },
+            "dailyCostLimitUsd": {
+              "type": "number"
+            }
+          }
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "scope": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "space-page",
+                      "project-object"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "access": {
+                "type": "string",
+                "enum": [
+                  "read",
+                  "write"
+                ]
+              }
+            },
+            "required": [
+              "scope",
+              "access"
+            ]
+          }
+        },
+        "escalation": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "human"
+                  },
+                  "principal": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "principal"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "agent"
+                  },
+                  "resident": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resident"
+                ]
+              }
+            ]
+          }
+        },
+        "quietHours": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "cron": {
+                "type": "string"
+              },
+              "durationMinutes": {
+                "type": "integer"
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cron",
+              "durationMinutes"
+            ]
+          }
+        },
+        "presetId": {
+          "type": "string"
+        },
+        "personaPage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spaceId": {
+              "type": "string"
+            },
+            "pageId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "spaceId",
+            "pageId"
+          ]
+        },
+        "kpis": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "metric": {
+                "type": "string"
+              },
+              "target": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "metric"
+            ]
+          }
+        }
+      }
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why a human should approve the proposed change."
+    }
+  },
+  "required": [
+    "patch",
+    "reason"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
+
+### `resident_charter_read`
+
+Read your current applied charter, including your duties, autonomy, and permissions.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
+
+Explicit experimental composition. Reads the calling resident’s applied charter and stores proposed revisions for human review.
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

@@ -58,6 +58,14 @@ Both fields must be integers of at least 1. A plugin row with another value fail
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
 
+`ctx.residentCharters` is the `ResidentCharterService` owned by the registry.
+
+| Call | Result |
+|---|---|
+| `charterForSession(session)` | Reads the applied charter of the non-archived resident bound to that Session. |
+| `proposeCharter(session, request)` | Stores a draft against the expected base revision and returns the proposal id. |
+| `applyCharterProposal(id, approval)` | Checks human approval and applies the proposal if the base revision is still current. |
+
 Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `archived`, `revision-conflict`, `limit-reached`, `input-invalid`, `threads-unavailable`, `threads-closed`, `store-invalid`, the thread failures `topic-invalid` and `thread-store-invalid`, and the charter failures `charter-invalid`, `approval-required`, `approval-rejected`, and `verification-failed` described below. A `CharterRevisionConflict` carries `expected` and `current`. Read the resident again and resubmit against `current`. A refused charter change leaves storage unchanged. An input that violates the stored record schemas, such as an empty name, rejects with `ResidentInputInvalid`, which lists every `{ path, message }` issue, before anything is written.
 
 ### Charter validation and approvals
@@ -102,7 +110,7 @@ A Host or test that needs another time source loads `createResidentPlugin({ cloc
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The `resident` storage domain holds three tables: `residents` keyed by resident id, append-only `charter_revisions` keyed by `<residentId>:<revision>`, and `resident_thread` keyed by the thread's Session id. They share one domain unit because a charter amendment writes a revision record and moves the resident record to it in one transaction, and a domain transaction cannot span domains. These records are domain data, not Session events, so the Session persistence-type catalog does not list them and no persistence acknowledgement applies.
+The `resident` domain keeps residents, charter revisions, Session thread bindings, and pending forget requests in one storage unit. The atomic migration to version 2 marks existing charter revisions as applied and preserves their keys, approvals, and timestamps, plus thread bindings and forget requests. A charter amendment writes the revision and updates the resident record in one transaction.
 
 Every write validates its complete records against the stored schemas before staging them, so data the registry writes always loads again. Loading checks that each resident's revisions 1 through current exist, that each revision belongs to a stored resident, and that each key matches the id inside its record. Any inconsistency fails the plugin load with `ResidentStoreInvalid`, which lists every issue. Thread records must then carry their key as Session id, name a stored resident, have the kind their topic key names, be the only record of their resident and key, and not be a closed `main` thread; a violation fails the load with `ThreadStoreInvalid`. Nothing is repaired or deleted, and the domain is released.
 

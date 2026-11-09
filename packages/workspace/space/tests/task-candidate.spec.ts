@@ -410,6 +410,34 @@ it('retains unapproved candidate-only evidence and its ancestors after another c
     .toEqual([{ pageId: extra.page.id, revisionId: extra.revision.id, anchor: null }])
 })
 
+it('withholds observed evidence pins after the reader loses access to the source or task', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Retention access')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Observed input',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Observed evidence' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Reviewed output' })
+  const attempt = await task(registry, space.id, 'Review evidence', output.page.id, [], undefined, 'producer-session')
+  const reference = { target: { sourceKind: 'space', scopeId: space.id, objectId: source.page.id },
+    selection: { mode: 'pinned' as const, versionId: source.revision.id } }
+  await registry.recordTaskEvidenceRead({ runId: attempt.runId, sessionId: 'producer-session', toolCallId: 'call-1',
+    toolName: 'contentRead', readIndex: 0, reference, digest: createHash('sha256').update('Observed evidence').digest('hex'),
+    range: null, truncated: false, availability: 'readable', retention: 'source' })
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  await registry.submitRun(attempt.runId)
+  await registry.setMember(space.id, 'reviewer', 'member')
+  const sourcePin = { pageId: source.page.id, revisionId: source.revision.id }
+  const outputPin = { pageId: output.page.id, revisionId: output.revision.id }
+  expect(registry.taskEvidenceReadReferences(space.id, 'reviewer')).toEqual([reference])
+  expect(registry.taskEvidenceRetentionPins(space.id, 'reviewer')).toEqual(expect.arrayContaining([sourcePin, outputPin]))
+
+  await registry.setAudience(source.page.id, 'private', 'owner')
+  expect(registry.taskEvidenceReadReferences(space.id, 'reviewer')).toEqual([])
+  expect(registry.taskEvidenceRetentionPins(space.id, 'reviewer')).toEqual([outputPin])
+  await registry.setAudience(attempt.taskId, 'private', 'owner')
+  expect(registry.taskEvidenceRetentionPins(space.id, 'reviewer')).toEqual([])
+  expect(registry.taskEvidenceRetentionPins(space.id, 'owner')).toEqual(expect.arrayContaining([sourcePin, outputPin]))
+})
+
 it('freezes actual producer read identities separately from declared inputs and keeps public historical values detached', async () => {
   const { registry } = await boot(), space = await registry.createSpace('Actual producer reads')
   const source = await registry.createPage({ spaceId: space.id, title: 'Actual source', kind: 'content', bodyKind: 'prose',

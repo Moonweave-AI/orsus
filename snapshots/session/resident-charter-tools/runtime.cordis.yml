@@ -1,0 +1,5 @@
+- insert:
+    - id: charter-fixture
+      name: './resident-fixture.ts'
+    - id: tool-resident
+      name: '@moonweaveai/dsh-experimental-tool-resident'

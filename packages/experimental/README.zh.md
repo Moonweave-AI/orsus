@@ -85,6 +85,7 @@ kind: "package-group"
 | [`inspector-profile`](inspector-profile/README.zh.md) | 用于 Session 日志与 Chat 节点检查的可选 Web 组合包 | — |
 | [`tool-agent-team`](tool-agent-team/README.zh.md) | 让模型创建、发消息与协调 teammate 的九个工具 | 按作用域注册工具到 `ctx.tools` |
 | [`tool-memory`](tool-memory/README.zh.md) | 三个工具，让 resident 在自己的记忆中召回、记住事实并请求遗忘 | 在 `ctx.tools` 上注册工具；使用 `ctx.residentMemory` |
+| [`tool-resident`](tool-resident/README.zh.md) | 读取自己的章程并提出修订草案 | 在 `ctx.tools` 上注册工具；使用 `ctx.residentCharters` |
 | [`tool-worktree`](tool-worktree/README.zh.md) | 创建并进入工作树的可选 bundle 与模型工具 | `ctx.tools` |
 | [`webworker-packer`](webworker-packer/README.zh.md) | 构建浏览器 worker 预览所消费的 gzip 压缩虚拟文件系统（VFS）镜像 | 库与 CLI（命令行界面），不使用 ctx key |
 | [`webworker-runtime`](webworker-runtime/README.zh.md) | 在专用浏览器 worker 中运行 harness 插件树 | 库与 worker 入口，不使用 ctx key |

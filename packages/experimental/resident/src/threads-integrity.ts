@@ -3,8 +3,11 @@
  * @module @moonweaveai/dsh-experimental-resident/src/threads-integrity
  */
 
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { residentDomainSpec } from './schema.ts'
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type { KvTable } from '@moonweaveai/dsh-storage-domain'
+import type { ResidentRecord } from './schema.ts'
+import type { ResidentId } from './types.ts'
+import type { ResidentThreadRecord } from './threads-types.ts'
 import type { ThreadStoreIssue } from './threads-errors.ts'
 import { classifyTopicKey } from './threads-schema.ts'
 
@@ -13,14 +16,17 @@ import { classifyTopicKey } from './threads-schema.ts'
  * than its Session id, an unknown resident, a kind its topic key does not name,
  * a second record for one resident and topic key, or a closed `main`
  * thread. Reads only.
- * @param domain - the opened `resident` domain.
+ * @param residents - lookup by resident id.
+ * @param threads - thread rows keyed by Session id.
  * @returns the issues ordered by resident id, topic key, storage key, and kind; empty when consistent.
  */
-export function findThreadStoreIssues(domain: Domain<typeof residentDomainSpec>): ThreadStoreIssue[] {
-  const residents = domain.table('residents')
+export function findThreadStoreIssues(
+  residents: Pick<KvTable<ResidentId, ResidentRecord>, 'get'>,
+  threads: Pick<KvTable<SessionId, ResidentThreadRecord>, 'entries'>,
+): ThreadStoreIssue[] {
   const issues: ThreadStoreIssue[] = []
   const threadKeys = new Set<string>()
-  for (const [key, record] of domain.table('resident_thread').entries()) {
+  for (const [key, record] of threads.entries()) {
     const at = { key, residentId: record.residentId, topicKey: record.topicKey }
     if (key !== record.sessionId) issues.push({ kind: 'key-mismatch', ...at })
     if (residents.get(record.residentId) === undefined) issues.push({ kind: 'unknown-resident', ...at })

@@ -23,18 +23,28 @@
   "P1-B3",
   "resident-memory-link",
   "P1-B7",
-  "P1-B4"
+  "P1-B4",
+  "P1-B9",
+  "episode-extraction-scope",
+  "space-registry-coverage",
+  "space-registry-coverage-followup",
+  "space-controller-coverage"
  ],
  "inProgress": {
-  "P1-B9": {
-   "branch": "org/P1/P1-B9",
-   "worktree": "../cantilune-org-worktrees/P1-B9",
-   "note": "Owner-approved charter draft design. Both resident prerequisite packages are complete and resident paths are free."
-  },
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Quiet single-worker run passed 978 affected tests with one skip and zero timeouts. Required per-file coverage is below threshold in six changed legacy files. Audit new lines and baseline test ownership. The verified fixture-only GIF and final build/localization checks are available on the worktree."
+   "note": "Full-file gate retained. Exact ten-spec Client entry run passed 20 tests and measured 228/230 lines, 116/124 branches, 298/303 statements and 111/112 functions. Shared Registry and controller test additions are ready for merge-forward."
+  },
+  "P1-B8": {
+   "branch": "org/P1/P1-B8",
+   "worktree": "../cantilune-org-worktrees/P1-B8",
+   "note": "Exact candidate passed artifacts, both build aggregates and all 43 documentation gates before the latest cancellation fixes. Both SDK projections and headless replay passed. The latest coverage candidate reached 100% lines/functions for episodes.ts with four branch locations remaining. Final independent review and coverage still required."
+  },
+  "space-peer-auth": {
+   "branch": "org/P1/space-peer-auth",
+   "worktree": "../cantilune-org-worktrees/space-peer-auth",
+   "note": "Independent review approved Host-only per-Peer restriction across protocol module copies. Built Node and Worker loader smokes deny raw calls, stream and events. The persistence catalog matches unchanged. Exact aggregate and full-file checks are pending."
   }
  },
  "parked": {},
@@ -81,7 +91,25 @@
   "Owner approved the P1-B4 identity amendment. Resume implementation with required runtime context and defer trigger-driven memory recall to P2.",
   "Merged P1-B7 after independent review, 83 focused tests and 100% tool-memory coverage, built keyless memory-tools replay, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Original Session fixture and sidecars were preserved.",
   "Merged P1-B4 after independent re-review. Lead ran 229 affected tests at 100% coverage, 3 built keyless replays, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Scheduled P1-B9 charter drafts.",
-  "Quiet U1-1 affected run passed 978 tests with one skip, resolving repeated runner timeouts. It measured six changed files below per-file coverage thresholds. Resumed targeted coverage investigation."
+  "Quiet U1-1 affected run passed 978 tests with one skip, resolving repeated runner timeouts. It measured six changed files below per-file coverage thresholds. Resumed targeted coverage investigation.",
+  "Owner kept the full-file U1-1 coverage requirement after the matched baseline confirmed the same six threshold gaps. No coverage exception. Added an independently reviewed assembled Space test for remaining changed locations.",
+  "Merged P1-B9 after independent review, 156 affected tests with 100% coverage, all 7 artifact gates, 2 aggregate checks, 3 built keyless replays, 2-process real Loader smoke and 43 documentation gates. Scheduled P1-B8 next while the profile Host authentication seam is under audit.",
+  "Parked resident-profile-host pending owner decision on Space identity at the transport. Existing production Typert peer distinguishes only the Host owner. The design draft records the peer and verified bearer options and shared atomic mutation checks.",
+  "Parked P1-B8 under stop condition 6. Proposed bounded opt-in extraction, tool isolation, durable retry and atomic memory receipt, and P2-owned commitment promotion and duty trust.",
+  "Owner approved P1-B8 extraction design, including durable range/attempt ledger, tool isolation, atomic idempotent SQLite receipt, conservative trust and P2-owned commitments.",
+  "Owner chose a Space-bound RPC connection for resident profile authentication. Added the separate space-peer-auth prerequisite to resident-profile-host.",
+  "Parked space-peer-auth under condition 5. Existing Space login APIs omit original expiry and token-free revocation; the proposed safe verifier requires a path owned by U1-1. Owner decision requested in Chinese.",
+  "Owner approved the Space login expiry and hash-backed revocation verifier and serial ownership. Assigned workspace/space to space-peer-auth and limited U1-1 to disjoint Client test work until that interface is merged.",
+  "The Space Host-only verifier passed independent re-review. Released workspace/space after freezing its source changes, so U1-1 can resume Registry coverage without concurrent Space source edits.",
+  "Scheduled a test-only Space Registry baseline branch to share feature-independent tests across U1-1 and space-peer-auth. Both full-file gates remain required.",
+  "Merged the test-only shared Space Registry branch after independent review, 150 focused tests and both build:check aggregates. It adds 17 feature-independent tests; U1-specific structured view cases remain separate.",
+  "Scheduled the next shared Space Registry coverage tranche for lifecycle and authority paths, with the existing 100% requirement intact.",
+  "Parked space-peer-auth under condition 6 after persistence-review detected four widened Session event types. Requested Host-only identity metadata with the approved expiration, revocation and endpoint restrictions. Independent review approved the P1-B8 recovery and trust changes. Registry and U1-1 coverage work continues.",
+  "Owner approved using Host-only connection metadata for the Space member identity. Resumed space-peer-auth with explicit Gateway endpoint restrictions and unchanged persisted Session types.",
+  "Scheduled a focused Space controller test-only tranche for inherited U1-1 coverage gaps. No controller source changes are in scope.",
+  "Merged the reviewed shared Registry lifecycle follow-up. Lead verified 111 focused tests, both build:check aggregates and all 43 documentation gates. The tranche changes tests only.",
+  "Merged the reviewed shared Space controller test tranche. Lead verified 39 Host tests and both build:check aggregates. The tranche changes tests only.",
+  "Independent U1-1 fixture re-review approved bounded and drained cancellation tests. The exact ten-spec Client run passed 20 tests, with 228 of 230 Client entry lines and 116 of 124 branches covered. U1-1 is still below the required full-file threshold."
  ],
  "extra": {
   "clock-port-1": {
@@ -187,7 +215,8 @@
    "deps": [
     "P1-B3",
     "P1-B6",
-    "P1-B9"
+    "P1-B9",
+    "space-peer-auth"
    ],
    "paths": [
     "packages/experimental/resident-profile-controller",
@@ -208,6 +237,75 @@
     "U1-5"
    ],
    "reason": "Owner-approved U1-5 Host authorization and storage seam."
+  },
+  "episode-extraction-scope": {
+   "title": "Owner-approved extraction provider and design scope",
+   "deps": [
+    "P1-B3",
+    "P1-B6"
+   ],
+   "paths": [
+    "packages/experimental/resident",
+    "packages/experimental/memory",
+    "packages/experimental/memory-sqlite",
+    ".agents/skills/dsh-org-system-delivery/references",
+    "docs/subsystems/resident*",
+    "docs/subsystems/memory*"
+   ],
+   "out": "Scope supplement for P1-B8. Implement opt-in bounded logged maintenance, denied tools, durable range ledger and atomic idempotent memory receipt, with conservative trust and P2-owned commitment promotion.",
+   "reason": "Owner approved the P1-B8 extraction design amendment."
+  },
+  "space-peer-auth": {
+   "title": "Bind verified Space human identity to an RPC connection",
+   "deps": [
+    "P1-B9"
+   ],
+   "paths": [
+    "packages/api/gateway",
+    "packages/typert/protocol",
+    "packages/client/connection",
+    "packages/experimental/space-peer-auth",
+    "packages/workspace/space"
+   ],
+   "out": "Provide an opt-in Space authentication transport seam, bind a verified login to its own connection or per-login peer, carry exact Space and human principal as trusted invocation metadata, and reject unbound/expired/revoked identity without changing existing Host-owner behavior.",
+   "verify": "Source and Loader tests for trusted login, separate peers, forged identity denial, expiration/revocation and redacted/no-capture credential path.",
+   "mustLandBefore": [
+    "resident-profile-host"
+   ],
+   "reason": "Owner selected a Space-bound RPC peer, without bearer parameters on the profile controller."
+  },
+  "space-registry-coverage": {
+   "title": "Land feature-independent Space Registry coverage",
+   "deps": [],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Bring existing feature-independent behavior tests from the U1-1 coverage worktree into the integration baseline so the authentication and saved-view branches can share them. Keep U1-only assertions on U1-1. No production code or threshold changes.",
+   "reason": "Both Space peer authentication and U1-1 are held by the same pre-existing Space Registry full-file coverage gaps."
+  },
+  "space-registry-coverage-followup": {
+   "title": "Cover existing Space Registry lifecycle and authority behavior",
+   "deps": [
+    "space-registry-coverage"
+   ],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Add meaningful existing Registry tests for lifecycle readiness, access denial and retained reference transactions. No production or gate changes.",
+   "reason": "The shared Registry full-file threshold still blocks both U1-1 and Space peer authentication."
+  },
+  "space-controller-coverage": {
+   "title": "Cover existing Space controller behavior used by U1-1",
+   "deps": [],
+   "paths": [
+    "packages/api/space-controller/tests"
+   ],
+   "out": "Add focused tests for existing controller behavior and fixture-backed failures in the uncovered conversation and reference paths.",
+   "verify": "Run the owning Host tests, scoped source TypeScript and independent test reliability review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "The U1-1 full-file coverage requirement extends to existing Space controller behavior."
   }
  },
  "approvedDecisions": {
@@ -215,6 +313,10 @@
   "P1-B9": "reviews/P1-B9-proposed.md",
   "U1-5": "reviews/U1-5-proposed.md",
   "resident-memory-link": "reviews/resident-memory-link-proposed.md",
-  "P1-B4": "reviews/P1-B4-proposed.md"
+  "P1-B4": "reviews/P1-B4-proposed.md",
+  "P1-B8": "reviews/P1-B8-proposed.md",
+  "resident-profile-host": "reviews/resident-profile-auth-proposed.md#space-bound-peer-option",
+  "space-peer-auth": "reviews/space-peer-auth-proposed.md",
+  "space-peer-auth-session-isolation": "reviews/space-peer-auth-session-isolation-proposed.md"
  }
 }

@@ -265,6 +265,7 @@
     { "path": "./packages/experimental/memory" },
     { "path": "./packages/experimental/memory-sqlite" },
     { "path": "./packages/experimental/tool-memory" },
+    { "path": "./packages/experimental/tool-resident" },
     { "path": "./packages/experimental/translator" },
     { "path": "./packages/client/product-analytics/tsconfig.host.json" },
     { "path": "./packages/telemetry/otel" },

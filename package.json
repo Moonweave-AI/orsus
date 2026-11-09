@@ -293,6 +293,7 @@
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-memory": "workspace:*",
+    "@moonweaveai/dsh-experimental-tool-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-cua-macos": "workspace:*"
   }
 }

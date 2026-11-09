@@ -4,6 +4,8 @@
  * @module @moonweaveai/dsh-experimental-resident/src/errors
  */
 
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type { CharterProposalId } from './charter-proposal.ts'
 import type { ResidentId } from './types.ts'
 
 /** Base of every failure the resident registry raises on purpose. */
@@ -150,5 +152,34 @@ export class ResidentStoreInvalid extends ResidentError {
       + issues.map(issue => `${issue.kind} for resident '${issue.residentId}'${issue.revision === undefined ? '' : ` revision ${issue.revision}`}`).join('; ')
       + '. The registry did not start.',
     )
+  }
+}
+
+/** The calling Session has no active resident binding. */
+export class ResidentSessionUnbound extends ResidentError {
+  readonly code = 'session-unbound'
+
+  /** @param session - the Session that cannot act for a resident. */
+  constructor(readonly session: SessionId) {
+    super('This Session does not belong to a non-archived resident.')
+  }
+}
+
+/** No charter proposal has the requested identity. */
+export class CharterProposalNotFound extends ResidentError {
+  readonly code = 'proposal-not-found'
+
+  /** @param proposal - the missing proposal id. */
+  constructor(readonly proposal: CharterProposalId) {
+    super(`No charter proposal has id '${proposal}'.`)
+  }
+}
+
+/** The charter service has stopped accepting calls. */
+export class ResidentChartersClosed extends ResidentError {
+  readonly code = 'charters-closed'
+
+  constructor() {
+    super('The resident charter service is shutting down.')
   }
 }

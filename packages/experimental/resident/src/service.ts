@@ -4,10 +4,12 @@
  * @module @moonweaveai/dsh-experimental-resident/src/service
  */
 
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type { CharterProposalId } from './charter-proposal.ts'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { CharterResolver } from './charter-resolvers.ts'
 import type {
-  ApprovalRef, CharterDraft, CharterPatch, ResidentId, ResidentState, ResidentView, TopicKey,
+  ApprovalRef, Charter, CharterDraft, CharterPatch, ResidentId, ResidentState, ResidentView, TopicKey,
 } from './types.ts'
 
 /** Input of {@link ResidentService.provision}. */
@@ -35,6 +37,13 @@ export type ResidentChange =
  * listeners; the registry does not wait for the promise.
  */
 export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>
+
+/** A caller's proposed charter replacements at an observed revision. */
+export interface CharterProposalRequest {
+  readonly baseRevision: number
+  readonly patch: CharterPatch
+  readonly reason: string
+}
 
 /**
  * Registry of resident identities. Residents and their charters outlive any
@@ -146,9 +155,48 @@ export interface ResidentService {
   onChange(listener: ResidentChangeListener): () => void
 }
 
+/** Session-bound charter reads, durable draft creation, and human-approved application. */
+export interface ResidentCharterService {
+  /**
+   * Read the current charter of the live resident bound to a Session.
+   * @param session - the trusted calling Session id.
+   * @returns the applied charter.
+   * @throws ResidentChartersClosed when the charter service is shutting down.
+   * @throws ResidentSessionUnbound when the Session has no durable binding or the resident is archived.
+   */
+  charterForSession(session: SessionId): Charter
+
+  /**
+   * Store a candidate for review without advancing the active charter revision.
+   * @param session - the trusted calling Session id, recorded as the proposer.
+   * @param request - expected base revision, replacement fields, and reason.
+   * @param signal - optional cancellation checked before staging the durable write.
+   * @returns the proposal id. A staged transaction is allowed to finish.
+   * @throws ResidentChartersClosed when the charter service is shutting down.
+   * @throws ResidentSessionUnbound when the Session has no durable binding or the resident is archived.
+   * @throws CharterRevisionConflict when the base revision is stale.
+   * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
+   */
+  proposeCharter(session: SessionId, request: CharterProposalRequest, signal?: AbortSignal): Promise<CharterProposalId>
+
+  /**
+   * Apply a stored proposal against its original base through the normal approval checks.
+   * @param id - proposal to apply.
+   * @param approval - the human approval for applying the proposal.
+   * @returns the resident with the new applied charter.
+   * @throws ResidentChartersClosed when the charter service is shutting down.
+   * @throws CharterProposalNotFound when no proposal has this id.
+   * @throws CharterRevisionConflict when the base revision is stale. The draft stays stored.
+   * @throws ResidentArchived, CharterApprovalRejected, CharterInvalid, or CharterVerificationFailed on refusal.
+   */
+  applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView>
+}
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Resident identity registry. */
     residents: ResidentService
+    /** Session-bound charter reads and proposals. */
+    residentCharters: ResidentCharterService
   }
 }
