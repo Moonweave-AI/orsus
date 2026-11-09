@@ -40,13 +40,13 @@ async function boot(storageKind: 'sqlite' | 'json' = 'sqlite') {
   await ctx.plugin(SpaceRegistry)
   const registry = ctx.spaceRegistry
   const space = await registry.createSpace('Research')
-  return { ctx, registry, space, directory, backend, reopen: async (beforeOpen?: () => Promise<void>) => {
+  return { ctx, registry, space, directory, backend, reopen: async (beforeOpen?: () => Promise<void> | Promise<typeof backend>) => {
     await ctx.fiber.dispose()
-    await beforeOpen?.()
+    const restoredBackend = await beforeOpen?.() ?? backend
     const next = new Context()
     cleanups.push(() => next.fiber.dispose())
     await next.plugin(Storage)
-    next.storage.backend.register(storageKind, backend)
+    next.storage.backend.register(storageKind, restoredBackend)
     const reopened = new DomainFacility(next, { backend: storageKind, routes: {} })
     next.storage.mount('domain', reopened)
     next.provide('storageDomain', reopened)
@@ -69,6 +69,26 @@ it.each(['json', 'sqlite'] as const)('reopens %s spaces containing an agent prod
   const restored = await reopen()
   expect(restored.listSpaces().map(item => item.id)).toContain(space.id)
   expect(restored.getAgent(agent.id)?.avatar).toEqual(avatar)
+})
+
+it('keeps the active host lease across reopen and admits a new holder after expiry', async () => {
+  const { registry, space, reopen } = await boot()
+  let now = Date.parse('2026-06-01T12:00:00.000Z')
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+  try {
+    await expect(registry.acquireLease('missing-space', 'host-a', 5_000)).rejects.toThrow()
+    expect(await registry.acquireLease(space.id, 'host-a', 5_000)).toBe('2026-06-01T12:00:05.000Z')
+    now += 2_000
+    expect(await registry.acquireLease(space.id, 'host-a', 5_000)).toBe('2026-06-01T12:00:07.000Z')
+    const restored = await reopen()
+    now += 3_000
+    await expect(restored.acquireLease(space.id, 'host-b', 5_000)).rejects.toMatchObject({ code: 'forbidden' })
+    now += 2_000
+    expect(await restored.acquireLease(space.id, 'host-b', 5_000)).toBe('2026-06-01T12:00:12.000Z')
+    await expect(restored.acquireLease(space.id, 'host-a', 5_000)).rejects.toMatchObject({ code: 'forbidden' })
+  } finally {
+    clock.mockRestore()
+  }
 })
 
 describe('space comment persistence', () => {
@@ -479,6 +499,78 @@ describe('space writes on SQLite', () => {
     expect(restored.snapshot(space.id).runs).toHaveLength(1)
   })
 
+  it('leaves a record unmodified when execution preparation no longer matches its page, member, or inputs', async () => {
+    const { registry, space } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Review', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const record = await registry.createPage({ spaceId: space.id, title: 'Analysis', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Original brief', assigneeAgentId: agent.id })
+    const input = await registry.createPage({ spaceId: space.id, title: 'Evidence', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Review this source.' })
+    const request = { pageId: record.page.id, actorId: 'owner', expectedHeadId: record.revision.id,
+      toolPreset: 'read', instruction: 'Review the supplied evidence.', inputPageIds: [input.page.id],
+      sessionId: null, previewId: null }
+
+    await expect(registry.prepareRecordRun({ ...request, toolPreset: 'write' }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'the member permissions changed' })
+    await expect(registry.prepareRecordRun({ ...request, command: { mountId: 'missing-mount', command: 'check' } }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'select an active project and an explicit command' })
+    await expect(registry.prepareRecordRun({ ...request, pinRanges: [
+      { pageId: input.page.id, start: 0, end: 1, unit: 'block', blockId: 'absent' },
+    ] })).rejects.toMatchObject({ code: 'page/forbidden',
+      message: 'the selected block is absent from the confirmed input' })
+    await registry.trashPage(input.page.id)
+    await expect(registry.prepareRecordRun(request))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'a selected task input is unavailable' })
+    await registry.setAgentStatus(agent.id, 'paused')
+    await expect(registry.prepareRecordRun(request))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'the responsible AI member cannot execute this record' })
+    const updated = await registry.appendRevision(record.page.id, record.revision.id, { text: 'Updated brief' })
+    await expect(registry.prepareRecordRun(request)).rejects.toMatchObject({ name: 'SpaceRevisionConflictError',
+      pageId: record.page.id, expected: record.revision.id, actual: updated.id })
+    expect(registry.getPage(record.page.id)).toMatchObject({ kind: 'content', headRevisionId: updated.id })
+    expect(registry.snapshot(space.id).runs).toEqual([])
+  })
+
+  it('keeps command preparation tied to an active local mount and an assigned prose record', async () => {
+    const { registry, space } = await boot()
+    const analyst = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Review', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const record = await registry.createPage({ spaceId: space.id, title: 'Command brief', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Compare reports' })
+    const file = await registry.createPage({ spaceId: space.id, title: 'Unstructured file', kind: 'content',
+      bodyKind: 'file', mediaType: 'text/plain', text: 'File bytes', assigneeAgentId: analyst.id })
+    const active = await registry.attachMount(space.id, 'active-directory', 'Local source', null)
+    const detached = await registry.attachMount(space.id, 'old-directory', 'Detached source', null)
+    await registry.detachMount(detached.id)
+    const other = await registry.createSpace('Other Space')
+    const foreign = await registry.attachMount(other.id, 'other-directory', 'Other source', null)
+    const request = { pageId: record.page.id, actorId: 'owner', expectedHeadId: record.revision.id, toolPreset: 'read',
+      instruction: 'Review the source', inputPageIds: [record.page.id], sessionId: null, previewId: null }
+    await expect(registry.prepareRecordRun({ ...request, pageId: file.page.id, expectedHeadId: file.revision.id }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'only an active prose record can be executed' })
+    await expect(registry.prepareRecordRun(request))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'select a responsible AI member before execution' })
+    await registry.updatePage(record.page.id, { assigneeAgentId: analyst.id })
+
+    for (const command of [{ mountId: foreign.id, command: 'compare' }, { mountId: detached.id, command: 'compare' },
+      { mountId: active.id, command: '  ' }]) {
+      await expect(registry.prepareRecordRun({ ...request, command })).rejects.toMatchObject({
+        code: 'page/forbidden', message: 'select an active project and an explicit command',
+      })
+    }
+    expect(registry.getPage(record.page.id)).toMatchObject({ kind: 'content', headRevisionId: record.revision.id })
+    expect(registry.snapshot(space.id)).toMatchObject({ runs: [], workSets: [] })
+
+    const command = { mountId: active.id, command: 'compare' }
+    const preview = await registry.prepareRecordRun({ ...request, command })
+    expect(preview).toMatchObject({ run: null, workSet: null, review: { command } })
+    expect(preview.previewId).toEqual(expect.any(String))
+    const prepared = await registry.prepareRecordRun({ ...request, command, previewId: preview.previewId })
+    expect(prepared).toMatchObject({ previewId: null, run: { phase: 'starting' }, execution: { command } })
+    expect(registry.getPage(record.page.id)).toMatchObject({ kind: 'task', headRevisionId: record.revision.id })
+  })
+
   it('rejects an execution confirmation after its authorizer is removed', async () => {
     const { registry, space } = await boot()
     await registry.setMember(space.id, 'operator', 'admin')
@@ -536,6 +628,48 @@ describe('space writes on SQLite', () => {
     expect(restored.snapshot(space.id).pages.filter(page => page.parentId === parent.page.id)).toHaveLength(1)
     await expect(restored.createPage({ ...input, parentId: null })).rejects.toThrow('different content')
     await expect(restored.createPage({ ...input, text: 'Changed content' })).rejects.toThrow('different content')
+  })
+
+  it('refuses ambiguous creation identities, incomplete definitions, and output outside the Space', async () => {
+    const { registry, space, reopen } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Review', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const foreignSpace = await registry.createSpace('Other Space')
+    const output = await registry.createPage({ spaceId: foreignSpace.id, title: 'Foreign output', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Retained output' })
+    const content = { spaceId: space.id, title: 'Proposed record', kind: 'content' as const,
+      bodyKind: 'prose' as const, mediaType: 'text/plain', text: 'Proposed content' }
+    const task = { ...content, kind: 'task' as const, actorId: 'owner', assigneeAgentId: agent.id }
+    const agreement = { requestId: 'assignment', objective: 'Compare results', acceptanceCriteria: 'Retain both sources' }
+    const before = registry.snapshot(space.id)
+
+    await expect(registry.createPage({ ...content, requestId: 'retry-without-actor' }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'page creation retry requires an actor and request id' })
+    await expect(registry.createPage({ ...task, requestId: 'different-id', taskAgreement: agreement }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'a page creation has one request identity and one page kind' })
+    await expect(registry.createPage({ ...task, taskAgreement: { ...agreement, requestId: 'blank-objective', objective: '  ' } }))
+      .rejects.toMatchObject({ code: 'page/forbidden',
+        message: 'assigned task creation requires an actor, request id, agent, and agreement' })
+    await expect(registry.createPage({ ...task, taskAgreement: {
+      ...agreement, requestId: 'foreign-output', outputPageId: output.page.id,
+    } })).rejects.toMatchObject({ code: 'page/forbidden', message: 'task output must belong to the same space' })
+    await expect(registry.createPage({ ...content, kind: 'organization', actorId: 'owner', databaseDefinition: {
+      requestId: 'unnamed-view', viewName: ' ', properties: [{ name: 'Stage', type: 'status' }],
+    } })).rejects.toMatchObject({ code: 'page/forbidden',
+      message: 'database creation requires an organization page, actor, and named view' })
+    await expect(registry.createPage({ ...content, bodyKind: 'file', blobId: 'missing-file' }))
+      .rejects.toMatchObject({ code: 'page/not-found', message: 'page file bytes are unavailable' })
+
+    const restored = await reopen()
+    expect(restored.snapshot(space.id)).toMatchObject({
+      pages: before.pages, revisions: before.revisions, taskMeta: [], databases: [], views: [],
+    })
+    expect(restored.getPage(output.page.id)?.headRevisionId).toBe(output.revision.id)
+    const created = await restored.createPage({ ...task, taskAgreement: agreement })
+    expect(created.page).toMatchObject({ kind: 'task', status: 'draft', assigneeAgentId: agent.id })
+    expect(restored.snapshot(space.id).taskMeta).toEqual([
+      expect.objectContaining({ pageId: created.page.id, objective: agreement.objective, outputPageId: null }),
+    ])
   })
 
   it('publishes assigned tasks only after their agreement and recovers a failed publication without duplicates', async () => {
@@ -711,6 +845,69 @@ describe('space writes on SQLite', () => {
     expect(reopened.snapshot(space.id).propertyValues.find(value => value.pageId === copy.page.id)?.text).toBe('12.5')
     expect(reopened.snapshot(space.id).pageMeta.find(meta => meta.pageId === note.page.id)?.properties
       .map(property => property.id)).toEqual([second.propertyId])
+  })
+
+  it('keeps inherited row properties and remaps copied database views only after authorization', async () => {
+    const { registry, space, reopen } = await boot()
+    const database = await registry.createPage({ spaceId: space.id, title: 'Results', kind: 'organization',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    const { database: schema, view } = await registry.defineDatabase(database.page.id, [
+      { name: 'Stage', type: 'status' }, { name: 'Count', type: 'number' },
+    ], 'owner')
+    const [stage, count] = schema.properties
+    if (stage === undefined || count === undefined) throw new Error('Expected both database columns')
+    const row = await registry.createPage({ spaceId: space.id, parentId: database.page.id, title: 'Measured values',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'First measurement' })
+    const own = await saveProperty(registry, { pageId: row.page.id, scope: 'page', name: 'Source',
+      type: 'text', actorId: 'owner', expectedRevision: 0 })
+    await registry.setProperty(row.page.id, stage.id, 'Ready', 'owner', null)
+    await registry.setProperty(row.page.id, own.propertyId, 'Lab record', 'owner', null)
+    const board = await registry.saveView({ ...view, kind: 'board', name: 'Ready measurements',
+      filterPropertyId: stage.id, filterEquals: 'Ready', sortPropertyId: count.id, groupPropertyId: stage.id })
+    const chart = await registry.saveView({ ...view, kind: 'chart', name: 'Counts', chartPropertyId: count.id })
+    const unrelated = await registry.createPage({ spaceId: space.id, title: 'Unrelated', kind: 'organization',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    const otherView = await registry.defineDatabase(unrelated.page.id, [{ name: 'Code', type: 'text' }], 'owner')
+    await registry.saveView({ ...otherView.view, name: 'Unrelated view' }, otherView.view.id)
+
+    const copiedRow = await registry.duplicatePage(row.page.id)
+    const copiedOwn = registry.snapshot(space.id).pageMeta.find(meta => meta.pageId === copiedRow.page.id)?.properties[0]
+    expect(copiedOwn).toMatchObject({ name: 'Source', type: 'text' })
+    expect(copiedOwn?.id).not.toBe(own.propertyId)
+    expect(copiedRow.page.parentId).toBe(database.page.id)
+    expect(registry.snapshot(space.id).propertyValues.filter(value => value.pageId === copiedRow.page.id))
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ propertyId: stage.id, text: 'Ready' }),
+        expect.objectContaining({ propertyId: copiedOwn?.id, text: 'Lab record' }),
+      ]))
+
+    const destination = await registry.createSpace('Archive')
+    const reader = await registry.inviteMember(space.id, null, 'Reader', 'member', 'fixture-reader')
+    await registry.setMember(destination.id, reader.principalId, 'member')
+    await registry.setAudience(database.page.id, 'private', 'owner')
+    const copy = { pageId: database.page.id, targetSpaceId: destination.id, parentId: null, previewId: null }
+    await expect(registry.crossSpaceCopy({ ...copy, actorId: reader.principalId })).rejects.toMatchObject({ code: 'page/forbidden' })
+    expect(registry.snapshot(destination.id)).toMatchObject({ pages: [], databases: [], views: [] })
+    const request = { ...copy, actorId: 'owner' }
+    const preview = await registry.crossSpaceCopy(request)
+    expect(preview).toMatchObject({ previewId: expect.any(String), page: null })
+    const accepted = await registry.crossSpaceCopy({ ...request, previewId: preview.previewId })
+    const restored = await reopen()
+    const target = restored.snapshot(destination.id)
+    expect(target.pages).toEqual([expect.objectContaining({ id: accepted.page?.id, organizationRole: 'database' })])
+    const [copiedSchema] = target.databases
+    const [newStage, newCount] = copiedSchema?.properties ?? []
+    expect(newStage).toMatchObject({ name: 'Stage', type: 'status' })
+    expect(newCount).toMatchObject({ name: 'Count', type: 'number' })
+    expect(newStage?.id).not.toBe(stage.id)
+    expect(newCount?.id).not.toBe(count.id)
+    expect(target.views.map(item => item.name).sort()).toEqual([view.name, board.name, chart.name].sort())
+    expect(target.views.find(item => item.name === board.name)).toMatchObject({
+      databasePageId: accepted.page?.id, filterPropertyId: newStage?.id, filterEquals: 'Ready',
+      sortPropertyId: newCount?.id, groupPropertyId: newStage?.id,
+    })
+    expect(target.views.find(item => item.name === chart.name)).toMatchObject({ chartPropertyId: newCount?.id })
+    expect(restored.snapshot(space.id).views.find(item => item.id === board.id)).toEqual(board)
   })
 
   it('keeps task and agent own properties distinct from inherited database columns', async () => {
@@ -1177,6 +1374,113 @@ describe('space writes on SQLite', () => {
     expect(registry.snapshot(space.id).references.some(item => item.id === reference.id)).toBe(true)
   })
 
+  it('keeps permitted batch writes while retaining refusals and the one receipt across reopen', async () => {
+    const { registry, space, reopen } = await boot()
+    await registry.updateSettings(space.id, space.settings.revision, {
+      confirm: { ...space.settings.confirm, edit: 'auto' },
+    })
+    const makePage = (spaceId: string, title: string) => registry.createPage({
+      spaceId, title, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Retained document text',
+    })
+    const converted = await makePage(space.id, 'Convertible page')
+    const cited = await makePage(space.id, 'Citation owner')
+    const foreignSpace = await registry.createSpace('Other Space')
+    const foreign = await makePage(foreignSpace.id, 'Foreign page')
+    const task = await registry.createPage({ spaceId: space.id, title: 'Live task', kind: 'task',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    await registry.transitionTask(task.page.id, 'queued', 'owner')
+    const { run } = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: 'worker',
+      actorId: 'owner', readablePageIds: [], toolPreset: 'read' })
+    const reference = await registry.addReference({ fromPageId: cited.page.id, fromSpaceId: space.id,
+      toPageId: converted.page.id, toSpaceId: space.id, kind: 'cite', pin: converted.revision.id,
+      anchor: null, createdBy: 'owner' })
+
+    const result = await registry.executeBatch({ spaceId: space.id, actorId: 'owner', ops: [
+      { kind: 'trash', pageId: foreign.page.id },
+      { kind: 'trash', pageId: task.page.id },
+      { kind: 'uncite', pageId: cited.page.id },
+      { kind: 'convert', pageId: converted.page.id, mediaType: 'text/markdown' },
+      { kind: 'uncite', pageId: cited.page.id, referenceId: reference.id },
+      { kind: 'convert', pageId: cited.page.id, mediaType: 'image/png' },
+    ] })
+    expect(result.status).toBe('partial')
+    expect(result.items.map(item => item.status)).toEqual([
+      'failed', 'failed', 'failed', 'succeeded', 'succeeded', 'failed',
+    ])
+    expect(result.receiptIds).toHaveLength(1)
+    const revised = registry.listRevisions(converted.page.id).find(row => row.mediaType === 'text/markdown')
+    expect(revised).toMatchObject({ text: converted.revision.text, origin: 'convert' })
+
+    const restored = await reopen()
+    expect(restored.getPage(foreign.page.id)?.lifecycle).toBe('active')
+    expect(restored.getPage(task.page.id)?.lifecycle).toBe('active')
+    expect(restored.getRun(run.id)).toEqual(run)
+    expect(restored.getPage(cited.page.id)?.headRevisionId).toBe(cited.revision.id)
+    expect(restored.getPage(converted.page.id)?.headRevisionId).toBe(revised?.id)
+    expect(restored.listReferences(space.id, 'owner', { fromPageId: cited.page.id })).toEqual([])
+    expect(restored.listReceipts(space.id).find(item => item.id === result.receiptIds[0])).toMatchObject({
+      operation: 'batch', status: 'partial', writtenRevisionIds: [revised?.id],
+      items: expect.arrayContaining([
+        expect.objectContaining({ targetId: foreign.page.id, errorCode: 'page/forbidden' }),
+        expect.objectContaining({ targetId: task.page.id, errorCode: 'task/active-run' }),
+        expect.objectContaining({ targetId: cited.page.id, errorCode: 'page/not-found' }),
+      ]),
+    })
+
+    await restored.updateSettings(space.id, restored.getSpace(space.id)!.settings.revision, {
+      confirm: { ...space.settings.confirm, edit: 'confirm' },
+    })
+    const denied = await restored.executeBatch({ spaceId: space.id, actorId: 'owner', ops: [
+      { kind: 'convert', pageId: cited.page.id },
+    ] })
+    expect(denied.status).toBe('failed')
+    expect(restored.getPage(cited.page.id)?.headRevisionId).toBe(cited.revision.id)
+    expect(restored.listReceipts(space.id).find(item => item.id === denied.receiptIds[0])).toMatchObject({
+      status: 'failed', writtenRevisionIds: [], items: [{ targetId: cited.page.id, errorCode: 'confirm/required' }],
+    })
+  })
+
+  it('records a batch revision write even when advancing its page head fails', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    await registry.updateSettings(space.id, space.settings.revision, {
+      confirm: { ...space.settings.confirm, edit: 'auto' },
+    })
+    const source = await registry.createPage({ spaceId: space.id, title: 'Original Markdown', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/markdown', text: 'Retained text' })
+    const spare = await registry.createPage({ spaceId: space.id, title: 'Unused page', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    const database = new DatabaseSync(join(directory, 'space.db'))
+    cleanups.push(async () => { database.close() })
+    database.exec(`CREATE TRIGGER reject_batch_head BEFORE UPDATE ON u_space_pages
+      WHEN OLD.key = '${source.page.id}'
+      BEGIN SELECT RAISE(ABORT, 'batch head unavailable'); END`)
+    const conversion = { kind: 'convert' as const, pageId: source.page.id }
+    const result = await registry.executeBatch({ spaceId: space.id, actorId: 'owner', ops: [conversion] })
+    expect(result).toMatchObject({ status: 'partial', items: [{ targetId: source.page.id, status: 'failed' }] })
+    expect(result.receiptIds).toHaveLength(1)
+    expect(registry.getPage(source.page.id)?.headRevisionId).toBe(source.revision.id)
+    const recorded = registry.listRevisions(source.page.id).find(item => item.origin === 'convert')
+    expect(recorded).toMatchObject({ mediaType: 'text/plain', text: 'Retained text' })
+    expect(registry.listReceipts(space.id).find(item => item.id === result.receiptIds[0])).toMatchObject({
+      status: 'partial', writtenRevisionIds: [recorded?.id],
+      items: [{ targetId: source.page.id, status: 'failed', errorCode: 'operation/failed' }],
+    })
+
+    database.exec('DROP TRIGGER reject_batch_head')
+    const restored = await reopen()
+    expect(restored.getPage(source.page.id)?.headRevisionId).toBe(source.revision.id)
+    expect(restored.listRevisions(source.page.id)).toContainEqual(recorded)
+    const completed = await restored.executeBatch({ spaceId: space.id, actorId: 'owner', ops: [
+      conversion, { kind: 'trash', pageId: spare.page.id },
+    ] })
+    expect(completed).toMatchObject({ status: 'succeeded', items: [
+      { targetId: source.page.id, status: 'succeeded' }, { targetId: spare.page.id, status: 'succeeded' },
+    ] })
+    expect(restored.getPage(source.page.id)).toMatchObject({ mediaType: 'text/plain' })
+    expect(restored.getPage(source.page.id)?.headRevisionId).not.toBe(source.revision.id)
+    expect(restored.getPage(spare.page.id)?.lifecycle).toBe('trashed')
+  })
+
   it('reports a purge as partial when its head advances but filesystem cleanup fails', async () => {
     const { registry, space } = await boot()
     const uploaded = await registry.upload({ spaceId: space.id, parentId: null, fileName: 'retained.txt',
@@ -1280,6 +1584,87 @@ it('lists fixed input revisions and follows current output heads after human edi
   const final = await registry.withWorkSetPage(workSet.id, source.page.id, 'write', () => registry.appendRevision(source.page.id,
     edited.id, { text: 'Reconciled output' }))
   expect(final.text).toBe('Reconciled output')
+})
+
+it('keeps only the latest member password after reopening and refuses unrelated resets', async () => {
+  const { registry, space, reopen, backend, directory } = await boot()
+  const owner = await registry.inviteMember(space.id, null, 'Space owner', 'owner', 'fixture-owner')
+  const member = await registry.inviteMember(space.id, owner.principalId, 'Reviewer', 'member', 'fixture-original')
+  const peer = await registry.inviteMember(space.id, owner.principalId, 'Peer', 'member', 'fixture-peer')
+  const otherSpace = await registry.createSpace('Other Space')
+  const other = await registry.inviteMember(otherSpace.id, null, 'Reviewer', 'member', 'fixture-other')
+
+  const original = await registry.login(space.id, member.name, 'fixture-original')
+  const ownerLogin = await registry.login(space.id, owner.name, 'fixture-owner')
+  expect(registry.whoami(original.token)).toEqual({
+    spaceId: space.id, principalId: member.principalId, role: 'member', name: member.name,
+  })
+  await registry.resetPassword(space.id, original.principalId, member.principalId, 'fixture-self-reset')
+  await expect(registry.login(space.id, member.name, 'fixture-self-reset')).resolves.toMatchObject({
+    principalId: member.principalId, role: 'member',
+  })
+  await registry.resetPassword(space.id, ownerLogin.principalId, member.principalId, 'fixture-owner-reset')
+
+  await expect(registry.resetPassword(space.id, peer.principalId, member.principalId, 'fixture-denied'))
+    .rejects.toMatchObject({ code: 'forbidden', message: 'only the member or an owner can reset a password' })
+  await expect(registry.resetPassword(space.id, ownerLogin.principalId, member.principalId, 'abc'))
+    .rejects.toThrow('password must be at least 4 characters')
+  await expect(registry.resetPassword(space.id, ownerLogin.principalId, other.principalId, 'fixture-denied'))
+    .rejects.toThrow('has no password')
+  await expect(registry.resetPassword(space.id, ownerLogin.principalId, 'missing-principal', 'fixture-denied'))
+    .rejects.toThrow('has no password')
+
+  const restored = await reopen(async () => {
+    await backend.close()
+    const disk = new SqliteStorageBackend(new Config({ path: join(directory, 'space.db') }))
+    cleanups.push(() => disk.close())
+    return disk
+  })
+  for (const former of ['fixture-original', 'fixture-self-reset', 'fixture-denied']) {
+    await expect(restored.login(space.id, member.name, former)).rejects.toThrow('password does not match')
+  }
+  const current = await restored.login(space.id, member.name, 'fixture-owner-reset')
+  expect(restored.whoami(current.token)).toEqual({
+    spaceId: space.id, principalId: member.principalId, role: 'member', name: member.name,
+  })
+  await expect(restored.login(otherSpace.id, other.name, 'fixture-other')).resolves.toMatchObject({
+    principalId: other.principalId, role: 'member',
+  })
+})
+
+it('refuses Teams Sends outside the sender’s Space and conversation scope without reserving a receipt', async () => {
+  const { registry, space, reopen } = await boot()
+  const sender = await registry.inviteMember(space.id, null, 'Sender', 'member', 'fixture-sender')
+  const recipient = await registry.inviteMember(space.id, null, 'Reviewer', 'member', 'fixture-reviewer')
+  const otherSpace = await registry.createSpace('Other Space')
+  const otherMember = await registry.inviteMember(otherSpace.id, null, 'Other member', 'member', 'fixture-other')
+  const otherPage = await registry.createPage({ spaceId: otherSpace.id, title: 'Other context', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Reviewer agent', duty: 'Review',
+    instructions: '', modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  await registry.setAgentStatus(agent.id, 'paused')
+  const request = { spaceId: space.id, actorId: sender.principalId, requestId: 'scope-check',
+    targetPrincipalId: recipient.principalId, text: 'Review the source' }
+  const refused = [
+    [{ ...request, targetPrincipalId: otherMember.principalId }, 'the mentioned member is unavailable in this space'],
+    [{ ...request, targetPrincipalId: agent.id }, 'the mentioned AI member cannot receive tasks'],
+    [{ ...request, contextPageIds: [otherPage.page.id] }, 'message context belongs to another space'],
+    [{ ...request, sourceSessionId: 'unbound-conversation' }, 'the source conversation is unavailable to this person'],
+    [{ ...request, requestId: ' ' }, 'a Send requires a request id and message text'],
+    [{ ...request, text: ' ' }, 'a Send requires a request id and message text'],
+  ] as const
+  for (const [send, message] of refused) {
+    await expect(registry.reserveTeamDispatch(send)).rejects.toMatchObject({ code: 'page/forbidden', message })
+  }
+
+  const restored = await reopen()
+  for (const requestId of new Set(refused.map(([send]) => send.requestId))) {
+    const id = createHash('sha256').update(JSON.stringify([space.id, sender.principalId, requestId])).digest('hex')
+    expect(() => restored.getTeamDispatch(id)).toThrow('the Send receipt is unavailable')
+  }
+  await expect(restored.reserveTeamDispatch(request)).resolves.toMatchObject({
+    requestId: request.requestId, state: 'pending', taskPageId: null, targetPrincipalId: recipient.principalId,
+  })
 })
 
 it.each(['sqlite', 'json'] as const)('persists Teams members, exact Send identities and live space scope in %s', async (kind) => {
