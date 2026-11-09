@@ -68,6 +68,11 @@
    "branch": "org/P1/space-controller-coverage-task-lifecycle",
    "worktree": "../cantilune-org-worktrees/space-controller-coverage-task-lifecycle",
    "note": "Test-only coverage on the existing Host controller and Registry fixture."
+  },
+  "space-registry-coverage-verification-membership": {
+   "branch": "org/P1/space-registry-coverage-verification-membership",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-verification-membership",
+   "note": "Test-only cases from the exact Registry coverage audit. The approved two-branch source diff remains separate."
   }
  },
  "parked": {},
@@ -170,7 +175,8 @@
   "Merged Registry file lifecycle tests at 3608911b after independent review. Lead verified all 91 owning persistence tests and both build:check aggregates on integration.",
   "Scheduled actual Host controller task plan and lifecycle tests as a separate test-only package.",
   "Independent reviewer approved 63cf2264 for the two Registry branches. The scoped 146 tests and TypeScript passed. Started the exact affected Registry coverage gate and full build checks.",
-  "Independent review approved U1-1 Inbox test 1dbf10cb. The mounted SQLite-backed case passed with scoped TypeScript. Same-map projection adds 11 covered SpacePage lines and five Store lines. Full-file thresholds remain open."
+  "Independent review approved U1-1 Inbox test 1dbf10cb. The mounted SQLite-backed case passed with scoped TypeScript. Same-map projection adds 11 covered SpacePage lines and five Store lines. Full-file thresholds remain open.",
+  "Scheduled test-only Registry cases for verification classification, member responsibility and historical Session origins."
  ],
  "extra": {
   "clock-port-1": {
@@ -603,6 +609,25 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The full-file controller gate has existing untested task lifecycle paths."
+  },
+  "space-registry-coverage-verification-membership": {
+   "title": "Cover verification classification and member responsibility",
+   "deps": [
+    "space-registry-coverage-file-lifecycle"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/verification.spec.ts",
+    "packages/workspace/space/tests/teams.spec.ts",
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Add real Registry cases for immutable verification classification, member responsibility validation, and historical task Session origins.",
+   "verify": "Run owning tests with instrumented Registry, scoped TypeScript, and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Coverage audit identified reachable behavior in existing fixtures. This package changes only tests."
   }
  },
  "approvedDecisions": {
