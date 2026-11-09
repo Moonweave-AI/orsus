@@ -436,7 +436,9 @@ export class ResidentEpisodes {
     const day = this.clock.now().toISOString().slice(0, 10)
     let handle: AgentHandle
     try {
-      handle = await this.threads.openExtraction(job.resident, day, this.config, (ctx, subject) => this.setup(ctx, subject))
+      handle = await this.threads.openExtraction(
+        job.resident, day, this.config, this.abort.signal, (ctx, subject) => this.setup(ctx, subject),
+      )
     } catch (error: unknown) {
       if (this.abort.signal.aborted || !(error instanceof ResidentArchived || error instanceof ResidentNotFound
         || error instanceof ResidentMaintenanceOccupied || unreadable(error))) throw error

@@ -55,6 +55,7 @@ interface ThreadServices {
 
 interface ExtractionSetup {
   readonly model: AgentOptions
+  readonly signal: AbortSignal
   readonly setup: AgentSetup
 }
 
@@ -142,16 +143,19 @@ export class ResidentThreads {
    * @param residentId - resident that owns the thread.
    * @param day - UTC date of the maintenance day.
    * @param model - configured extraction route and token limit.
+   * @param signal - cancellation owned by the extraction worker.
    * @param setup - installs the maintenance-only tool and turn restrictions.
    * @returns the managed Agent handle. The extraction worker releases it after the job.
    */
   async openExtraction(
-    residentId: ResidentId, day: string, model: AgentOptions, setup: (ctx: Context, agent: Agent) => void,
+    residentId: ResidentId, day: string, model: AgentOptions, signal: AbortSignal,
+    setup: (ctx: Context, agent: Agent) => void,
   ): Promise<AgentHandle> {
     return await this.open(residentId, TopicKey(`maintenance:${day}`), {
-      model, setup: (ctx, agent) => {
+      model, signal, setup: (ctx, agent) => {
         setup(ctx, agent)
         return { commit: () => {
+          signal.throwIfAborted()
           this.activeResident(residentId)
           this.ownedAgents.add(agent)
           this.extractionAgents.add(agent)
@@ -163,9 +167,11 @@ export class ResidentThreads {
   private open(residentId: ResidentId, topicKey: TopicKey): Promise<Agent>
   private open(residentId: ResidentId, topicKey: TopicKey, extraction: ExtractionSetup): Promise<AgentHandle>
   private async open(residentId: ResidentId, topicKey: TopicKey, extraction?: ExtractionSetup): Promise<Agent | AgentHandle> {
+    extraction?.signal.throwIfAborted()
     this.assertOpen()
     const kind = threadKindOf(topicKey)
     return await this.serialized(JSON.stringify([residentId, topicKey]), async () => {
+      extraction?.signal.throwIfAborted()
       this.assertOpen()
       const services = this.services()
       const resident = this.activeResident(residentId)
@@ -179,6 +185,7 @@ export class ResidentThreads {
         throw new ResidentMaintenanceOccupied(sessionId)
       }
       await this.write({ residentId, topicKey, sessionId, kind, state: 'open', lastActivityAt: now })
+      extraction?.signal.throwIfAborted()
       this.activeResident(residentId)
       if (extraction === undefined) {
         const live = services.agents.get(sessionId)
@@ -188,16 +195,20 @@ export class ResidentThreads {
         }
       }
       const controller = new AbortController()
+      const signal = extraction === undefined ? controller.signal : AbortSignal.any([extraction.signal, controller.signal])
       this.pendingOpens.set(controller, residentId)
       try {
         const opening = stored === undefined
-          ? this.create(services, sessionId, extraction === undefined ? presetId : undefined, model, setup, controller.signal)
-          : this.resume(services, sessionId, extraction === undefined ? presetId : undefined, model, setup, controller.signal)
-        const handle = await opening.catch((error: unknown) => {
-          controller.signal.throwIfAborted()
-          throw error
-        })
+          ? this.create(services, sessionId, extraction === undefined ? presetId : undefined, model, setup, signal)
+          : this.resume(services, sessionId, extraction === undefined ? presetId : undefined, model, setup, signal)
+        const handle = extraction === undefined
+          ? await opening.catch((error: unknown) => {
+            controller.signal.throwIfAborted()
+            throw error
+          })
+          : await opening
         try {
+          extraction?.signal.throwIfAborted()
           this.activeResident(residentId)
         } catch (error: unknown) {
           await handle.dispose()

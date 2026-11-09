@@ -1,7 +1,7 @@
 /** Episode extraction through resident threads, real Agent turns and SQLite memory. */
 
 import { readFileSync } from 'node:fs'
-import { appendFile, readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@moonweaveai/cordis'
@@ -40,6 +40,14 @@ class FixtureMemory extends SqliteMemory {
 const testPath = (disk: Disk) => join(dirname(disk.sessions), 'memory.sqlite')
 const compose = (disk: Disk) => async (ctx: Context) => { await ctx.plugin(FixtureMemory, { path: testPath(disk) }) }
 const jobs = (disk: Disk) => Object.values(disk.media.records('resident', 'episode_extraction_jobs'))
+
+async function rewriteFixtureRow(path: string, type: string, rewrite: (row: string) => string): Promise<void> {
+  const rows = (await readFile(path, 'utf8')).split('\n')
+  const target = rows.findIndex(row => row.includes(`"type":"${type}"`))
+  expect(target).toBeGreaterThan(0)
+  rows[target] = rewrite(rows[target]!)
+  await writeFile(path, rows.join('\n'))
+}
 
 describe('episode extraction', () => {
   it('runs a logged, tool-free maintenance turn and remembers only the original source range once', async () => {
@@ -362,7 +370,7 @@ describe('episode extraction', () => {
     await host.unloadResident()
     await stopHost(host.ctx)
     const path = join(disk.sessions, '_no-cwd', maintenance.sessionId, `session.v${SESSION_FORMAT_VERSION}.jsonl`)
-    await appendFile(path, '{broken JSON}\n')
+    await rewriteFixtureRow(path, 'user/message', () => '{broken JSON}')
     const next = await bootHost(disk, { config, setup: compose(disk) })
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'unknown-outcome' }])
     expect(next.adapter.requests).toHaveLength(0)
@@ -384,17 +392,12 @@ describe('episode extraction', () => {
     if (condition === 'missing') await rm(directory, { recursive: true })
     else {
       const path = join(directory, `session.v${SESSION_FORMAT_VERSION}.jsonl`)
-      const rows = (await readFile(path, 'utf8')).split('\n')
-      const type = condition === 'corrupt' ? 'assistant/message' : 'user/message'
-      const target = rows.findIndex(row => row.includes(`"type":"${type}"`))
-      expect(target).toBeGreaterThan(0)
-      if (condition === 'corrupt') rows[target] = '{broken JSON}'
-      else {
-        const row = JSON.parse(rows[target]!) as { data: { content: object[] } }
+      if (condition === 'corrupt') await rewriteFixtureRow(path, 'assistant/message', () => '{broken JSON}')
+      else await rewriteFixtureRow(path, 'user/message', (line) => {
+        const row = JSON.parse(line) as { data: { content: object[] } }
         row.data.content = []
-        rows[target] = JSON.stringify(row)
-      }
-      await writeFile(path, rows.join('\n'))
+        return JSON.stringify(row)
+      })
     }
     const next = await bootHost(disk, { config, setup: compose(disk) })
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'source-unavailable' }])
@@ -546,6 +549,38 @@ describe('episode extraction', () => {
         'resident episode extraction failed', expect.objectContaining({ message: 'Independent read failure during shutdown.' }),
       )
     }
+  })
+
+  it.each(['cancelled', 'failed'] as const)('distinguishes a %s maintenance open during resident unload', async (outcome) => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk), script: [textResponse('Work completed.')],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/open-shutdown'))
+    const release = Promise.withResolvers<undefined>()
+    const failure = new Error('Independent maintenance open failure.')
+    const create = host.ctx.agents.create.bind(host.ctx.agents)
+    let opening = false
+    vi.spyOn(host.ctx.agents, 'create').mockImplementationOnce(async (options) => {
+      opening = true
+      await release.promise
+      if (outcome === 'failed') throw failure
+      return await create(options)
+    })
+    let unloading: Promise<void> | undefined
+    try {
+      await prompt(host.ctx, work.id, 'Record the sample.')
+      await expect.poll(() => opening).toBe(true)
+      unloading = host.unloadResident()
+    } finally {
+      release.resolve(undefined)
+      await (unloading ?? host.unloadResident())
+    }
+    expect(host.adapter.requests).toHaveLength(1)
+    expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
+    if (outcome === 'failed') expect(host.warn).toHaveBeenCalledWith('resident episode extraction failed', failure)
+    else expect(host.warn).not.toHaveBeenCalled()
   })
 
   it('retains a cancelled attempt across restart without requesting the model again', async () => {
