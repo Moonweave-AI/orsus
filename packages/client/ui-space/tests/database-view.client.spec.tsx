@@ -989,25 +989,56 @@ it('keeps the view name and selection when the SQLite service is unavailable', a
 })
 
 
-it('edits column names, types and icons with schema CAS and creates columns in place', async () => {
+it('creates columns and retries a stale column save against the reopened schema', async () => {
   const host = await database()
+  const reading = host.definition.database.properties[0]
+  if (reading === undefined) throw new Error('The database did not retain the reading column')
+  const { page: sample } = await host.controller.submitForm({
+    actorId: 'owner', databasePageId: host.page.id, title: 'Calibrated sample', values: [{ propertyId: reading.id, text: '24' }],
+  })
+  const snapshot = () => host.ctx.spaceRegistry.snapshot(host.space.id)
+  const schema = () => snapshot().databases.find(item => item.pageId === host.page.id)
+  const columnName = { name: en['db.columnName'] }
+  await act(async () => { host.refresh() })
   fireEvent.click(screen.getByRole('button', { name: translate('property.actions', { name: 'Reading' }) }))
   fireEvent.change(screen.getByRole('textbox', { name: en['db.columnName'] }), { target: { value: 'Distance' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['body.save'] })); await host.settled() })
-  expect(host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!.properties[0]!.name).toBe('Distance')
+  expect(schema()?.properties.find(item => item.id === reading.id)?.name).toBe('Distance')
   expect(screen.getByRole('columnheader', { name: 'Distance' })).toBeTruthy()
   fireEvent.click(within(screen.getAllByRole('columnheader').at(-1)!).getByRole('button'))
   fireEvent.change(screen.getByRole('textbox', { name: en['db.columnName'] }), { target: { value: 'Notes' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['body.save'] })); await host.settled() })
-  const schema = host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!
-  expect(schema.properties.map(property => property.name)).toEqual(['Distance', 'Checked', 'Notes'])
+  const before = schema()
+  if (before === undefined) throw new Error('The edited schema was unavailable')
+  expect(before.properties.map(property => property.name)).toEqual(['Distance', 'Checked', 'Notes'])
   fireEvent.click(screen.getByRole('button', { name: translate('property.actions', { name: 'Distance' }) }))
-  await host.controller.savePropertyDefinition({ pageId: host.page.id, scope: 'database', actorId: 'owner',
-    expectedRevision: schema.revision, propertyId: schema.properties[0]!.id, name: 'Remote distance', type: 'number', icon: '📏' })
-  fireEvent.change(screen.getByRole('textbox', { name: en['db.columnName'] }), { target: { value: 'Stale distance' } })
+  const changed = await host.controller.savePropertyDefinition({ pageId: host.page.id, scope: 'database', actorId: 'owner',
+    expectedRevision: before.revision, propertyId: reading.id, name: 'Remote distance', type: 'number', icon: '📏' })
+  expect(changed).toMatchObject({ revision: before.revision + 1, previewId: null })
+  const current = schema()
+  const sampleValue = { pageId: sample.id, propertyId: reading.id, text: '24' }
+  const proposed = 'Survey distance'
+  fireEvent.change(screen.getByRole('textbox', columnName), { target: { value: proposed } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['body.save'] })); await host.settled() })
   expect(screen.getByRole('alert').textContent).toBe(en['editor.saveFailed'])
-  expect(host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!.properties[0]).toMatchObject({ name: 'Remote distance', icon: '📏' })
+  expect(screen.getByRole('textbox', columnName)).toHaveProperty('value', proposed)
+  expect(schema()).toEqual(current)
+  expect(snapshot().propertyValues).toContainEqual(expect.objectContaining(sampleValue))
+
+  await act(async () => { host.refresh() })
+  fireEvent.pointerDown(screen.getByRole('columnheader', { name: 'Remote distance' }))
+  expect(screen.getByRole('textbox', columnName)).toHaveProperty('value', proposed)
+  fireEvent.click(screen.getByRole('button', { name: translate('property.actions', { name: 'Remote distance' }) }))
+  const reopened = screen.getByRole('textbox', columnName)
+  expect(reopened).toHaveProperty('value', 'Remote distance')
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.change(reopened, { target: { value: proposed } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['body.save'] })); await host.settled() })
+  expect(screen.queryByRole('textbox', columnName)).toBeNull()
+  expect(screen.getByRole('columnheader', { name: proposed })).toBeDefined()
+  expect(schema()?.revision).toBe(before.revision + 2)
+  expect(schema()?.properties.find(item => item.id === reading.id)).toMatchObject({ name: proposed, type: 'number', icon: '📏' })
+  expect(snapshot().propertyValues).toContainEqual(expect.objectContaining(sampleValue))
 })
 
 it('persists chart types and numeric measures while sharing the same records across views', async () => {
