@@ -22,12 +22,15 @@ export interface MemoryClock extends Pick<Clock, 'now'> {
   clearTimeout(handle: unknown): void
 }
 
-/** Platform clock whose pending timers allow the process to exit. */
+/** Shared wall time with native Node timers that allow the process to exit while pending. */
 export const systemClock: MemoryClock = {
   now: sharedSystemClock.now,
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs).unref(),
   clearTimeout: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>) },
 }
+
+/** Largest delay a consolidation timer accepts, in milliseconds. */
+export const MAX_TIMER_DELAY_MS = MAX_CLOCK_DELAY_MS
 
 /** A five-field cron rule and the IANA zone it is evaluated in. */
 export interface CronRule {
@@ -94,7 +97,7 @@ export class ConsolidationSchedule {
   private arm(): void {
     const now = this.clock.now()
     this.target = nextOccurrence(this.rule, now).getTime()
-    this.handle = this.clock.setTimeout(() => { this.fire() }, Math.min(this.target - now.getTime(), MAX_CLOCK_DELAY_MS))
+    this.handle = this.clock.setTimeout(() => { this.fire() }, Math.min(this.target - now.getTime(), MAX_TIMER_DELAY_MS))
   }
 
   private fire(): void {
