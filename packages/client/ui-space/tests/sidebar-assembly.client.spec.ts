@@ -315,6 +315,84 @@ test('retries the folder catalog, mounts a saved workspace, and detaches its sou
   }
 }, 60_000)
 
+test('limits Home tasks to five, then expands and sorts its independent query view', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Measurement planning')
+    const controller = host.ctx.spaceController
+    const record = { spaceId: space.id, actorId: 'owner', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const { page: database } = await controller.createPage({ ...record, kind: 'organization', title: 'Retained measurements' })
+    await controller.defineDatabase({ pageId: database.id, actorId: 'owner', properties: [{ name: 'Reading', type: 'number' }] })
+    const { page: draft } = await controller.createPage({ ...record, kind: 'task', title: 'Measurement task 1' })
+    for (let i = 2; i <= 7; i += 1) {
+      const { page } = await controller.createPage({ ...record, kind: 'task', title: `Measurement task ${i}` })
+      await controller.transitionTask({ pageId: page.id, status: 'queued', actorId: 'owner' })
+    }
+    await controller.createPage({ ...record, kind: 'content', title: 'Background notes' })
+    const snapshot = host.space.snapshot(space.id)
+    const tasks = snapshot.pages.filter(page => page.kind === 'task')
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.createdAt.localeCompare(left.createdAt)
+        || left.id.localeCompare(right.id))
+    const visit = vi.fn(host.api.visitPage)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(visit),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const menus = within(document.body)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    const workspaceActions = sidebar.getByRole('button', { name: en['page.new'] }).parentElement!
+    fireEvent.click(within(workspaceActions).getByRole('button', { name: en['page.menu'] }))
+    fireEvent.click(await menus.findByRole('menuitem', { name: en['entry.home'] }, { timeout: 5000 }))
+    const overview = within(await web.findByRole('region', { name: en['home.assigned'] }, { timeout: 5000 }))
+    const query = within(overview.getByRole('region', { name: en['database.title'] }))
+    const names = () => query.getAllByRole('button', { name: /^Measurement task [1-7]$/u }).map(item => item.getAttribute('aria-label'))
+    const count = (value: number) => en['db.rows'].replace('{count}', String(value))
+    expect(query.getByRole('tab', { name: en['view.table'], selected: true })).toBeDefined()
+    expect(query.queryByRole('tab', { name: en['view.form'] })).toBeNull()
+    expect(query.queryByRole('button', { name: 'Background notes' })).toBeNull()
+    expect(query.getByText(count(5))).toBeDefined()
+    expect(names()).toEqual(tasks.slice(0, 5).map(task => task.title))
+
+    fireEvent.click(overview.getByRole('button', { name: en['task.showMore'].replace('{count}', '2') }))
+    expect(query.getByText(count(7))).toBeDefined()
+    expect(names()).toEqual(tasks.map(task => task.title))
+    const sort = en['database.sort']
+    fireEvent.click(query.getByRole('button', { name: sort }))
+    fireEvent.click(menus.getAllByRole('button', { name: sort }).at(-1)!)
+    fireEvent.click(await menus.findByRole('menuitem', { name: en['database.status'] }, { timeout: 5000 }))
+    const sorted = [draft.title, ...tasks.filter(task => task.id !== draft.id).map(task => task.title)]
+    expect(names()).toEqual(sorted)
+
+    fireEvent.click(query.getByRole('tab', { name: en['view.list'] }))
+    expect(query.getByRole('tab', { name: en['view.list'], selected: true })).toBeDefined()
+    expect(query.queryByRole('table')).toBeNull()
+    expect(names()).toEqual(sorted)
+    fireEvent.click(query.getByRole('button', { name: draft.title }))
+    const details = within(overview.getByRole('region', { name: en['home.taskInstructions'] }))
+    expect(details.getByRole('heading', { name: draft.title })).toBeDefined()
+
+    fireEvent.click(overview.getByRole('button', { name: en['task.showLess'] }))
+    expect(query.getByText(count(5))).toBeDefined()
+    expect(query.getByRole('tab', { name: en['view.list'], selected: true })).toBeDefined()
+    expect(names()).toEqual(sorted.slice(0, 5))
+    expect(host.space.snapshot(space.id).views).toEqual(snapshot.views)
+    expect(mock.log.requests('space/saveView')).toEqual([])
+
+    fireEvent.click(details.getByRole('button', { name: en['home.openRecord'] }))
+    await expect.poll(() => visit.mock.calls, { timeout: 5000 }).toEqual([[{ pageId: draft.id, principalId: 'owner' }]])
+    await expect.poll(() => host.space.snapshot(space.id).recentVisits?.[0]?.pageId, { timeout: 5000 }).toBe(draft.id)
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('retries Space Session bindings from the Workspace sidebar', async ({ mock, start }) => {
   const host = await api()
   onTestFinished(host.dispose)
