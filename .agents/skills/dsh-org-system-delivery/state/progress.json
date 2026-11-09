@@ -17,15 +17,10 @@
   "verify-P1-B2"
  ],
  "inProgress": {
-  "U1-1": {
-   "branch": "org/P1/U1-1",
-   "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Round-2 review found live slot reactivity and lockfile issues; fix builder started. Full coverage, GIF, and snapshot applicability outstanding."
-  },
   "P1-B7": {
    "branch": "org/P1/P1-B7",
    "worktree": "../cantilune-org-worktrees/P1-B7",
-   "note": "Source-sequence fix underway; merge blocked by parked P1-B3 through resident-memory-link."
+   "note": "Local fix a124dd49, round-2 review started. 46 tests with 100% focused coverage, export JSDoc and unknown-cast gates passed. Keyless replay timed out at 30s; aggregate artifact/doc runs interrupted. Merge blocked by P1-B3 through resident-memory-link."
   },
   "verify-P1-B6": {
    "branch": "org/P1/verify-P1-B6",
@@ -73,6 +68,22 @@
     "P1-B10",
     "P1-Q1"
    ]
+  },
+  "U1-1": {
+   "condition": 4,
+   "evidence": "record-browser-gif requires a real model round by default for GUI changes. This run has no confirmed no-cost model route, spending is outside authorization, and ffmpeg and ffprobe are missing. Existing focused UI tests also timed out under load.",
+   "decision": "Choose an authorized recording route and make the required media tools available.",
+   "recommendation": "Explicitly allow a fixture-only recording for this renderer interaction or provide a no-cost real model route. Make ffmpeg and ffprobe available. Rerun scoped coverage and build checks before merge.",
+   "branch": "org/P1/U1-1",
+   "worktree": "../cantilune-org-worktrees/U1-1",
+   "draft": "3187ed23",
+   "blocks": [
+    "U1-2",
+    "U1-3",
+    "U1-4",
+    "U1-6",
+    "P1-Q1"
+   ]
   }
  },
  "gates": {
@@ -100,7 +111,8 @@
   "Scheduled P1-B9 and isolated verify-P1-B2 JSDoc fix.",
   "P1-B3 draft 12f33ff4 and U1-5 draft af1765c4 preserve proposed amendments on their branches. P1-B3 focused resident coverage passed 125 tests at 100%, including five in-process Host restarts using durable Session storage. P1-B3 behavior remains parked.",
   "Parked P1-B9 under stop condition 6. The trusted Session binding depends on P1-B3 and the charter draft format needs an owner decision. Draft 3721453b. Copied the three proposed amendments into integration state for review.",
-  "verify-P1-B2 merged locally (8ed5a27, fix 066e9637). Independent review approved the corrected JSDoc; Lead ran the export JSDoc collector scoped to resident, checked four changed Markdown files with verify-md-links and ran git diff --cached --check. All passed, as did pre-commit lint and guards. Full export JSDoc and Markdown link scans were interrupted during host contention."
+  "verify-P1-B2 merged locally (8ed5a27, fix 066e9637). Independent review approved the corrected JSDoc; Lead ran the export JSDoc collector scoped to resident, checked four changed Markdown files with verify-md-links and ran git diff --cached --check. All passed, as did pre-commit lint and guards. Full export JSDoc and Markdown link scans were interrupted during host contention.",
+  "Parked U1-1 after local reactive renderer fix 3187ed23. Live mount/unmount regression and i18n/unknown-casts passed. Focused coverage attempt passed 7 of 10; three existing page tests exceeded the 5s timeout. GIF, passing coverage, and build:check remain outstanding. P1-B7 checkpoint a124dd49 with committed Session generation unchanged."
  ],
  "extra": {
   "clock-port-1": {

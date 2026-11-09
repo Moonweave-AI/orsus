@@ -50,3 +50,10 @@ The Lead appends one entry per parked work package: the work package, the stop c
 - Recommended answer. Use a distinct draft key and base revision, preserve applied history, and validate the current base and approvals before applying. Use the Host-owned Session binding for the proposer.
 - Blocked work. U1-5, P1-B10, P1-Q1 and packages that depend on them.
 - [Proposed amendment](reviews/P1-B9-proposed.md).
+
+### U1-1
+
+- Stop condition 4. The required GIF defaults to real model execution. Spending is outside the delivery authorization, no no-cost route is confirmed, and this host lacks ffmpeg and ffprobe.
+- Decision needed. Choose a recording route and make the media tools available.
+- Recommended answer. Explicitly authorize a fixture-only recording of the Space renderer interaction or supply a no-cost real model route. Rerun the coverage and build checks before merge.
+- Blocked work. U1-2, U1-3, U1-4, U1-6, and P1-Q1.
