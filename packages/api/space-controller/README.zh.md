@@ -273,6 +273,8 @@ Read the exact candidate revisions and original criteria. The producer cannot ac
 
 ### 提及回复
 
+Host 在接纳提及提示前和调用模型前都会检查当前成员身份。回复仍在等待时移除成员，讨论会显示该次尝试失败。已写入 Session 日志的回答会保留在其中。页面不会发布这条回答。
+
 #### 模型所见
 
 下一次请求的人格前缀是智能体当前的指令。接纳的用户消息包含页面标题、选中文本、评论，以及页面文本或 `Page text is withheld because this agent has no grant on the page.`，并以 `Reply in the conversation. The reply is also stored on the page comment.` 结束。提及还会追加仅写入日志的 `space/context` 和 `page/used` 事件。打开页面会记录 `includedInPrompt` 为 false 的 `page/used`，但不会将页面放入请求。

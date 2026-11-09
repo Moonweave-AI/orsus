@@ -354,6 +354,82 @@ describe('space comment persistence', () => {
     expect(registry.snapshot(space.id).comments.filter(reply => reply.parentId === comment.id)).toHaveLength(0)
   })
 
+  it('checks mention admission and reply publication after an already queued membership removal', async () => {
+    const { registry, space, backend, reopen } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Reviewer', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    await registry.upsertAgent({ ...agent, name: 'Review' })
+    const page = await registry.createPage({ spaceId: space.id, title: 'Review', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    const fields = { pageId: page.page.id, revisionId: page.revision.id, anchor: 'page', authorId: 'owner' }
+    const selected = { ...fields, body: 'Check the retained evidence.', mentionedPrincipalIds: [agent.id] }
+    const existing = (await registry.addComment(selected)).comment
+    const release = Promise.withResolvers<undefined>()
+    let entered = false
+    const memberKey = `${space.id}\0${agent.id}`
+    const open = backend.kv.open.bind(backend.kv)
+    const holdRemoval = vi.spyOn(backend.kv, 'open').mockImplementationOnce(async (descriptor) => {
+      const unit = await open(descriptor)
+      const put = unit.putRecord.bind(unit)
+      vi.spyOn(unit, 'putRecord').mockImplementation(async (table, key, value) => {
+        if (table === 'members' && key === memberKey) {
+          entered = true
+          await release.promise
+        }
+        await put(table, key, value)
+      })
+      return unit
+    })
+    const pending: Promise<unknown>[] = []
+    try {
+      const restored = await reopen()
+      const removing = restored.removeMember(space.id, 'owner', agent.id)
+      pending.push(removing)
+      await expect.poll(() => entered).toBe(true)
+      expect(restored.listMembers(space.id)).toContainEqual(expect.objectContaining({ principalId: agent.id }))
+      const reply = restored.addReply(existing.id, 'Late automated text', 'old-reply')
+      const comment = restored.addComment(selected)
+      const outcomes = Promise.allSettled([removing, reply, comment])
+      pending.push(outcomes)
+      release.resolve(undefined)
+      expect(await outcomes).toMatchObject([
+        { status: 'fulfilled', value: { status: 'removed' } },
+        { status: 'rejected', reason: { code: 'page/forbidden' } },
+        { status: 'rejected', reason: { code: 'page/forbidden' } },
+      ])
+      expect(restored.getAgent(agent.id)?.status).toBe('active')
+      const body = '@Reviewer Check this again.'
+      const textual = await restored.addComment({ ...fields, body })
+      expect(textual).toMatchObject({ mentioned: false,
+        comment: { body, mentionAgentId: null, mentionedPrincipalIds: [], replyState: 'none' } })
+      const ordinary = await restored.addReply(textual.comment.id, 'A human reply remains available.', 'ordinary-reply')
+      expect(ordinary).toMatchObject({ authorId: 'owner', parentId: textual.comment.id })
+      expect(restored.listComments(page.page.id).filter(item => item.parentId === existing.id)).toEqual([])
+    } finally {
+      release.resolve(undefined)
+      await Promise.allSettled(pending)
+      holdRemoval.mockRestore()
+    }
+  })
+
+  it('retains mention replies for a legacy active AI without a membership row', async () => {
+    const { registry, space, backend, reopen } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Legacy reviewer', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const page = await registry.createPage({ spaceId: space.id, title: 'Discussion', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    const restored = await reopen(async () => {
+      const unit = await backend.kv.open(descriptorOf(spaceDomainSpec))
+      try { await unit.deleteRecord('members', `${space.id}\0${agent.id}`) } finally { await unit.close() }
+    })
+    expect(restored.listMembers(space.id).map(item => item.principalId)).not.toContain(agent.id)
+    const selected = await restored.addComment({ pageId: page.page.id, revisionId: page.revision.id, anchor: 'page',
+      authorId: 'owner', body: 'Check the retained evidence.', mentionedPrincipalIds: [agent.id] })
+    expect(selected).toMatchObject({ mentioned: true, comment: { replyState: 'pending', mentionAgentId: agent.id } })
+    expect(await restored.addReply(selected.comment.id, 'Checked the retained evidence.', 'legacy-reply'))
+      .toMatchObject({ authorId: agent.id, parentId: selected.comment.id })
+  })
+
   it.each(['json', 'sqlite'] as const)('preserves legacy empty comments through %s restart while rejecting blank mutations', async (kind) => {
     const { registry, space, backend, reopen } = await boot(kind)
     const page = await registry.createPage({ spaceId: space.id, title: 'Discussion', kind: 'content', bodyKind: 'prose',

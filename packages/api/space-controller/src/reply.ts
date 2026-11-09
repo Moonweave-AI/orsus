@@ -52,10 +52,11 @@ export interface ReplyRuntime {
 }
 
 /**
- * Serialize mentions per agent and write the session's answer back onto the page.
+ * Serialize mentions per agent and store the answer while the author and agent retain access.
  */
 export class CommentReplyBridge {
   private readonly tails = new Map<string, Promise<void>>()
+  private readonly pendingDispatches = new Map<string, { payload: CommentMentioned; lifetime: AbortController }>()
 
   /**
    * Create the per-agent reply queue.
@@ -83,6 +84,23 @@ export class CommentReplyBridge {
     this.tails.set(payload.agent.id, run)
     void run.finally(() => { if (this.tails.get(payload.agent.id) === run) this.tails.delete(payload.agent.id) }).catch(() => undefined)
     return run
+  }
+
+  /**
+   * Recheck the live automatic reply before the loop dispatches a model request.
+   * A refusal also ends the bridge's wait so the comment can show the failure immediately.
+   * @param sessionId - Session named by the loop's request.
+   * @throws When a pending reply no longer has authority to dispatch.
+   */
+  assertPendingDispatch(sessionId: string): void {
+    const attempt = this.pendingDispatches.get(sessionId)
+    if (attempt === undefined) return
+    try {
+      this.assertMentionAccess(attempt.payload)
+    } catch (error) {
+      attempt.lifetime.abort(error)
+      throw error
+    }
   }
 
   private async run(payload: CommentMentioned): Promise<void> {
@@ -137,6 +155,7 @@ export class CommentReplyBridge {
       this.assertMentionAccess(payload)
       const settled = this.runtime.whenSettled(sessionId, lifetime.signal)
       void settled.catch(() => undefined)
+      this.pendingDispatches.set(sessionId, { payload, lifetime })
       await this.runtime.prompt(sessionId, commentPrompt({
         pageTitle: payload.page.title,
         anchor: payload.comment.selection?.quote ?? payload.comment.anchor,
@@ -145,21 +164,21 @@ export class CommentReplyBridge {
       }), inputs)
       const text = await settled
       if (text === null || text.trim().length === 0) {
+        this.assertMentionAccess(payload)
         await this.spaces.markReply(payload.comment.id, 'failed', 'the agent finished without text', sessionId)
         return
       }
       await this.spaces.addReply(payload.comment.id, text, sessionId)
     } catch (error) {
-      await this.storeFailure(payload, error, sessionId)
+      await this.storeFailure(payload, lifetime.signal.aborted ? lifetime.signal.reason : error, sessionId)
     } finally {
+      if (sessionId !== null) this.pendingDispatches.delete(sessionId)
       lifetime.abort()
     }
   }
 
   private assertMentionAccess(payload: CommentMentioned): void {
-    const agent = this.spaces.getAgent(payload.agent.id)
-    if (agent === undefined || agent.status !== 'active') throw new Error('the mentioned AI member is not active')
-    this.spaces.assertPageAction(agent.pageId, payload.comment.authorId, 'comment')
+    this.spaces.assertCommentReplyAgent(payload.page.spaceId, payload.agent.id, payload.comment.authorId)
     this.spaces.assertPageAction(payload.page.id, payload.comment.authorId, 'comment')
     this.spaces.assertPageAction(payload.page.id, payload.comment.authorId, 'read', payload.comment.revisionId)
   }

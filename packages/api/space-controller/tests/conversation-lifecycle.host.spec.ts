@@ -3,7 +3,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import AgentLoop from '@moonweaveai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -184,4 +184,64 @@ it('keeps an active task attached when reopening and relays only through its cur
     .items.filter(item => item.action === 'collaborator-message')).toEqual([expect.objectContaining({
     detail: request.text, target: expect.objectContaining({ pageId: recipient.pageId }),
   })])
+})
+
+it.each(['persona', 'prepare', 'stream'] as const)('fails a pending mention when its AI member is removed during %s', async (boundary) => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller } = await boot(['The retained measurement was checked.'])
+  const created = await space.createSpace('Comment review')
+  const member = await space.upsertAgent({ ...persona, spaceId: created.id, name: 'Archivist' })
+  const page = await space.createPage({ spaceId: created.id, title: 'Source measurements',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'The measurement is 3 ms.' })
+  const release = Promise.withResolvers<undefined>()
+  let entered = false
+  const hold = async () => {
+    entered = true
+    await release.promise
+  }
+  const sessions = ctx.sessionController
+  const select = sessions.selectModel.bind(sessions)
+  const prepare = adapter.prepareCall.bind(adapter)
+  const stream = adapter.stream.bind(adapter)
+  const pause = boundary === 'persona'
+    ? vi.spyOn(sessions, 'selectModel').mockImplementationOnce(async (...args) => {
+      await hold()
+      return select(...args)
+    })
+    : boundary === 'prepare'
+      ? vi.spyOn(adapter, 'prepareCall').mockImplementationOnce(async (...args) => {
+        await hold()
+        return prepare(...args)
+      })
+      : vi.spyOn(adapter, 'stream').mockImplementationOnce(async function* (options) {
+        await hold()
+        yield* stream(options)
+      })
+  let commentId: string | undefined
+  const current = () => space.listComments(page.page.id).find(comment => comment.id === commentId)
+  try {
+    const submitted = await controller.addComment({ pageId: page.page.id, revisionId: page.revision.id, anchor: 'page',
+      authorId: 'owner', body: 'Check the retained measurement.', mentionedPrincipalIds: [member.id] })
+    commentId = submitted.comment.id
+    expect(submitted.mentioned).toBe(true)
+    await expect.poll(() => entered).toBe(true)
+    expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) })
+    await space.removeMember(created.id, 'owner', member.id)
+  } finally {
+    release.resolve(undefined)
+    try {
+      if (commentId !== undefined) await expect.poll(() => current()?.replyState).not.toBe('pending')
+    } finally {
+      pause.mockRestore()
+    }
+  }
+  expect(current()).toMatchObject({ replyState: 'failed', replyError: 'the mentioned AI member is no longer active in this space' })
+  const sessionId = current()?.sessionId
+  if (sessionId == null) throw new Error('The reply attempt did not retain its Session')
+  const live = ctx.agents.get(SessionId(sessionId))
+  if (live === undefined) throw new Error('The reply attempt Session was not published')
+  await live.whenIdle()
+  expect(adapter.requests).toHaveLength(boundary === 'stream' ? 1 : 0)
+  expect(live.session.snapshotEvents().some(event => event.type === 'assistant/message')).toBe(boundary === 'stream')
+  expect(space.listComments(page.page.id)).toHaveLength(1)
 })

@@ -267,6 +267,8 @@ Each review uses a separate Session. Its initial evidence message and later tool
 
 ### Mention reply
 
+The Host checks current membership before admitting a mention prompt and again before model dispatch. If the member is removed while a reply is pending, the discussion shows the failed attempt. An answer already logged in its Session stays there. The page does not publish that answer.
+
 #### What the model sees
 
 The next request's persona prefix is the agent's current instructions. The admitted user message contains the page title, the highlight, the comment, and either the page text or `Page text is withheld because this agent has no grant on the page.` It ends with `Reply in the conversation. The reply is also stored on the page comment.` A mention also appends log-only `space/context` and `page/used` events. Opening a page records `page/used` with `includedInPrompt` false and does not put the page into the request.
