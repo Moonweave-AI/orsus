@@ -19,7 +19,6 @@ export interface ReferenceQueryHost {
   readonly readable: (pageId: string, actorId: string, revisionId?: string) => boolean
   readonly current: (claim: ReferenceClaimRecord, relation: ReferenceRelationRecord) => boolean
   readonly canRetract: (claim: ReferenceClaimRecord, relation: ReferenceRelationRecord, actorId: string) => boolean
-  readonly title: (pageId: string) => string
 }
 
 /**
