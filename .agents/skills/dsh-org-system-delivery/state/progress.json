@@ -44,7 +44,9 @@
   "space-registry-coverage-file-lifecycle",
   "space-controller-coverage-task-lifecycle",
   "space-registry-coverage-verification-membership",
-  "space-registry-coverage-retained-evidence"
+  "space-registry-coverage-retained-evidence",
+  "space-registry-coverage-page-writes",
+  "space-controller-coverage-page-lifecycle"
  ],
  "inProgress": {
   "U1-1": {
@@ -66,16 +68,6 @@
    "branch": "org/P1/space-registry-unreachable-branches",
    "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
    "note": "Exact source commit 63cf2264 independently approved. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. All seven build:artifacts gates and both build:check aggregates passed."
-  },
-  "space-registry-coverage-page-writes": {
-   "branch": "org/P1/space-registry-coverage-page-writes",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-page-writes",
-   "note": "Test-only. Product source remains separate."
-  },
-  "space-controller-coverage-page-lifecycle": {
-   "branch": "org/P1/space-controller-coverage-page-lifecycle",
-   "worktree": "../cantilune-org-worktrees/space-controller-coverage-page-lifecycle",
-   "note": "Test-only. Product source remains separate."
   }
  },
  "parked": {},
@@ -191,7 +183,9 @@
   "Independent review approved U1-1 mounted duplicate, trash, sweep and restore test 056d8e2b. Scoped case and TypeScript passed.",
   "Disposable SQLite reproduction confirmed that uploadCommentAttachment on a trashed discussion rejects before page publication but retains an unreferenced blob row and exact bytes with refCount 1 across reopen and trash sweep. The temporary repro was removed. The approved two-branch cleanup has no upload changes.",
   "Read-only review established a real retained partial writer path to the preserved missing collaborator guard. A membership write failure can leave reciprocal links before the AI member row is written. The test-only page-write package will exercise cleanup via the public deletion and settings methods.",
-  "Independent caller audit found no supported route to a null decision ID in commitAcceptance. Ordinary acceptance supplies a required run ID. Native revalidation supplies a persisted schema-validated string rule ID. This is outside the two approved branches and remains unchanged."
+  "Independent caller audit found no supported route to a null decision ID in commitAcceptance. Ordinary acceptance supplies a required run ID. Native revalidation supplies a persisted schema-validated string rule ID. This is outside the two approved branches and remains unchanged.",
+  "Merged space-registry-coverage-page-writes at e5dcd0da after independent review. Lead verified all 97 persistence tests. A real partial membership write exercises both paths of the retained missing-peer guard.",
+  "Merged space-controller-coverage-page-lifecycle at 382bdf94 after independent review. Lead verified all 44 Host controller tests."
  ],
  "extra": {
   "clock-port-1": {
