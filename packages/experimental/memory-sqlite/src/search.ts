@@ -1,4 +1,7 @@
-/** Pure recall helpers: entity keys, FTS5 query text, vector encoding, and the relevance blend. */
+/**
+ * Pure recall helpers: entity keys, FTS5 query text, vector encoding, and the relevance blend.
+ * @module @moonweaveai/dsh-experimental-memory-sqlite/src/search
+ */
 
 import { MemorySqliteError } from './errors.ts'
 

@@ -9,7 +9,7 @@ kind: "package-library"
 
 ## 概述
 
-零依赖的时间词汇，分为两部分。`Clock` 端口让时间驱动的代码通过一个注入选项读取当前时刻并调度定时器，测试因此传入确定性时钟而不是修改全局对象；`systemClock` 是平台实现。时区词汇则供接收调用方时区的协议边界使用。`canonicalClientTimeZone` 只接受 `UTC` 或 IANA `Area/Location` 名称，并回答该名称在当前平台上的规范拼写，因此别名不会进入持久记录：时区标识会存储在消息中，并由另一个进程稍后重新推导；别名在该进程中无法与规范名称比较为相等。时区部分只做校验与规范化，不持有失败词汇，因为每个边界抛自己的域码。本库不格式化任何时间。
+注入 `Clock` 即可读取当前时刻并调度定时器。生产环境使用 `systemClock`，测试使用确定性时钟。在协议边界调用 `canonicalClientTimeZone`，校验 `UTC` 或 IANA `Area/Location` 名称并存储其规范拼写。时区不可用时，由调用方处理错误。本库没有依赖，也不格式化时间。
 
 ## 目录
 
@@ -66,7 +66,7 @@ import { canonicalClientTimeZone, systemClock } from '@moonweaveai/dsh-util-time
 <a id="model-experience"></a>
 ## 模型体验
 
-时钟自身没有模型可见影响。时区词汇间接影响模型，取决于把规范时区记到持久消息上的那个消费方——`dsh-time-context` 据此渲染该轮模型可见的时区指令与时间戳。
+通过把规范时区记到持久消息上的那个消费方间接影响模型，`dsh-time-context` 据此渲染该轮的时区指令与时间戳；时钟端口没有模型可见影响。
 
 #### KV Cache 影响
 

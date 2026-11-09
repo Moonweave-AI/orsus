@@ -81,10 +81,12 @@ export type DutyOutput = (typeof DUTY_OUTPUTS)[number]
 
 /**
  * Approval by a human, supplied by the caller of an operation that needs one.
- * The resident registry asks the registered resolvers (`CharterResolvers.verifyApproval`)
- * for a verdict against the resident's persona page, rejects with
- * `CharterApprovalRejected` unless the verdict is `accepted`, and records the
- * approval on the revision.
+ * The resident registry checks it against the proposed persona page when
+ * provisioning and the current persona page when amending or archiving.
+ * A rejecting verdict raises `CharterApprovalRejected`. An unavailable or
+ * failed approval check raises `CharterVerificationFailed`.
+ * Provisioning and amendments record accepted approvals on the charter
+ * revision. Archiving records the approval as `archivedBy` on the resident.
  */
 export interface ApprovalRef {
   readonly kind: 'human'

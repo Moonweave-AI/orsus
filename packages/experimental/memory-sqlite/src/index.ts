@@ -62,7 +62,7 @@ export interface MemoryEmbedder {
 
 /** Code-level inputs that a `cordis.yml` row cannot carry. */
 export interface MemorySqliteOptions {
-  /** Time source and timer; defaults to the system clock. */
+  /** Time source and one-shot timers. Defaults to the provider's {@link systemClock}. */
   clock?: MemoryClock | undefined
   /** Required exactly when `embedding` is configured. */
   embedder?: MemoryEmbedder | undefined
@@ -222,7 +222,12 @@ export class SqliteMemory extends MemoryService {
     return this.track(this.search(resolveRecallQuery(query, this.clock.now())))
   }
 
-  /** @inheritDoc */
+  /**
+   * A `supersedes` fact must share at least one entity with the write, compared case- and space-insensitively without
+   * aliases; otherwise the call rejects with {@link MemorySqliteError} `MEMORY_SQLITE_SUPERSEDES_UNRELATED` and
+   * changes nothing.
+   * @inheritDoc
+   */
   async remember(write: MemoryWrite): Promise<FactId> {
     assertDate(write.validFrom, 'validFrom')
     return this.track(this.insert(write))

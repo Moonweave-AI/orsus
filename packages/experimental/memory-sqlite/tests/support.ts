@@ -7,13 +7,13 @@ import { Context, type Fiber } from '@moonweaveai/cordis'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { ResidentId, type MemoryWrite } from '@moonweaveai/dsh-experimental-memory'
 import { afterEach } from 'vitest'
-import SqliteMemory, { type Config, type MemoryClock, type MemorySqliteOptions } from '../src/index.ts'
+import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import SqliteMemory, { type Config, type MemorySqliteOptions } from '../src/index.ts'
 
 /** A clock whose time moves only when a test says so; timers fire in order during {@link FakeClock.advance}. */
-export class FakeClock implements MemoryClock {
+export class FakeClock implements Clock {
   private current: number
-  private nextId = 1
-  private readonly timers = new Map<number, { at: number; callback: () => void }>()
+  private readonly timers = new Map<TimerHandle, { at: number; callback: () => void | Promise<void> }>()
   private readonly armed: Array<() => void> = []
 
   constructor(start: Date) {
@@ -28,11 +28,15 @@ export class FakeClock implements MemoryClock {
     this.current = date.getTime()
   }
 
-  setTimeout(callback: () => void, delayMs: number): number {
-    const id = this.nextId++
-    this.timers.set(id, { at: this.current + delayMs, callback })
+  setTimeout(callback: () => void | Promise<void>, delayMs: number): TimerHandle {
+    const handle = {}
+    this.timers.set(handle, { at: this.current + delayMs, callback })
     this.armed.splice(0).forEach((resolve) => { resolve() })
-    return id
+    return handle
+  }
+
+  setInterval(): TimerHandle {
+    throw new Error('FakeClock: the provider arms no interval')
   }
 
   /** @returns a promise that resolves the next time a timer is set, so a test can wait for a re-arm without sleeping. */
@@ -40,8 +44,12 @@ export class FakeClock implements MemoryClock {
     return new Promise((resolve) => { this.armed.push(resolve) })
   }
 
-  clearTimeout(handle: unknown): void {
-    this.timers.delete(Number(handle))
+  clearTimeout(handle: TimerHandle): void {
+    this.timers.delete(handle)
+  }
+
+  clearInterval(handle: TimerHandle): void {
+    this.timers.delete(handle)
   }
 
   pendingTimers(): number {
@@ -56,7 +64,7 @@ export class FakeClock implements MemoryClock {
       if (due === undefined) break
       this.timers.delete(due[0])
       this.current = due[1].at
-      due[1].callback()
+      void due[1].callback()
     }
     this.current = end
   }

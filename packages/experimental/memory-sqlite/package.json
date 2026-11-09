@@ -35,7 +35,8 @@
     "@moonweaveai/dsh-home-paths": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -43,6 +44,7 @@
     "@moonweaveai/dsh-home-paths": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*"
   }
 }
