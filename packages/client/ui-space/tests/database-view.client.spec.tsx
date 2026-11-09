@@ -619,6 +619,71 @@ it('keeps system status and assignee grouping independent in saved Board and Lis
   expect(screen.queryByRole('button', { name: notes.title })).toBeNull()
 })
 
+it('sorts a saved Gallery by numbers or text and opens a task dependency', async () => {
+  const host = await database()
+  const { controller, ctx } = host
+  const snapshot = () => ctx.spaceRegistry.snapshot(host.space.id)
+  const reading = host.definition.database.properties[0]
+  const label = await controller.savePropertyDefinition({ pageId: host.page.id, scope: 'database', actorId: 'owner',
+    expectedRevision: host.definition.database.revision, name: 'Sample label', type: 'text' })
+  if (reading === undefined || label.propertyId === null) throw new Error('The Gallery needs number and text properties')
+  const task = { spaceId: host.space.id, actorId: 'owner', kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' } as const
+  const { page: primary } = await controller.createPage({ ...task, parentId: host.page.id, title: 'Primary sample' })
+  const { page: followup } = await controller.createPage({ ...task, parentId: host.page.id, title: 'Follow-up sample' })
+  const { page: prerequisite } = await controller.createPage({ ...task, title: 'Calibrate the meter' })
+  for (const [pageId, count, sample] of [[primary.id, '10', 'Alpha'], [followup.id, '2', 'Zulu']] as const) {
+    await controller.setProperty({ pageId, actorId: 'owner', propertyId: reading.id, text: count, expectedText: null })
+    await controller.setProperty({ pageId, actorId: 'owner', propertyId: label.propertyId, text: sample, expectedText: null })
+  }
+  await controller.savePlan({ taskPageId: primary.id, items: [], dependsOn: [prerequisite.id] })
+  await act(async () => { host.refresh() })
+
+  const galleryName = 'Sample gallery'
+  const saveView = en['database.saveView']
+  fireEvent.click(screen.getByRole('button', { name: saveView }))
+  const viewName = screen.getByRole('textbox', { name: en['database.viewName'] })
+  const form = viewName.closest('form')
+  if (form === null) throw new Error('The view creator did not render a form')
+  fireEvent.change(viewName, { target: { value: galleryName } })
+  fireEvent.click(within(form).getByRole('button', { name: en['view.gallery'] }))
+  await act(async () => {
+    fireEvent.click(within(form).getByRole('button', { name: saveView }))
+    await host.settled()
+  })
+  expect(screen.getByRole('tab', { name: galleryName, selected: true })).toBeDefined()
+
+  const galleryOrder = () => screen.getAllByRole('article').map(card =>
+    within(card).getByRole('button', { name: /^(Primary|Follow-up) sample$/u }).getAttribute('aria-label'))
+  const sort = async (name: string): Promise<void> => {
+    const sortLabel = en['database.sort']
+    const gallery = within(screen.getByRole('region', { name: en['database.title'] }))
+    const trigger = gallery.getByRole('button', { name: sortLabel })
+    fireEvent.click(trigger)
+    const picker = screen.getAllByRole('button', { name: sortLabel }).find(button => button !== trigger)
+    if (picker === undefined) throw new Error('The sort menu did not render a property picker')
+    fireEvent.click(picker)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name }))
+      await host.settled()
+    })
+    fireEvent.click(trigger)
+  }
+  await sort(reading.name)
+  expect(galleryOrder()).toEqual([followup.title, primary.title])
+  expect(snapshot().views.find(view => view.name === galleryName)).toMatchObject({ kind: 'gallery', sortPropertyId: reading.id })
+  await sort('Sample label')
+  expect(galleryOrder()).toEqual([primary.title, followup.title])
+  expect(snapshot().views.find(view => view.name === galleryName)).toMatchObject({ kind: 'gallery', sortPropertyId: label.propertyId })
+
+  fireEvent.click(screen.getByRole('tab', { name: host.definition.view.name }))
+  fireEvent.click(screen.getByRole('tab', { name: galleryName }))
+  expect(galleryOrder()).toEqual([primary.title, followup.title])
+  const dependency = translate('db.dependsOn', { title: prerequisite.title })
+  expect(screen.queryByRole('button', { name: prerequisite.title })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: dependency }))
+  expect(host.openedPage()).toBe(prerequisite.id)
+})
+
 it('dispatches each button activation and rejects missing or revoked authorization', async () => {
   const host = await database()
   await host.controller.addProperty({
