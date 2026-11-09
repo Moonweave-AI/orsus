@@ -9,6 +9,7 @@ import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { ResidentDisplayNameResolver } from './context.ts'
 import { ResidentStoreInvalid } from './errors.ts'
 import { findStoreIssues } from './integrity.ts'
 import { ResidentMemoryProvider } from './memory-link.ts'
@@ -23,6 +24,7 @@ export * from './charter-errors.ts'
 export type { CharterResolver } from './charter-resolvers.ts'
 export type { ApprovalVerdict, CharterIssue, CharterIssueKind, ProtectedField, RejectedApprovalVerdict } from './charter-types.ts'
 export { AUTONOMY_CAPS, PROTECTED_FIELDS } from './charter-types.ts'
+export type { ResidentDisplayNameResolver } from './context.ts'
 export * from './errors.ts'
 export { ForgetRequestId, ResidentMemoryLink } from './memory-link.ts'
 export type { ForgetReceipt, ForgetRequest, ForgetRequestStatus } from './memory-link.ts'
@@ -60,6 +62,8 @@ export const Config: z<ConfigInput, Config> = z.object({
 export interface ResidentPluginOptions {
   /** Time source and scheduler of thread idle close. */
   readonly clock: Clock
+  /** Optional Host resolver for human escalation names in the authorized persona Space. */
+  readonly humanDisplayName?: ResidentDisplayNameResolver | undefined
 }
 
 /** A Cordis plugin object serving `ctx.residents`. */
@@ -90,7 +94,7 @@ export function createResidentPlugin(options: ResidentPluginOptions): ResidentPl
     name,
     inject,
     Config,
-    apply: async (ctx, config) => { await start(ctx, config, options.clock) },
+    apply: async (ctx, config) => { await start(ctx, config, options) },
   }
 }
 
@@ -104,10 +108,10 @@ export function createResidentPlugin(options: ResidentPluginOptions): ResidentPl
  * @throws ThreadStoreInvalid when stored threads break a thread invariant; nothing is provided and nothing is written.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  await start(ctx, config, systemClock)
+  await start(ctx, config, { clock: systemClock })
 }
 
-async function start(ctx: Context, config: Config, clock: Clock): Promise<void> {
+async function start(ctx: Context, config: Config, options: ResidentPluginOptions): Promise<void> {
   const domain = await ctx.storageDomain.open(residentDomainSpec)
   const lifecycle: { threads?: ResidentThreads; memory?: ResidentMemoryProvider } = {}
   ctx.effect(() => async () => {
@@ -126,7 +130,8 @@ async function start(ctx: Context, config: Config, clock: Clock): Promise<void> 
     domain,
     resident: id => registry.get(id),
     idleCloseMs: config.threadIdleCloseMinutes * 60_000,
-    clock,
+    clock: options.clock,
+    humanDisplayName: options.humanDisplayName,
   })
   lifecycle.threads = threads
   ctx.effect(() => () => { registry.dispose() }, 'resident.listeners')

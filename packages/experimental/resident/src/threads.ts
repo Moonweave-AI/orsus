@@ -16,6 +16,8 @@ import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persis
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import { registerResidentIdentity } from './context.ts'
+import type { ResidentDisplayNameResolver } from './context.ts'
 import { ResidentArchived, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
 import { threadKindOf } from './threads-schema.ts'
@@ -30,6 +32,8 @@ export interface ResidentThreadsOptions {
   readonly domain: Domain<typeof residentDomainSpec>
   /** Reads the current view of a resident. */
   readonly resident: (id: ResidentId) => ResidentView | undefined
+  /** Optional lookup for human escalation names scoped to the persona Space. */
+  readonly humanDisplayName?: ResidentDisplayNameResolver | undefined
   /** Milliseconds a work thread may stay idle before it closes. */
   readonly idleCloseMs: number
   /** Time source and timer scheduler. */
@@ -157,9 +161,14 @@ export class ResidentThreads {
 
   private activeResident(residentId: ResidentId): ResidentView {
     this.assertOpen()
-    const resident = this.options.resident(residentId)
-    if (resident === undefined) throw new ResidentNotFound(residentId)
+    const resident = this.resident(residentId)
     if (resident.state === 'archived') throw new ResidentArchived(residentId, 'open a thread')
+    return resident
+  }
+
+  private resident(id: ResidentId): ResidentView {
+    const resident = this.options.resident(id)
+    if (resident === undefined) throw new ResidentNotFound(id)
     return resident
   }
 
@@ -217,6 +226,7 @@ export class ResidentThreads {
   private mountPreset(services: ThreadServices, residentId: ResidentId, presetId: string): AgentSetup {
     return async (agentCtx) => {
       await services.presets.mount(agentCtx, presetId)
+      registerResidentIdentity(agentCtx, () => this.resident(residentId), this.options.resident, this.options.humanDisplayName)
       return { commit: () => { this.activeResident(residentId) } }
     }
   }
