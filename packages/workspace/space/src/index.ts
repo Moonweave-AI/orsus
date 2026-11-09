@@ -3601,7 +3601,7 @@ export default class SpaceRegistry extends Service {
    */
   async acceptRun(runId: string, acceptedBy: string, basis: string,
     ruleId: string | null = null, preconditions: RunWritePreconditions = {}): Promise<AcceptanceRecord & { id: string }> {
-    return this.commitAcceptance(runId, acceptedBy, basis, ruleId, preconditions)
+    return this.commitAcceptance(runId, runId, acceptedBy, basis, ruleId, preconditions)
   }
 
   /**
@@ -3628,7 +3628,7 @@ export default class SpaceRegistry extends Service {
    */
   async revalidateRunAcceptance(runId: string, acceptedBy: string, basis: string, ruleId: string,
     preconditions: RunRevalidationPreconditions): Promise<Stored<AcceptanceRecord>> {
-    return this.commitAcceptance(runId, acceptedBy, basis, ruleId, preconditions, preconditions)
+    return this.commitAcceptance(runId, ruleId, acceptedBy, basis, ruleId, preconditions, preconditions)
   }
 
   /**
@@ -3678,7 +3678,7 @@ export default class SpaceRegistry extends Service {
     return this.acceptanceOutbox.register(consumerId, handler)
   }
 
-  private async commitAcceptance(runId: string, acceptedBy: string, basis: string, ruleId: string | null,
+  private async commitAcceptance(runId: string, decisionId: string, acceptedBy: string, basis: string, ruleId: string | null,
     preconditions: RunWritePreconditions, revalidation?: RunRevalidationPreconditions): Promise<Stored<AcceptanceRecord>> {
     return this.exclusive('run-state', async () => {
       const domain = this.domain
@@ -3694,8 +3694,6 @@ export default class SpaceRegistry extends Service {
         }
         this.assertPageAction(run.taskPageId, acceptedBy, 'write')
         const acceptor = ruleId === null ? acceptedBy : `automation:${ruleId}`
-        const decisionId = revalidation === undefined ? runId : ruleId
-        if (decisionId === null) throw new SpaceStateError('forbidden', 'Revalidation requires an independent review identity.')
         const existing = tx.table('acceptances').get(decisionId)
         if (existing !== undefined) {
           if (existing.runId !== runId || existing.acceptedBy !== acceptor || existing.basis !== basis
