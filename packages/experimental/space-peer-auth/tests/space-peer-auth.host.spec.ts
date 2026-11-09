@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import Gateway from '@moonweaveai/dsh-api-gateway'
 import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
 import * as Connection from '@moonweaveai/dsh-client-connection'
-import { installConnection, type ConnectionHandle, type RpcFetch } from '@moonweaveai/dsh-client-connection/client'
+import { installConnection, type ClientTransportHooks, type ConnectionHandle, type RpcFetch } from '@moonweaveai/dsh-client-connection/client'
 import { installFetchObserver, type FetchObserver } from '@moonweaveai/dsh-experimental-inspector/src/host/inspection/network.ts'
 import { WorkerTunnel } from '@moonweaveai/dsh-experimental-webworker-runtime/src/client/client.ts'
 import { TunnelServer } from '@moonweaveai/dsh-experimental-webworker-runtime/src/transport/tunnel.ts'
@@ -24,6 +24,7 @@ const nativeFetch = globalThis.fetch
 const profileEndpoint = 'residentProfile/getProfile'
 const holdEndpoint = 'residentProfile/listFacts'
 const ownerEndpoint = 'residentProfile/ownerOnly'
+const clientConnectionKey: string = 'connection'
 const roots: Context[] = []
 const observations: FetchObserver[] = []
 
@@ -154,15 +155,17 @@ function workerFetch(ctx: Context): RpcFetch {
     directFetch: request => shared.fetch(request, ctx.connection.browserPeer),
     bootPayload: () => ({}),
     openStream: async () => (async function* () {})(),
-    streamFailure: () => ({ code: 'fixture', message: 'unreachable' }),
+    streamFailure: () => ({ code: 'fixture', message: 'unreachable', details: {} }),
   })
   return new WorkerTunnel(worker).fetch
 }
 
-function client(fetch: RpcFetch): ConnectionHandle {
+function client(transport: ClientTransportHooks): ConnectionHandle {
   const ctx = newRoot()
-  installConnection(ctx, { transport: { fetch } })
-  return ctx.get('connection') as ConnectionHandle
+  installConnection(ctx, { transport })
+  const handle: ConnectionHandle | undefined = ctx.get(clientConnectionKey)
+  if (handle === undefined) throw new Error('fixture requires a Client Connection')
+  return handle
 }
 
 async function exchange(fetch: RpcFetch, token: string): Promise<string> {
@@ -225,7 +228,7 @@ describe('Space peer authentication', () => {
     expect(missing.status).toBe(401)
     expect(forged.status).toBe(401)
     expect(await forged.text()).toBe('unauthorized')
-    const owner = client(fetch)
+    const owner = client({ fetch })
     await expect(owner.rpc.call('/api', ownerEndpoint, { args: {} })).resolves.toMatchObject({ ok: true, value: 'owner' })
     await expect(ctx.typertGateway.invoke({
       peer: peers[0]!,
@@ -248,7 +251,7 @@ describe('Space peer authentication', () => {
     const logs = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const fetch = workerFetch(ctx)
     const request = vi.fn(fetch)
-    const app = client(request)
+    const app = client({ fetch: request })
     const scope = new AbortController()
     const close = await bindSpacePeer(app, login.token, scope.signal)
     await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({
@@ -348,7 +351,7 @@ describe('Space peer authentication', () => {
       }
       return fetch(path, init)
     })
-    const app = client(transport)
+    const app = client({ fetch: transport })
     const oldScope = new AbortController()
     const pending = bindSpacePeer(app, login.token, oldScope.signal)
     try {
@@ -387,7 +390,7 @@ describe('Space peer authentication', () => {
       }
       return response
     }
-    const app = client(transport)
+    const app = client({ fetch: transport })
     const release = await bindSpacePeer(app, login.token, new AbortController().signal)
     const other = await signIn()
     await expect(bindSpacePeer(app, other.token, new AbortController().signal)).rejects.toThrow('already has authorization')
@@ -398,9 +401,7 @@ describe('Space peer authentication', () => {
   })
 
   it('rejects a decoded-only Client carrier', async () => {
-    const ctx = newRoot()
-    installConnection(ctx, { transport: { rpc: { call: async () => ({ ok: true }) } } })
-    const app = ctx.get('connection') as ConnectionHandle
+    const app = client({ rpc: { call: async () => ({ ok: true, value: undefined }) } })
     await expect(bindSpacePeer(app, 'fixture-login', new AbortController().signal))
       .rejects.toMatchObject({ code: 'unsupported-carrier' })
   })
@@ -412,7 +413,7 @@ describe('Space peer authentication', () => {
     { code: 'invalid-proof', fetch: async () => Response.json(null) },
     { code: 'invalid-proof', fetch: async () => Response.json({ proof: 'fixture-login' }) },
   ])('reports $code without exposing a malformed exchange', async ({ code, fetch }) => {
-    const app = client(fetch)
+    const app = client({ fetch })
     await expect(bindSpacePeer(app, 'fixture-login', new AbortController().signal))
       .rejects.toMatchObject({ code, message: `Space peer: ${code}` })
   })
@@ -428,7 +429,7 @@ describe('Space peer authentication', () => {
       return new Response(null, { status: 401 })
     })
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const app = client(fetch)
+    const app = client({ fetch })
     const scope = new AbortController()
     const close = await bindSpacePeer(app, 'fixture-login', scope.signal)
     scope.abort()

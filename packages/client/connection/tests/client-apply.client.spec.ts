@@ -93,14 +93,16 @@ describe('connection client apply', () => {
     expect(init.signal).not.toBe(caller.signal)
     caller.abort()
     expect(init.signal?.aborted).toBe(true)
+    await rpc.call('/other', 'fixture/get', {})
+    expect(new Headers(transport.mock.calls[1]![1].headers).has('x-fixture-proof')).toBe(false)
     release()
     const second = http.authorizeUnary(['fixture/get'], authorization)
     release()
     await rpc.call('/api', 'fixture/get', {})
-    expect(new Headers(transport.mock.calls[1]![1].headers).get('x-fixture-proof')).toBe('synthetic')
+    expect(new Headers(transport.mock.calls[2]![1].headers).get('x-fixture-proof')).toBe('synthetic')
     second()
     await rpc.call('/api', 'fixture/get', {})
-    expect(new Headers(transport.mock.calls[2]![1].headers).has('x-fixture-proof')).toBe(false)
+    expect(new Headers(transport.mock.calls[3]![1].headers).has('x-fixture-proof')).toBe(false)
   })
 
   it('uses Host bootstrap timing when Gateway starts without overrides', async () => {

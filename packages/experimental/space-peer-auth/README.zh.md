@@ -61,8 +61,9 @@ Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Wor
 
 模型请求的前缀保持不变。
 
-<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - 原生 Web 和浏览器 Worker 的一元请求可以传递受限身份。流式请求、直接 Gateway 调用和仅支持解码后 RPC 的 Client 传输无法传递连接凭据。
 
