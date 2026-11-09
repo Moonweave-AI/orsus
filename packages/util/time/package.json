@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-util-time",
-  "description": "Zero-dependency time vocabulary shared by wire boundaries: canonicalClientTimeZone (IANA zone validation and canonicalization only, no formatting)",
+  "description": "Zero-dependency time vocabulary: the Clock port with systemClock for time-driven code, and canonicalClientTimeZone (IANA zone validation and canonicalization, no formatting)",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"

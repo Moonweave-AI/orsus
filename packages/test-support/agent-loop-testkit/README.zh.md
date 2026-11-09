@@ -70,7 +70,7 @@ const agent = {
 
 ### 伪造时钟
 
-`createFakeClock(start)` 返回一个时钟，其时间只在测试调用 `advance(ms)` 或 `runUntilIdle()` 时前进。被测代码通过该时钟的 `setTimeout` 与 `setInterval` 调度；定时器按到期时间顺序触发，创建顺序决定同刻次序，每个回调看到的 `now()` 是它自己的到期时刻。时钟不修改任何全局对象，因此被测代码必须通过自己的选项接收时钟，并调用这些方法而不是全局定时器。
+`createFakeClock(start)` 返回一个时钟，其时间只在测试调用 `advance(ms)` 或 `runUntilIdle()` 时前进。被测代码通过该时钟的 `setTimeout` 与 `setInterval` 调度；定时器按到期时间顺序触发，创建顺序决定同刻次序，每个回调看到的 `now()` 是它自己的到期时刻。该伪时钟实现 `@moonweaveai/dsh-util-time` 的 `Clock` 端口，平台实现是其中的 `systemClock`。被测代码接收 `clock: Clock` 选项（默认 `systemClock`），并调用它的方法而不是全局定时器；测试传入伪时钟。时钟不修改任何全局对象。
 
 ```ts
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -81,7 +81,7 @@ clock.setTimeout(() => { /* idle close */ }, 120 * 60_000)
 await clock.advance(120 * 60_000)
 ```
 
-回调返回的 promise 会先被等待，再触发下一个定时器，因此异步回调按顺序完成。回调失败会使 `advance` 以该失败被拒绝，并让后续定时器保持待处理。`advanceTo(date)` 前进到绝对时刻。`advance`、`advanceTo` 与 `runUntilIdle` 每次调用共用一个触发预算（`idleLimit`，默认 10 000），因此永不清除的 interval 会以 `idle-limit` 被拒绝而不是无限循环，应先清除 interval。超过 2147483647 毫秒的定时器延迟（Node 会把它折叠为 1 毫秒）以及无效的起始或目标日期，会以 `FakeClockError` 被拒绝。在上一次调用被等待之前，或在定时器回调内部，再次启动 `advance`、`advanceTo` 或 `runUntilIdle`，会以 `reentrant` 被拒绝。定时器句柄是不透明对象，只用于传回 `clearTimeout` 与 `clearInterval`。
+回调返回的 promise 会先被等待，再触发下一个定时器，因此异步回调按顺序完成。回调失败会使 `advance` 以该失败被拒绝，并让后续定时器保持待处理。`advanceTo(date)` 前进到绝对时刻。`advance`、`advanceTo` 与 `runUntilIdle` 每次调用共用一个触发预算（`idleLimit`，默认 10 000），因此永不清除的 interval 会以 `idle-limit` 被拒绝而不是无限循环，应先清除 interval。超过 2147483647 毫秒的定时器延迟（Node 会把它折叠为 1 毫秒）会与 `systemClock` 一样以 `ClockError`（`invalid-duration`）被拒绝；无效的起始或目标日期会以 `FakeClockError` 被拒绝。在上一次调用被等待之前，或在定时器回调内部，再次启动 `advance`、`advanceTo` 或 `runUntilIdle`，会以 `reentrant` 被拒绝。定时器句柄是不透明对象，只用于传回 `clearTimeout` 与 `clearInterval`。
 
 ### 手动发出触发事件
 
@@ -137,7 +137,7 @@ harness 不会挂载任何 LLM（大语言模型）适配器。若测试发送�
 
 ### 设计
 
-`mountAgentLoopTestDependencies` 按固定依赖顺序——LLM、会话、会话投影注册表、系统提示词注册表、工具注册表、agent 注册表——挂载六个服务插件，并在 `AgentLoop` 之前停下，使调用方控制 loop 加载顺序。[`src/fake-clock.ts`](src/fake-clock.ts)、[`src/fake-trigger-source.ts`](src/fake-trigger-source.ts) 与 [`src/memory-storage.ts`](src/memory-storage.ts) 存放不需要 AgentLoop 的夹具；时钟持有自己的定时器队列，存储后端以 JSON 文本保存记录，因此持久介质会拒绝的值在这里同样失败。`mountAgentLoopTestHarness` 挂载公开的生产插件，通过其服务创建 Agent，并公开生产驱动的认领操作，而不导出 loop 的具体 Inbox 类或投影定义。[`src/inbox.ts`](src/inbox.ts) 仅包含进程内可变桩和快速失败且不支持操作的占位值；它不持有投影或持久事件实现。挂载与驱动实现位于 [`src/index.ts`](src/index.ts)。
+`mountAgentLoopTestDependencies` 按固定依赖顺序——LLM、会话、会话投影注册表、系统提示词注册表、工具注册表、agent 注册表——挂载六个服务插件，并在 `AgentLoop` 之前停下，使调用方控制 loop 加载顺序。[`src/fake-clock.ts`](src/fake-clock.ts)、[`src/fake-trigger-source.ts`](src/fake-trigger-source.ts) 与 [`src/memory-storage.ts`](src/memory-storage.ts) 存放不需要 AgentLoop 的夹具；时钟在共享的 `Clock` 接口之后持有自己的定时器队列，存储后端以 JSON 文本保存记录，因此持久介质会拒绝的值在这里同样失败。`mountAgentLoopTestHarness` 挂载公开的生产插件，通过其服务创建 Agent，并公开生产驱动的认领操作，而不导出 loop 的具体 Inbox 类或投影定义。[`src/inbox.ts`](src/inbox.ts) 仅包含进程内可变桩和快速失败且不支持操作的占位值；它不持有投影或持久事件实现。挂载与驱动实现位于 [`src/index.ts`](src/index.ts)。
 
 </details>
 
@@ -174,7 +174,7 @@ harness 不会挂载任何 LLM（大语言模型）适配器。若测试发送�
 - **只共享必需的先决主干**——适配器、可选插件、场景特定的加载顺序与上下文清理仍由调用方负责。
 - **生产 harness 没有适配器默认值**——启动 loop 的测试必须注册其实际使用的路由。
 - **可变 Inbox 桩仅存在于进程内**——只要持久事件、投影恢复或校验、实时通知或认领策略属于测试对象，就应使用 harness 创建的 Agent。
-- **伪时钟只作用于接收时钟的代码**——`packages/util/time` 尚无时钟接入点，因此每个消费方自行提供时钟选项；全局定时器和 `Date.now()` 不会被修改。
+- **伪时钟只作用于接收时钟的代码**——消费方接收 `dsh-util-time` 的 `clock: Clock` 选项；全局定时器和 `Date.now()` 不会被修改。与 `systemClock` 不同，伪时钟会等待异步回调，并以其失败拒绝 `advance`。
 - **触发类型是结构副本**——在 `duty` 与 `resident` 包接管之前，`TriggerEvent`、`TriggerSource` 和 `ResidentId` 镜像常驻 Note；`duty` 在自己的测试中断言 `createFakeTriggerSource('x') satisfies TriggerSource`。
 - **内存后端不提供 `migrate`**——版本变化的域会以 `migration-unsupported` 被拒绝；迁移请用真实后端测试。
 - **不支持操作的 Inbox 不接受变更**——只要待处理输入属于测试对象，就应使用可变桩或 harness 创建的 Agent。

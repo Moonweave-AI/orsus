@@ -1,9 +1,13 @@
 /**
- * Time vocabulary shared by the wire boundaries that accept a caller's zone.
- * Validation and canonicalization only: this library formats nothing and owns
- * no failure vocabulary — each boundary declares and throws its own refusal.
+ * Time vocabulary shared across packages: the clock port for time-driven code
+ * and zone validation for the wire boundaries that accept a caller's zone.
+ * Zone validation canonicalizes only and owns no failure vocabulary — each
+ * boundary declares and throws its own refusal. This library formats no time.
  * @module @moonweaveai/dsh-util-time
  */
+
+export { ClockError, MAX_CLOCK_DELAY_MS, normalizeTimerDelay, systemClock } from './clock.ts'
+export type { Clock, ClockCallback, ClockErrorCode, TimerHandle } from './clock.ts'
 
 /** Strict browser-zone profile: UTC or an IANA Area/Location-style identifier. */
 const IANA_TIME_ZONE = /^[A-Za-z][A-Za-z0-9_+.-]*(?:\/[A-Za-z0-9_+.-]+)+$/
