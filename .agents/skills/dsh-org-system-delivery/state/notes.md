@@ -18,3 +18,5 @@ The previous Lead session stopped after its subagents hit a rate limit. Merges o
 - P0-5: add `satisfies TriggerSource` to the P2-B1 test list.
 - P1-B5, P1-B1 and P0-5 review fixes were merged without a second review pass; covered by the G1 gate review.
 - verify-P1-B6: `remember` in the memory Service Definition (packages/experimental/memory/src/index.ts) does not document the provider's rejection of an unrelated `supersedes` (`MEMORY_SQLITE_SUPERSEDES_UNRELATED`); decide whether to lift it into shared `MemoryError` codes (follow-up in P1, owner: memory package).
+- U1-3/U1-4: `hasViewRenderer` reads `space.view` slot entries at render time without subscribing; subscribe so a renderer registered after first render takes effect immediately.
+- U1-1 PR description: state that an older binary cannot open the `space` domain once a new view kind is stored.
