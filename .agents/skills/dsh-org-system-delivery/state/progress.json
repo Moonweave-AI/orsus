@@ -53,7 +53,10 @@
   "space-registry-coverage-delegation",
   "space-project-save-race-test",
   "space-registry-coverage-execution-views",
-  "space-registry-coverage-rollback-failures"
+  "space-registry-coverage-rollback-failures",
+  "space-controller-coverage-agent-tools",
+  "space-registry-coverage-retained-review",
+  "U1-1-store-content-coverage"
  ],
  "inProgress": {
   "U1-1": {
@@ -89,17 +92,27 @@
   "space-reference-nonempty-projection": {
    "branch": "org/P1/space-reference-nonempty-projection",
    "worktree": "../cantilune-org-worktrees/space-reference-nonempty-projection",
-   "note": "Independent review approved the private grouping change. Exact affected module run passed 159 tests at 100% lines, statements, branches and functions. Scoped TypeScript passed. Combined build and Registry gate remain."
+   "note": "Independent review approved the private grouping change. Exact affected module run passed 159 tests at 100% lines, statements, branches and functions. Scoped TypeScript passed. Combined build and Registry gate remain. Exact combined affected run passed 792 tests, skipped one and had no failures. Reference-query stayed at 100% across all metrics. Registry reached 99.61% lines, 100% functions, 97.31% statements and 94.49% branches. Both build aggregates and all seven artifact gates passed. Source remains unmerged under the Registry full-file gate."
   },
   "space-registry-run-status-invariant": {
    "branch": "org/P1/space-registry-run-status-invariant",
    "worktree": "../cantilune-org-worktrees/space-registry-run-status-invariant",
    "note": "Independent review approved the exact equivalent transition gate. All 151 owning lifecycle tests and scoped TypeScript passed. The combined source passed all seven artifact gates."
   },
-  "space-controller-coverage-agent-tools": {
-   "branch": "org/P1/space-controller-coverage-agent-tools",
-   "worktree": "../cantilune-org-worktrees/space-controller-coverage-agent-tools",
-   "note": "Test-only on actual local Agent Session and Registry fixtures."
+  "space-registry-validated-projections": {
+   "branch": "org/P1/space-registry-validated-projections",
+   "worktree": "../cantilune-org-worktrees/space-registry-validated-projections",
+   "note": "Independent review approved both local proved fallbacks. All 141 selected tests and scoped TypeScript passed. Source will be included in the next exact combined verification."
+  },
+  "space-registry-coverage-admission-edges": {
+   "branch": "org/P1/space-registry-coverage-admission-edges",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-admission-edges",
+   "note": "Test-only. Existing public contracts and retained fixtures."
+  },
+  "space-controller-coverage-member-settings": {
+   "branch": "org/P1/space-controller-coverage-member-settings",
+   "worktree": "../cantilune-org-worktrees/space-controller-coverage-member-settings",
+   "note": "Test-only. Existing public contracts and retained fixtures."
   }
  },
  "parked": {},
@@ -245,7 +258,16 @@
   "Scheduled Registry execution rollback failure cases using disposable SQLite fault triggers.",
   "Scheduled test-only Controller coverage for installed execution tools on real local Session fixtures.",
   "Merged Registry rollback fault tests after independent review and Lead verification of all 107 owning persistence tests.",
-  "Independent review approved the exact run status invariant. The combined source passed all seven artifact gates."
+  "Independent review approved the exact run status invariant. The combined source passed all seven artifact gates.",
+  "Scheduled independent retained review and U1-1 Store content test tranches.",
+  "Independent review accepted mounted view menu, chart measure and gallery blur tests. The DatabaseView same-source projection now covers 390 of 404 lines and 572 of 624 branch arms.",
+  "Scheduled only the proved complete-index page and revalidation predecessor fallbacks under the approved private invariant policy.",
+  "Merged space-controller-coverage-agent-tools after independent review and Lead verification of all 46 owning tests.",
+  "Merged space-registry-coverage-retained-review after independent review and Lead verification of all 28 owning tests.",
+  "Merged U1-1-store-content-coverage after independent review and Lead verification of all 40 owning tests.",
+  "Scheduled Registry admission and Host membership settings test-only tranches.",
+  "The exact combined affected run passed 792 tests with one skip and no failures. Reference query remained at 100%; Registry reached 99.61% lines and 94.49% branches. Both aggregate and all artifact checks passed. The Registry threshold remains open.",
+  "Independent review approved the complete-index page lookup and revalidation predecessor invariant. All 141 selected tests and scoped TypeScript passed."
  ],
  "extra": {
   "clock-port-1": {
@@ -952,6 +974,90 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The latest affected Controller map has substantial reachable execution tool gaps."
+  },
+  "space-registry-coverage-retained-review": {
+   "title": "Cover retained review eligibility",
+   "deps": [
+    "space-registry-coverage-evidence-refusals"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/task-candidate.spec.ts"
+   ],
+   "out": "Exercise acceptance adoption and legacy reviewed dependency artifact selection through documented retained fixtures.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The measured affected-file map has uncovered paths in these existing fixtures."
+  },
+  "U1-1-store-content-coverage": {
+   "title": "Cover Space Store retained content operations",
+   "deps": [
+    "P0-4"
+   ],
+   "paths": [
+    "packages/client/ui-space/tests/project-workbench.host.spec.ts",
+    "packages/client/ui-space/tests/space-comments.host.spec.ts",
+    "packages/client/ui-space/tests/project-native-open.host.spec.ts"
+   ],
+   "out": "Exercise coherent retained content read, save or authorization paths through actual Store and Host fixtures.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "The measured affected-file map has uncovered paths in these existing fixtures."
+  },
+  "space-registry-validated-projections": {
+   "title": "Reuse validated search pages and revalidation predecessor",
+   "deps": [
+    "space-registry-coverage-delegation"
+   ],
+   "paths": [
+    "packages/workspace/space/src/index.ts"
+   ],
+   "out": "Remove only the impossible missing page fallback after complete search index proof and the impossible missing predecessor fallback after revalidation validation.",
+   "verify": "Independent review, owning search and revalidation tests, scoped TypeScript and exact affected gates.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Independent call-chain and exact V8 evidence proved both branches redundant under the approved private invariant policy."
+  },
+  "space-registry-coverage-admission-edges": {
+   "title": "Cover live page and Session admission conflicts",
+   "deps": [
+    "space-registry-coverage-execution-views"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise duplicate agent and Session ownership, project input and human access conflicts via actual retained Registry fixtures.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply",
+    "space-peer-auth"
+   ],
+   "reason": "The exact map has uncovered cases in these existing fixtures."
+  },
+  "space-controller-coverage-member-settings": {
+   "title": "Cover Space membership and settings through Host",
+   "deps": [
+    "space-controller-coverage-agent-tools"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/space-controller.host.spec.ts"
+   ],
+   "out": "Exercise coherent live Host membership and settings actions, verifying role and revision changes and current authorization.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The exact map has uncovered cases in these existing fixtures."
   }
  },
  "approvedDecisions": {
