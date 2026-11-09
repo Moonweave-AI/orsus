@@ -2,7 +2,7 @@
 /** The database page hands a saved view of a kind it cannot draw to the `space.database.view` slot. */
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { afterEach, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { api } from './space-api.ts'
 import { zh, type SpaceKey } from '../src/client/locales.ts'
 import { SpaceScreenStore, createSpaceActions } from '../src/client/store.ts'
@@ -17,7 +17,12 @@ function translate(key: SpaceKey, values?: Record<string, string | number>): str
   return text
 }
 
-async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactNode) => ReactNode) {
+function isOwner(value: unknown): value is SpaceViewOwnerProps {
+  return typeof value === 'object' && value !== null && 'view' in value && 'rows' in value
+}
+
+async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactNode) => ReactNode, kind = 'mind-map',
+  hasViewRenderer?: (kind: string) => boolean) {
   const host = await api()
   host.space.registerViewKind('mind-map', { validate: () => null })
   const store = new SpaceScreenStore(host.api)
@@ -25,7 +30,7 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
   await store.createDatabase('Tasks', 'Stage', 'Due')
   await store.addRow('First row')
   await store.saveDatabaseView({
-    name: 'Map', kind: 'mind-map', filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
+    name: 'Map', kind, filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
   })
   const missing = (what: string) => async () => { throw new Error(`No ${what} expected in this scenario`) }
   render(
@@ -41,10 +46,11 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
       loadDirectories={missing('directory catalog')}
       pickDirectory={missing('folder picker')}
       loadPermissionPresets={host.loadPermissionPresets}
-      renderSlot={((name: string, owner: SpaceViewOwnerProps, options?: { fallback?: ReactNode }) => {
-        if (name !== 'space.database.view') throw new Error(`Unexpected slot ${name}`)
+      hasViewRenderer={hasViewRenderer}
+      renderSlot={(name: string, owner: unknown, options?: { fallback?: ReactNode }): ReactNode => {
+        if (name !== 'space.database.view' || !isOwner(owner)) throw new Error(`Unexpected slot ${name}`)
         return renderView(owner, options?.fallback)
-      }) as never}
+      }}
       renderFactorySlot={() => { throw new Error('No document factory expected in this scenario') }}
       loadModels={missing('model catalog')}
       actions={createSpaceActions(store)}
@@ -57,6 +63,29 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
   )
   return { host, store }
 }
+
+it('hands the renderer the rows with their descendants and only their values, for a drawable kind with a registered renderer', async () => {
+  const seen: SpaceViewOwnerProps[] = []
+  const { host, store } = await mounted((owner) => {
+    seen.push(owner)
+    return <p>drawn board</p>
+  }, 'board', kind => kind === 'board')
+  try {
+    await screen.findByText('drawn board')
+    const first = store.getSnapshot().snapshot!.pages.find(page => page.title === 'First row')!
+    const state = store.getSnapshot().snapshot!
+    const spaceId = state.space.id
+    await host.space.createPage({ spaceId, title: 'Subtask', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', parentId: first.id })
+    await host.space.createPage({ spaceId, title: 'Elsewhere', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    await act(async () => { await store.refresh() })
+    const latest = seen.at(-1)!
+    expect(latest.rows.map(row => row.title)).toEqual(['First row', 'Subtask'])
+    await act(async () => { await store.setCell(first.id, latest.properties[0]!.id, 'Doing', null) })
+    expect(seen.at(-1)!.values).toEqual([expect.objectContaining({ pageId: first.id, text: 'Doing' })])
+  } finally {
+    await host.dispose()
+  }
+})
 
 it('shows the slot fallback notice for a saved view of a kind no plugin draws', async () => {
   const { host } = await mounted((_owner, fallback) => fallback)

@@ -4903,11 +4903,11 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     key: 'space.database.view',
     kind: 'single',
     scope: 'root',
-    summary: 'Display of the selected saved view of a kind the database page cannot draw.',
-    doc: 'Display of the selected saved view of a kind the database page cannot draw. Without an occupant the page shows a notice.',
+    summary: 'Display of the selected saved view when the kind has a registered renderer or the page cannot draw it.',
+    doc: 'Display of the selected saved view when the kind has a registered renderer\nor the page cannot draw it. Without an occupant the page shows a notice.',
     registerOptions: [],
     ownerProps: [
-      '/** Data the database page passes for a saved view it cannot draw itself. */\nexport interface SpaceViewOwnerProps {\n  /** Selected saved view; `kind` names the renderer and `config` is its typed configuration, null for flat-field views. */\n  readonly view: ViewRecord & { readonly id: string }\n  /** Property definitions of the view\'s database. */\n  readonly properties: DatabaseRecord[\'properties\']\n  /** Active rows of the database, before the view applies its own filter and grouping. */\n  readonly rows: readonly SpaceViewRow[]\n  /** Stored cell values of all rows. */\n  readonly values: SpaceSnapshot[\'propertyValues\']\n  /** Open a row page. */\n  readonly onOpen: (pageId: string) => void\n}',
+      '/** Data the database page passes to the renderer of the selected saved view. */\nexport interface SpaceViewOwnerProps {\n  /** Selected saved view; `kind` names the renderer and `config` is its typed configuration, null for flat-field views. */\n  readonly view: ViewRecord & { readonly id: string }\n  /**\n   * Property definitions of the view\'s database. A configuration may name a property that was removed after the view\n   * was saved; a renderer ignores references that match no definition.\n   */\n  readonly properties: DatabaseRecord[\'properties\']\n  /**\n   * Active rows of the database and their active descendants in tree order (a row\'s `parentId` names its parent row),\n   * before the view applies its own filter and grouping.\n   */\n  readonly rows: readonly SpaceViewRow[]\n  /** Stored cell values of `rows` only. */\n  readonly values: SpaceSnapshot[\'propertyValues\']\n  /** Open a row page. */\n  readonly onOpen: (pageId: string) => void\n}',
     ],
     ownerPropsReferences: [
       'DatabaseRecord',
@@ -4935,14 +4935,14 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'space.database.view\', () => ctx.slots.register(\n      { name: \'space.database.view\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:29',
+    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:39',
   },
   {
     key: 'space.view',
     kind: 'keyed',
     scope: 'root',
     summary: 'Renderer of one view kind; the registration `key` is the kind.',
-    doc: 'Renderer of one view kind; the registration `key` is the kind. A kind with no renderer shows an install notice.',
+    doc: 'Renderer of one view kind; the registration `key` is the kind.\nA kind with no renderer shows an install notice.',
     registerOptions: [
       {
         name: 'key',
@@ -4952,7 +4952,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       },
     ],
     ownerProps: [
-      '/** Data the database page passes for a saved view it cannot draw itself. */\nexport interface SpaceViewOwnerProps {\n  /** Selected saved view; `kind` names the renderer and `config` is its typed configuration, null for flat-field views. */\n  readonly view: ViewRecord & { readonly id: string }\n  /** Property definitions of the view\'s database. */\n  readonly properties: DatabaseRecord[\'properties\']\n  /** Active rows of the database, before the view applies its own filter and grouping. */\n  readonly rows: readonly SpaceViewRow[]\n  /** Stored cell values of all rows. */\n  readonly values: SpaceSnapshot[\'propertyValues\']\n  /** Open a row page. */\n  readonly onOpen: (pageId: string) => void\n}',
+      '/** Data the database page passes to the renderer of the selected saved view. */\nexport interface SpaceViewOwnerProps {\n  /** Selected saved view; `kind` names the renderer and `config` is its typed configuration, null for flat-field views. */\n  readonly view: ViewRecord & { readonly id: string }\n  /**\n   * Property definitions of the view\'s database. A configuration may name a property that was removed after the view\n   * was saved; a renderer ignores references that match no definition.\n   */\n  readonly properties: DatabaseRecord[\'properties\']\n  /**\n   * Active rows of the database and their active descendants in tree order (a row\'s `parentId` names its parent row),\n   * before the view applies its own filter and grouping.\n   */\n  readonly rows: readonly SpaceViewRow[]\n  /** Stored cell values of `rows` only. */\n  readonly values: SpaceSnapshot[\'propertyValues\']\n  /** Open a row page. */\n  readonly onOpen: (pageId: string) => void\n}',
     ],
     ownerPropsReferences: [
       'DatabaseRecord',
@@ -4978,7 +4978,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'space.view\', () => ctx.slots.register(\n      { name: \'space.view\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-space-views/src/client/slots.ts:16',
+    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:44',
   },
   {
     key: 'tool.call.images',

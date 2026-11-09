@@ -69,6 +69,7 @@ import { SpaceDocumentBlock, SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceDatabaseView } from './SpaceDatabaseView.tsx'
 import './SpaceViewSlot.ts'
+import { databaseRows, rowValues } from './view-rows.ts'
 
 /** Translate one space-page key. */
 export type SpaceTranslate = (key: SpaceKey, values?: Record<string, string | number>) => string
@@ -93,6 +94,7 @@ export function SpacePage({
   openSession,
   renderFactorySlot,
   renderSlot,
+  hasViewRenderer,
   loadModels,
   loadPermissionPresets,
   loadDirectories,
@@ -642,13 +644,17 @@ export function SpacePage({
                   properties={databaseProperties}
                   dependencies={snapshot?.dependencies ?? []}
                   views={snapshot?.views ?? []}
-                  renderForeignView={view => renderSlot('space.database.view', {
-                    view,
-                    properties: databaseProperties,
-                    rows: activePages.filter(item => item.parentId === page.id),
-                    values: propertyValues,
-                    onOpen: openPage,
-                  }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })}
+                  hasViewRenderer={hasViewRenderer}
+                  renderView={(view) => {
+                    const viewRows = databaseRows(activePages, page.id)
+                    return renderSlot('space.database.view', {
+                      view,
+                      properties: databaseProperties,
+                      rows: viewRows,
+                      values: rowValues(propertyValues, viewRows),
+                      onOpen: openPage,
+                    }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })
+                  }}
                   selectedViewId={screen.selectedViewId}
                   t={t}
                   onSelectView={(id) => {

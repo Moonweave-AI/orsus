@@ -80,9 +80,9 @@ type Assignment = {
   readonly onAssign: (pageId: string, agentId: string | null) => Promise<void>
   readonly onExecute: (pageId: string) => Promise<boolean>
 }
-/** Shared persisted-database or explicit record-query presentation and authorized row operations. */
-/** Saved view of any kind; `kind` outside the drawable set routes the view to `renderForeignView`. */
+/** Saved view of any kind; a kind this component cannot draw, or one with a registered renderer, goes to `renderView`. */
 type ViewSummary = Omit<View, 'kind'> & { kind: string }
+/** Shared persisted-database or explicit record-query presentation and authorized row operations. */
 export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfiguration & {
   readonly schemaRevision?: number
   readonly onSaveProperty?: (input: {
@@ -109,10 +109,12 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
     fromTaskPageId: string
     toTaskPageId: string
   }[]
-  /** Saved views of every kind. Kinds outside `LEGACY_VIEW_KINDS` get a tab and are drawn by `renderForeignView`. */
+  /** Saved views of every kind, in tab order. */
   readonly views: readonly V[]
-  /** Draw the selected view of a kind this component cannot draw in place of the toolbar and rows. */
-  renderForeignView?(view: V): ReactNode
+  /** Whether a plugin renderer is registered for a view kind; a registered renderer takes over even a kind drawn here. */
+  readonly hasViewRenderer?: ((kind: string) => boolean) | undefined
+  /** Draw the selected view in place of the toolbar and rows when its kind is outside `LEGACY_VIEW_KINDS` or has a registered renderer. */
+  readonly renderView?: ((view: V) => ReactNode) | undefined
   readonly selectedViewId: string | null
   readonly onSelectView: (id: string | null) => void
   readonly onCreateView?: (view: { name: string; kind: Kind }) => Promise<boolean>
@@ -174,11 +176,11 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
     properties,
     onView: commitView,
   } = props
-  const ownViews = views.filter(view => view.databasePageId === databaseId)
-  const savedViews = ownViews.flatMap(view => isLegacyViewKind(view.kind) ? [{ ...view, kind: view.kind }] : [])
-  const foreignViews = props.queryRows === undefined ? ownViews.filter(view => !isLegacyViewKind(view.kind)) : []
-  const selectedForeign = foreignViews.find(view => view.id === selectedViewId)
-  const selected = selectedForeign !== undefined ? undefined : savedViews.find(view => view.id === selectedViewId) ?? savedViews[0]
+  const savedViews = props.queryRows === undefined ? views.filter(view => view.databasePageId === databaseId) : []
+  const selected = savedViews.find(view => view.id === selectedViewId) ?? savedViews[0]
+  const selectedRouted = selected !== undefined && (!isLegacyViewKind(selected.kind) || props.hasViewRenderer?.(selected.kind) === true)
+    ? selected
+    : undefined
   const onView = (patch: Filter) => {
     if (props.queryRows !== undefined) { setQueryFilter(patch); return }
     if (selected !== undefined) onSelectView(selected.id)
@@ -191,7 +193,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   const [search, setSearch] = useState('')
   const [queryKind, setQueryKind] = useState<Kind>('table')
   const [queryFilter, setQueryFilter] = useState<Filter>({ ...EMPTY_FILTER, showAssignee: true })
-  const kind = props.queryRows === undefined ? selected?.kind ?? 'table' : queryKind
+  const kind = props.queryRows === undefined ? (selected !== undefined && isLegacyViewKind(selected.kind) ? selected.kind : 'table') : queryKind
   const filter = props.queryRows === undefined ? selected ?? EMPTY_FILTER : queryFilter
   let rows = props.queryRows === undefined
     ? props.pages.filter(page => page.parentId === databaseId && page.lifecycle === 'active')
@@ -238,7 +240,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
             <button
               type="button"
               role="tab"
-              aria-selected={selected === undefined && selectedForeign === undefined}
+              aria-selected={selected === undefined}
               className={css.tab}
               onClick={() => {
                 onSelectView(null)
@@ -248,7 +250,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
               {t('view.table')}
             </button>
           ) : null}
-          {(props.queryRows === undefined ? savedViews : []).map(view => (
+          {savedViews.map(view => (
             <button
               key={view.id}
               type="button"
@@ -259,22 +261,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                 onSelectView(view.id)
               }}
             >
-              <ViewIcon kind={view.kind} />
-              <span>{view.name}</span>
-            </button>
-          ))}
-          {foreignViews.map(view => (
-            <button
-              key={view.id}
-              type="button"
-              role="tab"
-              aria-selected={selectedForeign?.id === view.id}
-              className={css.tab}
-              onClick={() => {
-                onSelectView(view.id)
-              }}
-            >
-              <IconFlatListOutlineRegular />
+              {isLegacyViewKind(view.kind) ? <ViewIcon kind={view.kind} /> : <IconFlatListOutlineRegular />}
               <span>{view.name}</span>
             </button>
           ))}
@@ -338,7 +325,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
           </form>
         </Menu>}
       </div>
-      {selectedForeign !== undefined ? props.renderForeignView?.(selectedForeign) : <>
+      {selectedRouted !== undefined ? props.renderView?.(selectedRouted) : <>
         <div className={css.toolbar}>
           <div className={css.tools}>
             {(['filter', 'sort', 'group'] as const).map((control) => {
@@ -563,8 +550,8 @@ function DatabaseChart({ series, kind, label, t }: { series: readonly { label: s
     <table className={css.chartValues}><tbody>{data.map(item => <tr key={item.name}><th scope="row">{item.name}</th><td>{item.value}</td></tr>)}</tbody></table>
   </figure>
 }
-function DatabaseBody(
-  props: DatabaseProps & {
+function DatabaseBody<V extends ViewSummary = ViewSummary>(
+  props: DatabaseProps<V> & {
     rows: readonly Row[]
     filter: Filter
     kind: Kind

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Saved views of kinds the database page cannot draw get a tab and are drawn by the page owner's callback. */
+/** A saved view of a kind the page cannot draw, or with a registered renderer, is drawn by the page owner's callback. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SpaceDatabaseView, type DatabaseProps } from '../src/client/SpaceDatabaseView.tsx'
@@ -18,6 +18,7 @@ const foreign = [
   { id: 'plan', databasePageId: 'db', name: 'Plan', kind: 'gantt', ...flat },
   { id: 'other-db', databasePageId: 'elsewhere', name: 'Elsewhere', kind: 'gantt', ...flat },
 ]
+const other = { id: 'second', databasePageId: 'db', name: 'Second', kind: 'workload', ...flat }
 
 function props(overrides: Partial<DatabaseProps>): DatabaseProps {
   return {
@@ -28,25 +29,23 @@ function props(overrides: Partial<DatabaseProps>): DatabaseProps {
   }
 }
 
-it('selects a foreign view tab and draws it in place of the toolbar and rows', () => {
+it('selects a view of an undrawable kind and draws it in place of the toolbar and rows', () => {
   const onSelectView = vi.fn()
-  const renderForeignView = vi.fn((view: { id: string }) => <p>drawn {view.id}</p>)
-  const { rerender } = render(<SpaceDatabaseView {...props({ views: foreign, renderForeignView, onSelectView })} />)
-  expect(screen.getByRole('tab', { name: 'Plan' }).getAttribute('aria-selected')).toBe('false')
-  expect(screen.getByRole('tab', { name: 'Table' }).getAttribute('aria-selected')).toBe('true')
-  expect(screen.queryByRole('tab', { name: 'Elsewhere' })).toBeNull()
-  expect(screen.getByLabelText(translate('db.search'))).toBeTruthy()
-  fireEvent.click(screen.getByRole('tab', { name: 'Plan' }))
-  expect(onSelectView).toHaveBeenCalledWith('plan')
-  rerender(<SpaceDatabaseView {...props({ views: foreign, renderForeignView, onSelectView, selectedViewId: 'plan' })} />)
+  const renderView = vi.fn((view: { id: string }) => <p>drawn {view.id}</p>)
+  const { rerender } = render(<SpaceDatabaseView {...props({ views: foreign, renderView, onSelectView })} />)
   expect(screen.getByRole('tab', { name: 'Plan' }).getAttribute('aria-selected')).toBe('true')
-  expect(screen.getByRole('tab', { name: 'Table' }).getAttribute('aria-selected')).toBe('false')
+  expect(screen.queryByRole('tab', { name: 'Table' })).toBeNull()
+  expect(screen.queryByRole('tab', { name: 'Elsewhere' })).toBeNull()
   expect(screen.getByText('drawn plan')).toBeTruthy()
   expect(screen.queryByLabelText(translate('db.search'))).toBeNull()
-  expect(renderForeignView).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'plan', kind: 'gantt' }))
+  expect(renderView).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'plan', kind: 'gantt' }))
+  rerender(<SpaceDatabaseView {...props({ views: [...foreign, other], renderView, onSelectView, selectedViewId: 'second' })} />)
+  expect(screen.getByRole('tab', { name: 'Second' }).getAttribute('aria-selected')).toBe('true')
+  fireEvent.click(screen.getByRole('tab', { name: 'Plan' }))
+  expect(onSelectView).toHaveBeenCalledWith('plan')
 })
 
-it('draws nothing for a selected foreign view without a render callback and ignores foreign views of a query collection', () => {
+it('draws nothing for a selected undrawable view without a render callback and ignores views of a query collection', () => {
   const { rerender } = render(<SpaceDatabaseView {...props({ views: foreign, selectedViewId: 'plan' })} />)
   expect(screen.getByRole('tab', { name: 'Plan' }).getAttribute('aria-selected')).toBe('true')
   expect(screen.queryByLabelText(translate('db.search'))).toBeNull()
@@ -55,10 +54,22 @@ it('draws nothing for a selected foreign view without a render callback and igno
   expect(screen.getByLabelText(translate('db.search'))).toBeTruthy()
 })
 
-it('keeps a drawable saved view selected beside a foreign view tab', () => {
+it('lets a registered renderer take over a drawable kind and keeps flat rendering when none is registered', () => {
+  const board = { id: 'lanes', databasePageId: 'db', name: 'Lanes', kind: 'board', ...flat }
   const table = { id: 'main', databasePageId: 'db', name: 'Main', kind: 'table', ...flat }
-  render(<SpaceDatabaseView {...props({ views: [table, ...foreign], renderForeignView: view => <p>drawn {view.id}</p> })} />)
-  expect(screen.getByRole('tab', { name: 'Main' }).getAttribute('aria-selected')).toBe('true')
-  expect(screen.getByRole('tab', { name: 'Plan' }).getAttribute('aria-selected')).toBe('false')
-  expect(screen.queryByText('drawn plan')).toBeNull()
+  const renderView = vi.fn((view: { id: string }) => <p>drawn {view.id}</p>)
+  const hasViewRenderer = vi.fn((kind: string) => kind === 'board')
+  const { rerender } = render(<SpaceDatabaseView {...props({ views: [table, board], selectedViewId: 'lanes', renderView, hasViewRenderer })} />)
+  expect(hasViewRenderer).toHaveBeenCalledWith('board')
+  expect(screen.getByText('drawn lanes')).toBeTruthy()
+  expect(screen.queryByLabelText(translate('db.search'))).toBeNull()
+  rerender(<SpaceDatabaseView {...props({ views: [table, board], selectedViewId: 'main', renderView, hasViewRenderer })} />)
+  expect(screen.getByLabelText(translate('db.search'))).toBeTruthy()
+  expect(screen.queryByText(/^drawn/)).toBeNull()
+  renderView.mockClear()
+  rerender(<SpaceDatabaseView {...props({ views: [table, board], selectedViewId: 'lanes', renderView, hasViewRenderer: () => false })} />)
+  expect(screen.getByLabelText(translate('db.search'))).toBeTruthy()
+  rerender(<SpaceDatabaseView {...props({ views: [table, board], selectedViewId: 'lanes', renderView })} />)
+  expect(screen.getByLabelText(translate('db.search'))).toBeTruthy()
+  expect(renderView).not.toHaveBeenCalled()
 })

@@ -53,6 +53,15 @@ const flat = { filterPropertyId: null, filterEquals: null, sortPropertyId: null,
 describe('ViewKindRegistry', () => {
   const always = () => true
 
+  it('reports a throwing validator as an invalid configuration', () => {
+    const registry = new ViewKindRegistry()
+    registry.register('fragile', { validate: () => { throw new Error('boom') } })
+    registry.register('careless', { validate: () => { throw 'plain' } })
+    expect(registry.check('fragile', {}, always)).toEqual({ ok: false, code: 'view/invalid-config',
+      message: "view kind 'fragile': the validator of kind 'fragile' failed: boom" })
+    expect(registry.check('careless', {}, always)).toMatchObject({ ok: false, message: expect.stringContaining('plain') })
+  })
+
   it('recognizes the kinds the shipped database page renders', () => {
     expect(isLegacyViewKind('dashboard')).toBe(true)
     expect(isLegacyViewKind('gantt')).toBe(false)
@@ -224,6 +233,23 @@ describe('saved view configuration in the Space ledger', () => {
       expect(saved).toMatchObject({ kind, config })
       expect(registry.snapshot(space.id).views.find(item => item.id === saved.id)).toMatchObject({ kind, config })
     }
+  })
+
+  it('keeps a view writable after a property its configuration names is removed', async () => {
+    const { registry, space, page, database, stage, start } = await boot()
+    const config = { columnBy: stage, wipLimits: {}, filter: [] }
+    const stored = await registry.saveView({ spaceId: space.id, databasePageId: page.id, name: 'Board', kind: 'board', config, ...flat })
+    await registry.removePropertyDefinition({ pageId: page.id, scope: 'database', propertyId: stage,
+      expectedRevision: database.revision, actorId: 'owner' })
+    const { config: _omitted, ...withoutConfig } = stored
+    const renamed = await registry.saveView({ ...withoutConfig, name: 'Renamed' }, stored.id, 'owner')
+    expect(renamed).toMatchObject({ name: 'Renamed', config })
+    const resent = await registry.saveView({ ...stored, name: 'Resent' }, stored.id, 'owner')
+    expect(resent).toMatchObject({ name: 'Resent', config })
+    await expect(registry.saveView({ ...stored, config: { columnBy: stage, wipLimits: { Doing: 1 }, filter: [] } }, stored.id, 'owner'))
+      .rejects.toThrow(/unknown property/)
+    await expect(registry.saveView({ ...stored, config: { columnBy: start, wipLimits: {}, filter: [] } }, stored.id, 'owner'))
+      .resolves.toMatchObject({ config: { columnBy: start } })
   })
 
   it('refuses invalid, dangling, unregistered, and mismatched writes without changing the stored view', async () => {

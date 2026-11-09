@@ -31,11 +31,12 @@ describe('ViewInstallNotice', () => {
     render(<ViewInstallNotice kind="gantt" t={makeTranslate(en)} />)
     expect(screen.getByRole('status').textContent).toContain('This view cannot be shown')
     expect(screen.getByRole('status').textContent).toContain('"gantt" come from @moonweaveai/dsh-experimental-client-ui-space-views')
+    expect(screen.getByRole('status').textContent).toContain('Plugins page')
   })
 
   it('says no installed plugin shows an unknown kind, in Chinese too', () => {
     render(<ViewInstallNotice kind="mind-map" t={makeTranslate(zh)} />)
-    expect(screen.getByRole('status').textContent).toBe('无法显示此视图没有已安装的插件能显示“mind-map”视图。已保存的视图配置保持不变')
+    expect(screen.getByRole('status').textContent).toBe('无法显示此视图没有已安装的插件能显示“mind-map”视图。请在“插件”页面安装或启用能显示它的插件。已保存的视图配置保持不变')
   })
 })
 

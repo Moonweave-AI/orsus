@@ -4312,6 +4312,8 @@ export default class SpaceRegistry extends Service {
 
   /**
    * Save one database view. Filtering and sorting do not change page status.
+   * A kind needs a registered validator and a valid `config`. A `config` equal to the stored one of an unchanged kind
+   * skips the property-reference check, so removing a property never blocks rewriting the view.
    * @param input - view fields.
    * @param viewId - existing view to update; omitted creates a view.
    * @param actorId - explicit remote writer; omitted only by already-authorized compound operations.
@@ -4326,10 +4328,13 @@ export default class SpaceRegistry extends Service {
     if (database === undefined || database.spaceId !== input.spaceId) throw new SpaceStateError('page/not-found',
       'database does not exist in this space')
     const id = viewId ?? randomUUID()
-    const config = input.config !== undefined ? input.config : existing?.kind === input.kind ? existing.config : null
+    const kept = existing?.kind === input.kind ? existing.config : null
+    const config = input.config !== undefined ? input.config : kept
+    const carried = isDeepStrictEqual(config, kept)
     const properties = new Set(database.properties.map(property => property.id))
     const systemFields = new Set<string>(Object.values(databaseSystemFields))
-    const check = this.viewKinds.check(input.kind, config, ref => properties.has(ref) || systemFields.has(ref))
+    const check = this.viewKinds.check(input.kind, config,
+      ref => carried || properties.has(ref) || systemFields.has(ref))
     if (!check.ok) throw new SpaceStateError(check.code, check.message)
     const value = viewRecord.parse({ ...existing, ...input, config })
     await this.requireViews().put(id, value)

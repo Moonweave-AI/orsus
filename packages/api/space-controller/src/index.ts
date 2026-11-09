@@ -2320,7 +2320,7 @@ export class SpaceController extends TypertRemoteService {
   /**
    * Create or update a named view without replacing other views.
    * A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config`
-   * keeps the stored configuration of an unchanged kind.
+   * keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.
    * @param request - view fields.
    * @returns the stored view.
    */

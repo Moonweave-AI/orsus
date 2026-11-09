@@ -14,6 +14,7 @@ import type {} from '@moonweaveai/dsh-client-ui-chat/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { spaceSessionHierarchy } from './session-hierarchy.ts'
+import { hasKindRenderer } from './view-rows.ts'
 import { TeamsIcon } from './SpaceTeams.tsx'
 import { SpaceTeamWorkbench } from './SpaceTeamWorkbench.tsx'
 import { SpaceTeamContext, type TeamAssistantSelection, type SpaceTeamContextInjected } from './SpaceTeamContext.tsx'
@@ -278,6 +279,7 @@ export function apply(ctx: ClientContext): void {
     hooks: {
       space: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
     },
+    hasViewRenderer: (kind: string) => hasKindRenderer(ctx.slots.entriesOfSlot('space.view'), kind),
     loadDirectories: () => {
       const state = ctx.workspaces.list.getSnapshot()
       if (state.phase !== 'ready') return Promise.reject(new Error(t('mount.unavailable')))
@@ -469,6 +471,8 @@ export type SpaceInjected = InjectFace<{
   loadPermissionPresets: () => Promise<PermissionCatalog>
   loadDirectories: () => Promise<readonly { id: string; title: string; path: string }[]>
   pickDirectory: () => Promise<{ id: string; title: string; path: string } | null>
+  /** Whether a plugin renders a saved-view kind; a registered renderer replaces the page's own drawing of that kind. */
+  hasViewRenderer?: ((kind: string) => boolean) | undefined
   loadModels: () => Promise<ModelCatalog>
 }>
 
