@@ -26,7 +26,7 @@ ClickUp 的层级映射到现有 Space 对象上。工作区是现有的 workspa
 
 保存视图在现有 `table` 之外增加 `list`、`board`、`gantt`、`calendar`、`workload`、`form` 和 `activity` 类型。Host 校验每种类型的配置；客户端插件通过 `ui-slots` 为每种类型注册渲染器。视图类型联合可合并扩展：读取方遇到未知类型时显示由哪个插件提供它，并且不修改保存的配置。看板和甘特视图在 2,000 条记录下保持流畅，该目标加入 `benchmarks/`。
 
-```ts
+```ts ignore-check
 type SavedViewConfig =
   | { readonly kind: 'table'; readonly columns: readonly PropertyRef[]; readonly sort: readonly SortSpec[]; readonly filter: FilterSpec; readonly groupBy?: PropertyRef }
   | { readonly kind: 'list'; readonly groupBy: PropertyRef; readonly columns: readonly PropertyRef[]; readonly expandSubtasks: boolean; readonly filter: FilterSpec }

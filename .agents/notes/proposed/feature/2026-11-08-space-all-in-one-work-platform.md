@@ -26,7 +26,7 @@ Every person-valued field uses `MemberRef`, which names either a human principal
 
 Saved views gain the kinds `list`, `board`, `gantt`, `calendar`, `workload`, `form`, and `activity` beside the existing `table`. The Host validates each kind's configuration; a client plugin registers the renderer for each kind through `ui-slots`. The view kind union is merge-extensible: a reader that meets an unknown kind shows which plugin provides it and does not alter the saved configuration. Board and Gantt views remain responsive at 2,000 records, and that target is added to `benchmarks/`.
 
-```ts
+```ts ignore-check
 type SavedViewConfig =
   | { readonly kind: 'table'; readonly columns: readonly PropertyRef[]; readonly sort: readonly SortSpec[]; readonly filter: FilterSpec; readonly groupBy?: PropertyRef }
   | { readonly kind: 'list'; readonly groupBy: PropertyRef; readonly columns: readonly PropertyRef[]; readonly expandSubtasks: boolean; readonly filter: FilterSpec }

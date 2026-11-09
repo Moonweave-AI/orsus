@@ -1,0 +1,141 @@
+/**
+ * Typed resident failures. Each class carries a stable `code` for handling and
+ * structured fields for the caller; message text is for display only.
+ * @module @moonweaveai/dsh-experimental-resident/src/errors
+ */
+
+import type { ResidentId } from './types.ts'
+
+/** Base of every failure the resident registry raises on purpose. */
+export abstract class ResidentError extends Error {
+  /** Stable discriminant; switch on it instead of parsing `message`. */
+  abstract readonly code: string
+
+  /**
+   * @param message - display text naming the operation and the safe next step.
+   * @param options - standard error options.
+   */
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = new.target.name
+  }
+}
+
+/** No resident has the requested id. Nothing was written. */
+export class ResidentNotFound extends ResidentError {
+  readonly code = 'not-found'
+
+  /** @param residentId - the id that matched no stored resident. */
+  constructor(readonly residentId: ResidentId) {
+    super(`No resident has id '${residentId}'.`)
+  }
+}
+
+/** The operation needs a resident that is not archived. Nothing was written. */
+export class ResidentArchived extends ResidentError {
+  readonly code = 'archived'
+
+  /**
+   * @param residentId - the archived resident.
+   * @param operation - the refused operation, for display.
+   */
+  constructor(readonly residentId: ResidentId, operation: string) {
+    super(`Resident '${residentId}' is archived and cannot ${operation}.`)
+  }
+}
+
+/**
+ * The charter amendment named a revision other than the current one. Nothing
+ * was written; read the resident again and resubmit against `current`.
+ */
+export class CharterRevisionConflict extends ResidentError {
+  readonly code = 'revision-conflict'
+
+  /**
+   * @param residentId - the resident whose charter was amended.
+   * @param expected - the revision the caller based the amendment on.
+   * @param current - the stored current revision.
+   */
+  constructor(readonly residentId: ResidentId, readonly expected: number, readonly current: number) {
+    super(
+      `Charter of resident '${residentId}' is at revision ${current}, not ${expected}. `
+      + 'Read the resident again and resubmit the amendment against the current revision.',
+    )
+  }
+}
+
+/** Provisioning would exceed `maxResidents` non-archived residents. Nothing was written. */
+export class ResidentLimitReached extends ResidentError {
+  readonly code = 'limit-reached'
+
+  /** @param limit - the configured `maxResidents`. */
+  constructor(readonly limit: number) {
+    super(`The deployment already has ${limit} non-archived residents. Archive one or raise maxResidents.`)
+  }
+}
+
+/** One field of a rejected input. */
+export interface ResidentInputIssue {
+  /** Dotted path to the field, empty for the whole input. */
+  readonly path: string
+  /** What is wrong with the field. */
+  readonly message: string
+}
+
+/**
+ * The input does not satisfy the stored record schemas, for example an empty
+ * name. Nothing was written; correct every listed field and resubmit.
+ */
+export class ResidentInputInvalid extends ResidentError {
+  readonly code = 'input-invalid'
+
+  /** @param issues - every rejected field, in schema order. */
+  constructor(readonly issues: readonly ResidentInputIssue[]) {
+    super(
+      `The resident input is invalid (${issues.length} issue${issues.length === 1 ? '' : 's'}): `
+      + issues.map(issue => `${issue.path === '' ? '(input)' : issue.path}: ${issue.message}`).join('; ')
+      + '. Nothing was written.',
+    )
+  }
+}
+
+/** Work threads are not provided by this registry. Nothing was written. */
+export class ResidentThreadsUnavailable extends ResidentError {
+  readonly code = 'threads-unavailable'
+
+  constructor() {
+    super('This resident registry does not provide work threads yet.')
+  }
+}
+
+/** One inconsistency found in stored resident data. */
+export interface ResidentStoreIssue {
+  /**
+   * `unknown-resident`: a charter revision names a resident that is not stored.
+   * `missing-revision`: a resident's revision 1 through current is not all stored.
+   * `key-mismatch`: a record's storage key differs from the resident id (and revision) it carries.
+   */
+  readonly kind: 'unknown-resident' | 'missing-revision' | 'key-mismatch'
+  /** Resident id as stored, which can be unknown. */
+  readonly residentId: string
+  /** Absent for a resident record whose key mismatches. */
+  readonly revision?: number
+}
+
+/**
+ * Stored resident data references something that is not stored, so the
+ * registry did not start. The stored data is unchanged; restore it from backup
+ * or repair the listed records, then start the plugin again.
+ */
+export class ResidentStoreInvalid extends ResidentError {
+  readonly code = 'store-invalid'
+
+  /** @param issues - every inconsistency found, ordered by resident id and revision. */
+  constructor(readonly issues: readonly ResidentStoreIssue[]) {
+    super(
+      `Stored resident data is inconsistent (${issues.length} issue${issues.length === 1 ? '' : 's'}): `
+      + issues.map(issue => `${issue.kind} for resident '${issue.residentId}'${issue.revision === undefined ? '' : ` revision ${issue.revision}`}`).join('; ')
+      + '. The registry did not start.',
+    )
+  }
+}

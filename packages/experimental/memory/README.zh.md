@@ -1,0 +1,148 @@
+---
+description: "面向编写 memory provider 与消费方的开发者：resident 记忆的 ctx.memory Service Definition，含有效时间事实、可信等级与 as-of 召回。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-memory
+
+[English](README.md) | 中文
+
+## 概述
+
+`ctx.memory` 把 resident 所知的内容存为事实，每条事实带有有效区间、来源 Session 事件和可信等级。召回可在任意时刻对事实求值，因此失效的事实不再出现在当前召回中，却仍可读取其过去。本包定义抽象服务、共享值类型，以及每个 provider 都要应用的纯函数；它本身不存储任何内容。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+消费方读取 `ctx.memory`；provider 包继承 `MemoryService` 并作为插件加载，每个 context 一个 provider。本包不声明配置：权重、调度与存储路径属于 provider。
+
+这是库式的 Service Definition，没有默认 provider。本包不导出插件，`MemoryService` 又是抽象类，因此加载本包什么也不会注册，对未定义的 `ctx.memory` 的首次消费调用会失败。由于没有可在组合行中点名的导出类，像 `dsh-jobs` 那样的 `new.target` 守卫永远不会触发。请改为加载 `memory-sqlite` 等 provider。
+
+| 方法 | 用途 |
+|---|---|
+| `recall(query)` | 与 `text` 和 `entities` 相关、在 `asOf` 时成立的事实 |
+| `remember(write)` | 存储一条事实，返回其 `FactId` |
+| `invalidate(id, at, reason, actor)` | 自 `at` 起使事实退出召回，但不删除 |
+| `consolidate(resident, window)` | 合并重复、使被矛盾的事实失效、衰减未使用的事实、刷新自我摘要 |
+| `listCurrent(resident, page)` | 当前成立的事实，最新优先，分页返回 |
+| `recordEpisode(episode)` | 存储某个 Session 事件区间的摘要 |
+
+### 事实与时间
+
+事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。
+
+`invalidate` 设置 `invalidAt` 并保留记录。`at` 可以在过去或未来，且不得早于该事实的 `validFrom`。事实只会被失效一次，首次失效被保留。携带 `supersedes` 的写入会在同一步骤中于新事实的 `validFrom` 使被指明的事实失效，操作者为系统任务 `supersession`。
+
+每条事实都记录来源：派生它的 Session 与事件序号。
+
+### 可信等级
+
+| 等级 | 含义 |
+|---|---|
+| `verified` | 经人工确认，或读取自记录系统 |
+| `internal` | 派生自 harness 产生的内容或所有者提供的内容 |
+| `untrusted` | 派生自 harness 未撰写也未核实的内容，例如抓取的网页与收到的消息 |
+
+`recall` 把 `untrusted` 事实的分数乘以 provider 配置的权重并设置 `untrustedMarker`，消费方可据此展示或转发该标记。`minTrust` 排除可信度更低的事实；默认接纳所有等级。`untrusted` 事实不能单独支撑高于自主级别 L1 的行动；决定行动的消费方依据该标记执行这一点。
+
+### 操作者与失败
+
+`invalidate` 记录一个 `MemoryActor`：`human` 主体（“标记错误”操作）、`agent` resident，或 `system` 任务（`consolidation`、`supersession`）。agent 操作者只能使自己 resident 的事实失效。
+
+失败是带稳定 `code` 的 `MemoryError`；每个 code 都使已存储的事实保持不变。
+
+| Code | 触发条件 |
+|---|---|
+| `MEMORY_INVALID_REQUEST` | limit、分页、日期或时间窗超出范围 |
+| `MEMORY_INVALID_INTERVAL` | `at` 早于该事实的 `validFrom` |
+| `MEMORY_FACT_NOT_FOUND` | 事实 id（包括 `supersedes` 或 `after`）未知 |
+| `MEMORY_FACT_ALREADY_INVALID` | 该事实已有 `invalidAt` |
+| `MEMORY_FORBIDDEN` | 操作者无权修改该事实 |
+
+### 编写 provider
+
+继承 `MemoryService`，实现这六个方法，并组合下列函数，使每个 provider 以相同方式排序与过滤：
+
+- `resolveRecallQuery(query, now)` 应用默认值（`asOf`、`entities`、`minTrust`），并拒绝非正的 `limit` 或无效的 `asOf`。
+- `scoreFact(fact, relevance, untrustedWeight)` 构造带可信度加权与标记的 `MemoryItem`。
+- `selectRecall(candidates, spec)` 是 `recall` 的最后一步：丢弃在 `asOf` 时不成立或低于 `minTrust` 的事实，排序并截断到 `limit`。
+- `compareListedFacts` 为 `listCurrent` 排序。由于排序不依赖列表时刻，翻页期间已列出的事实被失效时，`after` 仍然有效。
+- `formatActor(actor)` 渲染随失效一并存储的文本。
+
+`ResidentId` 在此以品牌名 `ResidentId` 声明而不是导入，因为 resident 包依赖 memory，反向导入会形成包循环；来自任一声明的值可以互换。`human` 操作者的 principal 是普通 `string`。`./types` 导出只含类型，供浏览器代码使用。
+
+-----
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+<details>
+<summary>维护者信息 — 点击展开</summary>
+
+本包是能力 seam 的 Service Definition 角色：抽象的 `MemoryService`、其值类型，以及面向 provider 的函数。Provider 与消费方位于其他包中，因此没有哪一方决定本 API（[capability seams](../../../docs/capability-seams.zh.md)）。
+
+时间仅指有效时间。`asOf` 选取一个有效时刻；服务没有“系统在过去某时刻知道什么”的查询，因此以过去的 `at` 追溯设置的失效，也会使该事实在 `at` 之后各时刻的召回中被隐藏。记录从不删除，所以 `MemoryPageRequest.after` 标识总能解析。
+
+可信度权重由 provider 应用，因为权重是 provider 配置。`src/semantics.ts` 中的函数承载共享规则；它们是纯函数，以当前时刻为参数，不读取时钟。
+
+| 文件 | 作用 |
+|---|---|
+| [`src/index.ts`](src/index.ts) | 抽象 `MemoryService` 与包导出 |
+| [`src/types.ts`](src/types.ts) | 请求、记录与结果；仅含类型 |
+| [`src/ids.ts`](src/ids.ts) | `FactId` 与 `ResidentId` 品牌与构造函数 |
+| [`src/semantics.ts`](src/semantics.ts) | as-of 可见性、可信度加权、排序、请求解析 |
+| [`src/errors.ts`](src/errors.ts) | `MemoryError` 及其 code 分类 |
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## 进一步探索
+
+[记忆子系统](../../../docs/subsystems/memory.zh.md)——完整的类型与语义。
+
+[Resident agents and duty admission](../../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)——负责记忆相关决策的 Agent Note。
+
+-----
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为本包不向模型发送任何内容；为 resident 召回或写入记忆的包负责模型可见的部分。
+
+#### KV 缓存影响
+
+没有直接影响；消费包负责请求前缀的任何变化。
+
+## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **不支持事务时间查询**——`asOf` 只选取有效时刻；调用方无法询问记忆在过去某一时刻包含什么，追溯失效会从此改变过去时刻的结果。
+- **没有 episode 读取**——`recordEpisode` 没有对应的读取方法，episode 中的承诺是为承诺账本传递的，不在此处查询。
+- **没有过程性技能或人物模型**——服务只存储事实与 episode。
+- **`MemoryWrite` 上的 `supersedes`**——该字段扩展了 Agent Note 的 `MemoryWrite`，使提取流程能指明新事实所取代的事实；Note 中的接口尚未列出该字段。
+
+-----
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者信息 — 点击展开</summary>
+
+无。
+
+</details>

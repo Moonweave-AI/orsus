@@ -1,0 +1,322 @@
+/** Synchronous SQL layer of the memory provider: one method per statement group, transactional where it writes. */
+
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
+import { SessionId } from '@moonweaveai/dsh-session'
+import {
+  FactId, MemoryError, ResidentId, formatActor,
+  type MemoryActor, type MemoryEpisode, type MemoryFact, type MemoryWrite, type Trust,
+} from '@moonweaveai/dsh-experimental-memory'
+import { decodeVector, encodeVector, entityKey, similarity } from './search.ts'
+import { runInTransaction } from './schema.ts'
+
+type Row = Record<string, SQLOutputValue>
+
+/** A unit vector with the model route that produced it. */
+export interface StoredVector {
+  readonly model: string
+  readonly vector: Float32Array
+}
+
+/** Everything one recall needs to find candidates; the service resolves defaults and embeddings first. */
+export interface RecallPlan {
+  readonly resident: ResidentId
+  /** Epoch milliseconds the facts are evaluated at. */
+  readonly asOf: number
+  /** Trust levels admitted. */
+  readonly trusts: readonly Trust[]
+  /** FTS5 `MATCH` expression, absent when the text has no usable token. */
+  readonly match: string | undefined
+  /** Entity keys to match exactly, aliases already expanded. */
+  readonly entityKeys: readonly string[]
+  /** Unit vector of the query text and its model route, absent when the vector index is off or the text is empty. */
+  readonly query: StoredVector | undefined
+  /** Maximum candidates taken from each of the text and vector indexes. */
+  readonly candidateLimit: number
+}
+
+/** A fact the recall indexes surfaced, with the raw signals that rank it. */
+export interface Candidate {
+  readonly fact: MemoryFact
+  readonly recallWeight: number
+  readonly rank: number
+  readonly similarity: number
+  readonly entityHit: boolean
+}
+
+/** Decay settings of one consolidation pass. */
+export interface DecayPolicy {
+  /** A fact must be at least this many milliseconds old, and unused for as long, to decay. */
+  readonly afterMs: number
+  readonly factor: number
+  readonly floor: number
+}
+
+const FACT_COLUMNS = `f.id, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq, f.trust, f.recall_weight,
+  (SELECT json_group_array(e.entity ORDER BY e.position) FROM fact_entities e WHERE e.fact_id = f.id) AS entities_json`
+
+const HOLDS_AT = `f.resident = ? AND f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)
+  AND f.trust IN (SELECT value FROM json_each(?))`
+
+function toFact(row: Row): MemoryFact {
+  const invalidAt = row['invalid_at']
+  return {
+    id: FactId(String(row['id'])),
+    statement: String(row['statement']),
+    entities: JSON.parse(String(row['entities_json'])) as string[],
+    validFrom: new Date(Number(row['valid_from'])),
+    ...(invalidAt === null ? {} : { invalidAt: new Date(Number(invalidAt)) }),
+    source: { session: SessionId(String(row['source_session'])), seq: Number(row['source_seq']) },
+    trust: row['trust'] as Trust,
+  }
+}
+
+/** The SQL statements behind {@link MemoryService}; it holds no policy beyond the validity rules of invalidation. */
+export class MemoryStore {
+  /** @param db - open, migrated connection owned by the provider. */
+  constructor(private readonly db: DatabaseSync) {}
+
+  /**
+   * Store a fact, its entities, and its indexes, first invalidating the fact it supersedes, in one transaction.
+   * @param id - the new fact's id.
+   * @param write - the fact to store.
+   * @param createdAt - recording time in epoch milliseconds.
+   * @param vector - the statement's embedding when the vector index is on.
+   * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom`; nothing is stored.
+   */
+  insertFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
+    runInTransaction(this.db, () => {
+      if (write.supersedes !== undefined) {
+        const actor = formatActor({ kind: 'system', job: 'supersession' })
+        this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident)
+      }
+      this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt)
+      write.entities.forEach((entity, position) => {
+        const key = entityKey(entity)
+        this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, key)
+        this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, key)
+      })
+      this.db.prepare('INSERT INTO facts_fts (statement, fact_id) VALUES (?, ?)').run(write.statement, id)
+      if (vector !== undefined) {
+        this.db.prepare('INSERT INTO fact_vectors (fact_id, model, dimensions, embedding) VALUES (?, ?, ?, ?)')
+          .run(id, vector.model, vector.vector.length, encodeVector(vector.vector))
+      }
+    })
+  }
+
+  /**
+   * Set `invalid_at` on a fact once, keeping the row.
+   * @param id - fact to invalidate.
+   * @param at - epoch milliseconds from which the fact no longer holds.
+   * @param reason - stored with the invalidation.
+   * @param actor - who invalidates it.
+   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FORBIDDEN` for an agent of another resident,
+   * `MEMORY_FACT_ALREADY_INVALID`, or `MEMORY_INVALID_INTERVAL`; nothing changes.
+   */
+  invalidate(id: FactId, at: number, reason: string, actor: MemoryActor): void {
+    runInTransaction(this.db, () => {
+      this.invalidateRow(id, at, reason, formatActor(actor), actor.kind === 'agent' ? actor.resident : undefined)
+    })
+  }
+
+  /** Runs inside the caller's transaction. `owner` restricts the fact to one resident. */
+  private invalidateRow(id: FactId, at: number, reason: string, actor: string, owner: ResidentId | undefined): void {
+    const row = this.db.prepare('SELECT resident, valid_from, invalid_at FROM facts WHERE id = ?').get(id)
+    if (row === undefined) throw new MemoryError(`memory: unknown fact ${id}`, 'MEMORY_FACT_NOT_FOUND', { fact: id })
+    if (owner !== undefined && row['resident'] !== owner) {
+      throw new MemoryError(`memory: fact ${id} belongs to another resident`, 'MEMORY_FORBIDDEN', { fact: id })
+    }
+    if (row['invalid_at'] !== null) {
+      throw new MemoryError(`memory: fact ${id} is already invalidated`, 'MEMORY_FACT_ALREADY_INVALID', { fact: id })
+    }
+    if (at < Number(row['valid_from'])) {
+      throw new MemoryError(`memory: fact ${id} cannot be invalidated before it became valid`, 'MEMORY_INVALID_INTERVAL', { fact: id })
+    }
+    this.db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ? WHERE id = ?').run(at, actor, reason, id)
+  }
+
+  /**
+   * Page through the facts that hold at an instant.
+   * @param resident - whose facts.
+   * @param now - epoch milliseconds the facts must hold at.
+   * @param limit - page size.
+   * @param after - last fact of the previous page.
+   * @returns up to `limit` facts by later `validFrom`, then smaller id, and the fact that continues the list.
+   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when `after` is unknown or belongs to another resident.
+   */
+  listCurrent(
+    resident: ResidentId,
+    now: number,
+    limit: number,
+    after: FactId | undefined,
+  ): { facts: MemoryFact[]; next: FactId | undefined } {
+    let anchor: number | null = null
+    if (after !== undefined) {
+      const row = this.db.prepare('SELECT valid_from FROM facts WHERE id = ? AND resident = ?').get(after, resident)
+      if (row === undefined) throw new MemoryError(`memory: unknown fact ${after}`, 'MEMORY_FACT_NOT_FOUND', { fact: after })
+      anchor = Number(row['valid_from'])
+    }
+    const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f
+      WHERE f.resident = ? AND f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)
+        AND (? IS NULL OR f.valid_from < ? OR (f.valid_from = ? AND f.id > ?))
+      ORDER BY f.valid_from DESC, f.id ASC LIMIT ?`).all(resident, now, now, anchor, anchor, anchor, after ?? null, limit + 1)
+    const facts = rows.slice(0, limit).map(toFact)
+    const last = facts.at(-1)
+    return { facts, next: rows.length > limit && last !== undefined ? last.id : undefined }
+  }
+
+  /**
+   * Collect the facts any recall index surfaces, restricted to the resident, the instant, and the trust levels.
+   * @param plan - the resolved query.
+   * @returns one candidate per fact with its text rank, vector similarity, and entity hit.
+   */
+  candidates(plan: RecallPlan): Candidate[] {
+    const found = new Map<string, Candidate>()
+    const holds = [plan.resident, plan.asOf, plan.asOf, JSON.stringify(plan.trusts)]
+    const merge = (row: Row, signals: Partial<Pick<Candidate, 'rank' | 'similarity' | 'entityHit'>>): void => {
+      const id = String(row['id'])
+      const known = found.get(id) ?? { fact: toFact(row), recallWeight: Number(row['recall_weight']), rank: 0, similarity: 0, entityHit: false }
+      found.set(id, { ...known, ...signals })
+    }
+    if (plan.match !== undefined) {
+      const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, -bm25(facts_fts) AS rank FROM facts_fts JOIN facts f ON f.id = facts_fts.fact_id
+        WHERE facts_fts MATCH ? AND ${HOLDS_AT} ORDER BY rank DESC LIMIT ?`).all(plan.match, ...holds, plan.candidateLimit)
+      rows.forEach((row) =>{  merge(row, { rank: Number(row['rank']) }) })
+    }
+    if (plan.entityKeys.length > 0) {
+      const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE ${HOLDS_AT}
+        AND EXISTS (SELECT 1 FROM fact_entities e WHERE e.fact_id = f.id AND e.entity_key IN (SELECT value FROM json_each(?))) LIMIT ?`)
+        .all(...holds, JSON.stringify(plan.entityKeys), plan.candidateLimit)
+      rows.forEach((row) =>{  merge(row, { entityHit: true }) })
+    }
+    if (plan.query !== undefined) {
+      const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, v.embedding FROM fact_vectors v JOIN facts f ON f.id = v.fact_id
+        WHERE v.model = ? AND v.dimensions = ? AND ${HOLDS_AT}`).all(plan.query.model, plan.query.vector.length, ...holds)
+      const query = plan.query.vector
+      rows.map(row => ({ row, score: similarity(query, decodeVector(row['embedding'] as Uint8Array)) }))
+        .filter(({ score }) => score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, plan.candidateLimit)
+        .forEach(({ row, score }) =>{  merge(row, { similarity: score }) })
+    }
+    return [...found.values()]
+  }
+
+  /**
+   * Expand query entities through the alias lists: a key matches the entity it names, the entities that list it as an
+   * alias, and every alias of those entities.
+   * @param resident - whose entities.
+   * @param keys - normalized query entities.
+   * @returns the distinct keys to match.
+   */
+  expandEntities(resident: ResidentId, keys: readonly string[]): string[] {
+    const expanded = new Set(keys)
+    for (const key of keys) {
+      const rows = this.db.prepare(`SELECT name, aliases FROM entities WHERE resident = ?
+        AND (name = ? OR EXISTS (SELECT 1 FROM json_each(entities.aliases) WHERE value = ?))`).all(resident, key, key)
+      for (const row of rows) {
+        expanded.add(String(row['name']))
+        for (const alias of JSON.parse(String(row['aliases'])) as string[]) expanded.add(alias)
+      }
+    }
+    return [...expanded]
+  }
+
+  /**
+   * Replace the alias list of one entity, creating the entity when no fact mentions it yet.
+   * @param resident - whose entity.
+   * @param name - entity name as written.
+   * @param aliases - alternative names as written; duplicates collapse.
+   */
+  setAliases(resident: ResidentId, name: string, aliases: readonly string[]): void {
+    const keys = [...new Set(aliases.map(entityKey))]
+    this.db.prepare(`INSERT INTO entities (resident, name, aliases) VALUES (?, ?, ?)
+      ON CONFLICT (resident, name) DO UPDATE SET aliases = excluded.aliases`).run(resident, entityKey(name), JSON.stringify(keys))
+  }
+
+  /**
+   * Record that facts were returned by a recall, which postpones their decay.
+   * @param ids - returned facts.
+   * @param at - epoch milliseconds of the recall.
+   */
+  markUsed(ids: readonly FactId[], at: number): void {
+    this.db.prepare('UPDATE facts SET last_used_at = ? WHERE id IN (SELECT value FROM json_each(?))').run(at, JSON.stringify(ids))
+  }
+
+  /**
+   * Store an episode summary and index it.
+   * @param id - the new episode's id.
+   * @param episode - the summary and its Session range.
+   * @param createdAt - recording time in epoch milliseconds.
+   */
+  insertEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
+    const commitments = episode.commitments.map(({ to, what, due }) => ({
+      to, what, ...(due === undefined ? {} : { due: due.toISOString() }),
+    }))
+    runInTransaction(this.db, () => {
+      this.db.prepare(`INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at, commitments)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, JSON.stringify(commitments))
+      this.db.prepare('INSERT INTO episodes_fts (summary, episode_id) VALUES (?, ?)').run(episode.summary, id)
+    })
+  }
+
+  /**
+   * List the residents that have stored facts.
+   * @returns each resident that owns at least one fact, in id order.
+   */
+  residents(): ResidentId[] {
+    return this.db.prepare('SELECT DISTINCT resident FROM facts ORDER BY resident').all().map(row => ResidentId(String(row['resident'])))
+  }
+
+  /**
+   * Fold duplicate current facts into the earliest one and decay unused ones, in one transaction. Two current facts are
+   * duplicates when resident, trust, normalized statement, and entity set agree. The earliest-valid fact survives; each
+   * other duplicate is invalidated at its own `validFrom`, so it never held, with the system job `consolidation`.
+   * A group is examined when at least one member was created inside the window.
+   * @param resident - whose facts.
+   * @param from - window start, epoch milliseconds, inclusive.
+   * @param to - window end, epoch milliseconds, exclusive.
+   * @param decay - decay settings; decay is not limited to the window because use is measured by recall time.
+   * @returns the number of folded duplicates and of decayed facts.
+   */
+  consolidate(
+    resident: ResidentId,
+    from: number,
+    to: number,
+    decay: DecayPolicy,
+  ): { merged: number; decayed: number } {
+    return runInTransaction(this.db, () => {
+      const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, f.created_at FROM facts f WHERE f.resident = ? AND f.invalid_at IS NULL
+        ORDER BY f.valid_from, f.created_at, f.id`).all(resident)
+      const inWindow = (row: Row): boolean => Number(row['created_at']) >= from && Number(row['created_at']) < to
+      const groups = new Map<string, { survivor: Row; duplicates: Row[]; examined: boolean }>()
+      for (const row of rows) {
+        const entities = (JSON.parse(String(row['entities_json'])) as string[]).map(entityKey).sort()
+        const statement = String(row['statement']).normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase()
+        const key = JSON.stringify([row['trust'], statement, entities])
+        const group = groups.get(key)
+        if (group === undefined) {
+          groups.set(key, { survivor: row, duplicates: [], examined: inWindow(row) })
+        } else {
+          group.duplicates.push(row)
+          group.examined ||= inWindow(row)
+        }
+      }
+      const actor = formatActor({ kind: 'system', job: 'consolidation' })
+      let merged = 0
+      for (const { survivor, duplicates, examined } of groups.values()) {
+        if (!examined) continue
+        for (const duplicate of duplicates) {
+          const reason = `merged into ${String(survivor['id'])}`
+          this.invalidateRow(FactId(String(duplicate['id'])), Number(duplicate['valid_from']), reason, actor, undefined)
+          merged += 1
+        }
+      }
+      const threshold = to - decay.afterMs
+      const { changes } = this.db.prepare(`UPDATE facts SET recall_weight = MAX(?, recall_weight * ?)
+        WHERE resident = ? AND invalid_at IS NULL AND created_at <= ? AND COALESCE(last_used_at, created_at) <= ? AND recall_weight > ?`)
+        .run(decay.floor, decay.factor, resident, threshold, threshold, decay.floor)
+      return { merged, decayed: Number(changes) }
+    })
+  }
+}

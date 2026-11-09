@@ -42,14 +42,14 @@ Tasks remain project-graph and Space records. A coordinator publishes a `cfp` wi
 
 - A requisition states purpose, accountabilities, skills and tools, KPIs, budget, and why existing members cannot take the work. Capability gaps, overloaded circles, new projects, and humans start requisitions; a workforce resident drafts them.
 - A new standing resident requires human approval. A temporary resident (at most 14 days, read-only scopes, budget under a configured limit) may be approved by the circle coordinator. A resident cannot approve its own requisition, widen its own scopes, or offboard its reviewer.
-- Assembly composes a role template (preset, persona, skills, default duties, default autonomy) from the preset registry, plugin market, and skill library. Probation runs a role evaluation set built from previously accepted tasks inside a sandbox.
+- Assembly composes a role template (preset, persona, skills, default duties, default autonomy) from the preset registry, plugin market, and skill library. Probation runs the role's evaluation set (30 tasks across five role classes, specified in the role evaluation set Note) inside a sandbox.
 - A scorecard every two weeks reports first-pass acceptance, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. A score below threshold starts an improvement period.
 - Offboarding starts after dormancy beyond the retention period (default 45 days), a failed improvement period, or a removed role, and requires human approval for standing residents. It transfers open tasks and commitments by `handoff`, exports still-valid facts to the knowledge base under their original access rules for a librarian resident to review, and revokes credentials, Space grants, bus subscriptions, and duty triggers.
 - Archiving is logical. The resident record and its Sessions remain, and the resident can be rehired. Committed Session generations are never moved, overwritten, or deleted. Removing derived indexes after retention requires human confirmation.
 
 ### Shared types
 
-```ts
+```ts ignore-check
 type CircleId = Branded<'CircleId'>
 type ThreadId = Branded<'ThreadId'>
 type EnvelopeId = Branded<'EnvelopeId'>

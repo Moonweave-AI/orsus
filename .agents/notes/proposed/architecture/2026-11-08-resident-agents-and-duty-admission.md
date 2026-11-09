@@ -67,7 +67,7 @@ The threat model follows the OWASP Top 10 for Agentic Applications (2026). Each 
 
 ### Shared types
 
-```ts
+```ts ignore-check
 type ResidentId = Branded<'ResidentId'>
 type DutyId = Branded<'DutyId'>
 type TopicKey = Branded<'TopicKey'>

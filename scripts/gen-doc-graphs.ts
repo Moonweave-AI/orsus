@@ -893,6 +893,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the implicit-root roster, direct peer inbox delivery, shared task DAG, and continuable-child lifecycle; tool-agent-team contributes model controls.',
   },
   {
+    key: 'memory',
+    pkg: 'experimental-memory',
+    title: 'Resident memory service',
+    mode: 'seam',
+    implementations: ['experimental-memory-sqlite'],
+    note: 'Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service.',
+  },
+  {
     key: 'claudeCodeMods',
     pkg: 'experimental-claude-code-mods',
     title: 'Claude Code mods bridge',
@@ -982,6 +990,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['webhook-github'],
     note: 'Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state.',
+  },
+  {
+    key: 'residents',
+    pkg: 'experimental-resident',
+    title: 'Resident agent registry',
+    mode: 'core',
+    note: 'Owns resident identities and append-only charter revisions in the resident storage domain; changes the charter only by compare-and-set on the revision.',
   },
   {
     key: 'lsp',

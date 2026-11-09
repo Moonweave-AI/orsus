@@ -1,0 +1,170 @@
+---
+description: "面向配置 resident 记忆存储、召回、整合与可选向量索引的宿主和维护者：ctx.memory 的 SQLite provider。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-memory-sqlite
+
+[English](README.md) | 中文
+
+## 概述
+
+`memory-sqlite` 用 Harness home 下的一个 SQLite 文件提供 `ctx.memory`。它存储每个 resident 的事实（带有效区间与记录时间）、事实提及的实体以及 episode 摘要；用 FTS5 文本检索、可选的向量相似度与时近性进行召回；并在每晚合并重复事实、衰减未使用的事实。失效的事实仍保留在文件中，因此它退出当前召回，却仍可在更早的任意时刻读取。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+把本包作为插件加载；它把 [`dsh-experimental-memory`](../memory/README.zh.md) 的 `MemoryService` 注册为 `ctx.memory`。每个 context 一个 provider。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-memory-sqlite'
+  config:
+    consolidationCron: '0 3 * * *'
+    untrustedRecallWeight: 0.3
+```
+
+### 配置
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `dshHome` | `$DSH_HOME`，其次 `~/.dsh` | 相对 `path` 所依据的 Harness home |
+| `path` | `memory/memory.sqlite` | 相对于 Harness home；绝对路径按原样使用；`:memory:` 把数据保存在进程内 |
+| `journalMode` | `wal` | `wal`、`delete`、`truncate` 或 `persist`；后三者适用于没有共享内存的文件系统 |
+| `untrustedRecallWeight` | `0.3` | 应用于 `untrusted` 事实分数的 [0, 1] 因子 |
+| `consolidationCron` | `0 3 * * *` | 对每个 resident 执行夜间整合的五字段 cron 规则 |
+| `consolidationTimeZone` | `UTC` | 规则求值所用的 IANA 时区 |
+| `candidateLimit` | `200` | 一次召回中文本索引与向量索引各自贡献的候选数 |
+| `recencyHalfLifeDays` | `30` | 召回混合分中时近性项减半所需的年龄 |
+| `decayAfterDays` | `30` | 事实在整合前至少这么久之前创建且最后一次被召回，才会衰减 |
+| `decayFactor` | `0.5` | 应用于衰减事实召回权重的乘数 |
+| `decayFloor` | `0.1` | 衰减所能达到的最低召回权重 |
+| `embedding` | 关闭 | `{ model, dimensions }` 启用向量索引；还需要由代码提供 embedder |
+
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-memory-sqlite)列出每个字段及其 JSDoc。无法工作的取值会在插件加载时失败，且不打开任何文件：无效的 cron 规则或时区（`MEMORY_SQLITE_CONFIG`）、没有 embedder 的 `embedding`（`MEMORY_SQLITE_EMBEDDER_MISSING`），或由更新的 schema 写入的文件（`MEMORY_SQLITE_SCHEMA_NEWER`）。
+
+embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embedder, clock }` 作为第三个构造参数传入。
+
+### 事实与时间
+
+事实自 `valid_from`（含）起成立，至 `invalid_at`（不含）止。`created_at` 记录该行的写入时间。`invalidate` 设置 `invalid_at`、`invalidated_by` 与 `invalid_reason`，从不删除记录，因此以更早的 `asOf` 调用 `recall` 会返回后来被失效的事实，而在 `invalid_at` 当时或之后调用则不会。携带 `supersedes` 的写入会在同一事务中于新的 `validFrom` 使被指明的事实失效；若失败，则不存储任何事实。共享的[失败 code](../memory/README.zh.md) 同样适用，且每个都使文件保持不变。
+
+### 召回
+
+候选来自语句上的 FTS5 索引、提及查询实体的事实，以及（启用向量索引时）最近的向量。实体在去除首尾空白并转为小写后精确匹配，也通过 `setEntityAliases` 设置的别名匹配。每个候选的得分为
+
+`(实体匹配 ? 1 : 0) + 0.6 * text + 0.3 * vector + 0.1 * recency`
+
+再乘以该事实的衰减权重；`text` 是 FTS5 排名除以本次查询的最佳排名，`vector` 是下限为 0 的余弦相似度，`recency` 按 `asOf` 时的年龄每 `recencyHalfLifeDays` 减半。因此精确的实体匹配排在所有仅文本匹配之前。随后共享函数应用 `untrustedRecallWeight`、可信度过滤、`asOf` 可见性规则与排序。召回会把返回的事实标记为已使用，从而推迟它们的衰减。
+
+文本索引使用 `trigram` 分词器。三个及以上字符的词按子串匹配；含 CJK 字符的文本按每个三字符窗口检索；不足三个字符的词不会进入文本索引。
+
+### 整合
+
+`consolidate(resident, window)` 在一个事务中运行。当同一 resident、可信等级、经空白与大小写规范化的语句和实体集合相同的当前重复事实中，有成员创建于时间窗内时，它会折叠这组重复：有效起点最早的事实保留，其余成员各自在自己的 `validFrom` 被 `system:consolidation` 失效，因此它们从未成立。随后，对创建且最后一次被召回都在 `window.to` 之前至少 `decayAfterDays` 的当前事实，把召回权重乘以 `decayFactor`，直到 `decayFloor`；衰减不限于时间窗。整个过程不运行模型，因此 `invalidated` 始终为空，也不会写入自我摘要。
+
+在 `consolidationCron` 的每次触发时，provider 会整合每个拥有事实的 resident。时间窗起于本进程上一次整合（重启后为纪元），止于本次整合；某个 resident 整合失败时记录日志并跳过，下一次触发仍会被安排。释放时取消定时器，并等待进行中的整合完成。
+
+### 向量索引
+
+配置 `embedding` 后，provider 在 `fact_vectors` 中为每条事实存储一个单位向量（以事实和模型路由为键），并用余弦相似度为召回候选打分。它把语句和非空的召回文本发送给 embedder，并传入释放时会中止的 `AbortSignal`。embedder 的失败会使需要它的 `remember` 或 `recall` 拒绝，且不存储任何内容；维度错误、含非有限值或长度为零的向量以 `MEMORY_SQLITE_EMBEDDING_INVALID` 失败。其他模型路由或维度的向量会被忽略。
+
+-----
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+<details>
+<summary>维护者信息 — 点击展开</summary>
+
+本包是 `ctx.memory` 能力 seam 的 Service Provider 角色；[`dsh-experimental-memory`](../memory/README.zh.md) 持有 Service Definition，以及本 provider 所组合的纯排序函数（[capability seams](../../../docs/capability-seams.zh.md)）。
+
+### Schema
+
+所有表均为 `STRICT`。Schema 版本 1 创建：
+
+| 表 | 内容 |
+|---|---|
+| `meta`、`schema_migrations` | 已存储的 schema 版本，以及每个已应用步骤的一行记录 |
+| `facts` | `id`、`resident`、`statement`、`valid_from`、`invalid_at`、`source_session`、`source_seq`、`trust`、`created_at`、`invalidated_by`、`invalid_reason`，以及用于衰减的 `recall_weight` 与 `last_used_at` |
+| `fact_entities` | 事实的每个实体一行，按顺序保存，含原文与匹配键 |
+| `entities` | 每个 resident 与实体键一行，别名列表为 JSON |
+| `episodes` | resident、Session 区间、摘要、`created_at`，以及 JSON 形式的承诺 |
+| `facts_fts`、`episodes_fts` | 语句与 episode 摘要上的 FTS5 `trigram` 索引 |
+| `fact_vectors` | 按事实与模型路由存储的单位 float32 向量；仅在配置 `embedding` 时创建 |
+
+时间为 epoch 毫秒。`facts` 中的记录从不删除，语句从不改写；CHECK 约束保证 `invalid_at` 不早于 `valid_from`。
+
+### 版本与迁移
+
+`MEMORY_SQLITE_SCHEMA_VERSION` 是本构建写入的版本，且只增不减。每个改动表的发行版追加一个带编号的步骤到 `MIGRATIONS`，并把该常量加一；步骤发布后不再更改。打开文件时，缺失的步骤、版本戳与 `schema_migrations` 记录在同一个 `BEGIN IMMEDIATE` 事务中执行，因此升级失败会保留之前的版本。已存储版本更大的文件以 `MEMORY_SQLITE_SCHEMA_NEWER` 拒绝，含外部表或缺少版本行的文件以 `MEMORY_SQLITE_SCHEMA_UNRECOGNIZED` 拒绝；两者都不会被修改。没有降级路径。可选的 `fact_vectors` 表在配置 `embedding` 时幂等创建，不属于带编号的步骤。
+
+缺失的目录以 `0o700` 创建，缺失的文件以 `0o600` 创建；已有文件保持其权限。
+
+### 源码地图
+
+| 文件 | 作用 |
+|---|---|
+| [`src/index.ts`](src/index.ts) | `SqliteMemory`、`Config`、embedder 与时钟选项 |
+| [`src/store.ts`](src/store.ts) | SQL 语句与事务 |
+| [`src/search.ts`](src/search.ts) | 实体键、FTS5 查询文本、向量编码、召回混合分 |
+| [`src/schema.ts`](src/schema.ts) | Schema 版本、迁移、打开流程 |
+| [`src/schedule.ts`](src/schedule.ts) | 时钟端口与由 cron 驱动的定时器 |
+| [`src/errors.ts`](src/errors.ts) | `MemorySqliteError` 及其 code |
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## 进一步探索
+
+[记忆子系统](../../../docs/subsystems/memory.zh.md)——所有 provider 共享的类型与语义。
+
+[Resident agents and duty admission](../../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)——负责记忆相关决策的 Agent Note。
+
+-----
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为本包不向模型请求添加任何内容；为 resident 召回或写入记忆的包负责模型可见的部分。配置 `embedding` 后，事实语句与召回文本会作为对话之外的嵌入请求发送给所提供的 embedder。
+
+#### KV 缓存影响
+
+没有直接影响；召回的事实只通过消费包进入请求，由它们负责任何前缀变化。
+
+## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **没有嵌入服务**——harness 没有 embeddings API，因此 `cordis.yml` 行中的 `embedding` 在加载时失败，除非代码通过构造函数提供 `MemoryEmbedder`；仅凭组合文件无法启用向量索引。
+- **向量检索是扫描**——召回在进程内把查询与该 resident 的每个当前向量比较，没有近似索引；在启用 `embedding` 之前写入的事实没有向量，也不会回填。
+- **整合不需要模型，也因此发现得更少**——它折叠完全重复的事实并衰减未使用的事实；它不检测矛盾（矛盾在写入时通过 `supersedes` 解决），也不写入自我摘要。
+- **episode 无法读回**——`recordEpisode` 存储并索引摘要，但 `ctx.memory` 没有 episode 查询。
+- **记录时间只保留给事实**——`created_at` 记录事实的写入时间；失效发生的时间不被存储，查询只选取有效时间。
+- **短词进不了文本索引**——`trigram` 分词器至少需要三个字符，因此两个字符的词只能通过实体匹配找到事实，而词的任意子串都会匹配。
+- **每个文件一个 Host**——SQLite 锁使写入者串行，但持有写锁的另一个进程会使调用立即失败，而不是等待。
+- **本地时钟选项**——在共享时钟端口落地之前，`MemoryClock` 是该端口的结构化子集。
+
+-----
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者信息 — 点击展开</summary>
+
+无。
+
+</details>

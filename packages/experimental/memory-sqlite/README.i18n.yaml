@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/memory-sqlite/README.md
+/:
+  en: fba96bc9d6004fa5
+  zh: 72bf86db957327de
+/moonweaveai-dsh-experimental-memory-sqlite:
+  en: 0d74e22e9469b5a3
+  zh: aa99145df774b691
+/moonweaveai-dsh-experimental-memory-sqlite/summary:
+  en: 2f708c191bbb62a3
+  zh: cb8f656a64b193c8
+/moonweaveai-dsh-experimental-memory-sqlite/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/moonweaveai-dsh-experimental-memory-sqlite/use-this-package:
+  en: a9b1fb282bba75d2
+  zh: 1a5382c8173f0a55
+/moonweaveai-dsh-experimental-memory-sqlite/use-this-package/configuration:
+  en: 9face132809ed9cc
+  zh: 6d404edbd12ed457
+/moonweaveai-dsh-experimental-memory-sqlite/use-this-package/facts-and-time:
+  en: 4bff2f52e94abfbc
+  zh: 08b44f5ce13b3a12
+/moonweaveai-dsh-experimental-memory-sqlite/use-this-package/recall:
+  en: 5cd0f7860525326c
+  zh: 041052a5b0d7e439
+/moonweaveai-dsh-experimental-memory-sqlite/use-this-package/consolidation:
+  en: b3c73945f04f7c6b
+  zh: fa31c5f35e10235f
+/moonweaveai-dsh-experimental-memory-sqlite/use-this-package/vector-index:
+  en: ed81985e88fa8d88
+  zh: fa641c6f1157b71c
+/moonweaveai-dsh-experimental-memory-sqlite/understand-the-implementation:
+  en: 1f893680b5e593a5
+  zh: c1f6e6cf08e8958e
+/moonweaveai-dsh-experimental-memory-sqlite/understand-the-implementation/schema:
+  en: e890ef9b5b9cbb0b
+  zh: 176bfe8f8d55ac07
+/moonweaveai-dsh-experimental-memory-sqlite/understand-the-implementation/versions-and-migrations:
+  en: 143e3ef3d66f4255
+  zh: 0936d20e105de7e9
+/moonweaveai-dsh-experimental-memory-sqlite/understand-the-implementation/source-map:
+  en: b1da09874496985d
+  zh: 1e45efe7b0e5d9c4
+/moonweaveai-dsh-experimental-memory-sqlite/further-exploration:
+  en: c175c2c8ed63e39c
+  zh: 701a05bc4925ed68
+/moonweaveai-dsh-experimental-memory-sqlite/model-experience:
+  en: 463100ab093a084b
+  zh: 4975df23258638df
+/moonweaveai-dsh-experimental-memory-sqlite/model-experience/kv-cache-effect:
+  en: 3bc7cb64720f858a
+  zh: 91d6c4bea9fd66b0
+/moonweaveai-dsh-experimental-memory-sqlite/known-limitations-and-deferred-work:
+  en: 1d56818ea7af739c
+  zh: 41d07e5966b8074f
+/moonweaveai-dsh-experimental-memory-sqlite/known-limitations-and-deferred-work/dev-note:
+  en: 0225ba087c5266f3
+  zh: 4e706f1b2b984e63

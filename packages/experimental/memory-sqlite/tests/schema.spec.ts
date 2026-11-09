@@ -1,0 +1,186 @@
+/** Migrations and the open sequence: monotonic versions, refusal of newer or foreign files, atomic upgrades. */
+import { chmod, mkdir, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  MEMORY_SQLITE_SCHEMA_VERSION, MIGRATIONS, ensureVectorTable, migrate, openMemoryDatabase, runInTransaction, type Migration,
+} from '../src/schema.ts'
+import { MemorySqliteError } from '../src/errors.ts'
+import { tempHome } from './support.ts'
+
+const tables = (db: DatabaseSync): string[] =>
+  db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map(row => String(row['name']))
+const version = (db: DatabaseSync): number => Number(db.prepare('SELECT schema_version FROM meta').get()?.['schema_version'])
+
+function codeOf(run: () => unknown): unknown {
+  try {
+    run()
+  } catch (error: unknown) {
+    if (error instanceof MemorySqliteError) return error.code
+    throw error
+  }
+  return 'resolved'
+}
+
+describe('schema version', () => {
+  it('starts at 1 and equals the number of migrations', () => {
+    expect(MEMORY_SQLITE_SCHEMA_VERSION).toBe(1)
+    expect(MIGRATIONS.map(migration => migration.version)).toEqual([1])
+  })
+
+  it('creates the version 1 tables on an empty database and stamps the version', () => {
+    const db = openMemoryDatabase(':memory:', 'wal', false)
+    expect(version(db)).toBe(1)
+    expect(db.prepare('SELECT version FROM schema_migrations').all().map(row => row['version'])).toEqual([1])
+    const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => String(row['name']))
+    for (const name of ['meta', 'schema_migrations', 'facts', 'fact_entities', 'entities', 'episodes', 'facts_fts', 'episodes_fts']) {
+      expect(names).toContain(name)
+    }
+    expect(names).not.toContain('fact_vectors')
+    db.close()
+  })
+
+  it('creates the vector table only when asked', () => {
+    const db = openMemoryDatabase(':memory:', 'wal', true)
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'fact_vectors'").get()).toBeDefined()
+    ensureVectorTable(db)
+    db.close()
+  })
+
+  it('keeps rows when a file is reopened at the same version', async () => {
+    const path = join(await tempHome(), 'm.sqlite')
+    const first = openMemoryDatabase(path, 'wal', false)
+    first.prepare("INSERT INTO entities (resident, name) VALUES ('alice', 'x')").run()
+    first.close()
+    const second = openMemoryDatabase(path, 'wal', false)
+    expect(second.prepare('SELECT name FROM entities').all()).toHaveLength(1)
+    expect(second.prepare('SELECT version FROM schema_migrations').all()).toHaveLength(1)
+    second.close()
+  })
+})
+
+describe('upgrades', () => {
+  const second: Migration = { version: 2, up: (db) => { db.exec('CREATE TABLE added_in_two (id INTEGER PRIMARY KEY) STRICT') } }
+
+  it('applies only the missing steps to an older file and keeps existing rows', async () => {
+    const path = join(await tempHome(), 'm.sqlite')
+    const old = openMemoryDatabase(path, 'wal', false)
+    old.prepare("INSERT INTO entities (resident, name) VALUES ('alice', 'x')").run()
+    old.close()
+    const upgraded = openMemoryDatabase(path, 'wal', false, [...MIGRATIONS, second])
+    expect(version(upgraded)).toBe(2)
+    expect(upgraded.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row['version'])).toEqual([1, 2])
+    expect(tables(upgraded)).toContain('added_in_two')
+    expect(upgraded.prepare('SELECT name FROM entities').all()).toHaveLength(1)
+    upgraded.close()
+  })
+
+  it('refuses a file written by a newer build and leaves it unchanged', async () => {
+    const path = join(await tempHome(), 'm.sqlite')
+    const newer = openMemoryDatabase(path, 'wal', false, [...MIGRATIONS, second])
+    newer.close()
+    expect(codeOf(() => openMemoryDatabase(path, 'wal', false))).toBe('MEMORY_SQLITE_SCHEMA_NEWER')
+    const check = new DatabaseSync(path)
+    expect(version(check)).toBe(2)
+    expect(tables(check)).toContain('added_in_two')
+    check.close()
+  })
+
+  it('rolls back every step of a failed upgrade', async () => {
+    const path = join(await tempHome(), 'm.sqlite')
+    openMemoryDatabase(path, 'wal', false).close()
+    const failing: Migration = { version: 2, up: (db) => { db.exec('CREATE TABLE half_done (id INTEGER) STRICT'); throw new Error('step failed') } }
+    expect(() => openMemoryDatabase(path, 'wal', false, [...MIGRATIONS, failing])).toThrow('step failed')
+    const check = new DatabaseSync(path)
+    expect(version(check)).toBe(1)
+    expect(tables(check)).not.toContain('half_done')
+    check.close()
+  })
+
+  it('rejects migration lists that skip or reorder versions', () => {
+    const db = new DatabaseSync(':memory:')
+    expect(codeOf(() =>{  migrate(db, 'x', [MIGRATIONS[0]!, { version: 3, up: () => undefined }]) })).toBe('MEMORY_SQLITE_MIGRATIONS_INVALID')
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toHaveLength(0)
+    db.close()
+  })
+})
+
+describe('foreign files', () => {
+  it('refuses a database that holds unrelated tables', async () => {
+    const path = join(await tempHome(), 'foreign.sqlite')
+    const foreign = new DatabaseSync(path)
+    foreign.exec('CREATE TABLE notes (id INTEGER)')
+    foreign.close()
+    expect(codeOf(() => openMemoryDatabase(path, 'wal', false))).toBe('MEMORY_SQLITE_SCHEMA_UNRECOGNIZED')
+    const check = new DatabaseSync(path)
+    expect(tables(check)).toEqual(['notes'])
+    check.close()
+  })
+
+  it('refuses a memory file whose version row was removed', async () => {
+    const path = join(await tempHome(), 'm.sqlite')
+    const db = openMemoryDatabase(path, 'wal', false)
+    db.exec('DELETE FROM meta')
+    db.close()
+    expect(codeOf(() => openMemoryDatabase(path, 'wal', false))).toBe('MEMORY_SQLITE_SCHEMA_UNRECOGNIZED')
+  })
+})
+
+describe('file creation', () => {
+  it.skipIf(process.platform === 'win32')('creates missing directories owner-only and keeps the mode of an existing file', async () => {
+    const home = await tempHome()
+    const path = join(home, 'a', 'b', 'm.sqlite')
+    openMemoryDatabase(path, 'wal', false).close()
+    expect((await stat(path)).mode & 0o777).toBe(0o600)
+    expect((await stat(join(home, 'a'))).mode & 0o777).toBe(0o700)
+    await chmod(path, 0o640)
+    openMemoryDatabase(path, 'wal', false).close()
+    expect((await stat(path)).mode & 0o777).toBe(0o640)
+  })
+
+  it('does not truncate an existing file', async () => {
+    const home = await tempHome()
+    await mkdir(join(home, 'd'))
+    const path = join(home, 'd', 'm.sqlite')
+    openMemoryDatabase(path, 'delete', false).close()
+    const before = (await stat(path)).size
+    openMemoryDatabase(path, 'delete', false).close()
+    expect((await stat(path)).size).toBe(before)
+  })
+})
+
+describe('runInTransaction', () => {
+  it('rolls back and rethrows when the body throws', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec('CREATE TABLE t (id INTEGER)')
+    expect(() => runInTransaction(db, () => { db.exec('INSERT INTO t VALUES (1)'); throw new Error('body') })).toThrow('body')
+    expect(db.prepare('SELECT id FROM t').all()).toHaveLength(0)
+    db.close()
+  })
+
+  it('returns the body result after committing', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec('CREATE TABLE t (id INTEGER)')
+    expect(runInTransaction(db, () => { db.exec('INSERT INTO t VALUES (1)'); return 'done' })).toBe('done')
+    expect(db.prepare('SELECT id FROM t').all()).toHaveLength(1)
+    db.close()
+  })
+
+  it('does not roll back when SQLite already ended the transaction', () => {
+    const exec = vi.fn()
+    expect(() => runInTransaction({ exec, isTransaction: false }, () => { throw new Error('auto-rolled-back') })).toThrow('auto-rolled-back')
+    expect(exec).toHaveBeenCalledTimes(1)
+    expect(exec).toHaveBeenCalledWith('BEGIN IMMEDIATE')
+  })
+
+  it('reports both causes when the rollback fails', () => {
+    const exec = vi.fn((sql: string) => { if (sql === 'ROLLBACK') throw new Error('rollback') })
+    const error = (() => {
+      try { runInTransaction({ exec, isTransaction: true }, () => { throw new Error('body') }) } catch (e: unknown) { return e }
+      return undefined
+    })()
+    expect(error).toBeInstanceOf(AggregateError)
+    expect((error as AggregateError).errors.map((cause: Error) => cause.message)).toEqual(['body', 'rollback'])
+  })
+})

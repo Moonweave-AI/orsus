@@ -1,0 +1,229 @@
+/**
+ * SQLite schema, forward-only migrations, and the open sequence of the memory file. Tables hold valid-time facts with
+ * their recording time, entities, episodes, and FTS5 indexes; rows are never deleted.
+ */
+
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { MemorySqliteError } from './errors.ts'
+
+/**
+ * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
+ * {@link MIGRATIONS} and raises this constant by one. A file with a larger stored version is refused, never opened.
+ */
+export const MEMORY_SQLITE_SCHEMA_VERSION = 1
+
+/** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
+export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
+
+/** One forward step of the schema. */
+export interface Migration {
+  /** The version the file has after this step; steps are numbered 1, 2, 3, and so on without gaps. */
+  readonly version: number
+  /**
+   * Apply the step. It runs inside the migration transaction together with the version stamp, so a throw leaves the
+   * file at its previous version.
+   * @param db - the open connection.
+   */
+  up(db: DatabaseSync): void
+}
+
+/** Every schema step in order; index `n - 1` takes a file from version `n - 1` to `n`. */
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    up(db) {
+      db.exec(`
+        CREATE TABLE meta (
+          singleton      INTEGER PRIMARY KEY CHECK (singleton = 1),
+          schema_version INTEGER NOT NULL
+        ) STRICT;
+        INSERT INTO meta (singleton, schema_version) VALUES (1, 0);
+        CREATE TABLE schema_migrations (
+          version    INTEGER PRIMARY KEY,
+          applied_at INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE facts (
+          id             TEXT PRIMARY KEY,
+          resident       TEXT NOT NULL,
+          statement      TEXT NOT NULL,
+          valid_from     INTEGER NOT NULL,
+          invalid_at     INTEGER,
+          source_session TEXT NOT NULL,
+          source_seq     INTEGER NOT NULL,
+          trust          TEXT NOT NULL CHECK (trust IN ('verified', 'internal', 'untrusted')),
+          created_at     INTEGER NOT NULL,
+          invalidated_by TEXT,
+          invalid_reason TEXT,
+          recall_weight  REAL NOT NULL DEFAULT 1.0,
+          last_used_at   INTEGER,
+          CHECK ((invalid_at IS NULL) = (invalidated_by IS NULL)),
+          CHECK (invalid_at IS NULL OR invalid_at >= valid_from)
+        ) STRICT;
+        CREATE INDEX facts_by_resident ON facts (resident, valid_from DESC, id);
+        CREATE TABLE fact_entities (
+          fact_id    TEXT NOT NULL REFERENCES facts (id),
+          position   INTEGER NOT NULL,
+          entity     TEXT NOT NULL,
+          entity_key TEXT NOT NULL,
+          PRIMARY KEY (fact_id, position)
+        ) STRICT;
+        CREATE INDEX fact_entities_by_key ON fact_entities (entity_key, fact_id);
+        CREATE TABLE entities (
+          resident TEXT NOT NULL,
+          name     TEXT NOT NULL,
+          aliases  TEXT NOT NULL DEFAULT '[]',
+          PRIMARY KEY (resident, name)
+        ) STRICT;
+        CREATE TABLE episodes (
+          id          TEXT PRIMARY KEY,
+          resident    TEXT NOT NULL,
+          session     TEXT NOT NULL,
+          from_seq    INTEGER NOT NULL,
+          to_seq      INTEGER NOT NULL,
+          summary     TEXT NOT NULL,
+          created_at  INTEGER NOT NULL,
+          commitments TEXT NOT NULL DEFAULT '[]'
+        ) STRICT;
+        CREATE INDEX episodes_by_session ON episodes (resident, session, from_seq);
+        CREATE VIRTUAL TABLE facts_fts USING fts5 (statement, fact_id UNINDEXED, tokenize = 'trigram');
+        CREATE VIRTUAL TABLE episodes_fts USING fts5 (summary, episode_id UNINDEXED, tokenize = 'trigram');
+      `)
+    },
+  },
+]
+
+/**
+ * Run a body inside one `BEGIN IMMEDIATE` transaction. A throw rolls back; when the rollback itself fails, the
+ * connection state is unknown and the failure is reported with both causes.
+ * @param db - connection to run on.
+ * @param body - synchronous work; it must not await.
+ * @returns what `body` returned, after the commit.
+ */
+export function runInTransaction<T>(db: Pick<DatabaseSync, 'exec' | 'isTransaction'>, body: () => T): T {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = body()
+    db.exec('COMMIT')
+    return result
+  } catch (error: unknown) {
+    if (db.isTransaction) {
+      try {
+        db.exec('ROLLBACK')
+      } catch (rollbackError: unknown) {
+        throw new AggregateError([error, rollbackError], 'memory-sqlite: rollback failed after an error; the connection state is unknown')
+      }
+    }
+    throw error
+  }
+}
+
+function readVersion(db: DatabaseSync, location: string): number {
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()
+  if (tables.length === 0) return 0
+  if (!tables.some(table => table['name'] === 'meta')) {
+    throw new MemorySqliteError(
+      `memory-sqlite: "${location}" holds tables this provider did not create; point the path at a new file`,
+      'MEMORY_SQLITE_SCHEMA_UNRECOGNIZED',
+      { path: location },
+    )
+  }
+  const row = db.prepare('SELECT schema_version FROM meta WHERE singleton = 1').get()
+  if (row === undefined) {
+    throw new MemorySqliteError(
+      `memory-sqlite: "${location}" has no schema version row; restore the file from a backup`,
+      'MEMORY_SQLITE_SCHEMA_UNRECOGNIZED',
+      { path: location },
+    )
+  }
+  return Number(row['schema_version'])
+}
+
+/**
+ * Bring a file to the newest version of `migrations` in one transaction, so a failure leaves the file at its previous
+ * version. An empty file takes every step.
+ * @param db - connection to migrate.
+ * @param location - file path used in failure messages.
+ * @param migrations - ordered steps numbered from 1 without gaps; defaults to {@link MIGRATIONS}.
+ * @throws {MemorySqliteError} `MEMORY_SQLITE_MIGRATIONS_INVALID` for a gap or reorder, `MEMORY_SQLITE_SCHEMA_NEWER`
+ * when the file's version exceeds the last step, `MEMORY_SQLITE_SCHEMA_UNRECOGNIZED` for a foreign file. The file is
+ * unchanged in each case.
+ */
+export function migrate(db: DatabaseSync, location: string, migrations: readonly Migration[] = MIGRATIONS): void {
+  migrations.forEach((migration, index) => {
+    if (migration.version !== index + 1) {
+      throw new MemorySqliteError(
+        `memory-sqlite: migration ${index + 1} is numbered ${migration.version}; steps must run 1, 2, 3 without gaps`,
+        'MEMORY_SQLITE_MIGRATIONS_INVALID',
+        { path: location },
+      )
+    }
+  })
+  runInTransaction(db, () => {
+    const stored = readVersion(db, location)
+    if (stored > migrations.length) {
+      throw new MemorySqliteError(
+        `memory-sqlite: "${location}" has schema version ${stored}, newer than this build (${migrations.length}); open it with the newer release`,
+        'MEMORY_SQLITE_SCHEMA_NEWER',
+        { path: location },
+      )
+    }
+    for (const migration of migrations.slice(stored)) {
+      migration.up(db)
+      db.prepare('UPDATE meta SET schema_version = ? WHERE singleton = 1').run(migration.version)
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(migration.version, Date.now())
+    }
+  })
+}
+
+/**
+ * Open the memory file, creating missing directories (`0o700`) and the file (`0o600`), and migrate it.
+ * @param path - absolute file path, or `:memory:` for an in-process database.
+ * @param journalMode - journal pragma; ignored by SQLite for `:memory:`.
+ * @param vectors - whether to create the optional vector table.
+ * @param migrations - schema steps; defaults to {@link MIGRATIONS}.
+ * @returns the open, migrated connection; the caller owns closing it.
+ * @throws {MemorySqliteError} as {@link migrate}; the connection is closed first.
+ */
+export function openMemoryDatabase(
+  path: string,
+  journalMode: JournalMode,
+  vectors: boolean,
+  migrations: readonly Migration[] = MIGRATIONS,
+): DatabaseSync {
+  if (path !== ':memory:') {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    // The append flag creates a missing file owner-only and never truncates an existing one.
+    writeFileSync(path, '', { flag: 'a', mode: 0o600 })
+  }
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('PRAGMA foreign_keys = ON')
+    // journalMode is a closed union, not caller text, so interpolating it is safe for a non-bindable PRAGMA.
+    db.exec(`PRAGMA journal_mode = ${journalMode.toUpperCase()}`)
+    migrate(db, path, migrations)
+    if (vectors) ensureVectorTable(db)
+    return db
+  } catch (error: unknown) {
+    db.close()
+    throw error
+  }
+}
+
+/**
+ * Create the optional vector table. It exists only while `embedding` is configured; vectors are unit-normalized
+ * little-endian float32 blobs keyed by fact and model route.
+ * @param db - open connection.
+ */
+export function ensureVectorTable(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS fact_vectors (
+      fact_id    TEXT NOT NULL REFERENCES facts (id),
+      model      TEXT NOT NULL,
+      dimensions INTEGER NOT NULL,
+      embedding  BLOB NOT NULL,
+      PRIMARY KEY (fact_id, model)
+    ) STRICT
+  `)
+}

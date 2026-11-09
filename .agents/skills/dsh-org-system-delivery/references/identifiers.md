@@ -1,31 +1,31 @@
 # Settled identifiers
 
-These names were settled on 2026-11-08 (work package P0-4). Use them exactly; changing one is a design decision that parks the work package. All packages are published as `@moonweaveai/dsh-experimental-<name>` under `packages/experimental/<name>`.
+These names were settled on 2026-11-08 (work package P0-4). Use them exactly; changing one is a design decision that parks the work package. Storage domain and table names are snake_case (`^[a-z][a-z0-9_]*$`, enforced by `defineDomain`), and storage transactions never span domains: records that must change atomically share one domain. All packages are published as `@moonweaveai/dsh-experimental-<name>` under `packages/experimental/<name>`.
 
 ## Packages and services
 
 | Package | Service key | Storage domains | Lane |
 |---|---|---|---|
-| `resident` | `ctx.residents` | `resident`, `charter-revision`, `resident-thread`, `commitment` | B |
+| `resident` | `ctx.residents` | `resident` (tables `residents`, `charter_revisions`), `resident_thread`, `commitment` | B |
 | `tool-resident` | — | — | B |
 | `memory` | `ctx.memory` | — (Service Definition only) | B |
 | `memory-sqlite` | provides `ctx.memory` | SQLite file under the Harness home, `SCHEMA_VERSION` starts at 1 | B |
 | `tool-memory` | — | — | B |
-| `duty` | `ctx.duties` | `duty-ledger`, `triage-day` | B |
+| `duty` | `ctx.duties` | `duty_ledger`, `triage_day` | B |
 | `autonomy` | `ctx.autonomy` | — | B |
-| `human-inbox` | `ctx.humanInbox` | `inbox-item`, `inbox-audit` | B |
-| `watchdog`, `watchdog-profile` | separate process | `watchdog-incident` | B |
-| `agent-bus`, `tool-agent-bus` | `ctx.agentBus` | `bus-thread`, `bus-envelope` | B |
-| `org` | `ctx.org` | `circle`, `role`, `assignment`, `decision-record` | B |
-| `task-market` | extends `ctx.projectGraph` usage | `task-call` | B |
+| `human-inbox` | `ctx.humanInbox` | `inbox_item`, `inbox_audit` | B |
+| `watchdog`, `watchdog-profile` | separate process | `watchdog_incident` | B |
+| `agent-bus`, `tool-agent-bus` | `ctx.agentBus` | `bus_thread`, `bus_envelope` | B |
+| `org` | `ctx.org` | `circle`, `role`, `assignment`, `decision_record` | B |
+| `task-market` | extends `ctx.projectGraph` usage | `task_call` | B |
 | `rituals` | `ctx.rituals` | `ritual` | B |
-| `budget` | `ctx.budget` | `budget-account`, `budget-entry` | B |
-| `space-chat` | `ctx.spaceChat` | `chat-channel`, `chat-message` | B |
-| `workforce`, `tool-workforce` | `ctx.workforce` | `requisition`, `workforce-record`, `scorecard`, `role-template` | B |
-| `automations` | `ctx.automations` | `automation-rule`, `automation-run` | B |
-| `signals` | `ctx.signals` | `signal`, `signal-story`, `replan-proposal` | B |
-| `objectives` | `ctx.objectives` | `objective`, `key-result` | B |
-| `a2a` | — | `a2a-task` | B |
+| `budget` | `ctx.budget` | `budget_account`, `budget_entry` | B |
+| `space-chat` | `ctx.spaceChat` | `chat_channel`, `chat_message` | B |
+| `workforce`, `tool-workforce` | `ctx.workforce` | `requisition`, `workforce_record`, `scorecard`, `role_template` | B |
+| `automations` | `ctx.automations` | `automation_rule`, `automation_run` | B |
+| `signals` | `ctx.signals` | `signal`, `signal_story`, `replan_proposal` | B |
+| `objectives` | `ctx.objectives` | `objective`, `key_result` | B |
+| `a2a` | — | `a2a_task` | B |
 | `org-profile` | profile bundle | — | B |
 | `client-ui-space-views` | client | — | U |
 | `client-ui-resident` | client | — | U |
@@ -44,7 +44,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 | Input | Form | Owner |
 |---|---|---|
 | Trigger delivery | `user/message` source kind `duty-trigger` | `duty` |
-| Bus delivery | `user/message` source kind `bus-envelope` | `agent-bus` |
+| Bus delivery | `user/message` source kind `bus_envelope` | `agent-bus` |
 | Chat delivery | `user/message` source kind `chat` | `space-chat` |
 | Resident identity | required runtime context `resident:identity` | `resident` |
 | Recalled memory | `agent.inject()` block labelled `resident:memory` | `resident` |
@@ -68,6 +68,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 | `budget` | `breakerWindowMinutes` | 15 |
 | `workforce` | `dormancyRetentionDays` | 45 |
 | `workforce` | `temporaryMaxDays` | 14 |
+| `workforce` | `probationPassRate` | 0.75 |
 | `workforce` | `maxHiresPerWeek` | 2 |
 | `watchdog` | `hostHeartbeatTimeoutSeconds` | 60 |
 | `watchdog` | `stuckTurnMinutes` | 30 |

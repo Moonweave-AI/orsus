@@ -2169,6 +2169,54 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'memory',
+    summary: 'Abstract resident memory service.',
+    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- listCurrent lists facts that hold now in the order of compareListedFacts.',
+    methods: [
+      {
+        signature: 'abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>',
+        description: 'Find facts relevant to a query, as they held at one instant.',
+        parameters: [{ name: 'query', description: 'resident, text, optional entities, instant, limit, and minimum trust.' }],
+        returns: 'at most `limit` items that hold at the resolved `asOf`, best first.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.'],
+      },
+      {
+        signature: 'abstract remember(write: MemoryWrite): Promise<FactId>',
+        description: 'Store one fact.',
+        parameters: [{ name: 'write', description: 'the fact, its source event, and its trust level.' }],
+        returns: 'the id of the stored fact.',
+        throws: ['{MemoryError} when `supersedes` cannot be invalidated at `validFrom` (`MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN` for another resident\'s fact); no fact is stored.'],
+      },
+      {
+        signature: 'abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void>',
+        description: 'Withdraw a fact from recall at an instant, keeping its history.',
+        parameters: [{ name: 'id', description: 'the fact to invalidate.' }, { name: 'at', description: 'the first instant at which the fact no longer holds; it may be in the past or the future.' }, { name: 'reason', description: 'why the fact is withdrawn, recorded with the invalidation.' }, { name: 'actor', description: 'who withdraws it, recorded with the invalidation.' }],
+        returns: 'after the invalidation is durable.',
+        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN`; no fact changes.'],
+      },
+      {
+        signature: 'abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>',
+        description: 'Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.',
+        parameters: [{ name: 'resident', description: 'whose memory to consolidate.' }, { name: 'window', description: 'the creation-time range of facts and episodes to examine.' }],
+        returns: 'what the pass changed.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the window is empty or reversed.'],
+      },
+      {
+        signature: 'abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>>',
+        description: 'List the facts that hold now.',
+        parameters: [{ name: 'resident', description: 'whose facts to list.' }, { name: 'page', description: 'page size and continuation.' }],
+        returns: 'one page ordered by {@link compareListedFacts}.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit`; `MEMORY_FACT_NOT_FOUND` for an unknown `after`.'],
+      },
+      {
+        signature: 'abstract recordEpisode(episode: MemoryEpisode): Promise<void>',
+        description: 'Record the summary of a Session event range.',
+        parameters: [{ name: 'episode', description: 'the resident, the Session range, the summary, and the extracted commitments.' }],
+        returns: 'after the episode is durable.',
+      },
+    ],
+  },
+  {
     key: 'messageController',
     summary: 'The runtime owns authorization, storage, and source jobs; this service owns the Remote methods.',
     description: 'The runtime owns authorization, storage, and source jobs; this service owns the Remote methods.',
@@ -2875,6 +2923,59 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Stream the calling Peer\'s access snapshot: one baseline, then `upsert` and `remove` frames after each `invalidate()` and each policy registration or removal that changes a grant. The owner receives only `{ owner: true }`. The generation ends when `signal` aborts or this service unloads, so a reloaded service starts every reader from a fresh baseline.',
         parameters: [{ name: 'signal', description: 'generation cancellation.' }],
         returns: 'the access frames of one generation.',
+      },
+    ],
+  },
+  {
+    key: 'residents',
+    summary: 'Registry of resident identities.',
+    description: 'Registry of resident identities. Residents and their charters outlive any Session; a charter changes only through ResidentService.amendCharter.\n\nFailures are typed: see the `ResidentError` subclasses. Every failure that names a refused operation leaves storage unchanged.',
+    methods: [
+      {
+        signature: 'provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>',
+        description: 'Create a resident whose charter starts at revision 1. Residents in the `archived` state do not count toward `maxResidents`.',
+        parameters: [{ name: 'request', description: 'name, initial charter, and optional initial state.' }, { name: 'approval', description: 'the human approval for creating the resident, recorded on revision 1.' }],
+        returns: 'the stored resident.',
+        throws: ['ResidentLimitReached when `maxResidents` non-archived residents exist.', 'ResidentInputInvalid when the name or charter violates the stored record schemas.'],
+      },
+      {
+        signature: 'get(id: ResidentId): ResidentView | undefined',
+        description: 'Read one resident with its current charter.',
+        parameters: [{ name: 'id', description: 'resident to read.' }],
+        returns: 'the resident, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'list(): readonly ResidentView[]',
+        description: 'Read every resident, archived ones included.',
+        parameters: [],
+        returns: 'residents ordered by creation time, then id.',
+      },
+      {
+        signature: 'amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, approval?: ApprovalRef, ): Promise<ResidentView>',
+        description: 'Replace charter fields by compare-and-set on the revision. On success the next revision is appended and the resident record points at it in one transaction; on any failure neither changes.',
+        parameters: [{ name: 'id', description: 'resident to amend.' }, { name: 'patch', description: 'fields to replace; absent fields keep their current value.' }, { name: 'expectedRevision', description: 'the revision the caller read.' }, { name: 'approval', description: 'human approval, recorded on the new revision when present.' }],
+        returns: 'the resident at revision `expectedRevision + 1`.',
+        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when `expectedRevision` is not the current revision.', 'ResidentInputInvalid when the patched charter violates the stored record schemas.'],
+      },
+      {
+        signature: 'openThread(id: ResidentId, topic: TopicKey): Promise<Agent>',
+        description: 'Open or resume the Agent that works a topic for a resident.',
+        parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic the thread works.' }],
+        returns: 'the thread\'s Agent.',
+        throws: ['ResidentThreadsUnavailable always; this registry has no work threads.'],
+      },
+      {
+        signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',
+        description: 'Retire a resident. Its charter and revisions stay readable.',
+        parameters: [{ name: 'id', description: 'resident to retire.' }, { name: 'approval', description: 'the human approval for retiring the resident, recorded as `archivedBy`.' }],
+        returns: 'the archived resident.',
+        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is already archived.'],
+      },
+      {
+        signature: 'onChange(listener: ResidentChangeListener): () => void',
+        description: 'Subscribe to durable resident changes.',
+        parameters: [{ name: 'listener', description: 'called once per change, in commit order.' }],
+        returns: 'a function that removes the subscription; calling it again has no effect.',
       },
     ],
   },
@@ -7901,6 +8002,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AccountWallet {\n    readonly currency: \'CNY\' | \'USD\';\n    readonly balance: string;\n}',
   },
   {
+    name: 'ActionClass',
+    declaration: 'export type ActionClass = (typeof ACTION_CLASSES)[number];',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
@@ -8015,6 +8120,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApprovalPolicy',
     declaration: 'export type ApprovalPolicy = \'ask\' | \'never\';',
+  },
+  {
+    name: 'ApprovalRecord',
+    declaration: 'export interface ApprovalRecord {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n    readonly at: number;\n    readonly requestId: string;\n}',
+  },
+  {
+    name: 'ApprovalRef',
+    declaration: 'export interface ApprovalRef {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n    readonly at: Date;\n    readonly requestId: string;\n}',
   },
   {
     name: 'ApprovalRequest',
@@ -8161,6 +8274,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
   },
   {
+    name: 'AutonomyLevel',
+    declaration: 'export type AutonomyLevel = 0 | 1 | 2 | 3 | 4;',
+  },
+  {
     name: 'BackendRegistry',
     declaration: 'export class BackendRegistry {\n    register(name: string, backend: StorageBackend): () => void;\n    get(name: string): StorageBackend;\n    names(): string[];\n}',
   },
@@ -8215,6 +8332,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BrowserUseProviderName',
     declaration: 'export type BrowserUseProviderName = Branded<\'BrowserUseProviderName\'>;',
+  },
+  {
+    name: 'BudgetPolicy',
+    declaration: 'export interface BudgetPolicy {\n    readonly dailyTokenLimit?: number | undefined;\n    readonly dailyCostLimitUsd?: number | undefined;\n}',
   },
   {
     name: 'BundleInfo',
@@ -8275,6 +8396,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ChangeResult',
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    restartReason?: RestartReason;\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
+  },
+  {
+    name: 'Charter',
+    declaration: 'export interface Charter {\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role: RoleRef;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n}',
+  },
+  {
+    name: 'CharterDraft',
+    declaration: 'export type CharterDraft = Omit<Charter, \'residentId\' | \'revision\'>;',
+  },
+  {
+    name: 'CharterPatch',
+    declaration: 'export type CharterPatch = Partial<CharterDraft>;',
   },
   {
     name: 'CheckReportRecord',
@@ -8453,6 +8586,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ConnectionTrustRequest {\n    readonly headers: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;\n}',
   },
   {
+    name: 'ConsolidationReport',
+    declaration: 'export interface ConsolidationReport {\n    readonly resident: ResidentId;\n    readonly window: ConsolidationWindow;\n    readonly merged: number;\n    readonly invalidated: readonly FactId[];\n    readonly decayed: number;\n    readonly selfSummary?: string;\n}',
+  },
+  {
+    name: 'ConsolidationWindow',
+    declaration: 'export interface ConsolidationWindow {\n    readonly from: Date;\n    readonly to: Date;\n}',
+  },
+  {
     name: 'ContentBlockMap',
     declaration: 'export interface ContentBlockMap {\n    \'text\': TextBlock;\n    \'reasoning\': ReasoningBlock;\n    \'image\': ImageBlock;\n    \'file\': FileBlock;\n    \'tool-call\': ToolCallBlock;\n    \'tool-addition\': ToolAdditionBlock;\n    \'tool-removal\': ToolRemovalBlock;\n}',
   },
@@ -8603,6 +8744,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CronScheduleRecord',
     declaration: 'export interface CronScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'cron\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly expression: string;\n    readonly timeZone: string;\n    readonly scheduledAt: string;\n}',
+  },
+  {
+    name: 'CronWindow',
+    declaration: 'export interface CronWindow {\n    readonly cron: string;\n    readonly durationMinutes: number;\n    readonly timeZone?: string | undefined;\n}',
   },
   {
     name: 'CursorRecord',
@@ -8897,6 +9042,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
   },
   {
+    name: 'DutyId',
+    declaration: 'export type DutyId = Branded<\'DutyId\'>;',
+  },
+  {
+    name: 'DutyKind',
+    declaration: 'export type DutyKind = (typeof DUTY_KINDS)[number];',
+  },
+  {
+    name: 'DutyOutput',
+    declaration: 'export type DutyOutput = (typeof DUTY_OUTPUTS)[number];',
+  },
+  {
+    name: 'DutySpec',
+    declaration: 'export interface DutySpec {\n    readonly id: DutyId;\n    readonly kind: DutyKind;\n    readonly triggers: readonly TriggerSpec[];\n    readonly procedure: SkillRef | string;\n    readonly output: DutyOutput;\n    readonly autonomy: AutonomyLevel;\n    readonly topicKey: TopicKeyRule;\n    readonly cooldownMs: number;\n    readonly maxActivationsPerDay: number;\n    readonly responseDeadlineMs?: number | undefined;\n}',
+  },
+  {
     name: 'DynamicCordisPackage',
     declaration: 'export interface DynamicCordisPackage {\n    pluginId: CordisDynamicPluginId;\n    packageId: CordisDynamicPackageId;\n    pluginRunId: CordisDynamicPluginRunId;\n    name: string;\n}',
   },
@@ -8933,6 +9094,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnsureVerificationCase {\n    readonly projectId: string;\n    readonly milestoneId: string | null;\n    readonly projectRunId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly title: string;\n    readonly spec: VerificationCaseSpec;\n    readonly maxAttempts: number;\n    readonly resumeCancelled?: boolean;\n    readonly allowLegacyReuse?: boolean;\n}',
   },
   {
+    name: 'EpisodeCommitment',
+    declaration: 'export interface EpisodeCommitment {\n    readonly to: string;\n    readonly what: string;\n    readonly due?: Date;\n}',
+  },
+  {
     name: 'EpochHeader',
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
@@ -8959,6 +9124,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'FactId',
+    declaration: 'export type FactId = Branded<\'FactId\'>;',
   },
   {
     name: 'FeedAccountFailureCode',
@@ -9461,6 +9630,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type JsonValue = null | boolean | number | string | JsonValue[] | {\n    [key: string]: JsonValue;\n};',
   },
   {
+    name: 'KpiBinding',
+    declaration: 'export interface KpiBinding {\n    readonly metric: string;\n    readonly target?: number | undefined;\n}',
+  },
+  {
     name: 'KvFacet',
     declaration: 'export interface KvFacet {\n    open(descriptor: KvUnitDescriptor): Promise<KvUnit>;\n    migrate?(descriptor: KvUnitDescriptor, migration: KvMigration): Promise<KvUnit>;\n}',
   },
@@ -9765,8 +9938,48 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MemberRecord = z.infer<typeof memberRecord>;',
   },
   {
+    name: 'MemberRef',
+    declaration: 'export type MemberRef = {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: ResidentId;\n};',
+  },
+  {
     name: 'MemberRole',
     declaration: 'export type MemberRole = z.infer<typeof memberRole>;',
+  },
+  {
+    name: 'MemoryActor',
+    declaration: 'export type MemoryActor = {\n    readonly kind: \'human\';\n    readonly principal: string;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: ResidentId;\n} | {\n    readonly kind: \'system\';\n    readonly job: MemorySystemJob;\n};',
+  },
+  {
+    name: 'MemoryEpisode',
+    declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n}',
+  },
+  {
+    name: 'MemoryFact',
+    declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly invalidAt?: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
+  },
+  {
+    name: 'MemoryItem',
+    declaration: 'export interface MemoryItem extends MemoryFact {\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
+  },
+  {
+    name: 'MemoryPage',
+    declaration: 'export interface MemoryPage<T> {\n    readonly items: readonly T[];\n    readonly next?: FactId;\n}',
+  },
+  {
+    name: 'MemoryPageRequest',
+    declaration: 'export interface MemoryPageRequest {\n    readonly limit: number;\n    readonly after?: FactId;\n}',
+  },
+  {
+    name: 'MemorySource',
+    declaration: 'export interface MemorySource {\n    readonly session: SessionId;\n    readonly seq: number;\n}',
+  },
+  {
+    name: 'MemorySystemJob',
+    declaration: 'export type MemorySystemJob = \'consolidation\' | \'supersession\';',
+  },
+  {
+    name: 'MemoryWrite',
+    declaration: 'export interface MemoryWrite {\n    readonly resident: ResidentId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly supersedes?: FactId;\n}',
   },
   {
     name: 'Message',
@@ -10057,6 +10270,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PageRecord = z.infer<typeof pageRecord>;',
   },
   {
+    name: 'PageRef',
+    declaration: 'export interface PageRef {\n    readonly spaceId: string;\n    readonly pageId: string;\n}',
+  },
+  {
     name: 'PageRevisionsPage',
     declaration: 'export interface PageRevisionsPage {\n    readonly items: readonly PageRevisionSummary[];\n    readonly nextBeforeSequence: number | null;\n}',
   },
@@ -10225,6 +10442,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
   },
   {
+    name: 'PresetId',
+    declaration: 'export type PresetId = string;',
+  },
+  {
     name: 'PresetOption',
     declaration: 'export interface PresetOption {\n    value: string;\n    name: string;\n    description?: string;\n}',
   },
@@ -10247,6 +10468,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Principal',
     declaration: 'export type Principal = PrincipalMap[keyof PrincipalMap];',
+  },
+  {
+    name: 'PrincipalId',
+    declaration: 'export type PrincipalId = string;',
   },
   {
     name: 'PrincipalMap',
@@ -10489,6 +10714,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ProviderRequestId = Branded<\'ProviderRequestId\'>;',
   },
   {
+    name: 'ProvisionRequest',
+    declaration: 'export interface ProvisionRequest {\n    readonly name: string;\n    readonly charter: CharterDraft;\n    readonly state?: Extract<ResidentState, \'probation\' | \'active\'>;\n}',
+  },
+  {
     name: 'PrunedEntry',
     declaration: 'export interface PrunedEntry {\n    readonly originalSeq: SessionSeq;\n    readonly replacementSeq: SessionSeq;\n    readonly callId: ToolCallId;\n    readonly charsBefore: number;\n    readonly charsAfter: number;\n}',
   },
@@ -10571,6 +10800,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReasoningEffortId',
     declaration: 'export type ReasoningEffortId = Branded<\'ReasoningEffortId\'>;',
+  },
+  {
+    name: 'RecallQuery',
+    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly asOf?: Date;\n    readonly limit: number;\n    readonly minTrust?: Trust;\n}',
   },
   {
     name: 'ReceiptRecord',
@@ -10769,6 +11002,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RequestUserInput {\n    readonly role: \'user\';\n    readonly content: UserMessage[\'content\'];\n    readonly id?: never;\n    readonly source?: never;\n}',
   },
   {
+    name: 'ResidentChange',
+    declaration: 'export type ResidentChange = {\n    readonly kind: \'provisioned\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'charter-amended\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'archived\';\n    readonly resident: ResidentView;\n};',
+  },
+  {
+    name: 'ResidentChangeListener',
+    declaration: 'export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>;',
+  },
+  {
+    name: 'ResidentState',
+    declaration: 'export type ResidentState = \'probation\' | \'active\' | \'dormant\' | \'archived\';',
+  },
+  {
+    name: 'ResidentView',
+    declaration: 'export interface ResidentView {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly state: ResidentState;\n    readonly charterRevision: number;\n    readonly charter: Charter;\n    readonly createdAt: number;\n    readonly archivedAt?: number | undefined;\n    readonly archivedBy?: ApprovalRecord | undefined;\n}',
+  },
+  {
     name: 'ResolvedAlwaysRetryPolicy',
     declaration: 'export interface ResolvedAlwaysRetryPolicy extends ResolvedRetryBackoff {\n    readonly mode: \'always\';\n}',
   },
@@ -10807,6 +11056,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RevisionRecord',
     declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
+  },
+  {
+    name: 'RoleRef',
+    declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
   },
   {
     name: 'RpcId',
@@ -10957,8 +11210,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Scoped<T extends object> = object & {\n    readonly [ScopedBrand]: T;\n};',
   },
   {
+    name: 'ScopeGrant',
+    declaration: 'export interface ScopeGrant {\n    readonly scope: ScopeRef;\n    readonly access: \'read\' | \'write\';\n}',
+  },
+  {
     name: 'ScopeKey',
     declaration: 'export type ScopeKey = object;',
+  },
+  {
+    name: 'ScopeRef',
+    declaration: 'export interface ScopeRef {\n    readonly kind: \'space-page\' | \'project-object\';\n    readonly id: string;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -11691,6 +11952,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillProviderObservation',
     declaration: 'export interface SkillProviderObservation {\n    readonly candidates: readonly SkillCandidate[];\n    readonly complete: boolean;\n}',
+  },
+  {
+    name: 'SkillRef',
+    declaration: 'export interface SkillRef {\n    readonly skill: string;\n}',
   },
   {
     name: 'SkillRegistration',
@@ -12753,6 +13018,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ToolUseSummary {\n    tool_use_id: string;\n    tool: string;\n    input: Record<string, unknown>;\n}',
   },
   {
+    name: 'TopicKey',
+    declaration: 'export type TopicKey = Branded<\'TopicKey\'>;',
+  },
+  {
+    name: 'TopicKeyRule',
+    declaration: 'export interface TopicKeyRule {\n    readonly template: string;\n}',
+  },
+  {
     name: 'Transcript',
     declaration: 'export interface Transcript {\n    readonly text: string;\n    readonly audioSeconds: number;\n    readonly inferenceSeconds: number;\n}',
   },
@@ -12771,6 +13044,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TranslationSpec',
     declaration: 'export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec;',
+  },
+  {
+    name: 'TriggerSpec',
+    declaration: 'export interface TriggerSpec {\n    readonly kind: string;\n    readonly config: {\n        readonly [key: string]: JsonValue;\n    };\n}',
+  },
+  {
+    name: 'Trust',
+    declaration: 'export type Trust = \'verified\' | \'internal\' | \'untrusted\';',
   },
   {
     name: 'TurnCompleteInput',
