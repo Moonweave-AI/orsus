@@ -58,7 +58,10 @@
   "space-registry-coverage-retained-review",
   "U1-1-store-content-coverage",
   "space-registry-coverage-admission-edges",
-  "space-controller-coverage-member-settings"
+  "space-controller-coverage-member-settings",
+  "space-registry-coverage-anchored-evidence",
+  "space-registry-coverage-blob-commands",
+  "space-controller-coverage-legacy-review"
  ],
  "inProgress": {
   "U1-1": {
@@ -106,20 +109,15 @@
    "worktree": "../cantilune-org-worktrees/space-registry-validated-projections",
    "note": "Independent review approved both local proved fallbacks. All 141 selected tests and scoped TypeScript passed. Source will be included in the next exact combined verification."
   },
-  "space-registry-coverage-blob-commands": {
-   "branch": "org/P1/space-registry-coverage-blob-commands",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-blob-commands",
-   "note": "Test-only. No real model calls or data changes outside isolated fixtures."
+  "space-registry-coverage-attempt-guards": {
+   "branch": "org/P1/space-registry-coverage-attempt-guards",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-attempt-guards",
+   "note": "Test-only. No production or coverage configuration changes."
   },
-  "space-registry-coverage-anchored-evidence": {
-   "branch": "org/P1/space-registry-coverage-anchored-evidence",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-anchored-evidence",
-   "note": "Test-only. No real model calls or data changes outside isolated fixtures."
-  },
-  "space-controller-coverage-legacy-review": {
-   "branch": "org/P1/space-controller-coverage-legacy-review",
-   "worktree": "../cantilune-org-worktrees/space-controller-coverage-legacy-review",
-   "note": "Test-only. No real model calls or data changes outside isolated fixtures."
+  "U1-1-page-preview-coverage": {
+   "branch": "org/P1/U1-1-page-preview-coverage",
+   "worktree": "../cantilune-org-worktrees/U1-1-page-preview-coverage",
+   "note": "Test-only. No production or coverage configuration changes."
   }
  },
  "parked": {},
@@ -278,7 +276,12 @@
   "Merged space-registry-coverage-admission-edges after independent review and Lead verification of all 111 owning tests.",
   "Merged space-controller-coverage-member-settings after independent review and Lead verification of all 48 owning tests.",
   "Scheduled three independent retained-data test groups for blobs, anchored evidence, and supported legacy reviews.",
-  "Independent review approved the U1-1 relation and task composer conflict cases. DatabaseView same-source projection reaches 400 of 404 lines and 580 of 624 branch arms."
+  "Independent review approved the U1-1 relation and task composer conflict cases. DatabaseView same-source projection reaches 400 of 404 lines and 580 of 624 branch arms.",
+  "Merged space-registry-coverage-anchored-evidence after independent review and Lead verification of 29 selected owning tests.",
+  "Merged space-registry-coverage-blob-commands after independent review and Lead verification of 113 selected owning tests.",
+  "Merged space-controller-coverage-legacy-review after independent review and Lead verification of 2 selected owning tests.",
+  "Scheduled test-only task attempt guards and U1-1 file preview workflows.",
+  "Independently reviewed real implicit Table and late Gallery draft tests. DatabaseView same-source projection reaches all 404 lines, with its remaining metrics still open."
  ],
  "extra": {
   "clock-port-1": {
@@ -1120,6 +1123,39 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The exact Registry map identified these retained paths in separate fixtures."
+  },
+  "space-registry-coverage-attempt-guards": {
+   "title": "Cover retained task attempt guards",
+   "deps": [
+    "space-registry-coverage-anchored-evidence"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/task-candidate.spec.ts",
+    "packages/workspace/space/tests/verification.spec.ts"
+   ],
+   "out": "Exercise open-attempt rework refusal and only a valid public-route verification ownership mismatch if established.",
+   "verify": "Run owning focused tests, scoped TypeScript, exact V8 evidence and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Exact coverage and supported fixture paths identified missing cases."
+  },
+  "U1-1-page-preview-coverage": {
+   "title": "Cover actual Space file preview surfaces",
+   "deps": [
+    "P0-4"
+   ],
+   "paths": [
+    "packages/client/ui-space/tests/file-preview-surface.client.spec.tsx"
+   ],
+   "out": "Exercise coherent file preview variants and actions using actual Store and typed payloads.",
+   "verify": "Run owning focused tests, scoped TypeScript, exact V8 evidence and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "Exact coverage and supported fixture paths identified missing cases."
   }
  },
  "approvedDecisions": {
