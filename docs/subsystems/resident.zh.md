@@ -2,7 +2,7 @@
 
 [English](resident.md) | 中文
 
-常驻子系统保存超出 Session 寿命的 agent（智能体）身份。`ctx.residents` 在 `resident` 存储领域中拥有常驻 agent 记录及其章程修订；它不启动任何 Agent，也不向模型请求添加内容。[常驻 agent Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)记录设计，[包契约](../../packages/experimental/resident/README.zh.md)记录配置与限制。
+常驻子系统保存超出 Session 寿命的 agent（智能体）身份。`ctx.residents` 在 `resident` 存储领域中拥有常驻 agent 记录及其章程修订。`openThread` 创建或恢复 Agent，且不向模型请求添加常驻 agent 的身份。[常驻 agent Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)记录设计，[包契约](../../packages/experimental/resident/README.zh.md)记录配置与限制。
 
 ## 共享值
 
@@ -36,6 +36,10 @@
 ## 生命周期
 
 `provision` 以修订 1 创建常驻 agent；当已有 `maxResidents` 个未归档常驻 agent 时，以 `ResidentLimitReached` 失败。`archive` 结束常驻 agent；其章程仍可读取，已归档的不计入上限。`onChange` 监听器在变更持久化后运行；抛出异常或返回被拒绝 promise 的监听器会被记录，不影响变更或其他监听器。违反存储记录 schema 的输入会在写入任何内容之前以 `ResidentInputInvalid` 拒绝；章程校验在该检查之后进行。
+
+## 工作线程
+
+`resident_thread` 表以Session ID 为键。每条记录保存所属常驻 agent、主题键、种类、打开或关闭状态，以及最近一次打开请求或进入空闲状态的时间。空闲关闭与重新打开前后，每个常驻 agent 与主题键共用同一条记录。绑定保存在此表中，复制 Session 历史不会创建常驻 agent 的线程。主题键规则和空闲关闭行为见[软件包参考](../../packages/experimental/resident/README.zh.md#work-threads)。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -105,11 +109,20 @@ list(): readonly ResidentView[]
 amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, approval?: ApprovalRef, ): Promise<ResidentView>
 
 /**
- * Open or resume the Agent that works a topic for a resident.
+ * Return the Agent of the resident's thread for a topic key. A stored thread
+ * reopens on its existing Session. A new topic creates a Session with the
+ * charter preset and the deployment default model. The
+ * topic key fixes the thread kind: `main`, `triage:YYYY-MM-DD`,
+ * `maintenance:YYYY-MM-DD`, or `work` for any other key. Concurrent calls for
+ * one key receive the same Agent.
  * @param id - resident that owns the thread.
- * @param topic - topic the thread works.
+ * @param topic - topic key of the thread.
  * @returns the thread's Agent.
- * @throws ResidentThreadsUnavailable always; this registry has no work threads.
+ * @throws ThreadTopicInvalid when the topic key names no valid thread.
+ * @throws ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.
+ * @throws ResidentThreadsClosed when the resident plugin unloads.
+ * @throws ResidentNotFound when no resident has that id.
+ * @throws ResidentArchived when the resident is archived.
  */
 openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 

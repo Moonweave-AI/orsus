@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/resident.md
 /resident-agents:
-  en: bc7470da589a1be6
-  zh: fe286032284e3441
+  en: 386de63ca87535bb
+  zh: 2d2c527725a4ee3e
 /resident-agents/shared-values:
   en: ff9f10eb8a6dd6a4
   zh: 2158b73ba2517f49
@@ -20,3 +20,6 @@
 /resident-agents/lifecycle:
   en: 3f6ae8da0150334c
   zh: a74031379bf85efb
+/resident-agents/work-threads:
+  en: baa689dde5f0d772
+  zh: 721474d227f277ba

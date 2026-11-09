@@ -32,7 +32,7 @@ export function DutyId(value: string): DutyId {
   return value as DutyId
 }
 
-/** Names one line of work; at most one open work thread of a resident holds a topic key. */
+/** Names one line of work; one work thread of a resident holds a topic key. */
 export type TopicKey = Branded<'TopicKey'>
 
 /**
