@@ -172,4 +172,8 @@ test('refuses aborted and former-reader picker requests and reports a denied con
   if (typeof dismiss !== 'function') throw new Error('Space reference feedback did not inject a dismissal')
   dismiss()
   expect(error()).toBeNull()
+  const closed = vi.spyOn(client.ctx.chatNavigation, 'openMessage').mockImplementationOnce(() => { throw 'navigation closed' })
+  expect(client.ctx.chatNavigation.openContentLink(url)).toBe(true)
+  await expect.poll(error).toBe(en['reference.openFailed'])
+  expect(closed).toHaveBeenCalledExactlyOnceWith(SessionId(sessionRef.sessionId), messageRef.seq)
 }, 60_000)

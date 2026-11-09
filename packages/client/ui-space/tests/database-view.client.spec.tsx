@@ -235,6 +235,10 @@ async function database(options: { readonlySchema?: boolean } = {}) {
     definition,
     ctx,
     refresh,
+    withdrawSchemaEditor: () => {
+      options.readonlySchema = true
+      refresh()
+    },
     settled: () => pending,
     openedPage: () => openedPageId,
     propertiesOpened: () => propertiesOpened,
@@ -1543,4 +1547,17 @@ it('hands column creation to the properties page when the host offers no schema 
   fireEvent.click(within(screen.getAllByRole('columnheader').at(-1)!).getByRole('button'))
   expect(host.propertiesOpened()).toBe(true)
   expect(screen.queryByRole('textbox', { name: en['db.columnName'] })).toBeNull()
+})
+
+it('keeps an open column editor unsaved when the host withdraws schema editing before submit', async () => {
+  const host = await database()
+  const columnName = { name: en['db.columnName'] }
+  fireEvent.click(screen.getByRole('button', { name: translate('property.actions', { name: 'Reading' }) }))
+  fireEvent.change(screen.getByRole('textbox', columnName), { target: { value: 'Renamed reading' } })
+  host.withdrawSchemaEditor()
+  fireEvent.submit(screen.getByRole('textbox', columnName).closest('form')!)
+  await host.settled()
+  expect((screen.getByRole('textbox', columnName) as HTMLInputElement).value).toBe('Renamed reading')
+  const schema = host.ctx.spaceRegistry.snapshot(host.space.id).databases.find(item => item.pageId === host.page.id)
+  expect(schema?.properties.map(item => item.name)).toEqual(['Reading', 'Checked'])
 })

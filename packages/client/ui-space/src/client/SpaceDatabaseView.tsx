@@ -491,12 +491,12 @@ function ColumnEditor({ property, revision, onSave, onRemove, onFallback, t }: {
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const [icons, setIcons] = useState(false)
-  const save = async (): Promise<void> => {
-    if (draft === null || onSave === undefined) return
+  const save = async (current: NonNullable<typeof draft>): Promise<void> => {
+    if (onSave === undefined) return
     setSaving(true)
     try {
       const accepted = await onSave({ ...(property === null ? {} : { propertyId: property.id }),
-        name: draft.name, type: draft.type, icon: draft.icon, expectedRevision: draft.revision })
+        name: current.name, type: current.type, icon: current.icon, expectedRevision: current.revision })
       setFailed(!accepted)
       if (accepted) setDraft(null)
     } finally { setSaving(false) }
@@ -515,7 +515,7 @@ function ColumnEditor({ property, revision, onSave, onRemove, onFallback, t }: {
         {property.icon == null ? <PropertyIcon type={property.type} /> : <SpaceIconValue value={property.icon} size={16} />}{property.name}
       </>}
     </button>}>
-    {draft === null ? null : <form className={css.columnForm} onSubmit={(event) => { event.preventDefault(); void save() }}>
+    {draft === null ? null : <form className={css.columnForm} onSubmit={(event) => { event.preventDefault(); void save(draft) }}>
       <Input autoFocus required aria-label={t('db.columnName')} value={draft.name} disabled={saving}
         onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} />
       <SpaceValuePicker embedded label={t('property.type')} value={draft.type} locked={saving} t={t}
