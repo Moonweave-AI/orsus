@@ -112,6 +112,14 @@ async function openNestedDiscussion(controller: SpaceController, mention: Awaite
   return { root: root.comment, parent: parent.comment }
 }
 
+function refuseFailedMentionReceipt(database: DatabaseSync, commentId: string): Disposable {
+  const key = commentId.replaceAll("'", "''")
+  database.exec(`CREATE TRIGGER reject_failed_mention BEFORE INSERT ON u_space_comments
+    WHEN NEW.key = '${key}' AND json_extract(NEW.value, '$.replyState') = 'failed'
+    BEGIN SELECT RAISE(ABORT, 'failure receipt unavailable'); END`)
+  return { [Symbol.dispose]() { database.exec('DROP TRIGGER reject_failed_mention') } }
+}
+
 it('coalesces same-person opens and restores the separate retained conversations in a new Host', async () => {
   const boot = await conversationFixture()
   const first = await boot(['A retained private answer'])
@@ -510,15 +518,13 @@ it('reports a refused receipt write and retains the graceful shutdown repair aft
   let commentId: string
   {
     using database = new DatabaseSync(sqlitePath)
-    database.exec(`CREATE TRIGGER reject_failed_mention BEFORE INSERT ON u_space_comments
-      WHEN json_extract(NEW.value, '$.replyState') = 'failed'
-      BEGIN SELECT RAISE(ABORT, 'failure receipt unavailable'); END`)
     const receipt = database.prepare(`SELECT json_extract(value, '$.replyState') AS state,
       json_extract(value, '$.replyError') AS error FROM u_space_comments WHERE key = ?`)
     try {
       const submitted = await controller.addComment(mention)
       commentId = submitted.comment.id
       await expect.poll(() => prepare).toHaveBeenCalledOnce()
+      using _fault = refuseFailedMentionReceipt(database, commentId)
       await space.removeMember(created.id, 'owner', member.id)
       release.resolve(undefined)
       await expect.poll(() => reported).toBeInstanceOf(AggregateError)
@@ -535,7 +541,6 @@ it('reports a refused receipt write and retains the graceful shutdown repair aft
     } finally {
       release.resolve(undefined)
       prepare.mockRestore()
-      database.exec('DROP TRIGGER reject_failed_mention')
     }
     await controllerPlugin.dispose()
     await registryPlugin.dispose()
@@ -548,6 +553,58 @@ it('reports a refused receipt write and retains the graceful shutdown repair aft
     id: commentId, replyState: 'failed', replyError: expect.stringContaining('interrupted by a host restart'),
   })])
   expect(restored.adapter.requests).toEqual([])
+})
+
+it('answers the next mention after Session creation and its failure receipt both fail', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller, sqlitePath } = await boot(['The queued reply completed.'])
+  const { page, mention } = await reviewDiscussion(space)
+  const release = Promise.withResolvers<undefined>()
+  const failure = new Error('The first reply writer could not be created.')
+  let rejectedSessionId: SessionId | undefined
+  const opening = vi.spyOn(ctx.sessionPersistence, 'create').mockImplementationOnce(async (header) => {
+    rejectedSessionId = header.id
+    await release.promise
+    throw failure
+  })
+  let reported: unknown
+  ctx.logger.exporter({ export(message) {
+    if (message.type === 'error' && message.args[0] === 'space mention failure could not be recorded') reported = message.args[1]
+  } })
+  using database = new DatabaseSync(sqlitePath)
+  const comments = () => space.listComments(page.page.id)
+  try {
+    const first = await controller.addComment(mention)
+    expect(first.mentioned).toBe(true)
+    await expect.poll(() => opening).toHaveBeenCalledOnce()
+    using _fault = refuseFailedMentionReceipt(database, first.comment.id)
+    const next = await controller.addComment({ ...mention, body: 'Please check the next measurement.' })
+    expect(next.mentioned).toBe(true)
+    expect(opening).toHaveBeenCalledOnce()
+    expect(adapter.requests).toEqual([])
+    release.resolve(undefined)
+
+    const nextComment = () => comments().find(comment => comment.id === next.comment.id)
+    await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+    expect(reported).toBeInstanceOf(AggregateError)
+    if (!(reported instanceof AggregateError)) throw new Error('The failure receipt was not reported')
+    expect(reported.errors).toHaveLength(2)
+    expect(reported.errors[0]).toBe(failure)
+    expect(reported.errors[1]).toBeInstanceOf(Error)
+    expect(reported.errors[1]).toMatchObject({ message: 'failure receipt unavailable' })
+    expect(comments()).toContainEqual(expect.objectContaining({
+      id: first.comment.id, sessionId: null, replyState: 'pending', replyError: null,
+    }))
+    expect(comments()).toContainEqual(expect.objectContaining({ parentId: next.comment.id, body: 'The queued reply completed.' }))
+    expect(comments()).toHaveLength(3)
+    if (rejectedSessionId === undefined) throw new Error('The first reply did not attempt Session creation')
+    expect(ctx.agents.get(rejectedSessionId)).toBeUndefined()
+    expect(ctx.sessions.get(rejectedSessionId)).toBeUndefined()
+    expect(adapter.requests.map(request => request.sessionId)).toEqual([nextComment()?.sessionId])
+  } finally {
+    release.resolve(undefined)
+    opening.mockRestore()
+  }
 })
 
 it('reports an owned writer close failure after releasing the automatic Session', async () => {
