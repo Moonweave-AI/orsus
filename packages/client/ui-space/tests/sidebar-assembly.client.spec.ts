@@ -10,7 +10,9 @@ import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import { assertSessionWireEvent } from '@moonweaveai/dsh-api-session-controller/src/client/session-wire-event.ts'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
+import * as DataFiles from '@moonweaveai/dsh-data-files'
 import type { SessionFollowFrame, SessionPromptRequest } from '@moonweaveai/dsh-api-session-controller/types'
+import type { WorkspaceFollowFrame } from '@moonweaveai/dsh-api-workspace-controller/types'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
@@ -220,6 +222,94 @@ test('previews a mounted image and saves an annotation on its retained revision'
       body: note, authorId: 'owner' }
     expect(addComment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expected))
     expect(host.space.snapshot(space.id).comments).toContainEqual(expect.objectContaining(expected))
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
+test('retries the folder catalog, mounts a saved workspace, and detaches its source', async ({ mock, start }) => {
+  const root = await mkdtemp(join(tmpdir(), 'cantilune-mount-dialog-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const directory = join(root, 'source')
+    await mkdir(directory)
+    await writeFile(join(directory, 'notes.md'), '# Stored field notes\n')
+    await host.ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
+    await host.ctx.plugin(WorkspaceRegistry)
+    await host.ctx.plugin(DataFiles, new DataFiles.Config())
+    const workspace = await host.ctx.workspaceRegistry.create(directory, 'Field notebook')
+    const space = await host.space.createSpace('Attach evidence')
+    const attach = vi.fn(host.api.attachMount)
+    const detach = vi.fn(host.api.detachMount)
+    const controller = host.ctx.spaceController
+    const browse = vi.fn(async (request: Parameters<typeof controller.dataQuery>[0]) => ({
+      ok: true as const, value: await controller.dataQuery(request),
+    }))
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/attachMount': whileOpen(attach), 'space/detachMount': whileOpen(detach),
+      'space/dataQuery': whileOpen(browse),
+    } })
+    mock.stream('workspace/follow', () => {})
+    const sessionId = SessionId('fixture-mount-work-session')
+    const earlier = 'Keep the previous Work conversation open.'
+    retainedConversation(mock, sessionId, 'Retained Work conversation', earlier)
+    mock.load({ unary: {
+      'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } },
+    } })
+
+    const client = await start()
+    if (client.container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(client.container)
+    const body = within(document.body)
+    await act(async () => { client.ctx.uiWorkspace.openSession(sessionId) })
+    expect(await web.findByText(earlier, {}, { timeout: 5000 })).toBeDefined()
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    const manage = sidebar.getByRole('button', { name: en['project.attach'] })
+    fireEvent.click(manage)
+    const dialog = within(await body.findByRole('dialog', { name: en['project.references'] }, { timeout: 5000 }))
+    const alert = await dialog.findByRole('alert', {}, { timeout: 5000 })
+    expect(alert.textContent).toContain(en['mount.unavailable'])
+    expect(dialog.getByRole('button', { name: en['mount.add'] })).toHaveProperty('disabled', true)
+    expect(attach).not.toHaveBeenCalled()
+
+    const baseline: WorkspaceFollowFrame = { type: 'baseline', value: {
+      items: [{ workspaceId: workspace.id, title: workspace.title, path: workspace.path,
+        createdAt: workspace.createdAt, updatedAt: workspace.updatedAt, sessionIds: workspace.sessionIds }],
+      archivedSessionIds: [], pinnedSessionIds: [],
+    } }
+    await expect.poll(() => mock.log.streams('workspace/follow').length, { timeout: 5000 }).toBeGreaterThan(0)
+    mock.streams.push('workspace/follow', baseline)
+    await expect.poll(() => client.ctx.workspaces.list.getSnapshot().phase, { timeout: 5000 }).toBe('ready')
+    fireEvent.click(within(alert).getByRole('button', { name: en['editor.retry'] }))
+    await expect.poll(() => dialog.queryByRole('alert'), { timeout: 5000 }).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: en['mount.existing'] }))
+    fireEvent.click(await body.findByRole('menuitem', { name: `${workspace.title} · ${workspace.path}` }, { timeout: 5000 }))
+    fireEvent.click(dialog.getByRole('button', { name: en['mount.add'] }))
+    const detachName = `${en['mount.detach']} ${workspace.title}`
+    expect(await dialog.findByRole('button', { name: detachName }, { timeout: 5000 })).toBeDefined()
+    expect(dialog.getByText(workspace.path)).toBeDefined()
+    const mount = host.space.snapshot(space.id).mounts.find(item => item.directoryWorkspaceId === workspace.id)
+    if (mount === undefined) throw new Error('The attach did not create a mount')
+    expect(mount).toMatchObject({ status: 'active', label: workspace.title })
+    expect(attach).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, directoryWorkspaceId: workspace.id, label: workspace.title })
+
+    fireEvent.click(dialog.getByRole('button', { name: en['confirm.cancel'] }))
+    const tree = await sidebar.findByRole('treeitem', { name: workspace.title }, { timeout: 5000 })
+    fireEvent.keyDown(tree, { key: 'ArrowRight' })
+    expect(await sidebar.findByRole('treeitem', { name: 'notes.md' }, { timeout: 5000 })).toBeDefined()
+    expect(browse).toHaveBeenCalledExactlyOnceWith({ target: { sourceKind: 'files', scopeId: mount.id, objectId: 'root' }, limit: 100 })
+
+    fireEvent.click(manage)
+    const reopened = within(await body.findByRole('dialog', { name: en['project.references'] }, { timeout: 5000 }))
+    fireEvent.click(reopened.getByRole('button', { name: detachName }))
+    await expect.poll(() => reopened.queryByRole('button', { name: detachName }), { timeout: 5000 }).toBeNull()
+    expect(detach).toHaveBeenCalledExactlyOnceWith({ mountId: mount.id })
+    expect(host.space.snapshot(space.id).mounts.find(item => item.id === mount.id)?.status).toBe('detached')
+    expect(sidebar.queryByRole('treeitem', { name: workspace.title })).toBeNull()
   } finally {
     await host.dispose()
   }
