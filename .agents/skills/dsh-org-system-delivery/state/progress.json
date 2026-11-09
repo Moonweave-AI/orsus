@@ -61,13 +61,14 @@
   "space-controller-coverage-member-settings",
   "space-registry-coverage-anchored-evidence",
   "space-registry-coverage-blob-commands",
-  "space-controller-coverage-legacy-review"
+  "space-controller-coverage-legacy-review",
+  "space-registry-coverage-attempt-guards"
  ],
  "inProgress": {
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue. Independent review accepted mounted Inbox and stale settings tests. The same-map projections now cover 550/853 SpacePage lines and 1148/1618 Store lines; these are focused additions, not a new full-file result. Reviewed mounted duplicate/trash/sweep/restore. Focused test and scoped TypeScript passed. Same-map projections cover 554/853 SpacePage lines and 1163/1618 Store lines. Reviewed real slot startChat and scope guards. Same-source projection reaches 230/230 Client entry lines, 302/303 statements, 112/112 functions and 122/124 branch arms. Independently reviewed mounted Share with authoritative no-write assertions and Home task-plan lifecycle with awaited navigation refresh."
+   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue. Independent review accepted mounted Inbox and stale settings tests. The same-map projections now cover 550/853 SpacePage lines and 1148/1618 Store lines; these are focused additions, not a new full-file result. Reviewed mounted duplicate/trash/sweep/restore. Focused test and scoped TypeScript passed. Same-map projections cover 554/853 SpacePage lines and 1163/1618 Store lines. Reviewed real slot startChat and scope guards. Same-source projection reaches 230/230 Client entry lines, 302/303 statements, 112/112 functions and 122/124 branch arms. Independently reviewed mounted Share with authoritative no-write assertions and Home task-plan lifecycle with awaited navigation refresh. Latest test-only merge from integration passed both refreshed build:check aggregates. A new affected coverage run will follow the current Registry lane."
   },
   "removed-ai-comment-reply": {
    "branch": "org/P1/removed-ai-comment-reply",
@@ -108,11 +109,6 @@
    "branch": "org/P1/space-registry-validated-projections",
    "worktree": "../cantilune-org-worktrees/space-registry-validated-projections",
    "note": "Independent review approved both local proved fallbacks. All 141 selected tests and scoped TypeScript passed. Source will be included in the next exact combined verification."
-  },
-  "space-registry-coverage-attempt-guards": {
-   "branch": "org/P1/space-registry-coverage-attempt-guards",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-attempt-guards",
-   "note": "Test-only. No production or coverage configuration changes."
   },
   "U1-1-page-preview-coverage": {
    "branch": "org/P1/U1-1-page-preview-coverage",
@@ -298,7 +294,8 @@
   "Scheduled test-only task attempt guards and U1-1 file preview workflows.",
   "Independently reviewed real implicit Table and late Gallery draft tests. DatabaseView same-source projection reaches all 404 lines, with its remaining metrics still open.",
   "Scheduled separate canonical reference, scoped activity, and mounted Agent form tests.",
-  "Independent review accepted the DatabaseView rollup and Timeline tests. Its same-source projection has all 404 lines and 222 functions. Branches and statements remain below threshold."
+  "Independent review accepted the DatabaseView rollup and Timeline tests. Its same-source projection has all 404 lines and 222 functions. Branches and statements remain below threshold.",
+  "Merged the independently reviewed active-attempt rework refusal. Lead verified all 45 owning tests. The distinct verification-case mismatch check remains intact and has no supported producer path established."
  ],
  "extra": {
   "clock-port-1": {
