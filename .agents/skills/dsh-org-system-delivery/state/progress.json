@@ -63,6 +63,11 @@
    "branch": "org/P1/space-registry-unreachable-branches",
    "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
    "note": "Only the two independently verified unreachable branches. Registry source changes in the other worktrees are paused."
+  },
+  "space-controller-coverage-task-lifecycle": {
+   "branch": "org/P1/space-controller-coverage-task-lifecycle",
+   "worktree": "../cantilune-org-worktrees/space-controller-coverage-task-lifecycle",
+   "note": "Test-only coverage on the existing Host controller and Registry fixture."
   }
  },
  "parked": {},
@@ -162,7 +167,8 @@
   "Merged the independently reviewed native verification suite budget repair. Both previously timed-out cases and all 58 instrumented owning tests passed. Scoped source and both build aggregates passed. Resumed space-peer-auth with the full-file gate intact.",
   "Scheduled shared Registry external-file lifecycle tests while exact auth coverage resumes.",
   "Owner approved removing only the independently verified unreachable arms in projectOverview and syncCollaborators. The Registry source changes are serialized and the 100% gate is unchanged.",
-  "Merged Registry file lifecycle tests at 3608911b after independent review. Lead verified all 91 owning persistence tests and both build:check aggregates on integration."
+  "Merged Registry file lifecycle tests at 3608911b after independent review. Lead verified all 91 owning persistence tests and both build:check aggregates on integration.",
+  "Scheduled actual Host controller task plan and lifecycle tests as a separate test-only package."
  ],
  "extra": {
   "clock-port-1": {
@@ -579,6 +585,22 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The owner approved only these two independently verified unreachable branches and retained the 100% requirement."
+  },
+  "space-controller-coverage-task-lifecycle": {
+   "title": "Cover task plan and lifecycle controller methods",
+   "deps": [
+    "space-controller-coverage-project-tools"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/space-controller.host.spec.ts"
+   ],
+   "out": "Add tests for reachable task plan and execution lifecycle methods on the actual Host controller.",
+   "verify": "Run the owning instrumented tests, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The full-file controller gate has existing untested task lifecycle paths."
   }
  },
  "approvedDecisions": {
