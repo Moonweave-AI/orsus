@@ -1036,13 +1036,18 @@ it('keeps zero and negative donut values visible until a table edit makes the ch
   const host = await database()
   const { controller, definition } = host
   const reading = definition.database.properties[0]
-  if (reading === undefined) throw new Error('The database did not retain the numeric reading column')
-  const { page: sample } = await controller.submitForm({
-    actorId: 'owner', databasePageId: host.page.id, title: 'Reference sample', values: [{ propertyId: reading.id, text: '0' }],
+  const { propertyId: station } = await controller.savePropertyDefinition({ pageId: host.page.id, scope: 'database', actorId: 'owner',
+    expectedRevision: definition.database.revision, name: 'Station', type: 'text' })
+  if (reading === undefined || station === null) throw new Error('The chart needs a numeric measure and a grouping column')
+  const submitSample = (title: string, group: string) => controller.submitForm({
+    actorId: 'owner', databasePageId: host.page.id, title,
+    values: [{ propertyId: reading.id, text: '0' }, { propertyId: station, text: group }],
   })
+  const { page: north } = await submitSample('North sample', 'North')
+  const { page: south } = await submitSample('South sample', 'South')
   const { view: donut } = await controller.saveView({
     actorId: 'owner', spaceId: host.space.id, databasePageId: host.page.id, name: 'Sample shares', kind: 'chart',
-    chartPropertyId: reading.id, chartType: 'donut', filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
+    chartPropertyId: reading.id, chartType: 'donut', filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: station,
   })
   const snapshot = () => host.ctx.spaceRegistry.snapshot(host.space.id)
   await act(async () => { host.refresh() })
@@ -1051,9 +1056,11 @@ it('keeps zero and negative donut values visible until a table edit makes the ch
     fireEvent.click(screen.getByRole('tab', { name: donut.name }))
     return within(screen.getByRole('figure', { name: reading.name }))
   }
-  const editReading = async (text: string): Promise<void> => {
+  const editReading = async (sample: typeof north, text: string): Promise<void> => {
     fireEvent.click(screen.getByRole('tab', { name: definition.view.name }))
-    const input = screen.getByRole('spinbutton', { name: reading.name })
+    const row = screen.getByRole('button', { name: sample.title }).closest('tr')
+    if (row === null) throw new Error('The sample did not render a table row')
+    const input = within(row).getByRole('spinbutton', { name: reading.name })
     fireEvent.focus(input)
     fireEvent.change(input, { target: { value: text } })
     await act(async () => {
@@ -1065,22 +1072,28 @@ it('keeps zero and negative donut values visible until a table edit makes the ch
     }))
   }
 
+  const values = (chart: ReturnType<typeof openDonut>, northValue: string, southValue: string): void => {
+    expect(chart.getByRole('row', { name: `North ${northValue}` })).toBeDefined()
+    expect(chart.getByRole('row', { name: `South ${southValue}` })).toBeDefined()
+  }
+
   const zero = openDonut()
   expect(zero.getByRole('status').textContent).toBe(en['db.donutPositive'])
-  expect(zero.getByRole('cell', { name: '0' })).toBeDefined()
+  values(zero, '0', '0')
   expect(zero.queryByRole('img', { name: reading.name })).toBeNull()
 
-  await editReading('-4')
-  const negative = openDonut()
-  expect(negative.getByRole('status').textContent).toBe(en['db.donutPositive'])
-  expect(negative.getByRole('cell', { name: '-4' })).toBeDefined()
-  expect(negative.queryByRole('img', { name: reading.name })).toBeNull()
+  await editReading(south, '5')
+  await editReading(north, '-4')
+  const mixed = openDonut()
+  expect(mixed.getByRole('status').textContent).toBe(en['db.donutPositive'])
+  values(mixed, '-4', '5')
+  expect(mixed.queryByRole('img', { name: reading.name })).toBeNull()
 
-  await editReading('3')
+  await editReading(north, '3')
   const recovered = openDonut()
   expect(recovered.getByRole('img', { name: reading.name })).toBeDefined()
   expect(recovered.queryByRole('status')).toBeNull()
-  expect(recovered.getByRole('cell', { name: '3' })).toBeDefined()
+  values(recovered, '3', '5')
   expect(snapshot().views.find(view => view.id === donut.id)).toEqual(donut)
 })
 
