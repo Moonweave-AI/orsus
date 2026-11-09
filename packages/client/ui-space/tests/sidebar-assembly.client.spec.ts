@@ -5,10 +5,13 @@ import { act, fireEvent, within } from '@testing-library/react'
 import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
 import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionFollowFrame } from '@moonweaveai/dsh-api-session-controller/types'
+import { assertSessionWireEvent } from '@moonweaveai/dsh-api-session-controller/src/client/session-wire-event.ts'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import type { SessionFollowFrame, SessionPromptRequest } from '@moonweaveai/dsh-api-session-controller/types'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
+import { Session } from '@moonweaveai/dsh-session'
 import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session/types'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { en } from '../src/client/locales.ts'
@@ -88,6 +91,76 @@ test('retries Space Session bindings from the Workspace sidebar', async ({ mock,
       await Promise.allSettled(bindings.mock.results.flatMap(result => result.type === 'return' ? [result.value] : []))
     })
   }
+}, 60_000)
+
+test('sends an ordinary Work prompt and opens its assistant without a Space', async ({ mock, start }) => {
+  const sessionId = SessionId('fixture-work-session')
+  const session = Session.create(sessionId)
+  const earlier = 'Record the field readings.'
+  const events = [
+    session.append('turn/start', { turn: 1 }),
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: earlier }], source: { kind: 'user' },
+    }), { surfaceOp: 'append' }),
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }),
+  ]
+  const cursor = events.at(-1)?.seq ?? -1
+  const records = events.map((event) => {
+    const wire: unknown = event
+    assertSessionWireEvent(wire)
+    return { type: 'event' as const, event: wire }
+  })
+  const title = 'Work without a Space'
+  const frame: SessionFollowFrame = {
+    type: 'snapshot', header: session.header, cursor, records,
+    hasMore: false, projections: { asOfSeq: cursor, values: { title } }, assistantStream: { revision: 0 },
+  }
+  const message = 'Review the ordinary Work draft.'
+  const unavailable = 'The Work Agent is busy.'
+  const prompt = vi.fn((_request: SessionPromptRequest) => ({
+    ok: false, error: new RemoteError('session/agent-busy', unavailable, { reason: 'busy' }),
+  }))
+  mock.stream('session/follow', (_args, stream) => { stream.push(frame) })
+  mock.stream('job/list', (_args, stream) => { stream.push({ type: 'rows', jobs: [] }) })
+  mock.load({ unary: {
+    'session/list': { ok: true, value: { items: [{
+      sessionId, agentAvailable: true, updatedAt: session.header.createdAt, running: false, blank: false,
+      projections: { kind: 'sequenced', asOfSeq: cursor, values: { title } },
+    }] } },
+    'space/listSpaces': { ok: true, value: { spaces: [] } },
+    'space/bindings': { ok: true, value: { bindings: [], managedSessionIds: [], executionSessionIds: [] } },
+    'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } },
+    'schedule/list': { ok: true, value: [] }, 'schedule/catalog': { ok: true, value: [] },
+    'session/prompt': prompt,
+  } })
+  const client = await start()
+  if (client.container === undefined) throw new Error('The Web shell did not mount')
+  const web = within(client.container)
+  await act(async () => { client.ctx.uiWorkspace.openSession(sessionId) })
+  expect(await web.findByText(earlier, {}, { timeout: 5000 })).toBeDefined()
+  await expect.poll(() => client.ctx.sessions.binding(sessionId)?.session.getSnapshot().openState).toBe('open')
+  const binding = client.ctx.sessions.binding(sessionId)
+  if (binding === undefined) throw new Error('The selected Work Session did not open')
+  const input = client.ctx.conversation.input.for(binding.ctx)
+  const geometry = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect')
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() })
+  onTestFinished(() => {
+    if (geometry === undefined) Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    else Object.defineProperty(Range.prototype, 'getBoundingClientRect', geometry)
+  })
+  await act(async () => { input.setDraft(message) })
+  fireEvent.click(await web.findByRole('button', { name: 'Send message' }, { timeout: 5000 }))
+  await expect.poll(() => prompt.mock.calls, { timeout: 5000 }).toEqual([[expect.objectContaining({
+    sessionId, mode: 'queue', content: [{ type: 'text', text: message }],
+  })]])
+  await expect.poll(() => input.state.getSnapshot(), { timeout: 5000 }).toMatchObject({ phase: 'plain', draft: message })
+  await act(async () => { await client.ctx.sidebarRight.openAssistant(sessionId) })
+  expect(await web.findByRole('button', { name: 'Choose an existing conversation' }, { timeout: 5000 })).toBeDefined()
+  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+  expect(web.queryByLabelText(en['workbench.scope'])).toBeNull()
+  expect(prompt).toHaveBeenCalledOnce()
+  expect(mock.log.requests('space/selectConversationContext')).toEqual([])
+  expect(mock.log.requests('teams/sendMessage')).toEqual([])
 }, 60_000)
 
 test('adds context once and reopens the retained assistant from Teams', async ({ mock, start }) => {

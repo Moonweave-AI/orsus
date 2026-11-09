@@ -139,3 +139,46 @@ test('shows independent review for a persisted submission without starting a rev
   expect(mock.log.requests('space/requestNativeReview')).toEqual([])
   expect(sessions.list()).toEqual([])
 }, 60_000)
+
+test('accepts a submitted human task as the Space owner from Teams', async ({ mock, start }) => {
+  const host = await api()
+  onTestFinished(host.dispose)
+  const { space: registry, ctx: { teamController } } = host
+  const space = await registry.createSpace('Manual review')
+  const worker = await registry.inviteMember(space.id, null, 'Field reviewer', 'member', 'fixture-reviewer')
+  const title = 'Verify the manual reading'
+  const dispatch = await teamController.sendMessage({ spaceId: space.id, actorId: 'owner', requestId: 'manual-review',
+    targetPrincipalId: worker.principalId, text: title })
+  const pageId = dispatch.taskPageId
+  if (pageId == null) throw new Error('The manual assignment did not create a task')
+  await teamController.humanTask({ pageId, actorId: worker.principalId, action: 'start' })
+  await teamController.humanTask({ pageId, actorId: worker.principalId, action: 'submit', note: 'The reading was 3 ms.' })
+  const advance = vi.fn(async (request: Parameters<typeof teamController.humanTask>[0]) => ({
+    ok: true as const, value: await teamController.humanTask(request),
+  }))
+  mock.load({ unary: {
+    'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
+    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/bindings': host.api.bindings,
+    'teams/overview': (request: Parameters<typeof teamController.overview>[0]) => ({
+      ok: true, value: teamController.overview(request),
+    }),
+    'teams/tasks': (request: Parameters<typeof teamController.tasks>[0]) => ({ ok: true, value: teamController.tasks(request) }),
+    'teams/task': (request: Parameters<typeof teamController.task>[0]) => ({ ok: true, value: teamController.task(request) }),
+    'teams/humanTask': advance,
+  } })
+  const { container } = await start()
+  if (container === undefined) throw new Error('The Teams panel requires the mounted Web shell')
+  const web = within(container)
+  fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
+  fireEvent.click(await web.findByRole('tab', { name: en['teams.tasks'] }, { timeout: 5000 }))
+  const basis = await web.findByRole('textbox', { name: en['run.basis'] }, { timeout: 5000 })
+  const accept = web.getByRole('button', { name: en['run.accept'] })
+  expect(accept).toHaveProperty('disabled', true)
+  const note = 'Checked the source measurement independently.'
+  fireEvent.change(basis, { target: { value: note } })
+  fireEvent.click(accept)
+  await expect.poll(() => registry.getPage(pageId)?.status, { timeout: 5000 }).toBe('done')
+  expect(advance).toHaveBeenCalledExactlyOnceWith({ pageId, actorId: 'owner', action: 'accept', note })
+  expect(registry.snapshot(space.id).runs).toEqual([])
+  expect(mock.log.requests('session/create')).toEqual([])
+}, 60_000)
