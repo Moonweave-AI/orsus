@@ -32,7 +32,7 @@
   "P1-B4": {
    "branch": "org/P1/P1-B4",
    "worktree": "../cantilune-org-worktrees/P1-B4",
-   "note": "Scheduled identity runtime context after P1-B3 and released resident provider paths."
+   "note": "Owner approved required Agent-scoped logged runtime context for identity, P2-owned trigger recall, and scope-checked human names with member identifier fallback."
   }
  },
  "parked": {
@@ -93,7 +93,8 @@
   "P1-B3 merged after independent re-review. Lead verified 130 resident tests with 100% coverage, built keyless resident inspection replay, all 7 artifact gates, 2 build aggregate checks, and 43 documentation gates. The owner-approved refresh changed only the authored inspection fixture.",
   "Scheduled resident-memory-link after P1-B3. It owns resident package paths, so other resident-dependent work waits for path clearance.",
   "Owner approved a scoped read-only current-fact check for forget requests and a uniform error for absent, foreign, or inactive facts. Added memory service and SQLite paths to resident-memory-link.",
-  "Merged resident-memory-link provider after independent re-review, 273 focused tests at 100%, two built keyless inspection replays, all 7 artifact gates, 2 aggregate checks and 43 documentation gates. Resumed P1-B7 consumer and scheduled P1-B4."
+  "Merged resident-memory-link provider after independent re-review, 273 focused tests at 100%, two built keyless inspection replays, all 7 artifact gates, 2 aggregate checks and 43 documentation gates. Resumed P1-B7 consumer and scheduled P1-B4.",
+  "Owner approved the P1-B4 identity amendment. Resume implementation with required runtime context and defer trigger-driven memory recall to P2."
  ],
  "extra": {
   "clock-port-1": {
@@ -226,6 +227,7 @@
   "P1-B3": "reviews/P1-B3-proposed.md",
   "P1-B9": "reviews/P1-B9-proposed.md",
   "U1-5": "reviews/U1-5-proposed.md",
-  "resident-memory-link": "reviews/resident-memory-link-proposed.md"
+  "resident-memory-link": "reviews/resident-memory-link-proposed.md",
+  "P1-B4": "reviews/P1-B4-proposed.md"
  }
 }
