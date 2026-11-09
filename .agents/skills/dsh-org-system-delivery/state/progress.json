@@ -22,13 +22,14 @@
   "approved-designs",
   "P1-B3",
   "resident-memory-link",
-  "P1-B7"
+  "P1-B7",
+  "P1-B4"
  ],
  "inProgress": {
-  "P1-B4": {
-   "branch": "org/P1/P1-B4",
-   "worktree": "../cantilune-org-worktrees/P1-B4",
-   "note": "Independent re-review approved exact Agent scope and unload lifecycle. 229 affected tests passed at 100%, existing resident inspections and new identity replay passed before final internal ownership fix. Exact integration gates next."
+  "P1-B9": {
+   "branch": "org/P1/P1-B9",
+   "worktree": "../cantilune-org-worktrees/P1-B9",
+   "note": "Owner-approved charter draft design. Both resident prerequisite packages are complete and resident paths are free."
   }
  },
  "parked": {
@@ -91,7 +92,8 @@
   "Owner approved a scoped read-only current-fact check for forget requests and a uniform error for absent, foreign, or inactive facts. Added memory service and SQLite paths to resident-memory-link.",
   "Merged resident-memory-link provider after independent re-review, 273 focused tests at 100%, two built keyless inspection replays, all 7 artifact gates, 2 aggregate checks and 43 documentation gates. Resumed P1-B7 consumer and scheduled P1-B4.",
   "Owner approved the P1-B4 identity amendment. Resume implementation with required runtime context and defer trigger-driven memory recall to P2.",
-  "Merged P1-B7 after independent review, 83 focused tests and 100% tool-memory coverage, built keyless memory-tools replay, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Original Session fixture and sidecars were preserved."
+  "Merged P1-B7 after independent review, 83 focused tests and 100% tool-memory coverage, built keyless memory-tools replay, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Original Session fixture and sidecars were preserved.",
+  "Merged P1-B4 after independent re-review. Lead ran 229 affected tests at 100% coverage, 3 built keyless replays, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Scheduled P1-B9 charter drafts."
  ],
  "extra": {
   "clock-port-1": {
