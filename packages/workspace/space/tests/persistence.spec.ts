@@ -197,14 +197,14 @@ describe('space comment persistence', () => {
     const denied = (await registry.addComment(request)).comment
     await registry.addReply(saved.id, 'Persisted reply', 'saved-session')
     const stoppedPid = process.pid + 1, livePid = process.pid + 2, deniedPid = process.pid + 3
+    const fixturePids = [stoppedPid, livePid, deniedPid]
     const kill = process.kill.bind(process)
     const probe = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
-      if (signal === 0) {
-        if (pid === stoppedPid) throw Object.assign(new Error('Process missing'), { code: 'ESRCH' })
-        if (pid === deniedPid) throw Object.assign(new Error('Probe denied'), { code: 'EPERM' })
-        if (pid === livePid) return true
-      }
-      return kill(pid, signal)
+      if (!fixturePids.includes(pid)) return kill(pid, signal)
+      if (signal !== 0) throw new Error('Reply recovery must only probe the recorded process')
+      if (pid === stoppedPid) throw Object.assign(new Error('Process missing'), { code: 'ESRCH' })
+      if (pid === deniedPid) throw Object.assign(new Error('Probe denied'), { code: 'EPERM' })
+      return true
     })
     try {
       const restored = await reopen(async () => {
@@ -226,8 +226,8 @@ describe('space comment persistence', () => {
       expect(comments.find(comment => comment.id === live.id)?.replyState).toBe('pending')
       expect(comments.find(comment => comment.id === denied.id)?.replyState).toBe('pending')
       expect(comments.filter(comment => comment.parentId === saved.id)).toHaveLength(1)
-      expect(probe).toHaveBeenCalledWith(livePid, 0)
-      expect(probe).toHaveBeenCalledWith(deniedPid, 0)
+      expect(probe.mock.calls.filter(([pid]) => fixturePids.includes(pid)).sort(([left], [right]) => left - right))
+        .toEqual([[stoppedPid, 0], [stoppedPid, 0], [livePid, 0], [deniedPid, 0]])
     } finally {
       probe.mockRestore()
     }
@@ -1283,9 +1283,11 @@ describe('space writes on SQLite', () => {
         return { digest: createHash('sha256').update('replacement text').digest('hex'), byteSize: 16 }
       },
     })
+    let reopening: ReturnType<typeof reopen> | undefined
     try {
-      await Promise.race([entered.promise, writing])
-      const reopening = reopen()
+      const first = await Promise.race([entered.promise.then(() => 'entered'), writing.then(() => 'completed')])
+      expect(first).toBe('entered')
+      reopening = reopen()
       resume.resolve(undefined)
       const [saved, restored] = await Promise.all([writing, reopening])
       expect(restored.getPage(page.id)?.headRevisionId).toBe(saved.id)
@@ -1296,7 +1298,7 @@ describe('space writes on SQLite', () => {
         .toMatchObject({ body: 'replacement text' })
     } finally {
       resume.resolve(undefined)
-      await writing
+      await Promise.allSettled([writing, reopening])
     }
   })
 
@@ -1393,8 +1395,8 @@ describe('space writes on SQLite', () => {
     expect(restored.search(space.id, 'draft forecast', 'pinned-reader')).toEqual([])
     expect(restored.search(space.id, 'draft forecast', 'owner').map(hit => hit.pageId))
       .toEqual(expect.arrayContaining([pinned.page.id, sibling.page.id]))
-    expect(restored.search(space.id, 'forecast', 'owner', { createdBy: 'owner', parentId: parent.page.id }))
-      .toMatchObject([{ pageId: pinned.page.id }])
+    expect(restored.search(space.id, 'forecast', 'owner', { createdBy: 'owner' })).toMatchObject([{ pageId: pinned.page.id }])
+    expect(restored.search(space.id, 'forecast', 'owner', { parentId: parent.page.id })).toMatchObject([{ pageId: pinned.page.id }])
     expect(restored.search(space.id, 'forecast', 'owner', { parentId: sibling.page.id })).toEqual([])
     expect(restored.search(space.id, 'forecast', 'owner', { since: '2099-01-01T00:00:00.000Z' })).toEqual([])
   })
