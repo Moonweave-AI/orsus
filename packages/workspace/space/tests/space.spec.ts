@@ -135,6 +135,40 @@ describe('space ledger', () => {
     expect(() => registry.listReceipts('x')).toThrow(/not ready/)
   })
 
+  it('opens the Registry only after storage is ready and refuses early work', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(Storage)
+    const backend = new MemoryStorageBackend(new MemoryMediaPool())
+    const entered = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    const open = backend.kv.open.bind(backend.kv)
+    vi.spyOn(backend.kv, 'open').mockImplementation(async (descriptor) => {
+      entered.resolve(undefined)
+      await resume.promise
+      return open(descriptor)
+    })
+    ctx.storage.backend.register('memory', backend)
+    const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+    ctx.storage.mount('domain', facility)
+    ctx.provide('storageDomain', facility)
+    const starting = Promise.resolve(ctx.plugin(SpaceRegistry))
+    try {
+      await Promise.race([entered.promise, starting])
+      const registry = ctx.spaceRegistry
+      expect(() => registry.listCursors('not-created')).toThrow('space registry is not ready')
+      await expect(registry.createSpace('Too early')).rejects.toThrow('space registry is not ready')
+      resume.resolve(undefined)
+      await starting
+      expect(registry.listSpaces()).toEqual([])
+      const space = await registry.createSpace('Ready')
+      expect(registry.listSpaces()).toEqual([space])
+    } finally {
+      resume.resolve(undefined)
+      await starting
+    }
+  })
+
   it('keeps project bytes on the mount and records the intersection as a page', async () => {
     const { ctx, space } = await boot()
     contexts.push(ctx)

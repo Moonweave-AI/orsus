@@ -1,6 +1,6 @@
-# Proposed Space peer authentication amendment
+# Space peer authentication amendment
 
-The owner selected a Space identity bound to the RPC peer. The [existing proposal](resident-profile-auth-proposed.md) requires each binding to end when its source login expires or is revoked. [Space `whoami(token)`](../../../../../packages/workspace/space/src/index.ts) returns a principal but neither the login's expiry nor a verifier that can check it without keeping the raw token. The current work package excludes `packages/workspace/space`, which U1-1 owns. Implementation waits for an approved Space-owned reader and a non-overlapping work sequence.
+The owner selected a Space identity bound to the RPC peer. The [existing proposal](resident-profile-auth-proposed.md) requires each binding to end when its source login expires or is revoked. [Space `whoami(token)`](../../../../../packages/workspace/space/src/index.ts) returns a principal but neither the login's expiry nor a verifier that can check it without keeping the raw token. The owner approved the Space-owned reader and serialized its source changes with U1-1.
 
 ## Space login reader
 
@@ -12,7 +12,7 @@ Keep token hashing and login-table access in the Space registry. Add this reader
 
 The optional `experimental/space-peer-auth` plugin exposes owner-authenticated `POST /api/space-peer.bind` and `POST /api/space-peer.unbind` routes through the existing Connection Host/Origin and browser authentication checks. The bind route accepts the Space login token in its Authorization header and returns a fresh high-entropy connection proof. The Host retains only a hash of the proof, the original expiry, the revocation verifier, and a distinct Peer with immutable `{ kind: 'space-member', spaceId, principalId }` and interactions disabled. Each bind creates a separate Peer. The shared browser owner Peer is never relabeled or used as a Space binding key.
 
-Add an opt-in unary Peer resolver to the Connection shared Fetch dispatcher. For registered resident-profile endpoints it validates the connection proof from a dedicated header, checks the login verifier, and sends the bound Peer to Gateway. Missing, forged, expired, or revoked proofs fail closed on that endpoint. Unrelated calls keep their original transport Peer. The Gateway access policy admits only the registered profile operations for the new principal kind. The controller still verifies the persona's Space, active human membership, and current page permission at the operation and mutation staging points. Profile RPC arguments contain no actor id or credential.
+Add an opt-in unary Peer resolver to the Connection shared Fetch dispatcher. For registered resident-profile endpoints it validates the connection proof from a dedicated header, checks the login verifier, and sends the bound Peer to Gateway. Missing, forged, expired, or revoked proofs fail closed on that endpoint. Unrelated calls keep their original transport Peer. Gateway admits only the four registered profile operations for a bound Peer through the proof-aware unary path. The controller still verifies the persona's Space, active human membership, and current page permission at the operation and mutation staging points. Profile RPC arguments contain no actor id or credential.
 
 Expiry, verifier refusal, explicit unbind, and plugin disposal remove the binding and dispose its Peer. Rejoining a Space requires a new bind after a binding has been revoked. Join bound unary request cancellation with the bound Peer's signal. Leave owner request cancellation semantics intact.
 
@@ -28,4 +28,4 @@ Treat both the login token and connection proof as secrets. Keep them out of URL
 
 Exercise separate logins on the same owner transport, forged and expired proofs, login and membership removal, unbind, teardown, denied unrelated endpoints, and successful delivery of trusted Space identity to the controller. Check that an already admitted scoped request observes Peer cancellation and that ordinary owner RPCs still use their original identity.
 
-The protocol package on disk is `packages/typert/protocol`. Declare the Space member principal through its existing `PrincipalMap` extension in the opt-in plugin. Keep shared carrier changes in `packages/client/connection` and use `packages/api/gateway` only where needed to preserve the existing Remote access and cancellation rules.
+The [approved Session isolation amendment](space-peer-auth-session-isolation-proposed.md) governs how the peer carries Space identity and how Gateway enforces its permitted operations. Keep shared carrier changes in `packages/client/connection` and Gateway access checks in `packages/api/gateway`.
