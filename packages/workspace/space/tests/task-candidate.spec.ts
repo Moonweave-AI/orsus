@@ -352,6 +352,34 @@ it('refuses changes to submitted evidence that cannot identify the exact outputs
   expect(decision).toMatchObject({ candidateId: original.id, artifacts: original.artifacts, reviewedInputs: [sourcePin] })
 })
 
+it('refuses rework when a task page is in review but its producer attempt is still running', async () => {
+  const { ctx, registry, pool } = await boot(), space = await registry.createSpace('Active producer rework')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Retained producer output' })
+  const sessionId = 'active-producer'
+  const attempt = await task(registry, space.id, 'Produce result', output.page.id, [], undefined, sessionId)
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  await registry.transitionTask(attempt.taskId, 'review', 'owner')
+  const retained = (reader: SpaceRegistry) => ({
+    task: reader.getPage(attempt.taskId),
+    run: reader.getRun(attempt.runId),
+    output: reader.getPage(output.page.id),
+    revisions: reader.listRevisions(output.page.id),
+    references: reader.listReferences(space.id, 'owner', { fromPageId: attempt.taskId, history: true }),
+    candidate: reader.getTaskEvidenceCandidate(attempt.taskId, 'owner'),
+  })
+  const before = retained(registry)
+  expect(before.task?.status).toBe('review')
+  expect(before.run).toMatchObject({ phase: 'running', endedAt: null, sessionId, artifacts: [{ revisionId: output.revision.id }] })
+  expect(before.candidate).toBeUndefined()
+  await expect(registry.reworkTask(attempt.taskId, 'owner'))
+    .rejects.toMatchObject({ code: 'illegal-transition', message: 'the current attempt must finish before rework' })
+  expect(retained(registry)).toEqual(before)
+
+  await ctx.fiber.dispose()
+  expect(retained((await boot(pool)).registry)).toEqual(before)
+})
+
 it('allows rework only after submission and refuses more artifacts on the closed attempt', async () => {
   const { ctx, registry, pool } = await boot(), space = await registry.createSpace('Evidence rework')
   const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content',
