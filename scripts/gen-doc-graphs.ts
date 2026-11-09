@@ -897,6 +897,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-memory',
     title: 'Resident memory service',
     mode: 'seam',
+    implementations: ['experimental-memory-sqlite'],
     note: 'Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service.',
   },
   {

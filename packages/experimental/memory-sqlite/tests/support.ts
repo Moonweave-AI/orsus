@@ -1,0 +1,132 @@
+/** Shared fixtures: a manual clock, deferred promises, private temp homes, and a mounted provider. */
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { Context, type Fiber } from '@moonweaveai/cordis'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { ResidentId, type MemoryWrite } from '@moonweaveai/dsh-experimental-memory'
+import { afterEach } from 'vitest'
+import SqliteMemory, { type Config, type MemoryClock, type MemorySqliteOptions } from '../src/index.ts'
+
+/** A clock whose time moves only when a test says so; timers fire in order during {@link FakeClock.advance}. */
+export class FakeClock implements MemoryClock {
+  private current: number
+  private nextId = 1
+  private readonly timers = new Map<number, { at: number; callback: () => void }>()
+  private readonly armed: Array<() => void> = []
+
+  constructor(start: Date) {
+    this.current = start.getTime()
+  }
+
+  now(): Date {
+    return new Date(this.current)
+  }
+
+  set(date: Date): void {
+    this.current = date.getTime()
+  }
+
+  setTimeout(callback: () => void, delayMs: number): number {
+    const id = this.nextId++
+    this.timers.set(id, { at: this.current + delayMs, callback })
+    this.armed.splice(0).forEach((resolve) => { resolve() })
+    return id
+  }
+
+  /** @returns a promise that resolves the next time a timer is set, so a test can wait for a re-arm without sleeping. */
+  nextTimer(): Promise<void> {
+    return new Promise((resolve) => { this.armed.push(resolve) })
+  }
+
+  clearTimeout(handle: unknown): void {
+    this.timers.delete(Number(handle))
+  }
+
+  pendingTimers(): number {
+    return this.timers.size
+  }
+
+  /** Move time forward, firing each due timer at its own instant. Callbacks run synchronously. */
+  advance(ms: number): void {
+    const end = this.current + ms
+    for (;;) {
+      const due = [...this.timers.entries()].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at)[0]
+      if (due === undefined) break
+      this.timers.delete(due[0])
+      this.current = due[1].at
+      due[1].callback()
+    }
+    this.current = end
+  }
+}
+
+/** A promise resolved or rejected from outside. */
+export function deferred<T = void>(): { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void } {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+const homes: string[] = []
+const fibers: Fiber[] = []
+
+afterEach(async () => {
+  await Promise.allSettled(fibers.splice(0).map(fiber => fiber.dispose()))
+  await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true })))
+})
+
+/** @returns a private directory removed after the test. */
+export async function tempHome(): Promise<string> {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-memory-sqlite-'))
+  homes.push(home)
+  return home
+}
+
+/** Open the provider's file with a second connection for assertions on stored rows. */
+export function inspect(path: string): DatabaseSync {
+  return new DatabaseSync(path, { readOnly: true })
+}
+
+/** Day `n` of November 2026 at 00:00 UTC, plus optional hours. */
+export const day = (n: number, hour = 0): Date => new Date(Date.UTC(2026, 10, n, hour))
+export const alice = ResidentId('alice')
+export const bob = ResidentId('bob')
+export const owner = { kind: 'human', principal: 'owner' } as const
+export const source = { session: SessionId('s1'), seq: 7 }
+
+/** Build a fact write for Alice valid from day 1. */
+export function write(statement: string, extra: Partial<MemoryWrite> = {}): MemoryWrite {
+  return { resident: alice, statement, entities: [], validFrom: day(1), source, trust: 'internal', ...extra }
+}
+
+export interface Mounted {
+  readonly ctx: Context
+  readonly fiber: Fiber
+  readonly memory: SqliteMemory
+  readonly clock: FakeClock
+}
+
+/** Load the provider as a plugin on a fresh context with a fake clock at day 10. */
+export async function mount(config: Config = {}, options: MemorySqliteOptions = {}, clock = new FakeClock(day(10))): Promise<Mounted> {
+  const ctx = new Context()
+  const fiber = ctx.plugin(class extends SqliteMemory {
+    constructor(c: Context, cfg: Config) { super(c, cfg, { clock, ...options }) }
+  }, { ...config.dshHome === undefined ? { path: ':memory:' } : {}, ...config })
+  fibers.push(fiber)
+  await fiber
+  return { ctx, fiber, memory: ctx.get('memory') as SqliteMemory, clock }
+}
+
+/** Failure code and addressed fact of a rejected call, or `'resolved'`. */
+export async function failure(run: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await run()
+  } catch (error: unknown) {
+    if (error instanceof Error && 'code' in error) return [error.code, 'fact' in error ? error.fact : undefined]
+    throw error
+  }
+  return 'resolved'
+}
