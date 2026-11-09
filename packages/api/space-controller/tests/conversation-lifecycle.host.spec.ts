@@ -104,6 +104,14 @@ async function reviewDiscussion(space: SpaceRegistry) {
   } }
 }
 
+async function openNestedDiscussion(controller: SpaceController, mention: Awaited<ReturnType<typeof reviewDiscussion>>['mention']) {
+  const root = await controller.addComment({ ...mention, body: 'Measurements for review', mentionedPrincipalIds: [] })
+  const parent = await controller.addComment({
+    ...mention, parentId: root.comment.id, body: 'Notes on these measurements', mentionedPrincipalIds: [],
+  })
+  return { root: root.comment, parent: parent.comment }
+}
+
 it('coalesces same-person opens and restores the separate retained conversations in a new Host', async () => {
   const boot = await conversationFixture()
   const first = await boot(['A retained private answer'])
@@ -679,5 +687,69 @@ it.each(['continuation', 'unload'] as const)('keeps a pre-step compaction member
     allowAuxiliary.resolve(undefined)
     allowMain.resolve(undefined)
     await unloading
+  }
+})
+
+it('records a nested mention failure when an active member finishes without text', async () => {
+  const boot = await conversationFixture()
+  const { adapter, space, controller, sqlitePath } = await boot([' '])
+  const { page, mention } = await reviewDiscussion(space)
+  const { parent } = await openNestedDiscussion(controller, mention)
+  const submitted = await controller.addComment({ ...mention, parentId: parent.id })
+  expect(submitted.mentioned).toBe(true)
+  const comments = () => space.listComments(page.page.id)
+  const current = () => comments().find(comment => comment.id === submitted.comment.id)
+  await expect.poll(current).toMatchObject({
+    parentId: parent.id, replyState: 'failed', replyError: 'the agent finished without text',
+  })
+  const sessionId = current()?.sessionId
+  if (sessionId == null) throw new Error('The nested mention did not retain its Session')
+  expect(adapter.requests.map(request => request.sessionId)).toEqual([sessionId])
+  expect(comments()).toHaveLength(3)
+  using database = new DatabaseSync(sqlitePath)
+  expect(database.prepare(`SELECT json_extract(value, '$.replyState') AS state,
+    json_extract(value, '$.replyError') AS error FROM u_space_comments WHERE key = ?`).get(submitted.comment.id))
+    .toMatchObject({ state: 'failed', error: 'the agent finished without text' })
+})
+
+it('skips a nested mention when its root resolves during persona setup', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller } = await boot(['The new discussion is active.'])
+  const { page, mention } = await reviewDiscussion(space)
+  const { root, parent } = await openNestedDiscussion(controller, mention)
+  const release = Promise.withResolvers<undefined>()
+  const sessions = ctx.sessionController
+  const select = sessions.selectModel.bind(sessions)
+  const prepare = vi.spyOn(sessions, 'selectModel').mockImplementationOnce(async (...args) => {
+    await release.promise
+    return select(...args)
+  })
+  const comments = () => space.listComments(page.page.id)
+  try {
+    const nested = await controller.addComment({ ...mention, parentId: parent.id })
+    const current = () => comments().find(comment => comment.id === nested.comment.id)
+    expect(nested.mentioned).toBe(true)
+    await expect.poll(() => prepare).toHaveBeenCalledOnce()
+    expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) })
+    expect(await controller.resolveComment({ commentId: parent.id, resolved: true, actorId: 'owner' }))
+      .toEqual({ commentId: root.id })
+    const next = await controller.addComment({ ...mention, body: 'Check the measurements in this new discussion.' })
+    expect(next.mentioned).toBe(true)
+    release.resolve(undefined)
+
+    const nextComment = () => comments().find(comment => comment.id === next.comment.id)
+    await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+    const skippedSessionId = current()?.sessionId
+    if (skippedSessionId == null) throw new Error('The skipped mention did not retain its Session')
+    const skipped = ctx.agents.get(SessionId(skippedSessionId))
+    if (skipped === undefined) throw new Error('The skipped Agent was not published')
+    expect(skipped.session.deriveMessages()).toEqual([])
+    expect(adapter.requests.map(request => request.sessionId)).toEqual([nextComment()?.sessionId])
+    expect(comments()).toContainEqual(expect.objectContaining({ id: root.id, resolvedBy: 'owner', resolvedAt: expect.any(String) }))
+    expect(comments()).toContainEqual(expect.objectContaining({ parentId: next.comment.id, body: 'The new discussion is active.' }))
+    expect(comments().filter(comment => comment.parentId === nested.comment.id)).toEqual([])
+  } finally {
+    release.resolve(undefined)
+    prepare.mockRestore()
   }
 })
