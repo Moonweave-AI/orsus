@@ -62,7 +62,9 @@
   "space-registry-coverage-anchored-evidence",
   "space-registry-coverage-blob-commands",
   "space-controller-coverage-legacy-review",
-  "space-registry-coverage-attempt-guards"
+  "space-registry-coverage-attempt-guards",
+  "space-registry-coverage-reference-anchors",
+  "space-registry-coverage-activity-cancel"
  ],
  "inProgress": {
   "U1-1": {
@@ -115,20 +117,15 @@
    "worktree": "../cantilune-org-worktrees/U1-1-page-preview-coverage",
    "note": "Test-only. No production or coverage configuration changes."
   },
-  "space-registry-coverage-reference-anchors": {
-   "branch": "org/P1/space-registry-coverage-reference-anchors",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-reference-anchors",
-   "note": "Test-only. No product or threshold changes."
-  },
-  "space-registry-coverage-activity-cancel": {
-   "branch": "org/P1/space-registry-coverage-activity-cancel",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-activity-cancel",
-   "note": "Test-only. No product or threshold changes."
-  },
   "U1-1-agent-form-coverage": {
    "branch": "org/P1/U1-1-agent-form-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
    "note": "Test-only. No product or threshold changes."
+  },
+  "space-registry-coverage-verification-linkage": {
+   "branch": "org/P1/space-registry-coverage-verification-linkage",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-verification-linkage",
+   "note": "Test-only. Uses real run and verification cases. No changes to committed generations or live data."
   }
  },
  "parked": {},
@@ -295,7 +292,10 @@
   "Independently reviewed real implicit Table and late Gallery draft tests. DatabaseView same-source projection reaches all 404 lines, with its remaining metrics still open.",
   "Scheduled separate canonical reference, scoped activity, and mounted Agent form tests.",
   "Independent review accepted the DatabaseView rollup and Timeline tests. Its same-source projection has all 404 lines and 222 functions. Branches and statements remain below threshold.",
-  "Merged the independently reviewed active-attempt rework refusal. Lead verified all 45 owning tests. The distinct verification-case mismatch check remains intact and has no supported producer path established."
+  "Merged the independently reviewed active-attempt rework refusal. Lead verified all 45 owning tests. The distinct verification-case mismatch check remains intact and has no supported producer path established.",
+  "Merged space-registry-coverage-reference-anchors after independent review and Lead verification of 18 owning tests.",
+  "Merged space-registry-coverage-activity-cancel after independent review and Lead verification of 14 owning tests.",
+  "Scheduled an isolated SQLite integrity regression for the retained verification-case ownership guard. The guard remains in production."
  ],
  "extra": {
   "clock-port-1": {
@@ -1219,6 +1219,23 @@
     "U1-1"
    ],
    "reason": "Exact coverage and typed workflows identified these supported cases."
+  },
+  "space-registry-coverage-verification-linkage": {
+   "title": "Verify fail-closed retained verification linkage",
+   "deps": [
+    "space-registry-coverage-attempt-guards"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/verification.spec.ts"
+   ],
+   "out": "Exercise acceptance with a schema-valid but inconsistent retained cross-case reference in a disposable SQLite fixture. Preserve the existing independent ownership guard.",
+   "verify": "Run focused owning tests, scoped TypeScript, exact V8 and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The exact gate still misses this durable-data integrity guard. A deliberate, isolated retained-row inconsistency tests its actual purpose."
   }
  },
  "approvedDecisions": {
