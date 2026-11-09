@@ -231,6 +231,72 @@ test('filters Space inbox notices, opens their page, and archives the retained n
   }
 }, 60_000)
 
+test('retries a stale Space policy edit after the current settings arrive', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Field team policy')
+    const { settings } = space
+    const save = vi.fn(host.api.updateSettings)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/updateSettings': whileOpen(save),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const menus = within(document.body)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    fireEvent.click(sidebar.getByRole('button', { name: en['page.menu'] }))
+    fireEvent.click(await menus.findByRole('menuitem', { name: en['settings.heading'] }, { timeout: 5000 }))
+    const dialog = within(await menus.findByRole('dialog', { name: en['settings.heading'] }, { timeout: 5000 }))
+    const label = { name: en['settings.cross'] }
+    const initiallyConfirmed = settings.confirm.crossSpace === 'confirm'
+    const crossSpace = await dialog.findByRole('switch', { ...label, checked: initiallyConfirmed }, { timeout: 5000 })
+    const inherited = { name: en['settings.read'] }
+    expect(dialog.getByRole('switch', { ...inherited, checked: true })).toBeDefined()
+
+    const changed = vi.fn<(event: { spaceId: string; reason: string }) => void>()
+    const stop = host.ctx.on('space/changed', (event) => {
+      if (event.spaceId === space.id && event.reason === 'settings') changed(event)
+    })
+    const concurrent = await host.ctx.spaceController.updateSettings({
+      spaceId: space.id, expectedRevision: settings.revision, memberCanReadInherited: false,
+    }).finally(stop)
+    const retained = () => host.space.snapshot(space.id).space.settings
+    const policy = { ...settings.confirm, crossSpace: initiallyConfirmed ? 'auto' as const : 'confirm' as const }
+    fireEvent.click(crossSpace)
+    await web.findByText('settings revision is stale', {}, { timeout: 5000 })
+    expect(dialog.getByRole('switch', { ...label, checked: initiallyConfirmed })).toBeDefined()
+    expect(retained()).toEqual({ ...settings, revision: concurrent.revision, memberCanReadInherited: false })
+    expect(save).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, expectedRevision: settings.revision, confirm: policy })
+
+    const event = changed.mock.calls[0]?.[0]
+    if (event === undefined) throw new Error('The competing settings edit did not emit an invalidation')
+    mock.streams.push('$events', { type: 'emit', event: 'space/changed', args: [event] })
+    await dialog.findByRole('switch', { ...inherited, checked: false }, { timeout: 5000 })
+    fireEvent.click(dialog.getByRole('switch', { ...label, checked: initiallyConfirmed }))
+    await dialog.findByRole('switch', { ...label, checked: !initiallyConfirmed }, { timeout: 5000 })
+    expect(retained()).toEqual({ ...settings, revision: concurrent.revision + 1, memberCanReadInherited: false, confirm: policy })
+
+    const organization = { name: en['settings.org'] }
+    const initiallyOwner = settings.orgStructureMinRole === 'owner'
+    fireEvent.click(dialog.getByRole('switch', { ...organization, checked: initiallyOwner }))
+    await dialog.findByRole('switch', { ...organization, checked: !initiallyOwner }, { timeout: 5000 })
+    const orgStructureMinRole = initiallyOwner ? 'admin' : 'owner'
+    expect(retained()).toEqual({ ...settings, revision: concurrent.revision + 2,
+      memberCanReadInherited: false, confirm: policy, orgStructureMinRole })
+    expect(save.mock.calls.slice(1)).toEqual([
+      [{ spaceId: space.id, expectedRevision: concurrent.revision, confirm: policy }],
+      [{ spaceId: space.id, expectedRevision: concurrent.revision + 1, orgStructureMinRole }],
+    ])
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host
