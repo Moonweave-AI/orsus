@@ -297,6 +297,89 @@ test('retries a stale Space policy edit after the current settings arrive', asyn
   }
 }, 60_000)
 
+test('duplicates a page, keeps fresh trash, and restores the copy with its revision', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Field notebook')
+    const text = 'Keep this calibration evidence.'
+    const { page: original, revision } = await host.space.createPage({
+      spaceId: space.id, title: 'Calibration record', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text,
+    })
+    const duplicate = vi.fn(host.api.duplicatePage)
+    const trash = vi.fn(host.api.trashPage)
+    const restore = vi.fn(host.api.untrashPage)
+    const sweep = vi.fn(host.api.sweepTrash)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/duplicatePage': whileOpen(duplicate), 'space/trashPage': whileOpen(trash),
+      'space/untrashPage': whileOpen(restore), 'space/sweepTrash': whileOpen(sweep),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const menus = within(document.body)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    const originalRow = await sidebar.findByRole('button', { name: original.title }, { timeout: 5000 })
+    fireEvent.click(originalRow)
+    await web.findByText(text, {}, { timeout: 5000 })
+    const pageHeader = web.getByRole('navigation', { name: en['tree.label'] }).closest('header')
+    if (pageHeader === null) throw new Error('The page did not render its toolbar')
+    const toolbar = within(pageHeader)
+    const choosePageAction = async (name: string): Promise<void> => {
+      fireEvent.click(toolbar.getByRole('button', { name: en['page.menu'] }))
+      fireEvent.click(await menus.findByRole('menuitem', { name }, { timeout: 5000 }))
+    }
+    await choosePageAction(en.duplicate)
+    const snapshot = () => host.space.snapshot(space.id)
+    const copyPage = () => snapshot().pages.find(item => item.sourcePageId === original.id)
+    await expect.poll(() => copyPage()?.id, { timeout: 5000 }).toBeDefined()
+    const copy = copyPage()
+    if (copy === undefined) throw new Error('Duplicate did not persist a copy')
+    expect(copy.id).not.toBe(original.id)
+    expect(copy.headRevisionId).not.toBe(revision.id)
+    expect(copy.sourceRevisionId).toBe(revision.id)
+    const copyRevision = () => snapshot().revisions.find(item => item.id === copy.headRevisionId)
+    expect(copyRevision()).toMatchObject({ text, blocks: revision.blocks })
+    await toolbar.findByText(copy.title, {}, { timeout: 5000 })
+    const copyName = { name: copy.title }
+    expect(sidebar.getByRole('button', copyName)).toBeDefined()
+    expect(duplicate).toHaveBeenCalledExactlyOnceWith({ pageId: original.id })
+
+    await choosePageAction(en.trash)
+    await expect.poll(() => sidebar.queryByRole('button', copyName), { timeout: 5000 }).toBeNull()
+    expect(trash).toHaveBeenCalledExactlyOnceWith({ pageId: copy.id })
+    expect(copyPage()?.lifecycle).toBe('trashed')
+    expect(host.space.getPage(original.id)).toMatchObject({ lifecycle: 'active', headRevisionId: revision.id })
+
+    const workspaceActions = sidebar.getByRole('button', { name: en['page.new'] }).parentElement
+    if (workspaceActions === null) throw new Error('The sidebar did not render Workspace actions')
+    fireEvent.click(within(workspaceActions).getByRole('button', { name: en['page.menu'] }))
+    fireEvent.click(await menus.findByRole('menuitem', { name: en['trash.heading'] }, { timeout: 5000 }))
+    const restoreName = { name: `${en.restore} ${copy.title}` }
+    const restoreCopy = await web.findByRole('button', restoreName, { timeout: 5000 })
+    fireEvent.click(web.getByRole('button', { name: en['shell.sweep'] }))
+    await expect.poll(() => sweep.mock.calls.length, { timeout: 5000 }).toBe(1)
+    expect(await sweep.mock.results[0]?.value).toMatchObject({ ok: true, value: { purged: 0 } })
+    expect(copyPage()?.lifecycle).toBe('trashed')
+    expect(web.getByRole('button', restoreName)).toBe(restoreCopy)
+
+    fireEvent.click(restoreCopy)
+    await sidebar.findByRole('button', copyName, { timeout: 5000 })
+    expect(web.queryByRole('button', restoreName)).toBeNull()
+    expect(restore).toHaveBeenCalledExactlyOnceWith({ pageId: copy.id })
+    expect(copyPage()).toMatchObject({ lifecycle: 'active', headRevisionId: copy.headRevisionId })
+    expect(copyRevision()).toMatchObject({ text, blocks: revision.blocks })
+    expect(host.space.getPage(original.id)).toMatchObject({ lifecycle: 'active', headRevisionId: revision.id })
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host
