@@ -774,6 +774,8 @@ it('rejects extra workspace identities for logical execution and requires the ta
   const space = await registry.createSpace('Research')
   const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'logical', action: 'create',
     project: { title: 'Logical research' } })
+  const alternative = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'other-project', action: 'create',
+    project: { title: 'Another associated project' } })
   const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Worker', duty: '', instructions: '', modelId: 'provider/model',
     toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
   const taskPageId = await task(registry, space.id)
@@ -783,11 +785,16 @@ it('rejects extra workspace identities for logical execution and requires the ta
     workspaceId: null, resourceRef: null }
   const input = { taskPageId, ownerPrincipalId: agent.id, readablePageIds: [taskPageId], toolPreset: 'read', executionResource }
   await expect(registry.startRun(input)).rejects.toMatchObject({ code: 'page/forbidden' })
-  await registry.relateTask({ taskPageId, actorId: 'owner', requestId: 'associate', expectedRevision: 0, projectIds: [project.projectId] })
+  await registry.relateTask({ taskPageId, actorId: 'owner', requestId: 'associate', expectedRevision: 0,
+    projectIds: [project.projectId, alternative.projectId] })
   await expect(registry.startRun({ ...input, executionResource: { ...executionResource, workspaceId: 'ungranted-directory' } }))
     .rejects.toMatchObject({ code: 'page/forbidden' })
-  const started = await registry.startRun(input)
+  await expect(registry.startRun({ ...input, readablePageIds: [alternative.projectId], projectContextPageId: alternative.projectId }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'the execution context must match the bound project' })
+  expect(registry.snapshot(space.id).runs).toEqual([])
+  const started = await registry.startRun({ ...input, readablePageIds: [project.projectId], projectContextPageId: project.projectId })
   expect(started.run.executionResource).toEqual(executionResource)
+  expect(started.run.inputPins).toMatchObject([{ pageId: project.projectId, role: 'project-context', anchor: null }])
   expect(registry.snapshot(space.id).mounts).toEqual([])
 })
 
