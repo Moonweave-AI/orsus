@@ -11,7 +11,8 @@
   "P1-B5",
   "P0-5",
   "P1-B1",
-  "clock-port-1"
+  "clock-port-1",
+  "P1-B2"
  ],
  "inProgress": {
   "U1-1": {
@@ -26,9 +27,9 @@
    "branch": "org/P1/P1-B7",
    "worktree": "../cantilune-org-worktrees/P1-B7"
   },
-  "P1-B2": {
-   "branch": "org/P1/P1-B2",
-   "worktree": "../cantilune-org-worktrees/P1-B2"
+  "P1-B3": {
+   "branch": "org/P1/P1-B3",
+   "worktree": "../cantilune-org-worktrees/P1-B3"
   }
  },
  "parked": {},
@@ -42,7 +43,8 @@
   "2026-11-08 P1-B5 merged (5646178d): reviewer blocking finding fixed (brand ownership); on org/integration after merge: memory vitest 35 pass, verify-export-jsdoc, verify-translation-pairing, build:artifacts and build:check passed. Second independent review of the fixes not run. TYPE_LINK_EXEMPTIONS ResidentId entry will conflict with P1-B1.",
   "2026-11-08 P0-5 merged (696e3c2b) and P1-B1 merged (ed8ad55c) after reviews with fixes; on org/integration: build:artifacts and build:check passed; vitest over resident, memory, test-support passed (1616 passed); gen-cordis-catalog, gen-config-catalog, gen-doc-graphs --check and verify-translation-pairing passed. Second review of the fixes not run. Started P1-B6, P1-B7.",
   "2026-11-08 started P1-B2 and clock-port-1",
-  "2026-11-08 clock-port-1 merged (23d1c75f): Clock interface, systemClock and FakeClock contract; 100% per-file coverage on modified files, build:check passed, verify-export-jsdoc passed, verify-translation-pairing passed, gen-module-graph --check passed; reviewed by independent reviewer, pnpm-workspace reverted; merged into org/integration and pushed."
+  "2026-11-08 clock-port-1 merged (23d1c75f): Clock interface, systemClock and FakeClock contract; 100% per-file coverage on modified files, build:check passed, verify-export-jsdoc passed, verify-translation-pairing passed, gen-module-graph --check passed; reviewed by independent reviewer, pnpm-workspace reverted; merged into org/integration and pushed.",
+  "2026-11-08 P1-B2 merged: charter validation and approval references; 94 tests in resident passed with 100% coverage, build:check passed, verify-export-jsdoc and verify-translation-pairing passed, README summary word budget resolved; merged into org/integration."
  ],
  "extra": {
   "clock-port-1": {
