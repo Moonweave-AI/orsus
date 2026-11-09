@@ -4,6 +4,8 @@ import { expect, onTestFinished, vi } from 'vitest'
 import { fireEvent, within } from '@testing-library/react'
 import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
 import { createClientTest, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
+import PermissionPresets from '@moonweaveai/dsh-permission-presets'
+import SessionStore from '@moonweaveai/dsh-session'
 import { structuredPlan } from '@moonweaveai/dsh-space/types'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
@@ -81,4 +83,59 @@ test('opens retained verification history on demand while showing a refused proj
   fireEvent.click(await verification.findByRole('button', { name: en['verification.older'] }, { timeout: 5000 }))
   expect(await verification.findByText(en[secondLabel], {}, { timeout: 5000 })).toBeDefined()
   expect(history).toHaveBeenCalledWith({ targetId: latest.targetId, actorId: 'owner', cursor: nextCursor })
+}, 60_000)
+
+
+test('shows independent review for a persisted submission without starting a reviewer Session', async ({ mock, start }) => {
+  const host = await api({ autoReview: false })
+  onTestFinished(host.dispose)
+  const { space: registry, ctx } = host
+  await ctx.plugin(SessionStore)
+  const sessions = ctx.get('sessions')
+  if (!(sessions instanceof SessionStore)) throw new Error('The isolated Host did not mount Session storage')
+  ctx.provide('shell', { sandboxMode: 'read-only' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'read-only': { sandbox: 'read-only', approval: 'ask' } } })
+  const space = await registry.createSpace('Independent review')
+  const profile = { duty: 'Check the measurements', instructions: '', modelId: 'fixture/model', toolPreset: 'read-only',
+    mayOwnTasks: true, avatar: { kind: 'monogram' as const } }
+  const producer = await registry.upsertAgent({ ...profile, spaceId: space.id, name: 'Report author' })
+  const reviewer = await registry.upsertAgent({ ...profile, spaceId: space.id, name: 'Independent reviewer' })
+  const task = await registry.createPage({ spaceId: space.id, title: 'Review measured values', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Result is 3 ms.', assigneeAgentId: producer.id })
+  await registry.transitionTask(task.page.id, 'queued', 'owner')
+  const started = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: producer.id,
+    readablePageIds: [], toolPreset: profile.toolPreset })
+  await registry.registerRunArtifacts(started.run.id, 'owner', [{ kind: 'page', pageId: task.page.id,
+    revisionId: task.revision.id, version: task.revision.id, evidence: 'A retained report with units.' }])
+  await registry.submitRun(started.run.id, null, 'The measured value is ready for review.')
+  const { spaceController, teamController } = ctx
+  const review = vi.fn((request: Parameters<typeof spaceController.nativeReviewState>[0]) => ({
+    ok: true, value: spaceController.nativeReviewState(request),
+  }))
+  mock.load({ unary: {
+    'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
+    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/nativeReviewState': review,
+    'teams/overview': (request: Parameters<typeof teamController.overview>[0]) => ({
+      ok: true, value: teamController.overview(request),
+    }),
+    'teams/tasks': (request: Parameters<typeof teamController.tasks>[0]) => ({ ok: true, value: teamController.tasks(request) }),
+    'teams/task': (request: Parameters<typeof teamController.task>[0]) => ({ ok: true, value: teamController.task(request) }),
+  } })
+
+  const { container } = await start()
+  if (container === undefined) throw new Error('The Teams panel requires the mounted Web shell')
+  const web = within(container)
+  fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
+  fireEvent.click(await web.findByRole('tab', { name: en['teams.tasks'] }, { timeout: 5000 }))
+  const panel = await web.findByRole('region', { name: en['native.review'] }, { timeout: 5000 })
+  const state = await within(panel).findByRole('status', {}, { timeout: 5000 })
+  expect(state.textContent).toContain(en['native.review.waiting'])
+  expect(review).toHaveBeenCalledWith({ taskId: task.page.id })
+  expect(review.mock.results.at(-1)?.value).toMatchObject({
+    ok: true, value: { submitted: true, reviewerIds: [reviewer.id], items: [] },
+  })
+  expect(registry.getRun(started.run.id)).toMatchObject({ phase: 'submitted', endedAt: null })
+  expect(mock.log.requests('space/requestNativeReview')).toEqual([])
+  expect(sessions.list()).toEqual([])
 }, 60_000)
