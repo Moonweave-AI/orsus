@@ -1222,14 +1222,17 @@ it('browses and edits linked sources without materializing pages and rejects sta
   const source = { ...request, relativePath: 'notes.md' }
   const loaded = await controller.readProject(source)
   expect(loaded).toMatchObject({ writable: true, body: { kind: 'text', text: 'Initial source' } })
-  const saves = await Promise.allSettled([
-    controller.saveProject({ ...source, expectedDigest: loaded.digest, text: 'First edit' }),
-    controller.saveProject({ ...source, expectedDigest: loaded.digest, text: 'Second edit' }),
-  ])
-  expect(saves.filter(save => save.status === 'fulfilled')).toHaveLength(1)
-  expect(saves.filter(save => save.status === 'rejected')).toHaveLength(1)
-  expect(await readFile(join(folder, 'notes.md'), 'utf8')).toBe('First edit')
+  const edits = ['First edit', 'Second edit']
+  const saves = await Promise.allSettled(edits.map(text =>
+    controller.saveProject({ ...source, expectedDigest: loaded.digest, text }),
+  ))
+  const rejected = saves.filter(save => save.status === 'rejected')
+  expect(rejected).toHaveLength(1)
+  expect(rejected[0]).toMatchObject({ reason: { code: 'space-project/conflict' } })
+  const winningIndex = saves.findIndex(save => save.status === 'fulfilled')
+  expect(await readFile(join(folder, 'notes.md'), 'utf8')).toBe(edits[winningIndex])
   const fresh = await controller.readProject(source)
+  expect(saves[winningIndex]).toMatchObject({ value: { digest: fresh.digest } })
   await writeFile(join(folder, 'notes.md'), 'External editor change')
   await expect(controller.saveProject({ ...source, expectedDigest: fresh.digest, text: 'Overwrite external' }))
     .rejects.toMatchObject({ code: 'space-project/conflict' })
