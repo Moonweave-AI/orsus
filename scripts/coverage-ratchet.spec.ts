@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { matchesGlob, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   CoverageRatchetError,
@@ -11,6 +11,7 @@ import {
   verifyCoverageRatchet,
 } from './coverage-ratchet.ts'
 import type { CoverageMetrics, CoverageRatchetEntry, CoverageRatchetViolation } from './coverage-ratchet.ts'
+import config from '../vitest.config.ts'
 import { coverageRatchetRecord } from './coverage-ratchet-record.ts'
 
 const [first, second] = ratchetEligiblePaths as readonly [string, string]
@@ -26,6 +27,18 @@ describe('coverage ratchet record', () => {
 
   it('only lists eligible paths that exist', () => {
     for (const { path } of coverageRatchetRecord) expect(existsSync(resolve(import.meta.dirname, '..', path))).toBe(true)
+  })
+})
+
+describe('ratchetEligiblePaths', () => {
+  const coverage = config.test?.coverage
+  const include = coverage?.include ?? []
+  const exclude = coverage?.exclude ?? []
+
+  it.each(ratchetEligiblePaths)('%s exists, is measured, and is not excluded', (path) => {
+    expect(existsSync(resolve(import.meta.dirname, '..', path))).toBe(true)
+    expect(include.some(glob => matchesGlob(path, glob))).toBe(true)
+    expect(exclude.some(glob => matchesGlob(path, glob))).toBe(false)
   })
 })
 

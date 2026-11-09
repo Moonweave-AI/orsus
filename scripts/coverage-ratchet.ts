@@ -20,8 +20,8 @@ export type RatchetMetric = typeof RATCHET_METRICS[number]
  */
 export const ratchetEligiblePaths: readonly string[] = [
   'packages/api/space-controller/src/index.ts',
-  'packages/client/ui-space/src/SpacePage.tsx',
-  'packages/client/ui-space/src/store.ts',
+  'packages/client/ui-space/src/client/SpacePage.tsx',
+  'packages/client/ui-space/src/client/store.ts',
   'packages/workspace/space/src/index.ts',
 ]
 

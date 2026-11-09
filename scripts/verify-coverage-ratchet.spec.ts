@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -12,13 +12,15 @@ const row = (pct: number): Record<string, { pct: number }> => ({
   statements: { pct }, branches: { pct }, functions: { pct }, lines: { pct },
 })
 
+const INPUT = 'vitest.config.ts'
 let root: string
 let out: string[]
 let err: string[]
 const run = (argv: string[], entries: readonly CoverageRatchetEntry[] = record): number =>
-  runVerifyCoverageRatchet(entries, argv, root, line => out.push(line), line => err.push(line))
+  runVerifyCoverageRatchet(entries, argv, root, [INPUT], line => out.push(line), line => err.push(line))
 const writeSummary = (pct: number): void => {
   mkdirSync(dirname(join(root, COVERAGE_SUMMARY_PATH)), { recursive: true })
+  writeFileSync(join(root, INPUT), '')
   writeFileSync(join(root, COVERAGE_SUMMARY_PATH), JSON.stringify({ total: row(pct), [join(root, path)]: row(pct) }))
 }
 const writeSource = (): void => {
@@ -70,6 +72,15 @@ describe('runVerifyCoverageRatchet', () => {
 
   it('rejects an invalid record before reading the report', () => {
     expect(() => run([], [{ ...record[0] as CoverageRatchetEntry, path: 'elsewhere.ts' }])).toThrow(/not eligible/)
+  })
+
+  it('refuses a report older than a watched input', () => {
+    writeSource()
+    writeSummary(95)
+    const old = new Date(Date.now() - 60_000)
+    utimesSync(join(root, COVERAGE_SUMMARY_PATH), old, old)
+    expect(run([])).toBe(1)
+    expect(err.join('\n')).toContain(`older than ${INPUT}`)
   })
 
   it('prints entries for --record, even with an empty record', () => {
