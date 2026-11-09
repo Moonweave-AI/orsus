@@ -56,12 +56,17 @@
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Host-only identity and scoped transport are independently approved. Session schemas unchanged, Node/Worker loader checks and build/doc gates passed. Last expanded Registry run reached 97.58% lines and 92.33% branches with one inherited timeout. Shared verification suite now honors the configured lane, so resume exact coverage with unchanged thresholds."
+   "note": "Host-only identity and scoped transport are independently approved. Session schemas unchanged, Node/Worker loader checks and build/doc gates passed. Expanded coverage passed 763 tests with one skip and no timeouts. Registry remains at 97.73% lines and 92.53% branches. Registry source is frozen in this branch during the separate owner-approved cleanup."
   },
   "space-registry-coverage-file-lifecycle": {
    "branch": "org/P1/space-registry-coverage-file-lifecycle",
    "worktree": "../cantilune-org-worktrees/space-registry-coverage-file-lifecycle",
    "note": "Tests only, using disposable temporary files and existing confirmation policies."
+  },
+  "space-registry-unreachable-branches": {
+   "branch": "org/P1/space-registry-unreachable-branches",
+   "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
+   "note": "Only the two independently verified unreachable branches. Registry source changes in the other worktrees are paused."
   }
  },
  "parked": {},
@@ -159,7 +164,8 @@
   "Separate inherited run input finding: a dual-member author can explicitly pin a readable foreign page for initial task input, but the resulting local Work Set denies later reads. The shipped prompt assembly uses current authorizer ACL. No unauthorized actor access or provider invocation was demonstrated. The initial-input cross-Space policy remains a separate decision.",
   "Merged the reviewed Registry retained run admission and rollback tests. Lead verified 123 tests and both build aggregates.",
   "Merged the independently reviewed native verification suite budget repair. Both previously timed-out cases and all 58 instrumented owning tests passed. Scoped source and both build aggregates passed. Resumed space-peer-auth with the full-file gate intact.",
-  "Scheduled shared Registry external-file lifecycle tests while exact auth coverage resumes."
+  "Scheduled shared Registry external-file lifecycle tests while exact auth coverage resumes.",
+  "Owner approved removing only the independently verified unreachable arms in projectOverview and syncCollaborators. The Registry source changes are serialized and the 100% gate is unchanged."
  ],
  "extra": {
   "clock-port-1": {
@@ -559,6 +565,23 @@
     "U1-1"
    ],
    "reason": "The shared Registry gate still has existing untested file lifecycle branches."
+  },
+  "space-registry-unreachable-branches": {
+   "title": "Remove two unreachable Space Registry branches",
+   "deps": [
+    "space-registry-coverage-run-admission"
+   ],
+   "paths": [
+    "packages/workspace/space/src/index.ts"
+   ],
+   "out": "Remove the initialization fallback in projectOverview and the repeated peer presence check in syncCollaborators. Preserve supported behavior, the public API, and persisted formats.",
+   "verify": "Independent review, focused Registry tests, artifact and aggregate builds, and the existing Registry full-file coverage gate.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The owner approved only these two independently verified unreachable branches and retained the 100% requirement."
   }
  },
  "approvedDecisions": {
@@ -571,6 +594,7 @@
   "resident-profile-host": "reviews/resident-profile-auth-proposed.md#space-bound-peer-option",
   "space-peer-auth": "reviews/space-peer-auth-proposed.md",
   "space-peer-auth-session-isolation": "reviews/space-peer-auth-session-isolation-proposed.md",
-  "removed-ai-comment-reply": "reviews/removed-ai-comment-reply-proposed.md"
+  "removed-ai-comment-reply": "reviews/removed-ai-comment-reply-proposed.md",
+  "space-registry-unreachable-branches": "reviews/space-registry-unreachable-branches-approved.md"
  }
 }
