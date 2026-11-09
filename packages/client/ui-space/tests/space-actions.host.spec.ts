@@ -13,7 +13,7 @@ it('issues, supersedes and cancels reference navigation tokens through the bound
   const store = new SpaceScreenStore(host.api)
   const actions = createSpaceActions(store)
   const space = await host.space.createSpace('Actions')
-  const { page } = await host.space.createPage({ spaceId: space.id, title: 'Open page', bodyKind: 'prose', mediaType: 'text/plain', text: 'Body' })
+  const { page } = await host.space.createPage({ spaceId: space.id, title: 'Open page', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain', text: 'Body' })
   await actions.refresh()
   await actions.selectSpace(space.id)
   await actions.selectPage(page.id)
