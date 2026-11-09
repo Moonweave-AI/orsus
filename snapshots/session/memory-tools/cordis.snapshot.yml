@@ -1,0 +1,52 @@
+# Replay patch for the memory tools composition: the default composition's
+# replay delta plus the tools and their scenario-local provider. The model
+# script comes from replay.override.json.
+
+- id: llm-cantilune
+  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  disabled: true
+
+- id: plugin-package-inventory-cantilune
+  disabled: true
+
+- id: session-title-llm
+  disabled: true
+
+- id: session-persistence-jsonl
+  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  config:
+    root: !!js dshHomePath('sessions')
+    compression: none
+
+- id: sandbox
+  name: '@moonweaveai/dsh-sandbox-local'
+  config:
+    runnerCommand:
+      - bash
+      - -c
+      - while [ "$1" != "--" ]; do shift; done; shift; exec "$@"
+      - passthrough-runner
+    runnerFailureSignatures:
+      - 'passthrough-runner: profile rejected'
+
+- insert:
+    - id: llm-replay
+      name: '@moonweaveai/dsh-llm-replay'
+      config:
+        providers:
+          - id: cantilune-official
+            name: Cantilune
+            models:
+              - id: cantilune-v4-flash
+              - id: deepseek-v4-pro
+          - id: cantilune-messages
+            name: Cantilune Messages
+            models:
+              - id: cantilune-v4-flash
+              - id: deepseek-v4-pro
+
+- insert:
+    - id: memory-tools-fixture
+      name: './memory-fixture.ts'
+    - id: tool-memory
+      name: '@moonweaveai/dsh-experimental-tool-memory'

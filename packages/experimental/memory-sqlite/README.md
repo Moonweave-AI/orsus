@@ -53,11 +53,13 @@ Load the package as a plugin; it registers the `MemoryService` of [`dsh-experime
 
 The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-memory-sqlite) lists every field with its JSDoc. A value that cannot work fails when the plugin loads and opens nothing: an invalid cron rule or zone (`MEMORY_SQLITE_CONFIG`), `embedding` without an embedder (`MEMORY_SQLITE_EMBEDDER_MISSING`), or a file written by a newer schema (`MEMORY_SQLITE_SCHEMA_NEWER`).
 
-The embedder and a replacement clock are constructor options, not configuration: a subclass passes `{ embedder, clock }` as the third constructor argument.
+The embedder and a replacement clock are constructor options, not configuration: a subclass passes `{ embedder, clock }` as the third constructor argument. `clock` takes a `MemoryClock` with one-shot timers. The shared [`Clock`](../../util/time/README.md) is also accepted.
 
 ### Facts and time
 
-A fact holds from `valid_from` inclusive until `invalid_at` exclusive. `created_at` records when the row was written. `invalidate` sets `invalid_at`, `invalidated_by`, and `invalid_reason` and never deletes a row, so `recall` with an earlier `asOf` returns a fact that was invalidated later, and `recall` at or after `invalid_at` does not. A write with `supersedes` invalidates the named fact at the new `validFrom` in the same transaction; if that fails, no fact is stored. The shared [failure codes](../memory/README.md) apply, and each leaves the file unchanged.
+The provider samples its clock once for `hasCurrentFact` and reads the exact resident and fact id at that instant. Missing, foreign, and inactive facts all return false.
+
+A fact holds from `valid_from` inclusive until `invalid_at` exclusive. `created_at` records when the row was written. `invalidate` sets `invalid_at`, `invalidated_by`, and `invalid_reason` and never deletes a row, so `recall` with an earlier `asOf` returns a fact that was invalidated later, and `recall` at or after `invalid_at` does not. A write with `supersedes` invalidates the named fact at the new `validFrom` in the same transaction; if that fails, no fact is stored. The named fact must share at least one entity with the new fact, compared case- and space-insensitively without aliases; otherwise the write fails with `MEMORY_SQLITE_SUPERSEDES_UNRELATED`, which names the fact in `fact`, and nothing changes. The shared [failure codes](../memory/README.md) apply, and each leaves the file unchanged.
 
 ### Recall
 
@@ -73,7 +75,7 @@ The text index uses the `trigram` tokenizer. Words of three or more characters m
 
 `consolidate(resident, window)` runs in one transaction. It folds current duplicates of the same resident, trust, whitespace- and case-normalized statement, and entity set, when one member of the group was created inside the window: the fact valid earliest survives, and each other member is invalidated at its own `validFrom`, so it never held, by `system:consolidation`. It then multiplies the recall weight of current facts by `decayFactor`, down to `decayFloor`, when they were created and last recalled at least `decayAfterDays` before `window.to`; decay is not limited to the window. No model runs, so `invalidated` is always empty and no self-summary is written.
 
-At every occurrence of `consolidationCron` the provider consolidates each resident that has facts. The window starts at the previous pass of this process (the epoch after a restart) and ends at the pass; a resident whose pass fails is logged and skipped, and the next occurrence is still scheduled. Disposal cancels the timer and waits for a pass in progress.
+At every occurrence of `consolidationCron` the provider consolidates each resident that has facts. The window starts at the previous pass of this process (the epoch after a restart) and ends at the pass; a resident whose pass fails is logged and skipped, and the next occurrence is still scheduled. The default `systemClock` allows the process to exit while a timer is pending. Disposal cancels the timer and waits for a pass in progress.
 
 ### Vector index
 
@@ -119,7 +121,7 @@ Missing directories are created `0o700` and a missing file `0o600`; an existing 
 | [`src/store.ts`](src/store.ts) | SQL statements and transactions |
 | [`src/search.ts`](src/search.ts) | Entity keys, FTS5 query text, vector encoding, the recall blend |
 | [`src/schema.ts`](src/schema.ts) | Schema version, migrations, open sequence |
-| [`src/schedule.ts`](src/schedule.ts) | Clock port and the cron-driven timer |
+| [`src/schedule.ts`](src/schedule.ts) | Cron occurrence lookup and the cron-driven timer |
 | [`src/errors.ts`](src/errors.ts) | `MemorySqliteError` and its codes |
 
 </details>
@@ -155,7 +157,7 @@ No direct effect; recalled facts enter a request only through the consuming pack
 - **Recording time is kept for facts only** — `created_at` records when a fact was written; the time of an invalidation is not stored, and queries select valid time only.
 - **Short words miss the text index** — the `trigram` tokenizer needs three characters, so a two-character word finds facts only through an entity match, and any substring of a word matches.
 - **One Host per file** — SQLite locking serializes writers, but a second process that holds the write lock makes a call fail immediately instead of waiting.
-- **Local clock option** — `MemoryClock` is a structural subset of the shared clock port until that port lands.
+- **Supersession ignores aliases** — a `supersedes` fact must share an entity name with the new fact; an alias set through `setEntityAliases` does not count as shared.
 
 -----
 

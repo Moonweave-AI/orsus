@@ -9,7 +9,7 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { ZodType } from 'zod'
 import {
   CharterRevisionConflict, ResidentArchived, ResidentInputInvalid, ResidentLimitReached, ResidentNotFound,
-  ResidentStoreInvalid, ResidentThreadsUnavailable,
+  ResidentStoreInvalid,
 } from './errors.ts'
 import type { CharterResolver } from './charter-resolvers.ts'
 import { CharterResolvers } from './charter-resolvers.ts'
@@ -97,11 +97,13 @@ export class ResidentRegistry implements ResidentService {
    * @param domain - the opened `resident` domain, closed by the caller.
    * @param maxResidents - limit on non-archived residents.
    * @param logger - receives listener failures.
+   * @param threads - serves {@link ResidentRegistry.openThread}.
    */
   constructor(
     private readonly domain: Domain<typeof residentDomainSpec>,
     private readonly maxResidents: number,
     private readonly logger: ResidentLogger,
+    private readonly threads: Pick<ResidentService, 'openThread'>,
   ) {}
 
   async provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView> {
@@ -191,9 +193,10 @@ export class ResidentRegistry implements ResidentService {
     return view
   }
 
-  openThread(_id: ResidentId, _topic: TopicKey): Promise<Agent> {
-    return Promise.reject(new ResidentThreadsUnavailable())
+  openThread(id: ResidentId, topic: TopicKey): Promise<Agent> {
+    return this.threads.openThread(id, topic)
   }
+
 
   archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
     return this.serialized(id, () => this.retire(id, approval))

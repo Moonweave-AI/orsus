@@ -1588,7 +1588,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:27`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:45`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -1701,6 +1701,29 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-agent-team -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-memory -->
+<a id="moonweaveaidsh-experimental-tool-memory"></a>
+
+## `@moonweaveai/dsh-experimental-tool-memory`
+
+- `inject`: `tools` · `memory` · `residentMemory`
+- `source`: [`packages/experimental/tool-memory/src/index.ts:25`](../packages/experimental/tool-memory/src/index.ts)
+
+```ts config-catalog
+/** Bounds on tool arguments and results. */
+export interface Config {
+  /** Facts a recall returns when the call omits `limit`. */
+  defaultRecallLimit: number
+  /** Most facts one recall may request. */
+  maxRecallLimit: number
+  /** Longest query, statement, reason, or entity name, in UTF-16 code units. */
+  maxTextChars: number
+  /** Most entities one remembered fact may name. */
+  maxEntities: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-memory -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-translator -->
 <a id="moonweaveaidsh-experimental-translator"></a>
@@ -4025,7 +4048,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-system-prompt`
 
-- `source`: [`packages/core/system-prompt/src/index.ts:258`](../packages/core/system-prompt/src/index.ts)
+- `source`: [`packages/core/system-prompt/src/index.ts:259`](../packages/core/system-prompt/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */

@@ -1,0 +1,11 @@
+# Resident memory link proposed design amendment
+
+The resident memory link reached stop condition 6. [P1-B7](../../references/phases/P1.md#p1-b7-tool-memory) records pending forget requests in the resident domain. The memory service can search or page through current facts, but it has no exact read by fact id. An exhaustive scan is unbounded and samples a fresh time on each page. Passing the fact id as the pagination cursor checks the resident and id, but the cursor query omits the fact's validity interval. Invalidation checks the fact by id as part of a mutation. The unmerged tool declaration distinguishes foreign facts from missing ones, which would let a caller infer that another resident owns a fact.
+
+## Proposed amendment
+
+Add `hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>` to `MemoryService`. The provider samples its injected clock once per call and performs a read-only lookup by resident and fact id. It returns `true` when the matching fact has `validFrom <= now` and either has no `invalidAt` or has `invalidAt > now`. It returns `false` for absent facts, facts belonging to another resident, and facts outside the validity interval.
+
+Before recording a forget request, resolve the caller through the durable resident-thread binding and reject unbound Sessions and archived residents. Map every `false` from the lookup to the same public `MEMORY_FACT_NOT_FOUND` code and message. Recheck the caller's binding and archive state in the resident transaction that writes the request. That transaction records one pending request per resident and fact and returns the existing receipt on a duplicate. A pending request leaves the fact intact. A later approval must revalidate resident ownership and current validity in the memory mutation, since the fact can cease to be current after the request is recorded and the stores have separate transactions.
+
+Extend this work package to the memory service, its SQLite provider, and the in-memory test provider. Verify both interval edges using the injected clock, uniform external errors for absent, foreign, future, and invalid facts, and one durable pending receipt under concurrent duplicate requests. Update the unmerged P1-B7 tool declaration to match the uniform error.

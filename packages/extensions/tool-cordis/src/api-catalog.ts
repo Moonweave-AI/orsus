@@ -2209,6 +2209,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit`; `MEMORY_FACT_NOT_FOUND` for an unknown `after`.'],
       },
       {
+        signature: 'hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>',
+        description: 'Check one resident\'s fact at the provider\'s current time without changing memory.',
+        parameters: [{ name: 'resident', description: 'resident whose fact may be checked.' }, { name: 'fact', description: 'the exact fact id.' }],
+        returns: 'true when the fact belongs to the resident and holds at the sampled time; false for a missing, foreign, future, or invalid fact.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support exact current-fact lookup.'],
+      },
+      {
         signature: 'abstract recordEpisode(episode: MemoryEpisode): Promise<void>',
         description: 'Record the summary of a Session event range.',
         parameters: [{ name: 'episode', description: 'the resident, the Session range, the summary, and the extracted commitments.' }],
@@ -2927,6 +2934,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentMemory',
+    summary: 'Resident capabilities used by memory tools.',
+    description: 'Resident capabilities used by memory tools.',
+    methods: [
+      {
+        signature: 'abstract residentOf(session: SessionId): Promise<ResidentId | undefined>',
+        description: 'Resolve the resident that owns a durable resident-thread Session, including an idle-closed Session.',
+        parameters: [{ name: 'session', description: 'the exact Session id.' }],
+        returns: 'the resident, or undefined for an unbound Session, fork, or archived resident.',
+      },
+      {
+        signature: 'abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>',
+        description: 'Record one pending request per resident and fact for review. Applying an approval owns fact withdrawal.',
+        parameters: [{ name: 'request', description: 'the resident, fact, reason, and the Session and event that carried the request.' }],
+        returns: 'the identity of the recorded or already pending request.',
+        throws: ['{MemoryError} `MEMORY_FORBIDDEN` when the Session does not belong to the non-archived resident, `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive, or `MEMORY_INVALID_REQUEST` when this provider is closing or there is no capable memory service.'],
+      },
+    ],
+  },
+  {
     key: 'residents',
     summary: 'Registry of resident identities.',
     description: 'Registry of resident identities. Residents and their charters outlive any Session; a charter changes only through ResidentService.amendCharter.\n\nFailures are typed: see the `ResidentError` subclasses. Every failure that names a refused operation leaves storage unchanged.',
@@ -2936,7 +2963,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create a resident whose charter starts at revision 1. Residents in the `archived` state do not count toward `maxResidents`.',
         parameters: [{ name: 'request', description: 'name, initial charter, and optional initial state.' }, { name: 'approval', description: 'the human approval for creating the resident, recorded on revision 1.' }],
         returns: 'the stored resident.',
-        throws: ['ResidentLimitReached when `maxResidents` non-archived residents exist.', 'ResidentInputInvalid when the name or charter violates the stored record schemas.'],
+        throws: ['ResidentInputInvalid when the name or charter violates the stored record schemas.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the charter\'s persona page.', 'CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target, or exceeds an autonomy cap.', 'CharterVerificationFailed when a reference or the approval cannot be checked.', 'ResidentLimitReached when `maxResidents` non-archived residents exist.'],
       },
       {
         signature: 'get(id: ResidentId): ResidentView | undefined',
@@ -2953,23 +2980,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, approval?: ApprovalRef, ): Promise<ResidentView>',
         description: 'Replace charter fields by compare-and-set on the revision. On success the next revision is appended and the resident record points at it in one transaction; on any failure neither changes.',
-        parameters: [{ name: 'id', description: 'resident to amend.' }, { name: 'patch', description: 'fields to replace; absent fields keep their current value.' }, { name: 'expectedRevision', description: 'the revision the caller read.' }, { name: 'approval', description: 'human approval, recorded on the new revision when present.' }],
+        parameters: [{ name: 'id', description: 'resident to amend.' }, { name: 'patch', description: 'fields to replace; absent fields keep their current value.' }, { name: 'expectedRevision', description: 'the revision the caller read.' }, { name: 'approval', description: 'human approval, required when the patch changes `autonomy`, `budget`, `scopes`, or `escalation`; recorded on the new revision when present.' }],
         returns: 'the resident at revision `expectedRevision + 1`.',
-        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when `expectedRevision` is not the current revision.', 'ResidentInputInvalid when the patched charter violates the stored record schemas.'],
+        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when `expectedRevision` is not the current revision.', 'ResidentInputInvalid when the patched charter violates the stored record schemas.', 'CharterApprovalRequired when the patch changes a protected field and no approval is supplied.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the persona page.', 'CharterInvalid when a changed field names an unknown preset, skill, scope, or escalation target, or the charter exceeds an autonomy cap.', 'CharterVerificationFailed when a reference or the approval cannot be checked.'],
       },
       {
         signature: 'openThread(id: ResidentId, topic: TopicKey): Promise<Agent>',
-        description: 'Open or resume the Agent that works a topic for a resident.',
-        parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic the thread works.' }],
+        description: 'Return the Agent of the resident\'s thread for a topic key. A stored thread reopens on its existing Session. A new topic creates a Session with the charter preset and the deployment default model. The topic key fixes the thread kind: `main`, `triage:YYYY-MM-DD`, `maintenance:YYYY-MM-DD`, or `work` for any other key. Concurrent calls for one key receive the same Agent.',
+        parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic key of the thread.' }],
         returns: 'the thread\'s Agent.',
-        throws: ['ResidentThreadsUnavailable always; this registry has no work threads.'],
+        throws: ['ThreadTopicInvalid when the topic key names no valid thread.', 'ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.', 'ResidentThreadsClosed when the resident plugin unloads.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.'],
       },
       {
         signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',
         description: 'Retire a resident. Its charter and revisions stay readable.',
         parameters: [{ name: 'id', description: 'resident to retire.' }, { name: 'approval', description: 'the human approval for retiring the resident, recorded as `archivedBy`.' }],
         returns: 'the archived resident.',
-        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is already archived.'],
+        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is already archived.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the persona page.', 'CharterVerificationFailed when the approval cannot be checked.'],
+      },
+      {
+        signature: 'registerCharterResolver(resolver: CharterResolver): () => void',
+        description: 'Contribute answers about the objects charters name and about who may approve. Provision, amendment, and archive fail with `CharterVerificationFailed` while no resolver implements a check they need.',
+        parameters: [{ name: 'resolver', description: 'the checks the provider owns.' }],
+        returns: 'a function that removes the resolver; calling it again has no effect.',
       },
       {
         signature: 'onChange(listener: ResidentChangeListener): () => void',
@@ -8132,6 +8165,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly signal?: AbortSignal;\n}',
   },
   {
+    name: 'ApprovalVerdict',
+    declaration: 'export type ApprovalVerdict = \'accepted\' | \'not-a-member\' | \'not-human\' | \'not-an-editor\' | \'request-not-granted\';',
+  },
+  {
     name: 'ArchiveSessionOptions',
     declaration: 'export interface ArchiveSessionOptions {\n    readonly stopActivity?: boolean;\n}',
   },
@@ -8402,6 +8439,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CharterPatch',
     declaration: 'export type CharterPatch = Partial<CharterDraft>;',
+  },
+  {
+    name: 'CharterResolver',
+    declaration: 'export interface CharterResolver {\n    hasPreset?(presetId: PresetId): boolean | Promise<boolean>;\n    hasSkill?(name: string): boolean | Promise<boolean>;\n    hasScope?(scope: ScopeRef): boolean | Promise<boolean>;\n    hasHuman?(principal: PrincipalId): boolean | Promise<boolean>;\n    verifyApproval?(approval: ApprovalRef, personaPage: PageRef): ApprovalVerdict | Promise<ApprovalVerdict>;\n}',
   },
   {
     name: 'CheckReportRecord',
@@ -9238,6 +9279,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FinishReasonMap',
     declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
+  },
+  {
+    name: 'ForgetReceipt',
+    declaration: 'export interface ForgetReceipt {\n    readonly id: ForgetRequestId;\n    readonly status: ForgetRequestStatus;\n}',
+  },
+  {
+    name: 'ForgetRequest',
+    declaration: 'export interface ForgetRequest {\n    readonly resident: ResidentId;\n    readonly fact: FactId;\n    readonly reason: string;\n    readonly source: MemorySource;\n}',
+  },
+  {
+    name: 'ForgetRequestId',
+    declaration: 'export type ForgetRequestId = Branded<\'ForgetRequestId\'>;',
+  },
+  {
+    name: 'ForgetRequestStatus',
+    declaration: 'export type ForgetRequestStatus = \'pending\' | \'already-pending\';',
   },
   {
     name: 'FrequencyTooHighError',

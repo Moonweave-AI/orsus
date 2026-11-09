@@ -53,11 +53,13 @@ kind: "package-reference"
 
 [配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-memory-sqlite)列出每个字段及其 JSDoc。无法工作的取值会在插件加载时失败，且不打开任何文件：无效的 cron 规则或时区（`MEMORY_SQLITE_CONFIG`）、没有 embedder 的 `embedding`（`MEMORY_SQLITE_EMBEDDER_MISSING`），或由更新的 schema 写入的文件（`MEMORY_SQLITE_SCHEMA_NEWER`）。
 
-embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embedder, clock }` 作为第三个构造参数传入。
+embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embedder, clock }` 作为第三个构造参数传入。`clock` 接受支持一次性定时器的 `MemoryClock`，也接受共享的 [`Clock`](../../util/time/README.zh.md)。
 
 ### 事实与时间
 
-事实自 `valid_from`（含）起成立，至 `invalid_at`（不含）止。`created_at` 记录该行的写入时间。`invalidate` 设置 `invalid_at`、`invalidated_by` 与 `invalid_reason`，从不删除记录，因此以更早的 `asOf` 调用 `recall` 会返回后来被失效的事实，而在 `invalid_at` 当时或之后调用则不会。携带 `supersedes` 的写入会在同一事务中于新的 `validFrom` 使被指明的事实失效；若失败，则不存储任何事实。共享的[失败 code](../memory/README.zh.md) 同样适用，且每个都使文件保持不变。
+`hasCurrentFact` 从 provider 的时钟取样一次，并在该时刻按常驻 agent 与事实 ID 精确读取。不存在、不归该常驻 agent 所有或未生效的事实均返回 false。
+
+事实自 `valid_from`（含）起成立，至 `invalid_at`（不含）止。`created_at` 记录该行的写入时间。`invalidate` 设置 `invalid_at`、`invalidated_by` 与 `invalid_reason`，从不删除记录，因此以更早的 `asOf` 调用 `recall` 会返回后来被失效的事实，而在 `invalid_at` 当时或之后调用则不会。携带 `supersedes` 的写入会在同一事务中于新的 `validFrom` 使被指明的事实失效；若失败，则不存储任何事实。被指明的事实必须与新事实至少共享一个实体（比较时忽略大小写与首尾空白，不计别名）；否则写入以 `MEMORY_SQLITE_SUPERSEDES_UNRELATED` 失败，并在 `fact` 中指明该事实，且不改变任何内容。共享的[失败 code](../memory/README.zh.md) 同样适用，且每个都使文件保持不变。
 
 ### 召回
 
@@ -73,7 +75,7 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 
 `consolidate(resident, window)` 在一个事务中运行。当同一 resident、可信等级、经空白与大小写规范化的语句和实体集合相同的当前重复事实中，有成员创建于时间窗内时，它会折叠这组重复：有效起点最早的事实保留，其余成员各自在自己的 `validFrom` 被 `system:consolidation` 失效，因此它们从未成立。随后，对创建且最后一次被召回都在 `window.to` 之前至少 `decayAfterDays` 的当前事实，把召回权重乘以 `decayFactor`，直到 `decayFloor`；衰减不限于时间窗。整个过程不运行模型，因此 `invalidated` 始终为空，也不会写入自我摘要。
 
-在 `consolidationCron` 的每次触发时，provider 会整合每个拥有事实的 resident。时间窗起于本进程上一次整合（重启后为纪元），止于本次整合；某个 resident 整合失败时记录日志并跳过，下一次触发仍会被安排。释放时取消定时器，并等待进行中的整合完成。
+在 `consolidationCron` 的每次触发时，provider 会整合每个拥有事实的 resident。时间窗起于本进程上一次整合（重启后为纪元），止于本次整合；某个 resident 整合失败时记录日志并跳过，下一次触发仍会被安排。默认的 `systemClock` 允许进程在定时器待触发时退出。释放时取消定时器，并等待进行中的整合完成。
 
 ### 向量索引
 
@@ -119,7 +121,7 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 | [`src/store.ts`](src/store.ts) | SQL 语句与事务 |
 | [`src/search.ts`](src/search.ts) | 实体键、FTS5 查询文本、向量编码、召回混合分 |
 | [`src/schema.ts`](src/schema.ts) | Schema 版本、迁移、打开流程 |
-| [`src/schedule.ts`](src/schedule.ts) | 时钟端口与由 cron 驱动的定时器 |
+| [`src/schedule.ts`](src/schedule.ts) | cron 触发时刻查询与由 cron 驱动的定时器 |
 | [`src/errors.ts`](src/errors.ts) | `MemorySqliteError` 及其 code |
 
 </details>
@@ -155,7 +157,7 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 - **记录时间只保留给事实**——`created_at` 记录事实的写入时间；失效发生的时间不被存储，查询只选取有效时间。
 - **短词进不了文本索引**——`trigram` 分词器至少需要三个字符，因此两个字符的词只能通过实体匹配找到事实，而词的任意子串都会匹配。
 - **每个文件一个 Host**——SQLite 锁使写入者串行，但持有写锁的另一个进程会使调用立即失败，而不是等待。
-- **本地时钟选项**——在共享时钟端口落地之前，`MemoryClock` 是该端口的结构化子集。
+- **取代不考虑别名**——`supersedes` 指明的事实必须与新事实共享一个实体名；通过 `setEntityAliases` 设置的别名不算共享。
 
 -----
 

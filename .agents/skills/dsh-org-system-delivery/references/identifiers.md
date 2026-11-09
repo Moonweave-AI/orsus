@@ -6,9 +6,10 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 
 | Package | Service key | Storage domains | Lane |
 |---|---|---|---|
-| `resident` | `ctx.residents` | `resident` (tables `residents`, `charter_revisions`), `resident_thread`, `commitment` | B |
+| `resident` | `ctx.residents` | `resident` (tables `residents`, `charter_revisions`, `resident_thread`), `commitment` | B |
 | `resident` (link) | `ctx.residentMemory` | pending forget requests in the `resident` domain | B |
 | `tool-resident` | — | — | B |
+| `resident-profile-controller` | Typert Host controller | — | B |
 | `memory` | `ctx.memory` | — (Service Definition only) | B |
 | `memory-sqlite` | provides `ctx.memory` | SQLite file under the Harness home, `SCHEMA_VERSION` starts at 1 | B |
 | `tool-memory` | — | — | B |
@@ -38,7 +39,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 
 ## Branded ids
 
-`ResidentId`, `ForgetRequestId`, `DutyId`, `TopicKey`, `FactId`, `CircleId`, `RoleId`, `ThreadId`, `EnvelopeId`, `RequisitionId`, `BudgetAccountId`, `InboxItemId`, `AutomationId`, `SignalId`, `StoryId`, `ProposalId`, `ObjectiveId`, `KeyResultId`, `ChannelId`, `ChatMessageId`, `RitualId`.
+`ResidentId`, `CharterProposalId`, `ForgetRequestId`, `DutyId`, `TopicKey`, `FactId`, `CircleId`, `RoleId`, `ThreadId`, `EnvelopeId`, `RequisitionId`, `BudgetAccountId`, `InboxItemId`, `AutomationId`, `SignalId`, `StoryId`, `ProposalId`, `ObjectiveId`, `KeyResultId`, `ChannelId`, `ChatMessageId`, `RitualId`.
 
 ## Session-visible inputs
 

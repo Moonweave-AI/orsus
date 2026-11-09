@@ -1,6 +1,6 @@
 # Verification review of packages merged without a Lead check (2026-11-08)
 
-Reviewed on org/integration at e4991c9b by an independent reviewer; read-only.
+Reviewed on org/integration by an independent reviewer; read-only.
 
 | Package | Verdict | Blocking finding | Fix owner |
 |---|---|---|---|

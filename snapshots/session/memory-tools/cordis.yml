@@ -1,0 +1,9 @@
+# Live-recording patch for the memory tools composition: the tools, plus a
+# scenario-local in-memory provider that stands in for ctx.memory and
+# ctx.residentMemory.
+
+- insert:
+    - id: memory-tools-fixture
+      name: './memory-fixture.ts'
+    - id: tool-memory
+      name: '@moonweaveai/dsh-experimental-tool-memory'

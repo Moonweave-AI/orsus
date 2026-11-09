@@ -1,18 +1,17 @@
-/** The clock port and the cron-driven timer behind nightly consolidation. */
+/**
+ * The cron-driven timer behind nightly consolidation, armed through {@link MemoryClock}.
+ * @module @moonweaveai/dsh-experimental-memory-sqlite/src/schedule
+ */
 
 import { ScheduleId, createCronScheduleRecord } from '@moonweaveai/dsh-schedule'
+import { MAX_CLOCK_DELAY_MS, systemClock as sharedSystemClock, type Clock } from '@moonweaveai/dsh-util-time'
 
-/**
- * Timer and time source the provider uses. A structural subset of the shared clock port, so a fake clock can replace
- * the system clock in tests.
- */
-export interface MemoryClock {
-  /** @returns the current instant. */
-  now(): Date
+/** Time source and one-shot timers. Injected clocks may use any opaque handle type. */
+export interface MemoryClock extends Pick<Clock, 'now'> {
   /**
-   * Run `callback` once after `delayMs`.
+   * Run a callback once after a delay.
    * @param callback - work to run.
-   * @param delayMs - delay in milliseconds, at most 2^31 - 1.
+   * @param delayMs - delay in milliseconds, at most {@link MAX_CLOCK_DELAY_MS}.
    * @returns an opaque handle for {@link clearTimeout}.
    */
   setTimeout(callback: () => void, delayMs: number): unknown
@@ -23,19 +22,15 @@ export interface MemoryClock {
   clearTimeout(handle: unknown): void
 }
 
-/** The wall clock. Its timers do not keep the process alive. */
+/** Shared wall time with native Node timers that allow the process to exit while pending. */
 export const systemClock: MemoryClock = {
-  now: () => new Date(),
-  setTimeout: (callback, delayMs) => {
-    const timer = setTimeout(callback, delayMs)
-    timer.unref()
-    return timer
-  },
+  now: sharedSystemClock.now,
+  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs).unref(),
   clearTimeout: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>) },
 }
 
-/** Largest delay `setTimeout` accepts; longer waits re-arm when the timer fires early. */
-export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
+/** Largest delay a consolidation timer accepts, in milliseconds. */
+export const MAX_TIMER_DELAY_MS = MAX_CLOCK_DELAY_MS
 
 /** A five-field cron rule and the IANA zone it is evaluated in. */
 export interface CronRule {
@@ -60,7 +55,10 @@ export function nextOccurrence(rule: CronRule, after: Date): Date {
 
 /**
  * Repeating timer that runs one job at every occurrence of a cron rule. A failed run is reported and the next
- * occurrence is still armed, so one bad night does not stop the schedule.
+ * occurrence is still armed, so one bad night does not stop the schedule. A wait longer than
+ * {@link MAX_CLOCK_DELAY_MS} is split: the timer fires early and re-arms until the occurrence is due.
+ *
+ * The owner calls {@link stop} on disposal.
  */
 export class ConsolidationSchedule {
   private handle: unknown

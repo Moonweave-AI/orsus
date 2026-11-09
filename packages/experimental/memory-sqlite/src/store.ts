@@ -1,4 +1,7 @@
-/** Synchronous SQL layer of the memory provider: one method per statement group, transactional where it writes. */
+/**
+ * Synchronous SQL layer of the memory provider: one method per statement group, transactional where it writes.
+ * @module @moonweaveai/dsh-experimental-memory-sqlite/src/store
+ */
 
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { SessionId } from '@moonweaveai/dsh-session'
@@ -6,6 +9,7 @@ import {
   FactId, MemoryError, ResidentId, formatActor,
   type MemoryActor, type MemoryEpisode, type MemoryFact, type MemoryWrite, type Trust,
 } from '@moonweaveai/dsh-experimental-memory'
+import { MemorySqliteError } from './errors.ts'
 import { decodeVector, encodeVector, entityKey, similarity } from './search.ts'
 import { runInTransaction } from './schema.ts'
 
@@ -76,18 +80,23 @@ export class MemoryStore {
   constructor(private readonly db: DatabaseSync) {}
 
   /**
-   * Store a fact, its entities, and its indexes, first invalidating the fact it supersedes, in one transaction.
+   * Store a fact, its entities, and its indexes, first invalidating the fact it supersedes, in one transaction. A
+   * superseded fact must share at least one entity with the new fact, compared by {@link entityKey}; aliases do not
+   * count.
    * @param id - the new fact's id.
    * @param write - the fact to store.
    * @param createdAt - recording time in epoch milliseconds.
    * @param vector - the statement's embedding when the vector index is on.
    * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom`; nothing is stored.
+   * @throws {MemorySqliteError} `MEMORY_SQLITE_SUPERSEDES_UNRELATED` when `supersedes` shares no entity with the write;
+   * nothing is stored or invalidated.
    */
   insertFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
     runInTransaction(this.db, () => {
       if (write.supersedes !== undefined) {
         const actor = formatActor({ kind: 'system', job: 'supersession' })
         this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident)
+        this.assertSharesEntity(write.supersedes, write.entities)
       }
       this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt)
@@ -117,6 +126,19 @@ export class MemoryStore {
     runInTransaction(this.db, () => {
       this.invalidateRow(id, at, reason, formatActor(actor), actor.kind === 'agent' ? actor.resident : undefined)
     })
+  }
+
+  /** Runs inside the caller's transaction, whose rollback undoes an invalidation made before the throw. */
+  private assertSharesEntity(superseded: FactId, entities: readonly string[]): void {
+    const shared = this.db.prepare(`SELECT 1 FROM fact_entities WHERE fact_id = ?
+      AND entity_key IN (SELECT value FROM json_each(?)) LIMIT 1`).get(superseded, JSON.stringify(entities.map(entityKey)))
+    if (shared === undefined) {
+      throw new MemorySqliteError(
+        `memory-sqlite: fact ${superseded} shares no entity with the new fact, so it is not superseded; name a common entity in both or invalidate it separately`,
+        'MEMORY_SQLITE_SUPERSEDES_UNRELATED',
+        { fact: superseded },
+      )
+    }
   }
 
   /** Runs inside the caller's transaction. `owner` restricts the fact to one resident. */
@@ -163,6 +185,19 @@ export class MemoryStore {
     const facts = rows.slice(0, limit).map(toFact)
     const last = facts.at(-1)
     return { facts, next: rows.length > limit && last !== undefined ? last.id : undefined }
+  }
+
+  /**
+   * Check the owner and validity interval of one fact without changing its recall weight or use time.
+   * @param resident - resident whose fact is addressed.
+   * @param fact - exact fact id.
+   * @param now - sampled provider time in epoch milliseconds.
+   * @returns whether the resident owns the fact and it holds at `now`.
+   */
+  hasCurrentFact(resident: ResidentId, fact: FactId, now: number): boolean {
+    return this.db.prepare(`SELECT 1 FROM facts
+      WHERE id = ? AND resident = ? AND valid_from <= ? AND (invalid_at IS NULL OR invalid_at > ?)`)
+      .get(fact, resident, now, now) !== undefined
   }
 
   /**

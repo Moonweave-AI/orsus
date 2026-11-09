@@ -109,19 +109,23 @@ const header = { [MOCK_LLM_SCRIPT_HEADER]: 'triage' }
 
 Scripts are plain data written by hand or loaded from a fixture file through `parseMockLlmResponseScripts(value)`, which validates a script set and returns a detached copy; nothing is captured from a live run. The standalone CLI has no script option.
 
-Production adapters expose no custom-header option, so a test route adds the header through the adapter's real extension point, `resolveAuth` of `registerCantiluneProvider`, whose returned `headers` reach the mock endpoint unchanged:
+Register the test route from a provider plugin context with the LLM registry injected. Pass the running mock server to use its base URL. The provider sends the headers returned by `resolveAuth` to that endpoint.
 
 ```ts
-import { registerCantiluneProvider } from '@moonweaveai/dsh-llm-cantilune'
+import type { Context } from '@moonweaveai/cordis'
+import { registerCantiluneProvider, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
 import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/dsh-llm-mock-server'
+import type { MockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
 
-// One test route per script: the provider sends `auth.headers` unchanged to its endpoint.
-registerCantiluneProvider(ctx, 'mock-triage', {
-  options: () => connection, // the route's connection options with baseURL set to `server.baseURL`
-  providerName: 'Mock triage',
-  resolveAuth: async () => ({ headers: { 'x-api-key': 'test-key', [MOCK_LLM_SCRIPT_HEADER]: 'triage' } }),
-  discoverModels: async () => [],
-})
+function registerTriageRoute(ctx: Context, server: MockLlmServer): void {
+  const connection = resolveAdapterOptions({ baseURL: server.baseURL })
+  registerCantiluneProvider(ctx, 'mock-triage', {
+    options: () => connection,
+    providerName: 'Mock triage',
+    resolveAuth: async () => ({ headers: { 'x-api-key': 'test-key', [MOCK_LLM_SCRIPT_HEADER]: 'triage' } }),
+    discoverModels: async () => [],
+  })
+}
 ```
 
 ### What can go wrong
