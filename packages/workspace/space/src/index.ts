@@ -4722,10 +4722,7 @@ export default class SpaceRegistry extends Service {
   }
 
   /** @returns initialized project and plan operations. */
-  private requireWorkstreams(): WorkstreamLedger {
-    if (this.workstreams === undefined) throw new Error('space registry is not ready')
-    return this.workstreams
-  }
+  private requireWorkstreams(): WorkstreamLedger { return this.ready(this.workstreams) }
 
   /**
    * Apply one logical project mutation; request retries do not repeat the mutation.
@@ -5772,10 +5769,7 @@ export default class SpaceRegistry extends Service {
   private requireConflicts(): KvTable<string, ConflictRecord> { return this.ready(this.conflicts) }
   private requireProjections(): KvTable<string, ProjectionRecord> { return this.ready(this.projections) }
   private requireStageEvents(): KvTable<string, StageEventRecord> { return this.ready(this.stageEvents) }
-  private requirePageVisits(): KvTable<string, PageVisitRecord> {
-    if (this.pageVisits === undefined) throw new Error('space ledger has not initialized')
-    return this.pageVisits
-  }
+  private requirePageVisits(): KvTable<string, PageVisitRecord> { return this.ready(this.pageVisits) }
 
   private requireCursors(): KvTable<string, CursorRecord> { return this.ready(this.cursors) }
   private requireTriggers(): KvTable<string, TriggerRecord> { return this.ready(this.triggers) }

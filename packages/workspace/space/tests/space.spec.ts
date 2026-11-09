@@ -139,6 +139,8 @@ describe('space ledger', () => {
     const registry = new SpaceRegistry(new Context())
     await expect(registry.rebuildIndex('x')).rejects.toThrow('the space domain is unavailable')
     expect(() => registry.deliveryBaselineState('p', 'a')).toThrow('the delivery service is unavailable')
+    expect(() => registry.listProjects('s', 'a')).toThrow('space registry is not ready')
+    expect(() => registry.activeVerificationCaseId('t')).toThrow('the verification service is unavailable')
     expect(() => registry.registerAcceptanceConsumer(AcceptanceConsumerId('c'), async () => {})).toThrow('the acceptance event service is unavailable')
   })
 
