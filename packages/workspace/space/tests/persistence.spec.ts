@@ -1230,6 +1230,72 @@ describe('space writes on SQLite', () => {
     expect(registry.snapshot(space.id).references.some(item => item.id === reference.id)).toBe(true)
   })
 
+  it('keeps permitted batch writes while retaining refusals and the one receipt across reopen', async () => {
+    const { registry, space, reopen } = await boot()
+    await registry.updateSettings(space.id, space.settings.revision, {
+      confirm: { ...space.settings.confirm, edit: 'auto' },
+    })
+    const makePage = (spaceId: string, title: string) => registry.createPage({
+      spaceId, title, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Retained document text',
+    })
+    const converted = await makePage(space.id, 'Convertible page')
+    const cited = await makePage(space.id, 'Citation owner')
+    const foreignSpace = await registry.createSpace('Other Space')
+    const foreign = await makePage(foreignSpace.id, 'Foreign page')
+    const task = await registry.createPage({ spaceId: space.id, title: 'Live task', kind: 'task',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    await registry.transitionTask(task.page.id, 'queued', 'owner')
+    const { run } = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: 'worker',
+      actorId: 'owner', readablePageIds: [], toolPreset: 'read' })
+    const reference = await registry.addReference({ fromPageId: cited.page.id, fromSpaceId: space.id,
+      toPageId: converted.page.id, toSpaceId: space.id, kind: 'cite', pin: converted.revision.id,
+      anchor: null, createdBy: 'owner' })
+
+    const result = await registry.executeBatch({ spaceId: space.id, actorId: 'owner', ops: [
+      { kind: 'trash', pageId: foreign.page.id },
+      { kind: 'trash', pageId: task.page.id },
+      { kind: 'uncite', pageId: cited.page.id },
+      { kind: 'convert', pageId: converted.page.id, mediaType: 'text/markdown' },
+      { kind: 'uncite', pageId: cited.page.id, referenceId: reference.id },
+      { kind: 'convert', pageId: cited.page.id, mediaType: 'image/png' },
+    ] })
+    expect(result.status).toBe('partial')
+    expect(result.items.map(item => item.status)).toEqual([
+      'failed', 'failed', 'failed', 'succeeded', 'succeeded', 'failed',
+    ])
+    expect(result.receiptIds).toHaveLength(1)
+    const revised = registry.listRevisions(converted.page.id).find(row => row.mediaType === 'text/markdown')
+    expect(revised).toMatchObject({ text: converted.revision.text, origin: 'convert' })
+
+    const restored = await reopen()
+    expect(restored.getPage(foreign.page.id)?.lifecycle).toBe('active')
+    expect(restored.getPage(task.page.id)?.lifecycle).toBe('active')
+    expect(restored.getRun(run.id)).toEqual(run)
+    expect(restored.getPage(cited.page.id)?.headRevisionId).toBe(cited.revision.id)
+    expect(restored.getPage(converted.page.id)?.headRevisionId).toBe(revised?.id)
+    expect(restored.listReferences(space.id, 'owner', { fromPageId: cited.page.id })).toEqual([])
+    expect(restored.listReceipts(space.id).find(item => item.id === result.receiptIds[0])).toMatchObject({
+      operation: 'batch', status: 'partial', writtenRevisionIds: [revised?.id],
+      items: expect.arrayContaining([
+        expect.objectContaining({ targetId: foreign.page.id, errorCode: 'page/forbidden' }),
+        expect.objectContaining({ targetId: task.page.id, errorCode: 'task/active-run' }),
+        expect.objectContaining({ targetId: cited.page.id, errorCode: 'page/not-found' }),
+      ]),
+    })
+
+    await restored.updateSettings(space.id, restored.getSpace(space.id)!.settings.revision, {
+      confirm: { ...space.settings.confirm, edit: 'confirm' },
+    })
+    const denied = await restored.executeBatch({ spaceId: space.id, actorId: 'owner', ops: [
+      { kind: 'convert', pageId: cited.page.id },
+    ] })
+    expect(denied.status).toBe('failed')
+    expect(restored.getPage(cited.page.id)?.headRevisionId).toBe(cited.revision.id)
+    expect(restored.listReceipts(space.id).find(item => item.id === denied.receiptIds[0])).toMatchObject({
+      status: 'failed', writtenRevisionIds: [], items: [{ targetId: cited.page.id, errorCode: 'confirm/required' }],
+    })
+  })
+
   it('reports a purge as partial when its head advances but filesystem cleanup fails', async () => {
     const { registry, space } = await boot()
     const uploaded = await registry.upload({ spaceId: space.id, parentId: null, fileName: 'retained.txt',

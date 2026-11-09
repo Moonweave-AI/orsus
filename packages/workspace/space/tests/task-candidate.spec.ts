@@ -527,6 +527,58 @@ it('rechecks declared producer completeness after a queued dependency edit befor
   expect(selected(registry, c.taskId)).toEqual(original)
 })
 
+it('commits only the exact reviewed evidence and replays the same acceptance without changing history', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Acceptance authority')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Source', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Reviewed input' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Reviewed output' })
+  const { taskId, runId } = await task(registry, space.id, 'Reviewed attempt', output.page.id,
+    [{ pageId: source.page.id, revisionId: source.revision.id }])
+  await register(registry, runId, output.page.id, output.revision.id)
+  await registry.submitRun(runId)
+  const candidate = selected(registry, taskId)
+  const submitted = registry.getRun(runId)
+  const basis = 'Independently reviewed the selected input and output'
+  await expect(registry.acceptRun(runId, 'owner', basis, null, { candidateId: candidate.id, reviewInputPins: [] }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'Independent acceptance must identify the exact selected candidate input revisions.' })
+  expect(registry.getRun(runId)).toEqual(submitted)
+  expect(registry.getAcceptanceDecision(runId)).toBeUndefined()
+  const reviewInputPins = candidate.inputPins.map(({ pageId, revisionId }) => ({ pageId, revisionId }))
+  const preconditions = { candidateId: candidate.id, reviewInputPins }
+  const original = await registry.acceptRun(runId, 'owner', basis, null, preconditions)
+  const ended = registry.getRun(runId)
+  expect(await registry.acceptRun(runId, 'owner', basis, null, preconditions)).toEqual(original)
+
+  const agreement = registry.snapshot(space.id).taskMeta.find(item => item.pageId === taskId)
+  if (agreement === undefined) throw new Error('The reviewed agreement must be retained')
+  const ruleId = 'independent-recheck'
+  await registry.saveTask(taskId, agreement.revision, { acceptanceRuleId: ruleId })
+  const recheck = { ...preconditions, artifacts: candidate.artifacts, expectedAcceptanceDecisionId: original.id }
+  const conclusion = 'Independent recheck confirmed the retained evidence'
+  await expect(registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, {
+    ...recheck, expectedAcceptanceDecisionId: 'superseded-receipt',
+  })).rejects.toMatchObject({ code: 'page/revision-conflict',
+    message: 'The previously accepted execution or decision changed.' })
+  await expect(registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, { ...recheck, artifacts: [] }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'The reviewed output evidence differs from the selected task candidate.' })
+  expect(registry.getAcceptanceDecision(runId)).toEqual(original)
+
+  const successor = await registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, recheck)
+  expect(successor).toMatchObject({ previousAcceptanceId: original.id, candidateId: candidate.id })
+  expect(await registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, recheck)).toEqual(successor)
+  for (const changed of [{ artifacts: [] }, { reviewInputPins: [] }]) {
+    await expect(registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, { ...recheck, ...changed }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict',
+        message: 'This acceptance already identifies a different decision.' })
+  }
+  expect(registry.getRun(runId)).toEqual(ended)
+  expect(registry.getAcceptanceDecision(runId)).toEqual(successor)
+  expect(registry.snapshot(space.id).acceptances).toEqual(expect.arrayContaining([original, successor]))
+})
+
 it('adopts only the selected successor decision and its reviewed inputs without changing either historical receipt', async () => {
   const { registry, pool, ctx } = await boot(), space = await registry.createSpace('Selected successor adoption')
   const source = await registry.createPage({ spaceId: space.id, title: 'Source', kind: 'content', bodyKind: 'prose',
