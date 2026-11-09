@@ -946,9 +946,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the credential\'s Peer, or the rejection status.',
       },
       {
-        signature: 'createPeer(options: { readonly principal: Principal; readonly interactions?: \'answer\' | \'none\' }): PeerScope',
+        signature: 'createPeer(options: PeerOptions): PeerScope',
         description: 'Create an independent in-process Peer, disposed with the Context that read `ctx.connection`.',
-        parameters: [{ name: 'options', description: 'fixed principal and optional interaction participation (default `answer`).' }],
+        parameters: [{ name: 'options', description: 'fixed principal, interaction participation, and optional unary restriction.' }],
         returns: 'a new Peer distinct from every other Peer.',
       },
       {
@@ -10419,6 +10419,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PeerId',
     declaration: 'export type PeerId = Branded<\'PeerId\'>;',
+  },
+  {
+    name: 'PeerOptions',
+    declaration: 'export interface PeerOptions {\n    readonly principal: Principal;\n    readonly interactions?: \'answer\' | \'none\';\n    readonly restrictedUnary?: readonly string[];\n}',
   },
   {
     name: 'PeerScope',
