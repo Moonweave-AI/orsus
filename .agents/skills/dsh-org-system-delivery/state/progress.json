@@ -93,6 +93,11 @@
    "branch": "org/P1/space-registry-coverage-execution-views",
    "worktree": "../cantilune-org-worktrees/space-registry-coverage-execution-views",
    "note": "Test-only on disposable retained fixtures."
+  },
+  "space-registry-run-status-invariant": {
+   "branch": "org/P1/space-registry-run-status-invariant",
+   "worktree": "../cantilune-org-worktrees/space-registry-run-status-invariant",
+   "note": "Stacked on the combined approved changes. Existing admission, failure and authorization checks remain."
   }
  },
  "parked": {},
@@ -232,7 +237,8 @@
   "The three-change exact run exposed an inherited concurrent linked-project test assumption. It observed one successful write and one conflict, with the second request winning. Scheduled a test-only check for the actual winner and durable bytes.",
   "The affected internal reference projection passed 159 tests at 100% per-file coverage after independent review. Scheduled test-only Registry execution view and button cases.",
   "Merged space-registry-coverage-delegation after independent review and Lead verification of all 18 owning tests.",
-  "Merged space-project-save-race-test after independent review and Lead verification of all 44 owning tests."
+  "Merged space-project-save-race-test after independent review and Lead verification of all 44 owning tests.",
+  "Scheduled the independently proved post-allowlist run status cleanup under the owner-approved private invariant policy."
  ],
  "extra": {
   "clock-port-1": {
@@ -888,6 +894,23 @@
     "removed-ai-comment-reply"
    ],
    "reason": "These actual workflows reach outstanding Registry functions and guards in the exact affected map."
+  },
+  "space-registry-run-status-invariant": {
+   "title": "Use the admitted run phase as the task status",
+   "deps": [
+    "space-registry-coverage-run-admission"
+   ],
+   "paths": [
+    "packages/workspace/space/src/index.ts"
+   ],
+   "out": "Remove only the redundant starting/submitted status fallback after the existing transition allowlist.",
+   "verify": "Independent review, actual lifecycle cases, scoped TypeScript, and exact affected builds and coverage.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Two checks confirmed the post-allowlist phase cannot be starting or submitted. The approved private invariant policy applies."
   }
  },
  "approvedDecisions": {
