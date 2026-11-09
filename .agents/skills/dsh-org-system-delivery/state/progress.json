@@ -51,7 +51,8 @@
   "space-registry-coverage-workspace-refusals",
   "U1-1-store-coverage",
   "space-registry-coverage-delegation",
-  "space-project-save-race-test"
+  "space-project-save-race-test",
+  "space-registry-coverage-execution-views"
  ],
  "inProgress": {
   "U1-1": {
@@ -89,10 +90,20 @@
    "worktree": "../cantilune-org-worktrees/space-reference-nonempty-projection",
    "note": "Independent review approved the private grouping change. Exact affected module run passed 159 tests at 100% lines, statements, branches and functions. Scoped TypeScript passed. Combined build and Registry gate remain."
   },
-  "space-registry-coverage-execution-views": {
-   "branch": "org/P1/space-registry-coverage-execution-views",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-execution-views",
-   "note": "Test-only on disposable retained fixtures."
+  "space-registry-run-status-invariant": {
+   "branch": "org/P1/space-registry-run-status-invariant",
+   "worktree": "../cantilune-org-worktrees/space-registry-run-status-invariant",
+   "note": "Stacked on the combined approved changes. Existing admission, failure and authorization checks remain."
+  },
+  "space-registry-coverage-rollback-failures": {
+   "branch": "org/P1/space-registry-coverage-rollback-failures",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-rollback-failures",
+   "note": "Test-only with isolated SQLite faults and retained records."
+  },
+  "space-controller-coverage-agent-tools": {
+   "branch": "org/P1/space-controller-coverage-agent-tools",
+   "worktree": "../cantilune-org-worktrees/space-controller-coverage-agent-tools",
+   "note": "Test-only on actual local Agent Session and Registry fixtures."
   }
  },
  "parked": {},
@@ -232,7 +243,11 @@
   "The three-change exact run exposed an inherited concurrent linked-project test assumption. It observed one successful write and one conflict, with the second request winning. Scheduled a test-only check for the actual winner and durable bytes.",
   "The affected internal reference projection passed 159 tests at 100% per-file coverage after independent review. Scheduled test-only Registry execution view and button cases.",
   "Merged space-registry-coverage-delegation after independent review and Lead verification of all 18 owning tests.",
-  "Merged space-project-save-race-test after independent review and Lead verification of all 44 owning tests."
+  "Merged space-project-save-race-test after independent review and Lead verification of all 44 owning tests.",
+  "Scheduled the independently proved post-allowlist run status cleanup under the owner-approved private invariant policy.",
+  "Merged reviewed retained execution view cases. Lead verified all 105 owning persistence tests.",
+  "Scheduled Registry execution rollback failure cases using disposable SQLite fault triggers.",
+  "Scheduled test-only Controller coverage for installed execution tools on real local Session fixtures."
  ],
  "extra": {
   "clock-port-1": {
@@ -888,6 +903,57 @@
     "removed-ai-comment-reply"
    ],
    "reason": "These actual workflows reach outstanding Registry functions and guards in the exact affected map."
+  },
+  "space-registry-run-status-invariant": {
+   "title": "Use the admitted run phase as the task status",
+   "deps": [
+    "space-registry-coverage-run-admission"
+   ],
+   "paths": [
+    "packages/workspace/space/src/index.ts"
+   ],
+   "out": "Remove only the redundant starting/submitted status fallback after the existing transition allowlist.",
+   "verify": "Independent review, actual lifecycle cases, scoped TypeScript, and exact affected builds and coverage.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Two checks confirmed the post-allowlist phase cannot be starting or submitted. The approved private invariant policy applies."
+  },
+  "space-registry-coverage-rollback-failures": {
+   "title": "Cover failed rollback of retained execution writes",
+   "deps": [
+    "space-registry-coverage-execution-views"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise paired execution and rollback failures in actual disposable SQLite, retaining receipts and recovery state.",
+   "verify": "Run focused instrumented owners, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The latest mapped Registry gaps include both prepared page restoration and partial run rollback failures."
+  },
+  "space-controller-coverage-agent-tools": {
+   "title": "Cover authorized Space tools on an actual Agent Session",
+   "deps": [
+    "space-controller-coverage-task-lifecycle"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/space-controller.host.spec.ts",
+    "packages/api/space-controller/tests/conversation-native.host.spec.ts"
+   ],
+   "out": "Exercise real Session tool scope and selected successful and refused execution operations in a keyless Host fixture.",
+   "verify": "Run focused instrumented Controller owners, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The latest affected Controller map has substantial reachable execution tool gaps."
   }
  },
  "approvedDecisions": {
