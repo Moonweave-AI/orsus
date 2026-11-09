@@ -51,7 +51,8 @@
   "space-registry-coverage-workspace-refusals",
   "U1-1-store-coverage",
   "space-registry-coverage-delegation",
-  "space-project-save-race-test"
+  "space-project-save-race-test",
+  "space-registry-coverage-execution-views"
  ],
  "inProgress": {
   "U1-1": {
@@ -89,15 +90,15 @@
    "worktree": "../cantilune-org-worktrees/space-reference-nonempty-projection",
    "note": "Independent review approved the private grouping change. Exact affected module run passed 159 tests at 100% lines, statements, branches and functions. Scoped TypeScript passed. Combined build and Registry gate remain."
   },
-  "space-registry-coverage-execution-views": {
-   "branch": "org/P1/space-registry-coverage-execution-views",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-execution-views",
-   "note": "Test-only on disposable retained fixtures."
-  },
   "space-registry-run-status-invariant": {
    "branch": "org/P1/space-registry-run-status-invariant",
    "worktree": "../cantilune-org-worktrees/space-registry-run-status-invariant",
    "note": "Stacked on the combined approved changes. Existing admission, failure and authorization checks remain."
+  },
+  "space-registry-coverage-rollback-failures": {
+   "branch": "org/P1/space-registry-coverage-rollback-failures",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-rollback-failures",
+   "note": "Test-only with isolated SQLite faults and retained records."
   }
  },
  "parked": {},
@@ -238,7 +239,9 @@
   "The affected internal reference projection passed 159 tests at 100% per-file coverage after independent review. Scheduled test-only Registry execution view and button cases.",
   "Merged space-registry-coverage-delegation after independent review and Lead verification of all 18 owning tests.",
   "Merged space-project-save-race-test after independent review and Lead verification of all 44 owning tests.",
-  "Scheduled the independently proved post-allowlist run status cleanup under the owner-approved private invariant policy."
+  "Scheduled the independently proved post-allowlist run status cleanup under the owner-approved private invariant policy.",
+  "Merged reviewed retained execution view cases. Lead verified all 105 owning persistence tests.",
+  "Scheduled Registry execution rollback failure cases using disposable SQLite fault triggers."
  ],
  "extra": {
   "clock-port-1": {
@@ -911,6 +914,23 @@
     "removed-ai-comment-reply"
    ],
    "reason": "Two checks confirmed the post-allowlist phase cannot be starting or submitted. The approved private invariant policy applies."
+  },
+  "space-registry-coverage-rollback-failures": {
+   "title": "Cover failed rollback of retained execution writes",
+   "deps": [
+    "space-registry-coverage-execution-views"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise paired execution and rollback failures in actual disposable SQLite, retaining receipts and recovery state.",
+   "verify": "Run focused instrumented owners, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The latest mapped Registry gaps include both prepared page restoration and partial run rollback failures."
   }
  },
  "approvedDecisions": {
