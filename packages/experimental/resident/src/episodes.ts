@@ -7,7 +7,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { ExtractionId, FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import type { MemoryExtraction } from '@moonweaveai/dsh-experimental-memory'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { LlmCallConfig, MessageId, StreamChunk, UserMessage } from '@moonweaveai/dsh-llm'
+import type { ContentBlock, LlmCallConfig, MessageId, StreamChunk, UserMessage } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type { SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
 import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError, SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
@@ -79,14 +79,18 @@ function replySchema(config: Attempt['limits']) {
 
 const excludedSources: ReadonlySet<string> = new Set(['runtime-context'])
 
+function textContent(content: readonly ContentBlock[]): string {
+  return content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+}
+
 function textOf(event: SessionEvent): string | undefined {
   switch (event.type) {
     case 'user/message':
       if (excludedSources.has(event.data.source.kind)) return undefined
-      return event.data.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+      return textContent(event.data.content)
     case 'assistant/message':
     case 'tool/result':
-      return event.data.message.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+      return textContent(event.data.message.content)
     default:
       return undefined
   }
@@ -141,12 +145,16 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
   return { from, omitted, json: `[${framed.join(',')}]` }
 }
 
-function admits(messages: readonly UserMessage[], expected: UserMessage): boolean {
+interface ExtractionAdmission {
+  readonly id: MessageId
+  readonly text: string
+}
+
+function admits(messages: readonly UserMessage[], expected: ExtractionAdmission): boolean {
   const [message] = messages
-  if (messages.length !== 1 || message?.id !== expected.id || message.source?.kind !== 'resident-extraction') return false
+  if (messages.length !== 1 || message?.id !== expected.id || message.source.kind !== 'resident-extraction') return false
   const [content] = message.content
-  const [input] = expected.content
-  return message.content.length === 1 && content?.type === 'text' && input?.type === 'text' && content.text === input.text
+  return message.content.length === 1 && content?.type === 'text' && content.text === expected.text
 }
 
 function settled(events: readonly SessionEvent[], id: MessageId) {
@@ -162,7 +170,7 @@ function settled(events: readonly SessionEvent[], id: MessageId) {
     if (event.type === 'assistant/message' && event.data.turn === target) response = event
     if (event.type === 'turn/end' && event.data.turn === target) {
       return event.data.reason.kind === 'completed' && response !== undefined && !response.data.interrupted
-        ? { event: response.seq, text: textOf(response) ?? '' }
+        ? { event: response.seq, text: textContent(response.data.message.content) }
         : undefined
     }
   }
@@ -172,7 +180,7 @@ function settled(events: readonly SessionEvent[], id: MessageId) {
 /** Watches durable work ranges and serializes extraction through the maintenance Agent. */
 export class ResidentEpisodes {
   private readonly abort = new AbortController()
-  private readonly allowed = new WeakMap<Agent, UserMessage>()
+  private readonly allowed = new WeakMap<Agent, ExtractionAdmission>()
   private readonly stop: (() => void)[]
   private readonly sources = new Map<SessionId, SourceObservation>()
   private readonly sourceFlush = new AsyncLocalStorage<SessionId>()
@@ -438,9 +446,10 @@ export class ResidentEpisodes {
     const { agent } = handle
     try {
       if (this.abort.signal.aborted) return true
+      const text = `${instruction}\n${projection.json}`
       const message = createUserMessage({
         source: { kind: 'resident-extraction' },
-        content: [{ type: 'text', text: `${instruction}\n${projection.json}` }],
+        content: [{ type: 'text', text }],
       })
       const attempt: Attempt = { ...job, state: 'attempted', maintenance: agent.id, message: message.id }
       const claimed = await this.domain.transaction((tx) => {
@@ -451,7 +460,7 @@ export class ResidentEpisodes {
       })
       if (!claimed || this.abort.signal.aborted) return true
       this.active = agent
-      this.allowed.set(agent, message)
+      this.allowed.set(agent, { id: message.id, text })
       agent.followup(message)
       await agent.whenIdle()
       if (this.abort.signal.aborted) return true
