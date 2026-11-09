@@ -897,7 +897,16 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-memory',
     title: 'Resident memory service',
     mode: 'seam',
+    consumers: ['experimental-tool-memory'],
     note: 'Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service.',
+  },
+  {
+    key: 'residentMemory',
+    pkg: 'experimental-tool-memory',
+    title: 'Memory tool resident link',
+    mode: 'seam',
+    consumers: ['experimental-tool-memory'],
+    note: 'Names the resident that owns the calling Session and records pending forget requests; the resident package is the intended provider, and the memory tools are its only consumer.',
   },
   {
     key: 'claudeCodeMods',

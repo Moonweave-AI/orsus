@@ -1,0 +1,101 @@
+/** Deployment limits of the memory tools and the argument checks that apply them. */
+
+import { MemoryToolError } from './errors.ts'
+
+/** Limits as the memory tools apply them. */
+export interface MemoryToolLimits {
+  /** Items a recall returns when the call omits `limit`. */
+  readonly defaultRecallLimit: number
+  /** Most items one recall may request. */
+  readonly maxRecallLimit: number
+  /** Longest query, statement, reason, or entity name, in characters. */
+  readonly maxTextChars: number
+  /** Most entities one remembered fact may name. */
+  readonly maxEntities: number
+}
+
+/**
+ * Reject limits that no call could satisfy.
+ * @param limits - the validated numeric fields.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when the default recall limit exceeds the maximum.
+ */
+export function assertConsistentLimits(limits: MemoryToolLimits): void {
+  if (limits.defaultRecallLimit > limits.maxRecallLimit) {
+    throw new MemoryToolError(
+      `memory tools: defaultRecallLimit (${limits.defaultRecallLimit}) exceeds maxRecallLimit (${limits.maxRecallLimit})`,
+      'MEMORY_TOOL_INVALID_CONFIG',
+    )
+  }
+}
+
+/**
+ * Check a free-text argument.
+ * @param name - the argument name, for the message.
+ * @param value - the model-supplied text.
+ * @param maxChars - longest accepted text after trimming.
+ * @returns the trimmed text.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when the trimmed text is empty or longer than `maxChars`.
+ */
+export function checkText(name: string, value: string, maxChars: number): string {
+  const text = value.trim()
+  if (text === '') throw new MemoryToolError(`${name} must not be empty`, 'MEMORY_TOOL_INVALID_ARGUMENT')
+  if (text.length > maxChars) {
+    throw new MemoryToolError(`${name} is ${text.length} characters; the limit is ${maxChars}. Shorten it.`, 'MEMORY_TOOL_INVALID_ARGUMENT')
+  }
+  return text
+}
+
+/**
+ * Check the entity names of a fact.
+ * @param values - model-supplied names.
+ * @param limits - entity count and length limits.
+ * @returns the trimmed names, without case-insensitive duplicates, in first-seen order.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when there are too many names or one is empty or too long.
+ */
+export function checkEntities(values: readonly string[], limits: MemoryToolLimits): string[] {
+  if (values.length > limits.maxEntities) {
+    throw new MemoryToolError(`entities has ${values.length} names; the limit is ${limits.maxEntities}`, 'MEMORY_TOOL_INVALID_ARGUMENT')
+  }
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const value of values) {
+    const name = checkText('entity name', value, limits.maxTextChars)
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    names.push(name)
+  }
+  return names
+}
+
+/**
+ * Check the recall size.
+ * @param value - the model-supplied limit, or undefined for the default.
+ * @param limits - default and maximum recall size.
+ * @returns the limit to search with.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when `value` is outside 1 to `maxRecallLimit`.
+ */
+export function checkRecallLimit(value: number | undefined, limits: MemoryToolLimits): number {
+  if (value === undefined) return limits.defaultRecallLimit
+  if (value < 1 || value > limits.maxRecallLimit) {
+    throw new MemoryToolError(`limit must be between 1 and ${limits.maxRecallLimit}, got ${value}`, 'MEMORY_TOOL_INVALID_ARGUMENT')
+  }
+  return value
+}
+
+const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}/u
+
+/**
+ * Parse the instant a fact became true.
+ * @param value - an ISO 8601 date or date-time.
+ * @returns the instant.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when the text is not an ISO 8601 date or date-time.
+ */
+export function parseValidFrom(value: string): Date {
+  const text = value.trim()
+  const instant = DATE_PREFIX.test(text) ? new Date(text) : new Date(Number.NaN)
+  if (Number.isNaN(instant.getTime())) {
+    throw new MemoryToolError(`validFrom must be an ISO 8601 date or date-time such as 2026-11-08T09:30:00Z, got '${value}'`, 'MEMORY_TOOL_INVALID_ARGUMENT')
+  }
+  return instant
+}

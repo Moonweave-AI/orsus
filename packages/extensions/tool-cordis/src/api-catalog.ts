@@ -2927,6 +2927,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentMemory',
+    summary: 'Abstract bridge between the memory tools and the resident package.',
+    description: 'Abstract bridge between the memory tools and the resident package. The resident package subclasses it, implements both methods, and loads the subclass as a plugin; it registers as `ctx.residentMemory` (one provider per context).\n\nImplementations must honor these semantics:\n\n- residentOf answers only for a Session that a resident thread owns. A fork of such a Session is not owned.\n- requestForget never invalidates a fact. It records one pending request per (resident, fact) and reports a repeat as `already-pending`. The request stays recorded until a reviewer acts on it.',
+    methods: [
+      {
+        signature: 'abstract residentOf(session: SessionId): Promise<ResidentId | undefined>',
+        description: 'Find the resident that owns a Session.',
+        parameters: [{ name: 'session', description: 'the calling Session.' }],
+        returns: 'the resident, or undefined when no resident thread owns the Session.',
+      },
+      {
+        signature: 'abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>',
+        description: 'Record a pending request to withdraw a fact.',
+        parameters: [{ name: 'request', description: 'the resident, the fact, the reason, and the carrying event.' }],
+        returns: 'the identity of the recorded or already pending request.',
+        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is unknown, `MEMORY_FORBIDDEN` when it belongs to another resident, or `MEMORY_FACT_ALREADY_INVALID` when it no longer holds; nothing is recorded.'],
+      },
+    ],
+  },
+  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',
@@ -9133,6 +9153,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FinishReasonMap',
     declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
+  },
+  {
+    name: 'ForgetReceipt',
+    declaration: 'export interface ForgetReceipt {\n    readonly id: ForgetRequestId;\n    readonly status: ForgetRequestStatus;\n}',
+  },
+  {
+    name: 'ForgetRequest',
+    declaration: 'export interface ForgetRequest {\n    readonly resident: ResidentId;\n    readonly fact: FactId;\n    readonly reason: string;\n    readonly source: MemorySource;\n}',
+  },
+  {
+    name: 'ForgetRequestId',
+    declaration: 'export type ForgetRequestId = Branded<\'ForgetRequestId\'>;',
+  },
+  {
+    name: 'ForgetRequestStatus',
+    declaration: 'export type ForgetRequestStatus = \'pending\' | \'already-pending\';',
   },
   {
     name: 'FrequencyTooHighError',

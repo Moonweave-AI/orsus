@@ -1,0 +1,238 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { FactId } from '@moonweaveai/dsh-experimental-memory'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { alice, call, commitEvent, NOW, setup, teardown, textOf, recallValue, rememberValue } from './harness.ts'
+
+afterEach(teardown)
+
+const at = (day: number): Date => new Date(Date.UTC(2026, 10, day))
+
+/** The event position the next write cites: the latest committed event of the Session. */
+function lastSeq(agent: Awaited<ReturnType<typeof setup>>['agent']): number {
+  return (agent.session.seq as number) - 1
+}
+
+async function remember(fixture: Awaited<ReturnType<typeof setup>>, args: object) {
+  commitEvent(fixture.agent)
+  const result = await call(fixture.ctx, fixture.agent, 'memory_remember', args)
+  expect(result.isError, textOf(result)).toBe(false)
+  return rememberValue(result)
+}
+
+describe('memory_remember', () => {
+  it('stores an internal-trust fact that cites the latest committed event of the calling Session', async () => {
+    const fixture = await setup()
+    commitEvent(fixture.agent)
+    const seq = lastSeq(fixture.agent)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', {
+      statement: '  Release train leaves on Fridays.  ',
+      entities: ['Release train', ' release TRAIN ', 'Friday'],
+      validFrom: '2026-11-01',
+    })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(rememberValue(result)).toEqual({
+      id: 'fact-1',
+      entities: ['Release train', 'Friday'],
+      validFrom: '2026-11-01T00:00:00.000Z',
+      source: { session: 'resident-session', seq },
+      trust: 'internal',
+    })
+    expect(fixture.memory.rows.get(FactId('fact-1'))?.fact).toEqual({
+      id: 'fact-1',
+      statement: 'Release train leaves on Fridays.',
+      entities: ['Release train', 'Friday'],
+      validFrom: at(1),
+      source: { session: SessionId('resident-session'), seq },
+      trust: 'internal',
+    })
+    expect(result.meta).toEqual({ id: 'fact-1' })
+  })
+
+  it('defaults validFrom to the current instant', async () => {
+    const fixture = await setup()
+    const { id } = await remember(fixture, { statement: 'A fact', entities: [] })
+    expect(fixture.memory.rows.get(FactId(id))?.fact.validFrom).toEqual(NOW)
+  })
+
+  it.each([
+    [{ statement: '   ', entities: [] }, 'statement must not be empty'],
+    [{ statement: 'x'.repeat(1001), entities: [] }, 'statement is 1001 characters; the limit is 1000'],
+    [{ statement: 'ok', entities: [' '] }, 'entity name must not be empty'],
+    [{ statement: 'ok', entities: Array.from({ length: 17 }, (_, i) => `e${i}`) }, 'entities has 17 names; the limit is 16'],
+    [{ statement: 'ok', entities: [], validFrom: 'next friday' }, 'validFrom must be an ISO 8601 date or date-time'],
+    [{ statement: 'ok', entities: [], validFrom: '2026-13-45' }, 'validFrom must be an ISO 8601 date or date-time'],
+  ])('rejects invalid arguments %#', async (args, message) => {
+    const fixture = await setup()
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', args)
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain(message)
+    expect(fixture.memory.rows.size).toBe(0)
+  })
+
+  it('rejects a call from a Session that no resident owns', async () => {
+    const fixture = await setup([], {}, false)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] })
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain('does not belong to a resident')
+    expect(fixture.memory.rows.size).toBe(0)
+  })
+
+  it('rejects a call without a calling Agent', async () => {
+    const fixture = await setup()
+    const result = await call(fixture.ctx, undefined, 'memory_remember', { statement: 'ok', entities: [] })
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain('need a calling Agent')
+  })
+
+  it('refuses to write when the calling Session has no committed event to cite', async () => {
+    const fixture = await setup()
+    expect(fixture.agent.session.seq).toBe(0)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] })
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain('no committed event')
+    expect(fixture.memory.rows.size).toBe(0)
+  })
+
+  it('does not write when the call is already aborted', async () => {
+    const fixture = await setup()
+    commitEvent(fixture.agent)
+    const controller = new AbortController()
+    controller.abort()
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] }, controller.signal)
+    expect(result.isError).toBe(true)
+    expect(fixture.memory.rows.size).toBe(0)
+  })
+})
+
+describe('memory_recall', () => {
+  it('returns the facts that hold now with their trust, source, and rounded score', async () => {
+    const fixture = await setup()
+    await fixture.memory.remember({
+      resident: alice, statement: 'staging deploys happen on tuesday', entities: ['staging'], validFrom: at(1),
+      source: { session: SessionId('older'), seq: 4 }, trust: 'verified',
+    })
+    await fixture.memory.remember({
+      resident: alice, statement: 'a web page says staging deploys happen daily', entities: [], validFrom: at(2),
+      source: { session: SessionId('older'), seq: 9 }, trust: 'untrusted',
+    })
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging deploys', limit: 5 })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(recallValue(result)).toEqual({
+      limit: 5,
+      count: 2,
+      items: [
+        {
+          id: 'fact-1', statement: 'staging deploys happen on tuesday', entities: ['staging'],
+          validFrom: at(1).toISOString(), source: { session: 'older', seq: 4 }, trust: 'verified', untrusted: false, score: 2,
+        },
+        {
+          id: 'fact-2', statement: 'a web page says staging deploys happen daily', entities: [],
+          validFrom: at(2).toISOString(), source: { session: 'older', seq: 9 }, trust: 'untrusted', untrusted: true, score: 0.6,
+        },
+      ],
+    })
+    expect(result.meta).toEqual({ count: 2 })
+  })
+
+  it('excludes withdrawn facts and shows a scheduled withdrawal', async () => {
+    const fixture = await setup()
+    const source = { session: SessionId('older'), seq: 1 }
+    const gone = await fixture.memory.remember({ resident: alice, statement: 'old owner is dana', entities: [], validFrom: at(1), source, trust: 'internal' })
+    await fixture.memory.invalidate(gone, at(5), 'replaced', { kind: 'human', principal: 'owner' })
+    const soon = await fixture.memory.remember({ resident: alice, statement: 'owner is erin until december', entities: [], validFrom: at(2), source, trust: 'internal' })
+    await fixture.memory.invalidate(soon, at(30), 'planned handover', { kind: 'human', principal: 'owner' })
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner' })
+    const value = recallValue(result)
+    expect(value.limit).toBe(8)
+    expect(value.items.map(item => item.id)).toEqual([soon])
+    expect(value.items[0]?.invalidAt).toBe(at(30).toISOString())
+  })
+
+  it('does not return another resident\'s facts', async () => {
+    const fixture = await setup()
+    await fixture.memory.remember({
+      resident: 'bob' as typeof alice, statement: 'bob secret', entities: [], validFrom: at(1),
+      source: { session: SessionId('s'), seq: 1 }, trust: 'internal',
+    })
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'secret' })
+    expect(recallValue(result).count).toBe(0)
+  })
+
+  it.each([
+    [{ query: '  ' }, 'query must not be empty'],
+    [{ query: 'x', limit: 0 }, 'limit must be between 1 and 25, got 0'],
+    [{ query: 'x', limit: 26 }, 'limit must be between 1 and 25, got 26'],
+  ])('rejects invalid arguments %#', async (args, message) => {
+    const fixture = await setup()
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', args)
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain(message)
+  })
+
+  it('rejects a call from a Session that no resident owns', async () => {
+    const fixture = await setup([], {}, false)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'x' })
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain('does not belong to a resident')
+  })
+
+  it('honors configured limits', async () => {
+    const fixture = await setup([], { defaultRecallLimit: 1, maxRecallLimit: 2, maxTextChars: 5 })
+    const tooLong = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'abcdef' })
+    expect(textOf(tooLong)).toContain('query is 6 characters; the limit is 5')
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'abc' })
+    expect(recallValue(result).limit).toBe(1)
+    expect(textOf(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'abc', limit: 3 }))).toContain('between 1 and 2')
+  })
+})
+
+describe('memory_request_forget', () => {
+  it('records a pending request carrying the resident, reason, and citing event', async () => {
+    const fixture = await setup()
+    commitEvent(fixture.agent)
+    const seq = lastSeq(fixture.agent)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_request_forget', { factId: 'fact-7', reason: ' it is outdated ' })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(JSON.parse(textOf(result))).toEqual({ requestId: 'forget-1', factId: 'fact-7', status: 'pending' })
+    expect(result.meta).toEqual({ requestId: 'forget-1', status: 'pending' })
+    expect(fixture.link.requests).toEqual([{
+      resident: alice, fact: 'fact-7', reason: 'it is outdated', source: { session: 'resident-session', seq },
+    }])
+  })
+
+  it('reports a repeated request as already pending and never invalidates the fact', async () => {
+    const fixture = await setup()
+    commitEvent(fixture.agent)
+    const { id } = await remember(fixture, { statement: 'keep for now', entities: [] })
+    await call(fixture.ctx, fixture.agent, 'memory_request_forget', { factId: id, reason: 'wrong' })
+    const again = await call(fixture.ctx, fixture.agent, 'memory_request_forget', { factId: id, reason: 'still wrong' })
+    expect(JSON.parse(textOf(again))).toEqual({ requestId: 'forget-1', factId: id, status: 'already-pending' })
+    expect(fixture.link.requests).toHaveLength(1)
+    expect(fixture.memory.rows.get(FactId(id))?.fact.invalidAt).toBeUndefined()
+  })
+
+  it('passes the provider failure to the model unchanged', async () => {
+    const fixture = await setup()
+    commitEvent(fixture.agent)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_request_forget', { factId: 'missing', reason: 'gone' })
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain('unknown fact missing')
+  })
+
+  it.each([
+    [{ factId: ' ', reason: 'r' }, 'factId must not be empty'],
+    [{ factId: 'f', reason: '' }, 'reason must not be empty'],
+  ])('rejects invalid arguments %#', async (args, message) => {
+    const fixture = await setup()
+    const result = await call(fixture.ctx, fixture.agent, 'memory_request_forget', args)
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain(message)
+  })
+
+  it('rejects a call from a Session that no resident owns', async () => {
+    const fixture = await setup([], {}, false)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_request_forget', { factId: 'f', reason: 'r' })
+    expect(textOf(result)).toContain('does not belong to a resident')
+    expect(fixture.link.requests).toHaveLength(0)
+  })
+})

@@ -1,0 +1,61 @@
+/**
+ * Model tools `memory_recall`, `memory_remember`, and `memory_request_forget` over a resident's `ctx.memory`. The
+ * resident package supplies the caller's identity and the forget-request ledger through `ctx.residentMemory`.
+ * @module @moonweaveai/dsh-experimental-tool-memory
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
+import type {} from '@moonweaveai/dsh-experimental-memory'
+import type {} from '@moonweaveai/dsh-tools'
+import { assertConsistentLimits } from './limits.ts'
+import type {} from './link.ts'
+import { createMemoryTools } from './tools.ts'
+
+export { MemoryToolError } from './errors.ts'
+export type { MemoryToolErrorCode } from './errors.ts'
+export { ForgetRequestId, ResidentMemoryLink } from './link.ts'
+export type { ForgetReceipt, ForgetRequest, ForgetRequestStatus } from './link.ts'
+export type { MemoryToolLimits } from './limits.ts'
+
+/** Cordis plugin name. */
+export const name = 'tool-memory'
+
+/** Services required to register and execute the tools. */
+export const inject = ['tools', 'memory', 'residentMemory']
+
+/** Bounds on tool arguments and results. */
+export interface Config {
+  /** Facts a recall returns when the call omits `limit`. */
+  defaultRecallLimit: number
+  /** Most facts one recall may request. */
+  maxRecallLimit: number
+  /** Longest query, statement, reason, or entity name, in characters. */
+  maxTextChars: number
+  /** Most entities one remembered fact may name. */
+  maxEntities: number
+}
+
+/** Limits as written in cordis.yml; absent fields take the defaults of {@link Config}. */
+export type ConfigInput = Partial<Config>
+
+/** Loader config. */
+export const Config: z<ConfigInput, Config> = z.object({
+  defaultRecallLimit: z.number().step(1).min(1).default(8),
+  maxRecallLimit: z.number().step(1).min(1).default(25),
+  maxTextChars: z.number().step(1).min(1).default(1000),
+  maxEntities: z.number().step(1).min(1).default(16),
+})
+
+/**
+ * Register the three memory tools for model and PTC callers.
+ * @param ctx - tool registry, memory service, and resident link.
+ * @param config - validated limits.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when `defaultRecallLimit` exceeds `maxRecallLimit`; no tool is registered.
+ */
+export function apply(ctx: Context, config: Config): void {
+  assertConsistentLimits(config)
+  for (const tool of createMemoryTools({ services: ctx, limits: config, now: () => new Date() })) {
+    ctx.tools.register(tool)
+  }
+}

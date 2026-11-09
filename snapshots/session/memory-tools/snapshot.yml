@@ -1,0 +1,10 @@
+version: 1
+scenario: memory-tools
+profile: headless
+composition: memory-tools
+recording: authored
+header:
+  class: memory-tools
+  pin: true
+replay:
+  override: true

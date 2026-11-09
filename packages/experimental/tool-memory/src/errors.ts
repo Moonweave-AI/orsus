@@ -1,0 +1,24 @@
+/** Typed failures of the memory tools. Each leaves every stored fact and request unchanged. */
+
+import { HarnessError } from '@moonweaveai/dsh-llm'
+
+/**
+ * Stable failure taxonomy of the memory tools.
+ *
+ * - `MEMORY_TOOL_NO_AGENT`: the call carries no calling Agent, so no Session can be named as the source.
+ * - `MEMORY_TOOL_NOT_RESIDENT`: the calling Session belongs to no resident; memory belongs to residents.
+ * - `MEMORY_TOOL_INVALID_ARGUMENT`: an argument is empty, too long, or not a valid instant.
+ * - `MEMORY_TOOL_NO_SOURCE_EVENT`: the calling Session has no committed event to cite as the fact's source.
+ * - `MEMORY_TOOL_INVALID_CONFIG`: the plugin configuration is inconsistent; raised at load, before any tool exists.
+ */
+export type MemoryToolErrorCode =
+  | 'MEMORY_TOOL_NO_AGENT'
+  | 'MEMORY_TOOL_NOT_RESIDENT'
+  | 'MEMORY_TOOL_INVALID_ARGUMENT'
+  | 'MEMORY_TOOL_NO_SOURCE_EVENT'
+  | 'MEMORY_TOOL_INVALID_CONFIG'
+
+/** Typed memory-tool failure whose `code` is one closed taxonomy member. */
+export class MemoryToolError extends HarnessError {
+  declare readonly code: MemoryToolErrorCode
+}
