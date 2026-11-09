@@ -1847,6 +1847,9 @@ importers:
       '@moonweaveai/dsh-session-title':
         specifier: workspace:*
         version: link:../../session/session-title
+      '@moonweaveai/dsh-session-title-first-prompt-llm':
+        specifier: workspace:*
+        version: link:../../session/session-title-first-prompt-llm
       '@moonweaveai/dsh-session-turn-outline':
         specifier: workspace:*
         version: link:../../session/session-turn-outline

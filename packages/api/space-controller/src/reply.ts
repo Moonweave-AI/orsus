@@ -200,7 +200,8 @@ export class CommentReplyBridge {
       }
       await this.spaces.addReply(payload.comment.id, text, sessionId)
     } catch (error) {
-      await this.storeFailure(payload, signal.aborted ? signal.reason : error, sessionId)
+      const failure = signal.aborted && error instanceof Error && error.cause === signal.reason ? signal.reason : error
+      await this.storeFailure(payload, failure, sessionId)
     } finally {
       if (sessionId !== null) this.pendingDispatches.delete(sessionId)
       lifetime.abort()
