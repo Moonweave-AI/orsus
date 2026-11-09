@@ -2940,6 +2940,112 @@ it.each(['sqlite', 'json'] as const)('keeps %s workspace refreshes independent o
   expect(registry.resolveReadableRevision(created.page.id, 'pinned-reader', current.id)).toBeUndefined()
 })
 
+it('refuses to publish project data from another Space as a local project', async () => {
+  const { registry, space, reopen } = await boot()
+  const foreign = await registry.createSpace('Other Space')
+  const project = await registry.applyProject({ spaceId: foreign.id, actorId: 'owner', action: 'create',
+    requestId: 'foreign-project', project: { title: 'Source project' } })
+  const source = registry.getPage(project.projectId)
+  if (source?.project === undefined) throw new Error('The source project must be retained')
+  const localPages = registry.snapshot(space.id).pages
+  await expect(registry.createPage({ spaceId: space.id, actorId: 'owner', requestId: 'local-project',
+    title: 'Local project', kind: 'organization', organizationRole: 'project', bodyKind: 'prose',
+    mediaType: 'text/plain', initialProject: source.project })).rejects.toMatchObject({
+    code: 'page/forbidden', message: 'logical project creation requires its page, actor, space, and request identity',
+  })
+  const restored = await reopen()
+  expect(restored.snapshot(space.id).pages).toEqual(localPages)
+  expect(restored.getPage(project.projectId)).toEqual(source)
+})
+
+it('rechecks task ownership when the assigned agent pauses after revision preparation', async () => {
+  const { ctx, registry, space, reopen } = await boot()
+  const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Analyze', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const input = { spaceId: space.id, actorId: 'owner', title: 'Compare measurements', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Compare the measured values.', assigneeAgentId: agent.id,
+    taskAgreement: { requestId: 'paused-during-preparation', objective: 'Compare measurements', acceptanceCriteria: 'Cite the input' } } as const
+  let preparedRevisionId: string | undefined
+  let pausing: ReturnType<SpaceRegistry['setAgentStatus']> | undefined
+  const stop = ctx.on('domain/changed', (change) => {
+    if (change.domain !== 'space' || change.table !== 'revisions' || change.operation !== 'put' || pausing !== undefined) return
+    preparedRevisionId = change.key
+    pausing = registry.setAgentStatus(agent.id, 'paused')
+  })
+  try {
+    await expect(registry.createPage(input)).rejects.toMatchObject({
+      code: 'page/forbidden', message: 'the assigned agent cannot own a task in this space',
+    })
+  } finally {
+    stop()
+    await pausing
+  }
+  expect(preparedRevisionId).toBeTypeOf('string')
+  expect(registry.getAgent(agent.id)?.status).toBe('paused')
+  expect(registry.snapshot(space.id).pages.filter(page => page.kind === 'task')).toEqual([])
+
+  const restored = await reopen()
+  expect(restored.getAgent(agent.id)?.status).toBe('paused')
+  expect(restored.snapshot(space.id).pages.filter(page => page.kind === 'task')).toEqual([])
+  await restored.setAgentStatus(agent.id, 'active')
+  const created = await restored.createPage(input)
+  expect(created.revision.id).toBe(preparedRevisionId)
+  expect(restored.snapshot(space.id).pages.filter(page => page.kind === 'task').map(page => page.id)).toEqual([created.page.id])
+})
+
+it('preserves distinct agent names and the original owner of an occupied Session', async () => {
+  const { registry, space, reopen } = await boot()
+  const input = { spaceId: space.id, duty: '', instructions: '', modelId: 'fixture/model',
+    toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' } } as const
+  const first = await registry.upsertAgent({ ...input, name: 'First analyst' })
+  const second = await registry.upsertAgent({ ...input, name: 'Second analyst' })
+  const sessionId = 'first-analyst-conversation'
+  await registry.attachAgentSession(first.id, sessionId)
+  await expect(registry.upsertAgent({ ...input, name: first.name })).rejects.toThrow("agent name 'First analyst' is already used")
+  await expect(registry.attachAgentSession(second.id, sessionId)).rejects.toMatchObject({
+    code: 'forbidden', message: 'a session already belongs to a task or another AI member',
+  })
+
+  const restored = await reopen()
+  expect(restored.listAgents(space.id).map(agent => agent.id).sort()).toEqual([first.id, second.id].sort())
+  expect(restored.getAgent(first.id)).toMatchObject({ name: first.name, sessionId })
+  expect(restored.getAgent(second.id)).toMatchObject({ name: second.name, sessionId: null })
+})
+
+it('requires an exact read pin and keeps manual work fenced by a private ancestor', async () => {
+  const { registry, space, reopen } = await boot()
+  const human = await registry.inviteMember(space.id, null, 'Reviewer', 'member', 'fixture-password')
+  const dispatch = await registry.reserveTeamDispatch({ spaceId: space.id, actorId: 'owner', targetPrincipalId: human.principalId,
+    requestId: 'private-review', text: 'Review the measurements.' })
+  const pageId = await registry.prepareTeamTask(dispatch.id)
+  const task = registry.getPage(pageId)
+  if (task === undefined) throw new Error('The assigned task must be retained')
+  expect(registry.humanTaskActions(pageId, human.principalId)).toEqual(['start'])
+  const folder = await registry.createPage({ spaceId: space.id, title: 'Private folder',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  await registry.movePage(pageId, folder.page.id, null, 'owner')
+  await registry.setAudience(folder.page.id, 'private', 'owner')
+  const share = { pageId, actorId: 'owner', granteePrincipalId: human.principalId, actions: ['read'], expiresAt: null,
+    previewId: null } as const
+  const invalid = { ...share, pinRevisionId: folder.revision.id }
+  const invalidPreview = await registry.share(invalid)
+  await expect(registry.share({ ...invalid, previewId: invalidPreview })).rejects.toMatchObject({
+    code: 'page/forbidden', message: 'a revision pin grants read access to that page revision only',
+  })
+  expect(registry.resolveReadableRevision(pageId, human.principalId)).toBeUndefined()
+
+  const valid = { ...share, pinRevisionId: task.headRevisionId }
+  const previewId = await registry.share(valid)
+  if (previewId !== null) await registry.share({ ...valid, previewId })
+  const restored = await reopen()
+  expect(restored.resolveReadableRevision(pageId, human.principalId)?.id).toBe(task.headRevisionId)
+  expect(restored.resolveReadableRevision(folder.page.id, human.principalId)).toBeUndefined()
+  expect(restored.humanTaskActions(pageId, human.principalId)).toEqual([])
+  await expect(restored.advanceHumanTask({ pageId, actorId: human.principalId, action: 'start' }))
+    .rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(restored.getPage(pageId)?.status).toBe('queued')
+})
+
 it('rejects native execution of a human assignment even when another task has a run', async () => {
   const { registry, space, reopen } = await boot()
   const nativeTask = await registry.createPage({ spaceId: space.id, title: 'Collect measurements',
