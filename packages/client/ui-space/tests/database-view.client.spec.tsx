@@ -3,6 +3,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { useSyncExternalStore } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
@@ -18,7 +19,9 @@ import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
 import SpaceController from '../../../api/space-controller/src/index.ts'
-import type { SpaceTitleDraft } from '../src/client/store.ts'
+import { createSpaceActions, SpaceScreenStore, type SpaceTitleDraft } from '../src/client/store.ts'
+import { SpacePageAttributes } from '../src/client/SpacePageAttributes.tsx'
+import { api } from './space-api.ts'
 import { SpaceDatabaseView } from '../src/client/SpaceDatabaseView.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
@@ -1059,6 +1062,66 @@ it('selects and opens a real file page without offering ordinary prose as files'
   )
   fireEvent.click(scope.getByRole('button', { name: 'Open page' }))
   expect(host.openedPage()).toBe(file.page.id)
+})
+
+it('opens an inherited relation from row properties after dismissing its schema menu', async () => {
+  const host = await api()
+  let opening: Promise<void> | undefined
+  let view: ReturnType<typeof render> | undefined
+  try {
+    const space = await host.space.createSpace('Lab records')
+    const controller = host.ctx.spaceController
+    const record = { spaceId: space.id, actorId: 'owner', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const { page: databasePage } = await controller.createPage({ ...record, kind: 'organization', title: 'Station reports' })
+    const { database } = await controller.defineDatabase({ pageId: databasePage.id, actorId: 'owner',
+      properties: [{ name: 'Reading', type: 'number' }] })
+    const relationName = 'Reference record'
+    const { propertyId: relationId } = await controller.savePropertyDefinition({
+      pageId: databasePage.id, scope: 'database', actorId: 'owner',
+      expectedRevision: database.revision, name: relationName, type: 'relation',
+    })
+    if (relationId === null) throw new Error('The database did not retain the relation column')
+    const definition = host.space.snapshot(space.id).databases.find(item => item.pageId === databasePage.id)
+    const { page: linked, revision } = await controller.createPage({ ...record, kind: 'content', title: 'Meter calibration',
+      text: 'The meter was recalibrated before the survey.' })
+    const { page: row } = await controller.submitForm({ databasePageId: databasePage.id, actorId: 'owner',
+      title: 'Station report', values: [{ propertyId: relationId, text: linked.id }] })
+    const store = new SpaceScreenStore(host.api)
+    await store.refresh()
+    await store.selectPage(row.id)
+    const actions = createSpaceActions(store)
+    function Fields() {
+      const state = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
+      if (state.snapshot === null) throw new Error('The row properties did not have a snapshot')
+      return <SpacePageAttributes page={row} snapshot={state.snapshot} avatars={state.avatars} actions={actions}
+        t={translate} onOpen={(id) => { opening = store.selectPage(id) }} />
+    }
+    view = render(<Fields />)
+    const fields = within(screen.getByRole('region', { name: en['page.properties'] }))
+    const menu = { name: translate('property.actions', { name: relationName }) }
+    const edit = { name: en['property.edit'] }
+    fireEvent.click(fields.getByRole('button', menu))
+    const editItem = await screen.findByRole('menuitem', edit, { timeout: 5000 })
+    fireEvent.keyDown(editItem, { key: 'Escape' })
+    expect(screen.queryByRole('menuitem', edit)).toBeNull()
+    expect(store.getSnapshot().pageId).toBe(row.id)
+
+    await act(async () => {
+      fireEvent.click(fields.getByRole('button', { name: linked.title }))
+      if (opening === undefined) throw new Error('The relation did not open its linked page')
+      await opening
+    })
+    const selected = store.getSnapshot()
+    expect(selected).toMatchObject({ pageId: linked.id, body: { kind: 'text', text: 'The meter was recalibrated before the survey.' } })
+    expect(selected.snapshot?.pages.find(item => item.id === linked.id)?.headRevisionId).toBe(revision.id)
+    const snapshot = host.space.snapshot(space.id)
+    expect(snapshot.databases.find(item => item.pageId === databasePage.id)).toEqual(definition)
+    expect(snapshot.propertyValues).toContainEqual(expect.objectContaining({ pageId: row.id, propertyId: relationId, text: linked.id }))
+  } finally {
+    view?.unmount()
+    if (opening !== undefined) await Promise.allSettled([opening])
+    await host.dispose()
+  }
 })
 
 it('keeps the view name and selection when the SQLite service is unavailable', async () => {

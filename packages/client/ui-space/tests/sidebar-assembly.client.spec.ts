@@ -787,6 +787,88 @@ test('limits Home tasks to five, then expands and sorts its independent query vi
   }
 }, 60_000)
 
+test('restores a conflicting row title before opening its assigned work composer', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Instrument review')
+    const controller = host.ctx.spaceController
+    const record = { spaceId: space.id, actorId: 'owner', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const { page: database } = await controller.createPage({ ...record, kind: 'organization', title: 'Review queue' })
+    const { view } = await controller.defineDatabase({ pageId: database.id, actorId: 'owner',
+      properties: [{ name: 'Reading', type: 'number' }] })
+    await controller.saveView({ ...view, viewId: view.id, actorId: 'owner', showAssignee: true })
+    const { page: row } = await controller.createPage({ ...record, parentId: database.id, kind: 'task', title: 'Inspect the reading' })
+    const agent = await host.space.upsertAgent({ spaceId: space.id, name: 'Fixture reviewer', duty: 'Review readings',
+      instructions: '', modelId: 'fixture/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const update = vi.fn(host.api.updatePage)
+    const loadSessions = vi.fn((_request: Parameters<typeof controller.taskSessions>[0]) => ({
+      ok: true as const, value: { sessions: [] },
+    }))
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/updatePage': whileOpen(update), 'space/taskSessions': loadSessions,
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const menus = within(document.body)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    fireEvent.click(await sidebar.findByRole('button', { name: database.title }, { timeout: 5000 }))
+    const table = within(await web.findByRole('region', { name: en['database.title'] }, { timeout: 5000 }))
+    const run = table.getByRole('button', { name: en['record.execute'] })
+    expect(run).toHaveProperty('disabled', true)
+    const assignee = table.getByRole('button', { name: en['task.assignee'] })
+    fireEvent.click(assignee)
+    fireEvent.click(await menus.findByRole('menuitem', { name: agent.name }, { timeout: 5000 }))
+    await expect.poll(() => table.queryByRole('button', { name: en['task.assignee'] })?.textContent, { timeout: 5000 }).toContain(agent.name)
+    await expect.poll(() => run.hasAttribute('disabled'), { timeout: 5000 }).toBe(false)
+    expect(host.space.getPage(row.id)?.assigneeAgentId).toBe(agent.id)
+
+    const title = (name: string) => ({ name: en['db.renameRow'].replace('{title}', name) })
+    const original = table.getByRole('textbox', title(row.title))
+    fireEvent.focus(original)
+    fireEvent.change(original, { target: { value: 'Local title draft' } })
+    const currentTitle = 'Inspect the latest reading'
+    const current = host.space.getPage(row.id)
+    if (current === undefined) throw new Error('The assigned row was unavailable')
+    const changes = vi.fn<(event: { spaceId: string; reason: string }) => void>()
+    const stop = host.ctx.on('space/changed', (event) => {
+      if (event.spaceId === space.id && event.reason === 'page-updated') changes(event)
+    })
+    await controller.updatePage({ pageId: row.id, title: currentTitle, actorId: 'owner', expectedHeadId: current.headRevisionId }).finally(stop)
+    fireEvent.blur(original)
+    const restore = await table.findByRole('button', { name: en['editor.restoreServer'] }, { timeout: 5000 })
+    expect(original).toHaveProperty('value', 'Local title draft')
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ pageId: row.id, title: 'Local title draft', expectedTitle: row.title }))
+    fireEvent.click(run)
+    expect((await table.findByRole('status', {}, { timeout: 5000 })).textContent).toBe(en['record.unsaved'])
+    expect(menus.queryByRole('dialog', { name: en['execution.compose'] })).toBeNull()
+
+    const changed = changes.mock.calls[0]?.[0]
+    if (changed === undefined) throw new Error('The saved title did not emit a change')
+    mock.streams.push('$events', { type: 'emit', event: 'space/changed', args: [changed] })
+    const refreshed = await table.findByRole('textbox', title(currentTitle), { timeout: 5000 })
+    expect(refreshed).toHaveProperty('value', 'Local title draft')
+    fireEvent.click(restore)
+    expect(refreshed).toHaveProperty('value', currentTitle)
+    expect(table.queryByRole('button', { name: en['editor.restoreServer'] })).toBeNull()
+    expect(update).toHaveBeenCalledTimes(2)
+    fireEvent.click(run)
+    const composer = within(await menus.findByRole('dialog', { name: en['execution.compose'] }, { timeout: 5000 }))
+    expect(composer.getByLabelText(en['execution.instruction'])).toBeDefined()
+    await expect.poll(() => loadSessions.mock.calls, { timeout: 5000 }).toEqual([[{ agentId: agent.id, actorId: 'owner' }]])
+    expect(mock.log.requests('space/prepareRecordRun')).toEqual([])
+    expect(host.space.snapshot(space.id).runs).toEqual([])
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('restores the latest stored cell after returning to a conflicting draft', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host
