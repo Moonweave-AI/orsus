@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Give an agent a durable identity that outlives Sessions: `ctx.residents` provisions a resident, stores its charter as numbered revisions, and changes the charter only by compare-and-set on the revision, so two writers cannot overwrite each other. Saving a charter checks that the preset, skills, scopes, and escalation targets exist and that autonomy stays under its caps, and changes to autonomy, budget, scopes, or escalation need the approval of a human editor. Choose it when other packages need one registry of residents. Load fails if stored data points at a missing record. The package starts no Agent and adds nothing to model requests.
+Give an agent a durable identity that outlives Sessions: `ctx.residents` provisions a resident, stores its charter as numbered revisions, and changes the charter only by compare-and-set on the revision, so two writers cannot overwrite each other. Saving a charter validates presets, skills, scopes, escalation targets, and autonomy caps; changing autonomy, budget, scopes, or escalation requires a human editor's approval. Choose it when other packages need one registry of residents. Load fails if stored data points at a missing record. The package starts no Agent and adds nothing to model requests.
 
 ## Table of Contents
 

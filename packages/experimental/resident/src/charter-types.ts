@@ -21,6 +21,14 @@ export const CHARTER_FIELDS = [
   'quietHours', 'presetId', 'personaPage', 'kpis',
 ] as const satisfies readonly (keyof CharterDraft)[]
 
+/** Compile-time assertion that {@link CHARTER_FIELDS} covers every property of {@link CharterDraft}. */
+const _EXHAUSTIVE_CHARTER_FIELDS: Record<keyof CharterDraft, true> = {
+  role: true, purpose: true, domains: true, accountabilities: true, duties: true,
+  autonomy: true, budget: true, scopes: true, escalation: true, quietHours: true,
+  presetId: true, personaPage: true, kpis: true,
+}
+void _EXHAUSTIVE_CHARTER_FIELDS
+
 /** One of {@link CHARTER_FIELDS}. */
 export type CharterField = (typeof CHARTER_FIELDS)[number]
 
