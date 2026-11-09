@@ -26,33 +26,25 @@
   "P1-B4",
   "P1-B9",
   "episode-extraction-scope",
-  "space-registry-coverage"
+  "space-registry-coverage",
+  "space-registry-coverage-followup",
+  "space-controller-coverage"
  ],
  "inProgress": {
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Full-file gate retained. Matching focused evidence projects 228/230 Client entry lines with 19 remaining V8 locations. The unused startChat callback is present in the public TypeScript interface."
+   "note": "Full-file gate retained. Exact ten-spec Client entry run passed 20 tests and measured 228/230 lines, 116/124 branches, 298/303 statements and 111/112 functions. Shared Registry and controller test additions are ready for merge-forward."
   },
   "P1-B8": {
    "branch": "org/P1/P1-B8",
    "worktree": "../cantilune-org-worktrees/P1-B8",
-   "note": "Independent review approved the recovery, trust and maintenance changes. Real maintenance replay and both SDK projections pass. Per-file coverage and aggregate checks remain."
-  },
-  "space-registry-coverage-followup": {
-   "branch": "org/P1/space-registry-coverage-followup",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-followup",
-   "note": "Scoped baseline tests with no production changes; U1-1 continues disjoint Client scope."
+   "note": "Exact candidate passed artifacts, both build aggregates and all 43 documentation gates before the latest cancellation fixes. Both SDK projections and headless replay passed. The latest coverage candidate reached 100% lines/functions for episodes.ts with four branch locations remaining. Final independent review and coverage still required."
   },
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Owner approved Host-only identity metadata. Implement exact Peer identity lookup and Gateway restrictions without changing persisted Session declarations. The approved Space source remains frozen."
-  },
-  "space-controller-coverage": {
-   "branch": "org/P1/space-controller-coverage",
-   "worktree": "../cantilune-org-worktrees/space-controller-coverage",
-   "note": "Test-only tranche for existing conversation and reference operations. U1-1 Client tests and Space peer authentication have disjoint paths."
+   "note": "Independent review approved Host-only per-Peer restriction across protocol module copies. Built Node and Worker loader smokes deny raw calls, stream and events. The persistence catalog matches unchanged. Exact aggregate and full-file checks are pending."
   }
  },
  "parked": {},
@@ -114,7 +106,10 @@
   "Scheduled the next shared Space Registry coverage tranche for lifecycle and authority paths, with the existing 100% requirement intact.",
   "Parked space-peer-auth under condition 6 after persistence-review detected four widened Session event types. Requested Host-only identity metadata with the approved expiration, revocation and endpoint restrictions. Independent review approved the P1-B8 recovery and trust changes. Registry and U1-1 coverage work continues.",
   "Owner approved using Host-only connection metadata for the Space member identity. Resumed space-peer-auth with explicit Gateway endpoint restrictions and unchanged persisted Session types.",
-  "Scheduled a focused Space controller test-only tranche for inherited U1-1 coverage gaps. No controller source changes are in scope."
+  "Scheduled a focused Space controller test-only tranche for inherited U1-1 coverage gaps. No controller source changes are in scope.",
+  "Merged the reviewed shared Registry lifecycle follow-up. Lead verified 111 focused tests, both build:check aggregates and all 43 documentation gates. The tranche changes tests only.",
+  "Merged the reviewed shared Space controller test tranche. Lead verified 39 Host tests and both build:check aggregates. The tranche changes tests only.",
+  "Independent U1-1 fixture re-review approved bounded and drained cancellation tests. The exact ten-spec Client run passed 20 tests, with 228 of 230 Client entry lines and 116 of 124 branches covered. U1-1 is still below the required full-file threshold."
  ],
  "extra": {
   "clock-port-1": {
