@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在 `ctx.memory` provider 与 `ctx.residentMemory` provider 之后挂载本包。插件注入 `tools`、`memory` 与 `residentMemory`，因此两个 provider 都存在之前它保持未加载。`ctx.residentMemory` 是本包定义的一个小型抽象服务，预期由 resident 包提供。
+将本包与 `ctx.memory` provider 及提供 `ctx.residentMemory` 的 [resident 包](../resident/README.zh.md) 一起挂载。`tools`、`memory` 和 `residentMemory` 都可用后，工具才会注册。
 
 ```yaml
 - id: tool-memory
@@ -52,12 +52,9 @@ kind: "package-reference"
 
 超出参数限制、没有 Agent 或来自不属于任何 resident 的 Session 的调用，会以 `MemoryToolError` 失败，其消息告诉模型应修改什么。`ctx.memory` 的失败（如 `MEMORY_FACT_NOT_FOUND`）原样传递。失败的调用不写入任何内容。
 
-### 提供 resident 链接
+### 遗忘请求校验
 
-resident 包或测试替身继承 `ResidentMemoryLink`：
-
-- `residentOf(session)` 返回其线程拥有该 Session 的 resident，否则返回 `undefined`。resident Session 的 fork 不归其所有。
-- `requestForget(request)` 为每个 resident 与事实记录一条待处理请求，并返回其 id 以及 `pending` 或 `already-pending`。事实未知、属于其他 resident 或已不再成立时，它以 `MemoryError` 拒绝。
+[resident 记忆服务](../../../docs/subsystems/resident.zh.md#ctxresidentmemory--residentmemorylink-abstract-seam) 在读取事实前检查 Session 的归属。缺失、属于其他 resident、尚未生效或已失效的事实均返回同一个 `MEMORY_FACT_NOT_FOUND` 错误。
 
 -----
 
@@ -78,7 +75,6 @@ resident 包或测试替身继承 `ResidentMemoryLink`：
 | [`src/schemas.ts`](src/schemas.ts) | 参数与结果 schema |
 | [`src/presentation.ts`](src/presentation.ts) | 纯函数卡片呈现器 |
 | [`src/limits.ts`](src/limits.ts) | 限制检查与参数规范化 |
-| [`src/link.ts`](src/link.ts) | `ResidentMemoryLink` Service Definition |
 | [`src/errors.ts`](src/errors.ts) | `MemoryToolError` 及其错误码分类 |
 
 </details>
@@ -90,7 +86,7 @@ resident 包或测试替身继承 `ResidentMemoryLink`：
 
 [Memory 包](../memory/README.zh.md)——`ctx.memory` Service Definition、可信等级与 as-of 召回。
 
-[记忆子系统](../../../docs/subsystems/memory.zh.md)——类型，以及生成的 `ctx.residentMemory` 参考。
+[记忆子系统](../../../docs/subsystems/memory.zh.md)——事实模型与 `ctx.memory` 参考。
 
 [工具编写](../../../docs/cookbook/adding-a-tool.zh.md)——规范结果与纯函数呈现。
 
@@ -146,7 +142,6 @@ resident 包或测试替身继承 `ResidentMemoryLink`：
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- **resident 链接需要 provider**——目前没有包提供 `ctx.residentMemory`，因此在 resident 包或测试替身提供之前，插件保持未加载。
 - **遗忘请求只被记录**——模型无法读取请求的状态或撤回它，在人工收件箱出现之前，没有任何组件处理待处理请求。
 - **被记住的事实为 internal 可信等级**——resident 若存入从不受信任来源复制的内容，会以 `internal` 可信等级写入。工具描述禁止这样做，但没有代码检查陈述的来源。
 - **写入需要已观察到的 `tool/call` 事件**——插件未观察到其 `tool/call` 事件的调用，例如插件加载之前发出的调用或从未经过 agent loop 调用日志的调用，会以 `MEMORY_TOOL_NO_SOURCE_EVENT` 失败且不写入任何内容。
@@ -159,9 +154,4 @@ resident 包或测试替身继承 `ResidentMemoryLink`：
 <a id="dev-note"></a>
 ### 开发备注
 
-<details>
-<summary>维护者信息 — 点击展开</summary>
-
-`ResidentMemoryLink` 及其 `ctx.residentMemory` 键不在既定标识符表中。引入该键是因为记忆工具需要调用方 Session 的 resident 身份，以及记录遗忘请求的位置，而 `ctx.memory` 与 `ctx.residents` 都不提供。resident 包落地后，应把该服务移入 resident 包，或改用 resident 包自己的 Session 查询。
-
-</details>
+无。

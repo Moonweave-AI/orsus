@@ -8,12 +8,12 @@
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
-    { "path": "../../util/brand" },
     { "path": "../../util/values" },
     { "path": "../../llm/llm" },
     { "path": "../../core/session" },
     { "path": "../../core/agent" },
     { "path": "../../core/tools" },
-    { "path": "../memory" }
+    { "path": "../memory" },
+    { "path": "../resident" }
   ]
 }

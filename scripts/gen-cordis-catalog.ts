@@ -139,7 +139,6 @@ export const SERVICE_PAGE: Record<string, string> = {
   sessionTelemetry: 'session-telemetry.md',
   agentTeams: 'agent-team.md',
   memory: 'memory.md',
-  residentMemory: 'memory.md',
   claudeCodeMods: 'claude-code-mods.md',
   tokenMeter: 'token-meter.md',
   toolResultPruner: 'compaction.md',
@@ -151,6 +150,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   web: 'web.md',
   workflowEngine: 'workflow.md',
   webhookRuntime: 'webhook.md',
+  residentMemory: 'resident.md',
   residents: 'resident.md',
   spaceRegistry: 'workspace.md',
   dataTree: 'workspace.md',
@@ -1039,6 +1039,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ApprovalRef: 'resident.md',
   CharterPatch: 'resident.md',
   CharterResolver: 'resident.md',
+  ForgetReceipt: 'resident.md',
+  ForgetRequest: 'resident.md',
   ProvisionRequest: 'resident.md',
   ResidentId: 'resident.md',
   ResidentView: 'resident.md',
@@ -1199,8 +1201,6 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
-  ForgetReceipt: 'forget request receipts are owned by packages/experimental/tool-memory/src/link.ts',
-  ForgetRequest: 'forget request fields are owned by packages/experimental/tool-memory/src/link.ts',
   UsageReport: 'GUI usage report fields are owned by packages/api/session-controller/src/types.ts',
   CommentMentioned: 'Agent mention payloads are owned by packages/workspace/space/README.md',
   ProductEvent: 'Desktop event fields are owned by packages/client/product-analytics/README.md and src/events.ts',

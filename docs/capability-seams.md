@@ -282,7 +282,6 @@ flowchart LR
   svc_memory["ctx.memory<br/>Resident memory service"]
   pkg_experimental_memory_sqlite["experimental-memory-sqlite"]
   pkg_experimental_tool_memory["experimental-tool-memory"]
-  svc_residentMemory["ctx.residentMemory<br/>Memory tool resident link"]
   pkg_experimental_claude_code_mods["experimental-claude-code-mods"]
   svc_claudeCodeMods["ctx.claudeCodeMods<br/>Claude Code mods bridge"]
   pkg_inspector["inspector"]
@@ -322,6 +321,7 @@ flowchart LR
   svc_webhookRuntime["ctx.webhookRuntime<br/>Webhook rule runtime"]
   pkg_webhook_github["webhook-github"]
   pkg_experimental_resident["experimental-resident"]
+  svc_residentMemory["ctx.residentMemory<br/>Resident memory request service"]
   svc_residents["ctx.residents<br/>Resident agent registry"]
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
@@ -395,10 +395,10 @@ flowchart LR
   pkg_experimental_messages --> svc_wechatFeedOnboarding
   pkg_experimental_messages --> svc_wechatMessageFeedProvider
   pkg_experimental_ptc_runtime_python --> svc_ptcRuntime
+  pkg_experimental_resident --> svc_residentMemory
   pkg_experimental_resident --> svc_residents
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
-  pkg_experimental_tool_memory --> svc_residentMemory
   pkg_experimental_translator --> svc_translator
   pkg_experimental_worktree --> svc_worktrees
   pkg_feed_collector --> svc_desktopFeedProvider
@@ -785,7 +785,6 @@ flowchart LR
 | `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | Routes explicit recognizers; the browser uses the authenticated Remote and keeps transcripts in the draft until submission. |
 | `ctx.agentTeams` | `core` | [`experimental-agent-team`](../packages/experimental/agent-team) | - | [`experimental-tool-agent-team`](../packages/experimental/tool-agent-team) | - | Owns the implicit-root roster, direct peer inbox delivery, shared task DAG, and continuable-child lifecycle; tool-agent-team contributes model controls. |
 | `ctx.memory` | `seam` | [`experimental-memory`](../packages/experimental/memory) | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service. |
-| `ctx.residentMemory` | `seam` | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | Names the resident that owns the calling Session and records pending forget requests; the resident package is the intended provider, and the memory tools are its only consumer. |
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | Loads mods that defineMod plugins add, raises their hook chains from harness extension points, and draws the band above the prompt over its Remote. |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | Owns the Worker-hosted CDP target and the transport-independent Host and Client observation and Cordis-tree query API. |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | Producers (background bash/pwsh and PTY sends) register running work; record-declaring jobs additionally stream raw output for non-consuming observers; tool-jobs is the model-facing controller that reads, lists, and kills it; jobs-local is the process-local registry. |
@@ -797,6 +796,7 @@ flowchart LR
 | `ctx.clientModules` | `core` | [`client-modules`](../packages/client/modules) | - | [`client-hmr`](../packages/client/hmr) | - | Composes the __DSH_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers. |
 | `ctx.workflowEngine` | `seam` | [`workflow`](../packages/workflow/workflow) | [`workflow-ptc`](../packages/workflow/workflow-ptc) | [`tool-workflow`](../packages/workflow/tool-workflow), [`tool-ralph`](../packages/experimental/tool-ralph) | - | One engine per context, as in bash, with no named-provider registry; the general workflow and fixed Ralph consumers start runs whose agent() calls fan out through ctx.subagents. |
 | `ctx.webhookRuntime` | `core` | [`webhook`](../packages/experimental/webhook) | - | [`webhook-github`](../packages/experimental/webhook-github) | - | Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state. |
+| `ctx.residentMemory` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | Resolves durable resident Session ownership and records pending withdrawal requests after a current-fact check. |
 | `ctx.residents` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | - | - | Owns resident identities and append-only charter revisions in the resident storage domain; changes the charter only by compare-and-set on the revision. |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result. |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |

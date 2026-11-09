@@ -169,12 +169,29 @@ describe('supersession', () => {
   it('invalidates the replaced fact at the new valid-from in the same write', async () => {
     const home = await tempHome()
     const { memory } = await mount({ dshHome: home, path: 'm.sqlite' })
-    const old = await memory.remember(write('alice lives in paris', { validFrom: day(1) }))
-    const next = await memory.remember(write('alice lives in berlin', { validFrom: day(6), supersedes: old }))
+    const old = await memory.remember(write('alice lives in paris', { entities: ['Alice', 'Paris'], validFrom: day(1) }))
+    const next = await memory.remember(write('alice lives in berlin', { entities: [' alice ', 'Berlin'], validFrom: day(6), supersedes: old }))
     expect(statements(await memory.recall({ resident: alice, text: 'alice lives', limit: 5 }))).toEqual(['alice lives in berlin'])
     expect(statements(await memory.recall({ resident: alice, text: 'alice lives', limit: 5, asOf: day(3) }))).toEqual(['alice lives in paris'])
     const row = inspect(join(home, 'm.sqlite')).prepare('SELECT invalid_at, invalidated_by, invalid_reason FROM facts WHERE id = ?').get(old)
     expect(row).toMatchObject({ invalid_at: day(6).getTime(), invalidated_by: 'system:supersession', invalid_reason: `superseded by ${next}` })
+  })
+
+  it('rejects a replacement that shares no entity with the replaced fact and changes nothing', async () => {
+    const home = await tempHome()
+    const { memory } = await mount({ dshHome: home, path: 'm.sqlite' })
+    const path = join(home, 'm.sqlite')
+    const old = await memory.remember(write('alice lives in paris', { entities: ['Alice', 'Paris'], validFrom: day(1) }))
+    memory.setEntityAliases(alice, 'Alice', ['Ally'])
+    expect(await failure(() => memory.remember(write('bob lives in berlin', { entities: ['Bob'], validFrom: day(6), supersedes: old }))))
+      .toEqual(['MEMORY_SQLITE_SUPERSEDES_UNRELATED', old])
+    expect(await failure(() => memory.remember(write('ally moved', { entities: ['Ally'], validFrom: day(6), supersedes: old }))))
+      .toEqual(['MEMORY_SQLITE_SUPERSEDES_UNRELATED', old])
+    expect(await failure(() => memory.remember(write('no entities', { validFrom: day(6), supersedes: old }))))
+      .toEqual(['MEMORY_SQLITE_SUPERSEDES_UNRELATED', old])
+    expect(count(path, 'facts')).toBe(1)
+    expect(count(path, 'facts', 'invalid_at IS NOT NULL')).toBe(0)
+    expect(statements(await memory.recall({ resident: alice, text: 'alice lives', limit: 5 }))).toEqual(['alice lives in paris'])
   })
 
   it('stores nothing when the replaced fact cannot be invalidated', async () => {
@@ -278,6 +295,21 @@ describe('ranking', () => {
     expect(await memory.recall({ resident: alice, text: 'ab', limit: 5 })).toEqual([])
     expect(await memory.recall({ resident: alice, text: '', limit: 5 })).toEqual([])
   })
+})
+
+it('checks current ownership at both interval edges without changing facts', async () => {
+  const { memory, clock } = await mount()
+  const fact = await memory.remember(write('eligible', { validFrom: day(11) }))
+  await memory.invalidate(fact, day(13), 'withdrawn', owner)
+  await expect(memory.hasCurrentFact(alice, fact)).resolves.toBe(false)
+  clock.set(day(11))
+  await expect(memory.hasCurrentFact(alice, fact)).resolves.toBe(true)
+  await expect(memory.hasCurrentFact(bob, fact)).resolves.toBe(false)
+  await expect(memory.hasCurrentFact(alice, FactId('missing'))).resolves.toBe(false)
+  clock.set(new Date(day(13).getTime() - 1))
+  await expect(memory.hasCurrentFact(alice, fact)).resolves.toBe(true)
+  clock.set(day(13))
+  await expect(memory.hasCurrentFact(alice, fact)).resolves.toBe(false)
 })
 
 describe('listCurrent', () => {

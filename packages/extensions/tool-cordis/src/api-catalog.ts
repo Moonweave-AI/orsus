@@ -2209,6 +2209,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit`; `MEMORY_FACT_NOT_FOUND` for an unknown `after`.'],
       },
       {
+        signature: 'hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>',
+        description: 'Check one resident\'s fact at the provider\'s current time without changing memory.',
+        parameters: [{ name: 'resident', description: 'resident whose fact may be checked.' }, { name: 'fact', description: 'the exact fact id.' }],
+        returns: 'true when the fact belongs to the resident and holds at the sampled time; false for a missing, foreign, future, or invalid fact.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support exact current-fact lookup.'],
+      },
+      {
         signature: 'abstract recordEpisode(episode: MemoryEpisode): Promise<void>',
         description: 'Record the summary of a Session event range.',
         parameters: [{ name: 'episode', description: 'the resident, the Session range, the summary, and the extracted commitments.' }],
@@ -2928,21 +2935,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'residentMemory',
-    summary: 'Abstract bridge between the memory tools and the resident package.',
-    description: 'Abstract bridge between the memory tools and the resident package. The resident package subclasses it, implements both methods, and loads the subclass as a plugin; it registers as `ctx.residentMemory` (one provider per context).\n\nImplementations must honor these semantics:\n\n- residentOf answers only for a Session that a resident thread owns. A fork of such a Session is not owned.\n- requestForget never invalidates a fact. It records one pending request per (resident, fact) and reports a repeat as `already-pending`. The request stays recorded until a reviewer acts on it.',
+    summary: 'Resident capabilities used by memory tools.',
+    description: 'Resident capabilities used by memory tools.',
     methods: [
       {
         signature: 'abstract residentOf(session: SessionId): Promise<ResidentId | undefined>',
-        description: 'Find the resident that owns a Session.',
-        parameters: [{ name: 'session', description: 'the calling Session.' }],
-        returns: 'the resident, or undefined when no resident thread owns the Session.',
+        description: 'Resolve the resident that owns a durable resident-thread Session, including an idle-closed Session.',
+        parameters: [{ name: 'session', description: 'the exact Session id.' }],
+        returns: 'the resident, or undefined for an unbound Session, fork, or archived resident.',
       },
       {
         signature: 'abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>',
-        description: 'Record a pending request to withdraw a fact.',
-        parameters: [{ name: 'request', description: 'the resident, the fact, the reason, and the carrying event.' }],
+        description: 'Record one pending request per resident and fact for review. Applying an approval owns fact withdrawal.',
+        parameters: [{ name: 'request', description: 'the resident, fact, reason, and the Session and event that carried the request.' }],
         returns: 'the identity of the recorded or already pending request.',
-        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is unknown, `MEMORY_FORBIDDEN` when it belongs to another resident, or `MEMORY_FACT_ALREADY_INVALID` when it no longer holds; nothing is recorded.'],
+        throws: ['{MemoryError} `MEMORY_FORBIDDEN` when the Session does not belong to the non-archived resident, `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive, or `MEMORY_INVALID_REQUEST` when this provider is closing or there is no capable memory service.'],
       },
     ],
   },
@@ -2979,10 +2986,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'openThread(id: ResidentId, topic: TopicKey): Promise<Agent>',
-        description: 'Open or resume the Agent that works a topic for a resident.',
-        parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic the thread works.' }],
+        description: 'Return the Agent of the resident\'s thread for a topic key. A stored thread reopens on its existing Session. A new topic creates a Session with the charter preset and the deployment default model. The topic key fixes the thread kind: `main`, `triage:YYYY-MM-DD`, `maintenance:YYYY-MM-DD`, or `work` for any other key. Concurrent calls for one key receive the same Agent.',
+        parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic key of the thread.' }],
         returns: 'the thread\'s Agent.',
-        throws: ['ResidentThreadsUnavailable always; this registry has no work threads.'],
+        throws: ['ThreadTopicInvalid when the topic key names no valid thread.', 'ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.', 'ResidentThreadsClosed when the resident plugin unloads.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.'],
       },
       {
         signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',

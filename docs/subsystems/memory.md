@@ -300,6 +300,16 @@ abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise
 abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>>
 
 /**
+ * Check one resident's fact at the provider's current time without changing memory.
+ * @param resident - resident whose fact may be checked.
+ * @param fact - the exact fact id.
+ * @returns true when the fact belongs to the resident and holds at the sampled time; false for a missing,
+ * foreign, future, or invalid fact.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support exact current-fact lookup.
+ */
+hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>
+
+/**
  * Record the summary of a Session event range.
  * @param episode - the resident, the Session range, the summary, and the extracted commitments.
  * @returns after the episode is durable.
@@ -310,37 +320,4 @@ abstract recordEpisode(episode: MemoryEpisode): Promise<void>
 Types: [ResidentId](resident.md)
 
 Source: [`packages/experimental/memory/src/index.ts`](../../packages/experimental/memory/src/index.ts)
-
-<a id="ctxresidentmemory--residentmemorylink-abstract-seam"></a>
-
-### `ctx.residentMemory` — `ResidentMemoryLink` (abstract seam)
-
-Abstract bridge between the memory tools and the resident package. The resident package subclasses it, implements both methods, and loads the subclass as a plugin; it registers as `ctx.residentMemory` (one provider per context).
-
-Implementations must honor these semantics:
-
-- residentOf answers only for a Session that a resident thread owns. A fork of such a Session is not owned.
-- requestForget never invalidates a fact. It records one pending request per (resident, fact) and reports a repeat as `already-pending`. The request stays recorded until a reviewer acts on it.
-
-```ts cordis-catalog
-/**
- * Find the resident that owns a Session.
- * @param session - the calling Session.
- * @returns the resident, or undefined when no resident thread owns the Session.
- */
-abstract residentOf(session: SessionId): Promise<ResidentId | undefined>
-
-/**
- * Record a pending request to withdraw a fact.
- * @param request - the resident, the fact, the reason, and the carrying event.
- * @returns the identity of the recorded or already pending request.
- * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is unknown, `MEMORY_FORBIDDEN` when it belongs to
- * another resident, or `MEMORY_FACT_ALREADY_INVALID` when it no longer holds; nothing is recorded.
- */
-abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>
-```
-
-Types: [ResidentId](resident.md) · [SessionId](core.md)
-
-Source: [`packages/experimental/tool-memory/src/link.ts`](../../packages/experimental/tool-memory/src/link.ts)
 <!-- END GENERATED cordis-surface -->

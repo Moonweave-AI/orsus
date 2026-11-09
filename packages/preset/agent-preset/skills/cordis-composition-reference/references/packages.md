@@ -205,6 +205,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | no | Experimental computer-use provider embedding the Cua Driver native npm SDK |
 | `@moonweaveai/dsh-experimental-cua-macos` | yes | macOS native provider for shared Computer Use application and window objects |
 | `@moonweaveai/dsh-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
+| `@moonweaveai/dsh-experimental-memory-sqlite` | yes | Experimental SQLite provider for ctx.memory: valid-time facts, entities, episodes, FTS5 recall, and an optional vector index |
 | `@moonweaveai/dsh-experimental-messages` | yes | Experimental local message stream: authorized import, durable journal, and read-only query tools |
 | `@moonweaveai/dsh-experimental-ptc-runtime-python` | yes | CPython subprocess implementation of the Cantilune PTC execution seam |
 | `@moonweaveai/dsh-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |

@@ -11,7 +11,7 @@ import { SessionId } from '@moonweaveai/dsh-session'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as ToolMemory from '../src/index.ts'
-import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '../src/index.ts'
+import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/dsh-experimental-resident'
 
 export const alice = ResidentId('alice')
 export const NOW = new Date('2026-11-08T12:00:00.000Z')

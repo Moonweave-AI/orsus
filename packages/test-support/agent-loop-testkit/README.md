@@ -105,12 +105,34 @@ stop()
 ```ts
 import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { z } from 'zod'
 
+const spec = defineDomain({
+  name: 'demo',
+  version: 1,
+  tables: { items: domainTable<string, string>(z.string()) },
+})
 const media = new MemoryStorageMedia()
-const ctx = new Context()
-await mountMemoryStorageDomain(ctx, { media })
-const domain = await ctx.storageDomain.open(residentDomainSpec)
-// Host restart: dispose ctx, then mount a new Context over the same media.
+const firstHost = new Context()
+await mountMemoryStorageDomain(firstHost, { media })
+const firstDomain = await firstHost.storageDomain.open(spec)
+try {
+  await firstDomain.table('items').put('item-1', 'saved')
+} finally {
+  await firstDomain.close()
+  await firstHost.fiber.dispose()
+}
+
+const nextHost = new Context()
+await mountMemoryStorageDomain(nextHost, { media })
+const nextDomain = await nextHost.storageDomain.open(spec)
+try {
+  const item = nextDomain.table('items').get('item-1') // 'saved'
+} finally {
+  await nextDomain.close()
+  await nextHost.fiber.dispose()
+}
 ```
 
 ### Script triage and extraction responses

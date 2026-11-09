@@ -1588,7 +1588,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:31`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:43`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -1708,7 +1708,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-tool-memory`
 
 - `inject`: `tools` · `memory` · `residentMemory`
-- `source`: [`packages/experimental/tool-memory/src/index.ts:28`](../packages/experimental/tool-memory/src/index.ts)
+- `source`: [`packages/experimental/tool-memory/src/index.ts:25`](../packages/experimental/tool-memory/src/index.ts)
 
 ```ts config-catalog
 /** Bounds on tool arguments and results. */

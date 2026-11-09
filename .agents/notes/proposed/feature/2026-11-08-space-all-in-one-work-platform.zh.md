@@ -63,6 +63,8 @@ type SavedViewConfig =
 
 Host 侧变更扩展 `workspace/space`、`workspace/project-graph` 和 `api/space-controller`，并增加实验包 `automations`、`space-chat`、`human-inbox` 和 `objectives`。客户端插件为 `client-ui-space-views`、`client-ui-resident`、`client-ui-home-inbox`、`client-ui-space-chat`、`client-ui-org`、`client-ui-goals-dashboards` 和 `client-ui-command-palette`。交付分四个客户端阶段：列表、看板和常驻 Agent 档案；首页、收件箱和命令面板；聊天、组织图、甘特、日历和负载；目标、仪表盘、自动化编辑器和表单。
 
+常驻 Agent 档案通过组织配置中的实验性 `resident-profile-controller` 提供。控制器从经过身份验证的产品会话识别对应的人类主体，并在读取档案、线程或记忆事实前检查该主体对常驻 Agent 角色页面的当前访问权限。纠正事实和起草章程修订都需要写入权限。事实纠正仅限于该常驻 Agent 的事实，并记录经过身份验证的操作人。P1 将章程编辑持久保存为草案，P2 再将草案送入人类收件箱。
+
 ## 备选方案
 
 **集成 ClickUp 而不是自建视图。** 通过 MCP 与 ClickUp 同步可以很快获得成熟界面，但常驻 Agent 的审批、记忆、预算和总线流量会位于执行这些规则的系统之外，并且每个动作都要穿过供应商 API。应用中心把外部工具保留为可选同步目标，Space 仍是记录所在。

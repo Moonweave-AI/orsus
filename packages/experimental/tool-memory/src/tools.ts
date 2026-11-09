@@ -7,7 +7,7 @@ import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import { MemoryToolError } from './errors.ts'
 import { checkEntities, checkRecallLimit, checkText, parseValidFrom, type MemoryToolLimits } from './limits.ts'
-import type { ResidentMemoryLink } from './link.ts'
+import type { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
 import {
   presentForgetCall,
   presentForgetResult,

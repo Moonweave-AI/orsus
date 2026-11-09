@@ -25,7 +25,7 @@ This package gives a resident's model three tools over `ctx.memory`: `memory_rec
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the package after a `ctx.memory` provider and a `ctx.residentMemory` provider. The plugin injects `tools`, `memory`, and `residentMemory`, so it stays unloaded until both providers exist. `ctx.residentMemory` is a small abstract service that this package defines and the resident package is meant to provide.
+Mount this package with a `ctx.memory` provider and the [resident package](../resident/README.md), which provides `ctx.residentMemory`. The tools register when `tools`, `memory`, and `residentMemory` are available.
 
 ```yaml
 - id: tool-memory
@@ -52,12 +52,9 @@ A `defaultRecallLimit` above `maxRecallLimit` fails at load with `MEMORY_TOOL_IN
 
 Calls that break an argument limit, come without an Agent, or come from a Session that no resident owns fail with a `MemoryToolError` whose message tells the model what to change. `ctx.memory` failures such as `MEMORY_FACT_NOT_FOUND` pass through unchanged. A failed call writes nothing.
 
-### Providing the resident link
+### Forget request validation
 
-The resident package, or a test double, extends `ResidentMemoryLink`:
-
-- `residentOf(session)` returns the resident whose thread owns the Session, or `undefined`. A fork of a resident Session is not owned.
-- `requestForget(request)` records one pending request per resident and fact and returns its id with `pending` or `already-pending`. It rejects with a `MemoryError` when the fact is unknown, belongs to another resident, or no longer holds.
+The [resident memory service](../../../docs/subsystems/resident.md#ctxresidentmemory--residentmemorylink-abstract-seam) checks Session ownership before reading a fact. Missing, foreign, future, and invalidated facts all return the same `MEMORY_FACT_NOT_FOUND` error.
 
 -----
 
@@ -78,7 +75,6 @@ The recall instant is read once and passed to `ctx.memory` as `asOf`; the result
 | [`src/schemas.ts`](src/schemas.ts) | Parameter and result schemas |
 | [`src/presentation.ts`](src/presentation.ts) | Pure card presenters |
 | [`src/limits.ts`](src/limits.ts) | Limit checks and argument normalization |
-| [`src/link.ts`](src/link.ts) | `ResidentMemoryLink` Service Definition |
 | [`src/errors.ts`](src/errors.ts) | `MemoryToolError` and its code taxonomy |
 
 </details>
@@ -90,7 +86,7 @@ The recall instant is read once and passed to `ctx.memory` as `asOf`; the result
 
 [Memory package](../memory/README.md) — the `ctx.memory` Service Definition, trust levels, and as-of recall.
 
-[Memory subsystem](../../../docs/subsystems/memory.md) — the types and the generated `ctx.residentMemory` reference.
+[Memory subsystem](../../../docs/subsystems/memory.md) — the fact model and `ctx.memory` reference.
 
 [Tool authoring](../../../docs/cookbook/adding-a-tool.md) — canonical results and pure presentation.
 
@@ -146,7 +142,6 @@ Unchanged tool schemas keep their request prefix. Results append after earlier h
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
 
-- **Resident link needs a provider** — no package provides `ctx.residentMemory` yet, so the plugin stays unloaded until the resident package or a test double does.
 - **Forget requests are only recorded** — the model cannot read a request's state or withdraw it, and nothing acts on a pending request until the human inbox exists.
 - **Remembered facts are internal trust** — a resident that stores content copied from an untrusted source writes it at `internal` trust. The tool description forbids this, but no code checks the origin of the statement.
 - **A write needs an observed `tool/call` event** — a call whose `tool/call` event the plugin did not see, such as a call made before the plugin loaded or one that never went through the agent loop's call log, fails with `MEMORY_TOOL_NO_SOURCE_EVENT` and writes nothing.
@@ -159,9 +154,4 @@ Unchanged tool schemas keep their request prefix. Results append after earlier h
 <a id="dev-note"></a>
 ### Dev Note
 
-<details>
-<summary>Maintainer details — click to expand</summary>
-
-`ResidentMemoryLink` and its `ctx.residentMemory` key are not in the settled identifier table. The key was introduced because the memory tools need a resident identity for the calling Session and a place to record forget requests, and neither `ctx.memory` nor `ctx.residents` offers them. Move the service to the resident package when it lands, or replace it with the resident package's own session lookup.
-
-</details>
+None.

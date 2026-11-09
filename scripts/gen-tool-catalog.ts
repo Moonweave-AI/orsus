@@ -32,6 +32,7 @@ import WorkingDirectory from '@moonweaveai/dsh-working-directory'
 import * as ToolWorkingDirectory from '@moonweaveai/dsh-tool-working-directory'
 import * as ToolWorktree from '@moonweaveai/dsh-experimental-tool-worktree'
 import { MemoryService } from '@moonweaveai/dsh-experimental-memory'
+import { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
 import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
 import { AttachmentStore } from '@moonweaveai/dsh-attachment'
 import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/dsh-attachment'
@@ -151,7 +152,7 @@ class CatalogMemory extends MemoryService {
 }
 
 /** Resident link for the memory tools' schema harvest. */
-class CatalogResidentMemory extends ToolMemory.ResidentMemoryLink {
+class CatalogResidentMemory extends ResidentMemoryLink {
   residentOf(): Promise<never> {
     return Promise.reject(new Error('gen-tool-catalog: residents are unavailable during schema harvest'))
   }

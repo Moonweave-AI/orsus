@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Zero-dependency time vocabulary with two parts. The `Clock` port lets time-driven code read the current instant and schedule timers through one injected option, so tests pass a deterministic clock instead of patching globals; `systemClock` is the platform implementation. The zone vocabulary serves the wire boundaries that accept a caller's time zone. `canonicalClientTimeZone` admits `UTC` or an IANA `Area/Location` name and answers the platform-canonical spelling of it, so an alias never reaches a durable record: a zone identity is stored on messages and re-derived later by another process, where an alias would not compare equal. Zone validation canonicalizes only and owns no failure vocabulary, because each boundary throws its own domain code. The library formats no time.
+Inject a `Clock` to read the current instant and schedule timers. Use `systemClock` in production and a deterministic clock in tests. At a wire boundary, call `canonicalClientTimeZone` to validate `UTC` or an IANA `Area/Location` name and store its canonical spelling. Callers own the error for an unusable zone. This library has no dependencies and does not format times.
 
 ## Table of Contents
 
@@ -66,7 +66,7 @@ import { canonicalClientTimeZone, systemClock } from '@moonweaveai/dsh-util-time
 <a id="model-experience"></a>
 ## Model Experience
 
-The clock has no model-visible effect of its own. The zone vocabulary affects the model indirectly, through the consumer that records a canonical zone on a durable message, from which `dsh-time-context` renders the turn's model-visible zone instruction and timestamp.
+Indirectly, through the consumer that records a canonical zone on a durable message, from which `dsh-time-context` renders the turn's zone instruction and timestamp; the clock port has no model-visible effect.
 
 #### KV Cache effect
 

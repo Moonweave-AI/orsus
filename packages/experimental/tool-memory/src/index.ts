@@ -9,13 +9,10 @@ import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-experimental-memory'
 import type {} from '@moonweaveai/dsh-tools'
 import { assertConsistentLimits } from './limits.ts'
-import type {} from './link.ts'
 import { createCallSources, createMemoryTools } from './tools.ts'
 
 export { MemoryToolError } from './errors.ts'
 export type { MemoryToolErrorCode } from './errors.ts'
-export { ForgetRequestId, ResidentMemoryLink } from './link.ts'
-export type { ForgetReceipt, ForgetRequest, ForgetRequestStatus } from './link.ts'
 export type { MemoryToolLimits } from './limits.ts'
 
 /** Cordis plugin name. */

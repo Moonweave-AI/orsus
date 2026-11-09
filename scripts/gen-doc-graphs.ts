@@ -902,14 +902,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service.',
   },
   {
-    key: 'residentMemory',
-    pkg: 'experimental-tool-memory',
-    title: 'Memory tool resident link',
-    mode: 'seam',
-    consumers: ['experimental-tool-memory'],
-    note: 'Names the resident that owns the calling Session and records pending forget requests; the resident package is the intended provider, and the memory tools are its only consumer.',
-  },
-  {
     key: 'claudeCodeMods',
     pkg: 'experimental-claude-code-mods',
     title: 'Claude Code mods bridge',
@@ -999,6 +991,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['webhook-github'],
     note: 'Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state.',
+  },
+  {
+    key: 'residentMemory',
+    pkg: 'experimental-resident',
+    title: 'Resident memory request service',
+    mode: 'core',
+    consumers: ['experimental-tool-memory'],
+    note: 'Resolves durable resident Session ownership and records pending withdrawal requests after a current-fact check.',
   },
   {
     key: 'residents',

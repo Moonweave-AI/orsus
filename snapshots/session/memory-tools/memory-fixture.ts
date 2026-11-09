@@ -2,7 +2,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import { MemoryError, ResidentId, type FactId } from '@moonweaveai/dsh-experimental-memory'
-import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/dsh-experimental-tool-memory'
+import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/dsh-experimental-resident'
 import { InMemoryMemory } from '../../../packages/experimental/memory/tests/in-memory-memory.ts'
 
 export const name = 'memory-tools-fixture'
