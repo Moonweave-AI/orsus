@@ -464,6 +464,77 @@ test('limits Home tasks to five, then expands and sorts its independent query vi
   }
 }, 60_000)
 
+test('restores the latest stored cell after returning to a conflicting draft', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Shared measurements')
+    const controller = host.ctx.spaceController
+    const record = { spaceId: space.id, actorId: 'owner', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const { page: database } = await controller.createPage({ ...record, kind: 'organization', title: 'Measurement catalog' })
+    const { page: notes } = await controller.createPage({ ...record, kind: 'content', title: 'Method notes',
+      text: 'The team calibrates the meter before taking a reading.' })
+    const definition = await controller.defineDatabase({ pageId: database.id, actorId: 'owner',
+      properties: [{ name: 'Reading', type: 'number' }] })
+    const reading = definition.database.properties[0]
+    if (reading === undefined) throw new Error('The database did not retain the reading column')
+    const { page: row } = await controller.submitForm({ actorId: 'owner', databasePageId: database.id,
+      title: 'Monday reading', values: [{ propertyId: reading.id, text: '4' }] })
+    const setProperty = vi.fn(host.api.setProperty)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/setProperty': whileOpen(setProperty),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    const catalog = await sidebar.findByRole('button', { name: database.title }, { timeout: 5000 })
+    const input = { name: reading.name }
+    fireEvent.click(catalog)
+    const original = await web.findByRole('spinbutton', input, { timeout: 5000 })
+    expect(original).toHaveProperty('value', '4')
+    fireEvent.focus(original)
+    fireEvent.change(original, { target: { value: '7' } })
+    const property = { pageId: row.id, propertyId: reading.id, actorId: 'owner' }
+    await controller.setProperty({ ...property, text: '9', expectedText: '4' })
+    fireEvent.blur(original)
+    await web.findByText('property value changed; refresh before saving', {}, { timeout: 5000 })
+    await expect.poll(() => original.getAttribute('aria-invalid'), { timeout: 5000 }).toBe('true')
+    const stored = () => host.space.snapshot(space.id).propertyValues.find(value =>
+      value.pageId === row.id && value.propertyId === reading.id)?.text
+    expect(stored()).toBe('9')
+
+    fireEvent.click(sidebar.getByRole('button', { name: notes.title }))
+    await web.findByText('The team calibrates the meter before taking a reading.', {}, { timeout: 5000 })
+    expect(web.queryByRole('spinbutton', input)).toBeNull()
+    fireEvent.click(catalog)
+    const reopened = await web.findByRole('spinbutton', input, { timeout: 5000 })
+    if (!(reopened instanceof HTMLInputElement)) throw new Error('The restored cell did not render a number input')
+    expect(reopened).not.toBe(original)
+    expect(reopened).toHaveProperty('value', '7')
+    expect(reopened.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.click(web.getByRole('button', { name: en['editor.restoreServer'] }))
+    await expect.poll(() => reopened.getAttribute('aria-invalid'), { timeout: 5000 }).toBe('false')
+    await expect.poll(() => reopened.value, { timeout: 5000 }).toBe('9')
+    expect(web.queryByRole('button', { name: en['editor.restoreServer'] })).toBeNull()
+    expect(setProperty).toHaveBeenCalledExactlyOnceWith({ ...property, text: '7', expectedText: '4', previewId: null })
+
+    fireEvent.focus(reopened)
+    fireEvent.change(reopened, { target: { value: '11' } })
+    fireEvent.blur(reopened)
+    await expect.poll(stored, { timeout: 5000 }).toBe('11')
+    await expect.poll(() => reopened.hasAttribute('disabled'), { timeout: 5000 }).toBe(false)
+    expect(setProperty).toHaveBeenLastCalledWith({ ...property, text: '11', expectedText: '9', previewId: null })
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('saves title metadata and confirms column removal after a stale schema', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host
