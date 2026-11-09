@@ -149,6 +149,105 @@ describe('space comment persistence', () => {
     expect(comments.find(comment => comment.id === child.id)).toMatchObject({ body: 'A reply', parentId: root.id, revisionId: page.revision.id })
   })
 
+  it('accepts only readable exact attachment revisions on active pages in the discussion Space', async () => {
+    const { registry, space, reopen } = await boot()
+    const other = await registry.createSpace('Other Space')
+    const author = await registry.inviteMember(space.id, null, 'Author', 'member', 'fixture-password')
+    await registry.setMember(other.id, author.principalId, 'member')
+    const page = await registry.createPage({ spaceId: space.id, title: 'Discussion', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Original discussion' })
+    const request = { pageId: page.page.id, revisionId: page.revision.id, anchor: 'page', authorId: author.principalId,
+      body: 'See the original attachment.' }
+    const upload = (spaceId: string, fileName: string) => registry.upload({ spaceId, fileName, parentId: null,
+      mediaType: 'text/plain', data: Buffer.from(fileName).toString('base64'), authorId: 'owner' })
+    const local = await upload(space.id, 'review.txt')
+    const discarded = await upload(space.id, 'discarded.txt')
+    const foreign = await upload(other.id, 'foreign.txt')
+    const later = await registry.appendRevision(local.page.id, local.revision.id, { text: 'Later private revision' })
+    await registry.trashPage(discarded.page.id)
+    await registry.setAudience(local.page.id, 'private', 'owner')
+    const attach = (pageId: string, revisionId: string) => registry.addComment({ ...request, attachments: [{ pageId, revisionId }] })
+    const unavailable = { code: 'page/forbidden', message: 'a comment attachment must be available in this space' }
+    expect(registry.resolveReadableRevision(foreign.page.id, author.principalId)?.id).toBe(foreign.revision.id)
+    await expect(attach(foreign.page.id, foreign.revision.id)).rejects.toMatchObject(unavailable)
+    await expect(attach(discarded.page.id, discarded.revision.id)).rejects.toMatchObject(unavailable)
+    await expect(attach(local.page.id, discarded.revision.id)).rejects.toThrow('is not on page')
+    await expect(attach(local.page.id, local.revision.id)).rejects.toMatchObject({ code: 'page/forbidden' })
+    const grant = { pageId: local.page.id, actorId: 'owner', granteePrincipalId: author.principalId,
+      actions: ['read'] as const, pinRevisionId: local.revision.id, expiresAt: null, previewId: null }
+    await registry.share({ ...grant, previewId: await registry.share(grant) })
+    await expect(attach(local.page.id, later.id)).rejects.toMatchObject({ code: 'page/forbidden' })
+    expect(registry.listComments(page.page.id)).toEqual([])
+    expect(registry.snapshot(space.id).notices.filter(notice => notice.pageId === page.page.id)).toEqual([])
+    const { comment } = await attach(local.page.id, local.revision.id)
+
+    const restored = await reopen()
+    expect(restored.snapshot(space.id, author.principalId).comments).toMatchObject([{
+      id: comment.id, revisionId: page.revision.id, attachments: [{ pageId: local.page.id, revisionId: local.revision.id }],
+    }])
+    expect(restored.resolveReadableRevision(local.page.id, author.principalId, later.id)).toBeUndefined()
+    await restored.trashPage(page.page.id)
+    await expect(restored.addComment(request))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'the discussion page is not active' })
+    expect(restored.listComments(page.page.id)).toHaveLength(1)
+  })
+
+  it('checks nested fixed-revision ranges and publishes one explicit AI mention with active directory mentions', async () => {
+    const { ctx, registry, space, reopen } = await boot()
+    const author = await registry.inviteMember(space.id, null, 'Author', 'member', 'fixture-password')
+    const reader = await registry.inviteMember(space.id, null, 'Reader', 'member', 'fixture-password')
+    const removed = await registry.inviteMember(space.id, null, 'Former reader', 'member', 'fixture-password')
+    await registry.removeMember(space.id, 'owner', removed.principalId)
+    const agent = (name: string) => registry.upsertAgent({ spaceId: space.id, name, duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const chosen = await agent('Reviewer')
+    const second = await agent('Analyst')
+    const page = await registry.createPage({ spaceId: space.id, title: 'Source discussion', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', blocks: [{ id: 'notes', type: 'toggle', text: 'Notes',
+        children: [{ id: 'excerpt', type: 'paragraph', text: 'Retained excerpt' }, { id: 'line', type: 'divider' }] }] })
+    const head = await registry.appendRevision(page.page.id, page.revision.id, { text: 'New working text' })
+    const request = { pageId: page.page.id, revisionId: page.revision.id, anchor: 'excerpt', anchorUnit: 'block' as const,
+      authorId: author.principalId, body: `@${second.name} Please review the fixed source.` }
+    const valid = { blockId: 'excerpt', start: 0, end: 8 }
+    const mentions: string[] = []
+    ctx.on('space/comment-mentioned', (event) => { mentions.push(event.agent.id) })
+    for (const ranges of [[], [{ ...valid, start: -1 }], [{ ...valid, start: 0.5 }], [{ ...valid, end: 0 }],
+      [{ ...valid, end: 2.5 }], [{ ...valid, blockId: 'line' }]]) {
+      await expect(registry.addComment({ ...request, selection: { quote: 'Retained', ranges } }))
+        .rejects.toMatchObject({ code: 'page/forbidden', message: 'a comment selection must refer to text in its fixed revision' })
+    }
+    await expect(registry.addComment({ ...request, revisionId: head.id, selection: { quote: 'Retained', ranges: [valid] } }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'a comment selection must refer to text in its fixed revision' })
+    await expect(registry.addComment({ ...request, mentionedPrincipalIds: [removed.principalId] }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'a mention must identify an active space member' })
+    await expect(registry.addComment({ ...request, mentionedPrincipalIds: [chosen.id, second.id] }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'a comment may request one AI reply at a time' })
+    await registry.setAudience(chosen.pageId, 'private', 'owner')
+    await expect(registry.addComment({ ...request, mentionedPrincipalIds: [chosen.id] }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'the page grant does not allow that' })
+    expect(mentions).toEqual([])
+    expect(registry.listComments(page.page.id)).toEqual([])
+    const grant = { pageId: chosen.pageId, actorId: 'owner', granteePrincipalId: author.principalId,
+      actions: ['read', 'comment'] as const, expiresAt: null, previewId: null }
+    await registry.share({ ...grant, previewId: await registry.share(grant) })
+    const selection = { quote: 'Retained', ranges: [valid] }
+    const result = await registry.addComment({ ...request, selection, mentionedPrincipalIds: [chosen.id, chosen.id, reader.principalId] })
+    expect(result).toMatchObject({ mentioned: true, comment: { selection, mentionAgentId: chosen.id, replyState: 'pending',
+      mentionedPrincipalIds: [chosen.id, reader.principalId] } })
+    expect(mentions).toEqual([chosen.id])
+    await expect(registry.addComment({ ...request, parentId: result.comment.id, revisionId: head.id }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'a reply must retain its parent page and revision' })
+    await registry.addReply(result.comment.id, 'Reviewed the retained excerpt.', 'discussion-reply')
+
+    const restored = await reopen()
+    expect(restored.listComments(page.page.id)).toMatchObject([
+      { id: result.comment.id, selection, revisionId: page.revision.id, mentionAgentId: chosen.id, replyState: 'answered' },
+      { parentId: result.comment.id, selection, revisionId: page.revision.id, authorId: chosen.id },
+    ])
+    expect(restored.snapshot(space.id, reader.principalId).notices.filter(notice => notice.recipientPrincipalId === reader.principalId))
+      .toMatchObject([{ kind: 'mention', pageId: page.page.id, summary: request.body }])
+  })
+
   it('marks an interrupted mention failed on restart without emitting another model request', async () => {
     const { registry, space, directory, reopen } = await boot()
     const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Reviewer', duty: 'Review', instructions: '',
@@ -284,6 +383,28 @@ describe('space comment persistence', () => {
 })
 
 describe('space writes on SQLite', () => {
+  it('updates a block foreground while preserving its saved background across reopen', async () => {
+    const { registry, space, reopen } = await boot()
+    const page = await registry.createPage({ spaceId: space.id, title: 'Styled text', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', blocks: [
+        { id: 'excerpt', type: 'paragraph', text: 'Evidence' }, { id: 'footer', type: 'paragraph', text: 'Notes' },
+      ] })
+    await registry.setBlockColor(page.page.id, 'excerpt', '#102030', '#fff0d0')
+    await registry.setBlockColor(page.page.id, 'footer', '#345678')
+    expect(registry.snapshot(space.id).blockStyles).toEqual(expect.arrayContaining([
+      expect.objectContaining({ pageId: page.page.id, blockId: 'excerpt', color: '#102030', backgroundColor: '#fff0d0' }),
+    ]))
+    await registry.setBlockColor(page.page.id, 'excerpt', '#203040')
+    const restored = await reopen()
+    const styles = restored.snapshot(space.id).blockStyles
+    expect(styles).toHaveLength(2)
+    expect(styles.find(style => style.blockId === 'excerpt')).toMatchObject({
+      pageId: page.page.id, color: '#203040', backgroundColor: '#fff0d0',
+    })
+    expect(styles.find(style => style.blockId === 'footer')).toMatchObject({ pageId: page.page.id, color: '#345678' })
+    expect(restored.getPage(page.page.id)?.headRevisionId).toBe(page.revision.id)
+  })
+
   it('projects conversation locations from live page ancestry and explicit project mounts after reopening', async () => {
     const { registry, space, reopen } = await boot()
     const primary = await registry.attachMount(space.id, 'project-first', 'First project', null)
