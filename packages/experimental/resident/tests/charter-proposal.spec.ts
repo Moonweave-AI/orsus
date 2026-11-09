@@ -74,7 +74,7 @@ describe('resident charter proposals', () => {
         entered.resolve(undefined)
         await release.promise
         checked.push({ principal: ref.principal, at: ref.at.getTime(), requestId: ref.requestId })
-        return 'accepted'
+        return 'accepted' as const
       },
     })
 
@@ -120,7 +120,7 @@ describe('resident charter proposals', () => {
       async verifyApproval() {
         entered.resolve(undefined)
         await release.promise
-        return 'accepted'
+        return 'accepted' as const
       },
     })
 
