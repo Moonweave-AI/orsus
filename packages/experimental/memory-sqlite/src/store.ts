@@ -188,6 +188,19 @@ export class MemoryStore {
   }
 
   /**
+   * Check the owner and validity interval of one fact without changing its recall weight or use time.
+   * @param resident - resident whose fact is addressed.
+   * @param fact - exact fact id.
+   * @param now - sampled provider time in epoch milliseconds.
+   * @returns whether the resident owns the fact and it holds at `now`.
+   */
+  hasCurrentFact(resident: ResidentId, fact: FactId, now: number): boolean {
+    return this.db.prepare(`SELECT 1 FROM facts
+      WHERE id = ? AND resident = ? AND valid_from <= ? AND (invalid_at IS NULL OR invalid_at > ?)`)
+      .get(fact, resident, now, now) !== undefined
+  }
+
+  /**
    * Collect the facts any recall index surfaces, restricted to the resident, the instant, and the trust levels.
    * @param plan - the resolved query.
    * @returns one candidate per fact with its text rank, vector similarity, and entity hit.

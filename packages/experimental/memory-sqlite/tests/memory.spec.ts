@@ -297,6 +297,21 @@ describe('ranking', () => {
   })
 })
 
+it('checks current ownership at both interval edges without changing facts', async () => {
+  const { memory, clock } = await mount()
+  const fact = await memory.remember(write('eligible', { validFrom: day(11) }))
+  await memory.invalidate(fact, day(13), 'withdrawn', owner)
+  await expect(memory.hasCurrentFact(alice, fact)).resolves.toBe(false)
+  clock.set(day(11))
+  await expect(memory.hasCurrentFact(alice, fact)).resolves.toBe(true)
+  await expect(memory.hasCurrentFact(bob, fact)).resolves.toBe(false)
+  await expect(memory.hasCurrentFact(alice, FactId('missing'))).resolves.toBe(false)
+  clock.set(new Date(day(13).getTime() - 1))
+  await expect(memory.hasCurrentFact(alice, fact)).resolves.toBe(true)
+  clock.set(day(13))
+  await expect(memory.hasCurrentFact(alice, fact)).resolves.toBe(false)
+})
+
 describe('listCurrent', () => {
   it('pages the facts that hold now by later valid-from, then smaller id, and keeps the cursor valid after an invalidation', async () => {
     const { memory } = await mount()

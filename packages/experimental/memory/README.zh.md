@@ -36,6 +36,7 @@ kind: "package-reference"
 | `invalidate(id, at, reason, actor)` | 自 `at` 起使事实退出召回，但不删除 |
 | `consolidate(resident, window)` | 合并重复、使被矛盾的事实失效、衰减未使用的事实、刷新自我摘要 |
 | `listCurrent(resident, page)` | 当前成立的事实，最新优先，分页返回 |
+| `hasCurrentFact(resident, fact)` | 指定事实是否归该常驻 agent 所有且在 provider 的当前时刻成立 |
 | `recordEpisode(episode)` | 存储某个 Session 事件区间的摘要 |
 
 ### 事实与时间
@@ -64,7 +65,7 @@ kind: "package-reference"
 
 | Code | 触发条件 |
 |---|---|
-| `MEMORY_INVALID_REQUEST` | limit、分页、日期或时间窗超出范围 |
+| `MEMORY_INVALID_REQUEST` | 输入超出允许范围，或 provider 不支持请求的操作 |
 | `MEMORY_INVALID_INTERVAL` | `at` 早于该事实的 `validFrom` |
 | `MEMORY_FACT_NOT_FOUND` | 事实 id（包括 `supersedes` 或 `after`）未知 |
 | `MEMORY_FACT_ALREADY_INVALID` | 该事实已有 `invalidAt` |
@@ -72,7 +73,7 @@ kind: "package-reference"
 
 ### 编写 provider
 
-继承 `MemoryService`，实现这六个方法，并组合下列函数，使每个 provider 以相同方式排序与过滤：
+继承 `MemoryService`，实现必需方法，并覆写 `hasCurrentFact` 以支持按 ID 精确查询当前事实。继承的方法以 `MEMORY_INVALID_REQUEST` 拒绝。组合下列函数，使每个 provider 以相同方式排序与过滤：
 
 - `resolveRecallQuery(query, now)` 应用默认值（`asOf`、`entities`、`minTrust`），并拒绝非正的 `limit` 或无效的 `asOf`。
 - `scoreFact(fact, relevance, untrustedWeight)` 构造带可信度加权与标记的 `MemoryItem`。

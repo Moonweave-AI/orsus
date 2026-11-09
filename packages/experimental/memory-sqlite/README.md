@@ -57,6 +57,8 @@ The embedder and a replacement clock are constructor options, not configuration:
 
 ### Facts and time
 
+The provider samples its clock once for `hasCurrentFact` and reads the exact resident and fact id at that instant. Missing, foreign, and inactive facts all return false.
+
 A fact holds from `valid_from` inclusive until `invalid_at` exclusive. `created_at` records when the row was written. `invalidate` sets `invalid_at`, `invalidated_by`, and `invalid_reason` and never deletes a row, so `recall` with an earlier `asOf` returns a fact that was invalidated later, and `recall` at or after `invalid_at` does not. A write with `supersedes` invalidates the named fact at the new `validFrom` in the same transaction; if that fails, no fact is stored. The named fact must share at least one entity with the new fact, compared case- and space-insensitively without aliases; otherwise the write fails with `MEMORY_SQLITE_SUPERSEDES_UNRELATED`, which names the fact in `fact`, and nothing changes. The shared [failure codes](../memory/README.md) apply, and each leaves the file unchanged.
 
 ### Recall

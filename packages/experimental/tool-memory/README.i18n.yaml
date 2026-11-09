@@ -1,0 +1,76 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-memory/README.md
+/:
+  en: bfa7f5ee58b1afa8
+  zh: bc3ae0bf8236cbf1
+/moonweaveai-dsh-experimental-tool-memory:
+  en: b1436bd1b9be6221
+  zh: fc24a47813852976
+/moonweaveai-dsh-experimental-tool-memory/summary:
+  en: e014c74f97cf09cc
+  zh: 713607824967683c
+/moonweaveai-dsh-experimental-tool-memory/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 1db86285abf6c499
+/moonweaveai-dsh-experimental-tool-memory/use-this-package:
+  en: 2c0aec7c0fe2e750
+  zh: 02196afece9c2c79
+/moonweaveai-dsh-experimental-tool-memory/use-this-package/what-the-tools-do:
+  en: ba474c20e3a1d508
+  zh: 4feab73d0b240a40
+/moonweaveai-dsh-experimental-tool-memory/use-this-package/forget-request-validation:
+  en: 80068186bd1ebd66
+  zh: 038f52b63bbcba59
+/moonweaveai-dsh-experimental-tool-memory/understand-the-implementation:
+  en: 79a46883d6debfd1
+  zh: 37a19ed4a10746f5
+/moonweaveai-dsh-experimental-tool-memory/further-exploration:
+  en: 9b991a300dc380ce
+  zh: cbf4d58abd03fba8
+/moonweaveai-dsh-experimental-tool-memory/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-tool-memory/model-experience/recall-tool:
+  en: 5664bfcded4dc891
+  zh: 4fcf0d44b6edaba2
+/moonweaveai-dsh-experimental-tool-memory/model-experience/recall-tool/what-the-model-sees:
+  en: de9cd1191ca1794f
+  zh: d19e1f6dce14a34b
+/moonweaveai-dsh-experimental-tool-memory/model-experience/recall-tool/token-effect:
+  en: 00bf12aacbf2f345
+  zh: b13d8b2e066f767d
+/moonweaveai-dsh-experimental-tool-memory/model-experience/recall-tool/kv-cache-effect:
+  en: 3bdffbf4854f2185
+  zh: 8f197fed0f4310c6
+/moonweaveai-dsh-experimental-tool-memory/model-experience/remember-tool:
+  en: 083d93daed2a07a8
+  zh: 3f68b53add2e54f6
+/moonweaveai-dsh-experimental-tool-memory/model-experience/remember-tool/what-the-model-sees:
+  en: 61fd66639edf36a5
+  zh: 5098f62317312366
+/moonweaveai-dsh-experimental-tool-memory/model-experience/remember-tool/token-effect:
+  en: e84b0588761c622a
+  zh: 7636b70b016f803c
+/moonweaveai-dsh-experimental-tool-memory/model-experience/remember-tool/kv-cache-effect:
+  en: 3bdffbf4854f2185
+  zh: 8f197fed0f4310c6
+/moonweaveai-dsh-experimental-tool-memory/model-experience/request-forget-tool:
+  en: f7ac67e8a58cd034
+  zh: 3dbe3be1992fe0b5
+/moonweaveai-dsh-experimental-tool-memory/model-experience/request-forget-tool/what-the-model-sees:
+  en: 592f842131cb9493
+  zh: 82367c943ac2e2c1
+/moonweaveai-dsh-experimental-tool-memory/model-experience/request-forget-tool/token-effect:
+  en: db733a3199657613
+  zh: e05c2234eb4a4e2e
+/moonweaveai-dsh-experimental-tool-memory/model-experience/request-forget-tool/kv-cache-effect:
+  en: 3bdffbf4854f2185
+  zh: 8f197fed0f4310c6
+/moonweaveai-dsh-experimental-tool-memory/known-limitations-and-deferred-work:
+  en: 46e9a2b2edae9572
+  zh: 1febcc861bfe2582
+/moonweaveai-dsh-experimental-tool-memory/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

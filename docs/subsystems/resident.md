@@ -2,7 +2,7 @@
 
 English | [中文](resident.zh.md)
 
-The resident subsystem keeps agent identities that outlive Sessions. `ctx.residents` owns the resident records and their charter revisions in the `resident` storage domain; it starts no Agent and adds nothing to model requests. The [resident Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) records the design, and the [package contract](../../packages/experimental/resident/README.md) records configuration and limits.
+The resident subsystem keeps agent identities that outlive Sessions. `ctx.residents` owns the resident records and their charter revisions in the `resident` storage domain. `openThread` creates or resumes Agents without adding resident identity to model requests. The [resident Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) records the design, and the [package contract](../../packages/experimental/resident/README.md) records configuration and limits.
 
 ## Shared values
 
@@ -37,6 +37,10 @@ The packages that own presets, skills, Space objects, members, and approval requ
 
 `provision` creates a resident at revision 1 and fails with `ResidentLimitReached` when `maxResidents` non-archived residents exist. `archive` ends the resident; its charter stays readable and archived residents do not count toward the limit. `onChange` listeners run after the change is durable; a listener that throws or returns a rejected promise is logged and does not affect the change or other listeners. Input that violates the stored record schemas rejects with `ResidentInputInvalid` before anything is written; charter validation runs after that check.
 
+## Work threads
+
+The `resident_thread` table is keyed by Session id. Each row records the owning resident, topic key, kind, open or closed state, and the time of the last open request or transition to idle. A resident and topic key have one row across idle closure and reopening. The binding lives in this table, so copying Session history does not create a resident thread. See the [package reference](../../packages/experimental/resident/README.md#work-threads) for topic key rules and idle closing.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -44,6 +48,35 @@ The packages that own presets, skills, Space objects, members, and approval requ
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxresidentmemory--residentmemorylink-abstract-seam"></a>
+
+### `ctx.residentMemory` — `ResidentMemoryLink` (abstract seam)
+
+Resident capabilities used by memory tools.
+
+```ts cordis-catalog
+/**
+ * Resolve the resident that owns a durable resident-thread Session, including an idle-closed Session.
+ * @param session - the exact Session id.
+ * @returns the resident, or undefined for an unbound Session, fork, or archived resident.
+ */
+abstract residentOf(session: SessionId): Promise<ResidentId | undefined>
+
+/**
+ * Record one pending request per resident and fact for review. Applying an approval owns fact withdrawal.
+ * @param request - the resident, fact, reason, and the Session and event that carried the request.
+ * @returns the identity of the recorded or already pending request.
+ * @throws {MemoryError} `MEMORY_FORBIDDEN` when the Session does not belong to the non-archived resident,
+ * `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive, or `MEMORY_INVALID_REQUEST`
+ * when this provider is closing or there is no capable memory service.
+ */
+abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/experimental/resident/src/memory-link.ts`](../../packages/experimental/resident/src/memory-link.ts)
 
 <a id="ctxresidents--residentservice"></a>
 
@@ -105,11 +138,20 @@ list(): readonly ResidentView[]
 amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, approval?: ApprovalRef, ): Promise<ResidentView>
 
 /**
- * Open or resume the Agent that works a topic for a resident.
+ * Return the Agent of the resident's thread for a topic key. A stored thread
+ * reopens on its existing Session. A new topic creates a Session with the
+ * charter preset and the deployment default model. The
+ * topic key fixes the thread kind: `main`, `triage:YYYY-MM-DD`,
+ * `maintenance:YYYY-MM-DD`, or `work` for any other key. Concurrent calls for
+ * one key receive the same Agent.
  * @param id - resident that owns the thread.
- * @param topic - topic the thread works.
+ * @param topic - topic key of the thread.
  * @returns the thread's Agent.
- * @throws ResidentThreadsUnavailable always; this registry has no work threads.
+ * @throws ThreadTopicInvalid when the topic key names no valid thread.
+ * @throws ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.
+ * @throws ResidentThreadsClosed when the resident plugin unloads.
+ * @throws ResidentNotFound when no resident has that id.
+ * @throws ResidentArchived when the resident is archived.
  */
 openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 

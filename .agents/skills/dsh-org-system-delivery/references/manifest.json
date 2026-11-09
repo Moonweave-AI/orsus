@@ -269,12 +269,14 @@
    "B",
    "tool-resident 模型工具",
    [
-    "P1-B2"
+    "P1-B2",
+    "P1-B3"
    ],
    [
-    "packages/experimental/tool-resident"
+    "packages/experimental/tool-resident",
+    "packages/experimental/resident"
    ],
-   "读取自身章程、起草修订（不能直接提交权限类修改）",
+   "按调用 Session 查找常驻 Agent，读取自身章程，持久保存独立编号的修订草案，原子迁移已应用修订",
    "README Model Experience · gen-tool-catalog",
    "test:coverage · test:snapshot",
    "Agent 无法直接提交权限修改",
@@ -289,12 +291,13 @@
    [
     "P1-B4",
     "P1-B7",
-    "P1-B9"
+    "P1-B9",
+    "resident-profile-host"
    ],
    [
     "packages/experimental/org-profile"
    ],
-   "cordis.patch.yml 在 dsh-base 之后组合 resident、memory、工具",
+   "cordis.patch.yml 在 dsh-base 之后组合 resident、memory、工具和常驻 Agent 档案控制器",
    "profile README 三件套 · gen-official-bundle-catalog",
    "verify-cordis-config · loader-smoke",
    "dsh --profile 可启动并创建常驻 Agent",
@@ -385,13 +388,12 @@
    "U",
    "Agent 档案与记忆页",
    [
-    "P1-B2",
-    "P1-B6"
+    "resident-profile-host"
    ],
    [
     "packages/experimental/client-ui-resident"
    ],
-   "章程、职责、自治矩阵、记忆事实（可标错）、线程列表",
+   "通过 Host 控制器读取章程、职责、自治矩阵、记忆事实和线程，提交事实纠错和章程草案",
    "README 三件套 · locale · gen-client-catalog",
    "客户端单测 · verify-client-ui-i18n · GIF",
    "标错后事实在当前时间失效",

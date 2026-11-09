@@ -57,6 +57,8 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 
 ### 事实与时间
 
+`hasCurrentFact` 从 provider 的时钟取样一次，并在该时刻按常驻 agent 与事实 ID 精确读取。不存在、不归该常驻 agent 所有或未生效的事实均返回 false。
+
 事实自 `valid_from`（含）起成立，至 `invalid_at`（不含）止。`created_at` 记录该行的写入时间。`invalidate` 设置 `invalid_at`、`invalidated_by` 与 `invalid_reason`，从不删除记录，因此以更早的 `asOf` 调用 `recall` 会返回后来被失效的事实，而在 `invalid_at` 当时或之后调用则不会。携带 `supersedes` 的写入会在同一事务中于新的 `validFrom` 使被指明的事实失效；若失败，则不存储任何事实。被指明的事实必须与新事实至少共享一个实体（比较时忽略大小写与首尾空白，不计别名）；否则写入以 `MEMORY_SQLITE_SUPERSEDES_UNRELATED` 失败，并在 `fact` 中指明该事实，且不改变任何内容。共享的[失败 code](../memory/README.zh.md) 同样适用，且每个都使文件保持不变。
 
 ### 召回

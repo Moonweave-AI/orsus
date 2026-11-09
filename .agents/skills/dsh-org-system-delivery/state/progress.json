@@ -18,68 +18,26 @@
   "verify-P0-5-docs",
   "verify-clock-port-1",
   "verify-P1-B6",
-  "resident-catalog-fix"
+  "resident-catalog-fix",
+  "approved-designs",
+  "P1-B3",
+  "resident-memory-link",
+  "P1-B7",
+  "P1-B4"
  ],
  "inProgress": {
-  "P1-B7": {
-   "branch": "org/P1/P1-B7",
-   "worktree": "../cantilune-org-worktrees/P1-B7",
-   "note": "Source-event fix reviewed and committed on its package branch. Focused memory-tools keyless replay passed on retry. All 46 focused tests passed with 100% coverage; export JSDoc and unknown-cast checks passed. Merge depends on resident-memory-link after parked P1-B3."
-  },
-  "P1-B3": {
-   "branch": "org/P1/P1-B3",
-   "worktree": "../cantilune-org-worktrees/P1-B3",
-   "note": "Owner approved preserving the same Session after idle close. Resume implementation from the existing worktree."
-  },
-  "approved-designs": {
-   "branch": "org/P1/approved-designs",
-   "worktree": "../cantilune-org-worktrees/approved-designs",
-   "note": "Apply the approved design drafts and reconcile the manifest; P1-B9 and U1-5 wait on P1-B3."
-  }
- },
- "parked": {
-  "U1-5": {
-   "condition": 6,
-   "evidence": "The client-only scope lacks a Host RPC and a thread-list service, and the inbox is introduced in P2. Memory invalidation requires trusted actor and resident/fact scoping.",
-   "decision": "Approve a Host controller and its authorization, ownership, and dependencies.",
-   "recommendation": "Use a Host-resolved human principal, current persona-page ACL, and resident-bound fact checks. Add P1-B3 and P1-B9 dependencies. Store drafts in P1 and route to the inbox in P2.",
-   "branch": "org/P1/U1-5",
-   "worktree": "../cantilune-org-worktrees/U1-5",
-   "blocks": [],
-   "draft": "reviews/U1-5-proposed.md"
-  },
   "P1-B9": {
-   "condition": 6,
-   "evidence": "Drafts would collide with applied revisions or each other under the existing resident-and-revision key. The current Session has no trusted resident binding until P1-B3 and resident-memory-link land.",
-   "decision": "Approve independent draft identity, base revision rules and trusted proposer binding.",
-   "recommendation": "Use a separate key namespace for drafts in charter_revisions and migrate old rows as applied. Validate draft content and require current-base and protected-field approvals when applying. Resolve the resident through the Host-owned Session binding.",
    "branch": "org/P1/P1-B9",
    "worktree": "../cantilune-org-worktrees/P1-B9",
-   "draft": "reviews/P1-B9-proposed.md",
-   "blocks": [
-    "U1-5",
-    "P1-B10",
-    "P1-Q1"
-   ]
+   "note": "Owner-approved charter draft design. Both resident prerequisite packages are complete and resident paths are free."
   },
   "U1-1": {
-   "condition": 4,
-   "evidence": "record-browser-gif requires a real model round by default for GUI changes. This run has no confirmed no-cost model route, spending is outside authorization, and ffmpeg and ffprobe are missing. Existing focused UI tests also timed out under load.",
-   "decision": "Choose an authorized recording route and make the required media tools available.",
-   "recommendation": "Explicitly allow a fixture-only recording for this renderer interaction or provide a no-cost real model route. Make ffmpeg and ffprobe available. Rerun scoped coverage and build checks before merge.",
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "draft": "org/P1/U1-1",
-   "blocks": [
-    "U1-2",
-    "U1-3",
-    "U1-4",
-    "U1-6",
-    "P1-Q1"
-   ],
-   "review": "Independent review cleared the fix. Single-worker rerun passed 10 focused tests and reached 100% coverage in the two targeted renderer modules. Full affected-package coverage, build:check, and GIF remain open."
+   "note": "Quiet single-worker run passed 978 affected tests with one skip and zero timeouts. Required per-file coverage is below threshold in six changed legacy files. Audit new lines and baseline test ownership. The verified fixture-only GIF and final build/localization checks are available on the worktree."
   }
  },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -112,7 +70,18 @@
   "verify-P0-5-docs merged after independent review. Lead compiled 35 code blocks and 35 paired derivatives scoped to the two README pairs, verified both translation pairs and checked staged whitespace. Builder also executed both revised examples. Repository references check passed after removing bare commit ids from state.",
   "Merged the reviewed clock compatibility and resident catalog repairs. Builder and Lead each verified 99 memory-sqlite tests with 100% coverage. New resident inspection snapshot passed independent review, focused keyless replay, and snapshot corpus policy. Integration doc-sync passed 43 gates, build:artifacts passed 7, and build:check passed 2. The clock testkit importer is recorded in the lockfile.",
   "P1 has no ready unblocked work. P1-B3, P1-B9, U1-1 and U1-5 remain parked. P1-B7 has a reviewed checkpoint waiting for resident-memory-link. G1 remains pending.",
-  "Owner approved all three recorded design amendments. Restarted P1-B3 and scheduled binding design updates. U1-1 recording remains separately parked."
+  "Owner approved all three recorded design amendments. Restarted P1-B3 and scheduled binding design updates. U1-1 recording remains separately parked.",
+  "Owner authorized refreshing only snapshots/session/cordis-inspect-resident/session.v4.jsonl to update the authored inspection recording. Owner also authorized fixture-only U1-1 recording and local installation of ffmpeg and ffprobe. Resumed U1-1.",
+  "Merged the approved designs after independent review, manifest cycle check, and 43 passing doc-sync gates. The 80 manifest rows are preserved; resident-profile-host is an extra dependency.",
+  "Recorded and visually checked the approved fixture-only U1-1 GIF using isolated media binaries. Both build gates and UI i18n passed. Parked U1-1 again under condition 3 after repeated coverage-suite timeouts, including a representative baseline timeout.",
+  "P1-B3 merged after independent re-review. Lead verified 130 resident tests with 100% coverage, built keyless resident inspection replay, all 7 artifact gates, 2 build aggregate checks, and 43 documentation gates. The owner-approved refresh changed only the authored inspection fixture.",
+  "Scheduled resident-memory-link after P1-B3. It owns resident package paths, so other resident-dependent work waits for path clearance.",
+  "Owner approved a scoped read-only current-fact check for forget requests and a uniform error for absent, foreign, or inactive facts. Added memory service and SQLite paths to resident-memory-link.",
+  "Merged resident-memory-link provider after independent re-review, 273 focused tests at 100%, two built keyless inspection replays, all 7 artifact gates, 2 aggregate checks and 43 documentation gates. Resumed P1-B7 consumer and scheduled P1-B4.",
+  "Owner approved the P1-B4 identity amendment. Resume implementation with required runtime context and defer trigger-driven memory recall to P2.",
+  "Merged P1-B7 after independent review, 83 focused tests and 100% tool-memory coverage, built keyless memory-tools replay, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Original Session fixture and sidecars were preserved.",
+  "Merged P1-B4 after independent re-review. Lead ran 229 affected tests at 100% coverage, 3 built keyless replays, all 7 artifact gates, 2 aggregate checks, and 43 documentation gates. Scheduled P1-B9 charter drafts.",
+  "Quiet U1-1 affected run passed 978 tests with one skip, resolving repeated runner timeouts. It measured six changed files below per-file coverage thresholds. Resumed targeted coverage investigation."
  ],
  "extra": {
   "clock-port-1": {
@@ -165,9 +134,12 @@
    "paths": [
     "packages/experimental/resident",
     "packages/experimental/tool-memory/src/link.ts",
-    "packages/experimental/tool-memory/src/index.ts"
+    "packages/experimental/tool-memory/src/index.ts",
+    "packages/experimental/memory",
+    "packages/experimental/memory-sqlite",
+    "docs/subsystems/memory*"
    ],
-   "out": "Move the ResidentMemoryLink Service Definition and ForgetRequestId brand from tool-memory into resident; implement residentOf (from resident threads) and requestForget (pending requests in the resident domain); tool-memory imports them; tests 100%",
+   "out": "Move the ResidentMemoryLink Service Definition and ForgetRequestId brand from tool-memory into resident; implement residentOf (from resident threads) and requestForget (pending requests in the resident domain); tool-memory imports them; tests 100%. Provide a resident-scoped read-only current-fact predicate and a uniform rejection for unavailable facts. Recheck at approval.",
    "mustLandBefore": [
     "P1-B7",
     "P1-B10"
@@ -209,11 +181,40 @@
    ],
    "out": "Apply the approved P1-B3, P1-B9, and U1-5 drafts to the delivery design, including an extra Host controller package and explicit dependencies.",
    "reason": "Owner approved all three draft designs."
+  },
+  "resident-profile-host": {
+   "title": "Authorize resident profiles and memory corrections through a Host controller",
+   "deps": [
+    "P1-B3",
+    "P1-B6",
+    "P1-B9"
+   ],
+   "paths": [
+    "packages/experimental/resident-profile-controller",
+    "packages/experimental/resident",
+    "packages/experimental/memory",
+    "packages/experimental/memory-sqlite",
+    "packages/experimental/README.md",
+    "docs/subsystems/resident*",
+    "docs/subsystems/memory*",
+    "docs/*catalog*.md",
+    "docs/module-graph*.md"
+   ],
+   "out": "Provide the Typert resident profile controller, read-only thread projection, and resident-scoped memory invalidation. Derive the human Space principal from the authenticated invocation, check current persona-page grants for each operation, enforce resident fact ownership, and store P1 charter drafts.",
+   "docs": "Controller README triplet, experimental package list, resident and memory subsystem pairs, and affected catalogs and module graphs. P1-B10 owns org-profile wiring.",
+   "verify": "Focused coverage and Host composition tests for missing or revoked grants, forged actor inputs, cross-resident fact ids, successful correction, and unchanged active revision after drafting. Regenerate Typert and run build:artifacts, build:check, doc-sync, and the applicable keyless snapshot.",
+   "mustLandBefore": [
+    "P1-B10",
+    "U1-5"
+   ],
+   "reason": "Owner-approved U1-5 Host authorization and storage seam."
   }
  },
  "approvedDecisions": {
   "P1-B3": "reviews/P1-B3-proposed.md",
   "P1-B9": "reviews/P1-B9-proposed.md",
-  "U1-5": "reviews/U1-5-proposed.md"
+  "U1-5": "reviews/U1-5-proposed.md",
+  "resident-memory-link": "reviews/resident-memory-link-proposed.md",
+  "P1-B4": "reviews/P1-B4-proposed.md"
  }
 }

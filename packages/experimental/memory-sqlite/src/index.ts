@@ -269,6 +269,12 @@ export class SqliteMemory extends MemoryService {
 
   /** @inheritDoc */
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean> {
+    return this.store.hasCurrentFact(resident, fact, this.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async recordEpisode(episode: MemoryEpisode): Promise<void> {
     this.store.insertEpisode(randomUUID(), episode, this.clock.now().getTime())
   }

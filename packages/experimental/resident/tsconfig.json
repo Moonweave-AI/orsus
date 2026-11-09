@@ -9,6 +9,9 @@
   ],
   "references": [
     {
+      "path": "../memory"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {
@@ -27,10 +30,28 @@
       "path": "../../core/agent"
     },
     {
+      "path": "../../core/system-prompt"
+    },
+    {
       "path": "../../storage/storage"
     },
     {
       "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../util/time"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../session/session-persistence"
+    },
+    {
+      "path": "../../core/agent-default-model"
+    },
+    {
+      "path": "../../preset/agent-preset-registry"
     }
   ]
 }

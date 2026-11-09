@@ -1,0 +1,10 @@
+version: 1
+scenario: cordis-inspect-resident-memory
+profile: headless
+composition: advanced
+recording: authored
+header:
+  class: resident-memory-inspection
+  pin: true
+  systemPromptSource: cordis-inspect-jsdoc
+  toolSchemasSource: cordis-inspect-jsdoc

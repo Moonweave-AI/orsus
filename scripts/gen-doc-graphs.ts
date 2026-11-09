@@ -898,6 +898,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Resident memory service',
     mode: 'seam',
     implementations: ['experimental-memory-sqlite'],
+    consumers: ['experimental-tool-memory'],
     note: 'Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service.',
   },
   {
@@ -990,6 +991,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['webhook-github'],
     note: 'Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state.',
+  },
+  {
+    key: 'residentMemory',
+    pkg: 'experimental-resident',
+    title: 'Resident memory request service',
+    mode: 'core',
+    consumers: ['experimental-tool-memory'],
+    note: 'Resolves durable resident Session ownership and records pending withdrawal requests after a current-fact check.',
   },
   {
     key: 'residents',

@@ -9,8 +9,8 @@
   en: 2b4be16f8e2375a8
   zh: c047bc1b9f016318
 /moonweaveai-dsh-experimental-resident/summary:
-  en: 13d0fc50596bb074
-  zh: 533c477d9097fb98
+  en: 7ddb0a99d041306e
+  zh: 86457cff84f3c420
 /moonweaveai-dsh-experimental-resident/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -21,17 +21,20 @@
   en: d8d8825a46d90c00
   zh: d27f8c22db2e868d
 /moonweaveai-dsh-experimental-resident/use-this-package/minimal-configuration:
-  en: 596aa0c4d16e24b7
-  zh: 56eb6df076aff77a
+  en: c4a492f8db7628d3
+  zh: 8f5b58c8f1a61527
 /moonweaveai-dsh-experimental-resident/use-this-package/using-the-service:
-  en: 53ae3427bc2b9b14
-  zh: 4487f4d1dbbdab8b
+  en: 07777ba084429a69
+  zh: c66edc186dcbea69
 /moonweaveai-dsh-experimental-resident/use-this-package/charter-validation-and-approvals:
-  en: 8f4520c2557d0dbc
-  zh: 42dac0037012667e
+  en: af92b9b359364269
+  zh: 9983f4f082c82e1a
+/moonweaveai-dsh-experimental-resident/use-this-package/work-threads:
+  en: 207a944a8aa8d84d
+  zh: 7912ba76b579e17e
 /moonweaveai-dsh-experimental-resident/understand-the-implementation:
-  en: 6d89ecaa48410e66
-  zh: 53a7e862a274e5df
+  en: 87e18da9e8defb66
+  zh: 77225e2dcf446f69
 /moonweaveai-dsh-experimental-resident/further-exploration:
   en: baeed614432710a5
   zh: 9ef1fa76ed55b3d0
@@ -42,17 +45,17 @@
   en: 1c900df58a80bb1a
   zh: 4a3c089474ffdf4d
 /moonweaveai-dsh-experimental-resident/model-experience/durable-resident-records/what-the-model-sees:
-  en: be384625de83eeee
-  zh: 1bbf90aeb27faf9f
+  en: 8d004dd4f4d0c9d8
+  zh: 67d18c86a95adfdd
 /moonweaveai-dsh-experimental-resident/model-experience/durable-resident-records/token-effect:
-  en: 2d6ab1c549d3f683
-  zh: c0f264de06587598
+  en: 122d2a4ebc735d58
+  zh: acf49e47c1ef971a
 /moonweaveai-dsh-experimental-resident/model-experience/durable-resident-records/kv-cache-effect:
-  en: e64194703c192177
-  zh: ece196f170c6c398
+  en: 0d42410bde67626c
+  zh: 880576f36d4d0efd
 /moonweaveai-dsh-experimental-resident/known-limitations-and-deferred-work:
-  en: 81f30fe7ebd8bdd0
-  zh: 3df93065a177e999
+  en: 713121e7cfe41076
+  zh: f9e7212092010937
 /moonweaveai-dsh-experimental-resident/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98
