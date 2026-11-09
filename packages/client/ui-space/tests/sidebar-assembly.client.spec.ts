@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-/** Opening a saved Space page through the mounted Web sidebar. */
+/** Space navigation and actions through the mounted Web sidebar. */
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, onTestFinished, vi } from 'vitest'
 import { act, fireEvent, within } from '@testing-library/react'
 import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
@@ -13,8 +16,10 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { Session } from '@moonweaveai/dsh-session'
 import { SessionId } from '@moonweaveai/dsh-session/types'
+import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
 
@@ -55,8 +60,8 @@ test('opens a saved page from the Web sidebar and selects the visible row', asyn
   expect(visit).toHaveBeenCalledExactlyOnceWith({ pageId: target.page.id, principalId: 'owner' })
 }, 60_000)
 
-test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
-  const host = await api()
+async function guardedHost() {
+  const { dispose, ...host } = await api()
   let closing = false
   const admitted: Promise<unknown>[] = []
   const closed = { ok: false, error: new RemoteError('gateway/internal', 'The test Host is closing', {}) } as const
@@ -69,6 +74,16 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     }
   }
 
+  return { ...host, whileOpen, async dispose() {
+    closing = true
+    await Promise.allSettled(admitted)
+    await dispose()
+  } }
+}
+
+test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
   try {
     const space = await host.space.createSpace('Membership review')
     const observer = await host.space.inviteMember(space.id, null, 'Former observer', 'guest', 'fixture-observer')
@@ -132,8 +147,80 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     expect(remove).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: invited.id, principalId: observer.principalId })
     expect(host.space.snapshot(space.id).members.find(item => item.principalId === observer.principalId)?.status).toBe('removed')
   } finally {
-    closing = true
-    await Promise.allSettled(admitted)
+    await host.dispose()
+  }
+}, 60_000)
+
+test('previews a mounted image and saves an annotation on its retained revision', async ({ mock, start }) => {
+  const root = await mkdtemp(join(tmpdir(), 'cantilune-mounted-preview-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const directory = join(root, 'evidence')
+    await mkdir(directory)
+    const title = 'specimen.png'
+    const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgZGIGAAAOAAeCcsnOAAAAAElFTkSuQmCC'
+    await writeFile(join(directory, title), Buffer.from(data, 'base64'))
+    await host.ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
+    await host.ctx.plugin(WorkspaceRegistry)
+    const workspace = await host.ctx.workspaceRegistry.create(directory, 'Lab evidence')
+    const space = await host.space.createSpace('Specimen analysis')
+    const controller = host.ctx.spaceController
+    const { mount } = await controller.attachMount({ spaceId: space.id, directoryWorkspaceId: workspace.id, label: 'Lab evidence' })
+    const adopted = await controller.adopt({ spaceId: space.id, mountId: mount.id, relativePath: title, title, actorId: 'owner' })
+    const addComment = vi.fn(host.api.addComment)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/addComment': whileOpen(addComment),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const sidebar = await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 })
+    fireEvent.click(await within(sidebar).findByRole('button', { name: title }, { timeout: 5000 }))
+    const image = await web.findByRole('img', { name: en['file.rect'] }, { timeout: 5000 })
+    const src = `data:image/png;base64,${data}`
+    expect(image.getAttribute('src')).toBe(src)
+    const download = web.getByRole('link', { name: en['file.download'] })
+    expect(download.getAttribute('href')).toBe(src)
+    expect(download.getAttribute('download')).toBe(title)
+    const body = within(document.body)
+    fireEvent.click(web.getByRole('button', { name: en['editor.imageExpand'] }))
+    const modal = within(await body.findByRole('dialog', { name: title }, { timeout: 5000 }))
+    expect(modal.getByRole('img', { name: title }).getAttribute('src')).toBe(src)
+    fireEvent.click(modal.getByRole('button', { name: en['confirm.cancel'] }))
+    expect(body.queryByRole('dialog', { name: title })).toBeNull()
+
+    const surface = image.parentElement
+    if (surface === null) throw new Error('The mounted preview did not render a rectangle selection surface')
+    Object.defineProperties(surface, {
+      getBoundingClientRect: { value: () => new DOMRect(10, 20, 200, 100) },
+      setPointerCapture: { value: vi.fn() },
+      releasePointerCapture: { value: vi.fn() },
+    })
+    const pointer = (type: string, x: number, y: number): void => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
+      Object.defineProperty(event, 'pointerId', { value: 1 })
+      fireEvent(surface, event)
+    }
+    pointer('pointerdown', 30, 30)
+    pointer('pointermove', 110, 70)
+    pointer('pointerup', 110, 70)
+    const comments = within(await web.findByRole('complementary', { name: en['comment.action'] }, { timeout: 5000 }))
+    const note = 'The rectangle marks the retained specimen evidence.'
+    fireEvent.change(comments.getByRole('textbox', { name: en['comment.placeholder'] }), { target: { value: note } })
+    fireEvent.click(comments.getByRole('button', { name: en['comment.send'] }))
+    expect(await comments.findByText(note, { exact: true }, { timeout: 5000 })).toBeDefined()
+    const expected = { pageId: adopted.page.id, revisionId: adopted.revision.id, anchor: '10.0,10.0,40.0,40.0', anchorUnit: 'rect',
+      body: note, authorId: 'owner' }
+    expect(addComment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expected))
+    expect(host.space.snapshot(space.id).comments).toContainEqual(expect.objectContaining(expected))
+  } finally {
     await host.dispose()
   }
 }, 60_000)
