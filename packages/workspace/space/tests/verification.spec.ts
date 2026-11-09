@@ -93,6 +93,36 @@ it('coalesces concurrent project executions into one target page and exact case'
   expect(await registry.ensureVerificationCase(input, () => {})).toEqual(first)
 })
 
+it('restores ordered reader visits without exposing verification descendants in ordinary navigation', async () => {
+  const { registry, input, ctx, root, space, project, business } = await fixture()
+  const reader = await registry.inviteMember(space.id, 'owner', 'Reader', 'member', 'fixture-password')
+  const actorId = reader.principalId
+  const verification = await registry.ensureVerificationCase(input, () => {})
+  const pageInput = { spaceId: space.id, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+  const appendix = await registry.createPage({ ...pageInput, title: 'Verification appendix', parentId: verification.taskId })
+  const attachment = await registry.createPage({ ...pageInput, title: 'Appendix note', parentId: appendix.page.id })
+  const privateNote = await registry.createPage({ ...pageInput, title: 'Later private note' })
+  const visited = [project.projectId, business.page.id, privateNote.page.id]
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    for (const [index, pageId] of visited.entries()) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 0, 1, 0, index)))
+      await registry.recordVisit(space.id, pageId, actorId)
+    }
+  } finally { vi.useRealTimers() }
+  await registry.setAudience(privateNote.page.id, 'private', 'owner')
+
+  await ctx.fiber.dispose()
+  const restored = (await boot(root)).spaceRegistry
+  expect(restored.snapshot(space.id, actorId).recentVisits.map(visit => visit.pageId)).toEqual([business.page.id, project.projectId])
+  expect(restored.resolveReadableRevision(attachment.page.id, actorId)?.id).toBe(attachment.revision.id)
+  const navigation = restored.ordinaryNavigationPageIds(space.id, actorId)
+  expect(navigation).toEqual(expect.arrayContaining([business.page.id, project.projectId]))
+  for (const pageId of [verification.taskId, appendix.page.id, attachment.page.id, privateNote.page.id]) {
+    expect(navigation).not.toContain(pageId)
+  }
+})
+
 it('preserves canonical identities through JSON/schema reload and ignores incidental source ordering', async () => {
   const { registry, input, ctx, root } = await fixture()
   const first = await registry.ensureVerificationCase(input, () => {})
