@@ -787,6 +787,59 @@ test('limits Home tasks to five, then expands and sorts its independent query vi
   }
 }, 60_000)
 
+test('selects the implicit Table for a database page without saved views', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Measurement reports')
+    const controller = host.ctx.spaceController
+    const { page: database } = await controller.createPage({ spaceId: space.id, actorId: 'owner',
+      kind: 'organization', title: 'Sample registry', bodyKind: 'prose', mediaType: 'text/plain' })
+    const { view } = await controller.defineDatabase({ pageId: database.id, actorId: 'owner',
+      properties: [{ name: 'Reading', type: 'number' }] })
+    const { page: withoutViews } = await controller.createPage({ spaceId: space.id, actorId: 'owner',
+      kind: 'organization', organizationRole: 'database', title: 'Imported registry', bodyKind: 'prose', mediaType: 'text/plain' })
+    expect(withoutViews.organizationRole).toBe('database')
+    const views = () => host.space.snapshot(space.id).views
+    expect(views()).toEqual([view])
+    const save = vi.fn(host.api.saveView)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/saveView': whileOpen(save),
+    } })
+
+    const { container, ctx } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    const hooks = ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.().hooks
+    if (typeof hooks !== 'object' || hooks === null || !('space' in hooks)) throw new Error('The Space snapshot hook was unavailable')
+    const state = hooks.space
+    if (typeof state !== 'object' || state === null || !('getSnapshot' in state) || typeof state.getSnapshot !== 'function') {
+      throw new Error('The Space slot did not expose a snapshot')
+    }
+    fireEvent.click(await sidebar.findByRole('button', { name: database.title }, { timeout: 5000 }))
+    fireEvent.click(await web.findByRole('tab', { name: view.name }, { timeout: 5000 }))
+    expect(state.getSnapshot()).toMatchObject({ pageId: database.id, selectedViewId: view.id })
+    fireEvent.click(await sidebar.findByRole('button', { name: withoutViews.title }, { timeout: 5000 }))
+    const table = within(await web.findByRole('region', { name: en['database.title'] }, { timeout: 5000 }))
+    const implicit = { name: en['view.table'], selected: true }
+    const tab = await table.findByRole('tab', implicit, { timeout: 5000 })
+    expect(state.getSnapshot()).toMatchObject({ pageId: withoutViews.id, selectedViewId: view.id })
+    fireEvent.click(tab)
+    expect(state.getSnapshot()).toMatchObject({ pageId: withoutViews.id, selectedViewId: null })
+    expect(table.getByRole('tab', implicit)).toBeDefined()
+    expect(table.getAllByRole('tab')).toHaveLength(1)
+    expect(save).not.toHaveBeenCalled()
+    expect(views()).toEqual([view])
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('restores a conflicting row title before opening its assigned work composer', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host

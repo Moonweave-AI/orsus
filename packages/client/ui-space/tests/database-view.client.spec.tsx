@@ -1064,6 +1064,72 @@ it('selects and opens a real file page without offering ordinary prose as files'
   expect(host.openedPage()).toBe(file.page.id)
 })
 
+it('recovers a conflicting cell draft that reaches an already-mounted Gallery card', async () => {
+  const host = await api()
+  let view: ReturnType<typeof render> | undefined
+  try {
+    const space = await host.space.createSpace('Shared station reports')
+    const controller = host.ctx.spaceController
+    const { page: catalog } = await controller.createPage({ spaceId: space.id, actorId: 'owner', kind: 'organization',
+      title: 'Station readings', bodyKind: 'prose', mediaType: 'text/plain' })
+    const { database } = await controller.defineDatabase({ pageId: catalog.id, actorId: 'owner',
+      properties: [{ name: 'Reading', type: 'number' }] })
+    const property = database.properties[0]
+    if (property === undefined) throw new Error('The database did not retain the Reading column')
+    const { page: row } = await controller.submitForm({ databasePageId: catalog.id, actorId: 'owner',
+      title: 'Morning reading', values: [{ propertyId: property.id, text: '4' }] })
+    const { view: gallery } = await controller.saveView({ spaceId: space.id, databasePageId: catalog.id, actorId: 'owner',
+      name: 'Station Gallery', kind: 'gallery', filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null })
+    const write = vi.fn(host.api.setProperty)
+    const store = new SpaceScreenStore({ ...host.api, setProperty: write })
+    await store.refresh()
+    await store.selectPage(catalog.id)
+    store.selectDatabaseView(gallery.id)
+    const actions = createSpaceActions(store)
+    const unused = (): never => { throw new Error('The Gallery fixture requested an unrelated action') }
+    function Gallery() {
+      const state = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
+      const snapshot = state.snapshot
+      if (snapshot === null) throw new Error('The Gallery did not have a saved snapshot')
+      return <SpaceDatabaseView databaseId={catalog.id} pages={snapshot.pages}
+        properties={database.properties} values={snapshot.propertyValues} members={[]}
+        dependencies={snapshot.dependencies} views={snapshot.views} selectedViewId={state.selectedViewId}
+        onSelectView={actions.selectDatabaseView} cellDrafts={state.cellDrafts} onCell={actions.setCell}
+        onDiscardCell={actions.discardCellDraft} titleDrafts={state.titleDrafts} onRename={actions.renamePage}
+        onTitleDraft={actions.updateTitleDraft} onDiscardTitleDraft={actions.discardTitleDraft}
+        t={translate} onAddRow={unused} onButton={unused} onOpen={unused} />
+    }
+    view = render(<Gallery />)
+    expect(screen.getByRole('tab', { name: gallery.name, selected: true })).toBeDefined()
+    const input = { name: property.name }
+    const card = within(screen.getByRole('article'))
+    const mounted = card.getByRole('spinbutton', input)
+    expect(mounted).toHaveProperty('value', '4')
+    expect(mounted.getAttribute('aria-invalid')).toBe('false')
+
+    const target = { pageId: row.id, propertyId: property.id, actorId: 'owner' }
+    await controller.setProperty({ ...target, text: '9', expectedText: '4' })
+    await act(async () => {
+      expect(await actions.setCell(row.id, property.id, '7', '4')).toBe(false)
+    })
+    expect(card.getByRole('spinbutton', input)).toBe(mounted)
+    expect(mounted).toHaveProperty('value', '7')
+    expect(mounted.getAttribute('aria-invalid')).toBe('true')
+    await act(async () => { await store.refresh() })
+    fireEvent.click(card.getByRole('button', { name: en['editor.restoreServer'] }))
+    expect(mounted).toHaveProperty('value', '9')
+    expect(mounted.getAttribute('aria-invalid')).toBe('false')
+    expect(store.getSnapshot().cellDrafts[row.id]).toBeUndefined()
+    expect(write).toHaveBeenCalledExactlyOnceWith({ ...target, text: '7', expectedText: '4', previewId: null })
+    expect(host.space.snapshot(space.id).propertyValues).toContainEqual(expect.objectContaining({
+      pageId: row.id, propertyId: property.id, text: '9',
+    }))
+  } finally {
+    view?.unmount()
+    await host.dispose()
+  }
+})
+
 it('opens an inherited relation from row properties after dismissing its schema menu', async () => {
   const host = await api()
   let opening: Promise<void> | undefined
