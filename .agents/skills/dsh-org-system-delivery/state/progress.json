@@ -19,7 +19,8 @@
   "verify-clock-port-1",
   "verify-P1-B6",
   "resident-catalog-fix",
-  "approved-designs"
+  "approved-designs",
+  "P1-B3"
  ],
  "inProgress": {
   "P1-B7": {
@@ -27,10 +28,10 @@
    "worktree": "../cantilune-org-worktrees/P1-B7",
    "note": "Source-event fix reviewed and committed on its package branch. Focused memory-tools keyless replay passed on retry. All 46 focused tests passed with 100% coverage; export JSDoc and unknown-cast checks passed. Merge depends on resident-memory-link after parked P1-B3."
   },
-  "P1-B3": {
-   "branch": "org/P1/P1-B3",
-   "worktree": "../cantilune-org-worktrees/P1-B3",
-   "note": "Owner approved same-Session reopen and authorized a one-file authored snapshot refresh. Focused 126 tests and full coverage passed on the first implementation; reviewer found a teardown ordering issue and fixes are underway."
+  "resident-memory-link": {
+   "branch": "org/P1/resident-memory-link",
+   "worktree": "../cantilune-org-worktrees/resident-memory-link",
+   "note": "Provider work is now ready after P1-B3. The tool-memory consumer will be reconciled with P1-B7 before integration."
   }
  },
  "parked": {
@@ -87,7 +88,9 @@
   "Owner approved all three recorded design amendments. Restarted P1-B3 and scheduled binding design updates. U1-1 recording remains separately parked.",
   "Owner authorized refreshing only snapshots/session/cordis-inspect-resident/session.v4.jsonl to update the authored inspection recording. Owner also authorized fixture-only U1-1 recording and local installation of ffmpeg and ffprobe. Resumed U1-1.",
   "Merged the approved designs after independent review, manifest cycle check, and 43 passing doc-sync gates. The 80 manifest rows are preserved; resident-profile-host is an extra dependency.",
-  "Recorded and visually checked the approved fixture-only U1-1 GIF using isolated media binaries. Both build gates and UI i18n passed. Parked U1-1 again under condition 3 after repeated coverage-suite timeouts, including a representative baseline timeout."
+  "Recorded and visually checked the approved fixture-only U1-1 GIF using isolated media binaries. Both build gates and UI i18n passed. Parked U1-1 again under condition 3 after repeated coverage-suite timeouts, including a representative baseline timeout.",
+  "P1-B3 merged after independent re-review. Lead verified 130 resident tests with 100% coverage, built keyless resident inspection replay, all 7 artifact gates, 2 build aggregate checks, and 43 documentation gates. The owner-approved refresh changed only the authored inspection fixture.",
+  "Scheduled resident-memory-link after P1-B3. It owns resident package paths, so other resident-dependent work waits for path clearance."
  ],
  "extra": {
   "clock-port-1": {
