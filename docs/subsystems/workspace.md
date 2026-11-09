@@ -1999,7 +1999,7 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
 /**
  * Create or update a named view without replacing other views.
  * A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config`
- * keeps the stored configuration of an unchanged kind.
+ * keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.
  * @param request - view fields.
  * @returns the stored view.
  */
@@ -3274,6 +3274,8 @@ async defineDatabase( pageId: string, properties: readonly { name: string; type:
 
 /**
  * Save one database view. Filtering and sorting do not change page status.
+ * A kind needs a registered validator and a valid `config`. A `config` equal to the stored one of an unchanged kind
+ * skips the property-reference check, so removing a property never blocks rewriting the view.
  * @param input - view fields.
  * @param viewId - existing view to update; omitted creates a view.
  * @param actorId - explicit remote writer; omitted only by already-authorized compound operations.

@@ -4361,7 +4361,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
-        description: 'Create or update a named view without replacing other views. A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config` keeps the stored configuration of an unchanged kind.',
+        description: 'Create or update a named view without replacing other views. A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config` keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.',
         parameters: [{ name: 'request', description: 'view fields.' }],
         returns: 'the stored view.',
       },
@@ -5302,7 +5302,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async saveView(input: Omit<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'> & Partial<Pick<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>',
-        description: 'Save one database view. Filtering and sorting do not change page status.',
+        description: 'Save one database view. Filtering and sorting do not change page status. A kind needs a registered validator and a valid `config`. A `config` equal to the stored one of an unchanged kind skips the property-reference check, so removing a property never blocks rewriting the view.',
         parameters: [{ name: 'input', description: 'view fields.' }, { name: 'viewId', description: 'existing view to update; omitted creates a view.' }, { name: 'actorId', description: 'explicit remote writer; omitted only by already-authorized compound operations.' }],
         returns: 'the stored view.',
       },
