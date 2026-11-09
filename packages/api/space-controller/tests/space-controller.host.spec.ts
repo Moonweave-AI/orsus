@@ -11,6 +11,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
 import * as Domain from '@moonweaveai/dsh-storage-domain'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import type { SessionHandle } from '@moonweaveai/dsh-session-persistence'
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import { contentReferenceLink, parseContentReferenceLink, pageReferences } from '@moonweaveai/dsh-space/references'
 import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
@@ -122,6 +123,8 @@ it('browses real project references without materializing pages and refuses stal
   expect(candidates.candidates).toHaveLength(1)
   expect(candidates.truncated).toBe(true)
   const target = { ...parent, kind: 'file', path: "notes (draft)'s.txt" } as const
+  await expect(controller.referenceCandidates({ actorId: 'owner', query: '', parent: target }))
+    .rejects.toMatchObject({ code: 'space-reference/unavailable', details: { reason: 'missing-anchor' } })
   expect(parseContentReferenceLink(contentReferenceLink(target))).toEqual(target)
   expect(contentReferenceLink(target)).not.toContain('(')
   const resolved = await controller.resolveContentReference({ actorId: 'owner', reference: target })
@@ -274,6 +277,42 @@ it('keeps the stored conversation title separate from its member and uses the pr
   } finally { avatarRead.mockRestore() }
 })
 
+it('lists a titled conversation only in its authorized Space and a private Session only in owner discovery', async () => {
+  const { ctx, root, space, controller } = await boot()
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(AgentRegistry)
+  await ctx.plugin(SessionProjectionRegistry)
+  ctx.sessionProjections.register(titleProjectionDefinition)
+  const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const created = await space.createSpace('Fieldwork')
+  const other = await space.createSpace('Other fieldwork')
+  const visitor = await space.inviteMember(created.id, 'owner', 'Visitor', 'member', 'reference-test-password')
+  const member = await space.upsertAgent({ spaceId: created.id, name: 'Archivist', duty: '', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'read-only', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const session = ctx.sessions.create(SessionId('fieldwork-conversation'), { meta: { cwd: root } })
+  const title = 'Comparing the draft measurements'
+  session.append('session/title', { title, messageSeqs: [], source: { kind: 'user' } })
+  await space.bindWorkSet({ spaceId: created.id, aiMemberId: member.id, authorizedBy: 'owner', runId: null,
+    sessionId: session.id, purpose: 'conversation', readablePageIds: [], writablePageIds: [], searchRootIds: [],
+    includeChildren: false, followReferences: false, toolPreset: 'read-only', maxTokens: null, instruction: null })
+  await sessions.projections({ sessionId: session.id }, new AbortController().signal)
+  expect(await controller.referenceCandidates({ actorId: 'owner', query: '  DRAFT MEASUREMENTS  ', spaceId: created.id }))
+    .toEqual({ candidates: [{ kind: 'session', label: title, description: member.name,
+      url: contentReferenceLink({ type: 'session', sessionId: session.id }) }], truncated: false })
+  expect(await controller.referenceCandidates({ actorId: 'owner', query: 'draft measurements', spaceId: other.id }))
+    .toEqual({ candidates: [], truncated: false })
+  expect(await controller.referenceCandidates({ actorId: visitor.principalId, query: 'draft measurements' }))
+    .toEqual({ candidates: [], truncated: false })
+  const unbound = ctx.sessions.create(SessionId('private-owner-conversation'), { meta: { cwd: root } })
+  expect(await controller.referenceCandidates({ actorId: 'owner', query: 'private-owner' }))
+    .toEqual({ candidates: [{ kind: 'session', label: unbound.id,
+      url: contentReferenceLink({ type: 'session', sessionId: unbound.id }) }], truncated: false })
+  expect(await controller.referenceCandidates({ actorId: 'owner', query: 'private-owner', spaceId: created.id }))
+    .toEqual({ candidates: [], truncated: false })
+  expect(await controller.referenceCandidates({ actorId: visitor.principalId, query: unbound.id }))
+    .toEqual({ candidates: [], truncated: false })
+})
+
 it('reads exact persisted conversation messages and keeps a member conversation private after revocation', async () => {
   const { ctx, space, controller } = await boot({ referenceListLimit: 1 })
   const created = await space.createSpace('Private discussions')
@@ -301,11 +340,85 @@ it('reads exact persisted conversation messages and keeps a member conversation 
   expect(recent).toMatchObject({ nextBeforeSeq: 1, truncated: true })
   expect((await controller.referenceCandidates({ actorId: 'reader', query: 'human', parent: reference, beforeSeq: recent.nextBeforeSeq! })).candidates)
     .toContainEqual(expect.objectContaining({ url: contentReferenceLink(reference) }))
+  expect(await controller.referenceCandidates({ actorId: 'reader', query: 'original', parent: reference }))
+    .toEqual({ candidates: [], truncated: true, nextBeforeSeq: 1 })
+  expect(await controller.referenceCandidates({ actorId: 'reader', query: '', parent: reference, beforeSeq: 0 }))
+    .toEqual({ candidates: [], truncated: false })
+  for (const beforeSeq of [-1, 0.5]) {
+    await expect(controller.referenceCandidates({ actorId: 'reader', query: '', parent: reference, beforeSeq }))
+      .rejects.toMatchObject({ code: 'space-reference/unavailable', details: { reason: 'missing-anchor' } })
+  }
   await expect(controller.resolveContentReference({ actorId: 'owner', reference })).rejects.toMatchObject({ code: 'space-reference/unavailable' })
   await expect(controller.resolveContentReference({ actorId: 'reader', reference: { ...reference, seq: 2 } }))
     .rejects.toMatchObject({ code: 'space-reference/unavailable' })
-  await space.removeMember(created.id, 'owner', 'reader')
+  const persistence = ctx.sessionPersistence
+  const open = persistence.open.bind(persistence)
+  let opened: SessionHandle | undefined
+  const revokeDuringOpen = vi.spyOn(persistence, 'open').mockImplementationOnce(async (...args) => {
+    const handle = await open(...args)
+    opened = handle
+    await space.removeMember(created.id, 'owner', 'reader')
+    return handle
+  })
+  try {
+    await expect(controller.referenceCandidates({ actorId: 'reader', query: '', parent: reference }))
+      .rejects.toMatchObject({ code: 'space-reference/unavailable', details: { reason: 'forbidden' } })
+    if (opened === undefined) throw new Error('Expected the session to be open when access was revoked')
+    await expect(opened.read()).rejects.toMatchObject({ name: 'SessionHandleClosedError' })
+  } finally {
+    revokeDuringOpen.mockRestore()
+    await opened?.close()
+  }
   await expect(controller.resolveContentReference({ actorId: 'reader', reference })).rejects.toMatchObject({ code: 'space-reference/unavailable' })
+})
+
+it('scopes candidate discovery to live pages and project mounts authorized on the current Host', async () => {
+  const { ctx, root, space, controller } = await boot()
+  const currentFolder = join(root, 'current')
+  const remoteFolder = join(root, 'remote')
+  await mkdir(currentFolder)
+  await mkdir(remoteFolder)
+  const current = await ctx.workspaceRegistry.create(currentFolder, 'Current directory')
+  const remote = await ctx.workspaceRegistry.create(remoteFolder, 'Remote directory')
+  const { space: created } = await controller.createSpace({ title: 'Evidence workspace' })
+  const localMount = await controller.attachMount({ spaceId: created.id, directoryWorkspaceId: current.id, label: 'Local sources' })
+  const remoteMount = await space.attachMount(created.id, remote.id, 'Remote sources', null, `${hostname()}-other`)
+  const other = await space.createSpace('Other evidence workspace')
+  const page = await space.createPage({ spaceId: created.id, title: 'Field notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  const trashed = await space.createPage({ spaceId: created.id, title: 'Discarded notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  await space.trashPage(trashed.page.id)
+  await space.createPage({ spaceId: other.id, title: 'Other notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  expect(space.snapshot(created.id, 'owner').mounts).toContainEqual(expect.objectContaining({ id: remoteMount.id, status: 'active' }))
+  expect(await controller.referenceCandidates({ actorId: 'owner', query: ' Evidence WORKSPACE ', spaceId: created.id }))
+    .toEqual({ candidates: [
+      { kind: 'page', label: page.page.title, description: created.title,
+        url: contentReferenceLink({ type: 'page', spaceId: created.id, pageId: page.page.id }) },
+      { kind: 'project', label: 'Local sources', description: created.title,
+        url: contentReferenceLink({ type: 'project', spaceId: created.id, mountId: localMount.mount.id, path: '', kind: 'directory' }) },
+    ], truncated: false })
+})
+
+it('checks current comment access and agent availability before opening a conversation', async () => {
+  const { ctx, space, controller } = await boot()
+  const created = await space.createSpace('Conversation access')
+  const member = await space.upsertAgent({ spaceId: created.id, name: 'Archivist', duty: '', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'read-only', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const guest = await space.inviteMember(created.id, 'owner', 'Reader', 'guest', 'conversation-test-password')
+  const grant = { pageId: member.pageId, granteePrincipalId: guest.principalId, actions: ['read'] as const,
+    expiresAt: null, actorId: 'owner' }
+  const previewId = await space.share({ ...grant, previewId: null })
+  await space.share({ ...grant, previewId })
+  expect(() => space.assertPageAction(member.pageId, guest.principalId, 'read')).not.toThrow()
+  await expect(controller.openAgentConversation({ agentId: member.id, actorId: guest.principalId }))
+    .rejects.toMatchObject({ code: 'page/forbidden' })
+  await space.setAgentStatus(member.id, 'archived')
+  await expect(controller.openAgentConversation({ agentId: member.id, actorId: 'owner' }))
+    .rejects.toThrow('the AI member must be active to open its conversation')
+  await expect(controller.openAgentConversation({ agentId: 'missing-agent', actorId: 'owner' }))
+    .rejects.toThrow('the AI member no longer exists')
+  expect(space.getAgentConversation(member.id, 'owner')).toBeNull()
+  expect(space.getAgentConversation(member.id, guest.principalId)).toBeNull()
+  expect(await ctx.sessionPersistence.list()).toEqual([])
 })
 
 it('keeps the mention prompt and selected assistant text precise', () => {

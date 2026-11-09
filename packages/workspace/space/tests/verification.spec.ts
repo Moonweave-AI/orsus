@@ -167,6 +167,28 @@ it('pins historical case results when a newer case changes the same canonical re
   expect(registry.verificationTargets(input.projectId, 'owner')[0]?.currentCase?.state).toBe('unverified')
 })
 
+it('filters historical verification input and report pins by Space and current page access', async () => {
+  const { registry, space, business, input, produce } = await fixture()
+  const reader = await registry.inviteMember(space.id, null, 'Reader', 'member', 'test-password')
+  const other = await registry.createSpace('Other Space')
+  const first = await registry.ensureVerificationCase(input, () => {})
+  const report = await produce(first.taskId, 'Checked the supplied evidence')
+  const reportPin = { pageId: first.taskId, revisionId: report.revision.id }
+  const inputPins = input.spec.inputs.filter(pin => pin.pageId === business.page.id)
+  expect(inputPins.length).toBeGreaterThan(0)
+  expect(registry.taskEvidenceRetentionPins(space.id, 'owner')).toEqual(expect.arrayContaining([...inputPins, reportPin]))
+  expect(registry.taskEvidenceRetentionPins(other.id, 'owner')).toEqual([])
+
+  await registry.setAudience(business.page.id, 'private', 'owner')
+  expect(registry.taskEvidenceRetentionPins(space.id, reader.principalId)).toContainEqual(reportPin)
+  for (const pin of inputPins) {
+    expect(registry.taskEvidenceRetentionPins(space.id, reader.principalId)).not.toContainEqual(pin)
+  }
+  await registry.setAudience(first.taskId, 'private', 'owner')
+  expect(registry.taskEvidenceRetentionPins(space.id, reader.principalId)).not.toContainEqual(reportPin)
+  expect(registry.taskEvidenceRetentionPins(space.id, 'owner')).toEqual(expect.arrayContaining([...inputPins, reportPin]))
+})
+
 it('keeps spent case budget when another project execution requests a larger allowance', async () => {
   const { registry, input, produce } = await fixture()
   const first = await registry.ensureVerificationCase({ ...input, maxAttempts: 1 }, () => {})
