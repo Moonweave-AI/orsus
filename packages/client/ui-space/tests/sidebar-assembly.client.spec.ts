@@ -23,6 +23,7 @@ import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import WorkspaceRegistry, { WorkspaceId } from '@moonweaveai/dsh-workspace'
 import { en } from '../src/client/locales.ts'
+import type { TeamCollaborationContext } from '../src/client/team-collaboration.ts'
 import { api } from './space-api.ts'
 
 usePinnedBrowserLanguages('en-US')
@@ -945,6 +946,12 @@ function installRangeGeometry(): void {
 }
 
 test('opens a new Workspace conversation through the Space panel action', async ({ mock, start }) => {
+  const selectionKey = 'dsh.sessions.current'
+  const previousSelection = localStorage.getItem(selectionKey)
+  onTestFinished(() => {
+    if (previousSelection === null) localStorage.removeItem(selectionKey)
+    else localStorage.setItem(selectionKey, previousSelection)
+  })
   const workspaceId = WorkspaceId('fixture-conversation-workspace')
   const currentId = SessionId('fixture-current-conversation')
   const workspacePath = '/work/field-notebook'
@@ -1048,6 +1055,7 @@ test('sends an ordinary Work prompt and opens its assistant without a Space', as
 
 test('adds context once and reopens the retained assistant from Teams', async ({ mock, start }) => {
   const { host, space, target } = await evidenceLibrary(mock)
+  const other = await host.space.createSpace('Separate Workspace')
   const project = await host.space.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'assistant-project',
     action: 'create', project: { title: 'Measurement audit' } })
   const sessionId = SessionId('fixture-assistant-session')
@@ -1067,6 +1075,7 @@ test('adds context once and reopens the retained assistant from Teams', async ({
   }))
   const { teamController, spaceController } = host.ctx
   mock.load({ unary: {
+    'space/listSpaces': { ok: true, value: { spaces: [space, other] } },
     'space/selectConversationContext': select,
     'teams/overview': (request: Parameters<typeof teamController.overview>[0]) => ({
       ok: true, value: teamController.overview(request),
@@ -1129,6 +1138,21 @@ test('adds context once and reopens the retained assistant from Teams', async ({
   await expect.poll(() => web.queryAllByLabelText(en['workbench.scope'])
     .find(item => within(item).queryByRole('button', { name: en['workbench.addContext'] }) !== null)
     ?.textContent, { timeout: 5000 }).toContain('Measurement audit')
+  expect(input.state.getSnapshot()).toEqual(draft)
+
+  const entry = client.ctx.slots.entries('conversation.input.dock').find(item => item.options.id === 'team-context')
+  const inject = entry?.inject as ((id: SessionId) => Record<string, unknown>) | undefined
+  const addContext = inject?.(sessionId).addContext
+  if (typeof addContext !== 'function') throw new Error('The team dock did not inject draft insertion')
+  const stale: TeamCollaborationContext = { spaceId: space.id, actorId: 'owner', pageId: project.projectId,
+    title: 'Measurement audit', type: 'project', mode: 'follow' }
+  const workspaceActions = within(sidebar).getByRole('button', { name: en['page.new'] }).parentElement
+  if (workspaceActions === null) throw new Error('The sidebar did not render Workspace actions')
+  fireEvent.click(within(workspaceActions).getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(await within(document.body).findByRole('menuitem', { name: other.title }, { timeout: 5000 }))
+  await expect.poll(() => web.queryByLabelText(en['workbench.scope']), { timeout: 5000 }).toBeNull()
+  expect(client.ctx.sessions.binding(sessionId)).toBe(binding)
+  expect(addContext(stale)).toBe(false)
   expect(input.state.getSnapshot()).toEqual(draft)
   expect(mock.log.requests('session/create')).toEqual([])
   expect(mock.log.requests('session/prompt')).toEqual([])

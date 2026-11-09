@@ -40,7 +40,7 @@ async function teamFixture(mock: ClientTestFixtures['mock']) {
   return { host, space, reader, task, snapshots }
 }
 
-async function readyTeam(start: ClientTestFixtures['start'], spaceId: string) {
+async function readyTeam(start: ClientTestFixtures['start'], spaceId: string | null) {
   const client = await start()
   const panel = client.ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.()
   if (panel === undefined) throw new Error('Space panel injection missing')
@@ -135,6 +135,14 @@ test('routes member Sends, reuses the request ID on retry, and refreshes the new
     ]) },
   })
   expect(serializeAttachments).toHaveBeenCalledTimes(2)
+}, 60_000)
+
+test('refuses to save a responsibility before a Space is selected', async ({ mock, start }) => {
+  const { panel } = await readyTeam(start, null)
+  const { saveHumanResponsibility } = panel
+  if (typeof saveHumanResponsibility !== 'function') throw new Error('Space panel did not inject people editing')
+  await expect(saveHumanResponsibility('owner', 'Verify measured inputs')).rejects.toThrow(en['teams.chooseSpace'])
+  expect(mock.log.requests('teams/saveHuman')).toEqual([])
 }, 60_000)
 
 test('refuses stale people edits and publishes authorized team changes', async ({ mock, start }) => {
