@@ -18,7 +18,7 @@ import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { registerResidentIdentity } from './context.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
-import { ResidentArchived, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
+import { ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
 import { threadKindOf } from './threads-schema.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
@@ -52,6 +52,12 @@ interface ThreadServices {
   readonly presets: Context['agentPresets']
   readonly defaultModel: Context['agentDefaultModel']
 }
+
+interface ExtractionSetup {
+  readonly model: AgentOptions
+  readonly setup: AgentSetup
+}
+
 
 /**
  * Opens resident threads and closes idle work threads.
@@ -142,7 +148,7 @@ export class ResidentThreads {
   async openExtraction(
     residentId: ResidentId, day: string, model: AgentOptions, setup: (ctx: Context, agent: Agent) => void,
   ): Promise<AgentHandle> {
-    const agent = await this.open(residentId, TopicKey(`maintenance:${day}`), {
+    return await this.open(residentId, TopicKey(`maintenance:${day}`), {
       model, setup: (ctx, agent) => {
         setup(ctx, agent)
         return { commit: () => {
@@ -152,14 +158,11 @@ export class ResidentThreads {
         } }
       },
     })
-    const handle = this.handles.get(agent.id)
-    if (handle === undefined) throw new ResidentThreadsClosed()
-    return handle
   }
 
-  private async open(
-    residentId: ResidentId, topicKey: TopicKey, extraction?: { model: AgentOptions; setup: AgentSetup },
-  ): Promise<Agent> {
+  private open(residentId: ResidentId, topicKey: TopicKey): Promise<Agent>
+  private open(residentId: ResidentId, topicKey: TopicKey, extraction: ExtractionSetup): Promise<AgentHandle>
+  private async open(residentId: ResidentId, topicKey: TopicKey, extraction?: ExtractionSetup): Promise<Agent | AgentHandle> {
     this.assertOpen()
     const kind = threadKindOf(topicKey)
     return await this.serialized(JSON.stringify([residentId, topicKey]), async () => {
@@ -172,15 +175,17 @@ export class ResidentThreads {
       const now = this.options.clock.now().getTime()
       const stored = this.findThread(residentId, topicKey)
       const sessionId = stored?.sessionId ?? SessionId(`resident-${randomUUID()}`)
+      if (extraction !== undefined && services.agents.get(sessionId) !== undefined) {
+        throw new ResidentMaintenanceOccupied(sessionId)
+      }
       await this.write({ residentId, topicKey, sessionId, kind, state: 'open', lastActivityAt: now })
       this.activeResident(residentId)
-      const live = services.agents.get(sessionId)
-      if (live !== undefined) {
-        if (extraction !== undefined && !this.extractionAgents.has(live)) {
-          throw new Error('A different Agent owns the resident maintenance Session.')
+      if (extraction === undefined) {
+        const live = services.agents.get(sessionId)
+        if (live !== undefined) {
+          this.ensureIdentity(live, residentId)
+          return live
         }
-        if (extraction === undefined) this.ensureIdentity(live, residentId)
-        return live
       }
       const controller = new AbortController()
       this.pendingOpens.set(controller, residentId)
@@ -198,7 +203,7 @@ export class ResidentThreads {
           await handle.dispose()
           throw error
         }
-        return handle.agent
+        return extraction === undefined ? handle.agent : handle
       } finally {
         this.pendingOpens.delete(controller)
       }

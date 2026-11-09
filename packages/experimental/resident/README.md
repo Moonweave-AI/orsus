@@ -44,7 +44,7 @@ Choose it when residents, their charters, and their lifecycle state must survive
 
 Both fields must be integers of at least 1. A plugin row with another value fails when it loads. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-resident) is the exhaustive source for every accepted field.
 
-When absent, `episodeExtraction` is disabled. An enabled block needs a model route and an atomic memory provider. Eligible work ranges run in a tool-denied daily maintenance Session. The logged input contains a bounded JSON excerpt of work messages and tool results. Malformed replies write no memory. A restart can consume a completed recorded reply without making another model request. Each job retains its accepted excerpt bounds. An incomplete live source waits for a durable flush. The worker releases the Agent after each job and keeps the maintenance Session for the day.
+When absent, `episodeExtraction` is disabled. An enabled block needs a model route and an atomic memory provider. Eligible work ranges run in a tool-denied daily maintenance Session. The logged input contains a bounded JSON excerpt of work messages and tool results. Malformed replies write no memory. A restart can consume a completed recorded reply without making another model request. Each job retains its accepted excerpt bounds. An incomplete live source waits for a durable flush. The worker releases the Agent after each job and keeps the maintenance Session for the day. Automatic facts use `untrusted` until recorded trigger evidence can establish a higher trust level.
 
 ### Using the service
 

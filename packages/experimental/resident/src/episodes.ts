@@ -1,5 +1,6 @@
 /** Durable extraction jobs and isolated resident maintenance turns. */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import type { Agent, AgentHandle } from '@moonweaveai/dsh-agent'
 import type { Context } from '@moonweaveai/cordis'
@@ -15,7 +16,7 @@ import type { PreToolDecision } from '@moonweaveai/dsh-tools'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import type { ExtractionJob } from './episodes-schema.ts'
-import { ResidentArchived, ResidentNotFound } from './errors.ts'
+import { ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
 import type { ResidentThreads } from './threads.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
@@ -103,7 +104,7 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
   let size = 2
   let from: SessionSeq | undefined
   let omitted = earlierOmitted
-  const marker = '{"earlierTextOmitted":true}'
+  const marker = '{"sourceOmitted":true}'
   for (const event of events.toReversed()) {
     omitted ||= omittedSourceContent(event)
     const text = textOf(event)
@@ -140,10 +141,6 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
   return { from, omitted, json: `[${framed.join(',')}]` }
 }
 
-function trustOf(events: readonly SessionEvent[]): 'internal' | 'untrusted' {
-  return events.some(event => event.type === 'user/message' || event.type === 'tool/result') ? 'untrusted' : 'internal'
-}
-
 function admits(messages: readonly UserMessage[], expected: UserMessage): boolean {
   const [message] = messages
   if (messages.length !== 1 || message?.id !== expected.id || message.source?.kind !== 'resident-extraction') return false
@@ -178,7 +175,7 @@ export class ResidentEpisodes {
   private readonly allowed = new WeakMap<Agent, UserMessage>()
   private readonly stop: (() => void)[]
   private readonly sources = new Map<SessionId, SourceObservation>()
-  private readonly flushing = new Set<SessionId>()
+  private readonly sourceFlush = new AsyncLocalStorage<SessionId>()
   private active: Agent | undefined
   private queue = Promise.resolve()
 
@@ -204,7 +201,7 @@ export class ResidentEpisodes {
         }
       }),
       ctx.on('session/flush', (session) => {
-        if (!this.flushing.has(session.id)) this.sourceChanged(session.id)
+        if (this.sourceFlush.getStore() !== session.id) this.sourceChanged(session.id)
       }),
       ctx.on('session/disposed', session => this.sourceChanged(session.id)),
       ctx.on('llm/stream', (options, next) => {
@@ -275,7 +272,6 @@ export class ResidentEpisodes {
       ...await next(), provider: this.config.provider, model: this.config.model, maxTokens: this.config.maxOutputTokens,
     }), { prepend: true })
     agentCtx.on('agent/request-error', () => Promise.resolve(undefined), { prepend: true })
-
   }
 
   /** Cancel an active extraction and drain owned queue work before storage closes. */
@@ -285,6 +281,7 @@ export class ResidentEpisodes {
     this.sources.clear()
     this.active?.cancel({ kind: 'disposed' })
     await this.queue
+    this.sourceFlush.disable()
   }
 
   private schedule(work: () => Promise<void>): void {
@@ -339,14 +336,12 @@ export class ResidentEpisodes {
     const sessions = this.service('sessions')
     const live = sessions.get(sessionId)
     if (live !== undefined) {
-      this.flushing.add(sessionId)
       try {
-        await sessions.flush(live)
+        // Ignore only this call's own notification. A concurrent Host flush may satisfy the range.
+        await this.sourceFlush.run(sessionId, () => sessions.flush(live))
       } catch (error: unknown) {
         this.ctx.logger.warn('Resident episode extraction could not flush the source Session.', { session: sessionId, error })
         return false
-      } finally {
-        this.flushing.delete(sessionId)
       }
     }
     if (this.abort.signal.aborted) return true
@@ -421,7 +416,7 @@ export class ResidentEpisodes {
       return true
     }
     if (job.state === 'attempted') {
-      await this.finish(job, source)
+      await this.finish(job)
       return true
     }
     const projection = excerpt(source, job.limits.excerptMaxChars, job.omitted)
@@ -435,7 +430,8 @@ export class ResidentEpisodes {
       handle = await this.threads.openExtraction(job.resident, day, this.config, (ctx, subject) => this.setup(ctx, subject))
     } catch (error: unknown) {
       if (this.abort.signal.aborted) return true
-      if (!(error instanceof ResidentArchived || error instanceof ResidentNotFound || unreadable(error))) throw error
+      if (!(error instanceof ResidentArchived || error instanceof ResidentNotFound
+        || error instanceof ResidentMaintenanceOccupied || unreadable(error))) throw error
       await this.fail({ ...job, state: 'failed', code: 'maintenance-unavailable' })
       return true
     }
@@ -460,7 +456,7 @@ export class ResidentEpisodes {
       await agent.whenIdle()
       if (this.abort.signal.aborted) return true
       await this.service('sessions').flush(agent.session)
-      await this.finish(attempt, source)
+      await this.finish(attempt)
       return true
     } finally {
       this.allowed.delete(agent)
@@ -469,7 +465,7 @@ export class ResidentEpisodes {
     }
   }
 
-  private async finish(job: Attempt, source: readonly SessionEvent[]): Promise<void> {
+  private async finish(job: Attempt): Promise<void> {
     const jobs = this.domain.table('episode_extraction_jobs')
     let output: ReturnType<typeof settled>
     try {
@@ -495,7 +491,6 @@ export class ResidentEpisodes {
       return
     }
     const { summary, facts, commitments } = parsed.data
-    const trust = job.omitted ? 'untrusted' : trustOf(source)
     const extraction: MemoryExtraction = {
       id: job.id,
       episode: {
@@ -503,7 +498,7 @@ export class ResidentEpisodes {
         commitments: commitments.map(({ due, ...commitment }) => ({ ...commitment, ...(due === undefined ? {} : { due }) })),
       },
       facts: facts.map(({ supersedes, ...fact }) => ({
-        ...fact, trust, ...(supersedes === undefined ? {} : { supersedes }),
+        ...fact, trust: 'untrusted' as const, ...(supersedes === undefined ? {} : { supersedes }),
       })),
     }
     try {

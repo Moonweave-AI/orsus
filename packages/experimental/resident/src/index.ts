@@ -129,12 +129,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 async function start(ctx: Context, config: Config, options: ResidentPluginOptions): Promise<void> {
   const extraction = config.episodeExtraction
   if (extraction !== undefined) {
+    const llm = ctx.get('llm')
+    if (llm === undefined) throw new Error('Resident episode extraction requires ctx.llm.')
     for (const service of ['agents', 'agentPresets', 'agentDefaultModel', 'sessions', 'sessionPersistence', 'systemPrompt', 'tools'] as const) {
       if (ctx.get(service) === undefined) throw new Error(`Resident episode extraction requires ctx.${service}.`)
     }
     if (!ctx.get('memory')?.supportsExtraction) throw new Error('Resident episode extraction requires atomic memory extraction support.')
-    const llm = ctx.get('llm')
-    if (llm === undefined) throw new Error('Resident episode extraction requires ctx.llm.')
     await llm.resolveCallConfig({
       provider: extraction.provider, model: extraction.model, maxTokens: extraction.maxOutputTokens,
     })

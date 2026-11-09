@@ -9,7 +9,7 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import SqliteMemory, { type Config as MemoryConfig } from '@moonweaveai/dsh-experimental-memory-sqlite'
-import { createUserMessage, type ImageBlock } from '@moonweaveai/dsh-llm'
+import LlmRuntime, { createUserMessage, type ImageBlock } from '@moonweaveai/dsh-llm'
 import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -87,7 +87,11 @@ describe('episode extraction', () => {
     expect(() => Config({ episodeExtraction: { ...limits, excerptMaxChars: 32 } })).toThrow()
     const { ctx } = await bootStorage(await makeRoot())
     const plugin = createResidentPlugin({ clock: createFakeClock(new Date(instant)) })
-    await expect(ctx.plugin(plugin, Config({ episodeExtraction: limits }))).rejects.toThrow('requires ctx.agents')
+    await expect(ctx.plugin(plugin, Config({ episodeExtraction: limits }))).rejects.toThrow('requires ctx.llm')
+    expect(ctx.get('residents')).toBeUndefined()
+    await ctx.plugin(LlmRuntime)
+    await expect(ctx.plugin(createResidentPlugin({ clock: createFakeClock(new Date(instant)) }), Config({ episodeExtraction: limits })))
+      .rejects.toThrow('requires ctx.agents')
     expect(ctx.get('residents')).toBeUndefined()
   })
 
@@ -181,6 +185,58 @@ describe('episode extraction', () => {
     await host.ctx.sessions.flush(work.session)
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
     expect(host.adapter.requests).toHaveLength(2)
+  })
+
+  it('reconciles a successful external flush that overlaps a failed extraction-owned flush', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse('Work completed.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/overlapping-flush'))
+    const flushing = Promise.withResolvers<undefined>()
+    const failed = Promise.withResolvers<boolean>()
+    const flush = host.ctx.sessions.flush.bind(host.ctx.sessions)
+    vi.spyOn(host.ctx.sessions, 'flush').mockImplementationOnce(async (session) => {
+      await flush(session)
+      flushing.resolve(undefined)
+      return await failed.promise
+    })
+    await prompt(host.ctx, work.id, 'Please finish the work.')
+    try {
+      await flushing.promise
+      await host.ctx.sessions.flush(work.session)
+      expect(host.adapter.requests).toHaveLength(1)
+    } finally {
+      failed.reject(new Error('The extraction-owned flush failed.'))
+    }
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    expect(host.adapter.requests).toHaveLength(2)
+  })
+
+  it('leaves a foreign-owned live maintenance Agent untouched and records the extraction failure', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      setup: compose(disk), script: [textResponse('Legacy maintenance.'), textResponse('Work completed.')],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const maintenance = await host.ctx.residents.openThread(id, TopicKey('maintenance:2026-11-08'))
+    await prompt(host.ctx, maintenance.id, 'Record an ordinary maintenance turn.')
+    await host.unloadResident()
+    const before = threadsOf(host, id).find(thread => thread.kind === 'maintenance')
+    const foreign = await host.ctx.agents.resume({ resumeSessionId: maintenance.id })
+    try {
+      await host.ctx.plugin(createResidentPlugin({ clock: host.clock }), Config({ episodeExtraction: limits }))
+      const work = await host.ctx.residents.openThread(id, TopicKey('work/foreign-maintenance'))
+      await prompt(host.ctx, work.id, 'Please finish the work.')
+      await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'maintenance-unavailable' }])
+      expect(host.ctx.agents.get(maintenance.id)).toBe(foreign.agent)
+      expect(threadsOf(host, id).find(thread => thread.kind === 'maintenance')).toEqual(before)
+      expect(host.adapter.requests).toHaveLength(2)
+    } finally {
+      await foreign.dispose()
+    }
   })
 
   it('records an archived resident’s queued extraction as unavailable without issuing a model request', async () => {
@@ -299,6 +355,29 @@ describe('episode extraction', () => {
     expect((await next.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
   })
 
+  it('commits an equal-trust supersession and a commitment candidate without a due date', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits },
+      setup: compose(disk),
+      script: [textResponse('Work completed.'), () => textResponse(JSON.stringify({
+        summary: 'Ada completed the work.',
+        facts: [{ statement: 'Ada completed the work.', entities: ['Ada'], validFrom: instant, supersedes: previous }],
+        commitments: [{ to: 'Bea', what: 'Share the result' }],
+      }))],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/supersession'))
+    const previous = await host.ctx.memory.remember({
+      resident: id, statement: 'Ada started the work.', entities: ['Ada'], validFrom: new Date('2026-11-08T08:30:00Z'),
+      trust: 'untrusted', source: { session: work.id, seq: 0 },
+    })
+    await prompt(host.ctx, work.id, 'Record the result.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items.map(fact => fact.statement))
+      .toEqual(['Ada completed the work.'])
+  })
+
   it('keeps ranges disjoint and leaves previous transcripts out of the next maintenance request', async () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
@@ -341,7 +420,7 @@ describe('episode extraction', () => {
     const part = input?.data.content[0]
     const framed = part?.type === 'text' ? part.text.split('\n')[1]! : ''
     expect(framed.length).toBeLessThanOrEqual(excerptMaxChars)
-    expect(JSON.parse(framed)).toEqual([{ earlierTextOmitted: true }, expect.objectContaining({ kind: 'assistant/message', truncated: true })])
+    expect(JSON.parse(framed)).toEqual([{ sourceOmitted: true }, expect.objectContaining({ kind: 'assistant/message', truncated: true })])
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
   })
 
@@ -468,7 +547,7 @@ describe('episode extraction', () => {
     await work.whenIdle()
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', omitted: true }])
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toMatchObject([{ trust: 'untrusted' }])
-    expect(JSON.stringify(host.adapter.requests.at(-1)?.messages)).toContain('earlierTextOmitted')
+    expect(JSON.stringify(host.adapter.requests.at(-1)?.messages)).toContain('sourceOmitted')
   })
 
   it('pins the maintenance model and stops after the provider reports a failed attempt', async () => {
@@ -492,6 +571,32 @@ describe('episode extraction', () => {
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'unknown-outcome' }])
     expect(host.adapter.requests.map(request => request.model)).toEqual(['work-override', limits.model])
     expect(retry).not.toHaveBeenCalled()
+  })
+
+  it.each(['blocked', 'rewritten'] as const)('refuses a maintenance turn when a downstream listener reports it %s', async (decisionKind) => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits },
+      setup: async (ctx) => {
+        await compose(disk)(ctx)
+        ctx.on('agent/pre-step', async ({ agent }, next) => {
+          const decision = await next()
+          if (agent.options.model !== limits.model || decision.kind !== 'enter') return decision
+          if (decisionKind === 'blocked') return { kind: 'reject' }
+          return {
+            ...decision, messages: [createUserMessage({
+              source: { kind: 'user' }, content: [{ type: 'text', text: 'Injected input.' }],
+            })],
+          }
+        })
+      },
+      script: [textResponse('Work completed.')],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/rewritten'))
+    await prompt(host.ctx, work.id, 'Record the sample.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'unknown-outcome' }])
+    expect(host.adapter.requests).toHaveLength(1)
   })
 
   it('denies a proposed tool and does not allow the maintenance turn to continue', async () => {
