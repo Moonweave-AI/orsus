@@ -47,7 +47,7 @@ export function slashBlock(command: string, pageId: string): SpaceBlock | null {
   if (command === '分栏' || command === 'columns') return { id, type: 'columns', left: '', right: '' }
   if (command === '表格' || command === 'table') return { id, type: 'table', rows: [['']] }
   if (command.startsWith('同步 ') || command.startsWith('synced ')) {
-    const sourcePageId = command.split(' ')[1] ?? pageId
+    const [, sourcePageId = pageId] = command.split(' ')
     return { id, type: 'synced', sourcePageId, blockId: id }
   }
   if (command.startsWith('嵌入 ') || command.startsWith('embed ')) {
