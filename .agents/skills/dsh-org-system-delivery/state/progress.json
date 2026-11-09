@@ -47,6 +47,11 @@
    "branch": "org/P1/space-registry-coverage-properties",
    "worktree": "../cantilune-org-worktrees/space-registry-coverage-properties",
    "note": "Tests only. Target measurable inherited property cleanup and run phase gaps without changing Registry source."
+  },
+  "space-controller-coverage-conversations": {
+   "branch": "org/P1/space-controller-coverage-conversations",
+   "worktree": "../cantilune-org-worktrees/space-controller-coverage-conversations",
+   "note": "Test-only. Reuse keyless fixtures. Keep product and committed snapshots unchanged."
   }
  },
  "parked": {},
@@ -116,7 +121,8 @@
   "Merged P1-B8 after independent review. Lead verified 432 affected tests at 100% full-file coverage, a keyless built headless replay, both SDK projections, all 7 artifact gates, both build aggregates and all 43 doc gates. The three Session generations are new fixtures and extraction remains opt-in.",
   "Merged the independent Registry reference and retention tranche after review, 34 focused tests and both build aggregates. No Registry production source changes.",
   "U1-1 exact affected coverage still missed six full-file thresholds. Lead verified 1193 passes, one skip and one inherited 15-second timeout, then an isolated pass for the timed-out test. The timed-out scenario is byte-identical on both branches. No threshold or timeout was changed.",
-  "Scheduled the next shared Registry tranche for property cleanup and run phases. U1-1 continues disjoint mounted Client tests."
+  "Scheduled the next shared Registry tranche for property cleanup and run phases. U1-1 continues disjoint mounted Client tests.",
+  "Scheduled a second shared controller test tranche for retained conversations and authority, disjoint from Registry and Client tests."
  ],
  "extra": {
   "clock-port-1": {
@@ -345,6 +351,21 @@
     "U1-1"
    ],
    "reason": "Property and lifecycle branches remain uncovered in the shared Registry file."
+  },
+  "space-controller-coverage-conversations": {
+   "title": "Cover durable Space conversation admission and recovery",
+   "deps": [
+    "space-controller-coverage"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests"
+   ],
+   "out": "Add existing-behavior tests for supported local conversation creation, concurrent open and authority loss or durable resume.",
+   "verify": "Run focused Host tests, scoped source TypeScript and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "Existing conversation admission and recovery remain uncovered in the affected controller file."
   }
  },
  "approvedDecisions": {
