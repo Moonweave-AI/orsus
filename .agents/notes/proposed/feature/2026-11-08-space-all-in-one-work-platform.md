@@ -63,6 +63,8 @@ All surfaces route copy through typed locale dictionaries and `t`, pass `verify-
 
 Host changes extend `workspace/space`, `workspace/project-graph`, and `api/space-controller`, and add the experimental packages `automations`, `space-chat`, `human-inbox`, and `objectives`. Client plugins are `client-ui-space-views`, `client-ui-resident`, `client-ui-home-inbox`, `client-ui-space-chat`, `client-ui-org`, `client-ui-goals-dashboards`, and `client-ui-command-palette`. Delivery follows four client phases: list, board, and resident profile; home, inbox, and command palette; chat, organization chart, Gantt, calendar, and workload; goals, dashboards, automation editor, and forms.
 
+The resident profile uses the experimental `resident-profile-controller` in the organization profile. The controller resolves the human principal from the authenticated product session and checks current access to the resident’s persona page before reading the profile, threads, or facts. Correcting a fact and drafting a charter revision require write access. Fact correction is restricted to facts belonging to that resident and records the authenticated human. Charter edits remain durable drafts in P1 and enter the human inbox in P2.
+
 ## Alternatives considered
 
 **Integrate ClickUp instead of building views.** Syncing with ClickUp through MCP gives a mature interface quickly, but residents' approvals, memory, budgets, and bus traffic would live outside the system that enforces them, and every action would cross a vendor API. The app center keeps external tools as optional sync targets while Space stays the record.
