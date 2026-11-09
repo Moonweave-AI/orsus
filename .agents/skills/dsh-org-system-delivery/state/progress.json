@@ -25,28 +25,24 @@
   "P1-B7",
   "P1-B4",
   "P1-B9",
-  "episode-extraction-scope"
+  "episode-extraction-scope",
+  "space-registry-coverage"
  ],
  "inProgress": {
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Owner kept the full-file gate. Serialized Space authentication source is reviewed and frozen, so U1-1 can resume disjoint Registry test coverage as well as Client tests. Assembled Client entry now reaches 200/230 lines in focused coverage; no full-file exception."
+   "note": "Full-file gate retained. Shared Registry tests merged independently; U1-only structured-view assertions remain on U1 branch. Client entry projects 215/230 lines from matching focused reports; whole-file gate still red."
   },
   "P1-B8": {
    "branch": "org/P1/P1-B8",
    "worktree": "../cantilune-org-worktrees/P1-B8",
-   "note": "Owner approved extraction design. Resident, memory and SQLite runtime ownership stays with P1-B8 during implementation."
+   "note": "Real maintenance replay and TypeScript/Python projections pass. Recovery fixes cover delayed source and permanent failures; final re-review and full coverage remain."
   },
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Reviewed transport liveness and secret-free Worker fallback; all changed paths covered, but inherited Workspace Space index remains below full-file gate. Final Worker proof encoding compatibility and exact build/docs pending."
-  },
-  "space-registry-coverage": {
-   "branch": "org/P1/space-registry-coverage",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage",
-   "note": "Test-only migration of already written legacy behavior cases. U1-1 temporarily continues disjoint Client tests."
+   "note": "Exact final transport/Worker code review approved. Scoped 834 tests with one skip, all new locations covered; Workspace Space index alone still below 100%. Shared Registry tests now available for next merge-forward, and exact artifact/build/docs run underway."
   }
  },
  "parked": {},
@@ -103,7 +99,8 @@
   "Parked space-peer-auth under condition 5. Existing Space login APIs omit original expiry and token-free revocation; the proposed safe verifier requires a path owned by U1-1. Owner decision requested in Chinese.",
   "Owner approved the Space login expiry and hash-backed revocation verifier and serial ownership. Assigned workspace/space to space-peer-auth and limited U1-1 to disjoint Client test work until that interface is merged.",
   "The Space Host-only verifier passed independent re-review. Released workspace/space after freezing its source changes, so U1-1 can resume Registry coverage without concurrent Space source edits.",
-  "Scheduled a test-only Space Registry baseline branch to share feature-independent tests across U1-1 and space-peer-auth. Both full-file gates remain required."
+  "Scheduled a test-only Space Registry baseline branch to share feature-independent tests across U1-1 and space-peer-auth. Both full-file gates remain required.",
+  "Merged the test-only shared Space Registry branch after independent review, 150 focused tests and both build:check aggregates. It adds 17 feature-independent tests; U1-specific structured view cases remain separate."
  ],
  "extra": {
   "clock-port-1": {
