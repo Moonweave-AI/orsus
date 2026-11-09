@@ -758,6 +758,112 @@ describe('space writes on SQLite', () => {
     expect(registry.snapshot(space.id).runs).toHaveLength(0)
   })
 
+  it('rechecks pinned input grants before confirming a member’s retained conversation run', async () => {
+    const { registry, space, reopen } = await boot()
+    const member = await registry.inviteMember(space.id, null, 'Operator', 'member', 'fixture-password')
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Compare', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const prose = { spaceId: space.id, bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const record = await registry.createPage({ ...prose, title: 'Review measurements', kind: 'task',
+      actorId: member.principalId, assigneeAgentId: agent.id })
+    const check = await registry.createPage({ ...prose, title: 'Previous review', kind: 'task' })
+    const checks = [{ code: 'review', message: 'Check the latest measurements', sourceTaskId: check.page.id }]
+    const agreement = await registry.saveTask(record.page.id, 1, { acceptanceCriteria: 'Independent comparison', failedChecks: checks })
+    const column = await saveProperty(registry, { pageId: record.page.id, scope: 'page', name: 'Reviewer note',
+      type: 'text', actorId: member.principalId, expectedRevision: 0 })
+    const source = await registry.createPage({ ...prose, title: 'Private measurements', kind: 'content', text: 'First measurement' })
+    const latest = await registry.appendRevision(source.page.id, source.revision.id, { text: 'Latest measurement' })
+    await registry.setAudience(source.page.id, 'private', 'owner')
+    const grant = async (pinRevisionId: string) => {
+      const input = { pageId: source.page.id, actorId: 'owner', granteePrincipalId: member.principalId, pinRevisionId,
+        actions: ['read'] as const, expiresAt: null, previewId: null }
+      await registry.share({ ...input, previewId: await registry.share(input) })
+    }
+    await grant(source.revision.id)
+    const sessionId = 'member-owned-history'
+    const retained = await registry.bindWorkSet({ spaceId: space.id, aiMemberId: agent.id, authorizedBy: member.principalId,
+      runId: null, sessionId, purpose: 'conversation', readablePageIds: [], writablePageIds: [], searchRootIds: [],
+      includeChildren: false, followReferences: false, toolPreset: 'read', maxTokens: null, instruction: null })
+    const request = { pageId: record.page.id, actorId: member.principalId, expectedHeadId: record.revision.id, toolPreset: 'read',
+      instruction: 'Compare the supplied measurement.', inputPageIds: [record.page.id, source.page.id], sessionId, previewId: null }
+    const first = await registry.prepareRecordRun(request)
+    expect(first).toMatchObject({ previewId: expect.any(String), run: null, review: { sessionId,
+      inputs: [{ pageId: record.page.id, revisionId: record.revision.id }, { pageId: source.page.id, revisionId: source.revision.id }] } })
+
+    await registry.revoke(source.page.id, member.principalId)
+    await expect(registry.prepareRecordRun({ ...request, previewId: first.previewId }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'a selected task input is unavailable' })
+    await grant(latest.id)
+    await expect(registry.prepareRecordRun({ ...request, previewId: first.previewId }))
+      .rejects.toMatchObject({ code: 'confirm/required' })
+    expect(registry.getPage(record.page.id)).toEqual(record.page)
+    expect(registry.snapshot(space.id).runs).toEqual([])
+    expect(registry.getSessionWorkSet(sessionId)).toEqual(retained)
+    expect(registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === record.page.id)).toMatchObject({
+      revision: agreement.revision, failedChecks: checks,
+    })
+
+    const review = await registry.prepareRecordRun(request)
+    const prepared = await registry.prepareRecordRun({ ...request, previewId: review.previewId })
+    if (prepared.previewId !== null) throw new Error('The current preview must prepare the run')
+    expect(prepared.run).toMatchObject({ phase: 'starting', inputPins: [
+      { pageId: record.page.id, revisionId: record.revision.id, anchor: null },
+      { pageId: source.page.id, revisionId: latest.id, anchor: null },
+    ] })
+    expect(prepared.execution).toMatchObject({ sessionId, acceptanceCriteria: agreement.acceptanceCriteria,
+      properties: [{ id: column.propertyId, text: null }] })
+    await registry.attachRunSession(prepared.run.id, sessionId)
+    await registry.activateRun(prepared.run.id)
+    const restored = await reopen()
+    expect(restored.getSessionRun(sessionId)?.id).toBe(prepared.run.id)
+    expect(restored.getRunWorkSet(prepared.run.id)).toMatchObject({ authorizedBy: member.principalId, aiMemberId: agent.id })
+    expect(restored.resolveWorkSetRevision(prepared.workSet.id, source.page.id)?.id).toBe(latest.id)
+    expect(restored.resolveWorkSetRevision(prepared.workSet.id, source.page.id, source.revision.id)).toBeUndefined()
+  })
+
+  it('restores an existing task agreement after the held run cannot record its start receipt', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Compare', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const task = await registry.createPage({ spaceId: space.id, title: 'Review measurements', kind: 'task',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Original brief', assigneeAgentId: agent.id })
+    await registry.saveTask(task.page.id, 1, { objective: 'Existing objective', acceptanceCriteria: 'Prior agreement', priority: 2 })
+    await registry.transitionTask(task.page.id, 'queued', 'owner')
+    const page = registry.getPage(task.page.id)
+    const agreement = registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === task.page.id)
+    expect(agreement?.objective).toBe('Existing objective')
+    const request = { pageId: task.page.id, actorId: 'owner', expectedHeadId: task.revision.id, toolPreset: 'read',
+      instruction: 'New objective after confirmation', inputPageIds: [task.page.id], sessionId: null, previewId: null }
+    const preview = await registry.prepareRecordRun(request)
+    if (preview.previewId === null) throw new Error('The run must require confirmation')
+    using database = new DatabaseSync(join(directory, 'space.db'))
+    database.exec(`CREATE TRIGGER reject_start_receipt BEFORE INSERT ON u_space_receipts
+      WHEN json_extract(NEW.value, '$.operation') = 'start-run'
+      BEGIN SELECT RAISE(ABORT, 'start receipt unavailable'); END`)
+    await expect(registry.prepareRecordRun({ ...request, previewId: preview.previewId })).rejects.toThrow('start receipt unavailable')
+    const restored = await reopen()
+    expect(restored.getPage(task.page.id)).toEqual(page)
+    expect(restored.snapshot(space.id)).toMatchObject({ runs: [], workSets: [], taskMeta: [agreement] })
+    expect(database.prepare('SELECT COUNT(*) AS stages FROM u_space_stage_events').get()).toEqual({ stages: 0 })
+    const partialReceipts = restored.listReceipts(space.id).filter(receipt => receipt.operation === 'run'
+      && receipt.status === 'partial' && receipt.previewId === preview.previewId
+      && receipt.items.some(item => item.targetId === task.page.id))
+    expect(partialReceipts).toHaveLength(1)
+    database.exec('DROP TRIGGER reject_start_receipt')
+    await expect(restored.prepareRecordRun({ ...request, previewId: preview.previewId }))
+      .rejects.toMatchObject({ code: 'confirm/required' })
+    const current = await restored.prepareRecordRun(request)
+    const prepared = await restored.prepareRecordRun({ ...request, previewId: current.previewId })
+    expect(prepared).toMatchObject({ previewId: null, run: { phase: 'starting', attempt: 1 },
+      execution: { objective: request.instruction, acceptanceCriteria: 'Prior agreement' } })
+    if (prepared.previewId !== null) throw new Error('The renewed preview must prepare the run')
+    await restored.activateRun(prepared.run.id)
+    await restored.setRunPhase(prepared.run.id, 'failed', null, { code: 'review', message: 'A new review is required' })
+    await expect(restored.prepareRecordRun(request))
+      .rejects.toMatchObject({ code: 'illegal-transition', message: 'the task must be prepared for another attempt before execution' })
+    expect(restored.getPage(task.page.id)?.status).toBe('failed')
+  })
+
   it('preserves task state on repeated stage labels and enforces run transitions across reopen', async () => {
     const { registry, space, directory, reopen } = await boot()
     const member = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: '', instructions: '',
