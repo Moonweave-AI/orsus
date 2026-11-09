@@ -31,7 +31,7 @@
   "resident-memory-link": {
    "branch": "org/P1/resident-memory-link",
    "worktree": "../cantilune-org-worktrees/resident-memory-link",
-   "note": "Provider work is now ready after P1-B3. The tool-memory consumer will be reconciled with P1-B7 before integration."
+   "note": "Owner approved the resident-scoped read-only fact check. Implementation owns the resident, memory, and SQLite provider paths."
   }
  },
  "parked": {
@@ -90,7 +90,8 @@
   "Merged the approved designs after independent review, manifest cycle check, and 43 passing doc-sync gates. The 80 manifest rows are preserved; resident-profile-host is an extra dependency.",
   "Recorded and visually checked the approved fixture-only U1-1 GIF using isolated media binaries. Both build gates and UI i18n passed. Parked U1-1 again under condition 3 after repeated coverage-suite timeouts, including a representative baseline timeout.",
   "P1-B3 merged after independent re-review. Lead verified 130 resident tests with 100% coverage, built keyless resident inspection replay, all 7 artifact gates, 2 build aggregate checks, and 43 documentation gates. The owner-approved refresh changed only the authored inspection fixture.",
-  "Scheduled resident-memory-link after P1-B3. It owns resident package paths, so other resident-dependent work waits for path clearance."
+  "Scheduled resident-memory-link after P1-B3. It owns resident package paths, so other resident-dependent work waits for path clearance.",
+  "Owner approved a scoped read-only current-fact check for forget requests and a uniform error for absent, foreign, or inactive facts. Added memory service and SQLite paths to resident-memory-link."
  ],
  "extra": {
   "clock-port-1": {
@@ -143,9 +144,12 @@
    "paths": [
     "packages/experimental/resident",
     "packages/experimental/tool-memory/src/link.ts",
-    "packages/experimental/tool-memory/src/index.ts"
+    "packages/experimental/tool-memory/src/index.ts",
+    "packages/experimental/memory",
+    "packages/experimental/memory-sqlite",
+    "docs/subsystems/memory*"
    ],
-   "out": "Move the ResidentMemoryLink Service Definition and ForgetRequestId brand from tool-memory into resident; implement residentOf (from resident threads) and requestForget (pending requests in the resident domain); tool-memory imports them; tests 100%",
+   "out": "Move the ResidentMemoryLink Service Definition and ForgetRequestId brand from tool-memory into resident; implement residentOf (from resident threads) and requestForget (pending requests in the resident domain); tool-memory imports them; tests 100%. Provide a resident-scoped read-only current-fact predicate and a uniform rejection for unavailable facts. Recheck at approval.",
    "mustLandBefore": [
     "P1-B7",
     "P1-B10"
@@ -219,6 +223,7 @@
  "approvedDecisions": {
   "P1-B3": "reviews/P1-B3-proposed.md",
   "P1-B9": "reviews/P1-B9-proposed.md",
-  "U1-5": "reviews/U1-5-proposed.md"
+  "U1-5": "reviews/U1-5-proposed.md",
+  "resident-memory-link": "reviews/resident-memory-link-proposed.md"
  }
 }
