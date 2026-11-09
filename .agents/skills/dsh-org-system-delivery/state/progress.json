@@ -90,12 +90,17 @@
   "space-reference-nonempty-projection": {
    "branch": "org/P1/space-reference-nonempty-projection",
    "worktree": "../cantilune-org-worktrees/space-reference-nonempty-projection",
-   "note": "Stacked on the reviewed Registry invariant changes."
+   "note": "Independent review approved the private grouping change. Exact affected module run passed 159 tests at 100% lines, statements, branches and functions. Scoped TypeScript passed. Combined build and Registry gate remain."
   },
   "space-project-save-race-test": {
    "branch": "org/P1/space-project-save-race-test",
    "worktree": "../cantilune-org-worktrees/space-project-save-race-test",
    "note": "Test-only. The source guarantee is one successful write for the loaded digest."
+  },
+  "space-registry-coverage-execution-views": {
+   "branch": "org/P1/space-registry-coverage-execution-views",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-execution-views",
+   "note": "Test-only on disposable retained fixtures."
   }
  },
  "parked": {},
@@ -232,7 +237,8 @@
   "The changed internal reference projection passed 159 tests and the Cordis catalog check. Its one remaining branch and statement are the impossible empty claim group. Parked a separate typed nonempty group proposal and a bounded policy for equivalent P1 Space cleanups.",
   "The owner approved the nonempty reference projection and the same rule for future private P1 Space redundancies. Each needs independent proof and review. Public API, persisted formats, runtime authorization, new V8 exclusions and thresholds are outside that policy.",
   "Merged the independently reviewed Store cases into U1-1. Lead verified 20 owning tests and 42 related tests after that merge.",
-  "The three-change exact run exposed an inherited concurrent linked-project test assumption. It observed one successful write and one conflict, with the second request winning. Scheduled a test-only check for the actual winner and durable bytes."
+  "The three-change exact run exposed an inherited concurrent linked-project test assumption. It observed one successful write and one conflict, with the second request winning. Scheduled a test-only check for the actual winner and durable bytes.",
+  "The affected internal reference projection passed 159 tests at 100% per-file coverage after independent review. Scheduled test-only Registry execution view and button cases."
  ],
  "extra": {
   "clock-port-1": {
@@ -871,6 +877,23 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The exact acceptance cleanup run reached one inherited assertion that assumed asynchronous admission order."
+  },
+  "space-registry-coverage-execution-views": {
+   "title": "Cover retained execution views and inherited button actions",
+   "deps": [
+    "space-registry-coverage-workspace-refusals"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise native human-assignment refusal, exact discussion revision reads, and inherited database property actions using retained Registry fixtures.",
+   "verify": "Run focused owning tests, exact V8, scoped TypeScript and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "These actual workflows reach outstanding Registry functions and guards in the exact affected map."
   }
  },
  "approvedDecisions": {
