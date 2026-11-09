@@ -43,6 +43,11 @@
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
    "note": "Exact final transport/Worker code review approved. Scoped 834 tests with one skip, all new locations covered; Workspace Space index alone still below 100%. Shared Registry tests now available for next merge-forward, and exact artifact/build/docs run underway."
+  },
+  "space-registry-coverage-followup": {
+   "branch": "org/P1/space-registry-coverage-followup",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-followup",
+   "note": "Scoped baseline tests with no production changes; U1-1 continues disjoint Client scope."
   }
  },
  "parked": {},
@@ -100,7 +105,8 @@
   "Owner approved the Space login expiry and hash-backed revocation verifier and serial ownership. Assigned workspace/space to space-peer-auth and limited U1-1 to disjoint Client test work until that interface is merged.",
   "The Space Host-only verifier passed independent re-review. Released workspace/space after freezing its source changes, so U1-1 can resume Registry coverage without concurrent Space source edits.",
   "Scheduled a test-only Space Registry baseline branch to share feature-independent tests across U1-1 and space-peer-auth. Both full-file gates remain required.",
-  "Merged the test-only shared Space Registry branch after independent review, 150 focused tests and both build:check aggregates. It adds 17 feature-independent tests; U1-specific structured view cases remain separate."
+  "Merged the test-only shared Space Registry branch after independent review, 150 focused tests and both build:check aggregates. It adds 17 feature-independent tests; U1-specific structured view cases remain separate.",
+  "Scheduled the next shared Space Registry coverage tranche for lifecycle and authority paths, with the existing 100% requirement intact."
  ],
  "extra": {
   "clock-port-1": {
@@ -273,6 +279,17 @@
    ],
    "out": "Bring existing feature-independent behavior tests from the U1-1 coverage worktree into the integration baseline so the authentication and saved-view branches can share them. Keep U1-only assertions on U1-1. No production code or threshold changes.",
    "reason": "Both Space peer authentication and U1-1 are held by the same pre-existing Space Registry full-file coverage gaps."
+  },
+  "space-registry-coverage-followup": {
+   "title": "Cover existing Space Registry lifecycle and authority behavior",
+   "deps": [
+    "space-registry-coverage"
+   ],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Add meaningful existing Registry tests for lifecycle readiness, access denial and retained reference transactions. No production or gate changes.",
+   "reason": "The shared Registry full-file threshold still blocks both U1-1 and Space peer authentication."
   }
  },
  "approvedDecisions": {
