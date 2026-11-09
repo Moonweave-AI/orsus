@@ -103,6 +103,55 @@ describe('openThread', () => {
     expect(threadsOf(host, id)).toEqual([])
   })
 
+  it.each(['archive', 'unload'])('keeps the Agent unpublished when %s wins during preset setup', async (operation) => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const { agents, residents } = host.ctx
+    const create = agents.create
+    const ready = Promise.withResolvers<{ sessionId: SessionId; signal: AbortSignal }>()
+    const allowCommit = Promise.withResolvers<undefined>()
+    const published = vi.fn()
+    host.ctx.on('agent/created', published)
+    const creation = vi.spyOn(agents, 'create').mockImplementationOnce(function (this: typeof agents, options) {
+      const signal = options.signal
+      if (signal === undefined) throw new Error('resident open must own an admission signal')
+      return create.call(this, {
+        ...options,
+        async setup(agentCtx, agent) {
+          const commit = await options.setup?.(agentCtx, agent)
+          ready.resolve({ sessionId: agent.id, signal })
+          await allowCommit.promise
+          return commit
+        },
+      })
+    })
+    const opening = residents.openThread(id, TopicKey('feature/a')).finally(() => creation.mockRestore())
+    const code = operation === 'archive' ? 'archived' : 'threads-closed'
+    const rejected = expect(opening).rejects.toMatchObject({ code })
+    const { sessionId, signal } = await ready.promise
+    await residents.provision(provisionRequest('Lin'), approval)
+    expect(signal.aborted).toBe(false)
+    const reasonWhenArchived = vi.fn()
+    host.ctx.on('domain/changed', (change) => {
+      if (change.domain === 'resident' && change.table === 'residents') reasonWhenArchived(signal.reason)
+    })
+    try {
+      if (operation === 'archive') {
+        await residents.archive(id, approval)
+        expect(reasonWhenArchived).toHaveBeenCalledWith(expect.any(ResidentArchived))
+      } else {
+        await host.unloadResident()
+        expect(signal.reason).toMatchObject({ code })
+      }
+    } finally {
+      allowCommit.resolve(undefined)
+    }
+    await rejected
+    expect(published).not.toHaveBeenCalled()
+    expect(agents.get(sessionId)).toBeUndefined()
+    await expect(residents.openThread(id, TopicKey('feature/a'))).rejects.toMatchObject({ code })
+  })
+
   it('rejects an open that races archive and releases its newly created Agent', async () => {
     const host = await bootHost(await makeDisk())
     const id = await provisioned(host)

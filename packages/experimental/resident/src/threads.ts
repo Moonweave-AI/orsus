@@ -60,17 +60,28 @@ export class ResidentThreads {
   private readonly queues = new Map<string, Promise<undefined>>()
   private readonly handles = new Map<SessionId, AgentHandle>()
   private readonly timers = new Map<SessionId, TimerHandle>()
+  private readonly pendingOpens = new Map<AbortController, ResidentId>()
   private readonly stopIdle: () => void
+  private readonly stopArchive: () => void
   private disposed = false
 
   /**
-   * Subscribe to Agent status and disposal, and schedule the idle close of every stored open work thread.
+   * Observe Agent and resident lifecycle changes, and schedule the idle close of every stored open work thread.
    * @param options - dependencies.
    */
   constructor(private readonly options: ResidentThreadsOptions) {
     this.stopIdle = options.ctx.on('agent/status', ({ agent, status }) => {
       if (status === 'idle') this.noteIdle(agent)
     })
+    // Storage emits after publishing the archived row. Cancel before asynchronous Agent publication resumes.
+    this.stopArchive = options.ctx.on('domain/changed', ({ domain, table, key, operation }) => {
+      if (domain !== 'resident' || table !== 'residents' || operation !== 'put') return
+      for (const [controller, id] of this.pendingOpens) {
+        if (key === id && this.options.resident(id)?.state === 'archived') {
+          controller.abort(new ResidentArchived(id, 'open a thread'))
+        }
+      }
+    }, { prepend: true })
     options.ctx.on('agent/disposed', ({ agent }) => { this.handles.delete(agent.id) })
     for (const [, record] of options.domain.table('resident_thread').entries()) {
       if (record.state === 'open') this.schedule(record)
@@ -105,16 +116,26 @@ export class ResidentThreads {
       this.activeResident(residentId)
       const live = services.agents.get(sessionId)
       if (live !== undefined) return live
-      const handle = stored === undefined
-        ? await this.create(services, sessionId, presetId)
-        : await this.resume(services, sessionId, presetId)
+      const controller = new AbortController()
+      this.pendingOpens.set(controller, residentId)
       try {
-        this.activeResident(residentId)
-      } catch (error: unknown) {
-        await handle.dispose()
-        throw error
+        const opening = stored === undefined
+          ? this.create(services, residentId, sessionId, presetId, controller.signal)
+          : this.resume(services, residentId, sessionId, presetId, controller.signal)
+        const handle = await opening.catch((error: unknown) => {
+          controller.signal.throwIfAborted()
+          throw error
+        })
+        try {
+          this.activeResident(residentId)
+        } catch (error: unknown) {
+          await handle.dispose()
+          throw error
+        }
+        return handle.agent
+      } finally {
+        this.pendingOpens.delete(controller)
       }
-      return handle.agent
     })
   }
 
@@ -122,6 +143,8 @@ export class ResidentThreads {
   async dispose(): Promise<void> {
     this.disposed = true
     this.stopIdle()
+    this.stopArchive()
+    for (const controller of this.pendingOpens.keys()) controller.abort(new ResidentThreadsClosed())
     for (const timer of this.timers.values()) this.options.clock.clearTimeout(timer)
     this.timers.clear()
     await Promise.all(this.queues.values())
@@ -157,32 +180,45 @@ export class ResidentThreads {
   }
 
   /** Resume the Agent on a stored Session; a Session that was never stored is created under its id. */
-  private async resume(services: ThreadServices, sessionId: SessionId, presetId: string): Promise<AgentHandle> {
+  private async resume(
+    services: ThreadServices, residentId: ResidentId, sessionId: SessionId, presetId: string, signal: AbortSignal,
+  ): Promise<AgentHandle> {
     let handle: AgentHandle
     try {
       handle = await services.agents.resume({
         resumeSessionId: sessionId,
+        signal,
         agentOptions: agentOptions(services),
-        setup: mountPreset(services, presetId),
+        setup: this.mountPreset(services, residentId, presetId),
       })
     } catch (error: unknown) {
       // An Agent that never wrote an event has no stored Session; every other failure stays loud.
       if (!(error instanceof SessionPersistenceNotFoundError)) throw error
-      return await this.create(services, sessionId, presetId)
+      return await this.create(services, residentId, sessionId, presetId, signal)
     }
     this.handles.set(sessionId, handle)
     return handle
   }
 
-  private async create(services: ThreadServices, sessionId: SessionId, presetId: string): Promise<AgentHandle> {
+  private async create(
+    services: ThreadServices, residentId: ResidentId, sessionId: SessionId, presetId: string, signal: AbortSignal,
+  ): Promise<AgentHandle> {
     const handle = await services.agents.create({
       sessionId,
+      signal,
       agentOptions: agentOptions(services),
       meta: { agentPreset: presetId },
-      setup: mountPreset(services, presetId),
+      setup: this.mountPreset(services, residentId, presetId),
     })
     this.handles.set(sessionId, handle)
     return handle
+  }
+
+  private mountPreset(services: ThreadServices, residentId: ResidentId, presetId: string): AgentSetup {
+    return async (agentCtx) => {
+      await services.presets.mount(agentCtx, presetId)
+      return { commit: () => { this.activeResident(residentId) } }
+    }
   }
 
   /** Store a record and restart its idle-close timer. */
@@ -266,11 +302,4 @@ export class ResidentThreads {
 /** The deployment default model route for a thread Agent. */
 function agentOptions(services: ThreadServices): AgentOptions {
   return services.defaultModel.currentSelection()
-}
-
-/** Agent setup that binds the charter preset before publication. */
-function mountPreset(services: ThreadServices, presetId: string): AgentSetup {
-  return async (agentCtx) => {
-    await services.presets.mount(agentCtx, presetId)
-  }
 }
