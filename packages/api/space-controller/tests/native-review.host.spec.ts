@@ -2135,10 +2135,18 @@ it('does not restore an older legacy acceptance selector after a newer accepted 
   const originalDecision = registry.getAcceptanceDecision(original.id)
   expect(originalDecision).toMatchObject({ id: original.id, ruleId: review.ruleId })
 
-  await registry.reopenTask(task.page.id, 'The report needs a second pass.', 'owner')
-  const { run: next } = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: worker.id, actorId: 'owner',
-    readablePageIds: [task.page.id], toolPreset: 'workspace-write' })
-  expect(next.attempt).toBe(original.attempt + 1)
+  const reopened = await registry.reopenTask(task.page.id, 'The report needs a second pass.', 'owner')
+  if (original.endedAt === null) throw new Error('The original accepted attempt did not end')
+  const nextStart = new Date(Math.max(Date.parse(original.startedAt), Date.parse(original.endedAt),
+    Date.parse(reopened.updatedAt)) + 1)
+  let next: Awaited<ReturnType<typeof registry.startRun>>['run']
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(nextStart)
+    next = (await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: worker.id, actorId: 'owner',
+      readablePageIds: [task.page.id], toolPreset: 'workspace-write' })).run
+  } finally { vi.useRealTimers() }
+  expect(next).toMatchObject({ attempt: original.attempt + 1, startedAt: nextStart.toISOString() })
   const revision = await registry.appendRevision(output.page.id, output.revision.id, { text: 'A revised, independently checked report.' })
   await registry.registerRunArtifacts(next.id, 'owner', [{ kind: 'page', pageId: output.page.id, revisionId: revision.id,
     version: revision.id, evidence: 'Updated measurements were independently checked.' }])
