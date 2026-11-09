@@ -31,6 +31,8 @@ import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
 import SpaceController from '../src/index.ts'
+import { CommentReplyBridge } from '../src/reply.ts'
+import { sessionReplyRuntime } from '../src/session-reply.ts'
 
 class ConversationAdapter extends MockAdapter {
   override listModels() { return Promise.resolve([{ provider: 'mock', id: 'mock', name: 'Fixture model' }]) }
@@ -110,6 +112,14 @@ async function openNestedDiscussion(controller: SpaceController, mention: Awaite
     ...mention, parentId: root.comment.id, body: 'Notes on these measurements', mentionedPrincipalIds: [],
   })
   return { root: root.comment, parent: parent.comment }
+}
+
+function refuseFailedMentionReceipt(database: DatabaseSync, commentId: string): Disposable {
+  const key = commentId.replaceAll("'", "''")
+  database.exec(`CREATE TRIGGER reject_failed_mention BEFORE INSERT ON u_space_comments
+    WHEN NEW.key = '${key}' AND json_extract(NEW.value, '$.replyState') = 'failed'
+    BEGIN SELECT RAISE(ABORT, 'failure receipt unavailable'); END`)
+  return { [Symbol.dispose]() { database.exec('DROP TRIGGER reject_failed_mention') } }
 }
 
 it('coalesces same-person opens and restores the separate retained conversations in a new Host', async () => {
@@ -510,15 +520,13 @@ it('reports a refused receipt write and retains the graceful shutdown repair aft
   let commentId: string
   {
     using database = new DatabaseSync(sqlitePath)
-    database.exec(`CREATE TRIGGER reject_failed_mention BEFORE INSERT ON u_space_comments
-      WHEN json_extract(NEW.value, '$.replyState') = 'failed'
-      BEGIN SELECT RAISE(ABORT, 'failure receipt unavailable'); END`)
     const receipt = database.prepare(`SELECT json_extract(value, '$.replyState') AS state,
       json_extract(value, '$.replyError') AS error FROM u_space_comments WHERE key = ?`)
     try {
       const submitted = await controller.addComment(mention)
       commentId = submitted.comment.id
       await expect.poll(() => prepare).toHaveBeenCalledOnce()
+      using _fault = refuseFailedMentionReceipt(database, commentId)
       await space.removeMember(created.id, 'owner', member.id)
       release.resolve(undefined)
       await expect.poll(() => reported).toBeInstanceOf(AggregateError)
@@ -535,7 +543,6 @@ it('reports a refused receipt write and retains the graceful shutdown repair aft
     } finally {
       release.resolve(undefined)
       prepare.mockRestore()
-      database.exec('DROP TRIGGER reject_failed_mention')
     }
     await controllerPlugin.dispose()
     await registryPlugin.dispose()
@@ -548,6 +555,58 @@ it('reports a refused receipt write and retains the graceful shutdown repair aft
     id: commentId, replyState: 'failed', replyError: expect.stringContaining('interrupted by a host restart'),
   })])
   expect(restored.adapter.requests).toEqual([])
+})
+
+it('answers the next mention after Session creation and its failure receipt both fail', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller, sqlitePath } = await boot(['The queued reply completed.'])
+  const { page, mention } = await reviewDiscussion(space)
+  const release = Promise.withResolvers<undefined>()
+  const failure = new Error('The first reply writer could not be created.')
+  let rejectedSessionId: SessionId | undefined
+  const opening = vi.spyOn(ctx.sessionPersistence, 'create').mockImplementationOnce(async (header) => {
+    rejectedSessionId = header.id
+    await release.promise
+    throw failure
+  })
+  let reported: unknown
+  ctx.logger.exporter({ export(message) {
+    if (message.type === 'error' && message.args[0] === 'space mention failure could not be recorded') reported = message.args[1]
+  } })
+  using database = new DatabaseSync(sqlitePath)
+  const comments = () => space.listComments(page.page.id)
+  try {
+    const first = await controller.addComment(mention)
+    expect(first.mentioned).toBe(true)
+    await expect.poll(() => opening).toHaveBeenCalledOnce()
+    using _fault = refuseFailedMentionReceipt(database, first.comment.id)
+    const next = await controller.addComment({ ...mention, body: 'Please check the next measurement.' })
+    expect(next.mentioned).toBe(true)
+    expect(opening).toHaveBeenCalledOnce()
+    expect(adapter.requests).toEqual([])
+    release.resolve(undefined)
+
+    const nextComment = () => comments().find(comment => comment.id === next.comment.id)
+    await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+    expect(reported).toBeInstanceOf(AggregateError)
+    if (!(reported instanceof AggregateError)) throw new Error('The failure receipt was not reported')
+    expect(reported.errors).toHaveLength(2)
+    expect(reported.errors[0]).toBe(failure)
+    expect(reported.errors[1]).toBeInstanceOf(Error)
+    expect(reported.errors[1]).toMatchObject({ message: 'failure receipt unavailable' })
+    expect(comments()).toContainEqual(expect.objectContaining({
+      id: first.comment.id, sessionId: null, replyState: 'pending', replyError: null,
+    }))
+    expect(comments()).toContainEqual(expect.objectContaining({ parentId: next.comment.id, body: 'The queued reply completed.' }))
+    expect(comments()).toHaveLength(3)
+    if (rejectedSessionId === undefined) throw new Error('The first reply did not attempt Session creation')
+    expect(ctx.agents.get(rejectedSessionId)).toBeUndefined()
+    expect(ctx.sessions.get(rejectedSessionId)).toBeUndefined()
+    expect(adapter.requests.map(request => request.sessionId)).toEqual([nextComment()?.sessionId])
+  } finally {
+    release.resolve(undefined)
+    opening.mockRestore()
+  }
 })
 
 it('reports an owned writer close failure after releasing the automatic Session', async () => {
@@ -712,10 +771,10 @@ it('records a nested mention failure when an active member finishes without text
     .toMatchObject({ state: 'failed', error: 'the agent finished without text' })
 })
 
-it('skips a nested mention when its root resolves during persona setup', async () => {
+it.each(['resolved', 'deleted'] as const)('skips a nested mention in a discussion %s during persona setup', async (closure) => {
   const boot = await conversationFixture()
   const { ctx, adapter, space, controller } = await boot(['The new discussion is active.'])
-  const { page, mention } = await reviewDiscussion(space)
+  const { created, page, mention } = await reviewDiscussion(space)
   const { root, parent } = await openNestedDiscussion(controller, mention)
   const release = Promise.withResolvers<undefined>()
   const sessions = ctx.sessionController
@@ -731,25 +790,124 @@ it('skips a nested mention when its root resolves during persona setup', async (
     expect(nested.mentioned).toBe(true)
     await expect.poll(() => prepare).toHaveBeenCalledOnce()
     expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) })
-    expect(await controller.resolveComment({ commentId: parent.id, resolved: true, actorId: 'owner' }))
-      .toEqual({ commentId: root.id })
-    const next = await controller.addComment({ ...mention, body: 'Check the measurements in this new discussion.' })
+    const skippedSessionId = current()?.sessionId
+    if (skippedSessionId == null) throw new Error('The skipped mention did not retain its Session')
+    let nextPage = page
+    if (closure === 'deleted') {
+      expect(await controller.deletePage({ pageId: page.page.id })).toEqual({ deleted: true })
+      expect(space.getPage(page.page.id)).toBeUndefined()
+      expect(comments()).toEqual([])
+      nextPage = await space.createPage({ spaceId: created.id, title: 'New measurements',
+        kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    } else {
+      expect(await controller.resolveComment({ commentId: parent.id, resolved: true, actorId: 'owner' }))
+        .toEqual({ commentId: root.id })
+      expect(comments()).toContainEqual(expect.objectContaining({ id: root.id, resolvedBy: 'owner', resolvedAt: expect.any(String) }))
+    }
+    const next = await controller.addComment({ ...mention, pageId: nextPage.page.id, revisionId: nextPage.revision.id,
+      body: 'Check the measurements in this new discussion.' })
     expect(next.mentioned).toBe(true)
     release.resolve(undefined)
 
-    const nextComment = () => comments().find(comment => comment.id === next.comment.id)
+    const nextComments = () => space.listComments(nextPage.page.id)
+    const nextComment = () => nextComments().find(comment => comment.id === next.comment.id)
     await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
-    const skippedSessionId = current()?.sessionId
-    if (skippedSessionId == null) throw new Error('The skipped mention did not retain its Session')
     const skipped = ctx.agents.get(SessionId(skippedSessionId))
     if (skipped === undefined) throw new Error('The skipped Agent was not published')
     expect(skipped.session.deriveMessages()).toEqual([])
+    expect(skipped.session.snapshotEvents().some(event => event.type === 'agent/inbox/spliced')).toBe(false)
     expect(adapter.requests.map(request => request.sessionId)).toEqual([nextComment()?.sessionId])
-    expect(comments()).toContainEqual(expect.objectContaining({ id: root.id, resolvedBy: 'owner', resolvedAt: expect.any(String) }))
-    expect(comments()).toContainEqual(expect.objectContaining({ parentId: next.comment.id, body: 'The new discussion is active.' }))
+    expect(nextComments()).toContainEqual(expect.objectContaining({ parentId: next.comment.id, body: 'The new discussion is active.' }))
     expect(comments().filter(comment => comment.parentId === nested.comment.id)).toEqual([])
+    if (closure === 'deleted') expect(comments()).toEqual([])
   } finally {
     release.resolve(undefined)
     prepare.mockRestore()
   }
+})
+
+it('skips closed mentions before opening a Session or binding its work set', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller } = await boot(['The open discussion was reviewed.'])
+  const { page, mention } = await reviewDiscussion(space)
+  const release = Promise.withResolvers<undefined>()
+  const markReply = space.markReply.bind(space)
+  let sessionBound = false
+  const pending = vi.spyOn(space, 'markReply').mockImplementationOnce(async (...args) => {
+    const receipt = await markReply(...args)
+    sessionBound = true
+    await release.promise
+    return receipt
+  })
+  const comments = () => space.listComments(page.page.id)
+  try {
+    const first = await controller.addComment(mention)
+    await expect.poll(() => sessionBound).toBe(true)
+    const second = await controller.addComment({ ...mention, body: 'Review this separate discussion.' })
+    expect(first.mentioned && second.mentioned).toBe(true)
+    await controller.resolveComment({ commentId: first.comment.id, actorId: 'owner', resolved: true })
+    await controller.resolveComment({ commentId: second.comment.id, actorId: 'owner', resolved: true })
+    const third = await controller.addComment({ ...mention, body: 'Review the open discussion.' })
+    expect(third.mentioned).toBe(true)
+    release.resolve(undefined)
+
+    const find = (commentId: string) => comments().find(comment => comment.id === commentId)
+    await expect.poll(() => find(third.comment.id)).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+    const firstComment = find(first.comment.id)
+    const skippedSessionId = firstComment?.sessionId
+    if (skippedSessionId == null) throw new Error('The first discussion did not retain its opened Session')
+    expect(firstComment).toMatchObject({ resolvedBy: 'owner', replyState: 'pending' })
+    expect(find(second.comment.id)).toMatchObject({ resolvedBy: 'owner', sessionId: null, replyState: 'pending' })
+    expect(space.getSessionWorkSet(skippedSessionId)).toBeUndefined()
+    const skippedAgent = ctx.agents.get(SessionId(skippedSessionId))
+    if (skippedAgent === undefined) throw new Error('The skipped Agent was not published')
+    expect(skippedAgent.session.snapshotEvents().some(event => event.type === 'agent/inbox/spliced')).toBe(false)
+    expect(adapter.requests.map(request => request.sessionId)).toEqual([find(third.comment.id)?.sessionId])
+    expect(comments().filter(comment => comment.parentId !== null)).toEqual([
+      expect.objectContaining({ parentId: third.comment.id, body: 'The open discussion was reviewed.' }),
+    ])
+  } finally {
+    release.resolve(undefined)
+    pending.mockRestore()
+  }
+})
+
+it('records a citation without a Session sequence and reports a primitive page-reader failure', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controllerPlugin } = await boot(['The page was reviewed.'])
+  await controllerPlugin.dispose()
+  const { created, page, mention } = await reviewDiscussion(space)
+  const failedBody = 'Try the unavailable page reader.'
+  const bridge = new CommentReplyBridge(space, sessionReplyRuntime(ctx, SpaceController.Config({}).replyTimeoutMs),
+    signal => ctx.sessionController.createOwnedSession(ctx, signal),
+    async ({ comment }) => {
+      if (comment.body === failedBody) throw 'fixture page reader failed'
+      return space.resolveReadableRevision(comment.pageId, comment.authorId, comment.revisionId)?.text ?? null
+    })
+  const replies = new Map<string, Promise<void>>()
+  const stop = ctx.on('space/comment-mentioned', (payload) => {
+    replies.set(payload.comment.id, bridge.handle(payload))
+  })
+  onTestFinished(async () => {
+    stop()
+    await bridge.close()
+  })
+  const first = await space.addComment(mention)
+  await expect(replies.get(first.comment.id)).resolves.toBeUndefined()
+  const comments = () => space.listComments(page.page.id)
+  const answered = comments().find(comment => comment.id === first.comment.id)
+  expect(answered).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+  expect(space.snapshot(created.id).citations).toEqual([
+    expect.objectContaining({ sessionId: answered?.sessionId, sessionSeq: null, pageId: page.page.id,
+      revisionId: page.revision.id, includedInPrompt: true }),
+  ])
+  const second = await space.addComment({ ...mention, body: failedBody })
+  await expect(replies.get(second.comment.id)).resolves.toBeUndefined()
+  expect(comments().find(comment => comment.id === second.comment.id)).toMatchObject({
+    replyState: 'failed', replyError: 'reply failed', sessionId: expect.any(String),
+  })
+  expect(comments().filter(comment => comment.parentId !== null)).toEqual([
+    expect.objectContaining({ parentId: first.comment.id, body: 'The page was reviewed.' }),
+  ])
+  expect(adapter.requests.map(request => request.sessionId)).toEqual([answered?.sessionId])
 })
