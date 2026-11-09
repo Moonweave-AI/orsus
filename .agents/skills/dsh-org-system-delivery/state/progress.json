@@ -100,6 +100,16 @@
    "branch": "org/P1/space-controller-coverage-agent-tools",
    "worktree": "../cantilune-org-worktrees/space-controller-coverage-agent-tools",
    "note": "Test-only on actual local Agent Session and Registry fixtures."
+  },
+  "space-registry-coverage-retained-review": {
+   "branch": "org/P1/space-registry-coverage-retained-review",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-retained-review",
+   "note": "Test-only. Existing source behavior and persisted formats."
+  },
+  "U1-1-store-content-coverage": {
+   "branch": "org/P1/U1-1-store-content-coverage",
+   "worktree": "../cantilune-org-worktrees/U1-1-store-content-coverage",
+   "note": "Test-only. Existing source behavior and persisted formats."
   }
  },
  "parked": {},
@@ -245,7 +255,9 @@
   "Scheduled Registry execution rollback failure cases using disposable SQLite fault triggers.",
   "Scheduled test-only Controller coverage for installed execution tools on real local Session fixtures.",
   "Merged Registry rollback fault tests after independent review and Lead verification of all 107 owning persistence tests.",
-  "Independent review approved the exact run status invariant. The combined source passed all seven artifact gates."
+  "Independent review approved the exact run status invariant. The combined source passed all seven artifact gates.",
+  "Scheduled independent retained review and U1-1 Store content test tranches.",
+  "Independent review accepted mounted view menu, chart measure and gallery blur tests. The DatabaseView same-source projection now covers 390 of 404 lines and 572 of 624 branch arms."
  ],
  "extra": {
   "clock-port-1": {
@@ -952,6 +964,40 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The latest affected Controller map has substantial reachable execution tool gaps."
+  },
+  "space-registry-coverage-retained-review": {
+   "title": "Cover retained review eligibility",
+   "deps": [
+    "space-registry-coverage-evidence-refusals"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/task-candidate.spec.ts"
+   ],
+   "out": "Exercise acceptance adoption and legacy reviewed dependency artifact selection through documented retained fixtures.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The measured affected-file map has uncovered paths in these existing fixtures."
+  },
+  "U1-1-store-content-coverage": {
+   "title": "Cover Space Store retained content operations",
+   "deps": [
+    "P0-4"
+   ],
+   "paths": [
+    "packages/client/ui-space/tests/project-workbench.host.spec.ts",
+    "packages/client/ui-space/tests/space-comments.host.spec.ts",
+    "packages/client/ui-space/tests/project-native-open.host.spec.ts"
+   ],
+   "out": "Exercise coherent retained content read, save or authorization paths through actual Store and Host fixtures.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "The measured affected-file map has uncovered paths in these existing fixtures."
   }
  },
  "approvedDecisions": {
