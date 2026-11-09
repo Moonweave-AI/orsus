@@ -2,7 +2,6 @@
 
 import { createHash, randomBytes } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remote-access'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { PeerScope } from '@moonweaveai/dsh-client-connection'
@@ -18,28 +17,34 @@ import {
 
 export { residentProfileEndpoints } from './protocol.ts'
 
-/** Verified human Space identity delivered through the Remote invocation's Peer. */
-export interface SpaceMemberPrincipal {
+/** Verified human Space identity associated with a Host Peer. */
+export interface VerifiedSpaceMember {
   readonly kind: 'space-member'
   readonly spaceId: Branded<'SpaceId'>
   readonly principalId: Branded<'SpacePrincipalId'>
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
-  interface PrincipalMap {
-    /** A human admitted by Space's sign-in and membership verifier. */
-    'space-member': SpaceMemberPrincipal
-  }
-}
-
 /** The Host services used by the Space peer adapter. */
-export const inject = ['connection', 'remoteAccess', 'spaceRegistry']
+export const inject = ['connection', 'spaceRegistry']
 
 interface Binding {
   readonly peer: PeerScope
-  readonly identity: SpaceMemberPrincipal
+  readonly identity: VerifiedSpaceMember
   readonly isCurrent: () => boolean
   readonly cancelExpiry: () => void
+}
+
+const verifiedPeers = new WeakMap<PeerScope, Binding>()
+
+/**
+ * Read the active human Space identity for an exact authenticated Host Peer.
+ * @param peer - the actual Peer from the Host invocation.
+ * @returns its verified identity, or undefined if the binding is absent or ended.
+ */
+export function verifiedSpaceMember(peer: PeerScope): VerifiedSpaceMember | undefined {
+  if (peer.signal.aborted) return undefined
+  const binding = verifiedPeers.get(peer)
+  return binding?.isCurrent() === true ? binding.identity : undefined
 }
 
 function proofHash(headers: Headers): string | undefined {
@@ -65,6 +70,7 @@ export function apply(ctx: Context): void {
     const binding = bindings.get(key)
     if (binding === undefined) return Promise.resolve()
     bindings.delete(key)
+    verifiedPeers.delete(binding.peer)
     binding.cancelExpiry()
     return binding.peer.dispose()
   }
@@ -93,12 +99,6 @@ export function apply(ctx: Context): void {
     await Promise.all(ended)
   })
 
-  ctx.remoteAccess.registerPolicy('space-member', {
-    bindings: () => [{
-      resource: { kind: 'global' },
-      role: { name: 'resident-profile', resource: 'global', actions: residentProfileEndpoints },
-    }],
-  })
   ctx.connection.fetch.register({
     path: spacePeerBindRoute,
     methods: ['POST'],
@@ -108,18 +108,17 @@ export function apply(ctx: Context): void {
       if (token === undefined) return unauthorized()
       const login = ctx.spaceRegistry[resolvePeerLogin](token)
       if (login === undefined) return unauthorized()
-      const identity = Object.freeze<SpaceMemberPrincipal>({
+      const identity = Object.freeze<VerifiedSpaceMember>({
         kind: 'space-member',
-        spaceId: brandString<SpaceMemberPrincipal['spaceId']>(login.spaceId),
-        principalId: brandString<SpaceMemberPrincipal['principalId']>(login.principalId),
+        spaceId: brandString<VerifiedSpaceMember['spaceId']>(login.spaceId),
+        principalId: brandString<VerifiedSpaceMember['principalId']>(login.principalId),
       })
       const proof = randomBytes(32).toString('hex')
       const key = hash(proof)
-      const peer = ctx.connection.createPeer({ principal: identity, interactions: 'none' })
-      bindings.set(key, {
-        peer, identity, isCurrent: login.isCurrent,
-        cancelExpiry: scheduleExpiry(key, login.expiresAt),
-      })
+      const peer = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: residentProfileEndpoints })
+      const binding = { peer, identity, isCurrent: login.isCurrent, cancelExpiry: scheduleExpiry(key, login.expiresAt) }
+      bindings.set(key, binding)
+      verifiedPeers.set(peer, binding)
       return Response.json({ proof }, { headers: { 'cache-control': 'no-store' } })
     },
   })

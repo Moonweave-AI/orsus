@@ -22,6 +22,7 @@ export type { TypertGatewayFaultDetails } from './remote-error-codes.ts'
 import {
   RemoteError,
   isRemoteJsonValue,
+  peerUnaryRestriction,
   remoteErrorOf,
   remoteMethods,
   type InvocationDescriptor,
@@ -769,6 +770,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
       const prepared = await this.prepareInvocation(
         remoteRequest(endpoint, payload, signal, peer),
         new AbortController(),
+        isCurrent,
       )
       const value = await this.invokePrepared(prepared, isCurrent)
       // A void or explicitly absent business result carries no `value` field;
@@ -784,10 +786,17 @@ export class TypertGatewayService extends Service implements TypertGateway {
   private async prepareInvocation(
     request: InvokeRemoteRequest,
     control: AbortController,
+    isCurrent?: () => boolean,
   ): Promise<PreparedInvocation> {
     const endpoint = endpointOf(request.namespace, request.method)
     assertPeerLive(request.peer, endpoint)
+    const restriction = peerUnaryRestriction(request.peer)
+    if (restriction !== undefined && (isCurrent === undefined || !restriction(endpoint))) {
+      if (request.uplink !== undefined) releaseUplink(request.uplink)
+      throw restrictedPeerDenied(endpoint)
+    }
     const descriptor = this.resolveDescriptor(request.namespace, request.method, endpoint)
+    if (restriction !== undefined && descriptor.mode !== undefined) throw restrictedPeerDenied(endpoint)
     assertExactArguments(request.args, descriptor, endpoint)
     const validated = validateArguments(descriptor, request.args, endpoint)
     // Access precedes lookup resolution, so a refused call activates nothing.
@@ -1230,8 +1239,15 @@ function assertRemoteEventName(frame: { readonly event: unknown }): void {
   }
 }
 
+function restrictedPeerDenied(endpoint: string): RemoteError<'remote-access/denied'> {
+  return new RemoteError('remote-access/denied', `remote access: ${endpoint}: access denied (peer-restricted)`, {
+    action: endpoint,
+    reason: 'peer-restricted',
+  })
+}
+
 function requireInteractions(peer: PeerScope, endpoint: string): void {
-  if (peer.interactions !== 'answer') {
+  if (peerUnaryRestriction(peer) !== undefined || peer.interactions !== 'answer') {
     throw new TypertGatewayError(
       'gateway/interactions-forbidden', endpoint,
       'forwarded Remote events require interactions=answer',

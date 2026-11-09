@@ -3,6 +3,16 @@
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { PeerScope, Principal } from '@moonweaveai/dsh-typert-protocol'
 
+/** Construction options for an in-process Peer. */
+export interface PeerOptions {
+  /** Caller identity every call through this Peer speaks for. */
+  readonly principal: Principal
+  /** Event participation, defaulting to `answer` for an unrestricted Peer. */
+  readonly interactions?: 'answer' | 'none'
+  /** Exact unary endpoints for a restricted Peer. A restriction disables event participation. */
+  readonly restrictedUnary?: readonly string[]
+}
+
 /** Correlation id minted by a caller and echoed by the Connection response. */
 export type RpcId = Branded<'rpc-id'>
 
@@ -271,10 +281,10 @@ export interface HostConnectionHandle {
 
   /**
    * Create an independent in-process Peer, disposed with the Context that read `ctx.connection`.
-   * @param options - fixed principal and optional interaction participation (default `answer`).
+   * @param options - fixed principal, interaction participation, and optional unary restriction.
    * @returns a new Peer distinct from every other Peer.
    */
-  createPeer(options: { readonly principal: Principal; readonly interactions?: 'answer' | 'none' }): PeerScope
+  createPeer(options: PeerOptions): PeerScope
 
   /**
    * Claim a physical socket for an API Peer; browser sockets share their owner Peer.

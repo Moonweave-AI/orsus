@@ -52,7 +52,7 @@ HTTPS cookie 名称与签名 audience 包含 `https:` scheme，因此即使 host
 
 通过认证的共享 HTTP 请求在传输请求体之前经过 `connection/request` waterfall。监听器可以拒绝新请求，或等待 `next()` 直到响应完成；释放所属 fiber 会移除准入行为。Desktop 使用此扩展点，在已批准的安装期间锁住新的 API 工作，而不取消已接纳的工作。客户端断开会中止处理函数的信号；桥接器停止写入 socket，并排空剩余响应块。WebSocket 流仍由 API Gateway 负责。
 
-Host 功能可要求指定的共享一元端点使用受限 Peer。身份解析被拒绝时返回 HTTP 401。通过准入的请求使用受限 Peer 的身份，并在请求或该 Peer 任一结束时终止。使用 Fetch 的 Client 传输通过 `connection.http` 提供精确路由 Fetch 和仅适用于指定一元端点的请求头。
+Host 功能可要求指定的共享一元端点使用受限 Peer。用 `restrictedUnary` 创建 Peer 时会固定其端点列表并关闭事件参与。共享 Fetch 分派器只接纳由身份解析返回的此类 Peer。身份解析被拒绝时返回 HTTP 401。通过准入的请求使用受限 Peer 的身份，并在请求或该 Peer 任一结束时终止。使用 Fetch 的 Client 传输通过 `connection.http` 提供精确路由 Fetch 和仅适用于指定一元端点的请求头。
 
 <a id="connection-generation"></a>
 ## Connection generation

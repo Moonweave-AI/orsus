@@ -23,7 +23,7 @@ Bind resident profile calls to the active human Space sign-in. A binding expires
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount it beside the resident profile controller in a Host composition that provides Connection, Remote access, and the Space registry.
+Mount it beside the resident profile controller in a Host composition that provides Connection and the Space registry.
 
 ### Minimal configuration
 
@@ -39,7 +39,7 @@ In the Client, call `bindSpacePeer(connection, token, signal)` from `@moonweavea
 <details>
 <summary>Implementation internals</summary>
 
-The [Host adapter](src/index.ts) exchanges the login for an independent Peer and a connection proof. The Host keeps proof and login hashes. The [Client adapter](src/client/index.ts) retains the proof in memory for its active identity and sends it only in exact-route or profile RPC headers. Profile method payloads carry business arguments. The profile controller applies current persona-page permissions independently of transport authentication.
+The [Host adapter](src/index.ts) exchanges the login for an independent Peer and a connection proof. The Host keeps proof and login hashes. The [Client adapter](src/client/index.ts) retains the proof in memory for its active identity and sends it only in exact-route or profile RPC headers. Profile method payloads carry business arguments. The controller reads the active Space member with `verifiedSpaceMember(invocation.peer)` and applies current persona-page permissions. The Host associates this identity with the exact Peer in memory. Session principals use their existing declared types.
 
 The Host Network Inspector observes outbound Fetch. The native Web bridge and browser Worker tunnel deliver these requests through their inbound adapters. Browser developer tools can display the browser's own requests.
 

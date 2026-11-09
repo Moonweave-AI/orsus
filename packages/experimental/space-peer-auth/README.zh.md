@@ -23,7 +23,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-在提供 Connection、Remote 访问控制和 Space 注册表的 Host 配置中，与常驻成员档案控制器一同挂载。
+在提供 Connection 和 Space 注册表的 Host 配置中，与常驻成员档案控制器一同挂载。
 
 ### 最小配置
 
@@ -39,7 +39,7 @@ Client 使用 Space 登录返回的令牌，调用 `@moonweaveai/dsh-experimenta
 <details>
 <summary>实现细节</summary>
 
-[Host 适配器](src/index.ts) 用登录换取独立 Peer 和连接凭据。Host 保存连接凭据与登录令牌的哈希值。[Client 适配器](src/client/index.ts) 仅在当前身份的内存中保留连接凭据，并且只通过精确路由或档案 RPC 的请求头发送。档案方法的请求体承载业务参数。档案控制器独立于传输认证，按当前身份页权限判断访问。
+[Host 适配器](src/index.ts) 用登录换取独立 Peer 和连接凭据。Host 保存连接凭据与登录令牌的哈希值。[Client 适配器](src/client/index.ts) 仅在当前身份的内存中保留连接凭据，并且只通过精确路由或档案 RPC 的请求头发送。档案方法的请求体承载业务参数。档案控制器通过 `verifiedSpaceMember(invocation.peer)` 读取有效 Space 成员，并按当前身份页权限判断访问。Host 在内存中将此身份与确切的 Peer 实例关联。会话 principal 使用其现有声明类型。
 
 Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Worker 通道通过各自的入站适配器交付这些请求。浏览器开发者工具可以显示浏览器自身的请求。
 

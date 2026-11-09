@@ -52,7 +52,7 @@ Only API callers use `GET /connect?token=...&interactions=answer|none`: it immed
 
 Authenticated shared HTTP requests pass through the `connection/request` waterfall before body transfer. A listener may refuse new requests or await `next()` through response completion; removing its owning fiber removes admission behavior. Desktop uses this hook to lock new API work during an approved installation without canceling already-admitted work. Client disconnection aborts the handler signal; the bridge stops socket writes and drains any remaining response chunks. WebSocket stream ownership remains with API Gateway.
 
-Host features can require a scoped Peer on exact shared unary endpoints. A refused resolution returns HTTP 401. An admitted request uses the scoped Peer's identity and ends with either the request or that Peer. The Fetch-backed Client carrier exposes exact-route Fetch and endpoint-specific unary request headers through `connection.http`.
+Host features can require a scoped Peer on exact shared unary endpoints. Creating a Peer with `restrictedUnary` fixes its endpoint list and disables event participation. The shared Fetch dispatcher admits such a Peer only as a resolver result. A refused resolution returns HTTP 401. An admitted request uses the scoped Peer's identity and ends with either the request or that Peer. The Fetch-backed Client carrier exposes exact-route Fetch and endpoint-specific unary request headers through `connection.http`.
 
 <a id="connection-generation"></a>
 ## Connection generation

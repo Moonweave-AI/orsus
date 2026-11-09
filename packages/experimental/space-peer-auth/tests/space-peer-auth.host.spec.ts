@@ -12,7 +12,7 @@ import WebServer, { type WebRoute } from '@moonweaveai/dsh-host-webserver'
 import Space, { resolvePeerLogin, spaceDomainSpec } from '@moonweaveai/dsh-space'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import { Remote, RemoteScope, TypertRemoteService, type PeerScope, type TypertContext } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteScope, TypertRemoteService, restrictPeerToUnary, type PeerScope, type TypertContext } from '@moonweaveai/dsh-typert-protocol'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -31,6 +31,7 @@ type RpcFetch = (input: string | URL, init: RequestInit) => Promise<Response>
 const nativeFetch = globalThis.fetch
 const profileEndpoint = 'residentProfile/getProfile'
 const holdEndpoint = 'residentProfile/listFacts'
+const ownerStreamEndpoint = 'residentProfile/ownerStream'
 const ownerEndpoint = 'residentProfile/ownerOnly'
 const heldPreparationEndpoint = 'residentProfile/correctFact'
 const roots: Context[] = []
@@ -79,10 +80,11 @@ async function boot(web = false) {
     getProfile() {
       const invocation = this.ctx.invocation
       if (invocation === undefined) throw new Error('fixture requires an invocation')
-      if (invocation.peer.principal.kind !== 'space-member') throw new Error('profile requires a human Space peer')
+      const principal = SpacePeerAuth.verifiedSpaceMember(invocation.peer)
+      if (principal === undefined) throw new Error('profile requires a human Space peer')
       peers.push(invocation.peer)
       return {
-        principal: invocation.peer.principal,
+        principal,
         peer: invocation.peer.id,
         interactions: invocation.peer.interactions,
         args: invocation.request.args,
@@ -103,6 +105,9 @@ async function boot(web = false) {
     ownerOnly() {
       return this.ctx.invocation?.peer.principal.kind
     }
+
+    @Remote({ mode: 'stream' })
+    async *ownerStream() { yield 'owner stream' }
 
     @RemoteScope('spacePeerFixtureScope')
     correctFact(): void {
@@ -237,7 +242,7 @@ describe('Space peer authentication', () => {
     const shared = ctx.connection.createSharedFetchHandler('/api')
     const nonOwner = await rawProfile((path, init) =>
       shared.fetch(new Request(new URL(path, ctx.webServer.getOrigin()), init), peers[0]!), proof)
-    expect(nonOwner.status).toBe(401)
+    expect(nonOwner.status).toBe(403)
     const missing = await rawProfile(fetch)
     const forged = await rawProfile(fetch, 'a'.repeat(64))
     expect(missing.status).toBe(401)
@@ -257,6 +262,58 @@ describe('Space peer authentication', () => {
     for (const secret of [login.token, proof, second.token, secondProof]) expect(observed).not.toContain(secret)
     expect(observed).not.toContain('space-peer.bind')
     expect(observed).not.toContain('space-peer.unbind')
+  })
+
+  it('keeps exact Host identity and denies non-unary or raw use of a bound Peer', async () => {
+    const { ctx, login, peers } = await boot()
+    const fetch = workerFetch(ctx)
+    const proof = await exchange(fetch, login.token)
+    expect((await rawProfile(fetch, proof)).status).toBe(200)
+    const peer = peers[0]!
+    const owner = ctx.connection.browserPeer
+    const signal = new AbortController().signal
+    const uplinkReturn = vi.fn(async () => ({ done: true as const, value: undefined }))
+    const uplink = { [Symbol.asyncIterator]: () => ({ next: uplinkReturn, return: uplinkReturn }) }
+
+    expect(peer.principal).toEqual(owner.principal)
+    expect(SpacePeerAuth.verifiedSpaceMember(peer)).toBeDefined()
+    expect(Object.isFrozen(SpacePeerAuth.verifiedSpaceMember(peer))).toBe(true)
+    expect(() => restrictPeerToUnary(peer, [ownerEndpoint])).toThrow('authority is already fixed')
+    expect(SpacePeerAuth.verifiedSpaceMember(owner)).toBeUndefined()
+    expect(SpacePeerAuth.verifiedSpaceMember({ ...peer, dispose: () => Promise.resolve() })).toBeUndefined()
+    await expect(ctx.typertGateway.invoke({ peer, namespace: 'residentProfile', method: 'getProfile', args: {} }))
+      .rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(ctx.typertGateway.stream({ peer, namespace: 'residentProfile', method: 'ownerStream', args: {} }))
+      .rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(ctx.typertGateway.wireStream.open(ownerStreamEndpoint, { args: {} }, uplink, peer, signal))
+      .rejects.toMatchObject({ code: 'remote-access/denied' })
+    expect(uplinkReturn).toHaveBeenCalledOnce()
+    await expect(ctx.typertGateway.wireStream.open('$events', { args: {} }, uplink, peer, signal))
+      .rejects.toMatchObject({ code: 'gateway/interactions-forbidden' })
+
+    const shared = ctx.connection.createSharedFetchHandler('/api')
+    const bindAsPeer = await shared.fetch(new Request(`http://worker.test${spacePeerBindRoute}`, {
+      method: 'POST', headers: { authorization: `Bearer ${login.token}` },
+    }), peer)
+    expect(bindAsPeer.status).toBe(403)
+
+    ctx.connection.rpc.scopeUnaryPeer([ownerEndpoint, '$events/result'], () => ({ peer, isCurrent: () => true }))
+    expect(await (await rawProfile(fetch, undefined, ownerEndpoint)).json()).toMatchObject({
+      result: { ok: false, error: { code: 'remote-access/denied' } },
+    })
+    expect(await (await rawProfile(fetch, undefined, '$events/result')).json()).toMatchObject({
+      result: { ok: false, error: { code: 'gateway/interactions-forbidden' } },
+    })
+    const allowed = [ownerStreamEndpoint]
+    const unaryPeer = ctx.connection.createPeer({ principal: { kind: 'owner' }, interactions: 'answer', restrictedUnary: allowed })
+    allowed.length = 0
+    expect(unaryPeer.interactions).toBe('none')
+    ctx.connection.rpc.scopeUnaryPeer([ownerStreamEndpoint], () => ({ peer: unaryPeer, isCurrent: () => true }))
+    expect(await (await rawProfile(fetch, undefined, ownerStreamEndpoint)).json()).toMatchObject({
+      result: { ok: false, error: { code: 'remote-access/denied' } },
+    })
+    await peer.dispose()
+    expect(SpacePeerAuth.verifiedSpaceMember(peer)).toBeUndefined()
   })
 
   it('carries only scoped unary proof metadata through the Worker and revokes active calls on removal', async () => {
@@ -334,7 +391,7 @@ describe('Space peer authentication', () => {
   })
 
   it('rejects a source login at its exact original expiry and drops bindings on plugin unload', async () => {
-    const { ctx, login, signIn, plugin } = await boot()
+    const { ctx, login, signIn, plugin, peers } = await boot()
     const original = ctx.spaceRegistry[resolvePeerLogin](login.token)
     if (original === undefined) throw new Error('fixture has no valid Space login')
     const fetch = workerFetch(ctx)
@@ -342,6 +399,7 @@ describe('Space peer authentication', () => {
     const proof = await exchange(fetch, login.token)
     expect((await rawProfile(fetch, proof)).status).toBe(200)
     vi.setSystemTime(original.expiresAt)
+    expect(SpacePeerAuth.verifiedSpaceMember(peers[0]!)).toBeUndefined()
     expect((await rawProfile(fetch, proof)).status).toBe(401)
     const second = await signIn()
     const newProof = await exchange(fetch, second.token)

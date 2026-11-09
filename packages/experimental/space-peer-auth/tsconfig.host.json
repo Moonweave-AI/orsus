@@ -11,7 +11,6 @@
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
-    { "path": "../../api/remote-access/tsconfig.host.json" },
     { "path": "../../client/connection/tsconfig.host.json" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },

@@ -2,7 +2,7 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import type { WebRoute } from '@moonweaveai/dsh-host-webserver'
-import type { PeerId, PeerScope, Principal } from '@moonweaveai/dsh-typert-protocol'
+import { peerUnaryRestriction, type PeerId, type PeerScope } from '@moonweaveai/dsh-typert-protocol'
 import type { ConnectionInteractions } from './connect-protocol.ts'
 import {
   RpcId,
@@ -17,6 +17,7 @@ import type { BrowserAuth } from './browser-auth.ts'
 import { Peer } from './peer.ts'
 import type {
   PeerAdmission,
+  PeerOptions,
   ConnectionAdmission,
   ConnectionIndexRequest,
   ConnectionIndexResponse,
@@ -145,7 +146,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   }
 
   /** Create one in-process Peer owned by the Context that read this service. */
-  createPeer(options: { readonly principal: Principal; readonly interactions?: ConnectionInteractions }): PeerScope {
+  createPeer(options: PeerOptions): PeerScope {
     return new Peer(this.ctx, options)
   }
 
@@ -221,6 +222,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
         return route?.methods.has(method) === true ? route.requestBody : 'buffered'
       },
       fetch: (request, peer) => {
+        if (peerUnaryRestriction(peer) !== undefined) return Promise.resolve(new Response('forbidden', { status: 403 }))
         const pathname = new URL(request.url).pathname
         const route = this.fetchRoutes.get(pathname)
         if (route?.methods.has(request.method) === true) {

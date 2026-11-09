@@ -482,3 +482,5 @@ function validateName(subject: string, value: string): void {
     throw new TypeError(`typert-protocol: ${subject} must contain only RPC endpoint segment characters`)
   }
 }
+
+export { peerUnaryRestriction, restrictPeerToUnary } from './peer-authority.ts'
