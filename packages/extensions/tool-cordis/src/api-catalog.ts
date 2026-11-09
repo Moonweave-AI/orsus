@@ -2927,6 +2927,59 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residents',
+    summary: 'Registry of resident identities.',
+    description: 'Registry of resident identities. Residents and their charters outlive any Session; a charter changes only through ResidentService.amendCharter.\n\nFailures are typed: see the `ResidentError` subclasses. Every failure that names a refused operation leaves storage unchanged.',
+    methods: [
+      {
+        signature: 'provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>',
+        description: 'Create a resident whose charter starts at revision 1. Residents in the `archived` state do not count toward `maxResidents`.',
+        parameters: [{ name: 'request', description: 'name, initial charter, and optional initial state.' }, { name: 'approval', description: 'the human approval for creating the resident, recorded on revision 1.' }],
+        returns: 'the stored resident.',
+        throws: ['ResidentLimitReached when `maxResidents` non-archived residents exist.', 'ResidentInputInvalid when the name or charter violates the stored record schemas.'],
+      },
+      {
+        signature: 'get(id: ResidentId): ResidentView | undefined',
+        description: 'Read one resident with its current charter.',
+        parameters: [{ name: 'id', description: 'resident to read.' }],
+        returns: 'the resident, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'list(): readonly ResidentView[]',
+        description: 'Read every resident, archived ones included.',
+        parameters: [],
+        returns: 'residents ordered by creation time, then id.',
+      },
+      {
+        signature: 'amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, approval?: ApprovalRef, ): Promise<ResidentView>',
+        description: 'Replace charter fields by compare-and-set on the revision. On success the next revision is appended and the resident record points at it in one transaction; on any failure neither changes.',
+        parameters: [{ name: 'id', description: 'resident to amend.' }, { name: 'patch', description: 'fields to replace; absent fields keep their current value.' }, { name: 'expectedRevision', description: 'the revision the caller read.' }, { name: 'approval', description: 'human approval, recorded on the new revision when present.' }],
+        returns: 'the resident at revision `expectedRevision + 1`.',
+        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when `expectedRevision` is not the current revision.', 'ResidentInputInvalid when the patched charter violates the stored record schemas.'],
+      },
+      {
+        signature: 'openThread(id: ResidentId, topic: TopicKey): Promise<Agent>',
+        description: 'Open or resume the Agent that works a topic for a resident.',
+        parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic the thread works.' }],
+        returns: 'the thread\'s Agent.',
+        throws: ['ResidentThreadsUnavailable always; this registry has no work threads.'],
+      },
+      {
+        signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',
+        description: 'Retire a resident. Its charter and revisions stay readable.',
+        parameters: [{ name: 'id', description: 'resident to retire.' }, { name: 'approval', description: 'the human approval for retiring the resident, recorded as `archivedBy`.' }],
+        returns: 'the archived resident.',
+        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is already archived.'],
+      },
+      {
+        signature: 'onChange(listener: ResidentChangeListener): () => void',
+        description: 'Subscribe to durable resident changes.',
+        parameters: [{ name: 'listener', description: 'called once per change, in commit order.' }],
+        returns: 'a function that removes the subscription; calling it again has no effect.',
+      },
+    ],
+  },
+  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',
@@ -7943,6 +7996,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AccountWallet {\n    readonly currency: \'CNY\' | \'USD\';\n    readonly balance: string;\n}',
   },
   {
+    name: 'ActionClass',
+    declaration: 'export type ActionClass = (typeof ACTION_CLASSES)[number];',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
@@ -8057,6 +8114,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApprovalPolicy',
     declaration: 'export type ApprovalPolicy = \'ask\' | \'never\';',
+  },
+  {
+    name: 'ApprovalRecord',
+    declaration: 'export interface ApprovalRecord {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n    readonly at: number;\n    readonly requestId: string;\n}',
+  },
+  {
+    name: 'ApprovalRef',
+    declaration: 'export interface ApprovalRef {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n    readonly at: Date;\n    readonly requestId: string;\n}',
   },
   {
     name: 'ApprovalRequest',
@@ -8203,6 +8268,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
   },
   {
+    name: 'AutonomyLevel',
+    declaration: 'export type AutonomyLevel = 0 | 1 | 2 | 3 | 4;',
+  },
+  {
     name: 'BackendRegistry',
     declaration: 'export class BackendRegistry {\n    register(name: string, backend: StorageBackend): () => void;\n    get(name: string): StorageBackend;\n    names(): string[];\n}',
   },
@@ -8257,6 +8326,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BrowserUseProviderName',
     declaration: 'export type BrowserUseProviderName = Branded<\'BrowserUseProviderName\'>;',
+  },
+  {
+    name: 'BudgetPolicy',
+    declaration: 'export interface BudgetPolicy {\n    readonly dailyTokenLimit?: number | undefined;\n    readonly dailyCostLimitUsd?: number | undefined;\n}',
   },
   {
     name: 'BundleInfo',
@@ -8317,6 +8390,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ChangeResult',
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    restartReason?: RestartReason;\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
+  },
+  {
+    name: 'Charter',
+    declaration: 'export interface Charter {\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role: RoleRef;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n}',
+  },
+  {
+    name: 'CharterDraft',
+    declaration: 'export type CharterDraft = Omit<Charter, \'residentId\' | \'revision\'>;',
+  },
+  {
+    name: 'CharterPatch',
+    declaration: 'export type CharterPatch = Partial<CharterDraft>;',
   },
   {
     name: 'CheckReportRecord',
@@ -8655,6 +8740,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CronScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'cron\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly expression: string;\n    readonly timeZone: string;\n    readonly scheduledAt: string;\n}',
   },
   {
+    name: 'CronWindow',
+    declaration: 'export interface CronWindow {\n    readonly cron: string;\n    readonly durationMinutes: number;\n    readonly timeZone?: string | undefined;\n}',
+  },
+  {
     name: 'CursorRecord',
     declaration: 'export type CursorRecord = z.infer<typeof cursorRecord>;',
   },
@@ -8945,6 +9034,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DshEnvironmentKey',
     declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
+  },
+  {
+    name: 'DutyId',
+    declaration: 'export type DutyId = Branded<\'DutyId\'>;',
+  },
+  {
+    name: 'DutyKind',
+    declaration: 'export type DutyKind = (typeof DUTY_KINDS)[number];',
+  },
+  {
+    name: 'DutyOutput',
+    declaration: 'export type DutyOutput = (typeof DUTY_OUTPUTS)[number];',
+  },
+  {
+    name: 'DutySpec',
+    declaration: 'export interface DutySpec {\n    readonly id: DutyId;\n    readonly kind: DutyKind;\n    readonly triggers: readonly TriggerSpec[];\n    readonly procedure: SkillRef | string;\n    readonly output: DutyOutput;\n    readonly autonomy: AutonomyLevel;\n    readonly topicKey: TopicKeyRule;\n    readonly cooldownMs: number;\n    readonly maxActivationsPerDay: number;\n    readonly responseDeadlineMs?: number | undefined;\n}',
   },
   {
     name: 'DynamicCordisPackage',
@@ -9519,6 +9624,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type JsonValue = null | boolean | number | string | JsonValue[] | {\n    [key: string]: JsonValue;\n};',
   },
   {
+    name: 'KpiBinding',
+    declaration: 'export interface KpiBinding {\n    readonly metric: string;\n    readonly target?: number | undefined;\n}',
+  },
+  {
     name: 'KvFacet',
     declaration: 'export interface KvFacet {\n    open(descriptor: KvUnitDescriptor): Promise<KvUnit>;\n    migrate?(descriptor: KvUnitDescriptor, migration: KvMigration): Promise<KvUnit>;\n}',
   },
@@ -9821,6 +9930,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MemberRecord',
     declaration: 'export type MemberRecord = z.infer<typeof memberRecord>;',
+  },
+  {
+    name: 'MemberRef',
+    declaration: 'export type MemberRef = {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: ResidentId;\n};',
   },
   {
     name: 'MemberRole',
@@ -10151,6 +10264,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PageRecord = z.infer<typeof pageRecord>;',
   },
   {
+    name: 'PageRef',
+    declaration: 'export interface PageRef {\n    readonly spaceId: string;\n    readonly pageId: string;\n}',
+  },
+  {
     name: 'PageRevisionsPage',
     declaration: 'export interface PageRevisionsPage {\n    readonly items: readonly PageRevisionSummary[];\n    readonly nextBeforeSequence: number | null;\n}',
   },
@@ -10319,6 +10436,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
   },
   {
+    name: 'PresetId',
+    declaration: 'export type PresetId = string;',
+  },
+  {
     name: 'PresetOption',
     declaration: 'export interface PresetOption {\n    value: string;\n    name: string;\n    description?: string;\n}',
   },
@@ -10341,6 +10462,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Principal',
     declaration: 'export type Principal = PrincipalMap[keyof PrincipalMap];',
+  },
+  {
+    name: 'PrincipalId',
+    declaration: 'export type PrincipalId = string;',
   },
   {
     name: 'PrincipalMap',
@@ -10581,6 +10706,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProviderRequestId',
     declaration: 'export type ProviderRequestId = Branded<\'ProviderRequestId\'>;',
+  },
+  {
+    name: 'ProvisionRequest',
+    declaration: 'export interface ProvisionRequest {\n    readonly name: string;\n    readonly charter: CharterDraft;\n    readonly state?: Extract<ResidentState, \'probation\' | \'active\'>;\n}',
   },
   {
     name: 'PrunedEntry',
@@ -10867,8 +10996,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RequestUserInput {\n    readonly role: \'user\';\n    readonly content: UserMessage[\'content\'];\n    readonly id?: never;\n    readonly source?: never;\n}',
   },
   {
-    name: 'ResidentId',
-    declaration: 'export type ResidentId = Branded<\'ResidentId\'>;',
+    name: 'ResidentChange',
+    declaration: 'export type ResidentChange = {\n    readonly kind: \'provisioned\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'charter-amended\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'archived\';\n    readonly resident: ResidentView;\n};',
+  },
+  {
+    name: 'ResidentChangeListener',
+    declaration: 'export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>;',
+  },
+  {
+    name: 'ResidentState',
+    declaration: 'export type ResidentState = \'probation\' | \'active\' | \'dormant\' | \'archived\';',
+  },
+  {
+    name: 'ResidentView',
+    declaration: 'export interface ResidentView {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly state: ResidentState;\n    readonly charterRevision: number;\n    readonly charter: Charter;\n    readonly createdAt: number;\n    readonly archivedAt?: number | undefined;\n    readonly archivedBy?: ApprovalRecord | undefined;\n}',
   },
   {
     name: 'ResolvedAlwaysRetryPolicy',
@@ -10909,6 +11050,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RevisionRecord',
     declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
+  },
+  {
+    name: 'RoleRef',
+    declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
   },
   {
     name: 'RpcId',
@@ -11059,8 +11204,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Scoped<T extends object> = object & {\n    readonly [ScopedBrand]: T;\n};',
   },
   {
+    name: 'ScopeGrant',
+    declaration: 'export interface ScopeGrant {\n    readonly scope: ScopeRef;\n    readonly access: \'read\' | \'write\';\n}',
+  },
+  {
     name: 'ScopeKey',
     declaration: 'export type ScopeKey = object;',
+  },
+  {
+    name: 'ScopeRef',
+    declaration: 'export interface ScopeRef {\n    readonly kind: \'space-page\' | \'project-object\';\n    readonly id: string;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -11793,6 +11946,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillProviderObservation',
     declaration: 'export interface SkillProviderObservation {\n    readonly candidates: readonly SkillCandidate[];\n    readonly complete: boolean;\n}',
+  },
+  {
+    name: 'SkillRef',
+    declaration: 'export interface SkillRef {\n    readonly skill: string;\n}',
   },
   {
     name: 'SkillRegistration',
@@ -12855,6 +13012,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ToolUseSummary {\n    tool_use_id: string;\n    tool: string;\n    input: Record<string, unknown>;\n}',
   },
   {
+    name: 'TopicKey',
+    declaration: 'export type TopicKey = Branded<\'TopicKey\'>;',
+  },
+  {
+    name: 'TopicKeyRule',
+    declaration: 'export interface TopicKeyRule {\n    readonly template: string;\n}',
+  },
+  {
     name: 'Transcript',
     declaration: 'export interface Transcript {\n    readonly text: string;\n    readonly audioSeconds: number;\n    readonly inferenceSeconds: number;\n}',
   },
@@ -12873,6 +13038,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TranslationSpec',
     declaration: 'export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec;',
+  },
+  {
+    name: 'TriggerSpec',
+    declaration: 'export interface TriggerSpec {\n    readonly kind: string;\n    readonly config: {\n        readonly [key: string]: JsonValue;\n    };\n}',
   },
   {
     name: 'Trust',

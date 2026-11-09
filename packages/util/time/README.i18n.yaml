@@ -3,32 +3,38 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/util/time/README.md
 /:
-  en: 1816778111548561
-  zh: 460c67cc44e59372
+  en: 0b0f314f48370fc6
+  zh: f23e30e4dc1bc782
 /dsh-util-time:
   en: bc299a9b8fe7717f
   zh: 896661ee0c4edf25
 /dsh-util-time/summary:
-  en: f37c9eb6571622ac
-  zh: d782978ff11bd40f
+  en: 67e54004158e6678
+  zh: 37b58f367cca1363
 /dsh-util-time/table-of-contents:
   en: cd2a60a905c978d6
   zh: cc71d387d0cbd442
 /dsh-util-time/use-this-package:
-  en: 1485e3ff508a8960
-  zh: 47ba622434bd2625
+  en: 847aad42383b1108
+  zh: 3253d0188763aa1c
+/dsh-util-time/use-this-package/accept-a-clock:
+  en: 776feff81f4b93d7
+  zh: 79e8a29c471b3816
+/dsh-util-time/use-this-package/validate-a-zone:
+  en: 37c219691811c10e
+  zh: 9827dda35f51b31e
 /dsh-util-time/api:
-  en: cbb4b726e939fc03
-  zh: e9df4a7487433146
+  en: e8f5c2f1694c191d
+  zh: 72e8c35112f5dd1b
 /dsh-util-time/model-experience:
-  en: 02d997b5c1318f27
-  zh: 5c55d060adea756d
+  en: e71020f72c108aff
+  zh: 0a6102d7e5bcade3
 /dsh-util-time/model-experience/kv-cache-effect:
   en: f63edbd9621eee70
   zh: 5e3982508b32b039
 /dsh-util-time/known-limitations-and-deferred-work:
-  en: 130db809b9a6db90
-  zh: 5b0b72ada5b131dd
+  en: 8946e5f67e975350
+  zh: eee3591eb419e3eb
 /dsh-util-time/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

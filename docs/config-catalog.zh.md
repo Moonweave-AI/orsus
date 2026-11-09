@@ -1584,6 +1584,25 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-ptc-runtime-python -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
+<a id="moonweaveaidsh-experimental-resident"></a>
+
+## `@moonweaveai/dsh-experimental-resident`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/resident/src/index.ts:27`](../packages/experimental/resident/src/index.ts)
+
+```ts config-catalog
+/** Deployment limits of the resident registry. */
+export interface Config {
+  /** Most non-archived residents a deployment can hold; provisioning beyond it fails. */
+  maxResidents: number
+  /** Minutes a work thread may stay idle before it closes. */
+  threadIdleCloseMinutes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text -->
 <a id="moonweaveaidsh-experimental-speech-to-text"></a>
 

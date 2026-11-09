@@ -1,5 +1,5 @@
 ---
-description: "Prerequisite mounting, production AgentLoop drivers, and explicit Inbox stubs for agent-loop tests."
+description: "Prerequisite mounting, production AgentLoop drivers, Inbox stubs, a fake clock, a fake trigger source, and an in-memory storage domain for agent-loop and resident-agent tests."
 kind: "package-library"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use `dsh-agent-loop-testkit` to give AgentLoop tests the standard prerequisites and a production loop driver without repeating setup. The harness creates real Agents and exposes Inbox input claiming for tests of durable events, recovery, notifications, and claim behavior. For consumer tests that need only queue editing, choose the process-local Inbox stub; choose the fail-fast Inbox when pending input must never be touched. Tests still own adapters, optional plugins, load order, and context disposal, and the package adds no model-visible behavior.
+Use `dsh-agent-loop-testkit` to give AgentLoop tests the standard prerequisites and a production loop driver without repeating setup. The harness creates real Agents and exposes Inbox input claiming for tests of durable events, recovery, notifications, and claim behavior. For consumer tests that need only queue editing, choose the process-local Inbox stub; choose the fail-fast Inbox when pending input must never be touched. Tests of time-driven and storage-backed behavior also get a fake clock, a fake trigger source, and an in-memory storage domain. Tests still own adapters, optional plugins, load order, and context disposal, and the package adds no model-visible behavior.
 
 ## Table of Contents
 
@@ -68,6 +68,55 @@ const agent = {
 }
 ```
 
+### Fake the clock
+
+`createFakeClock(start)` returns a clock whose time moves only when the test calls `advance(ms)` or `runUntilIdle()`. Code under test schedules through the clock's `setTimeout` and `setInterval`; timers fire in due-time order, creation order breaks ties, and each callback sees `now()` at its own due instant. The fake implements the `Clock` port of `@moonweaveai/dsh-util-time`, whose `systemClock` is the platform implementation. Code under test accepts a `clock: Clock` option, defaulting to `systemClock`, and calls its methods instead of the global timers; the test passes the fake. The clock patches no globals.
+
+```ts
+import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+
+const clock = createFakeClock(new Date('2026-11-08T09:00:00Z'))
+clock.setTimeout(() => { /* idle close */ }, 120 * 60_000)
+
+await clock.advance(120 * 60_000)
+```
+
+A returned promise is awaited before the next timer fires, so asynchronous callbacks settle in order. A failing callback rejects `advance` with that failure and leaves later timers pending. `advanceTo(date)` moves to an absolute instant. `advance`, `advanceTo`, and `runUntilIdle` share one firing budget per call (`idleLimit`, default 10 000), so an interval that is never cleared rejects with `idle-limit` instead of looping; clear intervals first. A timer delay above 2147483647 ms, which Node would collapse to 1 ms, is rejected with `ClockError` (`invalid-duration`) exactly as `systemClock` rejects it; an Invalid Date start or target is rejected with a `FakeClockError`. Starting a second `advance`, `advanceTo`, or `runUntilIdle` before the previous call was awaited, or from inside a timer callback, rejects with `reentrant`. Timer handles are opaque objects that are only passed back to `clearTimeout` and `clearInterval`.
+
+### Emit trigger events by hand
+
+`createFakeTriggerSource(kind)` implements the `TriggerSource` record of the resident Note: `start(emit)` returns a stop function, and `emit(event)` delivers an event to every started subscription. `event(overrides)` builds a complete event with deterministic ids and the clock's time. Emitting before the source starts, or emitting an event of another kind, throws a `FakeTriggerSourceError`.
+
+```ts
+import { createFakeClock, createFakeTriggerSource } from '@moonweaveai/dsh-agent-loop-testkit'
+
+const clock = createFakeClock(new Date('2026-11-08T09:00:00Z'))
+const source = createFakeTriggerSource('webhook', { clock })
+const stop = source.start(event => { /* the duty service's emit */ })
+
+source.emit(source.event({ trust: 'untrusted', dedupeKey: 'order-17' }))
+stop()
+```
+
+### Use storage without a disk
+
+`mountMemoryStorageDomain(ctx, { media })` mounts the production storage hub and domain form over an in-memory backend, so `ctx.storageDomain.open(spec)` validates records and emits changes as it does over SQLite. Reuse one `MemoryStorageMedia` across contexts to simulate a Host restart, read durable records with `media.records(domain, table)`, and call `media.failNextWrites(count, error?)` to make the next writes reject with an error of your choice, for example a `StorageError` of code `commit-uncertain`, before they touch the medium. Call `media.releaseAll()` to simulate a crash: open units reject with `closed` and a new mount over the same media can reopen the stored records.
+
+```ts
+import { Context } from '@moonweaveai/cordis'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+
+const media = new MemoryStorageMedia()
+const ctx = new Context()
+await mountMemoryStorageDomain(ctx, { media })
+const domain = await ctx.storageDomain.open(residentDomainSpec)
+// Host restart: dispose ctx, then mount a new Context over the same media.
+```
+
+### Script triage and extraction responses
+
+Tests that need fixed model outputs pair this package with `dsh-llm-mock-server`, whose named response scripts return structured triage, summary, and extraction outputs selected by the `x-dsh-test-script` request header. The mock server's README shows how a test route adds that header through `resolveAuth`.
+
 ### When to use it
 
 Use the dependency and loop helpers for tests whose subject is production loop or durable Inbox behavior. Use the structural stub for consumer-domain tests that only need queue editing. Mount dependencies directly when a test probes service injection failures or partial topologies, because the helper hides exactly the wiring those tests must control.
@@ -88,7 +137,7 @@ This section explains the design of the test utilities; the observable behavior 
 
 ### Design
 
-`mountAgentLoopTestDependencies` mounts six service plugins in a fixed dependency order — LLM, session, session-projection registry, system-prompt registry, tool registry, then agent registry — and stops before `AgentLoop`, so the caller controls loop load order. `mountAgentLoopTestHarness` mounts the public production plugin, creates Agents through its service, and exposes the production driver's claim operation without exporting the loop's concrete Inbox class or projection definition. [`src/inbox.ts`](src/inbox.ts) contains only the process-local mutable stub and the fail-fast unsupported placeholder; it owns no projection or durable event implementation. The mounting and driver implementation lives in [`src/index.ts`](src/index.ts).
+`mountAgentLoopTestDependencies` mounts six service plugins in a fixed dependency order — LLM, session, session-projection registry, system-prompt registry, tool registry, then agent registry — and stops before `AgentLoop`, so the caller controls loop load order. [`src/fake-clock.ts`](src/fake-clock.ts), [`src/fake-trigger-source.ts`](src/fake-trigger-source.ts), and [`src/memory-storage.ts`](src/memory-storage.ts) hold the fixtures that need no AgentLoop; the clock keeps its own timer queue behind the shared `Clock` interface, and the storage backend keeps records as JSON text so values a durable medium would reject fail here too. `mountAgentLoopTestHarness` mounts the public production plugin, creates Agents through its service, and exposes the production driver's claim operation without exporting the loop's concrete Inbox class or projection definition. [`src/inbox.ts`](src/inbox.ts) contains only the process-local mutable stub and the fail-fast unsupported placeholder; it owns no projection or durable event implementation. The mounting and driver implementation lives in [`src/index.ts`](src/index.ts).
 
 </details>
 
@@ -125,6 +174,9 @@ These limits define what the utilities do not share. They are current package co
 - **Only the mandatory prerequisite spine is shared** — adapters, optional plugins, scenario-specific load order, and context teardown remain caller-owned.
 - **The production harness has no adapter default** — tests that start the loop must register the route they exercise.
 - **The mutable Inbox stub is process-local only** — use a harness-created Agent whenever durable events, projection recovery or validation, live notifications, or claim policy matter.
+- **The fake clock reaches only code that accepts a clock** — a consumer takes a `clock: Clock` option from `dsh-util-time`; global timers and `Date.now()` are not patched. Unlike `systemClock`, the fake awaits an asynchronous callback and rejects `advance` with its failure.
+- **The trigger types are structural copies** — `TriggerEvent`, `TriggerSource`, and `ResidentId` mirror the resident Note until the `duty` and `resident` packages own them; `duty` asserts `createFakeTriggerSource('x') satisfies TriggerSource` in its own tests.
+- **The memory backend omits `migrate`** — a domain whose version changed rejects with `migration-unsupported`; test migrations against a real backend.
 - **The unsupported Inbox accepts no mutations** — use the mutable stub or a harness-created Agent whenever pending input is part of the test subject.
 
 <a id="dev-note"></a>
