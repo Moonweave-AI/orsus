@@ -46,7 +46,9 @@
   "space-registry-coverage-verification-membership",
   "space-registry-coverage-retained-evidence",
   "space-registry-coverage-page-writes",
-  "space-controller-coverage-page-lifecycle"
+  "space-controller-coverage-page-lifecycle",
+  "space-registry-coverage-evidence-refusals",
+  "space-registry-coverage-workspace-refusals"
  ],
  "inProgress": {
   "U1-1": {
@@ -78,16 +80,6 @@
    "branch": "org/P1/U1-1-store-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-store-coverage",
    "note": "Test-only stacked on U1-1. No product changes."
-  },
-  "space-registry-coverage-evidence-refusals": {
-   "branch": "org/P1/space-registry-coverage-evidence-refusals",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-evidence-refusals",
-   "note": "Test-only. Source changes remain on their separate approved branches."
-  },
-  "space-registry-coverage-workspace-refusals": {
-   "branch": "org/P1/space-registry-coverage-workspace-refusals",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-workspace-refusals",
-   "note": "Test-only. Source changes remain on their separate approved branches."
   },
   "space-registry-remaining-invariants": {
    "branch": "org/P1/space-registry-remaining-invariants",
@@ -222,7 +214,9 @@
   "Scheduled two test-only Registry tranches for retained evidence and workspace mutation refusals based on the latest exact map.",
   "All seven artifact gates and both aggregate checks passed for the three approved Registry changes. The exact whole-file coverage run continues.",
   "Parked a single batched decision on three additional proven Registry invariants and the local coverage treatment of two required exhaustive defaults. The runtime guards remain unchanged pending the owner.",
-  "The owner approved the three verified invariant cleanups and exactly two local V8 annotations on the retained exhaustive defaults."
+  "The owner approved the three verified invariant cleanups and exactly two local V8 annotations on the retained exhaustive defaults.",
+  "Merged space-registry-coverage-evidence-refusals after independent review and Lead verification of all 26 owning tests.",
+  "Merged space-registry-coverage-workspace-refusals after independent review and Lead verification of all 101 owning tests."
  ],
  "extra": {
   "clock-port-1": {
