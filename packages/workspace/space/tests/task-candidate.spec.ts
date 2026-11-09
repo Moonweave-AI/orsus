@@ -430,14 +430,21 @@ it('sweeps expired unretained trash by Space while keeping accepted run output r
   expect(receipt.artifacts).toEqual([])
   expect(registry.getRun(run.id).outputRevisionIds).toEqual([written.id])
 
-  await registry.trashPage(output.page.id)
-  await registry.trashPage(folder.page.id)
-  await registry.trashPage(unrelated.page.id)
+  const trashedOutput = await registry.trashPage(output.page.id)
+  const trashedFolder = await registry.trashPage(folder.page.id)
+  const trashedUnrelated = await registry.trashPage(unrelated.page.id)
   const trashed = await registry.trashPage(disposable.page.id)
-  if (trashed.trashedAt === null) throw new Error('Trash must record its start time')
-  const cutoff = Date.parse(trashed.trashedAt) + 30 * 24 * 60 * 60 * 1000
-  expect(await registry.sweepTrash(space.id, new Date(cutoff).toISOString())).toBe(0)
-  expect(await registry.sweepTrash(space.id, new Date(cutoff + 1).toISOString())).toBe(1)
+  const { trashedAt } = trashed
+  if (trashedAt === null) throw new Error('Trash must record its start time')
+  const disposableAt = Date.parse(trashedAt)
+  const otherTrashTimes = [trashedOutput, trashedFolder, trashedUnrelated].map((page) => {
+    if (page.trashedAt === null) throw new Error('Trash must record its start time')
+    return Date.parse(page.trashedAt)
+  })
+  const retentionMs = 30 * 24 * 60 * 60 * 1000
+  expect(await registry.sweepTrash(space.id, new Date(disposableAt + retentionMs).toISOString())).toBe(0)
+  const allExpiredAt = Math.max(disposableAt, ...otherTrashTimes) + retentionMs + 1
+  expect(await registry.sweepTrash(space.id, new Date(allExpiredAt).toISOString())).toBe(1)
   expect(registry.getPage(disposable.page.id)?.lifecycle).toBe('purged')
   expect(registry.getPage(unrelated.page.id)?.lifecycle).toBe('trashed')
 
