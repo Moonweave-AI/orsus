@@ -65,6 +65,7 @@ export class ResidentThreads {
   private readonly handles = new Map<SessionId, AgentHandle>()
   private readonly timers = new Map<SessionId, TimerHandle>()
   private readonly pendingOpens = new Map<AbortController, ResidentId>()
+  private readonly ownedAgents = new WeakSet<Agent>()
   private readonly identities = new Map<Agent, () => void>()
   private readonly stopIdentity: () => void
   private readonly stopIdle: () => void
@@ -163,8 +164,8 @@ export class ResidentThreads {
     this.stopIdle()
     this.stopIdentity()
     for (const [agent, dispose] of this.identities) {
-      if (agent.status === 'idle') dispose()
-      else void agent.whenIdle().then(dispose)
+      // Thread-created Agents release their own effects during Agent teardown.
+      if (!this.ownedAgents.has(agent)) dispose()
     }
     this.identities.clear()
     this.stopArchive()
@@ -254,9 +255,12 @@ export class ResidentThreads {
   }
 
   private mountPreset(services: ThreadServices, residentId: ResidentId, presetId: string): AgentSetup {
-    return async (agentCtx) => {
+    return async (agentCtx, agent) => {
       await services.presets.mount(agentCtx, presetId)
-      return { commit: () => { this.activeResident(residentId) } }
+      return { commit: () => {
+        this.activeResident(residentId)
+        this.ownedAgents.add(agent)
+      } }
     }
   }
 

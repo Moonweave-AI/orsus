@@ -200,3 +200,43 @@ it('does not attach identity after unload during publication of a directly resum
     message.role === 'user' && message.source?.kind === 'runtime-context')
   expect(current?.content).toEqual([{ type: 'text', text: clearedContext }])
 })
+
+it('detaches identity from a directly resumed Agent before its held and queued turns continue', async () => {
+  const disk = await makeDisk()
+  const first = await bootHost(disk, { script: [textResponse('one')] })
+  const { id } = await first.ctx.residents.provision(provisionRequest('Ada'), approval)
+  const original = await first.ctx.residents.openThread(id, TopicKey('main'))
+  await prompt(first.ctx, original.id, 'Start.')
+  await stopHost(first.ctx)
+
+  const second = await bootHost(disk, { script: [textResponse('two'), textResponse('three')] })
+  const { ctx } = second
+  const { agent } = await ctx.agents.resume({ resumeSessionId: original.id, agentOptions: { provider: 'mock', model: 'mock' } })
+  expect(await ctx.residents.openThread(id, TopicKey('main'))).toBe(agent)
+  const scope = assembleContextFor(agent)
+  const assembly = await ctx.systemPrompt.assemble(scope)
+  expect(assembly.contexts).toContainEqual(expect.objectContaining({ name: 'resident:identity' }))
+  const held = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  ctx.on('agent/request', async (_event, next) => {
+    held.resolve(undefined)
+    await release.promise
+    return next()
+  })
+  const turn = prompt(ctx, agent.id, 'Continue directly.')
+  await held.promise
+  try {
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Continue again.' }], source: { kind: 'user' } }))
+    await second.unloadResident()
+    expect(ctx.agents.get(agent.id)).toBe(agent)
+    const nextAssembly = await ctx.systemPrompt.assemble(scope)
+    expect(nextAssembly.contexts).not.toContainEqual(expect.objectContaining({ name: 'resident:identity' }))
+  } finally {
+    release.resolve(undefined)
+    await turn
+  }
+  expect(second.adapter.requests).toHaveLength(2)
+  const current = second.adapter.requests[1]?.messages.findLast(message =>
+    message.role === 'user' && message.source?.kind === 'runtime-context')
+  expect(current?.content).toEqual([{ type: 'text', text: clearedContext }])
+})
