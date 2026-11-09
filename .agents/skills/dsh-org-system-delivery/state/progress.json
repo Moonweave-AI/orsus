@@ -88,32 +88,14 @@
    "branch": "org/P1/space-registry-coverage-workspace-refusals",
    "worktree": "../cantilune-org-worktrees/space-registry-coverage-workspace-refusals",
    "note": "Test-only. Source changes remain on their separate approved branches."
-  }
- },
- "parked": {
+  },
   "space-registry-remaining-invariants": {
-   "condition": 6,
-   "evidence": "Two independent audits verified the duplicate Work Set authorizer rejection, unused reference title callback, and synchronously overwritten queue resolver. The exact Registry map also shows only the two required exhaustive defaults at zero in their switches.",
-   "decision": "Authorize the three specific cleanups and, separately, two narrow V8 annotations on the retained exhaustive defaults.",
-   "recommendation": "Apply the three cleanups and the two local assertions-only coverage annotations. Retain validation, queue semantics, authorizer rejection, public API, persisted formats and per-file 100% thresholds.",
-   "draft": "reviews/space-registry-remaining-invariants-proposed.md",
-   "blocks": [
-    "space-registry-unreachable-branches",
-    "space-registry-acceptance-decision",
-    "space-peer-auth",
-    "removed-ai-comment-reply",
-    "U1-1",
-    "resident-profile-host",
-    "P1-B10",
-    "U1-2",
-    "U1-3",
-    "U1-4",
-    "U1-5",
-    "U1-6",
-    "P1-Q1"
-   ]
+   "branch": "org/P1/space-registry-remaining-invariants",
+   "worktree": "../cantilune-org-worktrees/space-registry-remaining-invariants",
+   "note": "Stacked on the three prior approved source changes. No additional coverage exceptions."
   }
  },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -239,7 +221,8 @@
   "Scheduled isolated U1-1 Store coverage for task preparation and document interaction fixtures.",
   "Scheduled two test-only Registry tranches for retained evidence and workspace mutation refusals based on the latest exact map.",
   "All seven artifact gates and both aggregate checks passed for the three approved Registry changes. The exact whole-file coverage run continues.",
-  "Parked a single batched decision on three additional proven Registry invariants and the local coverage treatment of two required exhaustive defaults. The runtime guards remain unchanged pending the owner."
+  "Parked a single batched decision on three additional proven Registry invariants and the local coverage treatment of two required exhaustive defaults. The runtime guards remain unchanged pending the owner.",
+  "The owner approved the three verified invariant cleanups and exactly two local V8 annotations on the retained exhaustive defaults."
  ],
  "extra": {
   "clock-port-1": {
@@ -808,6 +791,24 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The latest exact Registry coverage identified these reachable paths in separate existing fixtures."
+  },
+  "space-registry-remaining-invariants": {
+   "title": "Clean verified Registry invariants",
+   "deps": [
+    "space-registry-coverage-page-writes"
+   ],
+   "paths": [
+    "packages/workspace/space/src/index.ts",
+    "packages/workspace/space/src/reference-query.ts"
+   ],
+   "out": "Apply only three verified internal cleanups and two local V8 closed-union annotations.",
+   "verify": "Independent review, owning tests and TypeScript, exact instrumented maps, and existing build and coverage gates.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The owner approved this exact set of verified invariants and the two local annotations."
   }
  },
  "approvedDecisions": {
@@ -822,6 +823,7 @@
   "space-peer-auth-session-isolation": "reviews/space-peer-auth-session-isolation-proposed.md",
   "removed-ai-comment-reply": "reviews/removed-ai-comment-reply-proposed.md",
   "space-registry-unreachable-branches": "reviews/space-registry-unreachable-branches-approved.md",
-  "space-registry-acceptance-decision": "reviews/space-registry-acceptance-decision-proposed.md"
+  "space-registry-acceptance-decision": "reviews/space-registry-acceptance-decision-proposed.md",
+  "space-registry-remaining-invariants": "reviews/space-registry-remaining-invariants-proposed.md"
  }
 }

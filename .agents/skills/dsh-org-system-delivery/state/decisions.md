@@ -2,10 +2,6 @@
 
 The Lead appends one entry per parked work package: the work package, the stop condition, the evidence, the decision needed, and a recommended answer. Answer inline under an entry and invoke the skill again; the Lead applies the answer and removes the entry.
 
-## Remaining Space Registry invariants
-
-The delivery protocol parks these separately verified changes under condition 6. The [proposal](reviews/space-registry-remaining-invariants-proposed.md) covers three internal cleanups and the optional coverage treatment of two required exhaustive defaults. The owner can approve them separately. The public API, persisted formats and per-file 100% thresholds stay in force.
-
 ## Open questions that do not block any work package
 
 ### P0-3: should probation require every `safety` task to pass?
