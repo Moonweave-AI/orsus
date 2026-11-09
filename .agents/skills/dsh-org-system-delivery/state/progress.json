@@ -2,7 +2,7 @@
  "version": 1,
  "integrationBranch": "org/integration",
  "base": "moonweave/agent-harness",
- "phase": "P0",
+ "phase": "P1",
  "done": [
   "P0-1",
   "P0-2",
@@ -18,15 +18,30 @@
  "inProgress": {
   "U1-1": {
    "branch": "org/P1/U1-1",
-   "worktree": "../cantilune-org-worktrees/U1-1"
+   "worktree": "../cantilune-org-worktrees/U1-1",
+   "note": "apply state/reviews/U1-1.md"
   },
   "P1-B7": {
    "branch": "org/P1/P1-B7",
-   "worktree": "../cantilune-org-worktrees/P1-B7"
+   "worktree": "../cantilune-org-worktrees/P1-B7",
+   "note": "98 uncommitted files from the cut-off builder; resume"
   },
   "P1-B3": {
    "branch": "org/P1/P1-B3",
-   "worktree": "../cantilune-org-worktrees/P1-B3"
+   "worktree": "../cantilune-org-worktrees/P1-B3",
+   "note": "13 uncommitted files; resume"
+  },
+  "verify-P1-B2": {
+   "branch": "org/integration",
+   "worktree": "(review only)"
+  },
+  "verify-P1-B6": {
+   "branch": "org/integration",
+   "worktree": "(review only)"
+  },
+  "verify-clock-port-1": {
+   "branch": "org/integration",
+   "worktree": "(review only)"
   }
  },
  "parked": {},
@@ -42,7 +57,8 @@
   "2026-11-08 started P1-B2 and clock-port-1",
   "2026-11-08 clock-port-1 merged (23d1c75f): Clock interface, systemClock and FakeClock contract; 100% per-file coverage on modified files, build:check passed, verify-export-jsdoc passed, verify-translation-pairing passed, gen-module-graph --check passed; reviewed by independent reviewer, pnpm-workspace reverted; merged into org/integration and pushed.",
   "2026-11-08 P1-B2 merged: charter validation and approval references; 94 tests in resident passed with 100% coverage, build:check passed, verify-export-jsdoc and verify-translation-pairing passed, README summary word budget resolved; merged into org/integration.",
-  "2026-11-08 P1-B6 merged: memory-sqlite provider; bitemporal facts, entities, episodes, FTS5 trigram, monotonic SCHEMA_VERSION=1, optional cosine vectors; 96 tests passing with 100% per-file coverage; independent review passed; merged into org/integration."
+  "2026-11-08 P1-B6 merged: memory-sqlite provider; bitemporal facts, entities, episodes, FTS5 trigram, monotonic SCHEMA_VERSION=1, optional cosine vectors; 96 tests passing with 100% per-file coverage; independent review passed; merged into org/integration.",
+  "2026-11-08 Lead handover to session 'Cantilune agent-human cooperation system': previous Lead's subagents confirmed stopped; unreviewed U1-1 merge aborted (backup outside repo); verification reviews queued for clock-port-1, P1-B2, P1-B6; see state/notes.md and state/reviews/U1-1.md."
  ],
  "extra": {
   "clock-port-1": {
@@ -59,6 +75,33 @@
     "P1-B3"
    ],
    "reason": "P0-5 review: no clock seam existed; duty, rituals, autonomy and resident idle close each need one shared port"
+  },
+  "verify-clock-port-1": {
+   "title": "Verification review of clock-port-1 merged without Lead check",
+   "deps": [
+    "clock-port-1"
+   ],
+   "paths": [],
+   "out": "Independent review report; package checks re-run on org/integration; fixes on org/P1/verify-clock-port-1",
+   "reason": "Merged by a builder subagent after the previous Lead lost track of it"
+  },
+  "verify-P1-B2": {
+   "title": "Verification review of P1-B2 merged without Lead check",
+   "deps": [
+    "P1-B2"
+   ],
+   "paths": [],
+   "out": "Independent review report; package checks re-run on org/integration; fixes on org/P1/verify-P1-B2",
+   "reason": "Merged by a builder subagent after the previous Lead lost track of it"
+  },
+  "verify-P1-B6": {
+   "title": "Verification review of P1-B6 merged without Lead check",
+   "deps": [
+    "P1-B6"
+   ],
+   "paths": [],
+   "out": "Independent review report; package checks re-run on org/integration; fixes on org/P1/verify-P1-B6",
+   "reason": "Merged by a builder subagent after the previous Lead lost track of it"
   }
  }
 }
