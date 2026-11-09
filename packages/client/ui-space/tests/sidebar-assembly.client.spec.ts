@@ -381,6 +381,91 @@ test('duplicates a page, keeps fresh trash, and restores the copy with its revis
   }
 }, 60_000)
 
+test('cancels a private page share preview and confirms the retained edit grant', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Shared field reports')
+    const guest = await host.space.inviteMember(space.id, null, 'Evidence reviewer', 'guest', 'fixture-reviewer')
+    const { page, revision } = await host.space.createPage({
+      spaceId: space.id, title: 'Private field report', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Initial field report.',
+    })
+    const currentText = 'The calibration review is ready.'
+    const current = await host.space.appendRevision(page.id, revision.id, { text: currentText })
+    await host.space.setAudience(page.id, 'private', 'owner')
+    const readable = () => host.space.resolveReadableRevision(page.id, guest.principalId)
+    const snapshot = () => host.space.snapshot(space.id)
+    expect(readable()).toBeUndefined()
+    const share = vi.fn(host.api.sharePage)
+    const reject = vi.fn(host.api.rejectPreview)
+    const listHistory = vi.fn(host.api.pageRevisions)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/pageRevisions': whileOpen(listHistory), 'space/sharePage': whileOpen(share), 'space/rejectPreview': whileOpen(reject),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const menus = within(document.body)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    fireEvent.click(await sidebar.findByRole('button', { name: page.title }, { timeout: 5000 }))
+    await web.findByText(currentText, {}, { timeout: 5000 })
+    fireEvent.click(web.getByRole('button', { name: en['page.share'] }))
+    const form = within(await menus.findByRole('dialog', { name: en['page.share'] }, { timeout: 5000 }))
+    const choose = async (field: string, choice: string): Promise<void> => {
+      fireEvent.click(form.getByRole('button', { name: field }))
+      fireEvent.click(await menus.findByRole('menuitem', { name: choice }, { timeout: 5000 }))
+    }
+    fireEvent.click(form.getByRole('button', { name: en['share.pin'] }))
+    expect(await menus.findByRole('menuitem', { name: String(revision.sequence) }, { timeout: 5000 })).toBeDefined()
+    expect(menus.getByRole('menuitem', { name: String(current.sequence) })).toBeDefined()
+    fireEvent.click(menus.getByRole('menuitem', { name: en['share.pin'] }))
+    expect(listHistory).toHaveBeenCalledExactlyOnceWith({ pageId: page.id, actorId: 'owner', beforeSequence: null })
+    await choose(en['share.person'], guest.principalId.slice(0, 8))
+    await choose(en['share.level'], en['share.edit'])
+    const expiry = '2099-01-02T12:34'
+    fireEvent.change(form.getByLabelText(en['share.expiry']), { target: { value: expiry } })
+
+    const confirmation = { name: en['confirm.title'] }
+    const request = { pageId: page.id, granteePrincipalId: guest.principalId, actorId: 'owner', level: 'edit',
+      pinRevisionId: null, expiresAt: new Date(expiry).toISOString() }
+    const prepare = async () => {
+      fireEvent.click(form.getByRole('button', { name: en['share.save'] }))
+      const dialog = within(await menus.findByRole('dialog', confirmation, { timeout: 5000 }))
+      expect(dialog.getByText(en['confirm.share'])).toBeDefined()
+      expect(readable()).toBeUndefined()
+      const preview = snapshot().previews.find(item => item.pageId === page.id && item.op === 'share' && item.status === 'open')
+      if (preview === undefined) throw new Error('The share did not retain a review preview')
+      return { dialog, preview }
+    }
+    const cancelled = await prepare()
+    fireEvent.click(cancelled.dialog.getByText(en['confirm.cancel'], { selector: 'button' }))
+    await expect.poll(() => menus.queryByRole('dialog', confirmation), { timeout: 5000 }).toBeNull()
+    expect(reject).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: 'owner', previewId: cancelled.preview.id })
+    expect(snapshot().previews.find(item => item.id === cancelled.preview.id)?.status).toBe('rejected')
+    expect(readable()).toBeUndefined()
+
+    const accepted = await prepare()
+    expect(accepted.preview.id).not.toBe(cancelled.preview.id)
+    fireEvent.click(accepted.dialog.getByRole('button', { name: en['confirm.apply'] }))
+    await expect.poll(() => menus.queryByRole('dialog', confirmation), { timeout: 5000 }).toBeNull()
+    expect(share.mock.calls).toEqual([
+      [{ ...request, previewId: null }], [{ ...request, previewId: null }], [{ ...request, previewId: accepted.preview.id }],
+    ])
+    expect(snapshot().previews.find(item => item.id === accepted.preview.id)?.status).toBe('consumed')
+    expect(snapshot().grants).toContainEqual(expect.objectContaining({ pageId: page.id, granteePrincipalId: guest.principalId,
+      actions: ['read', 'comment', 'write'], pinRevisionId: null, expiresAt: request.expiresAt, revokedAt: null }))
+    expect(readable()?.id).toBe(current.id)
+    expect(() => host.space.assertPageAction(page.id, guest.principalId, 'write')).not.toThrow()
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host
