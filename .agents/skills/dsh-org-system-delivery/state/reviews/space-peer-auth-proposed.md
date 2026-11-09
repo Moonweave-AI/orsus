@@ -28,4 +28,4 @@ Treat both the login token and connection proof as secrets. Keep them out of URL
 
 Exercise separate logins on the same owner transport, forged and expired proofs, login and membership removal, unbind, teardown, denied unrelated endpoints, and successful delivery of trusted Space identity to the controller. Check that an already admitted scoped request observes Peer cancellation and that ordinary owner RPCs still use their original identity.
 
-The protocol package on disk is `packages/typert/protocol`. Declare the Space member principal through its existing `PrincipalMap` extension in the opt-in plugin. Keep shared carrier changes in `packages/client/connection` and use `packages/api/gateway` only where needed to preserve the existing Remote access and cancellation rules.
+The [approved Session isolation amendment](space-peer-auth-session-isolation-proposed.md) governs how the peer carries Space identity and how Gateway enforces its permitted operations. Keep shared carrier changes in `packages/client/connection` and Gateway access checks in `packages/api/gateway`.
