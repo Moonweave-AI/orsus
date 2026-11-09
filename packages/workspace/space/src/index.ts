@@ -309,6 +309,11 @@ export class SpaceStateError extends Error {
 }
 
 type Stored<T> = T & { readonly id: string }
+type AuthorizedWorkSet = WorkSetRecord & { authorizedBy: string }
+
+function hasWorkSetAuthorizer(set: WorkSetRecord): set is AuthorizedWorkSet {
+  return set.authorizedBy !== null
+}
 
 interface OperationWrites {
   items: ReceiptRecord['items']
@@ -1450,6 +1455,7 @@ export default class SpaceRegistry extends Service {
         case 'start': next = { ...humanTask, startedAt: now }; status = 'running'; break
         case 'submit': next = { ...humanTask, submission: { submittedBy: input.actorId, submittedAt: now, note } }; status = 'review'; break
         case 'accept': next = { ...humanTask, acceptance: { acceptedBy: input.actorId, acceptedAt: now, note } }; status = 'done'; break
+        /* v8 ignore next -- closed-union exhaustiveness guard */
         default: return assertNever(input.action)
       }
       await this.putTaskMeta(input.pageId, { humanTask: next, revision: meta.revision + 1,
@@ -2325,7 +2331,6 @@ export default class SpaceRegistry extends Service {
       readable: (id, actor, revision) => this.resolveReadableRevision(id, actor, revision) !== undefined,
       current: (claim, relation) => this.referenceClaimCurrent(claim, relation),
       canRetract: (claim, relation, actor) => this.canRetractReference(claim, relation, actor),
-      title: id => this.requirePage(id).title,
     }, actorId, query)
   }
 
@@ -2362,6 +2367,7 @@ export default class SpaceRegistry extends Service {
           pin.pageId === relation.toPageId && pin.revisionId === relation.pin) : candidate.artifacts.some(artifact =>
           artifact.pageId === relation.toPageId && artifact.revisionId === relation.pin))
       }
+      /* v8 ignore next -- closed-union exhaustiveness guard */
       default: return assertNever(owner)
     }
   }
@@ -4004,7 +4010,6 @@ export default class SpaceRegistry extends Service {
   createWorkSetPage(workSetId: string, parentId: string, title: string, text: string, authorize?: () => void):
   Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }> {
     const set = this.requireExecutionWorkSet(workSetId)
-    if (set.authorizedBy === null) throw new SpaceStateError('page/forbidden', 'the work set has no authorizer')
     return this.createPageRecord({ spaceId: set.spaceId, parentId, title, text, kind: 'content', bodyKind: 'prose',
       mediaType: 'text/markdown', actorId: set.authorizedBy }, undefined, undefined, workSetId, authorize)
   }
@@ -4023,9 +4028,9 @@ export default class SpaceRegistry extends Service {
     return this.uploadFileRecord({ spaceId: set.spaceId, parentId, ...file, authorId: set.authorizedBy }, undefined, workSetId)
   }
 
-  private requireExecutionWorkSet(workSetId: string): WorkSetRecord {
+  private requireExecutionWorkSet(workSetId: string): AuthorizedWorkSet {
     const set = this.requireWorkSets().get(workSetId)
-    if (set === undefined || set.authorizedBy === null) throw new SpaceStateError('page/forbidden', 'the work set is unavailable')
+    if (set === undefined || !hasWorkSetAuthorizer(set)) throw new SpaceStateError('page/forbidden', 'the work set is unavailable')
     if (set.runId !== null) {
       const run = this.requireRun(set.runId)
       if (run.phase !== 'running' || run.endedAt !== null) throw new SpaceStateError('page/forbidden', 'the run is not running')
@@ -6161,8 +6166,7 @@ export default class SpaceRegistry extends Service {
   private async exclusive<T>(key: string, operation: () => Promise<T>): Promise<T> {
     if (this.stopping) throw new SpaceStateError('forbidden', 'space registry is closing')
     const predecessor = this.writes.get(key) ?? Promise.resolve()
-    let release = () => {}
-    const settled = new Promise<void>((resolve) => { release = resolve })
+    const { promise: settled, resolve: release } = Promise.withResolvers<void>()
     this.writes.set(key, settled)
     await predecessor
     try {
