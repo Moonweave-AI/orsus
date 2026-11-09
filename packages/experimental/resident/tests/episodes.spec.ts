@@ -5,9 +5,11 @@ import { appendFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { brandString } from '@moonweaveai/dsh-brand'
 import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import SqliteMemory from '@moonweaveai/dsh-experimental-memory-sqlite'
+import SqliteMemory, { type Config as MemoryConfig } from '@moonweaveai/dsh-experimental-memory-sqlite'
+import { createUserMessage, type ImageBlock } from '@moonweaveai/dsh-llm'
 import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -27,8 +29,14 @@ const limits: EpisodeExtractionConfig = {
   provider: 'mock', model: 'maintenance-mock', turnMinChars: 12, excerptMaxChars: 512,
   maxOutputTokens: 2048, maxFacts: 2, maxCommitments: 2,
 }
+class FixtureMemory extends SqliteMemory {
+  constructor(ctx: Context, config: MemoryConfig) {
+    super(ctx, config, { clock: createFakeClock(new Date('2026-11-08T09:00:00Z')) })
+  }
+}
+
 const testPath = (disk: Disk) => join(dirname(disk.sessions), 'memory.sqlite')
-const compose = (disk: Disk) => async (ctx: Context) => { await ctx.plugin(SqliteMemory, { path: testPath(disk) }) }
+const compose = (disk: Disk) => async (ctx: Context) => { await ctx.plugin(FixtureMemory, { path: testPath(disk) }) }
 const jobs = (disk: Disk) => Object.values(disk.media.records('resident', 'episode_extraction_jobs'))
 
 describe('episode extraction', () => {
@@ -333,7 +341,7 @@ describe('episode extraction', () => {
     const part = input?.data.content[0]
     const framed = part?.type === 'text' ? part.text.split('\n')[1]! : ''
     expect(framed.length).toBeLessThanOrEqual(excerptMaxChars)
-    expect(JSON.parse(framed)).toEqual([{ earlierTextOmitted: true }, expect.objectContaining({ kind: 'assistant/message' })])
+    expect(JSON.parse(framed)).toEqual([{ earlierTextOmitted: true }, expect.objectContaining({ kind: 'assistant/message', truncated: true })])
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
   })
 
@@ -437,6 +445,30 @@ describe('episode extraction', () => {
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
     expect(JSON.stringify(host.adapter.requests.at(-1)?.messages)).toContain(result)
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toMatchObject([{ trust: 'untrusted' }])
+  })
+
+  it('marks omitted image-only source content and retains untrusted fact classification', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse('The image contains work results.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/image-source'))
+    work.followup(createUserMessage({
+      source: { kind: 'user' },
+      content: [{
+        type: 'image',
+        attachment: {
+          attachmentId: brandString<ImageBlock['attachment']['attachmentId']>(`sha256:${'a'.repeat(64)}`),
+          mediaType: 'image/png', bytes: 64, width: 4, height: 4,
+        },
+      }],
+    }))
+    await work.whenIdle()
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', omitted: true }])
+    expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toMatchObject([{ trust: 'untrusted' }])
+    expect(JSON.stringify(host.adapter.requests.at(-1)?.messages)).toContain('earlierTextOmitted')
   })
 
   it('pins the maintenance model and stops after the provider reports a failed attempt', async () => {

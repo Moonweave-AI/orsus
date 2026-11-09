@@ -91,6 +91,13 @@ function textOf(event: SessionEvent): string | undefined {
   }
 }
 
+function omittedSourceContent(event: SessionEvent): boolean {
+  if (event.type === 'user/message' && !excludedSources.has(event.data.source.kind)) {
+    return event.data.content.some(part => part.type !== 'text')
+  }
+  return event.type === 'tool/result' && event.data.message.content.some(part => part.type !== 'text')
+}
+
 function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted = false) {
   const rows: string[] = []
   let size = 2
@@ -98,6 +105,7 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
   let omitted = earlierOmitted
   const marker = '{"earlierTextOmitted":true}'
   for (const event of events.toReversed()) {
+    omitted ||= omittedSourceContent(event)
     const text = textOf(event)
     if (!text) continue
     const row = JSON.stringify({ seq: event.seq, kind: event.type, text: text.slice(0, limit) })
@@ -105,7 +113,6 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
       rows.unshift(row)
       from = event.seq
       size += row.length + 1
-      omitted ||= text.length > limit
       continue
     }
     omitted = true
@@ -113,10 +120,10 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
       // JSON escaping may grow the row, so measure the serialized prefix.
       let low = 0
       let high = Math.min(text.length, limit)
-      let prefix = JSON.stringify({ seq: event.seq, kind: event.type, text: '' })
+      let prefix = JSON.stringify({ seq: event.seq, kind: event.type, text: '', truncated: true })
       while (low <= high) {
         const length = Math.floor((low + high) / 2)
-        const truncated = JSON.stringify({ seq: event.seq, kind: event.type, text: text.slice(0, length) })
+        const truncated = JSON.stringify({ seq: event.seq, kind: event.type, text: text.slice(0, length), truncated: true })
         if (truncated.length + marker.length + 3 <= limit) {
           prefix = truncated
           low = length + 1
