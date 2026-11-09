@@ -10,6 +10,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
 import * as Domain from '@moonweaveai/dsh-storage-domain'
 import SpaceRegistry from '@moonweaveai/dsh-space'
+import { databaseSystemFields } from '@moonweaveai/dsh-space/types'
 import DataTree from '@moonweaveai/dsh-data-tree'
 import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
@@ -542,6 +543,80 @@ it('submits dated records through a saved Form and opens them in Timeline and Ca
   fireEvent.click(screen.getByRole('button', { name: en['db.nextMonth'] }))
   expect(dayOf('Later observation')).toBe(laterDate)
   expect(screen.queryByRole('button', { name: earlier.title })).toBeNull()
+})
+
+it('keeps system status and assignee grouping independent in saved Board and List views', async () => {
+  const host = await database()
+  const registry = host.ctx.spaceRegistry
+  const analyst = await registry.upsertAgent({ spaceId: host.space.id, name: 'Lab analyst', duty: 'Review measurements',
+    instructions: '', modelId: 'fixture/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const parent = { spaceId: host.space.id, parentId: host.page.id, actorId: 'owner', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain' } as const
+  const { page: queued } = await host.controller.createPage({ ...parent, title: 'Queued measurement', assigneeAgentId: analyst.id,
+    taskAgreement: { requestId: 'queued-measurement', objective: 'Verify the reading', acceptanceCriteria: 'Report the measured value' } })
+  await host.controller.transitionTask({ pageId: queued.id, status: 'queued', actorId: 'owner' })
+  const { page: draft } = await host.controller.createPage({ ...parent, title: 'Draft review' })
+  const { page: notes } = await host.controller.submitForm({ databasePageId: host.page.id, actorId: 'owner',
+    title: 'Background notes', values: [] })
+  host.refresh()
+
+  const createView = async (kind: 'board' | 'list', name: string): Promise<void> => {
+    fireEvent.click(screen.getByRole('button', { name: en['database.saveView'] }))
+    fireEvent.change(screen.getByRole('textbox', { name: en['database.viewName'] }), { target: { value: name } })
+    fireEvent.click(screen.getByRole('button', { name: en[`view.${kind}`] }))
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: en['database.saveView'] }).at(-1)!)
+      await host.settled()
+    })
+    expect(screen.getByRole('tab', { name, selected: true })).toBeDefined()
+  }
+  const setControl = async (control: 'group' | 'filter', name: string): Promise<void> => {
+    const label = en[`database.${control}`]
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    fireEvent.click(screen.getAllByRole('button', { name: label }).at(-1)!)
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name })); await host.settled() })
+  }
+  const group = (label: string, count: number) => within(screen.getByRole('heading', { name: `${label} ${count}` }).closest('section')!)
+  const saved = (name: string) => registry.snapshot(host.space.id).views.find(view => view.name === name)
+
+  await createView('board', 'Task status board')
+  expect(group(en['status.queued'], 1).getByRole('button', { name: queued.title })).toBeDefined()
+  expect(group(en['status.draft'], 1).getByRole('button', { name: draft.title })).toBeDefined()
+  expect(group(en['database.emptyValue'], 1).getByRole('button', { name: notes.title })).toBeDefined()
+  await setControl('group', en['database.status'])
+  expect(group(en['db.none'], 1).getByRole('button', { name: notes.title })).toBeDefined()
+  fireEvent.click(group(en['status.queued'], 1).getByRole('button', { name: queued.title }))
+  expect(host.openedPage()).toBe(queued.id)
+
+  await setControl('filter', en['database.status'])
+  fireEvent.click(screen.getByRole('button', { name: en['db.equals'] }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('menuitem', { name: en['status.queued'] }))
+    await host.settled()
+  })
+  expect(screen.queryByRole('button', { name: draft.title })).toBeNull()
+  expect(screen.queryByRole('button', { name: notes.title })).toBeNull()
+  expect(saved('Task status board')).toMatchObject({ kind: 'board', groupPropertyId: databaseSystemFields.status,
+    filterPropertyId: databaseSystemFields.status, filterEquals: 'queued' })
+
+  await createView('list', 'Tasks by analyst')
+  expect(screen.getByRole('button', { name: draft.title })).toBeDefined()
+  expect(screen.getByRole('button', { name: notes.title })).toBeDefined()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('checkbox', { name: en['db.showAssignee'] }))
+    await host.settled()
+  })
+  await setControl('group', en['task.assignee'])
+  expect(group(analyst.name, 1).getByRole('button', { name: queued.title })).toBeDefined()
+  expect(group(en['agent.unassigned'], 2).getByRole('button', { name: draft.title })).toBeDefined()
+  fireEvent.click(group(en['agent.unassigned'], 2).getByRole('button', { name: notes.title }))
+  expect(host.openedPage()).toBe(notes.id)
+  expect(saved('Tasks by analyst')).toMatchObject({ kind: 'list', showAssignee: true, groupPropertyId: databaseSystemFields.assignee,
+    filterPropertyId: null, filterEquals: null })
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Task status board' }))
+  expect(group(en['status.queued'], 1).getByRole('button', { name: queued.title })).toBeDefined()
+  expect(screen.queryByRole('button', { name: notes.title })).toBeNull()
 })
 
 it('dispatches each button activation and rejects missing or revoked authorization', async () => {
