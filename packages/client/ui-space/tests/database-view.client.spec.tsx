@@ -287,8 +287,17 @@ it('creates a saved view from the compact menu and filters actual rows', async (
     values: [{ propertyId, text: '9' }],
   })
   host.refresh()
-  fireEvent.click(screen.getByRole('button', { name: 'Create view' }))
-  fireEvent.change(screen.getByRole('textbox', { name: 'View name' }), {
+  const saveView = vi.spyOn(host.controller, 'saveView')
+  const viewName = { name: en['database.viewName'] }
+  fireEvent.click(screen.getByRole('button', { name: en['database.saveView'] }))
+  const abandoned = screen.getByRole('textbox', viewName)
+  fireEvent.change(abandoned, { target: { value: 'Unsaved measurements' } })
+  fireEvent.keyDown(abandoned, { key: 'Escape' })
+  expect(screen.queryByRole('textbox', viewName)).toBeNull()
+  expect(saveView).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', { name: en['database.saveView'] }))
+  fireEvent.change(screen.getByRole('textbox', viewName), {
     target: { value: 'Checked measurements' },
   })
   await act(async () => {
@@ -296,7 +305,13 @@ it('creates a saved view from the compact menu and filters actual rows', async (
     await host.settled()
   })
   expect(screen.getByRole('tab', { name: 'Checked measurements' }).getAttribute('aria-selected')).toBe('true')
-  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  const filter = { name: en['database.filter'] }
+  fireEvent.click(screen.getByRole('button', filter))
+  expect(screen.getAllByRole('button', filter)).toHaveLength(2)
+  fireEvent.pointerDown(screen.getByRole('columnheader', { name: 'Reading' }))
+  expect(screen.getAllByRole('button', filter)).toHaveLength(1)
+  expect(saveView).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', filter))
   fireEvent.click(screen.getAllByRole('button', { name: 'Filter' }).at(-1)!)
   await act(async () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Reading' }))
@@ -682,6 +697,24 @@ it('sorts a saved Gallery by numbers or text and opens a task dependency', async
   expect(screen.queryByRole('button', { name: prerequisite.title })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: dependency }))
   expect(host.openedPage()).toBe(prerequisite.id)
+
+  const card = screen.getByRole('button', { name: primary.title }).closest('article')
+  if (card === null) throw new Error('The primary sample did not render a Gallery card')
+  const readingInput = within(card).getByRole('spinbutton', { name: reading.name })
+  const save = vi.spyOn(controller, 'setProperty')
+  await act(async () => {
+    fireEvent.focus(readingInput)
+    fireEvent.change(readingInput, { target: { value: '12' } })
+    fireEvent.blur(readingInput)
+    await host.settled()
+  })
+  const readingWrite = { pageId: primary.id, propertyId: reading.id, text: '12', expectedText: '10', actorId: 'owner' }
+  expect(save).toHaveBeenCalledExactlyOnceWith(readingWrite)
+  fireEvent.focus(readingInput)
+  fireEvent.blur(readingInput)
+  expect(save).toHaveBeenCalledExactlyOnceWith(readingWrite)
+  expect(snapshot().propertyValues).toContainEqual(expect.objectContaining({ pageId: primary.id, propertyId: reading.id, text: '12' }))
+  expect(galleryOrder()).toEqual([primary.title, followup.title])
 })
 
 it('dispatches each button activation and rejects missing or revoked authorization', async () => {
@@ -1131,6 +1164,21 @@ it('persists chart types and numeric measures while sharing the same records acr
     filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null })
   await act(async () => { host.refresh() })
   expect(within(screen.getByRole('figure', { name: 'Reading' })).getByRole('cell', { name: '20' })).toBeTruthy()
+  const selectedView = () => host.ctx.spaceRegistry.snapshot(host.space.id).views.find(view => view.id === host.definition.view.id)
+  const selectMeasure = async (name: string): Promise<void> => {
+    fireEvent.click(screen.getByRole('button', { name: en['db.measure'] }))
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name }, { timeout: 5000 }))
+      await host.settled()
+    })
+  }
+  await selectMeasure(en['db.count'])
+  expect(selectedView()?.chartPropertyId).toBeNull()
+  expect(within(screen.getByRole('figure', { name: en['db.count'] })).getByRole('cell', { name: '2' })).toBeDefined()
+  await selectMeasure('Reading')
+  expect(selectedView()?.chartPropertyId).toBe(reading)
+  expect(within(screen.getByRole('figure', { name: 'Reading' })).getByRole('cell', { name: '20' })).toBeDefined()
+
   fireEvent.click(screen.getByRole('button', { name: en['db.chartType'] }))
   await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en['db.line'] })); await host.settled() })
   expect(host.ctx.spaceRegistry.snapshot(host.space.id).views[0]!.chartType).toBe('line')
