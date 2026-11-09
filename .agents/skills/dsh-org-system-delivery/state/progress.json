@@ -64,7 +64,9 @@
   "space-controller-coverage-legacy-review",
   "space-registry-coverage-attempt-guards",
   "space-registry-coverage-reference-anchors",
-  "space-registry-coverage-activity-cancel"
+  "space-registry-coverage-activity-cancel",
+  "space-registry-coverage-verification-linkage",
+  "space-registry-coverage-trash-evidence-scope"
  ],
  "inProgress": {
   "U1-1": {
@@ -121,16 +123,6 @@
    "branch": "org/P1/U1-1-agent-form-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
    "note": "Test-only. No product or threshold changes."
-  },
-  "space-registry-coverage-verification-linkage": {
-   "branch": "org/P1/space-registry-coverage-verification-linkage",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-verification-linkage",
-   "note": "Test-only. Uses real run and verification cases. No changes to committed generations or live data."
-  },
-  "space-registry-coverage-trash-evidence-scope": {
-   "branch": "org/P1/space-registry-coverage-trash-evidence-scope",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-trash-evidence-scope",
-   "note": "Test-only with actual retained evidence and isolated fixture data."
   }
  },
  "parked": {},
@@ -303,7 +295,8 @@
   "Scheduled an isolated SQLite integrity regression for the retained verification-case ownership guard. The guard remains in production.",
   "Latest exact combined Registry and reference query gate passed 807 tests with one skip and no failures. Both build aggregates and all artifacts passed. Reference query stayed at 100%; Registry reached 99.94% lines and 95.25% branches, below the unchanged full-file gate.",
   "Scheduled real cross-Space trash evidence retention tests based on the exact Registry map.",
-  "2026-11-09 Lead handover: owner re-invoked skill in session d89f5c; peer 4da965 idle, integration pushed at 529ea3d4. 13 in-progress branches have no live subagent; resuming in three lanes (test-only merges, Registry source combine, U1-1 close-out)."
+  "2026-11-09 Lead handover: owner re-invoked skill in session d89f5c; peer 4da965 idle, integration pushed at 529ea3d4. 13 in-progress branches have no live subagent; resuming in three lanes (test-only merges, Registry source combine, U1-1 close-out).",
+  "2026-11-09 merged space-registry-coverage-verification-linkage and -trash-evidence-scope (test-only; independent review approved, no blocking findings; vitest verification.spec + task-candidate.spec 47/47 on integration; typecheck/coverage/build not run by Lead). U1-1-page-preview-coverage and U1-1-agent-form-coverage are stacked on U1-1 and wait for it."
  ],
  "extra": {
   "clock-port-1": {
