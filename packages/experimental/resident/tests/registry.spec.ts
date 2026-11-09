@@ -120,8 +120,11 @@ describe('amendCharter', () => {
     expect(domain.table('residents').get(resident.id)?.charterRevision).toBe(2)
     const stored = [1, 2].map(revision => domain.table('charter_revisions').get(charterRevisionKey(resident.id, revision)))
     expect(stored.map(record => record?.charter.purpose)).toEqual([resident.charter.purpose, 'New purpose'])
-    expect(stored[0]?.approvedBy).toEqual({
-      kind: 'human', principal: 'principal-owner', at: Date.parse('2026-11-08T08:00:00.000Z'), requestId: 'request-1',
+    expect(stored[0]).toMatchObject({
+      state: 'applied',
+      approvedBy: {
+        kind: 'human', principal: 'principal-owner', at: Date.parse('2026-11-08T08:00:00.000Z'), requestId: 'request-1',
+      },
     })
     expect(stored[1]).toMatchObject({ createdAt: Date.parse('2026-11-08T10:00:00.000Z') })
   })

@@ -5,18 +5,21 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import type { SessionId } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { ZodType } from 'zod'
 import {
-  CharterRevisionConflict, ResidentArchived, ResidentInputInvalid, ResidentLimitReached, ResidentNotFound,
-  ResidentStoreInvalid,
+  CharterProposalNotFound, CharterRevisionConflict, ResidentArchived, ResidentInputInvalid, ResidentLimitReached, ResidentNotFound,
+  ResidentChartersClosed, ResidentSessionUnbound, ResidentStoreInvalid,
 } from './errors.ts'
 import type { CharterResolver } from './charter-resolvers.ts'
 import { CharterResolvers } from './charter-resolvers.ts'
+import { CharterProposalId, charterProposalKey } from './charter-proposal.ts'
+import { residentBoundTo } from './memory-link.ts'
 import { CharterValidator } from './charter-validation.ts'
-import { charterRevisionKey, charterRevisionRecordSchema, charterSchema, residentRecordSchema } from './schema.ts'
+import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevisionKey, charterSchema, draftCharterRevisionSchema, residentRecordSchema } from './schema.ts'
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
-import type { ProvisionRequest, ResidentChange, ResidentChangeListener, ResidentService } from './service.ts'
+import type { CharterProposalRequest, ProvisionRequest, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentService } from './service.ts'
 import { ResidentId } from './types.ts'
 import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, ResidentState, ResidentView, TopicKey } from './types.ts'
 
@@ -87,9 +90,11 @@ function parseRecord<T>(schema: ZodType<T>, value: unknown): T {
  * validates its records against the stored schemas before staging them and
  * commits in one transaction, so stored data always loads again.
  */
-export class ResidentRegistry implements ResidentService {
+export class ResidentRegistry implements ResidentService, ResidentCharterService {
   private readonly listeners = new Set<ResidentChangeListener>()
   private readonly queues = new Map<ResidentId, Promise<undefined>>()
+  private readonly charterOperations = new Set<Promise<unknown>>()
+  private chartersClosed = false
   private readonly resolvers = new CharterResolvers()
   private readonly validator = new CharterValidator(this.resolvers, id => this.isLive(id))
 
@@ -113,7 +118,8 @@ export class ResidentRegistry implements ResidentService {
     const resident = parseRecord(residentRecordSchema, {
       id, name: spec.name, state: spec.state, charterRevision: 1, createdAt: now,
     })
-    const revision = parseRecord(charterRevisionRecordSchema, {
+    const revision = parseRecord(appliedCharterRevisionSchema, {
+      state: 'applied',
       residentId: id,
       revision: 1,
       charter: { ...spec.charter, residentId: id, revision: 1 },
@@ -177,7 +183,8 @@ export class ResidentRegistry implements ResidentService {
       }
       const next = current.charterRevision + 1
       const base = requireRevision(revisions.get(charterRevisionKey(id, current.charterRevision)), id, current.charterRevision)
-      const revision = parseRecord(charterRevisionRecordSchema, {
+      const revision = parseRecord(appliedCharterRevisionSchema, {
+        state: 'applied',
         residentId: id,
         revision: next,
         charter: { ...base.charter, ...patch, residentId: id, revision: next },
@@ -191,6 +198,79 @@ export class ResidentRegistry implements ResidentService {
     })
     this.notify({ kind: 'charter-amended', resident: view })
     return view
+  }
+
+  charterForSession(session: SessionId): Charter {
+    this.assertChartersOpen()
+    return this.currentCharter(this.residentForSession(session))
+  }
+
+  async proposeCharter(
+    session: SessionId, request: CharterProposalRequest, signal?: AbortSignal,
+  ): Promise<CharterProposalId> {
+    this.assertChartersOpen()
+    const { id } = this.residentForSession(session)
+    const proposal = parseRecord(charterProposalRequestSchema, request)
+    return await this.trackCharterOperation(this.serialized(id, async () => {
+      signal?.throwIfAborted()
+      const base = this.currentCharter(this.residentForSession(session))
+      if (base.revision !== proposal.baseRevision) {
+        throw new CharterRevisionConflict(id, proposal.baseRevision, base.revision)
+      }
+      const draft = parseRecord(draftCharterRevisionSchema, {
+        state: 'draft',
+        id: CharterProposalId(randomUUID()),
+        residentId: id,
+        baseRevision: base.revision,
+        charter: { ...base, ...proposal.patch, revision: base.revision + 1 },
+        reason: proposal.reason,
+        proposer: { kind: 'agent', residentId: id, sessionId: session },
+        createdAt: Date.now(),
+      })
+      await this.validator.checkProposal(base, draft.charter)
+      await this.domain.transaction((tx) => {
+        signal?.throwIfAborted()
+        tx.table('charter_revisions').put(charterProposalKey(draft.id), draft)
+      })
+      return draft.id
+    }))
+  }
+
+  async applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView> {
+    this.assertChartersOpen()
+    const draft = this.domain.table('charter_revisions').get(charterProposalKey(id))
+    if (draft?.state !== 'draft') throw new CharterProposalNotFound(id)
+    const { residentId, revision: _revision, ...patch } = draft.charter
+    const submittedApproval = { ...approval, at: new Date(approval.at) }
+    return await this.trackCharterOperation(this.amendCharter(residentId, patch, draft.baseRevision, submittedApproval))
+  }
+
+  /**
+   * Stop accepting charter calls and wait for admitted operations before storage closes.
+   * @returns after admitted charter operations settle.
+   */
+  async closeCharters(): Promise<void> {
+    this.chartersClosed = true
+    await Promise.allSettled(this.charterOperations)
+  }
+
+  private assertChartersOpen(): void {
+    if (this.chartersClosed) throw new ResidentChartersClosed()
+  }
+
+  private async trackCharterOperation<T>(operation: Promise<T>): Promise<T> {
+    this.charterOperations.add(operation)
+    try {
+      return await operation
+    } finally {
+      this.charterOperations.delete(operation)
+    }
+  }
+
+  private residentForSession(session: SessionId): ResidentRecord {
+    const resident = residentBoundTo(this.domain, session)
+    if (resident === undefined) throw new ResidentSessionUnbound(session)
+    return resident
   }
 
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent> {
@@ -306,9 +386,9 @@ export class ResidentRegistry implements ResidentService {
  * @returns the same record.
  * @throws ResidentStoreInvalid when the record is absent.
  */
-function requireRevision(record: CharterRevisionRecord | undefined, id: ResidentId, revision: number): CharterRevisionRecord {
+function requireRevision(record: CharterRevisionRecord | undefined, id: ResidentId, revision: number): Extract<CharterRevisionRecord, { state: 'applied' }> {
   /* v8 ignore next 3 -- load-time verification and atomic writes make this unreachable from the registry. */
-  if (record === undefined) {
+  if (record?.state !== 'applied') {
     throw new ResidentStoreInvalid([{ kind: 'missing-revision', residentId: id, revision }])
   }
   return record

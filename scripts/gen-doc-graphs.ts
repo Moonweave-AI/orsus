@@ -993,6 +993,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state.',
   },
   {
+    key: 'residentCharters',
+    pkg: 'experimental-resident',
+    title: 'Resident charter proposal service',
+    mode: 'core',
+    consumers: ['experimental-tool-resident'],
+    note: 'Reads the applied charter of the resident bound to the calling Session and records proposed revisions for human review.',
+  },
+  {
     key: 'residentMemory',
     pkg: 'experimental-resident',
     title: 'Resident memory request service',

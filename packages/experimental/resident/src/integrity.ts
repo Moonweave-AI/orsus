@@ -3,37 +3,56 @@
  * @module @moonweaveai/dsh-experimental-resident/src/integrity
  */
 
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { ResidentStoreIssue } from './errors.ts'
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type { KvTable } from '@moonweaveai/dsh-storage-domain'
+import { ResidentStoreInvalid, type ResidentStoreIssue } from './errors.ts'
+import { charterProposalKey } from './charter-proposal.ts'
 import { charterRevisionKey } from './schema.ts'
-import type { residentDomainSpec } from './schema.ts'
+import type { CharterRevisionRecord, ResidentRecord } from './schema.ts'
+import { ThreadStoreInvalid } from './threads-errors.ts'
+import { findThreadStoreIssues } from './threads-integrity.ts'
+import type { ResidentThreadRecord } from './threads-types.ts'
+import type { ResidentId } from './types.ts'
 
 /**
- * Find every reference in the stored records that points at nothing: a charter
- * revision of an unknown resident, a resident whose revisions 1 through current
- * are not all stored, and records stored under a key that differs from their
- * own id. Reads only.
- * @param domain - the opened `resident` domain.
- * @returns the issues ordered by resident id, revision, and kind; empty when consistent.
+ * Check resident and thread relations before publishing or serving stored rows.
+ * @param residents - resident rows and id lookup.
+ * @param revisions - revision rows and revision key lookup.
+ * @param threads - thread rows keyed by Session id.
+ * @throws ResidentStoreInvalid or ThreadStoreInvalid when the stored relations are inconsistent.
  */
-export function findStoreIssues(domain: Domain<typeof residentDomainSpec>): ResidentStoreIssue[] {
-  const residents = domain.table('residents')
-  const revisions = domain.table('charter_revisions')
+export function validateResidentStore(
+  residents: Pick<KvTable<ResidentId, ResidentRecord>, 'get' | 'entries'>,
+  revisions: Pick<KvTable<string, CharterRevisionRecord>, 'get' | 'entries'>,
+  threads: Pick<KvTable<SessionId, ResidentThreadRecord>, 'entries'>,
+): void {
+  const issues = findStoreIssues(residents, revisions)
+  if (issues.length > 0) throw new ResidentStoreInvalid(issues)
+  const threadIssues = findThreadStoreIssues(residents, threads)
+  if (threadIssues.length > 0) throw new ThreadStoreInvalid(threadIssues)
+}
+
+function findStoreIssues(
+  residents: Pick<KvTable<ResidentId, ResidentRecord>, 'get' | 'entries'>,
+  revisions: Pick<KvTable<string, CharterRevisionRecord>, 'get' | 'entries'>,
+): ResidentStoreIssue[] {
   const issues: ResidentStoreIssue[] = []
   for (const [key, record] of residents.entries()) {
     if (key !== record.id) issues.push({ kind: 'key-mismatch', residentId: key })
     for (let revision = 1; revision <= record.charterRevision; revision += 1) {
-      if (revisions.get(charterRevisionKey(record.id, revision)) === undefined) {
+      if (revisions.get(charterRevisionKey(record.id, revision))?.state !== 'applied') {
         issues.push({ kind: 'missing-revision', residentId: record.id, revision })
       }
     }
   }
   for (const [key, record] of revisions.entries()) {
-    if (key !== charterRevisionKey(record.residentId, record.revision)) {
-      issues.push({ kind: 'key-mismatch', residentId: record.residentId, revision: record.revision })
-    }
+    const revision = record.charter.revision
+    const expectedKey = record.state === 'applied'
+      ? charterRevisionKey(record.residentId, record.revision)
+      : charterProposalKey(record.id)
+    if (key !== expectedKey) issues.push({ kind: 'key-mismatch', residentId: record.residentId, revision })
     if (residents.get(record.residentId) === undefined) {
-      issues.push({ kind: 'unknown-resident', residentId: record.residentId, revision: record.revision })
+      issues.push({ kind: 'unknown-resident', residentId: record.residentId, revision })
     }
   }
   return issues.sort((a, b) =>

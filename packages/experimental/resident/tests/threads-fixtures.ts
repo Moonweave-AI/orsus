@@ -24,7 +24,7 @@ import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, createResidentPlugin } from '../src/index.ts'
-import type { ResidentDisplayNameResolver, ResidentId, ResidentThreadRecord } from '../src/index.ts'
+import type { CharterResolver, ResidentDisplayNameResolver, ResidentId, ResidentThreadRecord } from '../src/index.ts'
 import { residentThreadRecordSchema } from '../src/threads-schema.ts'
 import { acceptAllResolver } from './charter-fixtures.ts'
 
@@ -66,6 +66,8 @@ export interface HostOptions {
   readonly presets?: readonly string[]
   /** Scoped Host lookup for human escalation names. */
   readonly humanDisplayName?: ResidentDisplayNameResolver
+  /** Directory answers used by charter validation. */
+  readonly charterResolver?: CharterResolver
 }
 
 /** One booted Host. */
@@ -103,7 +105,7 @@ export async function bootHost(disk: Disk, options: HostOptions = {}): Promise<H
   const clock = createFakeClock(options.start ?? new Date('2026-11-08T09:00:00.000Z'))
   const plugin = createResidentPlugin({ clock, humanDisplayName: options.humanDisplayName })
   const resident = await ctx.plugin(plugin, Config(options.config ?? {}))
-  ctx.residents.registerCharterResolver(acceptAllResolver)
+  ctx.residents.registerCharterResolver(options.charterResolver ?? acceptAllResolver)
   return { ctx, clock, adapter, warn, disk, unloadResident: () => resident.dispose() }
 }
 

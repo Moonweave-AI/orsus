@@ -11,8 +11,9 @@ function resident(id: string, revision: number): ResidentRecord {
 }
 
 /** A valid revision record for `id`. */
-function revisionRecord(id: string, revision: number): CharterRevisionRecord {
+function revisionRecord(id: string, revision: number): Extract<CharterRevisionRecord, { state: 'applied' }> {
   return {
+    state: 'applied',
     residentId: ResidentId(id),
     revision,
     charter: charterSchema.parse({ ...charterDraft(), residentId: id, revision }),

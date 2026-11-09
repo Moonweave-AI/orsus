@@ -68,6 +68,9 @@ importers:
       '@moonweaveai/dsh-experimental-tool-memory':
         specifier: workspace:*
         version: link:packages/experimental/tool-memory
+      '@moonweaveai/dsh-experimental-tool-resident':
+        specifier: workspace:*
+        version: link:packages/experimental/tool-resident
       '@moonweaveai/dsh-experimental-tool-worktree':
         specifier: workspace:*
         version: link:packages/experimental/tool-worktree
@@ -10193,6 +10196,45 @@ importers:
       '@moonweaveai/dsh-workflow-ptc':
         specifier: workspace:*
         version: link:../../workflow/workflow-ptc
+
+  packages/experimental/tool-resident:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/dsh-loader-smoke':
+        specifier: workspace:*
+        version: link:../../test-support/loader-smoke
+      '@moonweaveai/dsh-scope':
+        specifier: workspace:*
+        version: link:../../core/scope
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/dsh-session-persistence-jsonl':
+        specifier: workspace:*
+        version: link:../../session/session-persistence-jsonl
+      '@moonweaveai/dsh-session-snapshot':
+        specifier: workspace:*
+        version: link:../../test-support/session-snapshot
+      '@moonweaveai/dsh-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
+      '@moonweaveai/dsh-storage-json':
+        specifier: workspace:*
+        version: link:../../storage/storage-json
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
 
   packages/experimental/tool-session-query:
     dependencies:

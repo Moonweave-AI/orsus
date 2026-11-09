@@ -58,6 +58,14 @@ kind: "package-reference"
 | `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended` 与 `archived`，并返回移除订阅的函数。 |
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。 |
 
+`ctx.residentCharters` 是注册表提供的 `ResidentCharterService`。
+
+| 调用 | 结果 |
+|---|---|
+| `charterForSession(session)` | 读取该 Session 绑定的未归档常驻 Agent 的生效章程。 |
+| `proposeCharter(session, request)` | 保存针对指定基础版本的草案，返回提案 id。 |
+| `applyCharterProposal(id, approval)` | 校验人工审批，并在基础版本仍为当前版本时使修订生效。 |
+
 失败是带稳定 `code` 的 `ResidentError` 子类：`not-found`、`archived`、`revision-conflict`、`limit-reached`、`input-invalid`、`threads-unavailable`、`threads-closed`、`store-invalid`，线程失败 `topic-invalid` 与 `thread-store-invalid`，以及下文说明的章程失败 `charter-invalid`、`approval-required`、`approval-rejected` 与 `verification-failed`。`CharterRevisionConflict` 携带 `expected` 与 `current`；请重新读取该常驻 agent，并针对 `current` 重新提交。被拒绝的章程修改不会改变存储。违反存储记录 schema 的输入（例如空名称）会在写入任何内容之前以 `ResidentInputInvalid` 拒绝，它列出每一个 `{ path, message }` 问题。
 
 ### 章程校验与审批
@@ -102,7 +110,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-`resident` 存储领域包含三张表：以常驻 agent id 为键的 `residents`，以 `<residentId>:<revision>` 为键、只追加的 `charter_revisions`，以及以线程 Session id 为键的 `resident_thread`。它们共用一个领域单元，因为章程修改要在一个事务中写入修订记录并让常驻 agent 记录指向它，而领域事务无法跨领域。这些记录是领域数据而不是 Session 事件，因此 Session 持久化类型目录不收录它们，也无需持久化确认。
+`resident` 领域将常驻 Agent、章程修订、Session 线程绑定和待处理的遗忘请求存放在同一存储单元中。第 2 版的原子迁移将原有章程修订标记为已生效，保留原键、审批、时间戳、线程绑定和遗忘请求。章程修改在一个事务中写入修订并更新常驻 Agent 记录。
 
 每次写入都会在暂存前按存储 schema 校验完整记录，因此注册表写入的数据总能再次加载。加载时会检查：每个常驻 agent 的修订 1 到当前修订都存在，每个修订都属于已存的常驻 agent，每个键都与记录内的 id 一致。任何不一致都会让插件加载以 `ResidentStoreInvalid` 失败，并列出全部问题。随后检查线程记录：键等于 Session id，指向已存的常驻 agent，种类与主题键一致，是其常驻 agent 与键唯一的记录，且不是已关闭的 `main` 线程；违反时插件加载以 `ThreadStoreInvalid` 失败。不会修复或删除任何内容，领域会被释放。
 

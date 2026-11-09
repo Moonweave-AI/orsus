@@ -52,6 +52,7 @@
 | `@moonweaveai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | 读取或改变调用方 Session 的目录。已有 shell 和进程保留自己的目录；原始元数据和权限根目录保持不变。 |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 仅通过显式实验组合加载。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | 仅通过显式实验组合加载。三个工具读写调用方 resident 自己的事实：`memory_remember` 以 `internal` 可信等级存入，并引用调用方 Session 中由模型请求的 `tool/call` 事件；`memory_request_forget` 只记录待处理请求，不使事实失效。不属于任何 resident 的 Session 会被拒绝。 |
+| `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_propose`, `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `charter proposal records`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程，并保存草案供人工审核。 |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
@@ -7270,6 +7271,472 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 来源：[`packages/experimental/tool-memory/src/index.ts`](../packages/experimental/tool-memory/src/index.ts)
 
 仅通过显式实验组合加载。三个工具读写调用方 resident 自己的事实：`memory_remember` 以 `internal` 可信等级存入，并引用调用方 Session 中由模型请求的 `tool/call` 事件；`memory_request_forget` 只记录待处理请求，不使事实失效。不属于任何 resident 的 Session 会被拒绝。
+
+<a id="moonweaveaidsh-experimental-tool-resident"></a>
+
+## `@moonweaveai/dsh-experimental-tool-resident`
+
+### `resident_charter_propose`
+
+保存章程修改草案供人工审核。当前生效的章程和权限保持原样。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "patch": {
+      "type": "object",
+      "description": "Replace only the specified charter fields.",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "roleId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ]
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "space-page",
+                  "project-object"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ]
+          }
+        },
+        "accountabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "duties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "watch",
+                  "patrol",
+                  "routine",
+                  "respond",
+                  "steward"
+                ]
+              },
+              "triggers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "config": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "config"
+                  ]
+                }
+              },
+              "procedure": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "skill": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "skill"
+                    ]
+                  }
+                ]
+              },
+              "output": {
+                "type": "string",
+                "enum": [
+                  "report-page",
+                  "message",
+                  "task-proposal",
+                  "memory-only"
+                ]
+              },
+              "autonomy": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              "topicKey": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "template"
+                ]
+              },
+              "cooldownMs": {
+                "type": "integer"
+              },
+              "maxActivationsPerDay": {
+                "type": "integer"
+              },
+              "responseDeadlineMs": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "triggers",
+              "procedure",
+              "output",
+              "autonomy",
+              "topicKey",
+              "cooldownMs",
+              "maxActivationsPerDay"
+            ]
+          }
+        },
+        "autonomy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "read": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "write-domain": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "task": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "message-agent": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "message-human": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "external-send": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "merge-deploy": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "spend": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            "workforce": {
+              "type": "integer",
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          },
+          "required": [
+            "read",
+            "write-domain",
+            "task",
+            "message-agent",
+            "message-human",
+            "external-send",
+            "merge-deploy",
+            "spend",
+            "workforce"
+          ]
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dailyTokenLimit": {
+              "type": "integer"
+            },
+            "dailyCostLimitUsd": {
+              "type": "number"
+            }
+          }
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "scope": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "space-page",
+                      "project-object"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "access": {
+                "type": "string",
+                "enum": [
+                  "read",
+                  "write"
+                ]
+              }
+            },
+            "required": [
+              "scope",
+              "access"
+            ]
+          }
+        },
+        "escalation": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "human"
+                  },
+                  "principal": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "principal"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "agent"
+                  },
+                  "resident": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resident"
+                ]
+              }
+            ]
+          }
+        },
+        "quietHours": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "cron": {
+                "type": "string"
+              },
+              "durationMinutes": {
+                "type": "integer"
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cron",
+              "durationMinutes"
+            ]
+          }
+        },
+        "presetId": {
+          "type": "string"
+        },
+        "personaPage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spaceId": {
+              "type": "string"
+            },
+            "pageId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "spaceId",
+            "pageId"
+          ]
+        },
+        "kpis": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "metric": {
+                "type": "string"
+              },
+              "target": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "metric"
+            ]
+          }
+        }
+      }
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why a human should approve the proposed change."
+    }
+  },
+  "required": [
+    "patch",
+    "reason"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
+
+### `resident_charter_read`
+
+读取当前生效的章程，包括职责、自治和权限。
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+来源：[`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
+
+通过显式实验组合加载。读取调用方常驻 Agent 的生效章程，并保存草案供人工审核。
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

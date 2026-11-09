@@ -65,6 +65,16 @@ export class CharterValidator {
   }
 
   /**
+   * Check the content of a charter proposal without granting approval.
+   * @param base - the current applied charter.
+   * @param next - the candidate charter.
+   * @throws CharterInvalid or CharterVerificationFailed if the candidate cannot be saved.
+   */
+  async checkProposal(base: Charter, next: CharterDraft): Promise<void> {
+    await this.checkContent(next, changedFields(base, next))
+  }
+
+  /**
    * Check the approval that archives a resident.
    * @param charter - the resident's current charter.
    * @param approval - the archiving approval, judged against the persona page.
