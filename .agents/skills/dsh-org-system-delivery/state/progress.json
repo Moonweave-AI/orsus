@@ -14,7 +14,8 @@
   "clock-port-1",
   "P1-B2",
   "P1-B6",
-  "verify-P1-B2"
+  "verify-P1-B2",
+  "verify-P0-5-docs"
  ],
  "inProgress": {
   "P1-B7": {
@@ -31,11 +32,6 @@
    "branch": "org/P1/resident-catalog-fix",
    "worktree": "../cantilune-org-worktrees/resident-catalog-fix",
    "note": "Scheduled narrow repair of existing resident type link classification."
-  },
-  "verify-P0-5-docs": {
-   "branch": "org/P1/verify-P0-5-docs",
-   "worktree": "../cantilune-org-worktrees/verify-P0-5-docs",
-   "note": "Repair two inherited README examples and check against Host contracts."
   }
  },
  "parked": {
@@ -125,7 +121,8 @@
   "verify-P1-B2 merged into the integration branch. Independent review approved the corrected JSDoc; Lead ran the export JSDoc collector scoped to resident, checked four changed Markdown files with verify-md-links and ran git diff --cached --check. All passed, as did pre-commit lint and guards. Full export JSDoc and Markdown link scans were interrupted during host contention.",
   "Parked U1-1 after local reactive renderer fix. Live mount/unmount regression and i18n/unknown-casts passed. Focused coverage attempt passed 7 of 10; three existing page tests exceeded the 5s timeout. GIF, passing coverage, and build:check remain outstanding. P1-B7 checkpoint with committed Session generation unchanged.",
   "Added resident-catalog-fix after doc-sync reported the existing CharterResolver link failure in verify-cordis-catalog and verify-doc-graphs. U1-1 code re-review found no blockers.",
-  "Changed progress and review records to use branch and draft paths because verify-repository-references rejects commit ids in tracked files. Scheduled P0-5 README example repair."
+  "Changed progress and review records to use branch and draft paths because verify-repository-references rejects commit ids in tracked files. Scheduled P0-5 README example repair.",
+  "verify-P0-5-docs merged after independent review. Lead compiled 35 code blocks and 35 paired derivatives scoped to the two README pairs, verified both translation pairs and checked staged whitespace. Builder also executed both revised examples. Repository references check passed after removing bare commit ids from state."
  ],
  "extra": {
   "clock-port-1": {
