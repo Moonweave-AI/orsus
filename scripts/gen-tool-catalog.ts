@@ -31,6 +31,9 @@ import LocalFileSystem from '@moonweaveai/dsh-fs-local'
 import WorkingDirectory from '@moonweaveai/dsh-working-directory'
 import * as ToolWorkingDirectory from '@moonweaveai/dsh-tool-working-directory'
 import * as ToolWorktree from '@moonweaveai/dsh-experimental-tool-worktree'
+import { MemoryService } from '@moonweaveai/dsh-experimental-memory'
+import { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
+import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
 import { AttachmentStore } from '@moonweaveai/dsh-attachment'
 import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/dsh-attachment'
 import UserQuestionService from '@moonweaveai/dsh-user-questions'
@@ -118,6 +121,44 @@ const OUT = 'docs/tool-catalog.md'
 class CatalogWorkflowEngine extends WorkflowEngine {
   start(_request: WorkflowStartRequest): WorkflowRun {
     throw new Error('gen-tool-catalog: workflow execution is unavailable during schema harvest')
+  }
+}
+
+/** Memory tools expose their schemas without touching a store. */
+class CatalogMemory extends MemoryService {
+  recall(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
+  }
+
+  remember(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
+  }
+
+  invalidate(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
+  }
+
+  consolidate(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
+  }
+
+  listCurrent(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
+  }
+
+  recordEpisode(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
+  }
+}
+
+/** Resident link for the memory tools' schema harvest. */
+class CatalogResidentMemory extends ResidentMemoryLink {
+  residentOf(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: residents are unavailable during schema harvest'))
+  }
+
+  requestForget(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: residents are unavailable during schema harvest'))
   }
 }
 
@@ -701,6 +742,19 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolWorktree)
     },
     note: 'Explicit experimental composition only. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-tool-memory',
+    dir: 'tool-memory',
+    source: 'packages/experimental/tool-memory/src/index.ts',
+    requires: ['ctx.tools', 'ctx.memory', 'ctx.residentMemory', 'a calling Agent whose Session a resident owns'],
+    writes: ['tool/call', 'memory facts', 'forget requests', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(CatalogMemory)
+      await ctx.plugin(CatalogResidentMemory)
+      await ctx.plugin(ToolMemory)
+    },
+    note: 'Explicit experimental composition only. The three tools read and write the calling resident\'s own facts: `memory_remember` stores at `internal` trust and cites the model-requested `tool/call` event of the calling Session, and `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused.',
   },
   {
     pkg: '@moonweaveai/dsh-tool-workflow',

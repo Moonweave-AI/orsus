@@ -1,10 +1,10 @@
 /** Minimal in-memory provider that applies the Service Definition helpers, for contract tests. */
-import { Context } from '@moonweaveai/cordis'
+import type { Context } from '@moonweaveai/cordis'
 import {
   FactId, MemoryError, MemoryService, compareListedFacts, formatActor, isCurrentAt, resolveRecallQuery, scoreFact, selectRecall,
   type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryEpisode, type MemoryFact, type MemoryItem,
   type MemoryPage, type MemoryPageRequest, type MemoryWrite, type RecallQuery, type ResidentId,
-} from '../src/index.ts'
+} from '@moonweaveai/dsh-experimental-memory'
 
 interface Row { fact: MemoryFact; resident: ResidentId; invalidatedBy?: string; reason?: string }
 
@@ -13,9 +13,13 @@ export class InMemoryMemory extends MemoryService {
   readonly rows = new Map<FactId, Row>()
   readonly episodes: MemoryEpisode[] = []
   private next = 1
+  private readonly now: () => Date
+  private readonly untrustedWeight: number
 
-  constructor(ctx: Context, private readonly now: () => Date, private readonly untrustedWeight = 0.3) {
+  constructor(ctx: Context, now: () => Date, untrustedWeight = 0.3) {
     super(ctx)
+    this.now = now
+    this.untrustedWeight = untrustedWeight
   }
 
   async recall(query: RecallQuery): Promise<readonly MemoryItem[]> {

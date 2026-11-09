@@ -1,0 +1,62 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_remember", "name": "memory_remember", "argumentsDelta": "{\"statement\":\"The staging deploy window is Tuesday 14:00 UTC.\",\"entities\":[\"staging\",\"deploys\"],\"validFrom\":\"2025-01-06T14:00:00Z\"}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_remember", "name": "memory_remember", "arguments": "{\"statement\":\"The staging deploy window is Tuesday 14:00 UTC.\",\"entities\":[\"staging\",\"deploys\"],\"validFrom\":\"2025-01-06T14:00:00Z\"}" } },
+      { "type": "usage", "usage": { "inputTokens": 20, "outputTokens": 8 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_recall", "name": "memory_recall", "argumentsDelta": "{\"query\":\"staging deploy window\",\"limit\":3}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_recall", "name": "memory_recall", "arguments": "{\"query\":\"staging deploy window\",\"limit\":3}" } },
+      { "type": "usage", "usage": { "inputTokens": 30, "outputTokens": 8 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_forget", "name": "memory_request_forget", "argumentsDelta": "{\"factId\":\"fact-1\",\"reason\":\"The window moved to Wednesday.\"}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_forget", "name": "memory_request_forget", "arguments": "{\"factId\":\"fact-1\",\"reason\":\"The window moved to Wednesday.\"}" } },
+      { "type": "usage", "usage": { "inputTokens": 40, "outputTokens": 8 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_forget_again", "name": "memory_request_forget", "argumentsDelta": "{\"factId\":\"fact-1\",\"reason\":\"Confirming the window moved.\"}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_forget_again", "name": "memory_request_forget", "arguments": "{\"factId\":\"fact-1\",\"reason\":\"Confirming the window moved.\"}" } },
+      { "type": "usage", "usage": { "inputTokens": 50, "outputTokens": 8 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_forget_unknown", "name": "memory_request_forget", "argumentsDelta": "{\"factId\":\"fact-99\",\"reason\":\"No such fact.\"}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_forget_unknown", "name": "memory_request_forget", "arguments": "{\"factId\":\"fact-99\",\"reason\":\"No such fact.\"}" } },
+      { "type": "usage", "usage": { "inputTokens": 60, "outputTokens": 8 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "text" },
+      { "type": "text-delta", "index": 0, "text": "MEMORY TOOLS COMPLETE" },
+      { "type": "block-end", "index": 0, "block": { "type": "text", "text": "MEMORY TOOLS COMPLETE" } },
+      { "type": "usage", "usage": { "inputTokens": 70, "outputTokens": 4 } },
+      { "type": "finish", "reason": { "kind": "stop" } }
+    ]
+  }
+]
