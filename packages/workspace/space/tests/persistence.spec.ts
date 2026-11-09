@@ -1894,6 +1894,95 @@ it('refuses Teams Sends outside the sender’s Space and conversation scope with
   })
 })
 
+it('delivers a collaborator notice and activity only after the human recipient can read the task', async () => {
+  const { registry, space, reopen } = await boot()
+  const recipient = await registry.inviteMember(space.id, null, 'Collaborator', 'member', 'fixture-password')
+  const peer = await registry.inviteMember(space.id, null, 'Other member', 'member', 'fixture-password')
+  const sender = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Analyze', instructions: '',
+    modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' },
+    collaboratorIds: [recipient.principalId] })
+  const task = await registry.createPage({ spaceId: space.id, title: 'Review measurements', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', assigneeAgentId: sender.id })
+  await registry.setAudience(task.page.id, 'private', 'owner')
+  registry.assertCollaborator(sender.id, recipient.principalId, 'owner')
+  const text = 'Please verify the retained measurements. '.repeat(5).trim()
+  const activities = { spaceId: space.id, actorId: 'owner', memberId: sender.id, limit: 20, cursor: null }
+  await expect(registry.notifyTeamMember(space.id, sender.id, recipient.principalId, task.page.id, text))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'the recipient cannot read this discussion page' })
+  expect(registry.teamActivity(activities).items.filter(item => item.action === 'collaborator-message')).toEqual([])
+  const grant = { pageId: task.page.id, actorId: 'owner', granteePrincipalId: recipient.principalId,
+    actions: ['read'] as const, expiresAt: null, previewId: null }
+  await registry.share({ ...grant, previewId: await registry.share(grant) })
+  expect(registry.snapshot(space.id, recipient.principalId).notices.filter(notice => notice.kind === 'mention')).toEqual([])
+  const peerGrant = { ...grant, granteePrincipalId: peer.principalId }
+  await registry.share({ ...peerGrant, previewId: await registry.share(peerGrant) })
+  await registry.notifyTeamMember(space.id, sender.id, recipient.principalId, task.page.id, text)
+
+  const restored = await reopen()
+  expect(restored.snapshot(space.id, recipient.principalId).notices.filter(notice => notice.kind === 'mention')).toMatchObject([
+    { pageId: task.page.id, recipientPrincipalId: recipient.principalId, summary: text.slice(0, 160), readAt: null, archivedAt: null },
+  ])
+  expect(restored.resolveReadableRevision(task.page.id, peer.principalId)?.id).toBe(task.revision.id)
+  expect(restored.snapshot(space.id, peer.principalId).notices.filter(notice => notice.kind === 'mention')).toEqual([])
+  expect(restored.teamActivity(activities).items.filter(item => item.action === 'collaborator-message')).toMatchObject([
+    { actorId: sender.id, actorName: sender.name, target: { pageId: task.page.id, title: task.page.title }, detail: text },
+  ])
+  await restored.revoke(task.page.id, recipient.principalId)
+  expect(restored.snapshot(space.id, recipient.principalId).notices.filter(notice => notice.kind === 'mention')).toEqual([])
+  expect(restored.teamActivity({ ...activities, actorId: recipient.principalId }).items).toEqual([])
+})
+
+it('reserves one Teams Send for a member’s current conversation and exact readable context', async () => {
+  const { registry, space, reopen } = await boot()
+  const other = await registry.createSpace('Other Space')
+  const sender = await registry.inviteMember(space.id, null, 'Sender', 'member', 'fixture-password')
+  const recipient = await registry.inviteMember(space.id, null, 'Reviewer', 'member', 'fixture-password')
+  await registry.setMember(other.id, sender.principalId, 'member')
+  const agentInput = { duty: '', instructions: '', modelId: 'provider/model', toolPreset: 'read',
+    mayOwnTasks: true, avatar: { kind: 'monogram' as const } }
+  const local = await registry.upsertAgent({ ...agentInput, spaceId: space.id, name: 'Local analyst' })
+  const foreign = await registry.upsertAgent({ ...agentInput, spaceId: other.id, name: 'Foreign analyst' })
+  const conversation = { runId: null, purpose: 'conversation' as const, readablePageIds: [], writablePageIds: [],
+    searchRootIds: [], includeChildren: false, followReferences: false, toolPreset: 'read', maxTokens: null, instruction: null }
+  await registry.bindWorkSet({ ...conversation, spaceId: other.id, aiMemberId: foreign.id, authorizedBy: sender.principalId,
+    sessionId: 'foreign-conversation' })
+  await registry.bindWorkSet({ ...conversation, spaceId: space.id, aiMemberId: local.id, authorizedBy: recipient.principalId,
+    sessionId: 'reviewer-conversation' })
+  await registry.bindWorkSet({ ...conversation, spaceId: space.id, aiMemberId: local.id, authorizedBy: sender.principalId,
+    sessionId: 'previous-conversation' })
+  await registry.bindWorkSet({ ...conversation, spaceId: space.id, aiMemberId: local.id, authorizedBy: sender.principalId,
+    sessionId: 'sender-conversation' })
+  const page = { spaceId: space.id, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+  const original = await registry.createPage({ ...page, title: 'Readings' })
+  const alternate = await registry.createPage({ ...page, title: 'Other readings' })
+  const hidden = await registry.createPage({ ...page, title: 'Private readings' })
+  await registry.setAudience(hidden.page.id, 'private', 'owner')
+  const send = { spaceId: space.id, actorId: sender.principalId, targetPrincipalId: recipient.principalId,
+    requestId: 'send-from-conversation', text: 'Review the selected readings.', sourceSessionId: 'sender-conversation',
+    contextPageIds: [original.page.id] }
+  expect(registry.sessionBindings(sender.principalId).map(binding => binding.sessionId).sort())
+    .toEqual(['foreign-conversation', 'previous-conversation', 'sender-conversation'])
+  for (const sourceSessionId of ['foreign-conversation', 'reviewer-conversation']) {
+    await expect(registry.reserveTeamDispatch({ ...send, sourceSessionId }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'the source conversation is unavailable to this person' })
+  }
+  await expect(registry.reserveTeamDispatch({ ...send, contextPageIds: [hidden.page.id] }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'the page grant does not allow that' })
+  const first = await registry.reserveTeamDispatch({ ...send, contextPageIds: [original.page.id, original.page.id] })
+  expect(first).toMatchObject({ ...send, state: 'pending', taskPageId: null })
+
+  const restored = await reopen()
+  expect(await restored.reserveTeamDispatch(send)).toEqual(first)
+  for (const changed of [{ contextPageIds: [alternate.page.id] }, { sourceSessionId: 'previous-conversation' }]) {
+    await expect(restored.reserveTeamDispatch({ ...send, ...changed }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'this Send request id already identifies a different message' })
+  }
+  await restored.setAudience(local.pageId, 'private', 'owner')
+  await expect(restored.reserveTeamDispatch(send))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'the source conversation is unavailable to this person' })
+  expect(restored.getTeamDispatch(first.id)).toEqual(first)
+})
+
 it.each(['sqlite', 'json'] as const)('persists Teams members, exact Send identities and live space scope in %s', async (kind) => {
   const { registry, space, reopen } = await boot(kind)
   const human = await registry.inviteMember(space.id, null, 'Researcher', 'member', 'secret')
