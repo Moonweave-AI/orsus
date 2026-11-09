@@ -40,13 +40,13 @@ async function boot(storageKind: 'sqlite' | 'json' = 'sqlite') {
   await ctx.plugin(SpaceRegistry)
   const registry = ctx.spaceRegistry
   const space = await registry.createSpace('Research')
-  return { ctx, registry, space, directory, backend, reopen: async (beforeOpen?: () => Promise<void>) => {
+  return { ctx, registry, space, directory, backend, reopen: async (beforeOpen?: () => Promise<void> | Promise<typeof backend>) => {
     await ctx.fiber.dispose()
-    await beforeOpen?.()
+    const restoredBackend = await beforeOpen?.() ?? backend
     const next = new Context()
     cleanups.push(() => next.fiber.dispose())
     await next.plugin(Storage)
-    next.storage.backend.register(storageKind, backend)
+    next.storage.backend.register(storageKind, restoredBackend)
     const reopened = new DomainFacility(next, { backend: storageKind, routes: {} })
     next.storage.mount('domain', reopened)
     next.provide('storageDomain', reopened)
@@ -1399,6 +1399,87 @@ it('lists fixed input revisions and follows current output heads after human edi
   const final = await registry.withWorkSetPage(workSet.id, source.page.id, 'write', () => registry.appendRevision(source.page.id,
     edited.id, { text: 'Reconciled output' }))
   expect(final.text).toBe('Reconciled output')
+})
+
+it('keeps only the latest member password after reopening and refuses unrelated resets', async () => {
+  const { registry, space, reopen, backend, directory } = await boot()
+  const owner = await registry.inviteMember(space.id, null, 'Space owner', 'owner', 'fixture-owner')
+  const member = await registry.inviteMember(space.id, owner.principalId, 'Reviewer', 'member', 'fixture-original')
+  const peer = await registry.inviteMember(space.id, owner.principalId, 'Peer', 'member', 'fixture-peer')
+  const otherSpace = await registry.createSpace('Other Space')
+  const other = await registry.inviteMember(otherSpace.id, null, 'Reviewer', 'member', 'fixture-other')
+
+  const original = await registry.login(space.id, member.name, 'fixture-original')
+  const ownerLogin = await registry.login(space.id, owner.name, 'fixture-owner')
+  expect(registry.whoami(original.token)).toEqual({
+    spaceId: space.id, principalId: member.principalId, role: 'member', name: member.name,
+  })
+  await registry.resetPassword(space.id, original.principalId, member.principalId, 'fixture-self-reset')
+  await expect(registry.login(space.id, member.name, 'fixture-self-reset')).resolves.toMatchObject({
+    principalId: member.principalId, role: 'member',
+  })
+  await registry.resetPassword(space.id, ownerLogin.principalId, member.principalId, 'fixture-owner-reset')
+
+  await expect(registry.resetPassword(space.id, peer.principalId, member.principalId, 'fixture-denied'))
+    .rejects.toMatchObject({ code: 'forbidden', message: 'only the member or an owner can reset a password' })
+  await expect(registry.resetPassword(space.id, ownerLogin.principalId, member.principalId, 'abc'))
+    .rejects.toThrow('password must be at least 4 characters')
+  await expect(registry.resetPassword(space.id, ownerLogin.principalId, other.principalId, 'fixture-denied'))
+    .rejects.toThrow('has no password')
+  await expect(registry.resetPassword(space.id, ownerLogin.principalId, 'missing-principal', 'fixture-denied'))
+    .rejects.toThrow('has no password')
+
+  const restored = await reopen(async () => {
+    await backend.close()
+    const disk = new SqliteStorageBackend(new Config({ path: join(directory, 'space.db') }))
+    cleanups.push(() => disk.close())
+    return disk
+  })
+  for (const former of ['fixture-original', 'fixture-self-reset', 'fixture-denied']) {
+    await expect(restored.login(space.id, member.name, former)).rejects.toThrow('password does not match')
+  }
+  const current = await restored.login(space.id, member.name, 'fixture-owner-reset')
+  expect(restored.whoami(current.token)).toEqual({
+    spaceId: space.id, principalId: member.principalId, role: 'member', name: member.name,
+  })
+  await expect(restored.login(otherSpace.id, other.name, 'fixture-other')).resolves.toMatchObject({
+    principalId: other.principalId, role: 'member',
+  })
+})
+
+it('refuses Teams Sends outside the sender’s Space and conversation scope without reserving a receipt', async () => {
+  const { registry, space, reopen } = await boot()
+  const sender = await registry.inviteMember(space.id, null, 'Sender', 'member', 'fixture-sender')
+  const recipient = await registry.inviteMember(space.id, null, 'Reviewer', 'member', 'fixture-reviewer')
+  const otherSpace = await registry.createSpace('Other Space')
+  const otherMember = await registry.inviteMember(otherSpace.id, null, 'Other member', 'member', 'fixture-other')
+  const otherPage = await registry.createPage({ spaceId: otherSpace.id, title: 'Other context', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Reviewer agent', duty: 'Review',
+    instructions: '', modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  await registry.setAgentStatus(agent.id, 'paused')
+  const request = { spaceId: space.id, actorId: sender.principalId, requestId: 'scope-check',
+    targetPrincipalId: recipient.principalId, text: 'Review the source' }
+  const refused = [
+    [{ ...request, targetPrincipalId: otherMember.principalId }, 'the mentioned member is unavailable in this space'],
+    [{ ...request, targetPrincipalId: agent.id }, 'the mentioned AI member cannot receive tasks'],
+    [{ ...request, contextPageIds: [otherPage.page.id] }, 'message context belongs to another space'],
+    [{ ...request, sourceSessionId: 'unbound-conversation' }, 'the source conversation is unavailable to this person'],
+    [{ ...request, requestId: ' ' }, 'a Send requires a request id and message text'],
+    [{ ...request, text: ' ' }, 'a Send requires a request id and message text'],
+  ] as const
+  for (const [send, message] of refused) {
+    await expect(registry.reserveTeamDispatch(send)).rejects.toMatchObject({ code: 'page/forbidden', message })
+  }
+
+  const restored = await reopen()
+  for (const requestId of new Set(refused.map(([send]) => send.requestId))) {
+    const id = createHash('sha256').update(JSON.stringify([space.id, sender.principalId, requestId])).digest('hex')
+    expect(() => restored.getTeamDispatch(id)).toThrow('the Send receipt is unavailable')
+  }
+  await expect(restored.reserveTeamDispatch(request)).resolves.toMatchObject({
+    requestId: request.requestId, state: 'pending', taskPageId: null, targetPrincipalId: recipient.principalId,
+  })
 })
 
 it.each(['sqlite', 'json'] as const)('persists Teams members, exact Send identities and live space scope in %s', async (kind) => {
