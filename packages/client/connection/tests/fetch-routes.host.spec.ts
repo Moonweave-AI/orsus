@@ -124,6 +124,38 @@ describe('Connection exact Fetch routes', () => {
 })
 
 describe('Connection in-process Peers', () => {
+  it('resolves an exact shared unary endpoint, refusing absent or disposed identities', async () => {
+    const { connection, dispose } = await mounted()
+    try {
+      const guest = connection.createPeer({ principal: GUEST })
+      const resolve = vi.fn(() => guest)
+      const endpoints = ['test/get']
+      expect(() => connection.rpc.scopeUnaryPeer(['../test'], resolve)).toThrow('invalid or already scoped')
+      const unregister = connection.rpc.scopeUnaryPeer(endpoints, resolve)
+      expect(() => connection.rpc.scopeUnaryPeer(endpoints, resolve)).toThrow('invalid or already scoped')
+      connection.rpc.intercept('/api', () => true, async (_endpoint, _payload, _signal, peer) =>
+        ({ ok: true, value: peer.principal.kind }))
+      const shared = connection.createSharedFetchHandler('/api')
+      const call = (method: 'GET' | 'POST', endpoint: string) => shared.fetch(new Request(`http://host/api/${endpoint}`, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        ...method === 'GET' ? {} : {
+          body: JSON.stringify({ type: 'client-request', rpcId: 'rpc-1', method: endpoint, payload: {} }),
+        },
+      }), connection.browserPeer)
+      expect((await call('GET', 'test/get')).status).toBe(404)
+      expect(await (await call('POST', 'test/list')).json()).toMatchObject({ result: { value: 'owner' } })
+      expect(resolve).not.toHaveBeenCalled()
+      expect(await (await call('POST', 'test/get')).json()).toMatchObject({ result: { value: 'test-guest' } })
+      await guest.dispose()
+      expect((await call('POST', 'test/get')).status).toBe(401)
+      await unregister()
+      expect(await (await call('POST', 'test/get')).json()).toMatchObject({ result: { value: 'owner' } })
+    } finally {
+      await dispose()
+    }
+  })
+
   it('creates independent Peers that keep their principal and leave with the reading Context', async () => {
     const { connection, dispose } = await mounted()
     const first = connection.createPeer({ principal: GUEST })

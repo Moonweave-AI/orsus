@@ -7817,6 +7817,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: 'the stored comment, agent, and page.' }],
   },
   {
+    name: 'space/member-removed',
+    mode: 'emit',
+    signature: '\'space/member-removed\'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>',
+    summary: 'Membership was durably removed.',
+    description: 'Membership was durably removed. Listeners start immediately and cannot block removal.',
+    parameters: [{ name: 'payload', description: 'the removed membership identity.' }],
+  },
+  {
     name: 'subagent/end',
     mode: 'emit',
     signature: '\'subagent/end\'(this: Scoped<SubagentRuntime>, info: SubagentRunEndInfo): void',
@@ -8657,6 +8665,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ConnectionTrustRequest {\n    readonly headers: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;\n}',
   },
   {
+    name: 'ConnectionUnaryPeerResolver',
+    declaration: 'export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => PeerScope | undefined;',
+  },
+  {
     name: 'ConsolidationReport',
     declaration: 'export interface ConsolidationReport {\n    readonly resident: ResidentId;\n    readonly window: ConsolidationWindow;\n    readonly merged: number;\n    readonly invalidated: readonly FactId[];\n    readonly decayed: number;\n    readonly selfSummary?: string;\n}',
   },
@@ -9466,7 +9478,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HostConnectionRpc',
-    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n}',
+    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n}',
   },
   {
     name: 'ImageAttachmentLimits',

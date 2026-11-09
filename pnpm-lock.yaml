@@ -9969,6 +9969,52 @@ importers:
         specifier: workspace:*
         version: link:../../skill/skill
 
+  packages/experimental/space-peer-auth:
+    dependencies:
+      '@moonweaveai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/dsh-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-api-gateway':
+        specifier: workspace:*
+        version: link:../../api/gateway
+      '@moonweaveai/dsh-api-remote-access':
+        specifier: workspace:*
+        version: link:../../api/remote-access
+      '@moonweaveai/dsh-client-connection':
+        specifier: workspace:*
+        version: link:../../client/connection
+      '@moonweaveai/dsh-experimental-inspector':
+        specifier: workspace:*
+        version: link:../inspector
+      '@moonweaveai/dsh-experimental-webworker-runtime':
+        specifier: workspace:*
+        version: link:../webworker-runtime
+      '@moonweaveai/dsh-host-webserver':
+        specifier: workspace:*
+        version: link:../../host/webserver
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
+      '@moonweaveai/dsh-storage':
+        specifier: workspace:*
+        version: link:../../storage/storage
+      '@moonweaveai/dsh-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@moonweaveai/dsh-typert-registry':
+        specifier: workspace:*
+        version: link:../../typert/registry
+
   packages/experimental/speech-to-text:
     dependencies:
       '@moonweaveai/dsh-brand':

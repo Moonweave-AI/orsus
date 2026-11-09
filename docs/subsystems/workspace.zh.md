@@ -4886,6 +4886,23 @@ A comment @-mentioned an agent. The ledger writes no reply text.
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
 
+<a id="spacemember-removed--emit"></a>
+
+#### `space/member-removed` — emit
+
+Membership was durably removed. Listeners start immediately and cannot block removal.
+
+```ts cordis-catalog
+/**
+ * Membership was durably removed. Listeners start immediately and cannot block removal.
+ * @param payload - the removed membership identity.
+ * @mode emit
+ */
+'space/member-removed'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>
+```
+
+Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
+
 <a id="workspace-events"></a>
 
 ### `workspace/*` events

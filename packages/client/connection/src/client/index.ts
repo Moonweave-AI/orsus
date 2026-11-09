@@ -8,7 +8,7 @@ import {
   type ConnectionSinks,
   type ConnectionState,
 } from './connection.ts'
-import { createWebConnectionRpc, type RpcFetch, type RpcStreamOpen } from './rpc.ts'
+import { createWebConnectionRpc, pageRpcFetch, type RpcFetch, type RpcStreamOpen, type UnaryAuthorization } from './rpc.ts'
 import { isLoopbackHostname } from '../loopback-hostname.ts'
 import type { ClientConnectionRpc } from '../rpc.ts'
 import { resolveConnectionConfig } from '../recovery-config.ts'
@@ -55,6 +55,19 @@ export type {
   ClientConnectionRpc, ConnectionRpcFailure, ConnectionRpcResult,
 } from '../rpc.ts'
 export type { RpcFetch } from './rpc.ts'
+
+/** Optional Fetch-backed facilities on the active Client Connection carrier. */
+export interface ConnectionHttp {
+  /** Send a document-relative exact-route request through the selected authenticated carrier. */
+  readonly fetch: RpcFetch
+  /**
+   * Add request-only authorization to exact shared unary endpoints.
+   * @param endpoints - channel-relative endpoint names.
+   * @param authorization - headers and lifetime for this authorization.
+   * @returns disposer removing only these registrations.
+   */
+  authorizeUnary(endpoints: readonly string[], authorization: UnaryAuthorization): () => void
+}
 
 /** Observable identity and Host facts for the active connection generation. */
 export interface ConnectionGenerationState {
@@ -155,6 +168,8 @@ export interface ConnectionHandle {
   readonly state: ConnectionStateSource
   /** Generic logical RPC channels over the same Connection transport. */
   readonly rpc: ClientConnectionRpc
+  /** Fetch-backed facilities, when the installed carrier supports them. */
+  readonly http?: ConnectionHttp
   /**
    * Create a socket on the selected carrier; the channel owns framing and closing.
    * @param path - absolute logical channel path, resolved beneath the Host mount.
@@ -224,7 +239,9 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
   const transport = options.transport
   const recovery = options.recovery ?? {}
   const interactions = options.interactions ?? (pageLocation === undefined ? 'none' : 'answer')
-  const rpc = transport?.rpc ?? createWebConnectionRpc(transport?.fetch, transport?.openStream)
+  const fetch = transport?.fetch ?? pageRpcFetch
+  const unaryAuthorizations = new Map<string, UnaryAuthorization>()
+  const rpc = transport?.rpc ?? createWebConnectionRpc(fetch, transport?.openStream, endpoint => unaryAuthorizations.get(endpoint))
   let generationSource: ConnectionGenerationSource | undefined
   let owner: ConnectionOwner | undefined
   let generationId = 0
@@ -281,6 +298,24 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
       },
     },
     rpc,
+    ...transport?.rpc === undefined ? {
+      http: {
+        fetch,
+        authorizeUnary(endpoints, authorization) {
+          const owned = new Set(endpoints)
+          for (const endpoint of owned) {
+            if (unaryAuthorizations.has(endpoint)) throw new Error(`connection: endpoint ${JSON.stringify(endpoint)} already has authorization`)
+          }
+          for (const endpoint of owned) unaryAuthorizations.set(endpoint, authorization)
+          let active = true
+          return () => {
+            if (!active) return
+            active = false
+            for (const endpoint of owned) unaryAuthorizations.delete(endpoint)
+          }
+        },
+      },
+    } : {},
     reconnect() {
       owner?.controller.reconnect()
     },

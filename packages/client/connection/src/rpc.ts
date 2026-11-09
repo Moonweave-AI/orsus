@@ -143,6 +143,14 @@ export type ConnectionRpcHandler = (
 /** Synchronous ownership test for one endpoint on a shared RPC channel. */
 export type ConnectionRpcEndpointMatcher = (endpoint: string) => boolean
 
+/**
+ * Resolve an admitted transport's scoped identity for one shared unary endpoint.
+ * @param headers - request headers from the admitted carrier.
+ * @param transportPeer - the original transport Peer.
+ * @returns a live scoped Peer, or undefined to reject the request.
+ */
+export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => PeerScope | undefined
+
 /** HTTP methods supported by exact Fetch routes on the shared API channel. */
 export type ConnectionFetchMethod = 'GET' | 'HEAD' | 'POST'
 
@@ -200,6 +208,14 @@ export interface HostConnectionRpc {
     matches: ConnectionRpcEndpointMatcher,
     handler: ConnectionRpcHandler,
   ): () => Promise<void>
+
+  /**
+   * Require a scoped Peer on exact POST endpoints of the shared `/api` channel.
+   * @param endpoints - channel-relative endpoint names.
+   * @param resolve - synchronous identity resolver. Refusal returns HTTP 401.
+   * @returns disposer withdrawing these endpoint registrations.
+   */
+  scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>
 }
 
 /** Host `ctx.connection` members consumed by transport-independent adapters. */
