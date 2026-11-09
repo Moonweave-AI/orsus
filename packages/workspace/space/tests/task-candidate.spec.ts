@@ -583,6 +583,65 @@ it('withholds observed evidence pins after the reader loses access to the source
   expect(registry.taskEvidenceRetentionPins(space.id, 'owner')).toEqual(expect.arrayContaining([sourcePin, outputPin]))
 })
 
+it('replays anchored producer observations and filters each run by current source access', async () => {
+  const { registry, ctx, pool } = await boot(), space = await registry.createSpace('Anchored observations')
+  const viewer = await registry.inviteMember(space.id, 'owner', 'Reviewer', 'member', 'reviewer-fixture-password')
+  const create = (title: string, text: string) => registry.createPage({ spaceId: space.id, title,
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text })
+  const block = { id: 'measured-value', type: 'paragraph', text: 'Pressure was steady' } as const
+  const alternate = { id: 'calibration', type: 'paragraph', text: 'Calibration was current' } as const
+  const source = await registry.createPage({ spaceId: space.id, title: 'Restricted source', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', blocks: [block, alternate] })
+  const publicSource = await create('Shared source', 'The chamber was sealed')
+  const output = await create('First result', 'Pressure report')
+  const otherOutput = await create('Second result', 'Chamber report')
+  const sessionId = 'anchored-producer', otherSessionId = 'other-producer'
+  const attempt = await task(registry, space.id, 'Pressure investigation', output.page.id, [], undefined, sessionId)
+  const other = await task(registry, space.id, 'Chamber investigation', otherOutput.page.id, [], undefined, otherSessionId)
+  const reference = { target: { sourceKind: 'space', scopeId: space.id, objectId: source.page.id },
+    selection: { mode: 'pinned' as const, versionId: source.revision.id }, anchor: { kind: 'block', value: block.id } }
+  const read = { runId: attempt.runId, sessionId, toolCallId: 'read-measurement', toolName: 'dataObjectRead', readIndex: 0,
+    reference, digest: source.revision.digest, range: { unit: 'bytes', start: 0, end: Buffer.byteLength(JSON.stringify(block)) },
+    truncated: false, availability: 'readable' as const, retention: 'source' as const }
+  const { anchor: _anchor, ...wholePage } = reference
+  const publicReference = { ...wholePage, target: { ...wholePage.target, objectId: publicSource.page.id },
+    selection: { ...wholePage.selection, versionId: publicSource.revision.id } }
+  const id = await registry.recordTaskEvidenceRead(read)
+  const otherId = await registry.recordTaskEvidenceRead({ ...read, runId: other.runId, sessionId: otherSessionId,
+    reference: publicReference, digest: publicSource.revision.digest,
+    range: { unit: 'bytes', start: 0, end: Buffer.byteLength(publicSource.revision.text ?? '') } })
+  await expect(registry.recordTaskEvidenceRead({ ...read, reference: { ...reference, anchor: { kind: 'block', value: alternate.id } } }))
+    .rejects.toMatchObject({
+      code: 'page/revision-conflict', message: 'This producer tool read already identifies different returned evidence.',
+    })
+  await registry.editBlocks(source.page.id, source.revision.id, [{ ...block, text: 'Later reading' }, alternate], 'owner')
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  await registry.submitRun(attempt.runId)
+  await register(registry, other.runId, otherOutput.page.id, otherOutput.revision.id)
+  await registry.submitRun(other.runId)
+  const candidate = selected(registry, attempt.taskId), otherCandidate = selected(registry, other.taskId)
+  expect(candidate.observedReadIds).toEqual([id])
+  expect(otherCandidate.observedReadIds).toEqual([otherId])
+  expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner', otherCandidate.id)).toBeUndefined()
+  const original = registry.getTaskEvidenceReads(attempt.runId, 'owner')
+  expect(original).toMatchObject([{ id, reference, digest: read.digest, range: read.range }])
+  expect(registry.getTaskEvidenceReads(attempt.runId, viewer.principalId)).toEqual(original)
+
+  await registry.setAudience(source.page.id, 'private', 'owner')
+  await ctx.fiber.dispose()
+  const { registry: restored } = await boot(pool)
+  expect(await restored.recordTaskEvidenceRead(read)).toBe(id)
+  expect(restored.getTaskEvidenceReads(attempt.runId, 'owner')).toEqual(original)
+  expect(restored.getTaskEvidenceReads(attempt.runId, viewer.principalId)).toEqual([])
+  expect(restored.getTaskEvidenceReads(other.runId, viewer.principalId)).toMatchObject([{ id: otherId, reference: publicReference }])
+  expect(restored.taskEvidenceReadReferences(space.id, viewer.principalId)).toEqual([publicReference])
+  const ownerReferences = restored.taskEvidenceReadReferences(space.id, 'owner')
+  expect(ownerReferences).toHaveLength(2)
+  expect(ownerReferences).toEqual(expect.arrayContaining([reference, publicReference]))
+  expect(restored.getTaskEvidenceCandidate(attempt.taskId, viewer.principalId)?.id).toBe(candidate.id)
+  expect(restored.getAcceptanceDecision(attempt.runId)).toBeUndefined()
+})
+
 it('freezes actual producer read identities separately from declared inputs and keeps public historical values detached', async () => {
   const { registry } = await boot(), space = await registry.createSpace('Actual producer reads')
   const source = await registry.createPage({ spaceId: space.id, title: 'Actual source', kind: 'content', bodyKind: 'prose',
