@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-api-space-controller/src/reply
  */
 
+import { addAbortListener } from 'node:events'
 import type { AgentHandle } from '@moonweaveai/dsh-agent'
 import type { SessionPromptRequest } from '@moonweaveai/dsh-api-session-controller'
 import type SpaceRegistry from '@moonweaveai/dsh-space'
@@ -97,27 +98,21 @@ export class CommentReplyBridge {
     const replies = await Promise.allSettled(this.tails.values())
     const disposed = await Promise.allSettled([...this.sessions.values()].map(handle => handle.dispose()))
     this.sessions.clear()
+    this.pendingDispatches.clear()
     const failures = [...replies, ...disposed].filter(result => result.status === 'rejected').map(result => result.reason)
     if (failures.length > 0) throw new AggregateError(failures, 'Automatic comment replies could not be fully closed.')
   }
 
   /**
-   * Refuse requests from an owned Session once controller teardown starts.
-   * @param sessionId - Session named by the model request.
-   */
-  assertOwnedDispatch(sessionId: string): void {
-    if (this.sessions.has(sessionId)) this.shutdown.signal.throwIfAborted()
-  }
-
-  /**
-   * Recheck the live automatic reply before the loop dispatches a model request.
+   * Recheck the live automatic reply before its Session dispatches a model request.
    * A refusal also ends the bridge's wait so the comment can show the failure immediately.
-   * @param sessionId - Session named by the loop's request.
+   * @param sessionId - Session named by the request.
    * @throws When a pending reply no longer has authority to dispatch.
    */
   assertPendingDispatch(sessionId: string): void {
-    this.assertOwnedDispatch(sessionId)
     const attempt = this.pendingDispatches.get(sessionId)
+    attempt?.lifetime.signal.throwIfAborted()
+    if (this.sessions.has(sessionId)) this.shutdown.signal.throwIfAborted()
     if (attempt === undefined) return
     try {
       this.assertMentionAccess(attempt.payload)
@@ -203,7 +198,17 @@ export class CommentReplyBridge {
       const failure = signal.aborted && error instanceof Error && error.cause === signal.reason ? signal.reason : error
       await this.storeFailure(payload, failure, sessionId)
     } finally {
-      if (sessionId !== null) this.pendingDispatches.delete(sessionId)
+      if (sessionId !== null) {
+        const agent = this.sessions.get(sessionId)?.agent
+        const shutdown = this.shutdown.signal
+        // An auxiliary request can catch a refusal and continue the same turn.
+        if (lifetime.signal.aborted && agent !== undefined && !shutdown.aborted) {
+          const stopped = Promise.withResolvers<void>()
+          using _listener = addAbortListener(shutdown, () => stopped.resolve())
+          await Promise.race([agent.whenIdle(), stopped.promise])
+        }
+        if (!shutdown.aborted) this.pendingDispatches.delete(sessionId)
+      }
       lifetime.abort()
     }
   }

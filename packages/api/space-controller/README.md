@@ -178,7 +178,7 @@ Resolved references include readable location labels. Agent identity and task ag
 
 Mentions for one AI member execute in arrival order. They read the comment’s fixed source revision and explicitly attached file revisions under the author’s current access. Deleted comments and resolved ancestors do not accept late replies. The runtime checks the author’s current interaction, comment, and fixed-revision read permissions before prompting and before storing a reply. A reply timeout or unreadable body records a failed reply. The reply observer is removed when prompting fails or the bridge is disposed. `readCommentAttachment` requires the viewer identity and exact revision; `uploadCommentAttachment` authorizes only a file child of a readable, commentable discussion page.
 
-The Host checks current membership before admitting a mention prompt, dispatching a reply or title request, and publishing a reply. Removal during a pending reply produces a failed attempt in the discussion. Only the Session retains an answer already logged there.
+The Host checks current membership before admitting a mention prompt and before any model request for the pending reply, including compaction and title generation. It checks again before publishing the reply or dispatching a title request that outlives it. Removal during a pending reply produces a failed attempt in the discussion. Only the Session retains an answer already logged there.
 
 When the Space controller unloads, it stops admitting automatic replies, settles pending attempts, and disposes their Agents before removing the dispatch check. Their persisted Session histories remain available.
 

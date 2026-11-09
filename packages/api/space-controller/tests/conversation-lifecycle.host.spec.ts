@@ -3,6 +3,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import AgentLoop from '@moonweaveai/dsh-agent-loop'
@@ -22,7 +23,7 @@ import { SessionId } from '@moonweaveai/dsh-session'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import SessionTitleService from '@moonweaveai/dsh-session-title'
 import * as TitleProvider from '@moonweaveai/dsh-session-title-first-prompt-llm'
-import SpaceRegistry from '@moonweaveai/dsh-space'
+import SpaceRegistry, { SpaceStateError, spaceDomainSpec } from '@moonweaveai/dsh-space'
 import Storage from '@moonweaveai/dsh-storage'
 import * as Domain from '@moonweaveai/dsh-storage-domain'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
@@ -37,6 +38,7 @@ class ConversationAdapter extends MockAdapter {
 
 async function conversationFixture() {
   const root = await mkdtemp(join(tmpdir(), 'cantilune-conversation-lifecycle-'))
+  const sqlitePath = join(root, 'space.sqlite')
   let active: Context | undefined
   onTestFinished(async () => {
     try {
@@ -53,9 +55,10 @@ async function conversationFixture() {
     await ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
     await ctx.plugin(WorkspaceRegistry)
     await ctx.plugin(Storage)
-    await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
+    await ctx.plugin(Sqlite, { path: sqlitePath, journalMode: 'wal' })
     await ctx.plugin(Domain, { backend: 'sqlite', routes: {} })
-    await ctx.plugin(SpaceRegistry)
+    const registryPlugin = ctx.plugin(SpaceRegistry)
+    await registryPlugin
     await ctx.plugin(DataTree)
     await ctx.plugin(ProjectGraph)
     ctx.effect(() => ctx.dataTree.register(spaceAdapter(ctx)))
@@ -74,7 +77,7 @@ async function conversationFixture() {
     createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'mock', model: 'mock' }), cwd: root })
     const controllerPlugin = ctx.plugin(SpaceController, { trashSweepIntervalMs: 0 })
     await controllerPlugin
-    return { ctx, adapter, space: ctx.spaceRegistry, controller: ctx.spaceController, controllerPlugin }
+    return { ctx, adapter, space: ctx.spaceRegistry, controller: ctx.spaceController, controllerPlugin, registryPlugin, sqlitePath }
   }
 }
 
@@ -430,5 +433,251 @@ it('retains an independent persona preparation failure during controller unload'
       pause.mockRestore()
       observe.mockRestore()
     }
+  }
+})
+
+it.each(['member', 'authorizer'] as const)('denies title generation for a mention Session without its %s', async (missing) => {
+  const boot = await conversationFixture()
+  const answer = 'The ordinary turn finished.'
+  const { ctx, adapter, space } = await boot([answer])
+  await mountTitleProvider(ctx)
+  const { created, member } = await reviewDiscussion(space)
+  const { sessionId } = await ctx.sessionController.create({})
+  const agent = ctx.agents.get(sessionId)
+  if (agent === undefined) throw new Error('The Session was not published')
+  const scope = await space.bindWorkSet({
+    spaceId: created.id, authorizedBy: 'owner', sessionId, purpose: 'mention', runId: null,
+    aiMemberId: missing === 'member' ? null : member.id,
+    readablePageIds: [], writablePageIds: [], searchRootIds: [], includeChildren: false,
+    followReferences: false, toolPreset: persona.toolPreset, maxTokens: null, instruction: null,
+  })
+  if (missing === 'authorizer') {
+    const { id, authorizedBy: _authorizer, ...legacy } = scope
+    const domain = ctx.storageDomain.get(spaceDomainSpec.name)
+    if (domain === undefined) throw new Error('The Space domain was not opened')
+    await domain.table('work_sets').put(id, spaceDomainSpec.tables.work_sets.valueSchema.parse(legacy))
+    expect(space.getSessionWorkSet(sessionId)?.authorizedBy).toBeNull()
+  }
+
+  let refusal: unknown
+  ctx.on('llm/stream', (options, next) => {
+    if (options.purpose !== 'session-title') return next()
+    return (async function* () {
+      try {
+        yield* next()
+      } catch (error) {
+        refusal = error
+        throw error
+      }
+    })()
+  }, { prepend: true })
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'First prompt in a retained discussion' }],
+    source: { kind: 'user' } }))
+  await agent.whenIdle()
+  await expect.poll(() => refusal).toBeInstanceOf(SpaceStateError)
+  expect(refusal).toMatchObject({ code: 'page/forbidden', message: 'the mention Session has no authorized AI member' })
+  expect(agent.session.snapshotEvents().some(event => event.type === 'session/title-llm-request')).toBe(true)
+  expect(agent.session.deriveMessages()).toContainEqual(expect.objectContaining({
+    role: 'assistant', content: [{ type: 'text', text: answer }],
+  }))
+  expect(adapter.requests.map(request => request.purpose)).not.toContain('session-title')
+  expect(adapter.requests).toHaveLength(1)
+})
+
+it('reports a refused receipt write and retains the graceful shutdown repair after reopening', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller, controllerPlugin, registryPlugin, sqlitePath } = await boot()
+  const { created, member, page, mention } = await reviewDiscussion(space)
+  const sessions = ctx.sessionController
+  const select = sessions.selectModel.bind(sessions)
+  const release = Promise.withResolvers<undefined>()
+  const prepare = vi.spyOn(sessions, 'selectModel').mockImplementationOnce(async (...args) => {
+    await release.promise
+    return select(...args)
+  })
+  let reported: unknown
+  ctx.logger.exporter({ export(message) {
+    if (message.type === 'error' && message.args[0] === 'space mention failure could not be recorded') reported = message.args[1]
+  } })
+  let commentId: string
+  {
+    using database = new DatabaseSync(sqlitePath)
+    database.exec(`CREATE TRIGGER reject_failed_mention BEFORE INSERT ON u_space_comments
+      WHEN json_extract(NEW.value, '$.replyState') = 'failed'
+      BEGIN SELECT RAISE(ABORT, 'failure receipt unavailable'); END`)
+    const receipt = database.prepare(`SELECT json_extract(value, '$.replyState') AS state,
+      json_extract(value, '$.replyError') AS error FROM u_space_comments WHERE key = ?`)
+    try {
+      const submitted = await controller.addComment(mention)
+      commentId = submitted.comment.id
+      await expect.poll(() => prepare).toHaveBeenCalledOnce()
+      await space.removeMember(created.id, 'owner', member.id)
+      release.resolve(undefined)
+      await expect.poll(() => reported).toBeInstanceOf(AggregateError)
+      if (!(reported instanceof AggregateError)) throw new Error('The failure receipt was not reported')
+      expect(reported.errors[0]).toBeInstanceOf(SpaceStateError)
+      expect(reported.errors[1]).toBeInstanceOf(Error)
+      expect(reported.errors).toEqual([
+        expect.objectContaining({ code: 'page/forbidden', message: 'the mentioned AI member is no longer active in this space' }),
+        expect.objectContaining({ message: expect.stringContaining('failure receipt unavailable') }),
+      ])
+      expect(space.listComments(page.page.id)).toEqual([expect.objectContaining({ id: commentId, replyState: 'pending' })])
+      expect(receipt.get(commentId)).toMatchObject({ state: 'pending', error: null })
+      expect(adapter.requests).toEqual([])
+    } finally {
+      release.resolve(undefined)
+      prepare.mockRestore()
+      database.exec('DROP TRIGGER reject_failed_mention')
+    }
+    await controllerPlugin.dispose()
+    await registryPlugin.dispose()
+    expect(receipt.get(commentId)).toMatchObject({
+      state: 'failed', error: expect.stringContaining('interrupted by a host restart'),
+    })
+  }
+  const restored = await boot()
+  expect(restored.space.listComments(page.page.id)).toEqual([expect.objectContaining({
+    id: commentId, replyState: 'failed', replyError: expect.stringContaining('interrupted by a host restart'),
+  })])
+  expect(restored.adapter.requests).toEqual([])
+})
+
+it('reports an owned writer close failure after releasing the automatic Session', async () => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller, controllerPlugin } = await boot(['The retained reply.'])
+  const ordinary = await ctx.sessionController.create({})
+  const ordinaryAgent = ctx.agents.get(ordinary.sessionId)
+  if (ordinaryAgent === undefined) throw new Error('The ordinary Session was not published')
+  const { page, mention } = await reviewDiscussion(space)
+  const persistence = ctx.sessionPersistence
+  const create = persistence.create.bind(persistence)
+  const failure = new Error('The owned writer reported a final drain failure.')
+  const opening = vi.spyOn(persistence, 'create').mockImplementationOnce(async (...args) => {
+    const writer = await create(...args)
+    const close = writer.close.bind(writer)
+    vi.spyOn(writer, 'close').mockImplementationOnce(async () => {
+      await close()
+      throw failure
+    })
+    return writer
+  })
+  let reported: unknown
+  ctx.logger.exporter({ export(message) {
+    if (message.type === 'error' && message.args[0] === 'Automatic comment replies could not be fully closed.') reported = message.args[1]
+  } })
+  try {
+    const submitted = await controller.addComment(mention)
+    const current = () => space.listComments(page.page.id).find(comment => comment.id === submitted.comment.id)
+    await expect.poll(() => current()?.replyState).toBe('answered')
+    const replySessionId = current()?.sessionId
+    if (replySessionId == null) throw new Error('The reply Session was not retained')
+    const sessionId = SessionId(replySessionId)
+    await controllerPlugin.dispose()
+    expect(reported).toBeInstanceOf(AggregateError)
+    if (!(reported instanceof AggregateError)) throw new Error('The owned writer failure was not reported')
+    expect(reported.errors).toHaveLength(1)
+    expect(reported.errors[0]).toBe(failure)
+    expect(ctx.agents.get(sessionId)).toBeUndefined()
+    expect(ctx.sessions.get(sessionId)).toBeUndefined()
+    expect(ctx.agents.get(ordinary.sessionId)).toBe(ordinaryAgent)
+    const reopened = await persistence.open(sessionId, 'write')
+    try {
+      const stored = await reopened.read(0)
+      expect(stored.events.some(event => event.type === 'assistant/message')).toBe(true)
+    } finally {
+      await reopened.close()
+    }
+    expect(space.listComments(page.page.id)).toContainEqual(expect.objectContaining({
+      parentId: submitted.comment.id, body: 'The retained reply.',
+    }))
+    expect(adapter.requests.map(request => request.sessionId)).toEqual([sessionId])
+  } finally {
+    opening.mockRestore()
+  }
+})
+
+it.each(['continuation', 'unload'] as const)('keeps a pre-step compaction membership refusal in force through %s', async (outcome) => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller, controllerPlugin } = await boot(['Ordinary compaction result.'])
+  const ordinary = await ctx.sessionController.create({})
+  const { created, member, page, mention } = await reviewDiscussion(space)
+  const allowAuxiliary = Promise.withResolvers<undefined>()
+  const allowMain = Promise.withResolvers<undefined>()
+  const auxiliaryChunks: StreamChunk[] = []
+  let mentionSessionId: SessionId | undefined
+  let preStepSignal: AbortSignal | undefined
+  let auxiliaryFailure: unknown
+  let mainFailure: unknown
+  let unloading: Promise<void> | undefined
+  ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
+    if (agent.id === ordinary.sessionId) return next()
+    mentionSessionId = agent.id
+    preStepSignal = signal
+    await allowAuxiliary.promise
+    try {
+      for await (const chunk of ctx.llm.stream({
+        provider: 'mock', model: 'mock', sessionId: agent.id, purpose: 'compaction', messages: [], signal,
+      })) auxiliaryChunks.push(chunk)
+    } catch (error) {
+      auxiliaryFailure = error
+    }
+    await allowMain.promise
+    return next()
+  }, { prepend: true })
+  ctx.on('llm/stream', (options, next) => {
+    if (options.sessionId !== mentionSessionId || options.purpose === 'compaction') return next()
+    return (async function* () {
+      try {
+        yield* next()
+      } catch (error) {
+        mainFailure = error
+        throw error
+      }
+    })()
+  }, { prepend: true })
+  try {
+    const submitted = await controller.addComment(mention)
+    const current = () => space.listComments(page.page.id).find(comment => comment.id === submitted.comment.id)
+    await expect.poll(() => mentionSessionId).toBeDefined()
+    const sessionId = mentionSessionId
+    if (sessionId === undefined) throw new Error('The mention did not reach pre-step')
+    const agent = ctx.agents.get(sessionId)
+    if (agent === undefined) throw new Error('The mention Agent was not published')
+    const waitingForIdle = vi.spyOn(agent, 'whenIdle')
+    onTestFinished(() => { waitingForIdle.mockRestore() })
+    await space.removeMember(created.id, 'owner', member.id)
+    allowAuxiliary.resolve(undefined)
+    await expect.poll(() => auxiliaryFailure).toBeInstanceOf(SpaceStateError)
+    expect(auxiliaryFailure).toMatchObject({ code: 'page/forbidden' })
+    await expect.poll(current).toMatchObject({
+      replyState: 'failed', replyError: 'the mentioned AI member is no longer active in this space',
+    })
+    await expect.poll(() => waitingForIdle).toHaveBeenCalledOnce()
+    expect(auxiliaryChunks).toEqual([])
+    expect(adapter.requests).toEqual([])
+    if (outcome === 'unload') {
+      unloading = controllerPlugin.dispose()
+      await expect.poll(() => preStepSignal?.aborted).toBe(true)
+      allowMain.resolve(undefined)
+      await unloading
+      expect(ctx.agents.get(sessionId)).toBeUndefined()
+    } else {
+      allowMain.resolve(undefined)
+      await agent.whenIdle()
+    }
+    expect(adapter.requests).toEqual([])
+    if (outcome === 'continuation') expect(mainFailure).toBe(auxiliaryFailure)
+    expect(space.listComments(page.page.id)).toHaveLength(1)
+
+    const ordinaryChunks: StreamChunk[] = []
+    for await (const chunk of ctx.llm.stream({
+      provider: 'mock', model: 'mock', sessionId: ordinary.sessionId, purpose: 'compaction', messages: [],
+    })) ordinaryChunks.push(chunk)
+    expect(ordinaryChunks).toEqual(textResponse('Ordinary compaction result.'))
+    expect(adapter.requests.map(request => request.sessionId)).toEqual([ordinary.sessionId])
+  } finally {
+    allowAuxiliary.resolve(undefined)
+    allowMain.resolve(undefined)
+    await unloading
   }
 })
