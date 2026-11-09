@@ -24,7 +24,7 @@ import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-tools'
 import { Context } from '@moonweaveai/cordis'
 import { SessionId } from '@moonweaveai/dsh-session'
-import { createUserMessage, isAgentLoopRequest } from '@moonweaveai/dsh-llm'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session/types'
 import { Remote, RemoteError, remoteErrorOf, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
 
@@ -348,8 +348,8 @@ export class SpaceController extends TypertRemoteService {
       yield ctx.on('llm/stream', (options, next) => {
         const sessionId = options.sessionId
         if (sessionId === undefined) return next()
+        replies.assertPendingDispatch(sessionId)
         if (options.purpose === 'session-title') {
-          replies.assertOwnedDispatch(sessionId)
           const work = registry.getSessionWorkSet(sessionId)
           if (work?.purpose === 'mention') {
             if (work.aiMemberId === null || work.authorizedBy === null) {
@@ -357,8 +357,6 @@ export class SpaceController extends TypertRemoteService {
             }
             registry.assertCommentReplyAgent(work.spaceId, work.aiMemberId, work.authorizedBy)
           }
-        } else if (isAgentLoopRequest(options)) {
-          replies.assertPendingDispatch(sessionId)
         }
         return next()
       })
