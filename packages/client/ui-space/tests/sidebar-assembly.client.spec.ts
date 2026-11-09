@@ -12,7 +12,7 @@ import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { Session } from '@moonweaveai/dsh-session'
-import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session/types'
+import { SessionId } from '@moonweaveai/dsh-session/types'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
@@ -93,10 +93,8 @@ test('retries Space Session bindings from the Workspace sidebar', async ({ mock,
   }
 }, 60_000)
 
-test('sends an ordinary Work prompt and opens its assistant without a Space', async ({ mock, start }) => {
-  const sessionId = SessionId('fixture-work-session')
+function retainedConversation(mock: ClientTestFixtures['mock'], sessionId: SessionId, title: string, earlier: string): void {
   const session = Session.create(sessionId)
-  const earlier = 'Record the field readings.'
   const events = [
     session.append('turn/start', { turn: 1 }),
     session.append('user/message', createUserMessage({
@@ -110,16 +108,10 @@ test('sends an ordinary Work prompt and opens its assistant without a Space', as
     assertSessionWireEvent(wire)
     return { type: 'event' as const, event: wire }
   })
-  const title = 'Work without a Space'
   const frame: SessionFollowFrame = {
     type: 'snapshot', header: session.header, cursor, records,
     hasMore: false, projections: { asOfSeq: cursor, values: { title } }, assistantStream: { revision: 0 },
   }
-  const message = 'Review the ordinary Work draft.'
-  const unavailable = 'The Work Agent is busy.'
-  const prompt = vi.fn((_request: SessionPromptRequest) => ({
-    ok: false, error: new RemoteError('session/agent-busy', unavailable, { reason: 'busy' }),
-  }))
   mock.stream('session/follow', (_args, stream) => { stream.push(frame) })
   mock.stream('job/list', (_args, stream) => { stream.push({ type: 'rows', jobs: [] }) })
   mock.load({ unary: {
@@ -127,10 +119,32 @@ test('sends an ordinary Work prompt and opens its assistant without a Space', as
       sessionId, agentAvailable: true, updatedAt: session.header.createdAt, running: false, blank: false,
       projections: { kind: 'sequenced', asOfSeq: cursor, values: { title } },
     }] } },
+    'schedule/list': { ok: true, value: [] }, 'schedule/catalog': { ok: true, value: [] },
+  } })
+}
+
+function installRangeGeometry(): void {
+  const geometry = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect')
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() })
+  onTestFinished(() => {
+    if (geometry === undefined) Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    else Object.defineProperty(Range.prototype, 'getBoundingClientRect', geometry)
+  })
+}
+
+test('sends an ordinary Work prompt and opens its assistant without a Space', async ({ mock, start }) => {
+  const sessionId = SessionId('fixture-work-session')
+  const earlier = 'Record the field readings.'
+  retainedConversation(mock, sessionId, 'Work without a Space', earlier)
+  const message = 'Review the ordinary Work draft.'
+  const unavailable = 'The Work Agent is busy.'
+  const prompt = vi.fn((_request: SessionPromptRequest) => ({
+    ok: false, error: new RemoteError('session/agent-busy', unavailable, { reason: 'busy' }),
+  }))
+  mock.load({ unary: {
     'space/listSpaces': { ok: true, value: { spaces: [] } },
     'space/bindings': { ok: true, value: { bindings: [], managedSessionIds: [], executionSessionIds: [] } },
     'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } },
-    'schedule/list': { ok: true, value: [] }, 'schedule/catalog': { ok: true, value: [] },
     'session/prompt': prompt,
   } })
   const client = await start()
@@ -142,12 +156,7 @@ test('sends an ordinary Work prompt and opens its assistant without a Space', as
   const binding = client.ctx.sessions.binding(sessionId)
   if (binding === undefined) throw new Error('The selected Work Session did not open')
   const input = client.ctx.conversation.input.for(binding.ctx)
-  const geometry = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect')
-  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() })
-  onTestFinished(() => {
-    if (geometry === undefined) Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
-    else Object.defineProperty(Range.prototype, 'getBoundingClientRect', geometry)
-  })
+  installRangeGeometry()
   await act(async () => { input.setDraft(message) })
   fireEvent.click(await web.findByRole('button', { name: 'Send message' }, { timeout: 5000 }))
   await expect.poll(() => prompt.mock.calls, { timeout: 5000 }).toEqual([[expect.objectContaining({
@@ -168,16 +177,16 @@ test('adds context once and reopens the retained assistant from Teams', async ({
   const project = await host.space.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'assistant-project',
     action: 'create', project: { title: 'Measurement audit' } })
   const sessionId = SessionId('fixture-assistant-session')
-  const createdAt = Date.parse('2026-10-01T00:00:00.000Z')
-  const frame: SessionFollowFrame = {
-    type: 'snapshot', header: { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt, isSeeded: false },
-    cursor: -1, records: [], hasMore: false, projections: { asOfSeq: -1, values: {} }, assistantStream: { revision: 0 },
-  }
-  mock.unary('session/list', { ok: true, value: {
-    items: [{ sessionId, agentAvailable: true, updatedAt: createdAt, running: false, blank: true }],
+  retainedConversation(mock, sessionId, 'Field measurement discussion', 'Check the earlier measurements.')
+  const plan = { definitionId: '@moonweaveai/dsh-plan-mode', name: 'plan', description: 'Enter or leave plan mode',
+    input: { hint: '[off|message]', attachments: true } }
+  const completed = { ok: true, value: { commandId: 'fixture-plan-off', result: { kind: 'success', text: 'Plan mode off.' } } } as const
+  const command = Promise.withResolvers<typeof completed>()
+  const execute = vi.fn((_id: SessionId, _line: string, _attachments: readonly unknown[]) => command.promise)
+  mock.load({ unary: {
+    'commands/list': { ok: true, value: [plan] }, 'skills/list': { ok: true, value: { skills: [] } },
+    'commands/execute': execute,
   } })
-  mock.stream('session/follow', (_args, stream) => { stream.push(frame) })
-  mock.load({ unary: { 'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } } } })
   const location = { spaceId: space.id, projectId: null, pageId: target.page.id }
   const select = vi.fn((request: Parameters<typeof host.ctx.spaceController.selectConversationContext>[0]) => ({
     ok: true, value: { spaceId: request.spaceId, projectId: request.projectId, pageId: request.pageId },
@@ -209,6 +218,23 @@ test('adds context once and reopens the retained assistant from Teams', async ({
   if (binding === undefined) throw new Error('The mounted assistant did not retain its Session')
   await expect.poll(() => binding.session.getSnapshot().openState, { timeout: 5000 }).toBe('open')
   const input = client.ctx.conversation.input.for(binding.ctx)
+  installRangeGeometry()
+  try {
+    await act(async () => { input.setDraft('/plan off') })
+    fireEvent.click(await web.findByRole('button', { name: 'Send message' }, { timeout: 5000 }))
+    await expect.poll(() => execute.mock.calls, { timeout: 5000 }).toEqual([[sessionId, '/plan off', []]])
+    const busy = input.state.getSnapshot()
+    expect(busy.phase).toBe('submitting')
+    fireEvent.click(add)
+    expect(within(dock).getByRole('alert').textContent).toBe(en['workbench.contextBusy'])
+    expect(input.state.getSnapshot()).toEqual(busy)
+  } finally {
+    await act(async () => {
+      command.resolve(completed)
+      await command.promise
+    })
+  }
+  await expect.poll(() => input.state.getSnapshot(), { timeout: 5000 }).toMatchObject({ phase: 'plain', draft: '' })
   await act(async () => { input.setDraft('Review this evidence ') })
   const reference = contentReferenceLink({ type: 'page', spaceId: space.id, pageId: target.page.id })
   fireEvent.click(add)
