@@ -154,6 +154,83 @@ test('keeps a block background when the document toolbar changes the foreground'
   }
 }, 60_000)
 
+test('filters Space inbox notices, opens their page, and archives the retained notices', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Field team')
+    const controller = host.ctx.spaceController
+    const record = { spaceId: space.id, actorId: 'owner', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const { page: discussed, revision } = await controller.createPage({ ...record, title: 'Field notes',
+      text: 'Keep the original measurement evidence.' })
+    const { page: updated } = await controller.createPage({ ...record, title: 'Prior handoff', text: 'The report is ready for review.' })
+    const comment = 'Check the meter calibration before publishing.'
+    const block = revision.blocks?.[0]
+    if (block === undefined) throw new Error('The discussion did not retain a paragraph')
+    await controller.addComment({ pageId: discussed.id, revisionId: revision.id, anchor: block.id, anchorUnit: 'block', body: comment, authorId: 'owner' })
+    const updateTitle = 'Review handoff'
+    await controller.updatePage({ pageId: updated.id, actorId: 'owner', title: updateTitle, expectedHeadId: updated.headRevisionId })
+    const notices = () => host.space.snapshot(space.id).notices
+    expect(notices()).toHaveLength(2)
+    expect(notices().map(item => item.kind).sort()).toEqual(['comment', 'update'])
+    const mark = vi.fn(host.api.markNotices)
+    const visit = vi.fn(host.api.visitPage)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(visit),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/markNotices': whileOpen(mark),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const menus = within(document.body)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    const workspaceActions = sidebar.getByRole('button', { name: en['page.new'] }).parentElement
+    if (workspaceActions === null) throw new Error('The sidebar did not render Workspace actions')
+    const menu = within(workspaceActions).getByRole('button', { name: en['page.menu'] })
+    const openInbox = async () => {
+      fireEvent.click(menu)
+      fireEvent.click(await menus.findByRole('menuitem', { name: en['shell.inbox'] }, { timeout: 5000 }))
+      const heading = await web.findByRole('heading', { name: en['shell.inbox'], level: 1 }, { timeout: 5000 })
+      const section = heading.closest('section')
+      if (section === null) throw new Error('The Inbox did not render a section')
+      return within(section)
+    }
+
+    const commentNotice = { name: (name: string) => name.includes(comment) }
+    const updateNotice = { name: (name: string) => name.includes(updateTitle) }
+    const inbox = await openInbox()
+    expect(inbox.getByRole('button', commentNotice)).toBeDefined()
+    expect(inbox.getByRole('button', updateNotice)).toBeDefined()
+    fireEvent.click(inbox.getByRole('button', { name: en['inbox.assignment'] }))
+    expect(inbox.getByText(en['inbox.empty'])).toBeDefined()
+    fireEvent.click(inbox.getByRole('button', { name: en['inbox.comment'] }))
+    expect(inbox.queryByRole('button', updateNotice)).toBeNull()
+    fireEvent.click(inbox.getByRole('button', commentNotice))
+    await web.findByText('Keep the original measurement evidence.', {}, { timeout: 5000 })
+    await expect.poll(() => visit.mock.calls, { timeout: 5000 }).toEqual([[{ pageId: discussed.id, principalId: 'owner' }]])
+
+    const reopened = await openInbox()
+    fireEvent.click(reopened.getByRole('button', { name: en['shell.read'] }))
+    await expect.poll(() => notices().filter(item => item.readAt !== null && item.archivedAt === null), { timeout: 5000 }).toHaveLength(2)
+    expect(reopened.getByRole('button', commentNotice)).toBeDefined()
+    fireEvent.click(reopened.getByRole('button', { name: en['shell.archiveInbox'] }))
+    await reopened.findByText(en['inbox.empty'], {}, { timeout: 5000 })
+    expect(reopened.queryByRole('button', commentNotice)).toBeNull()
+    expect(reopened.queryByRole('button', updateNotice)).toBeNull()
+    expect(notices().filter(item => item.readAt !== null && item.archivedAt !== null)).toHaveLength(2)
+    expect(mark.mock.calls).toEqual([
+      [{ spaceId: space.id, actorId: 'owner', archived: false }],
+      [{ spaceId: space.id, actorId: 'owner', archived: true }],
+    ])
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host
