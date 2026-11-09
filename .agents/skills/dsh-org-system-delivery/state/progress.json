@@ -70,11 +70,6 @@
   "tool-catalog-fix"
  ],
  "inProgress": {
-  "U1-1": {
-   "branch": "org/P1/U1-1",
-   "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue. Independent review accepted mounted Inbox and stale settings tests. The same-map projections now cover 550/853 SpacePage lines and 1148/1618 Store lines; these are focused additions, not a new full-file result. Reviewed mounted duplicate/trash/sweep/restore. Focused test and scoped TypeScript passed. Same-map projections cover 554/853 SpacePage lines and 1163/1618 Store lines. Reviewed real slot startChat and scope guards. Same-source projection reaches 230/230 Client entry lines, 302/303 statements, 112/112 functions and 122/124 branch arms. Independently reviewed mounted Share with authoritative no-write assertions and Home task-plan lifecycle with awaited navigation refresh. Latest test-only merge from integration passed both refreshed build:check aggregates. A new affected coverage run will follow the current Registry lane."
-  },
   "removed-ai-comment-reply": {
    "branch": "org/P1/removed-ai-comment-reply",
    "worktree": "../cantilune-org-worktrees/removed-ai-comment-reply",
@@ -126,7 +121,21 @@
    "note": "Test-only. No product or threshold changes."
   }
  },
- "parked": {},
+ "parked": {
+  "U1-1": {
+   "condition": "stop condition 6: needs a design decision (repository 100% per-file coverage gate cannot be reached on three legacy monoliths without an owner-approved exception or source split)",
+   "branch": "org/P1/U1-1",
+   "worktree": "../cantilune-org-worktrees/U1-1",
+   "evidence": "Latest affected run (79 files, 802 tests, 0 failures; build:artifacts 7 gates and build:check passed; verify-client-ui-i18n passed). Per-file statements/branches still short: store.ts 68.97/64.64, SpacePage.tsx 65.58/59.95, API controller 78.66/70.61, SpaceDatabaseView.tsx 99.80/95.03 (line 495 likely unreachable), Client entry 99.66/98.38 (two lines). Registry index.ts separately 99.97 lines / 97.83 statements / 95.65 branches on org/P1/space-registry-combined. Each test tranche closes only dozens of statements. Registry re-measure on org/P1/space-registry-combined (453f7c81, includes org/integration): index.ts 100% lines, 97.88% statements (87 uncovered), 95.77% branches (170 gaps); reference-query.ts 100%. About 25-30 test scenarios reach about 130 branch gaps; about 31 statements/31 branches are unstarted-registry guards (19 'Space domain is unavailable', 12 'service not ready') that a single requireDomain() helper or one unstarted-registry test per public method would remove; 4-6 possible v8-ignore annotations otherwise. The inherited linked-project compare-and-swap test passed 5/5 isolated and 6/6 parallel.",
+   "decision": "How to satisfy per-file coverage for store.ts, SpacePage.tsx, space-controller index.ts and Registry index.ts",
+   "recommendation": "Option 3: split and delete unreachable code first (e.g. DatabaseView line 495), then apply a documented per-file exception with a ratchet (record today's numbers, fail on any decrease) only to files still short. Keep 100% for all new files.",
+   "blocks": [
+    "U1-1-page-preview-coverage",
+    "U1-1-agent-form-coverage",
+    "G1 gate criteria (build:check/test:coverage for affected packages)"
+   ]
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -298,7 +307,9 @@
   "Scheduled real cross-Space trash evidence retention tests based on the exact Registry map.",
   "2026-11-09 Lead handover: owner re-invoked skill in session d89f5c; peer 4da965 idle, integration pushed at 529ea3d4. 13 in-progress branches have no live subagent; resuming in three lanes (test-only merges, Registry source combine, U1-1 close-out).",
   "2026-11-09 merged space-registry-coverage-verification-linkage and -trash-evidence-scope (test-only; independent review approved, no blocking findings; vitest verification.spec + task-candidate.spec 47/47 on integration; typecheck/coverage/build not run by Lead). U1-1-page-preview-coverage and U1-1-agent-form-coverage are stacked on U1-1 and wait for it.",
-  "2026-11-09 tool-catalog-fix merged: gen-tool-catalog.spec expected-name list lacked memory_recall, memory_remember, memory_request_forget, resident_charter_propose, resident_charter_read (catalog doc was current; verify-tool-catalog up to date). Two-line test change, Lead-reviewed, spec 10/10. Lane B: org/P1/space-registry-combined pushed (6801929a), not merged; Registry index.ts 99.97% lines / 97.83% statements / 95.65% branches before merging integration; re-measure in progress."
+  "2026-11-09 tool-catalog-fix merged: gen-tool-catalog.spec expected-name list lacked memory_recall, memory_remember, memory_request_forget, resident_charter_propose, resident_charter_read (catalog doc was current; verify-tool-catalog up to date). Two-line test change, Lead-reviewed, spec 10/10. Lane B: org/P1/space-registry-combined pushed (6801929a), not merged; Registry index.ts 99.97% lines / 97.83% statements / 95.65% branches before merging integration; re-measure in progress.",
+  "2026-11-09 U1-1 parked (coverage gate decision); branch org/P1/U1-1 at 6e1a356d. Dependents U1-1-page-preview-coverage and U1-1-agent-form-coverage stay in progress, blocked.",
+  "2026-11-09 Registry re-measure reported; org/P1/space-registry-combined (453f7c81) stays unmerged and parked with U1-1."
  ],
  "extra": {
   "clock-port-1": {
