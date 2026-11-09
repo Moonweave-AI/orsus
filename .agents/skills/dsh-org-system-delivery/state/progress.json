@@ -45,6 +45,11 @@
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
    "note": "Independent review approved Host-only per-Peer restriction across protocol module copies. Built Node and Worker loader smokes deny raw calls, stream and events. The persistence catalog matches unchanged. Exact aggregate and full-file checks are pending."
+  },
+  "space-registry-coverage-references": {
+   "branch": "org/P1/space-registry-coverage-references",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-references",
+   "note": "Test-only work. Registry production source remains frozen. Exact Space peer branch coverage passed 1417 tests with one skip; Registry remains at 96.20% lines and 90.20% branches."
   }
  },
  "parked": {},
@@ -109,7 +114,8 @@
   "Scheduled a focused Space controller test-only tranche for inherited U1-1 coverage gaps. No controller source changes are in scope.",
   "Merged the reviewed shared Registry lifecycle follow-up. Lead verified 111 focused tests, both build:check aggregates and all 43 documentation gates. The tranche changes tests only.",
   "Merged the reviewed shared Space controller test tranche. Lead verified 39 Host tests and both build:check aggregates. The tranche changes tests only.",
-  "Independent U1-1 fixture re-review approved bounded and drained cancellation tests. The exact ten-spec Client run passed 20 tests, with 228 of 230 Client entry lines and 116 of 124 branches covered. U1-1 is still below the required full-file threshold."
+  "Independent U1-1 fixture re-review approved bounded and drained cancellation tests. The exact ten-spec Client run passed 20 tests, with 228 of 230 Client entry lines and 116 of 124 branches covered. U1-1 is still below the required full-file threshold.",
+  "Space peer authentication passed 7 artifact gates, both build aggregates and all 43 documentation gates. Exact 1417 passing tests with one skip left Space Registry and one Space adapter guard below full-file coverage. Scheduled inherited reference and retention tests."
  ],
  "extra": {
   "clock-port-1": {
@@ -306,6 +312,22 @@
     "U1-1"
    ],
    "reason": "The U1-1 full-file coverage requirement extends to existing Space controller behavior."
+  },
+  "space-registry-coverage-references": {
+   "title": "Cover Registry reference writes and retention behavior",
+   "deps": [
+    "space-registry-coverage-followup"
+   ],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Add existing-behavior tests for reference write validation, canonical target scoping and retention cleanup as supported by real Registry fixtures.",
+   "verify": "Run the owning focused specs, scoped source TypeScript and independent reliability review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1"
+   ],
+   "reason": "Exact affected coverage still leaves inherited gaps in the shared Registry file."
   }
  },
  "approvedDecisions": {
