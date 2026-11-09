@@ -11,7 +11,7 @@ import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import { assertSessionWireEvent } from '@moonweaveai/dsh-api-session-controller/src/client/session-wire-event.ts'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import * as DataFiles from '@moonweaveai/dsh-data-files'
-import type { SessionFollowFrame, SessionPromptRequest } from '@moonweaveai/dsh-api-session-controller/types'
+import type { SessionCreateRequest, SessionFollowFrame, SessionFollowRequest, SessionPromptRequest } from '@moonweaveai/dsh-api-session-controller/types'
 import type { WorkspaceFollowFrame } from '@moonweaveai/dsh-api-workspace-controller/types'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
@@ -21,7 +21,7 @@ import { SessionId } from '@moonweaveai/dsh-session/types'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
+import WorkspaceRegistry, { WorkspaceId } from '@moonweaveai/dsh-workspace'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
 
@@ -943,6 +943,68 @@ function installRangeGeometry(): void {
     else Object.defineProperty(Range.prototype, 'getBoundingClientRect', geometry)
   })
 }
+
+test('opens a new Workspace conversation through the Space panel action', async ({ mock, start }) => {
+  const workspaceId = WorkspaceId('fixture-conversation-workspace')
+  const currentId = SessionId('fixture-current-conversation')
+  const workspacePath = '/work/field-notebook'
+  const instant = '2026-11-09T12:00:00.000Z'
+  const sessionId = SessionId('fixture-fresh-conversation')
+  const sessions = new Map([currentId, sessionId].map(id => [id, Session.create(id)]))
+  const create = vi.fn((_request: SessionCreateRequest) => ({ ok: true as const, value: { sessionId } }))
+  mock.unary('session/create', create)
+  mock.stream('session/follow', ([request], stream) => {
+    const { address } = request as SessionFollowRequest
+    const session = address.kind === 'session' ? sessions.get(address.sessionId) : undefined
+    if (session === undefined) throw new Error('The Client followed an unexpected Session')
+    const frame: SessionFollowFrame = { type: 'snapshot', header: session.header, cursor: -1, records: [], hasMore: false,
+      projections: { asOfSeq: -1, values: {} }, assistantStream: { revision: 0 } }
+    stream.push(frame)
+  })
+  mock.stream('job/list', (_args, stream) => { stream.push({ type: 'rows', jobs: [] }) })
+  mock.load({ unary: {
+    'session/list': { ok: true, value: { items: [{
+      sessionId: currentId, cwd: workspacePath, agentAvailable: true, updatedAt: Date.parse(instant), running: false, blank: true,
+      projections: { kind: 'sequenced', asOfSeq: -1, values: {} },
+    }] } },
+    'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } },
+  } })
+
+  const client = await start()
+  if (client.container === undefined) throw new Error('The Web shell did not mount')
+  const { ctx } = client
+  const web = within(client.container)
+  await expect.poll(() => ctx.sessions.list.getSnapshot().ids, { timeout: 5000 }).toEqual([currentId])
+  await act(async () => { ctx.uiWorkspace.openSession(currentId) })
+  await expect.poll(() => ctx.sessions.retainInfo(currentId).getSnapshot().retainedBy.mainView, { timeout: 5000 }).toBe(1)
+  const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+  fireEvent.click(sidebar.getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(await within(document.body).findByRole('menuitem', { name: en['entry.home'] }, { timeout: 5000 }))
+  expect(ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
+
+  const added: WorkspaceFollowFrame = { type: 'upsert', workspace: {
+    workspaceId, title: 'Field notebook', path: workspacePath, createdAt: instant, updatedAt: instant, sessionIds: [currentId],
+  } }
+  mock.streams.push('workspace/follow', added)
+  await expect.poll(() => ctx.workspaces.list.getSnapshot().items.map(item => item.workspaceId), { timeout: 5000 }).toEqual([workspaceId])
+  expect(create).not.toHaveBeenCalled()
+
+  const panel = ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.()
+  const startChat = panel?.startChat
+  if (typeof startChat !== 'function') throw new Error('The Space panel did not inject its new-conversation action')
+  await act(async () => { startChat() })
+  await expect.poll(() => ctx.layout.panelInfo.getSnapshot().activePanelId, { timeout: 5000 }).toBeNull()
+  await expect.poll(() => ctx.sessions.list.getSnapshot().byId[sessionId], { timeout: 5000 })
+    .toMatchObject({ blank: true, retainedBy: { mainView: 1 } })
+  await expect.poll(() => ctx.sessions.binding(sessionId)?.session.getSnapshot().openState, { timeout: 5000 }).toBe('open')
+  const binding = ctx.sessions.binding(sessionId)
+  if (binding === undefined) throw new Error('The new Workspace conversation did not open')
+  expect(ctx.conversation.input.for(binding.ctx).state.getSnapshot()).toMatchObject({ phase: 'plain', draft: '' })
+  expect(create).toHaveBeenCalledExactlyOnceWith({ workspaceId })
+  expect(ctx.sessions.retainInfo(currentId).getSnapshot().retainedBy.mainView ?? 0).toBe(0)
+  expect(mock.log.requests('session/prompt')).toEqual([])
+  expect(mock.log.requests('teams/sendMessage')).toEqual([])
+}, 60_000)
 
 test('sends an ordinary Work prompt and opens its assistant without a Space', async ({ mock, start }) => {
   const sessionId = SessionId('fixture-work-session')
