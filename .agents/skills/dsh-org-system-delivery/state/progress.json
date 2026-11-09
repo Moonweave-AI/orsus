@@ -118,6 +118,21 @@
    "branch": "org/P1/U1-1-page-preview-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-page-preview-coverage",
    "note": "Test-only. No production or coverage configuration changes."
+  },
+  "space-registry-coverage-reference-anchors": {
+   "branch": "org/P1/space-registry-coverage-reference-anchors",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-reference-anchors",
+   "note": "Test-only. No product or threshold changes."
+  },
+  "space-registry-coverage-activity-cancel": {
+   "branch": "org/P1/space-registry-coverage-activity-cancel",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-activity-cancel",
+   "note": "Test-only. No product or threshold changes."
+  },
+  "U1-1-agent-form-coverage": {
+   "branch": "org/P1/U1-1-agent-form-coverage",
+   "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
+   "note": "Test-only. No product or threshold changes."
   }
  },
  "parked": {},
@@ -281,7 +296,9 @@
   "Merged space-registry-coverage-blob-commands after independent review and Lead verification of 113 selected owning tests.",
   "Merged space-controller-coverage-legacy-review after independent review and Lead verification of 2 selected owning tests.",
   "Scheduled test-only task attempt guards and U1-1 file preview workflows.",
-  "Independently reviewed real implicit Table and late Gallery draft tests. DatabaseView same-source projection reaches all 404 lines, with its remaining metrics still open."
+  "Independently reviewed real implicit Table and late Gallery draft tests. DatabaseView same-source projection reaches all 404 lines, with its remaining metrics still open.",
+  "Scheduled separate canonical reference, scoped activity, and mounted Agent form tests.",
+  "Independent review accepted the DatabaseView rollup and Timeline tests. Its same-source projection has all 404 lines and 222 functions. Branches and statements remain below threshold."
  ],
  "extra": {
   "clock-port-1": {
@@ -1156,6 +1173,55 @@
     "U1-1"
    ],
    "reason": "Exact coverage and supported fixture paths identified missing cases."
+  },
+  "space-registry-coverage-reference-anchors": {
+   "title": "Cover exact canonical reference anchors",
+   "deps": [
+    "space-registry-coverage-anchored-evidence"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/canonical-references.spec.ts"
+   ],
+   "out": "Exercise retained content anchor validation and authorized replacement through canonical reference fixtures.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Exact coverage and typed workflows identified these supported cases."
+  },
+  "space-registry-coverage-activity-cancel": {
+   "title": "Cover scoped team activity and draft cancellation",
+   "deps": [
+    "space-registry-coverage-admission-edges"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/teams.spec.ts"
+   ],
+   "out": "Exercise real filtered activity pagination and confirmed task cancellation, with no prior agreement.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "Exact coverage and typed workflows identified these supported cases."
+  },
+  "U1-1-agent-form-coverage": {
+   "title": "Cover mounted Space Agent creation settings",
+   "deps": [
+    "P0-4"
+   ],
+   "paths": [
+    "packages/client/ui-space/tests/agent-create-surface.client.spec.tsx"
+   ],
+   "out": "Exercise ordinary Agent form model, preset and behavior fields with a real Host fixture and no model requests.",
+   "verify": "Run owning tests, scoped TypeScript, focused V8 and independent review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "Exact coverage and typed workflows identified these supported cases."
   }
  },
  "approvedDecisions": {
