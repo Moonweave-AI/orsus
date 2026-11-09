@@ -146,7 +146,7 @@ describe('episode extraction', () => {
     const persistence = host.ctx.sessionPersistence
     const open = persistence.open.bind(persistence)
     let flushed = false
-    const reading = Promise.withResolvers<undefined>()
+    let reading = false
     const release = Promise.withResolvers<undefined>()
     vi.spyOn(persistence, 'open').mockImplementation(async (id, mode, options) => {
       const handle = await open(id, mode, options)
@@ -155,16 +155,16 @@ describe('episode extraction', () => {
         vi.spyOn(handle, 'read').mockImplementation(async (from, length, options) => {
           const result = await read(from, length, options)
           if (flushed || from === 0) return result
-          reading.resolve(undefined)
+          reading = true
           if (timing === 'during-read') await release.promise
           return { ...result, events: result.events.slice(0, -1) }
         })
       }
       return handle
     })
-    await prompt(host.ctx, work.id, 'Please finish the work.')
     try {
-      await reading.promise
+      await prompt(host.ctx, work.id, 'Please finish the work.')
+      await expect.poll(() => reading).toBe(true)
       if (timing === 'after-read') {
         await expect.poll(() => host.warn).toHaveBeenCalledWith(
           'Resident episode extraction is waiting for the source Session to flush.', expect.any(Object),
@@ -209,21 +209,21 @@ describe('episode extraction', () => {
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/overlapping-flush'))
-    const flushing = Promise.withResolvers<undefined>()
-    const failed = Promise.withResolvers<boolean>()
+    let flushing = false
+    const failed = Promise.withResolvers<Error>()
     const flush = host.ctx.sessions.flush.bind(host.ctx.sessions)
     vi.spyOn(host.ctx.sessions, 'flush').mockImplementationOnce(async (session) => {
       await flush(session)
-      flushing.resolve(undefined)
-      return await failed.promise
+      flushing = true
+      throw await failed.promise
     })
-    await prompt(host.ctx, work.id, 'Please finish the work.')
     try {
-      await flushing.promise
+      await prompt(host.ctx, work.id, 'Please finish the work.')
+      await expect.poll(() => flushing).toBe(true)
       await host.ctx.sessions.flush(work.session)
       expect(host.adapter.requests).toHaveLength(1)
     } finally {
-      failed.reject(new Error('The extraction-owned flush failed.'))
+      failed.resolve(new Error('The extraction-owned flush failed.'))
     }
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
     expect(host.adapter.requests).toHaveLength(2)
@@ -400,7 +400,7 @@ describe('episode extraction', () => {
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/cancel-source'))
-    const reading = Promise.withResolvers<undefined>()
+    let reading = false
     const release = Promise.withResolvers<undefined>()
     const persistence = host.ctx.sessionPersistence
     const open = persistence.open.bind(persistence)
@@ -411,7 +411,7 @@ describe('episode extraction', () => {
         vi.spyOn(handle, 'read').mockImplementation(async (from, length, options) => {
           const result = await read(from, length, options)
           if (length !== undefined && (from === 0) === (stage === 'initial-read')) {
-            reading.resolve(undefined)
+            reading = true
             await release.promise
           }
           return result
@@ -419,11 +419,15 @@ describe('episode extraction', () => {
       }
       return handle
     })
-    await prompt(host.ctx, work.id, 'Record the sample.')
-    await reading.promise
-    const unloading = host.unloadResident()
-    release.resolve(undefined)
-    await unloading
+    let unloading: Promise<void> | undefined
+    try {
+      await prompt(host.ctx, work.id, 'Record the sample.')
+      await expect.poll(() => reading).toBe(true)
+      unloading = host.unloadResident()
+    } finally {
+      release.resolve(undefined)
+      await (unloading ?? host.unloadResident())
+    }
     expect(host.adapter.requests).toHaveLength(1)
     expect(jobs(disk)).toMatchObject(stage === 'initial-read' ? [] : [{ state: 'queued' }])
   })
@@ -583,16 +587,18 @@ describe('episode extraction', () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits, threadIdleCloseMinutes: 1 },
-      setup: compose(disk), script: [textResponse('')],
+      setup: compose(disk),
+      script: [textResponse(''), textResponse('The second task produced text.'), textResponse(response)],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/empty-excerpt'))
     work.followup(createUserMessage({ source: { kind: 'user' }, content: [] }))
     await work.whenIdle()
     await host.clock.advance(60_000)
-    await host.unloadResident()
-    expect(jobs(disk)).toEqual([])
-    expect(host.adapter.requests).toHaveLength(1)
+    const next = await host.ctx.residents.openThread(id, TopicKey('work/nonempty-excerpt'))
+    await prompt(host.ctx, next.id, 'Record a subsequent task.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', session: next.id }])
+    expect(host.adapter.requests).toHaveLength(3)
   })
 
   it('records malformed output on idle close without writing facts', async () => {
