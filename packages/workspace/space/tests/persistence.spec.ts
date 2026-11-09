@@ -2447,6 +2447,77 @@ describe('space writes on SQLite', () => {
     expect(await readFile(spaceBlobPath(retained.storageKey))).toEqual(bytes)
   })
 
+  it('keeps shared blob bytes through an interrupted purge and removes them after the last release', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    const bytes = Buffer.from('Retained measurement bytes')
+    const data = bytes.toString('base64')
+    const input = { spaceId: space.id, parentId: null, mediaType: 'text/plain', data, authorId: 'owner' }
+    const original = await registry.upload({ ...input, fileName: 'measurement.txt' })
+    const blobId = original.revision.blobId
+    if (blobId === null) throw new Error('The uploaded revision must retain a blob')
+    const blob = registry.getBlob(blobId)
+    if (blob === undefined) throw new Error('The uploaded blob is required')
+    const path = spaceBlobPath(blob.storageKey)
+    const previewId = await registry.purgeConfirmed(original.page.id, 'owner', null)
+    if (previewId === null) throw new Error('Purging the file requires confirmation')
+    const database = new DatabaseSync(join(directory, 'space.db'))
+    cleanups.push(async () => { database.close() })
+    database.exec(`CREATE TRIGGER reject_purge_revision BEFORE UPDATE ON u_space_revisions
+      WHEN OLD.key = '${original.revision.id}' AND json_extract(NEW.value, '$.blobId') IS NULL
+      BEGIN SELECT RAISE(ABORT, 'purge revision update unavailable'); END`)
+
+    await expect(registry.purgeConfirmed(original.page.id, 'owner', previewId)).rejects.toThrow('purge revision update unavailable')
+    const partial = registry.listReceipts(space.id).find(receipt => receipt.previewId === previewId && receipt.status === 'partial')
+    if (partial === undefined) throw new Error('The interrupted purge must retain its partial receipt')
+    const interrupted = registry.getPage(original.page.id)
+    if (interrupted === undefined) throw new Error('The interrupted page must remain available')
+    expect(interrupted).toMatchObject({ lifecycle: 'active', bodyKind: 'file' })
+    expect(interrupted.headRevisionId).not.toBe(original.revision.id)
+    expect(partial).toMatchObject({ operation: 'purge', writtenRevisionIds: [interrupted.headRevisionId],
+      items: expect.arrayContaining([expect.objectContaining({ status: 'failed', message: 'purge revision update unavailable' })]) })
+    expect(registry.getBlob(blobId)).toMatchObject({ refCount: 1, pendingReleaseRevisionIds: [original.revision.id] })
+    database.exec('DROP TRIGGER reject_purge_revision')
+
+    const restored = await reopen()
+    expect(restored.getPage(original.page.id)).toEqual(interrupted)
+    expect(restored.listReceipts(space.id).find(receipt => receipt.id === partial.id)).toEqual(partial)
+    expect(restored.listRevisions(original.page.id)).toContainEqual(original.revision)
+    expect(await readFile(path)).toEqual(bytes)
+    await expect(restored.rejectPreview(space.id, previewId, 'owner'))
+      .rejects.toMatchObject({ code: 'confirm/required', message: 'the preview has already been consumed' })
+    await expect(restored.purgeConfirmed(original.page.id, 'owner', previewId)).rejects.toMatchObject({ code: 'confirm/required' })
+    expect(restored.getPage(original.page.id)).toEqual(interrupted)
+    expect(restored.getBlob(blobId)).toMatchObject({ refCount: 1, pendingReleaseRevisionIds: [original.revision.id], data })
+
+    const recovered = await restored.restoreRevision(original.page.id, original.revision.id, { expectedHeadId: interrupted.headRevisionId })
+    expect(recovered).toMatchObject({ blobId, restoredFromRevisionId: original.revision.id, digest: original.revision.digest })
+    expect(restored.getBlob(blobId)).toMatchObject({ refCount: 2, pendingReleaseRevisionIds: [original.revision.id], data })
+    const shared = await restored.upload({ ...input, fileName: 'same-measurement.txt' })
+    expect(shared.revision.blobId).toBe(blobId)
+    expect(restored.getBlob(blobId)).toMatchObject({ refCount: 3, pendingReleaseRevisionIds: [original.revision.id], data })
+    expect(await readFile(path)).toEqual(bytes)
+
+    const retry = await restored.purgeConfirmed(original.page.id, 'owner', null)
+    expect(retry).not.toBe(previewId)
+    await expect(restored.purgeConfirmed(original.page.id, 'owner', retry)).resolves.toBeNull()
+    expect(restored.getPage(original.page.id)?.lifecycle).toBe('purged')
+    const purgedRevisions = restored.listRevisions(original.page.id)
+    expect(purgedRevisions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: original.revision.id, blobId: null }),
+      expect.objectContaining({ id: recovered.id, blobId: null }),
+    ]))
+    expect(purgedRevisions.every(revision => revision.blobId === null)).toBe(true)
+    expect(restored.listRevisions(shared.page.id)).toEqual([shared.revision])
+    expect(restored.getBlob(blobId)).toMatchObject({ refCount: 1, pendingReleaseRevisionIds: [], data })
+    expect(await readFile(path)).toEqual(bytes)
+
+    const finalPreview = await restored.purgeConfirmed(shared.page.id, 'owner', null)
+    await expect(restored.purgeConfirmed(shared.page.id, 'owner', finalPreview)).resolves.toBeNull()
+    expect(restored.getPage(shared.page.id)?.lifecycle).toBe('purged')
+    expect(restored.getBlob(blobId)).toBeUndefined()
+    await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('reports a purge as partial when its head advances but filesystem cleanup fails', async () => {
     const { registry, space } = await boot()
     const uploaded = await registry.upload({ spaceId: space.id, parentId: null, fileName: 'retained.txt',
@@ -3010,6 +3081,28 @@ it('preserves distinct agent names and the original owner of an occupied Session
   expect(restored.listAgents(space.id).map(agent => agent.id).sort()).toEqual([first.id, second.id].sort())
   expect(restored.getAgent(first.id)).toMatchObject({ name: first.name, sessionId })
   expect(restored.getAgent(second.id)).toMatchObject({ name: second.name, sessionId: null })
+})
+
+it('rejects a write grant pinned to a retained revision without exposing that page', async () => {
+  const { registry, space, reopen } = await boot()
+  const reader = await registry.inviteMember(space.id, null, 'Reviewer', 'guest', 'fixture-password')
+  const { page, revision } = await registry.createPage({ spaceId: space.id, title: 'Reviewed page', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Exact reviewed bytes' })
+  const request = { pageId: page.id, actorId: 'owner', granteePrincipalId: reader.principalId, actions: ['write'],
+    pinRevisionId: revision.id, expiresAt: null, previewId: null } as const
+  const previewId = await registry.share(request)
+  if (previewId === null) throw new Error('Sharing the page requires confirmation')
+  await expect(registry.share({ ...request, previewId })).rejects.toMatchObject({
+    code: 'page/forbidden', message: 'a revision pin grants read access to that page revision only',
+  })
+
+  const restored = await reopen()
+  expect(restored.resolveReadableRevision(page.id, reader.principalId, revision.id)).toBeUndefined()
+  expect(() => restored.assertPageAction(page.id, reader.principalId, 'write')).toThrow('the page grant does not allow that')
+  expect(restored.listReceipts(space.id)).toContainEqual(expect.objectContaining({
+    operation: 'share', previewId, status: 'denied',
+    items: [expect.objectContaining({ targetId: page.id, errorCode: 'page/forbidden' })],
+  }))
 })
 
 it('requires an exact read pin and keeps manual work fenced by a private ancestor', async () => {
