@@ -78,6 +78,16 @@
    "branch": "org/P1/U1-1-store-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-store-coverage",
    "note": "Test-only stacked on U1-1. No product changes."
+  },
+  "space-registry-coverage-evidence-refusals": {
+   "branch": "org/P1/space-registry-coverage-evidence-refusals",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-evidence-refusals",
+   "note": "Test-only. Source changes remain on their separate approved branches."
+  },
+  "space-registry-coverage-workspace-refusals": {
+   "branch": "org/P1/space-registry-coverage-workspace-refusals",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-workspace-refusals",
+   "note": "Test-only. Source changes remain on their separate approved branches."
   }
  },
  "parked": {},
@@ -203,7 +213,8 @@
   "The repository-reference gate flagged short commit IDs in delivery state prose. The references were replaced with stable work package names or descriptions.",
   "The exact two-branch retest after the shared test tranches passed 777 tests with one skip and no failures. The unchanged Registry full-file gate reached 98.40% lines and 93.31% branches.",
   "The document aggregate passed 42 gates and flagged only the delivery commit references. The corrected repository-reference gate passed separately, and the regular push typecheck passed.",
-  "Scheduled isolated U1-1 Store coverage for task preparation and document interaction fixtures."
+  "Scheduled isolated U1-1 Store coverage for task preparation and document interaction fixtures.",
+  "Scheduled two test-only Registry tranches for retained evidence and workspace mutation refusals based on the latest exact map."
  ],
  "extra": {
   "clock-port-1": {
@@ -738,6 +749,40 @@
     "U1-1"
    ],
    "reason": "The U1-1 Store full-file threshold still has reachable task and document gaps."
+  },
+  "space-registry-coverage-evidence-refusals": {
+   "title": "Cover retained evidence refusals",
+   "deps": [
+    "space-registry-coverage-retained-evidence"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/task-candidate.spec.ts"
+   ],
+   "out": "Exercise candidate and artifact mismatch, authority, revision, and terminal retention refusals through real Registry methods.",
+   "verify": "Run owning tests, scoped TypeScript, instrumented Registry coverage and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The latest exact Registry coverage identified these reachable paths in separate existing fixtures."
+  },
+  "space-registry-coverage-workspace-refusals": {
+   "title": "Cover page and workspace mutation refusals",
+   "deps": [
+    "space-registry-coverage-page-writes"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/persistence.spec.ts"
+   ],
+   "out": "Exercise stale workspace settings, page lifecycle, directory writer, database or mount refusals through real Registry methods.",
+   "verify": "Run owning tests, scoped TypeScript, instrumented Registry coverage and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The latest exact Registry coverage identified these reachable paths in separate existing fixtures."
   }
  },
  "approvedDecisions": {
