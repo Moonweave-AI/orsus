@@ -83,6 +83,77 @@ async function guardedHost() {
   } }
 }
 
+test('keeps a block background when the document toolbar changes the foreground', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Annotated readings')
+    const title = 'Measurement notes'
+    const text = 'Retain the calibrated reading.'
+    const { page, revision } = await host.space.createPage({
+      spaceId: space.id, title, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text,
+    })
+    const block = revision.blocks?.[0]
+    if (block === undefined) throw new Error('The retained document did not have a paragraph')
+    const neighbor = await host.space.createPage({
+      spaceId: space.id, title: 'Equipment notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain',
+      text: 'The meter was checked.',
+    })
+    const setColor = vi.fn(host.api.setBlockColor)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/setBlockColor': whileOpen(setColor),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const menus = within(document.body)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    fireEvent.click(await sidebar.findByRole('button', { name: title }, { timeout: 5000 }))
+    const editor = await web.findByLabelText(en['body.placeholder'], {}, { timeout: 5000 })
+    const surface = editor.parentElement
+    const paragraph = (await within(editor).findByText(text, {}, { timeout: 5000 })).closest('p')
+    if (surface === null || paragraph === null) throw new Error('The document did not render an editable paragraph')
+    // jsdom needs layout coordinates for the block handle's hover hit test.
+    Object.defineProperty(surface, 'getBoundingClientRect', { value: () => new DOMRect(0, 0, 400, 80) })
+    Object.defineProperty(paragraph, 'getBoundingClientRect', { value: () => new DOMRect(30, 20, 300, 20) })
+    const choose = async (label: string): Promise<void> => {
+      fireEvent.mouseMove(paragraph, { clientX: 80, clientY: 30 })
+      fireEvent.click(await within(surface).findByRole('button', { name: en['block.drag'] }, { timeout: 5000 }))
+      fireEvent.click(await menus.findByRole('menuitem', { name: en['block.color'] }, { timeout: 5000 }))
+      fireEvent.click(await menus.findByRole('button', { name: label }, { timeout: 5000 }))
+    }
+    const background = 'color-mix(in srgb, var(--shiki-token-constant) 16%, transparent)'
+    const foreground = 'var(--dsw-alias-state-error-primary)'
+    const target = { pageId: page.id, blockId: block.id }
+    const styles = () => host.space.snapshot(space.id).blockStyles
+    await choose(`${en['editor.color.background']}: ${en['editor.color.blue']}`)
+    await expect.poll(styles, { timeout: 5000 }).toEqual([expect.objectContaining({ ...target, color: 'inherit', backgroundColor: background })])
+    await expect.poll(() => paragraph.style.color, { timeout: 5000 }).toBe('inherit')
+    await choose(`${en['editor.color.foreground']}: ${en['editor.color.red']}`)
+    await expect.poll(() => paragraph.style.color, { timeout: 5000 }).toBe(foreground)
+    expect(setColor.mock.calls).toEqual([
+      [{ ...target, color: 'inherit', backgroundColor: background }],
+      [{ ...target, color: foreground }],
+    ])
+    expect(styles()).toEqual([expect.objectContaining({ ...target, color: foreground, backgroundColor: background })])
+
+    fireEvent.click(sidebar.getByRole('button', { name: neighbor.page.title }))
+    await web.findByText('The meter was checked.', {}, { timeout: 5000 })
+    fireEvent.click(sidebar.getByRole('button', { name: title }))
+    const reopened = (await web.findByText(text, {}, { timeout: 5000 })).closest('p')
+    await expect.poll(() => reopened?.style.color, { timeout: 5000 }).toBe(foreground)
+    expect(host.space.snapshot(space.id).pages.find(item => item.id === page.id)?.headRevisionId).toBe(revision.id)
+    expect(styles()).toEqual([expect.objectContaining({ ...target, color: foreground, backgroundColor: background })])
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host
