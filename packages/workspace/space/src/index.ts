@@ -261,6 +261,9 @@ export interface CommentMentioned {
 
 export type { SessionBinding, SpaceSnapshot } from './public-types.ts'
 
+/** Host adapter entry point for authenticating a Connection Peer. */
+export const resolvePeerLogin = Symbol('space.resolvePeerLogin')
+
 /** Host-only identity and verifier for one existing Space login. */
 export interface SpacePeerLogin {
   /** Space that issued the login. */
@@ -2629,7 +2632,7 @@ export default class SpaceRegistry extends Service {
    * @param token - token returned by {@link login}.
    * @returns the original expiry and a verifier, or undefined for an invalid login or inactive human membership.
    */
-  resolvePeerLogin(token: string): SpacePeerLogin | undefined {
+  [resolvePeerLogin](token: string): SpacePeerLogin | undefined {
     return this.peerLoginFromHash(this.tokenHash(token))
   }
 

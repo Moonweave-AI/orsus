@@ -21,7 +21,7 @@ English | [中文](README.zh.md)
 <a id="access-and-durable-writes"></a>
 ## Access and durable writes
 
-Host adapters can exchange an existing Space sign-in token for its original expiry and a verifier for the active human membership. `resolvePeerLogin` retains only the login hash. The `space/member-removed` event lets adapters immediately end connections for a removed membership.
+Host adapters use the `resolvePeerLogin` symbol to exchange an existing sign-in for its original expiry and a verifier for the active human membership. The verifier retains only the login hash and verified identity. The `space/member-removed` event lets adapters immediately end connections for a removed membership.
 
 Verification executor changes update the stable task page and its agreement owner in the same domain transaction. Historical attempts and acceptance decisions retain their original producer identities.
 
