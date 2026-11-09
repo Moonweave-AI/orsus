@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Resident Agent creation and profile editing through the mounted Space controls and SQLite. */
 import { useState, useSyncExternalStore } from 'react'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { Modal } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceInjected } from '../src/client/index.ts'
@@ -139,7 +139,12 @@ it('discards an Agent draft and persists the next resident profile and its setti
     expect(catalogFailure.textContent).toContain('The permission catalog is temporarily unavailable')
     presetsUnavailable = false
     fireEvent.click(within(catalogFailure).getByRole('button', { name: en['editor.retry'] }))
-    fireEvent.click(screen.getByRole('button', { name: en['agent.preset'] }))
+    const preset = screen.getByRole('button', { name: en['agent.preset'] })
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(preset.textContent).toContain('Workspace Write')
+    }, { timeout: 5000 })
+    fireEvent.click(preset)
     fireEvent.change(screen.getByRole('textbox', { name: en['picker.search'] }), { target: { value: ' Inspect ' } })
     const audit = await screen.findByRole('menuitemradio', { name: /^Audit Access/ }, { timeout: 5000 })
     expect(screen.queryByRole('menuitemradio', { name: 'Workspace Write' })).toBeNull()
