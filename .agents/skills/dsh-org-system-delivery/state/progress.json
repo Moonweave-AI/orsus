@@ -49,7 +49,9 @@
   "space-controller-coverage-page-lifecycle",
   "space-registry-coverage-evidence-refusals",
   "space-registry-coverage-workspace-refusals",
-  "U1-1-store-coverage"
+  "U1-1-store-coverage",
+  "space-registry-coverage-delegation",
+  "space-project-save-race-test"
  ],
  "inProgress": {
   "U1-1": {
@@ -82,20 +84,10 @@
    "worktree": "../cantilune-org-worktrees/space-registry-remaining-invariants",
    "note": "Exact three verified cleanups and two approved local coverage annotations independently reviewed. All 130 owning tests and scoped TypeScript passed. Focused V8 omits the two annotated defaults and measures the neighboring cases. Whole-file coverage and builds remain required."
   },
-  "space-registry-coverage-delegation": {
-   "branch": "org/P1/space-registry-coverage-delegation",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-delegation",
-   "note": "Test-only. Current and historical authorized work-set behavior."
-  },
   "space-reference-nonempty-projection": {
    "branch": "org/P1/space-reference-nonempty-projection",
    "worktree": "../cantilune-org-worktrees/space-reference-nonempty-projection",
    "note": "Independent review approved the private grouping change. Exact affected module run passed 159 tests at 100% lines, statements, branches and functions. Scoped TypeScript passed. Combined build and Registry gate remain."
-  },
-  "space-project-save-race-test": {
-   "branch": "org/P1/space-project-save-race-test",
-   "worktree": "../cantilune-org-worktrees/space-project-save-race-test",
-   "note": "Test-only. The source guarantee is one successful write for the loaded digest."
   },
   "space-registry-coverage-execution-views": {
    "branch": "org/P1/space-registry-coverage-execution-views",
@@ -238,7 +230,9 @@
   "The owner approved the nonempty reference projection and the same rule for future private P1 Space redundancies. Each needs independent proof and review. Public API, persisted formats, runtime authorization, new V8 exclusions and thresholds are outside that policy.",
   "Merged the independently reviewed Store cases into U1-1. Lead verified 20 owning tests and 42 related tests after that merge.",
   "The three-change exact run exposed an inherited concurrent linked-project test assumption. It observed one successful write and one conflict, with the second request winning. Scheduled a test-only check for the actual winner and durable bytes.",
-  "The affected internal reference projection passed 159 tests at 100% per-file coverage after independent review. Scheduled test-only Registry execution view and button cases."
+  "The affected internal reference projection passed 159 tests at 100% per-file coverage after independent review. Scheduled test-only Registry execution view and button cases.",
+  "Merged space-registry-coverage-delegation after independent review and Lead verification of all 18 owning tests.",
+  "Merged space-project-save-race-test after independent review and Lead verification of all 44 owning tests."
  ],
  "extra": {
   "clock-port-1": {
