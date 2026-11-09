@@ -297,11 +297,11 @@ declare module '@moonweaveai/cordis' {
      */
     'space/changed'(payload: { readonly spaceId: string; readonly reason: string }): void
     /**
-     * Membership was durably removed. Connection owners can end existing access immediately.
+     * Membership was durably removed. Listeners start immediately and cannot block removal.
      * @param payload - the removed membership identity.
      * @mode emit
      */
-    'space/member-removed'(payload: { readonly spaceId: string; readonly principalId: string }): void
+    'space/member-removed'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>
   }
 }
 
@@ -377,6 +377,7 @@ export default class SpaceRegistry extends Service {
   private references?: KvTable<string, ReferenceRecord>
   private grants?: KvTable<string, GrantRecord>
   private members?: KvTable<string, MemberRecord>
+  private readonly memberRevocations = new Map<string, object>()
   private blobs?: KvTable<string, BlobRecord>
   private receipts?: KvTable<string, ReceiptRecord>
   private credentials?: KvTable<string, CredentialRecord>
@@ -2635,9 +2636,12 @@ export default class SpaceRegistry extends Service {
   private peerLoginFromHash(hash: string): SpacePeerLogin | undefined {
     const identity = this.readPeerLogin(hash)
     if (identity === undefined) return undefined
+    const memberKey = `${identity.spaceId}\0${identity.principalId}`
+    const revocation = this.memberRevocations.get(memberKey)
     return {
       ...identity,
       isCurrent: () => {
+        if (this.memberRevocations.get(memberKey) !== revocation) return false
         const current = this.readPeerLogin(hash)
         return current?.spaceId === identity.spaceId && current.principalId === identity.principalId
           && current.expiresAt === identity.expiresAt
@@ -6472,7 +6476,10 @@ export default class SpaceRegistry extends Service {
       if (member.role === 'owner') this.assertOwnerRemains(spaceId, principalId)
       const next = { ...member, status: 'removed' as const, removedAt: new Date().toISOString() }
       await this.requireMembers().put(key, next)
-      this.ctx.emit('space/member-removed', { spaceId, principalId })
+      this.memberRevocations.set(key, {})
+      void this.ctx.parallel('space/member-removed', { spaceId, principalId }).catch((error: unknown) => {
+        this.ctx.logger.error('Space membership was removed, but a revocation listener failed.', error)
+      })
       await this.note(spaceId, 'remove-member', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: 'removed' }])
       this.changed(spaceId, 'member')
       return next
