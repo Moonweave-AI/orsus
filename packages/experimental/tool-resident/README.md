@@ -75,7 +75,8 @@ The result appends to the Session and leaves existing messages intact.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-The tools store drafts. A Host workflow supplies human approvals. Inbox routing is deferred. A cancelled call stops before staging the draft write. A staged transaction may finish.
+- **Applying a draft requires human approval.** A Host workflow supplies the approval. Inbox routing is deferred.
+- **Cancellation ends at transaction staging.** A cancelled call stops before staging the draft write. A staged transaction may finish.
 
 <a id="dev-note"></a>
 ### Dev Note

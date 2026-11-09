@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 概要
+## 概述
 
 为常驻 Agent 提供读取当前章程和提交人工审核草案的两个工具。调用 Session 必须绑定到未归档的常驻 Agent。草案与已生效修订单独存储。
 
@@ -18,7 +18,7 @@ kind: "package-reference"
 - [延伸阅读](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
-- [开发说明](#dev-note)
+- [开发备注](#dev-note)
 
 <a id="use-this-package"></a>
 ## 使用此包
@@ -75,9 +75,10 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-工具保存草案。Host 工作流提供人工审批。审批收件箱路由留待后续实现。取消调用会在暂存草案写入前停止。已暂存的事务可以完成。
+- **草案生效需要人工审批。** Host 工作流提供审批。审批收件箱路由留待后续实现。
+- **取消仅在事务暂存前生效。** 取消调用会在暂存草案写入前停止。已暂存的事务可以完成。
 
 <a id="dev-note"></a>
-### 开发说明
+### 开发备注
 
 注册表负责章程验证和从提案到生效修订的转换。
