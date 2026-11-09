@@ -25,7 +25,12 @@
   "verify-P1-B6": {
    "branch": "org/P1/verify-P1-B6",
    "worktree": "../cantilune-org-worktrees/verify-P1-B6",
-   "note": "Independent review approved 6de0b172. Builder isolated coverage passed 99 tests and 100%; Lead coverage and branch build/doc gates pending."
+   "note": "Independent review approved 6de0b172. Builder and Lead coverage each passed 99 tests and 100%. Build pending; doc-sync failed on CLI help timeout and unclassified CharterResolver in existing resident catalog."
+  },
+  "resident-catalog-fix": {
+   "branch": "org/P1/resident-catalog-fix",
+   "worktree": "../cantilune-org-worktrees/resident-catalog-fix",
+   "note": "Scheduled narrow repair of existing resident type link classification."
   }
  },
  "parked": {
@@ -83,7 +88,8 @@
     "U1-4",
     "U1-6",
     "P1-Q1"
-   ]
+   ],
+   "review": "Round 3 reviewed 3187ed23 without blocking code findings; coverage, build, and GIF remain open."
   }
  },
  "gates": {
@@ -112,7 +118,8 @@
   "P1-B3 draft 12f33ff4 and U1-5 draft af1765c4 preserve proposed amendments on their branches. P1-B3 focused resident coverage passed 125 tests at 100%, including five in-process Host restarts using durable Session storage. P1-B3 behavior remains parked.",
   "Parked P1-B9 under stop condition 6. The trusted Session binding depends on P1-B3 and the charter draft format needs an owner decision. Draft 3721453b. Copied the three proposed amendments into integration state for review.",
   "verify-P1-B2 merged locally (8ed5a27, fix 066e9637). Independent review approved the corrected JSDoc; Lead ran the export JSDoc collector scoped to resident, checked four changed Markdown files with verify-md-links and ran git diff --cached --check. All passed, as did pre-commit lint and guards. Full export JSDoc and Markdown link scans were interrupted during host contention.",
-  "Parked U1-1 after local reactive renderer fix 3187ed23. Live mount/unmount regression and i18n/unknown-casts passed. Focused coverage attempt passed 7 of 10; three existing page tests exceeded the 5s timeout. GIF, passing coverage, and build:check remain outstanding. P1-B7 checkpoint a124dd49 with committed Session generation unchanged."
+  "Parked U1-1 after local reactive renderer fix 3187ed23. Live mount/unmount regression and i18n/unknown-casts passed. Focused coverage attempt passed 7 of 10; three existing page tests exceeded the 5s timeout. GIF, passing coverage, and build:check remain outstanding. P1-B7 checkpoint a124dd49 with committed Session generation unchanged.",
+  "Added resident-catalog-fix after doc-sync reported the existing CharterResolver link failure in verify-cordis-catalog and verify-doc-graphs. U1-1 code re-review found no blockers."
  ],
  "extra": {
   "clock-port-1": {
@@ -173,6 +180,20 @@
     "P1-B10"
    ],
    "reason": "P1-B7 defined the link; provider belongs to resident"
+  },
+  "resident-catalog-fix": {
+   "title": "Repair resident catalog type links",
+   "deps": [
+    "P1-B2"
+   ],
+   "paths": [
+    "scripts/gen-cordis-catalog.ts",
+    "docs/*catalog*.md",
+    "docs/event-producer-consumer*.md",
+    "docs/module-graph*.md"
+   ],
+   "out": "Classify the existing CharterResolver type against its owning resident documentation and regenerate only affected catalogs and graphs.",
+   "reason": "verify-P1-B6 doc-sync failed in both doc graphs and Cordis catalog on the pre-existing unclassified CharterResolver signature type."
   }
  }
 }
