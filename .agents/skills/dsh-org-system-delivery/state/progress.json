@@ -48,6 +48,11 @@
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
    "note": "Independent review approved the per-Peer transport restrictions and final test-only follow-up. Built Node and Worker loader smokes, 7 artifact gates, 2 build aggregates and all 43 doc gates passed. Exact affected run passed 1417 tests with one skip. Focused adapter coverage is 100%; inherited Registry is at 96.20% lines and 90.20% branches before the latest shared tests. Merge-forward kept auth source and integrated persistence records identical; six owning catalog/graph checks passed. Expanded exact Registry scope passed 751 tests with one skip. Registry improved to 96.97% lines, 91.55% branches, 94.52% statements and 97.97% functions. No mapped auth changes are uncovered."
+  },
+  "native-verification-coverage-budget": {
+   "branch": "org/P1/native-verification-coverage-budget",
+   "worktree": "../cantilune-org-worktrees/native-verification-coverage-budget",
+   "note": "Test-only. Reuse coverageTestTimeoutOptions, preserve the ordinary timeout and every assertion."
   }
  },
  "parked": {},
@@ -129,7 +134,8 @@
   "Merged reviewed workstream participant and resource grants plus real native project tool tests. Lead verified 72 focused tests and both build aggregates.",
   "Scheduled a scoped Registry collaborator notification and Send reservation test tranche.",
   "Merged reviewed collaborator notice and Send reservation tests. Lead verified 83 focused tests and both build aggregates.",
-  "Independent reproduction found a separate trusted-Host partial write in notifyTeamMember: with a mismatched Space ID the notice is stored before the audit rejects. The shipped caller derives page and Space from live execution authority. The test-only tranche leaves Registry source frozen."
+  "Independent reproduction found a separate trusted-Host partial write in notifyTeamMember: with a mismatched Space ID the notice is stored before the audit rejects. The shipped caller derives page and Space from live execution authority. The test-only tranche leaves Registry source frozen.",
+  "Scheduled a scoped test budget repair after recurring inherited native project verification timeouts. The configured coverage lane budget is currently overridden by the individual 15-second case."
  ],
  "extra": {
   "clock-port-1": {
@@ -436,6 +442,22 @@
     "U1-1"
    ],
    "reason": "Registry coverage remains incomplete for organization messaging and scoped dispatch."
+  },
+  "native-verification-coverage-budget": {
+   "title": "Apply the configured coverage lane budget to the incremental verification test",
+   "deps": [
+    "space-controller-coverage-project-tools"
+   ],
+   "paths": [
+    "packages/api/space-controller/tests/native-project-auto-verify.host.spec.ts"
+   ],
+   "out": "Keep the case's normal 15-second bound and behavioral assertions, and honor the existing configured coverage lane's larger test, hook and polling budget.",
+   "verify": "Compare matching timeout reports, run the focused case without a coverage budget, and run the owning file under the configured instrumented coverage lane.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1"
+   ],
+   "reason": "The existing explicit per-case deadline bypasses the coverage job budget and times out on both inherited branches."
   }
  },
  "approvedDecisions": {
