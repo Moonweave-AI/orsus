@@ -16,6 +16,8 @@ import SpaceRegistry from '@moonweaveai/dsh-space'
 import { contentReferenceLink, parseContentReferenceLink, pageReferences } from '@moonweaveai/dsh-space/references'
 import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
 import AgentRegistry from '@moonweaveai/dsh-agent'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
@@ -29,12 +31,15 @@ import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import * as SessionTurnOutline from '@moonweaveai/dsh-session-turn-outline'
 import { titleProjectionDefinition } from '@moonweaveai/dsh-session-title'
 import { createAssistantMessage, createToolResultMessage, freezeMessage, MessageId, ToolCallId } from '@moonweaveai/dsh-llm'
+import PermissionPresets from '@moonweaveai/dsh-permission-presets'
+import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
 import type { PeerId, RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import { assistantReplyText, BODY_WITHHELD, commentPrompt, REPLY_CLOSING } from '../src/prompt.ts'
 import { embeddedInputResources } from '../src/input.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
+import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface PrincipalMap {
@@ -51,7 +56,7 @@ afterEach(async () => {
   }
 })
 
-async function boot(config: Config = {}) {
+async function boot(config: Config = {}, withAgentLoop = false) {
   const root = await mkdtemp(join(tmpdir(), 'cantilune-space-host-'))
   const ctx = new Context()
   resources.push({ ctx, root })
@@ -64,8 +69,11 @@ async function boot(config: Config = {}) {
   await ctx.plugin(DataTree)
   await ctx.plugin(ProjectGraph)
   ctx.effect(() => ctx.dataTree.register(spaceAdapter(ctx)))
-  await ctx.plugin(SystemPrompt, {})
-  await ctx.plugin(ToolRuntime)
+  if (withAgentLoop) await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
+  else {
+    await ctx.plugin(SystemPrompt, {})
+    await ctx.plugin(ToolRuntime)
+  }
   await ctx.plugin(CantiluneToolRegistry)
   for (const provider of [CantiluneSpace, CantiluneContent, CantiluneWork, CantiluneAgency]) await ctx.plugin(provider)
   await ctx.plugin(SpaceController, config)
@@ -552,6 +560,130 @@ it('acknowledges persisted task revisions and broadcasts only accepted agreement
   expect(published.at(-1)).toEqual({ spaceId: created.space.id, revision: 3,
     objective: 'Compare sources', acceptanceCriteria: 'Cite each source' })
   expect(published).toHaveLength(2)
+})
+
+it('stores a nested task plan and recalculates progress after accepting and dropping items', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Measurement plan' })
+  const createTask = (title: string) => controller.createPage({ spaceId: created.id, title,
+    kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  const task = await createTask('Validate the result')
+  const prerequisite = await createTask('Collect the raw measurements')
+  const request = {
+    taskPageId: task.page.id,
+    items: [
+      { title: 'Review', weight: 0, countable: false, parentIndex: null, orderKey: '1' },
+      { title: 'Compare measurements', weight: 2, countable: true, parentIndex: 0, orderKey: '2' },
+      { title: 'Check the optional source', weight: 3, countable: true, parentIndex: 0, orderKey: '3' },
+    ],
+    dependsOn: [prerequisite.page.id],
+  }
+  expect(await controller.savePlan(request)).toEqual({ planRevision: 1 })
+  const items = () => space.snapshot(created.id).planItems.filter(item => item.taskPageId === task.page.id)
+  const [parent, accepted, dropped] = items().toSorted((a, b) => a.orderKey.localeCompare(b.orderKey))
+  if (parent === undefined || accepted === undefined || dropped === undefined) throw new Error('The plan items were not stored')
+  expect(accepted.parentItemId).toBe(parent.id)
+  expect(dropped.parentItemId).toBe(parent.id)
+  expect(await controller.acceptPlanItem({ itemId: accepted.id, acceptedBy: 'owner' })).toEqual({ itemId: accepted.id })
+  expect(space.snapshot(created.id).planProgress).toMatchObject({ accepted: 2, planned: 5, ratio: 0.4 })
+  expect(await controller.dropPlanItem({ itemId: dropped.id })).toEqual({ itemId: dropped.id })
+  await expect(controller.acceptPlanItem({ itemId: dropped.id, acceptedBy: 'owner' })).rejects.toThrow('a dropped plan item cannot be accepted')
+  await expect(controller.savePlan({ taskPageId: prerequisite.page.id, items: [], dependsOn: [task.page.id] }))
+    .rejects.toThrow('dependency cycle')
+  expect(items()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: accepted.id, state: 'accepted', acceptedBy: 'owner', acceptedAt: expect.any(String) }),
+    expect.objectContaining({ id: dropped.id, state: 'dropped', countable: false }),
+  ]))
+  const saved = space.snapshot(created.id)
+  expect(saved.planProgress).toMatchObject({ accepted: 2, planned: 2, ratio: 1 })
+  expect(saved.taskMeta.find(item => item.pageId === task.page.id)).toMatchObject({ planRevision: 1 })
+})
+
+it('pauses, resumes, and retries a task in the same retained Session', async () => {
+  const { ctx, root, controller, space } = await boot({ autoReview: false }, true)
+  const adapter = new class extends MockAdapter {
+    override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'fixture', name: 'Fixture model' }]) }
+  }(['hang', 'hang', 'hang', 'hang', 'hang'])
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } } })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const { sessionId } = await sessions.create({})
+  const agent = ctx.agents.get(sessionId)
+  if (agent === undefined) throw new Error('The task Session was not published')
+  const { space: created } = await controller.createSpace({ title: 'Execution lifecycle' })
+  const member = await space.upsertAgent({ spaceId: created.id, name: 'Analyst', duty: 'Measure', instructions: 'Use the fixed source.',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const task = await controller.createPage({ spaceId: created.id, title: 'Check measurements', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Measure the reference twice.' })
+  await controller.saveTask({ pageId: task.page.id, expectedRevision: 1,
+    objective: 'Verify the reading', acceptanceCriteria: 'Include the replacement measurement' })
+  const transition = (status: Parameters<typeof controller.transitionTask>[0]['status']) =>
+    controller.transitionTask({ pageId: task.page.id, status, actorId: 'owner' })
+  await transition('queued')
+  await expect(transition('done')).rejects.toThrow('accept the submitted run')
+  await expect(transition('review')).rejects.toThrow('submit the current run')
+  await expect(transition('cancelled')).rejects.toThrow('cancel the task with an explicit reason')
+  await expect(transition('running')).rejects.toThrow('start a task run before changing its execution stage')
+  const start = () => controller.startRun({ taskPageId: task.page.id, ownerPrincipalId: member.id, actorId: 'owner',
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId })
+  const first = await start()
+  expect(first.run).toMatchObject({ sessionId, phase: 'running', attempt: 1 })
+
+  const halt = async (status: 'paused' | 'waiting' | 'failed', calls: number) => {
+    await expect.poll(() => adapter.requests.length).toBe(calls)
+    expect((await transition(status)).page.status).toBe(status)
+    await agent.whenIdle()
+    expect(space.getRun(first.run.id).phase).toBe(status)
+    expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+  }
+  await halt('paused', 1)
+  expect((await transition('running')).page.status).toBe('running')
+  await halt('waiting', 2)
+  expect((await transition('running')).page.status).toBe('running')
+  await halt('failed', 3)
+  await expect.poll(() => space.getRun(first.run.id)).toMatchObject({ sessionId, endedAt: expect.any(String),
+    sessionSeqTo: expect.any(Number),
+    failure: { code: 'manual', message: 'The task was marked failed by owner.' } })
+  expect(agent.session.deriveMessages().filter(message => message.role === 'user'
+    && message.content.some(part => part.type === 'text' && part.text.startsWith('Resume the task from its saved work set'))))
+    .toHaveLength(2)
+
+  await transition('rework')
+  await transition('queued')
+  const second = await start()
+  expect(second.run).toMatchObject({ sessionId, attempt: 2 })
+  await expect.poll(() => adapter.requests.length).toBe(4)
+  const evidence = await controller.createPage({ spaceId: created.id, title: 'Replacement measurement',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'The replacement measurement is 3 ms.' })
+  await space.appendOutput(second.run.id, evidence.revision.id)
+  expect((await controller.submitRun({ runId: second.run.id })).run).toMatchObject({
+    sessionId, phase: 'submitted', outputRevisionIds: [evidence.revision.id],
+  })
+  await agent.whenIdle()
+  expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+  const accepted = await controller.acceptRun({ runId: second.run.id, acceptedBy: 'owner', basis: 'Verified the replacement measurement.' })
+  expect(accepted.acceptance).toMatchObject({ runId: second.run.id, acceptedBy: 'owner', basis: 'Verified the replacement measurement.' })
+  expect(space.getPage(task.page.id)?.status).toBe('done')
+  expect(await controller.reopenTask({ pageId: task.page.id, reason: 'Check a later reference.' })).toEqual({ pageId: task.page.id })
+  expect(space.getPage(task.page.id)?.status).toBe('queued')
+  expect(space.snapshot(created.id).taskMeta.find(meta => meta.pageId === task.page.id)).toMatchObject({
+    reopenReason: 'Check a later reference.', acceptedRunId: null,
+  })
+  const third = await start()
+  await expect.poll(() => adapter.requests.length).toBe(5)
+  expect(await controller.cancelTask({ pageId: task.page.id, actorId: 'owner', reason: 'Use the accepted measurement.' }))
+    .toEqual({ pageId: task.page.id })
+  await agent.whenIdle()
+  await expect.poll(() => space.getRun(third.run.id)).toMatchObject({
+    attempt: 3, sessionId, phase: 'cancelled', endedAt: expect.any(String), sessionSeqTo: expect.any(Number),
+  })
+  expect(space.getPage(task.page.id)?.status).toBe('cancelled')
+  expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+  expect(adapter.requests.map(request => request.sessionId)).toEqual([sessionId, sessionId, sessionId, sessionId, sessionId])
 })
 
 it('refuses a task start without an executable session before creating a run', async () => {
