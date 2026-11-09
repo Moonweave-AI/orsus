@@ -31,31 +31,20 @@
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Owner kept the 100% full-file gate. Affected union passed 1147 tests with one skip. Three Registry test tranches closed 138 reported gap locations and project 96.31% Registry line coverage; a fresh union is still required, and five other files remain below threshold. Verified fixture-only GIF and additive inspection replay available."
+   "note": "Owner kept full-file coverage and authorized serial workspace/space ownership for Space authentication. U1-1 temporarily owns only client/ui-space test work; baseline Registry coverage is checkpointed. Client entry tranche covered 58 more V8 locations, now 45.21% lines in focused output."
   },
   "P1-B8": {
    "branch": "org/P1/P1-B8",
    "worktree": "../cantilune-org-worktrees/P1-B8",
    "note": "Owner approved extraction design. Resident, memory and SQLite runtime ownership stays with P1-B8 during implementation."
-  }
- },
- "parked": {
+  },
   "space-peer-auth": {
-   "condition": 5,
-   "evidence": "Existing Space whoami omits original expiry and exposes no token-free revocation check. The required Host-only resolver belongs to workspace/space, a package already owned by U1-1.",
-   "decision": "Authorize the additive Space login verifier and serialize overlapping source ownership.",
-   "recommendation": "Resolve the original absolute expiry and check revocation by hash without retaining the raw login token. Finish the narrow authentication interface before resuming Space package coverage changes. Keep U1-1 full-file coverage.",
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "draft": "reviews/space-peer-auth-proposed.md",
-   "blocks": [
-    "resident-profile-host",
-    "U1-5",
-    "P1-B10",
-    "P1-Q1"
-   ]
+   "note": "Owner approved original expiry and hash-backed revocation verifier. Temporarily owns workspace/space while U1-1 works only on disjoint Client tests."
   }
  },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -106,7 +95,8 @@
   "Parked P1-B8 under stop condition 6. Proposed bounded opt-in extraction, tool isolation, durable retry and atomic memory receipt, and P2-owned commitment promotion and duty trust.",
   "Owner approved P1-B8 extraction design, including durable range/attempt ledger, tool isolation, atomic idempotent SQLite receipt, conservative trust and P2-owned commitments.",
   "Owner chose a Space-bound RPC connection for resident profile authentication. Added the separate space-peer-auth prerequisite to resident-profile-host.",
-  "Parked space-peer-auth under condition 5. Existing Space login APIs omit original expiry and token-free revocation; the proposed safe verifier requires a path owned by U1-1. Owner decision requested in Chinese."
+  "Parked space-peer-auth under condition 5. Existing Space login APIs omit original expiry and token-free revocation; the proposed safe verifier requires a path owned by U1-1. Owner decision requested in Chinese.",
+  "Owner approved the Space login expiry and hash-backed revocation verifier and serial ownership. Assigned workspace/space to space-peer-auth and limited U1-1 to disjoint Client test work until that interface is merged."
  ],
  "extra": {
   "clock-port-1": {
@@ -261,7 +251,8 @@
     "packages/api/gateway",
     "packages/typert/protocol",
     "packages/client/connection",
-    "packages/experimental/space-peer-auth"
+    "packages/experimental/space-peer-auth",
+    "packages/workspace/space"
    ],
    "out": "Provide an opt-in Space authentication transport seam, bind a verified login to its own connection or per-login peer, carry exact Space and human principal as trusted invocation metadata, and reject unbound/expired/revoked identity without changing existing Host-owner behavior.",
    "verify": "Source and Loader tests for trusted login, separate peers, forged identity denial, expiration/revocation and redacted/no-capture credential path.",
@@ -278,6 +269,7 @@
   "resident-memory-link": "reviews/resident-memory-link-proposed.md",
   "P1-B4": "reviews/P1-B4-proposed.md",
   "P1-B8": "reviews/P1-B8-proposed.md",
-  "resident-profile-host": "reviews/resident-profile-auth-proposed.md#space-bound-peer-option"
+  "resident-profile-host": "reviews/resident-profile-auth-proposed.md#space-bound-peer-option",
+  "space-peer-auth": "reviews/space-peer-auth-proposed.md"
  }
 }
