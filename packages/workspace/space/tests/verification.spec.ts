@@ -93,6 +93,36 @@ it('coalesces concurrent project executions into one target page and exact case'
   expect(await registry.ensureVerificationCase(input, () => {})).toEqual(first)
 })
 
+it('restores ordered reader visits without exposing verification descendants in ordinary navigation', async () => {
+  const { registry, input, ctx, root, space, project, business } = await fixture()
+  const reader = await registry.inviteMember(space.id, 'owner', 'Reader', 'member', 'fixture-password')
+  const actorId = reader.principalId
+  const verification = await registry.ensureVerificationCase(input, () => {})
+  const pageInput = { spaceId: space.id, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+  const appendix = await registry.createPage({ ...pageInput, title: 'Verification appendix', parentId: verification.taskId })
+  const attachment = await registry.createPage({ ...pageInput, title: 'Appendix note', parentId: appendix.page.id })
+  const privateNote = await registry.createPage({ ...pageInput, title: 'Later private note' })
+  const visited = [project.projectId, business.page.id, privateNote.page.id]
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    for (const [index, pageId] of visited.entries()) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 0, 1, 0, index)))
+      await registry.recordVisit(space.id, pageId, actorId)
+    }
+  } finally { vi.useRealTimers() }
+  await registry.setAudience(privateNote.page.id, 'private', 'owner')
+
+  await ctx.fiber.dispose()
+  const restored = (await boot(root)).spaceRegistry
+  expect(restored.snapshot(space.id, actorId).recentVisits.map(visit => visit.pageId)).toEqual([business.page.id, project.projectId])
+  expect(restored.resolveReadableRevision(attachment.page.id, actorId)?.id).toBe(attachment.revision.id)
+  const navigation = restored.ordinaryNavigationPageIds(space.id, actorId)
+  expect(navigation).toEqual(expect.arrayContaining([business.page.id, project.projectId]))
+  for (const pageId of [verification.taskId, appendix.page.id, attachment.page.id, privateNote.page.id]) {
+    expect(navigation).not.toContain(pageId)
+  }
+})
+
 it('preserves canonical identities through JSON/schema reload and ignores incidental source ordering', async () => {
   const { registry, input, ctx, root } = await fixture()
   const first = await registry.ensureVerificationCase(input, () => {})
@@ -215,6 +245,52 @@ it('requires a real producer admission and rechecks changed business requirement
   await expect(registry.reserveVerificationAttempt({ projectRunId: input.projectRunId, taskId: first.taskId,
     actorId: 'owner', requestId: 'stale-source' }, () => {})).rejects.toMatchObject({ code: 'page/revision-conflict' })
   expect(registry.verificationAttemptCount(input.projectRunId, first.taskId, 'owner')).toBe(0)
+})
+
+it('classifies a linked task once and rejects an unlinked task or a different retained execution', async () => {
+  const { ctx, registry, root, space, input, business } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  const second = await registry.ensureVerificationCase({ ...input, projectRunId: 'execution-b' }, () => {})
+  const unlinked = await registry.createPage({ spaceId: space.id, title: 'Unlinked task', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  const classification = { projectRunId: first.projectRunId, projectId: first.projectId, milestoneId: input.milestoneId,
+    kind: 'milestone' as const }
+  const taskId = business.page.id
+  const changes: string[] = []
+  ctx.on('space/changed', (event) => {
+    if (event.spaceId === space.id && event.reason === 'verification-classified') changes.push(event.reason)
+  })
+  const activity = { spaceId: space.id, actorId: 'owner', limit: 100, cursor: null }
+  const audits = (target: SpaceRegistry) => target.teamActivity(activity).items
+    .filter(item => item.action === 'verification-classified' && item.target?.pageId === taskId)
+  const agreement = registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === taskId)
+  if (agreement === undefined) throw new Error('The existing task agreement is required')
+
+  await registry.markVerificationTask(taskId, classification)
+  const classified = registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === taskId)
+  expect(classified).toMatchObject({ revision: agreement.revision + 1, verificationFor: classification })
+  const [audit] = audits(registry)
+  expect(audits(registry)).toMatchObject([{ actorId: 'owner', detail: JSON.stringify(classification) }])
+  await registry.markVerificationTask(taskId, { ...classification })
+  await expect(registry.markVerificationTask(taskId, { ...classification, projectRunId: second.projectRunId }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'This verification task already belongs to another retained execution.' })
+  await expect(registry.markVerificationTask(unlinked.page.id, classification))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'Generated verification ownership does not match this project task.' })
+  expect(changes).toEqual(['verification-classified'])
+  expect(audits(registry)).toEqual([audit])
+  expect(registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === unlinked.page.id)?.verificationFor).toBeUndefined()
+  expect(registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === taskId)).toEqual(classified)
+
+  await ctx.fiber.dispose()
+  const reopened = await boot(root)
+  const replayChange = vi.fn()
+  reopened.on('space/changed', replayChange)
+  await reopened.spaceRegistry.markVerificationTask(taskId, classification)
+  expect(replayChange).not.toHaveBeenCalled()
+  expect(audits(reopened.spaceRegistry)).toEqual([audit])
+  expect(reopened.spaceRegistry.snapshot(space.id).taskMeta.find(meta => meta.pageId === taskId)).toEqual(classified)
 })
 
 it('associates legacy verification history twice and after restart without rewriting task or acceptance data', async () => {
