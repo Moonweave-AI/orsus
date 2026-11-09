@@ -66,7 +66,7 @@ import { canonicalClientTimeZone, systemClock } from '@moonweaveai/dsh-util-time
 <a id="model-experience"></a>
 ## Model Experience
 
-The clock has no model-visible effect of its own. The zone vocabulary affects the model indirectly, through the consumer that records a canonical zone on a durable message, from which `dsh-time-context` renders the turn's model-visible zone instruction and timestamp.
+Indirectly, through the consumer that records a canonical zone on a durable message, from which `dsh-time-context` renders the turn's zone instruction and timestamp; the clock port has no model-visible effect.
 
 #### KV Cache effect
 

@@ -66,7 +66,7 @@ import { canonicalClientTimeZone, systemClock } from '@moonweaveai/dsh-util-time
 <a id="model-experience"></a>
 ## 模型体验
 
-时钟自身没有模型可见影响。时区词汇间接影响模型，取决于把规范时区记到持久消息上的那个消费方——`dsh-time-context` 据此渲染该轮模型可见的时区指令与时间戳。
+通过把规范时区记到持久消息上的那个消费方间接影响模型，`dsh-time-context` 据此渲染该轮的时区指令与时间戳；时钟端口没有模型可见影响。
 
 #### KV Cache 影响
 
