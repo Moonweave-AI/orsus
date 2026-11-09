@@ -110,7 +110,7 @@
   "space-registry-validated-projections": {
    "branch": "org/P1/space-registry-validated-projections",
    "worktree": "../cantilune-org-worktrees/space-registry-validated-projections",
-   "note": "Independent review approved both local proved fallbacks. All 141 selected tests and scoped TypeScript passed. Source will be included in the next exact combined verification."
+   "note": "Independent review approved both local proved fallbacks. All 141 selected tests and scoped TypeScript passed. Source will be included in the next exact combined verification. Latest exact combined affected run passed 807 tests, skipped one and had no failures. Both artifact and aggregate checks passed. Reference-query remained 100%; Registry reached 99.94% lines, 100% functions, 97.75% statements and 95.25% branches. Two source lines remain unhit in this measurement."
   },
   "U1-1-page-preview-coverage": {
    "branch": "org/P1/U1-1-page-preview-coverage",
@@ -126,6 +126,11 @@
    "branch": "org/P1/space-registry-coverage-verification-linkage",
    "worktree": "../cantilune-org-worktrees/space-registry-coverage-verification-linkage",
    "note": "Test-only. Uses real run and verification cases. No changes to committed generations or live data."
+  },
+  "space-registry-coverage-trash-evidence-scope": {
+   "branch": "org/P1/space-registry-coverage-trash-evidence-scope",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-trash-evidence-scope",
+   "note": "Test-only with actual retained evidence and isolated fixture data."
   }
  },
  "parked": {},
@@ -295,7 +300,10 @@
   "Merged the independently reviewed active-attempt rework refusal. Lead verified all 45 owning tests. The distinct verification-case mismatch check remains intact and has no supported producer path established.",
   "Merged space-registry-coverage-reference-anchors after independent review and Lead verification of 18 owning tests.",
   "Merged space-registry-coverage-activity-cancel after independent review and Lead verification of 14 owning tests.",
-  "Scheduled an isolated SQLite integrity regression for the retained verification-case ownership guard. The guard remains in production."
+  "Scheduled an isolated SQLite integrity regression for the retained verification-case ownership guard. The guard remains in production.",
+  "Latest exact combined Registry and reference query gate passed 807 tests with one skip and no failures. Both build aggregates and all artifacts passed. Reference query stayed at 100%; Registry reached 99.94% lines and 95.25% branches, below the unchanged full-file gate.",
+  "Scheduled real cross-Space trash evidence retention tests based on the exact Registry map.",
+  "2026-11-09 Lead handover: owner re-invoked skill in session d89f5c; peer 4da965 idle, integration pushed at 529ea3d4. 13 in-progress branches have no live subagent; resuming in three lanes (test-only merges, Registry source combine, U1-1 close-out)."
  ],
  "extra": {
   "clock-port-1": {
@@ -1236,6 +1244,23 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The exact gate still misses this durable-data integrity guard. A deliberate, isolated retained-row inconsistency tests its actual purpose."
+  },
+  "space-registry-coverage-trash-evidence-scope": {
+   "title": "Cover scoped trash retention across Spaces",
+   "deps": [
+    "space-registry-coverage-anchored-evidence"
+   ],
+   "paths": [
+    "packages/workspace/space/tests/task-candidate.spec.ts"
+   ],
+   "out": "Exercise actual retained candidates and observed evidence from multiple Spaces during trash sweep, preserving source bytes and exact accepted records where required.",
+   "verify": "Run owning tests, scoped TypeScript, exact V8 and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1",
+    "removed-ai-comment-reply"
+   ],
+   "reason": "The latest exact map leaves reachable trash evidence scoping and retained-approval branches."
   }
  },
  "approvedDecisions": {
