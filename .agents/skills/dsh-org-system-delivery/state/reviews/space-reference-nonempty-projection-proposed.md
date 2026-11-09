@@ -4,4 +4,4 @@ The affected reference projection passed 159 focused tests. Its only unhit branc
 
 Initialize each group with its first authorized claim and make its private array a nonempty tuple. Remove the redundant rejection. Preserve relation order, claim sort order, representative selection, decoded-row validation, ACL checks and public projection fields.
 
-The owner may also authorize equivalent private coverage cleanups in the P1 Space work. Each additional change requires separate reachability proof and independent review. The policy excludes public API changes, persisted formats, runtime authorization changes, new V8 annotations and coverage threshold changes.
+The owner approved this change and equivalent private coverage cleanups in the P1 Space work. Each additional change requires separate reachability proof and independent review. The policy excludes public API changes, persisted formats, runtime authorization changes, new V8 annotations and coverage threshold changes.

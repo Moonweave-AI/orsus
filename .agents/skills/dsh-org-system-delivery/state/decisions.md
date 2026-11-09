@@ -2,10 +2,6 @@
 
 The Lead appends one entry per parked work package: the work package, the stop condition, the evidence, the decision needed, and a recommended answer. Answer inline under an entry and invoke the skill again; the Lead applies the answer and removes the entry.
 
-## Nonempty Space reference projection groups
-
-The delivery protocol parks this scope addition under condition 6. The [proposal](reviews/space-reference-nonempty-projection-proposed.md) records the only remaining gap in the reference projection file and an optional policy for equivalent private cleanups in P1 Space.
-
 ## Open questions that do not block any work package
 
 ### P0-3: should probation require every `safety` task to pass?
