@@ -128,7 +128,7 @@ describe('Connection in-process Peers', () => {
     const { connection, dispose } = await mounted()
     try {
       const guest = connection.createPeer({ principal: GUEST })
-      const resolve = vi.fn(() => guest)
+      const resolve = vi.fn(() => ({ peer: guest, isCurrent: () => !guest.signal.aborted }))
       const endpoints = ['test/get']
       expect(() => connection.rpc.scopeUnaryPeer(['../test'], resolve)).toThrow('invalid or already scoped')
       const unregister = connection.rpc.scopeUnaryPeer(endpoints, resolve)

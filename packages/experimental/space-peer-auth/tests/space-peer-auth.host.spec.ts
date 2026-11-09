@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Gateway from '@moonweaveai/dsh-api-gateway'
@@ -8,11 +9,11 @@ import { installConnection, type ClientTransportHooks, type ConnectionHandle, ty
 import { installFetchObserver, type FetchObserver } from '@moonweaveai/dsh-experimental-inspector/src/host/inspection/network.ts'
 import { WorkerTunnel } from '@moonweaveai/dsh-experimental-webworker-runtime/src/client/client.ts'
 import { TunnelServer } from '@moonweaveai/dsh-experimental-webworker-runtime/src/transport/tunnel.ts'
-import WebServer from '@moonweaveai/dsh-host-webserver'
+import WebServer, { type WebRoute } from '@moonweaveai/dsh-host-webserver'
 import Space, { resolvePeerLogin, spaceDomainSpec } from '@moonweaveai/dsh-space'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import { Remote, TypertRemoteService, type PeerScope } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteScope, TypertRemoteService, type PeerScope, type TypertContext } from '@moonweaveai/dsh-typert-protocol'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -24,9 +25,16 @@ const nativeFetch = globalThis.fetch
 const profileEndpoint = 'residentProfile/getProfile'
 const holdEndpoint = 'residentProfile/listFacts'
 const ownerEndpoint = 'residentProfile/ownerOnly'
+const heldPreparationEndpoint = 'residentProfile/correctFact'
 const clientConnectionKey: string = 'connection'
 const roots: Context[] = []
 const observations: FetchObserver[] = []
+
+declare module '@moonweaveai/dsh-typert-protocol' {
+  interface TypertContextMap {
+    spacePeerFixtureScope: TypertContext<string>
+  }
+}
 
 afterEach(async () => {
   await Promise.all(observations.splice(0).map(observer => observer.stop()))
@@ -57,6 +65,7 @@ async function boot(web = false) {
   const ctx = newRoot()
   const entered = Promise.withResolvers<AbortSignal>()
   const peers: PeerScope[] = []
+  const corrected = vi.fn()
   class ResidentProfileFixture extends TypertRemoteService {
     constructor(owner: Context) { super(owner, 'residentProfile') }
 
@@ -88,6 +97,11 @@ async function boot(web = false) {
     ownerOnly() {
       return this.ctx.invocation?.peer.principal.kind
     }
+
+    @RemoteScope('spacePeerFixtureScope')
+    correctFact(): void {
+      corrected()
+    }
   }
 
   await ctx.plugin(Storage)
@@ -110,7 +124,7 @@ async function boot(web = false) {
   const member = await ctx.spaceRegistry.inviteMember(id, null, 'Member', 'member', 'fixture-password')
   const signIn = () => ctx.spaceRegistry.login(id, member.name, 'fixture-password')
   const login = await signIn()
-  return { ctx, entered: entered.promise, peers, plugin, member, login, signIn }
+  return { ctx, corrected, entered: entered.promise, peers, plugin, member, login, signIn }
 }
 
 function webFetch(ctx: Context): Promise<RpcFetch> {
@@ -132,7 +146,7 @@ function webFetch(ctx: Context): Promise<RpcFetch> {
   })
 }
 
-function workerFetch(ctx: Context): RpcFetch {
+function workerFetch(ctx: Context, route?: WebRoute): RpcFetch {
   vi.stubGlobal('location', new URL('http://worker.test'))
   const events = new EventTarget()
   const worker: Worker = {
@@ -147,8 +161,11 @@ function workerFetch(ctx: Context): RpcFetch {
   }
   const server = new TunnelServer({
     port: { postMessage: (data) => { worker.dispatchEvent(new MessageEvent('message', { data })) } },
-    requestListener: () => Promise.reject(new Error('fixture uses Worker direct Fetch')),
-    unaryApiLane: 'direct',
+    requestListener: async () => {
+      if (route === undefined) throw new Error('fixture uses Worker direct Fetch')
+      return (req, res) => { void route.handler(req as IncomingMessage, res as ServerResponse) }
+    },
+    ...route === undefined ? { unaryApiLane: 'direct' } : {},
   })
   const shared = ctx.connection.createSharedFetchHandler('/api')
   server.serve({
@@ -246,10 +263,14 @@ describe('Space peer authentication', () => {
   })
 
   it('carries only scoped unary proof metadata through the Worker and revokes active calls on removal', async () => {
-    const { ctx, login, member, entered } = await boot()
+    const register = vi.spyOn(WebServer.prototype, 'register')
+    const { ctx, login, member, entered } = await boot(true)
+    const route = register.mock.calls.find(([candidate]) => candidate.path === '/api')?.[0]
+    if (route === undefined) throw new Error('fixture requires the production shared API route')
     const publish = await observeHostNetwork()
     const logs = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fetch = workerFetch(ctx)
+    const retry = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const fetch = workerFetch(ctx, route)
     const request = vi.fn(fetch)
     const app = client({ fetch: request })
     const scope = new AbortController()
@@ -279,11 +300,52 @@ describe('Space peer authentication', () => {
     scope.abort()
     await close()
     expect(new Headers(request.mock.calls.at(-1)![1].headers).get(spacePeerProofHeader)).toBe(proof)
-    const observed = JSON.stringify([publish.mock.calls, logs.mock.calls])
+    expect(retry).toHaveBeenCalledWith(expect.stringContaining('route lane refused space-peer.bind with 401'))
+    const observed = JSON.stringify([publish.mock.calls, logs.mock.calls, retry.mock.calls])
     expect(observed).not.toContain(login.token)
     expect(observed).not.toContain(proof)
-    expect(observed).not.toContain('space-peer.bind')
-    expect(observed).not.toContain('space-peer.unbind')
+    expect(JSON.stringify(publish.mock.calls)).not.toContain('space-peer.bind')
+    expect(JSON.stringify(publish.mock.calls)).not.toContain('space-peer.unbind')
+  })
+
+  it.each(['membership removal', 'original expiry', 'request cancellation'])('refuses to enter a unary method after %s during receiver preparation', async (reason) => {
+    const { ctx, corrected, login, member } = await boot()
+    const original = ctx.spaceRegistry[resolvePeerLogin](login.token)
+    if (original === undefined) throw new Error('fixture has no valid Space login')
+    const preparing = Promise.withResolvers<undefined>()
+    const ready = Promise.withResolvers<Context>()
+    ctx.typert.contexts.registerHost('spacePeerFixtureScope', {
+      wire: 'scopeId',
+      wireTypeSymbol: '@fixture/space-peer#ScopeId',
+      resolve: () => {
+        preparing.resolve(undefined)
+        return ready.promise
+      },
+    })
+    const fetch = workerFetch(ctx)
+    const proof = await exchange(fetch, login.token)
+    const control = new AbortController()
+    const shared = ctx.connection.createSharedFetchHandler('/api')
+    const pending = shared.fetch(new Request(`http://worker.test/api/${heldPreparationEndpoint}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [spacePeerProofHeader]: proof },
+      signal: control.signal,
+      body: JSON.stringify({
+        type: 'client-request', rpcId: 'held', method: heldPreparationEndpoint, payload: { args: { scopeId: 'fixture' } },
+      }),
+    }), ctx.connection.browserPeer)
+    try {
+      await preparing.promise
+      if (reason === 'membership removal') await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
+      else if (reason === 'original expiry') vi.setSystemTime(original.expiresAt)
+      else control.abort()
+      ready.resolve(ctx)
+      expect(await (await pending).json()).toMatchObject({ result: { ok: false, error: { code: 'gateway/cancelled' } } })
+      expect(corrected).not.toHaveBeenCalled()
+    } finally {
+      ready.resolve(ctx)
+      await pending
+    }
   })
 
   it('rejects a source login at its exact original expiry and drops bindings on plugin unload', async () => {

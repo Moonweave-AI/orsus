@@ -243,7 +243,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
       connectionCtx.connection.rpc.intercept(
         '/api',
         endpoint => this.claimsEndpoint(endpoint),
-        (endpoint, payload, signal, peer) => this.dispatchRpc(endpoint, payload, signal, peer),
+        (endpoint, payload, signal, peer, isCurrent) => this.dispatchRpc(endpoint, payload, signal, peer, isCurrent),
       )
     })
     ctx.inject(['connection', 'webServer'], (webCtx) => {
@@ -408,7 +408,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
     return this.invokePrepared(await this.prepareInvocation(request, new AbortController()))
   }
 
-  private async invokePrepared(prepared: PreparedInvocation): Promise<unknown> {
+  private async invokePrepared(prepared: PreparedInvocation, isCurrent?: () => boolean): Promise<unknown> {
     if (prepared.descriptor.mode !== undefined) {
       throw new TypertGatewayError(
         'gateway/signature-invalid',
@@ -418,10 +418,16 @@ export class TypertGatewayService extends Service implements TypertGateway {
     }
 
     try {
-      return await Reflect.apply(prepared.method, prepared.receiver, prepared.args) as unknown
-    } catch (error) {
-      if (prepared.invocation.signal.aborted) throw remoteCancelled(prepared.endpoint, error)
-      throw error
+      const signal = prepared.invocation.signal
+      if (isCurrent !== undefined && (!isCurrent() || signal.aborted)) {
+        throw remoteCancelled(prepared.endpoint, signal.reason)
+      }
+      try {
+        return await Reflect.apply(prepared.method, prepared.receiver, prepared.args) as unknown
+      } catch (error) {
+        if (signal.aborted) throw remoteCancelled(prepared.endpoint, error)
+        throw error
+      }
     } finally {
       // A unary call's uplink is readable only while the method runs.
       await prepared.invocation.close()
@@ -476,6 +482,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
     payload: unknown,
     signal: AbortSignal,
     peer: PeerScope,
+    isCurrent?: () => boolean,
   ): Promise<ConnectionRpcResult> {
     if (endpoint === REMOTE_EVENT_RESULT_ENDPOINT) {
       try {
@@ -502,7 +509,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
         return rpcFailure(error)
       }
     }
-    return this.invokeRpc(endpoint, payload, signal, peer)
+    return this.invokeRpc(endpoint, payload, signal, peer, isCurrent)
   }
 
   private async openWireStream(
@@ -756,13 +763,14 @@ export class TypertGatewayService extends Service implements TypertGateway {
     payload: unknown,
     signal: AbortSignal,
     peer: PeerScope,
+    isCurrent?: () => boolean,
   ): Promise<ConnectionRpcResult> {
     try {
       const prepared = await this.prepareInvocation(
         remoteRequest(endpoint, payload, signal, peer),
         new AbortController(),
       )
-      const value = await this.invokePrepared(prepared)
+      const value = await this.invokePrepared(prepared, isCurrent)
       // A void or explicitly absent business result carries no `value` field;
       // JSON has no `undefined`, and the envelope's optional slot is the one
       // representation of absence that both args and results already use.

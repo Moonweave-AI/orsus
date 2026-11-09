@@ -131,17 +131,31 @@ export type ConnectionAdmission =
 
 /**
  * Handler invoked after Connection has decoded the transport envelope.
- * `peer` is the Peer the carrier admitted or the in-process caller supplied.
+ * @param endpoint - channel-relative endpoint.
+ * @param payload - decoded request payload.
+ * @param signal - request cancellation, joined with any scoped Peer's lifetime.
+ * @param peer - admitted or in-process caller identity.
+ * @param isCurrent - scoped authentication check. Recheck immediately before entering the business method.
+ * @returns the result to encode in the response envelope.
  */
 export type ConnectionRpcHandler = (
   endpoint: string,
   payload: unknown,
   signal: AbortSignal,
   peer: PeerScope,
+  isCurrent?: () => boolean,
 ) => Promise<ConnectionRpcHandlerResult>
 
 /** Synchronous ownership test for one endpoint on a shared RPC channel. */
 export type ConnectionRpcEndpointMatcher = (endpoint: string) => boolean
+
+/** Authenticated identity and credential-free liveness check for one scoped unary call. */
+export interface ConnectionUnaryPeer {
+  /** Peer to dispatch as. */
+  readonly peer: PeerScope
+  /** Whether the binding still authorizes this Peer to enter the method. */
+  readonly isCurrent: () => boolean
+}
 
 /**
  * Resolve an admitted transport's scoped identity for one shared unary endpoint.
@@ -149,7 +163,7 @@ export type ConnectionRpcEndpointMatcher = (endpoint: string) => boolean
  * @param transportPeer - the original transport Peer.
  * @returns a live scoped Peer, or undefined to reject the request.
  */
-export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => PeerScope | undefined
+export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => ConnectionUnaryPeer | undefined
 
 /** HTTP methods supported by exact Fetch routes on the shared API channel. */
 export type ConnectionFetchMethod = 'GET' | 'HEAD' | 'POST'

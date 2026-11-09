@@ -38,7 +38,6 @@ export const inject = ['connection', 'remoteAccess', 'spaceRegistry']
 interface Binding {
   readonly peer: PeerScope
   readonly identity: SpaceMemberPrincipal
-  readonly expiresAt: number
   readonly isCurrent: () => boolean
   readonly cancelExpiry: () => void
 }
@@ -118,7 +117,7 @@ export function apply(ctx: Context): void {
       const key = hash(proof)
       const peer = ctx.connection.createPeer({ principal: identity, interactions: 'none' })
       bindings.set(key, {
-        peer, identity, expiresAt: login.expiresAt, isCurrent: login.isCurrent,
+        peer, identity, isCurrent: login.isCurrent,
         cancelExpiry: scheduleExpiry(key, login.expiresAt),
       })
       return Response.json({ proof }, { headers: { 'cache-control': 'no-store' } })
@@ -140,10 +139,12 @@ export function apply(ctx: Context): void {
     if (key === undefined) return undefined
     const binding = bindings.get(key)
     if (binding === undefined) return undefined
-    if (binding.expiresAt <= systemClock.now().getTime() || !binding.isCurrent()) {
+    const isCurrent = (): boolean => {
+      if (bindings.get(key) !== binding) return false
+      if (binding.isCurrent()) return true
       void remove(key)
-      return undefined
+      return false
     }
-    return binding.peer
+    return isCurrent() ? { peer: binding.peer, isCurrent } : undefined
   })
 }

@@ -8650,7 +8650,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConnectionRpcHandler',
-    declaration: 'export type ConnectionRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal, peer: PeerScope) => Promise<ConnectionRpcHandlerResult>;',
+    declaration: 'export type ConnectionRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal, peer: PeerScope, isCurrent?: () => boolean) => Promise<ConnectionRpcHandlerResult>;',
   },
   {
     name: 'ConnectionRpcHandlerResult',
@@ -8665,8 +8665,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ConnectionTrustRequest {\n    readonly headers: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;\n}',
   },
   {
+    name: 'ConnectionUnaryPeer',
+    declaration: 'export interface ConnectionUnaryPeer {\n    readonly peer: PeerScope;\n    readonly isCurrent: () => boolean;\n}',
+  },
+  {
     name: 'ConnectionUnaryPeerResolver',
-    declaration: 'export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => PeerScope | undefined;',
+    declaration: 'export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => ConnectionUnaryPeer | undefined;',
   },
   {
     name: 'ConsolidationReport',

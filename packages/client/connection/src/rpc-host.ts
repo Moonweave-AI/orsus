@@ -29,6 +29,7 @@ import type {
   ConnectionRpcResult,
   ConnectionRequestRejection,
   ConnectionTrustRequest,
+  ConnectionUnaryPeer,
   ConnectionUnaryPeerResolver,
   HostConnectionHandle,
   HostConnectionRpc,
@@ -49,7 +50,7 @@ interface ConnectionRpcInterceptor {
 }
 
 interface UnaryFetchHandler extends ConnectionFetchHandler {
-  fetch(request: Request, peer: PeerScope, signal?: AbortSignal): Promise<Response>
+  fetch(request: Request, peer: PeerScope, scope?: ConnectionUnaryPeer): Promise<Response>
 }
 
 interface RegisteredFetchRoute {
@@ -236,10 +237,10 @@ export class HostConnectionService extends Service implements HostConnectionHand
         const resolve = this.unaryPeerResolvers.get(endpoint)
         if (resolve === undefined || request.method !== 'POST') return interceptor.fetchHandler.fetch(request, peer)
         const scoped = resolve(request.headers, peer)
-        if (scoped === undefined || scoped.signal.aborted) {
+        if (scoped === undefined || scoped.peer.signal.aborted) {
           return Promise.resolve(new Response('unauthorized', { status: 401 }))
         }
-        return interceptor.fetchHandler.fetch(request, scoped, AbortSignal.any([request.signal, scoped.signal]))
+        return interceptor.fetchHandler.fetch(request, scoped.peer, scoped)
       },
     }
   }
@@ -339,7 +340,7 @@ function rpcFetchHandler(
 ): UnaryFetchHandler {
   return {
     requestBodyMode: () => 'buffered',
-    async fetch(request: Request, peer: PeerScope, signal = request.signal): Promise<Response> {
+    async fetch(request: Request, peer: PeerScope, scope?: ConnectionUnaryPeer): Promise<Response> {
       const endpoint = endpointFromPath(channel, new URL(request.url).pathname)
       if (request.method !== 'POST' || endpoint === undefined) {
         return new Response('not found', { status: 404 })
@@ -371,7 +372,8 @@ function rpcFetchHandler(
       }
 
       try {
-        const result = await handler(endpoint, message.payload, signal, peer)
+        const signal = scope === undefined ? request.signal : AbortSignal.any([request.signal, scope.peer.signal])
+        const result = await handler(endpoint, message.payload, signal, peer, scope?.isCurrent)
         return fullResponse(message.rpcId, result)
       } catch (error) {
         return new Response(`handler failure: ${String(error)}`, { status: 500 })

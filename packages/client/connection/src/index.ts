@@ -20,6 +20,7 @@ export type {
   ConnectionFetchMethod,
   ConnectionFetchHandler,
   ConnectionFetchRoute,
+  ConnectionUnaryPeer,
   ConnectionUnaryPeerResolver,
   ConnectionIndexRequest,
   ConnectionIndexResponse,
