@@ -34,7 +34,7 @@
   "verify-P1-B6": {
    "branch": "org/P1/verify-P1-B6",
    "worktree": "../cantilune-org-worktrees/verify-P1-B6",
-   "note": "also fixes verify-clock-port-1 (lockfile)"
+   "note": "built (dc3302f6, 72992893, 6b8b3354; also fixes verify-clock-port-1 lockfile and util/time README gate); under independent review"
   }
  },
  "parked": {},
@@ -54,7 +54,8 @@
   "2026-11-08 Lead handover to session 'Cantilune agent-human cooperation system': previous Lead's subagents confirmed stopped; unreviewed U1-1 merge aborted (backup outside repo); verification reviews queued for clock-port-1, P1-B2, P1-B6; see state/notes.md and state/reviews/U1-1.md.",
   "2026-11-08 verification review done (state/reviews/verify-merged.md): one blocking finding each in clock-port-1, P1-B2, P1-B6; fixes assigned to org/P1/verify-P1-B6 and the P1-B3 builder.",
   "2026-11-08 P1-B7 builder returned: tool-memory on org/P1/P1-B7 at 9677e06c; all requested checks passed except a baseline util/time README gate (assigned to the verify-P1-B6 fix builder); independent review started; extra resident-memory-link queued.",
-  "2026-11-08 P1-B7 review: blocking B1 (residentMemory seam without provider, wrong owner) and B2 (fact source seq is latest event, not tool/call). B1 resolved by Lead amendment (seam moves to resident; identifiers.md updated); B2 fix builder started. Review report: state/reviews/P1-B7.md."
+  "2026-11-08 P1-B7 review: blocking B1 (residentMemory seam without provider, wrong owner) and B2 (fact source seq is latest event, not tool/call). B1 resolved by Lead amendment (seam moves to resident; identifiers.md updated); B2 fix builder started. Review report: state/reviews/P1-B7.md.",
+  "2026-11-08 verify-P1-B6 fix builder returned: lockfile, shared clock in memory-sqlite, supersedes entity check, util/time README gate; memory-sqlite 97 tests 100%; frozen install, build:check and gates passed; independent review started."
  ],
  "extra": {
   "clock-port-1": {
