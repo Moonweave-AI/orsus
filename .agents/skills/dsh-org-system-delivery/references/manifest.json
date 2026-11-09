@@ -312,7 +312,8 @@
    [
     "packages/workspace/space",
     "packages/api/space-controller",
-    "packages/experimental/client-ui-space-views"
+    "packages/experimental/client-ui-space-views",
+    "packages/client/ui-space"
    ],
    "SavedViewConfig 新 kind 的 Host 校验；未知 kind 默认分支；客户端渲染器插槽",
    "space README · client-ui-space-views README · 持久化类型确认 · gen-client-catalog",

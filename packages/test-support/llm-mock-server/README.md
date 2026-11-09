@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package gives tests and demos a scriptable Messages-compatible HTTP/SSE endpoint with named events for native SDK consumers, so they can exercise model-provider failures and successes without a provider key. Each accepted `/v1/messages` request consumes the next scripted behavior, including resets, stalls, malformed chunks, rate limits, server errors, completions, and tool calls. Test authors can run it with `pnpm run mock:llm` or call `startMockLlmServer`, which returns captured requests for assertions. Seeded `random` behavior supports reproducible mixed-failure stress runs.
+This package gives tests and demos a scriptable Messages-compatible HTTP/SSE endpoint with named events for native SDK consumers, so they can exercise model-provider failures and successes without a provider key. Each accepted `/v1/messages` request consumes the next scripted behavior, including resets, stalls, malformed chunks, rate limits, server errors, completions, and tool calls. Test authors can run it with `pnpm run mock:llm` or call `startMockLlmServer`, which returns captured requests for assertions. Seeded `random` behavior supports reproducible mixed-failure stress runs, and named response scripts return fixed structured outputs for requests that carry a script tag.
 
 ## Table of Contents
 
@@ -90,10 +90,45 @@ Omitting `--seed` generates one and prints it in the `ready` record. `--random-w
 
 The CLI exposes `--success-text`, `--partial-text`, `--reasoning-text`, `--chunk-size`, `--chunk-delay-ms`, `--disconnect-delay-ms`, `--retry-after-ms`, `--request-id`, `--tool-name`, and `--tool-arguments`. Millisecond delays are bounded integers within Node's timer range; `retryAfterMs` must also be positive. The library accepts the same camel-case options. An optional exact `apiKey` validates `x-api-key: <token>`; omission accepts any token.
 
+### Named response scripts
+
+The library option `scripts` maps a name to ordered responses. A request carrying the header `x-dsh-test-script: <name>` (exported as `MOCK_LLM_SCRIPT_HEADER`) consumes that script instead of `sequence`, so triage, episode summarization, and fact extraction tests each get fixed structured output without sharing one cursor. A response is `{ text }` streamed verbatim, `{ json }` streamed as `JSON.stringify(json)`, or `{ behavior }` running any concrete wire behavior such as `rate_limit` to script a fault before a recovered answer. Each script has its own cursor, exhaustion returns the same structured HTTP 500 unless the script sets `repeatLast`, and captured requests carry `scriptName` and `scriptIndex`.
+
+```ts
+import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
+
+const server = await startMockLlmServer({
+  sequence: ['success'],
+  scripts: {
+    triage: { responses: [{ json: { decisions: [] } }, { behavior: 'rate_limit' }, { text: '{not json' }] },
+  },
+})
+// A request with `x-dsh-test-script: triage` consumes the triage script.
+const header = { [MOCK_LLM_SCRIPT_HEADER]: 'triage' }
+```
+
+Scripts are plain data written by hand or loaded from a fixture file through `parseMockLlmResponseScripts(value)`, which validates a script set and returns a detached copy; nothing is captured from a live run. The standalone CLI has no script option.
+
+Production adapters expose no custom-header option, so a test route adds the header through the adapter's real extension point, `resolveAuth` of `registerCantiluneProvider`, whose returned `headers` reach the mock endpoint unchanged:
+
+```ts
+import { registerCantiluneProvider } from '@moonweaveai/dsh-llm-cantilune'
+import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/dsh-llm-mock-server'
+
+// One test route per script: the provider sends `auth.headers` unchanged to its endpoint.
+registerCantiluneProvider(ctx, 'mock-triage', {
+  options: () => connection, // the route's connection options with baseURL set to `server.baseURL`
+  providerName: 'Mock triage',
+  resolveAuth: async () => ({ headers: { 'x-api-key': 'test-key', [MOCK_LLM_SCRIPT_HEADER]: 'triage' } }),
+  discoverModels: async () => [],
+})
+```
+
 ### What can go wrong
 
 - **The script runs out** — exhaustion returns a structured HTTP 500; set `--repeat-last` or lengthen the sequence when a run needs more requests.
 - **Random weights without a positive concrete behavior are rejected** — every entry must name an existing behavior and at least one must carry positive weight.
+- **An unknown script tag fails loud** — a request tagged with a name that is not in `scripts` receives HTTP 400 `unknown_test_script` and consumes nothing, so a misspelled tag cannot silently fall back to the shared sequence.
 - **Invalid requests do not consume the script** — wrong methods, paths, API keys, and malformed JSON get ordinary 4xx responses, so a misconfigured client can burn retries without advancing the sequence.
 
 -----
@@ -108,13 +143,13 @@ This section explains the design of the server; the observable behavior is fully
 
 ### Design
 
-The server is built on one rule: each accepted Messages request consumes exactly one behavior from an arrival-ordered FIFO cursor, and the server never retries or interprets harness policy. Validation happens before the cursor advances — only a `POST` whose path ends in `/v1/messages`, with a valid API key when one is configured and a parseable JSON body, consumes the script; everything else receives an ordinary 4xx. `random` entries resolve at request time through a seeded PRNG over the configured weights, so a run is reproducible from its printed seed.
+The server is built on one rule: each accepted Messages request consumes exactly one behavior from an arrival-ordered FIFO cursor, and the server never retries or interprets harness policy. Validation happens before the cursor advances — only a `POST` whose path ends in `/v1/messages`, with a valid API key when one is configured and a parseable JSON body, consumes the script; everything else receives an ordinary 4xx. A request tagged with a script name selects its response from that script's own cursor instead. `random` entries resolve at request time through a seeded PRNG over the configured weights, so a run is reproducible from its printed seed.
 
 ### Source map
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `startMockLlmServer`: listener, behavior table, seeded randomness, telemetry, captured request records |
+| [`src/index.ts`](src/index.ts) | `startMockLlmServer`: listener, behavior table, named response scripts and their parser, seeded randomness, telemetry, captured request records |
 | [`src/cli.ts`](src/cli.ts) | `--sequence` and timing/content option parsing, JSONL stdout telemetry |
 | [`src/bin.ts`](src/bin.ts) | The `pnpm run mock:llm` source entry |
 
@@ -155,6 +190,7 @@ None; requests terminate locally and never reach a provider cache.
 These limits define when the server needs special care. They are current package constraints, not a task backlog.
 
 - **Random weights model test pressure, not production incidence** — callers that want an environment-specific distribution must provide measured weights and record the emitted seed.
+- **Scripted outputs are text only** — a named response streams one text block; tool calls and reasoning stay with the shared `tool_call_success` and `reasoning_success` behaviors.
 - **Request scripts are arrival-ordered** — concurrent callers share one cursor, so deterministic per-session fault assignment requires separate server instances.
 - **True connection refusal is a listener lifecycle phase** — the CLI delay must overlap the client attempt; request-level random selection can only reset an accepted connection.
 

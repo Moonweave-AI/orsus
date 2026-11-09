@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-agent-loop-testkit",
-  "description": "Prerequisite mounting, production AgentLoop drivers, and Inbox stubs for tests",
+  "description": "Prerequisite mounting, production AgentLoop drivers, Inbox stubs, a fake clock, a fake trigger source, and an in-memory storage domain for agent-loop and resident-agent tests",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -36,7 +36,11 @@
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-working-directory": "workspace:*",
-    "@moonweaveai/dsh-fs-local": "workspace:*"
+    "@moonweaveai/dsh-fs-local": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*"
   },
   "dependencies": {},
   "devDependencies": {
@@ -49,6 +53,11 @@
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-working-directory": "workspace:*",
-    "@moonweaveai/dsh-fs-local": "workspace:*"
+    "@moonweaveai/dsh-fs-local": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "zod": "4.4.3"
   }
 }

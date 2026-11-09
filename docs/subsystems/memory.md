@@ -307,6 +307,8 @@ abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<Mem
 abstract recordEpisode(episode: MemoryEpisode): Promise<void>
 ```
 
+Types: [ResidentId](resident.md)
+
 Source: [`packages/experimental/memory/src/index.ts`](../../packages/experimental/memory/src/index.ts)
 
 <a id="ctxresidentmemory--residentmemorylink-abstract-seam"></a>
@@ -338,7 +340,7 @@ abstract residentOf(session: SessionId): Promise<ResidentId | undefined>
 abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>
 ```
 
-Types: [SessionId](core.md)
+Types: [ResidentId](resident.md) · [SessionId](core.md)
 
 Source: [`packages/experimental/tool-memory/src/link.ts`](../../packages/experimental/tool-memory/src/link.ts)
 <!-- END GENERATED cordis-surface -->

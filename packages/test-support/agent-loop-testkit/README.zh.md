@@ -1,5 +1,5 @@
 ---
-description: "为 agent-loop 测试提供先决依赖挂载、生产 AgentLoop 驱动与职责明确的 Inbox 桩。"
+description: "为 agent-loop 与常驻 Agent 测试提供先决依赖挂载、生产 AgentLoop 驱动、Inbox 桩、伪时钟、伪触发源和内存存储域。"
 kind: "package-library"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-library"
 
 ## 概述
 
-使用 `dsh-agent-loop-testkit` 可以为 AgentLoop 测试准备标准先决条件和生产 loop 驱动，避免重复设置。harness 可以创建真实 Agent，并公开 Inbox 输入认领能力，以测试持久事件、恢复、通知和认领行为。只需编辑队列的消费方测试应选择进程内 Inbox 桩；待处理输入绝不应被访问时，应选择快速失败的 Inbox。测试仍然负责适配器、可选插件、加载顺序和上下文释放，本包不会添加模型可见行为。
+使用 `dsh-agent-loop-testkit` 可以为 AgentLoop 测试准备标准先决条件和生产 loop 驱动，避免重复设置。harness 可以创建真实 Agent，并公开 Inbox 输入认领能力，以测试持久事件、恢复、通知和认领行为。只需编辑队列的消费方测试应选择进程内 Inbox 桩；待处理输入绝不应被访问时，应选择快速失败的 Inbox。时间驱动与依赖存储的行为测试还可使用伪时钟、伪触发源和内存存储域。测试仍然负责适配器、可选插件、加载顺序和上下文释放，本包不会添加模型可见行为。
 
 ## 目录
 
@@ -68,6 +68,55 @@ const agent = {
 }
 ```
 
+### 伪造时钟
+
+`createFakeClock(start)` 返回一个时钟，其时间只在测试调用 `advance(ms)` 或 `runUntilIdle()` 时前进。被测代码通过该时钟的 `setTimeout` 与 `setInterval` 调度；定时器按到期时间顺序触发，创建顺序决定同刻次序，每个回调看到的 `now()` 是它自己的到期时刻。该伪时钟实现 `@moonweaveai/dsh-util-time` 的 `Clock` 端口，平台实现是其中的 `systemClock`。被测代码接收 `clock: Clock` 选项（默认 `systemClock`），并调用它的方法而不是全局定时器；测试传入伪时钟。时钟不修改任何全局对象。
+
+```ts
+import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+
+const clock = createFakeClock(new Date('2026-11-08T09:00:00Z'))
+clock.setTimeout(() => { /* idle close */ }, 120 * 60_000)
+
+await clock.advance(120 * 60_000)
+```
+
+回调返回的 promise 会先被等待，再触发下一个定时器，因此异步回调按顺序完成。回调失败会使 `advance` 以该失败被拒绝，并让后续定时器保持待处理。`advanceTo(date)` 前进到绝对时刻。`advance`、`advanceTo` 与 `runUntilIdle` 每次调用共用一个触发预算（`idleLimit`，默认 10 000），因此永不清除的 interval 会以 `idle-limit` 被拒绝而不是无限循环，应先清除 interval。超过 2147483647 毫秒的定时器延迟（Node 会把它折叠为 1 毫秒）会与 `systemClock` 一样以 `ClockError`（`invalid-duration`）被拒绝；无效的起始或目标日期会以 `FakeClockError` 被拒绝。在上一次调用被等待之前，或在定时器回调内部，再次启动 `advance`、`advanceTo` 或 `runUntilIdle`，会以 `reentrant` 被拒绝。定时器句柄是不透明对象，只用于传回 `clearTimeout` 与 `clearInterval`。
+
+### 手动发出触发事件
+
+`createFakeTriggerSource(kind)` 实现常驻 Note 中的 `TriggerSource` 记录：`start(emit)` 返回停止函数，`emit(event)` 把事件交给每个已启动的订阅。`event(overrides)` 构造带有确定性 id 和时钟时间的完整事件。在来源启动前发出事件，或发出其他 kind 的事件，会抛出 `FakeTriggerSourceError`。
+
+```ts
+import { createFakeClock, createFakeTriggerSource } from '@moonweaveai/dsh-agent-loop-testkit'
+
+const clock = createFakeClock(new Date('2026-11-08T09:00:00Z'))
+const source = createFakeTriggerSource('webhook', { clock })
+const stop = source.start(event => { /* the duty service's emit */ })
+
+source.emit(source.event({ trust: 'untrusted', dedupeKey: 'order-17' }))
+stop()
+```
+
+### 不用磁盘的存储
+
+`mountMemoryStorageDomain(ctx, { media })` 在内存后端之上挂载生产存储中枢与域形态，因此 `ctx.storageDomain.open(spec)` 校验记录并发出变更的方式与 SQLite 之上相同。在多个上下文间复用同一个 `MemoryStorageMedia` 可模拟 Host 重启，用 `media.records(domain, table)` 读取持久记录，并调用 `media.failNextWrites(count, error?)` 让后续写入在触及介质之前以你选定的错误被拒绝，例如代码为 `commit-uncertain` 的 `StorageError`。调用 `media.releaseAll()` 模拟崩溃：已打开的单元以 `closed` 被拒绝，同一介质上的新挂载可以重新打开已存储的记录。
+
+```ts
+import { Context } from '@moonweaveai/cordis'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+
+const media = new MemoryStorageMedia()
+const ctx = new Context()
+await mountMemoryStorageDomain(ctx, { media })
+const domain = await ctx.storageDomain.open(residentDomainSpec)
+// Host restart: dispose ctx, then mount a new Context over the same media.
+```
+
+### 脚本化分诊与抽取响应
+
+需要固定模型输出的测试把本包与 `dsh-llm-mock-server` 搭配使用；后者的命名响应脚本按 `x-dsh-test-script` 请求头选择，返回结构化的分诊、摘要和抽取输出。mock 服务器的 README 展示了测试路由如何通过 `resolveAuth` 添加该请求头。
+
 ### 何时使用
 
 当测试对象是生产 loop 或持久 Inbox 行为时，使用依赖与 loop 辅助函数。只需要编辑队列的消费方领域测试使用结构化桩。当测试探测服务注入失败或部分拓扑时，请直接挂载依赖，因为辅助函数隐藏的正是这类测试必须控制的接线。
@@ -88,7 +137,7 @@ harness 不会挂载任何 LLM（大语言模型）适配器。若测试发送�
 
 ### 设计
 
-`mountAgentLoopTestDependencies` 按固定依赖顺序——LLM、会话、会话投影注册表、系统提示词注册表、工具注册表、agent 注册表——挂载六个服务插件，并在 `AgentLoop` 之前停下，使调用方控制 loop 加载顺序。`mountAgentLoopTestHarness` 挂载公开的生产插件，通过其服务创建 Agent，并公开生产驱动的认领操作，而不导出 loop 的具体 Inbox 类或投影定义。[`src/inbox.ts`](src/inbox.ts) 仅包含进程内可变桩和快速失败且不支持操作的占位值；它不持有投影或持久事件实现。挂载与驱动实现位于 [`src/index.ts`](src/index.ts)。
+`mountAgentLoopTestDependencies` 按固定依赖顺序——LLM、会话、会话投影注册表、系统提示词注册表、工具注册表、agent 注册表——挂载六个服务插件，并在 `AgentLoop` 之前停下，使调用方控制 loop 加载顺序。[`src/fake-clock.ts`](src/fake-clock.ts)、[`src/fake-trigger-source.ts`](src/fake-trigger-source.ts) 与 [`src/memory-storage.ts`](src/memory-storage.ts) 存放不需要 AgentLoop 的夹具；时钟在共享的 `Clock` 接口之后持有自己的定时器队列，存储后端以 JSON 文本保存记录，因此持久介质会拒绝的值在这里同样失败。`mountAgentLoopTestHarness` 挂载公开的生产插件，通过其服务创建 Agent，并公开生产驱动的认领操作，而不导出 loop 的具体 Inbox 类或投影定义。[`src/inbox.ts`](src/inbox.ts) 仅包含进程内可变桩和快速失败且不支持操作的占位值；它不持有投影或持久事件实现。挂载与驱动实现位于 [`src/index.ts`](src/index.ts)。
 
 </details>
 
@@ -125,6 +174,9 @@ harness 不会挂载任何 LLM（大语言模型）适配器。若测试发送�
 - **只共享必需的先决主干**——适配器、可选插件、场景特定的加载顺序与上下文清理仍由调用方负责。
 - **生产 harness 没有适配器默认值**——启动 loop 的测试必须注册其实际使用的路由。
 - **可变 Inbox 桩仅存在于进程内**——只要持久事件、投影恢复或校验、实时通知或认领策略属于测试对象，就应使用 harness 创建的 Agent。
+- **伪时钟只作用于接收时钟的代码**——消费方接收 `dsh-util-time` 的 `clock: Clock` 选项；全局定时器和 `Date.now()` 不会被修改。与 `systemClock` 不同，伪时钟会等待异步回调，并以其失败拒绝 `advance`。
+- **触发类型是结构副本**——在 `duty` 与 `resident` 包接管之前，`TriggerEvent`、`TriggerSource` 和 `ResidentId` 镜像常驻 Note；`duty` 在自己的测试中断言 `createFakeTriggerSource('x') satisfies TriggerSource`。
+- **内存后端不提供 `migrate`**——版本变化的域会以 `migration-unsupported` 被拒绝；迁移请用真实后端测试。
 - **不支持操作的 Inbox 不接受变更**——只要待处理输入属于测试对象，就应使用可变桩或 harness 创建的 Agent。
 
 <a id="dev-note"></a>

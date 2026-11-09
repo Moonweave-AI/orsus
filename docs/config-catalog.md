@@ -1274,6 +1274,58 @@ export interface InspectorOptions {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-inspector -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-memory-sqlite -->
+<a id="moonweaveaidsh-experimental-memory-sqlite"></a>
+
+## `@moonweaveai/dsh-experimental-memory-sqlite`
+
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:72`](../packages/experimental/memory-sqlite/src/index.ts)
+
+```ts config-catalog
+/** Provider configuration. */
+export interface Config {
+  /** Explicit Harness home; omitted follows `DSH_HOME`, then `~/.dsh`. */
+  dshHome?: string
+  /**
+   * SQLite file. A relative path resolves below the Harness home, an absolute path is used as given, and `:memory:`
+   * opens an in-process database. Defaults to `memory/memory.sqlite`.
+   */
+  path?: string
+  /** SQLite journal mode; `wal` suits local disks and the others suit filesystems without shared memory. Defaults to `wal`. */
+  journalMode?: JournalMode
+  /** Factor in [0, 1] applied to the score of `untrusted` facts at recall. Defaults to 0.3. */
+  untrustedRecallWeight?: number
+  /** Five-field cron rule for the nightly consolidation of every resident. Defaults to `0 3 * * *`. */
+  consolidationCron?: string
+  /** IANA time zone that `consolidationCron` is evaluated in. Defaults to `UTC`. */
+  consolidationTimeZone?: string
+  /** Maximum candidates each of the text and vector indexes contributes to one recall. Defaults to 200. */
+  candidateLimit?: number
+  /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
+  recencyHalfLifeDays?: number
+  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 30. */
+  decayAfterDays?: number
+  /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each pass. Defaults to 0.5. */
+  decayFactor?: number
+  /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
+  decayFloor?: number
+  /** Enables the vector index through the named model route; omitted, no vector table exists. */
+  embedding?: EmbeddingConfig | undefined
+}
+
+/** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
+export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
+
+/** Names the model route that embeds statements and queries, and the length of its vectors. */
+export interface EmbeddingConfig {
+  /** Model route passed to the {@link MemoryEmbedder}. */
+  model: string
+  /** Number of entries in every vector the route returns. */
+  dimensions: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-memory-sqlite -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-messages -->
 <a id="moonweaveaidsh-experimental-messages"></a>
 
@@ -1529,6 +1581,25 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-ptc-runtime-python -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
+<a id="moonweaveaidsh-experimental-resident"></a>
+
+## `@moonweaveai/dsh-experimental-resident`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/resident/src/index.ts:31`](../packages/experimental/resident/src/index.ts)
+
+```ts config-catalog
+/** Deployment limits of the resident registry. */
+export interface Config {
+  /** Most non-archived residents a deployment can hold; provisioning beyond it fails. */
+  maxResidents: number
+  /** Minutes a work thread may stay idle before it closes. */
+  threadIdleCloseMinutes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text -->
 <a id="moonweaveaidsh-experimental-speech-to-text"></a>
