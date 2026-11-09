@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { SpacePage, type SpacePageProps, type SpaceTranslate } from '../src/client/SpacePage.tsx'
 import { en } from '../src/client/locales.ts'
@@ -13,10 +14,17 @@ import { createSpaceActions, SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
 
 const cleanups: (() => Promise<void>)[] = []
+const hookTimeout = Math.max(15_000, coverageTestTimeoutOptions(process.env[COVERAGE_TEST_TIMEOUT_ENV]).hookTimeout ?? 0)
 afterEach(async () => {
-  cleanup()
-  try { for (const close of cleanups.splice(0).reverse()) await close() } finally { vi.unstubAllEnvs() }
-}, 15_000)
+  const failures: unknown[] = []
+  try {
+    try { cleanup() } catch (error) { failures.push(error) }
+    for (const close of cleanups.splice(0).reverse()) {
+      try { await close() } catch (error) { failures.push(error) }
+    }
+  } finally { vi.unstubAllEnvs() }
+  if (failures.length > 0) throw new AggregateError(failures, 'File preview fixture cleanup failed')
+}, hookTimeout)
 
 const translate: SpaceTranslate = (key, values) => {
   let label: string = en[key]
@@ -40,7 +48,12 @@ async function fixture() {
   })
   const space = await host.space.createSpace('File previews')
   const store = new SpaceScreenStore({ ...host.api, cite: request => track(host.api.cite(request)),
-    setCursor: request => track(host.api.setCursor(request)), addComment: request => track(host.api.addComment(request)) })
+    setCursor: request => track(host.api.setCursor(request)) })
+  const boundActions = createSpaceActions(store)
+  const actions: typeof boundActions = {
+    ...boundActions,
+    comment: (...args) => track(boundActions.comment(...args)),
+  }
   await store.refresh()
   const unused = (): never => { throw new Error('This preview does not open another surface') }
   const resolveContentReference: SpacePageProps['resolveContentReference'] = reference =>
@@ -62,7 +75,7 @@ async function fixture() {
     })())}
     loadDirectories={unused} pickDirectory={unused} loadPermissionPresets={host.loadPermissionPresets}
     renderSlot={unused} renderFactorySlot={renderFactorySlot} loadModels={unused}
-    actions={createSpaceActions(store)} t={translate}
+    actions={actions} t={translate}
     useViewRendererKinds={selector => selector([])}
     useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
     openPage={(id) => { void track(store.selectPage(id)) }} openSession={unused} startChat={unused}

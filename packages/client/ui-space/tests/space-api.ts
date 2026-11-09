@@ -59,8 +59,8 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
     space: ctx.spaceRegistry,
     loadPermissionPresets: async () => ctx.permissionPresets.catalog(),
     dispose: async () => {
-      await ctx.fiber.dispose()
-      await rm(root, { recursive: true, force: true })
+      try { await ctx.fiber.dispose() }
+      finally { await rm(root, { recursive: true, force: true }) }
     },
     api: {
       applyProject: request => call(() => controller.applyProject(request)),
