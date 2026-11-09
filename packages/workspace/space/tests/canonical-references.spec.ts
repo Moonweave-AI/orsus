@@ -8,6 +8,7 @@ import SpaceRegistry from '../src/index.ts'
 import { spaceDomainSpec } from '../src/spec.ts'
 import { spaceReferenceMigration } from '../src/reference-migration.ts'
 import { canonicalReference } from '../src/reference-ledger.ts'
+import { contentReferenceLink } from '../src/references.ts'
 import { VerificationCaseId, VerificationTargetId, verificationTargetRecord } from '../src/verification-records.ts'
 import { referenceClaimRecord, referenceRelationRecord } from '../src/reference-spec.ts'
 import type { ReferenceOwner } from '../src/reference-spec.ts'
@@ -107,6 +108,88 @@ it('retains exact revision and block pins and rejects a replacement batch with a
   expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true }))
     .toEqual(expect.arrayContaining([...selected]))
   expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toHaveLength(2)
+})
+
+it('limits execution declarations to their authorized source and selected input revision', async () => {
+  const { registry, space, source, output, request } = await fixture()
+  const selection = await registry.appendRevision(output.page.id, output.revision.id, {}, {
+    blocks: [{ id: 'notes', type: 'toggle', text: 'Notes',
+      children: [{ id: 'excerpt', type: 'paragraph', text: 'Exact excerpt' }] }],
+  })
+  const later = await registry.appendRevision(output.page.id, selection.id, { text: 'Unselected working copy' })
+  await registry.transitionTask(source.page.id, 'queued', 'owner')
+  const { workSet } = await registry.startRun({ taskPageId: source.page.id, ownerPrincipalId: 'worker', actorId: 'owner',
+    readablePageIds: [output.page.id], inputRevisionIds: [{ pageId: output.page.id, revisionId: selection.id }], toolPreset: 'write' })
+  const owner = { kind: 'declaration' as const, group: 'task-input' as const, principalId: 'owner', scopeId: workSet.id }
+  const target = { toPageId: output.page.id, toSpaceId: space.id, pin: selection.id, anchor: 'excerpt', anchorKind: 'block' as const }
+  const write = { ...request, kind: 'input' as const, owner, references: [target] }
+  const saved = await registry.writeReferences(write)
+  expect(saved).toMatchObject([{ pin: selection.id, anchor: 'excerpt', claims: [{ owner }] }])
+  await expect(registry.writeReferences({ ...write, fromPageId: output.page.id }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'the page is outside the current authorized execution scope' })
+  await expect(registry.writeReferences({ ...write, mode: 'replace', references: [{ ...target, pin: later.id, anchor: null, anchorKind: null }] }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'The target is outside the declaration delegation.' })
+  const admin = await registry.inviteMember(space.id, null, 'Another administrator', 'admin', 'test-password')
+  await expect(registry.writeReferences({ ...write, actorId: admin.principalId, owner: { ...owner, principalId: admin.principalId } }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'The declaration delegation is unavailable.' })
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true }))
+    .toMatchObject([{ pin: selection.id, claims: [{ owner, retractedAt: null }] }])
+})
+
+it('leaves an inaccessible declaration intact until its author can read the target again', async () => {
+  const { registry, space, source, output, request } = await fixture()
+  const member = await registry.inviteMember(space.id, null, 'Declaration author', 'member', 'test-password')
+  const share = { pageId: source.page.id, actorId: 'owner', granteePrincipalId: member.principalId,
+    actions: ['read', 'write'] as const, expiresAt: null, previewId: null }
+  await registry.share({ ...share, previewId: await registry.share(share) })
+  const declaration = { ...request, actorId: member.principalId, kind: 'cite' as const }
+  const [saved] = await registry.writeReferences(declaration)
+  if (saved === undefined) throw new Error('The declaration must be retained before access is revoked')
+  await registry.setAudience(output.page.id, 'private', 'owner')
+
+  const replace = { ...declaration, mode: 'replace' as const, references: [] }
+  const before = registry.getPage(source.page.id)
+  expect(await registry.writeReferences(replace)).toEqual([])
+  expect(registry.getPage(source.page.id)).toEqual(before)
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toMatchObject([
+    { claims: [{ id: saved.id, retractedAt: null }] },
+  ])
+  await registry.setAudience(output.page.id, 'space', 'owner')
+  await registry.writeReferences(replace)
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toEqual([])
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })).toMatchObject([
+    { claims: [{ id: saved.id, retractedBy: member.principalId, retractedAt: expect.any(String) }] },
+  ])
+})
+
+it('requires page read access for nested content links and page buttons and write access for task buttons', async () => {
+  const { registry, space, source, output } = await fixture()
+  const member = await registry.inviteMember(space.id, null, 'Block author', 'member', 'test-password')
+  const document = await registry.createPage({ spaceId: space.id, actorId: member.principalId, title: 'Author document',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Previous revision' })
+  await registry.setAudience(output.page.id, 'private', 'owner')
+  const link = { id: 'link', type: 'linkedContent' as const, url: contentReferenceLink({ type: 'page', spaceId: space.id,
+    pageId: output.page.id, revisionId: output.revision.id }), label: 'Exact output', display: 'reference' as const, width: 'full' as const }
+  const open = { id: 'open', type: 'button' as const, label: 'Open output', action: { kind: 'open-page' as const, pageId: output.page.id } }
+  const start = { id: 'start', type: 'button' as const, label: 'Start work', action: { kind: 'start-task' as const, taskPageId: source.page.id } }
+  const nested = [{ id: 'details', type: 'toggle' as const, text: 'Details', children: [link] }]
+  const edit = (blocks: Parameters<SpaceRegistry['editBlocks']>[2]) =>
+    registry.editBlocks(document.page.id, document.revision.id, blocks, member.principalId)
+  await expect(edit(nested)).rejects.toMatchObject({ code: 'page/forbidden' })
+  await expect(edit([open])).rejects.toMatchObject({ code: 'page/forbidden' })
+  await expect(edit([start])).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(registry.listRevisions(document.page.id)).toEqual([document.revision])
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: document.page.id, history: true })).toEqual([])
+
+  await registry.setAudience(output.page.id, 'space', 'owner')
+  const share = { pageId: source.page.id, actorId: 'owner', granteePrincipalId: member.principalId,
+    actions: ['read', 'write'] as const, expiresAt: null, previewId: null }
+  await registry.share({ ...share, previewId: await registry.share(share) })
+  const revised = await edit([...nested, open, start])
+  expect(revised.blocks).toEqual([...nested, open, start])
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: document.page.id })).toMatchObject([
+    { toPageId: output.page.id, pin: output.revision.id, claims: [{ occurrence: { sourceRevisionId: revised.id } }] },
+  ])
 })
 
 it('keeps an active run’s evidence claim through refused replacement and closure', async () => {

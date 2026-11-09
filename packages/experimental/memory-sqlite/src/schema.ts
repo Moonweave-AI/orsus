@@ -13,7 +13,7 @@ import { MemorySqliteError } from './errors.ts'
  * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
  * {@link MIGRATIONS} and raises this constant by one. A file with a larger stored version is refused, never opened.
  */
-export const MEMORY_SQLITE_SCHEMA_VERSION = 1
+export const MEMORY_SQLITE_SCHEMA_VERSION = 2
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
@@ -90,6 +90,18 @@ export const MIGRATIONS: readonly Migration[] = [
         CREATE INDEX episodes_by_session ON episodes (resident, session, from_seq);
         CREATE VIRTUAL TABLE facts_fts USING fts5 (statement, fact_id UNINDEXED, tokenize = 'trigram');
         CREATE VIRTUAL TABLE episodes_fts USING fts5 (summary, episode_id UNINDEXED, tokenize = 'trigram');
+      `)
+    },
+  },
+  {
+    version: 2,
+    up(db) {
+      db.exec(`
+        CREATE TABLE extraction_receipts (
+          id          TEXT PRIMARY KEY,
+          input_hash  TEXT NOT NULL,
+          fact_ids    TEXT NOT NULL
+        ) STRICT;
       `)
     },
   },

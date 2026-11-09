@@ -7,6 +7,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/dsh-tools'
+import { ResidentEpisodes, type EpisodeExtractionConfig } from './episodes.ts'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { ResidentDisplayNameResolver } from './context.ts'
@@ -47,15 +49,28 @@ export interface Config {
   maxResidents: number
   /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
+  /** Enable bounded automatic episode extraction with a dedicated model route. */
+  episodeExtraction?: EpisodeExtractionConfig | undefined
 }
 
 /** Limits as written in cordis.yml; absent fields take the defaults of {@link Config}. */
-export type ConfigInput = Partial<Config>
+export type ConfigInput = Partial<Omit<Config, 'episodeExtraction'>> & {
+  episodeExtraction?: (Pick<EpisodeExtractionConfig, 'provider' | 'model'> & Partial<EpisodeExtractionConfig>) | undefined
+}
 
 /** Loader config. */
 export const Config: z<ConfigInput, Config> = z.object({
   maxResidents: z.number().step(1).min(1).default(24),
   threadIdleCloseMinutes: z.number().step(1).min(1).default(120),
+  episodeExtraction: z.union([z.object({
+    provider: z.string().min(1).required(),
+    model: z.string().min(1).required(),
+    turnMinChars: z.number().step(1).min(1).default(12_000),
+    excerptMaxChars: z.number().step(1).min(128).default(24_000),
+    maxOutputTokens: z.number().step(1).min(1).default(2_048),
+    maxFacts: z.number().step(1).min(1).default(16),
+    maxCommitments: z.number().step(1).min(1).default(8),
+  }), z.const(undefined)]),
 })
 
 /** Same-process dependencies of a resident plugin built by {@link createResidentPlugin}. */
@@ -112,10 +127,42 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 
 async function start(ctx: Context, config: Config, options: ResidentPluginOptions): Promise<void> {
+  const extraction = config.episodeExtraction
+  if (extraction !== undefined) {
+    const llm = ctx.get('llm')
+    if (llm === undefined) throw new Error('Resident episode extraction requires ctx.llm.')
+    for (const service of ['agents', 'agentPresets', 'agentDefaultModel', 'sessions', 'sessionPersistence', 'systemPrompt', 'tools'] as const) {
+      if (ctx.get(service) === undefined) throw new Error(`Resident episode extraction requires ctx.${service}.`)
+    }
+    if (!ctx.get('memory')?.supportsExtraction) throw new Error('Resident episode extraction requires atomic memory extraction support.')
+    await llm.resolveCallConfig({
+      provider: extraction.provider, model: extraction.model, maxTokens: extraction.maxOutputTokens,
+    })
+  }
   const domain = await ctx.storageDomain.open(residentDomainSpec, residentCharterMigration)
-  const lifecycle: { threads?: ResidentThreads; memory?: ResidentMemoryProvider; registry?: ResidentRegistry } = {}
+  const lifecycle: {
+    threads?: ResidentThreads
+    memory?: ResidentMemoryProvider
+    registry?: ResidentRegistry
+    episodes?: ResidentEpisodes
+  } = {}
+  const maintenance = extraction === undefined ? undefined : {
+    config: extraction,
+    owner: ctx.plugin({ name: 'resident-maintenance-owner', apply: () => undefined }),
+  }
+  let stopping: Promise<void> | undefined
+  const stopExtraction = () => stopping ??= lifecycle.episodes?.close()
+  if (maintenance !== undefined) {
+    ctx.effect(function* () {
+      // The worker aborts and drains before the factory owner unwinds its effects.
+      yield maintenance.owner.dispose
+      yield stopExtraction
+    }, 'resident.maintenance')
+  }
   ctx.effect(() => async () => {
-    await Promise.all([lifecycle.threads?.dispose(), lifecycle.memory?.close(), lifecycle.registry?.closeCharters()])
+    await Promise.all([
+      stopExtraction(), lifecycle.threads?.dispose(), lifecycle.memory?.close(), lifecycle.registry?.closeCharters(),
+    ])
     lifecycle.registry?.dispose()
     await domain.close()
   }, 'resident.storage')
@@ -130,10 +177,14 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     idleCloseMs: config.threadIdleCloseMinutes * 60_000,
     clock: options.clock,
     humanDisplayName: options.humanDisplayName,
+    extractionEnabled: extraction !== undefined,
   })
   lifecycle.threads = threads
   lifecycle.registry = registry
   lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
   ctx.provide('residents', registry)
   ctx.provide('residentCharters', registry)
+  if (maintenance !== undefined) {
+    lifecycle.episodes = new ResidentEpisodes(ctx, maintenance.owner.ctx, domain, threads, options.clock, maintenance.config)
+  }
 }

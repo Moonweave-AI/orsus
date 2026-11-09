@@ -2,7 +2,7 @@
 import { Context } from '@moonweaveai/cordis'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { describe, expect, it } from 'vitest'
-import { FactId, MemoryError, MemoryService, ResidentId, type MemoryWrite } from '../src/index.ts'
+import { ExtractionId, FactId, MemoryError, MemoryService, ResidentId, type MemoryWrite } from '../src/index.ts'
 import { InMemoryMemory } from './in-memory-memory.ts'
 
 const alice = ResidentId('alice')
@@ -38,6 +38,20 @@ it('diagnoses providers that inherit the unsupported exact lookup', async () => 
     const id = FactId('check')
     await expect(MemoryService.prototype.hasCurrentFact.call(memory, alice, id))
       .rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST', fact: id })
+  } finally {
+    await fiber.dispose()
+  }
+})
+
+it('refuses an extraction on a provider without atomic extraction support', async () => {
+  const { memory, fiber } = await provider()
+  try {
+    expect(memory.supportsExtraction).toBe(false)
+    await expect(memory.commitExtraction({
+      id: ExtractionId('unsupported'),
+      episode: { resident: alice, session: source.session, fromSeq: 1, toSeq: 7, summary: 'Work', commitments: [] },
+      facts: [],
+    })).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
   } finally {
     await fiber.dispose()
   }

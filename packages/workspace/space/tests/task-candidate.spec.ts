@@ -410,6 +410,53 @@ it('retains unapproved candidate-only evidence and its ancestors after another c
     .toEqual([{ pageId: extra.page.id, revisionId: extra.revision.id, anchor: null }])
 })
 
+it('sweeps expired unretained trash by Space while keeping accepted run output revisions', async () => {
+  const { registry, ctx, pool } = await boot()
+  const space = await registry.createSpace('Run retention')
+  const other = await registry.createSpace('Other Space')
+  const prose = { bodyKind: 'prose', mediaType: 'text/plain' } as const
+  const folder = await registry.createPage({ ...prose, spaceId: space.id, title: 'Run folder', kind: 'content' })
+  const output = await registry.createPage({ ...prose, spaceId: space.id, parentId: folder.page.id, title: 'Run result', kind: 'content' })
+  const disposable = await registry.createPage({ ...prose, spaceId: space.id, title: 'Discarded notes', kind: 'content', text: 'Disposable' })
+  const unrelated = await registry.createPage({ ...prose, spaceId: other.id, title: 'Other discarded notes', kind: 'content' })
+  const task = await registry.createPage({ ...prose, spaceId: space.id, title: 'Finish result', kind: 'task' })
+  await registry.transitionTask(task.page.id, 'queued', 'owner')
+  const { run } = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: 'worker',
+    readablePageIds: [], writablePageIds: [output.page.id], toolPreset: 'write' })
+  const written = await registry.appendRevision(output.page.id, output.revision.id, { text: 'Result produced during run' })
+  await registry.appendOutput(run.id, written.id)
+  await registry.submitRun(run.id)
+  const receipt = await registry.acceptRun(run.id, 'owner', 'Independently reviewed the run')
+  expect(receipt.artifacts).toEqual([])
+  expect(registry.getRun(run.id).outputRevisionIds).toEqual([written.id])
+
+  const trashedOutput = await registry.trashPage(output.page.id)
+  const trashedFolder = await registry.trashPage(folder.page.id)
+  const trashedUnrelated = await registry.trashPage(unrelated.page.id)
+  const trashed = await registry.trashPage(disposable.page.id)
+  const { trashedAt } = trashed
+  if (trashedAt === null) throw new Error('Trash must record its start time')
+  const disposableAt = Date.parse(trashedAt)
+  const otherTrashTimes = [trashedOutput, trashedFolder, trashedUnrelated].map((page) => {
+    if (page.trashedAt === null) throw new Error('Trash must record its start time')
+    return Date.parse(page.trashedAt)
+  })
+  const retentionMs = 30 * 24 * 60 * 60 * 1000
+  expect(await registry.sweepTrash(space.id, new Date(disposableAt + retentionMs).toISOString())).toBe(0)
+  const allExpiredAt = Math.max(disposableAt, ...otherTrashTimes) + retentionMs + 1
+  expect(await registry.sweepTrash(space.id, new Date(allExpiredAt).toISOString())).toBe(1)
+  expect(registry.getPage(disposable.page.id)?.lifecycle).toBe('purged')
+  expect(registry.getPage(unrelated.page.id)?.lifecycle).toBe('trashed')
+
+  await ctx.fiber.dispose()
+  const { registry: restored } = await boot(pool)
+  expect(restored.getPage(folder.page.id)?.lifecycle).toBe('trashed')
+  expect(restored.getPage(output.page.id)?.lifecycle).toBe('trashed')
+  expect(restored.listRevisions(output.page.id)).toContainEqual(expect.objectContaining({ id: written.id, text: written.text }))
+  expect(restored.listRevisions(disposable.page.id)).toContainEqual(expect.objectContaining({ id: disposable.revision.id, text: null }))
+  expect(restored.getAcceptanceDecision(run.id)?.id).toBe(receipt.id)
+})
+
 it('withholds observed evidence pins after the reader loses access to the source or task', async () => {
   const { registry } = await boot(), space = await registry.createSpace('Retention access')
   const source = await registry.createPage({ spaceId: space.id, title: 'Observed input',
