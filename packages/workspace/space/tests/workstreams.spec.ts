@@ -432,6 +432,127 @@ describe('logical project and formal plan ledger', () => {
       .rejects.toMatchObject({ code: 'page/revision-conflict' })
   })
 
+  it('validates project roles and derives participants from current member and agent access after reopen', async () => {
+    const { ctx, registry, pool } = await boot()
+    const space = await registry.createSpace('Research')
+    const other = await registry.createSpace('Other Space')
+    const editor = await registry.inviteMember(space.id, null, 'Editor', 'member', 'fixture-password')
+    const human = await registry.inviteMember(space.id, null, 'Researcher', 'member', 'fixture-password')
+    const removed = await registry.inviteMember(space.id, null, 'Departed researcher', 'member', 'fixture-password')
+    const external = await registry.inviteMember(other.id, null, 'External viewer', 'member', 'fixture-password')
+    await registry.bindAccount(human.principalId, 'Researcher', 'researcher-account')
+    await registry.removeMember(space.id, 'owner', removed.principalId)
+    await registry.setMember(other.id, editor.principalId, 'member')
+    const agent = (spaceId: string, name: string) => registry.upsertAgent({ spaceId, name, duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const local = await agent(space.id, 'Local analyst')
+    const archived = await agent(space.id, 'Archived analyst')
+    const foreign = await agent(other.id, 'Foreign analyst')
+    const deleted = await agent(space.id, 'Removed analyst')
+    await registry.setAgentStatus(archived.id, 'archived')
+    await registry.deletePage(deleted.pageId)
+    await registry.setAudience(local.pageId, 'private', 'owner')
+    const shareRead = async (pageId: string, granteePrincipalId: string) => {
+      const input = { pageId, granteePrincipalId, actorId: 'owner', actions: ['read'] as const, expiresAt: null, previewId: null }
+      await registry.share({ ...input, previewId: await registry.share(input) })
+    }
+    await shareRead(foreign.pageId, editor.principalId)
+
+    const created = await registry.applyProject({ spaceId: space.id, actorId: editor.principalId, requestId: 'create-project',
+      action: 'create', project: { title: 'Measurements' } })
+    const update = { spaceId: space.id, actorId: editor.principalId, requestId: 'update-roster', action: 'update' as const,
+      projectId: created.projectId, expectedRevision: created.revision }
+    const before = registry.getPage(created.projectId)
+    for (const project of [{ leadPersonId: removed.principalId }, { memberPersonIds: [local.id] }]) {
+      await expect(registry.applyProject({ ...update, project })).rejects.toMatchObject({
+        code: 'page/forbidden', message: 'project people must be active human members of this space',
+      })
+    }
+    for (const unavailable of [archived, foreign]) {
+      await expect(registry.applyProject({ ...update, project: { agentBindings: [{ agentId: unavailable.id, role: 'Analyst' }] } }))
+        .rejects.toMatchObject({ code: 'page/forbidden', message: 'the project agent is unavailable' })
+    }
+    await expect(registry.applyProject({ ...update, project: { agentBindings: [{ agentId: deleted.id, role: 'Analyst' }] } }))
+      .rejects.toMatchObject({ code: 'page/not-found' })
+    const roster = { leadPersonId: human.principalId, memberPersonIds: [human.principalId],
+      agentBindings: [{ agentId: local.id, role: 'Analyst' }] }
+    await expect(registry.applyProject({ ...update, project: roster }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'the page grant does not allow that' })
+    expect(registry.getPage(created.projectId)).toEqual(before)
+    await shareRead(local.pageId, editor.principalId)
+    const updated = await registry.applyProject({ ...update, project: roster })
+    expect(updated).toMatchObject({ ...roster, revision: created.revision + 1, participantCounts: { total: 2, human: 1, ai: 1 } })
+    await shareRead(created.projectId, external.principalId)
+    await shareRead(local.pageId, external.principalId)
+    expect(registry.resolveReadableRevision(local.pageId, external.principalId)?.id).toBeDefined()
+    expect(registry.projectOverview(created.projectId, external.principalId).participants).toEqual([])
+
+    await registry.trashPage(local.pageId)
+    await ctx.fiber.dispose()
+    const { registry: restored } = await boot(pool)
+    expect(restored.getPage(local.pageId)?.lifecycle).toBe('trashed')
+    expect(restored.projectOverview(created.projectId, 'owner')).toMatchObject({ ...roster, revision: updated.revision,
+      participants: [{ principalId: human.principalId, kind: 'human', roles: ['lead', 'member'] }],
+      participantCounts: { total: 1, human: 1, ai: 0 } })
+  })
+
+  it('binds readable local pages and active local mounts without committing denied resources', async () => {
+    const { ctx, registry, pool } = await boot()
+    const space = await registry.createSpace('Local Resources')
+    const other = await registry.createSpace('Other Space')
+    const editor = await registry.inviteMember(space.id, null, 'Editor', 'member', 'fixture-password')
+    const guest = await registry.inviteMember(space.id, null, 'Guest', 'guest', 'fixture-password')
+    const project = await registry.applyProject({ spaceId: space.id, actorId: editor.principalId, requestId: 'create-project',
+      action: 'create', project: { title: 'Measurements' } })
+    const evidence = await task(registry, space.id, 'Private evidence')
+    const deleted = await task(registry, space.id, 'Removed evidence')
+    const foreign = await task(registry, other.id, 'Foreign evidence')
+    await registry.setMember(other.id, editor.principalId, 'member')
+    await registry.setAudience(evidence, 'private', 'owner')
+    await registry.deletePage(deleted)
+    const active = await registry.attachMount(space.id, 'local-workspace', 'Active mount', null)
+    const detached = await registry.attachMount(space.id, 'old-workspace', 'Detached mount', null)
+    const otherMount = await registry.attachMount(other.id, 'other-workspace', 'Foreign mount', null)
+    await registry.detachMount(detached.id)
+    const share = async (pageId: string, granteePrincipalId: string, actions: readonly ('read' | 'write')[]) => {
+      const input = { pageId, granteePrincipalId, actorId: 'owner', actions, expiresAt: null, previewId: null }
+      await registry.share({ ...input, previewId: await registry.share(input) })
+    }
+    await share(project.projectId, guest.principalId, ['read', 'write'])
+    const bind = { spaceId: space.id, projectId: project.projectId, actorId: editor.principalId,
+      expectedRevision: project.revision, action: 'bind_resource' as const }
+    const pageRef = { id: 'source', type: 'page' as const, objectId: evidence, label: 'Evidence', version: null }
+    const mountRef = { id: 'workspace', type: 'mount' as const, objectId: active.id, label: 'Active mount', version: null }
+    const before = registry.getPage(project.projectId)
+    await expect(registry.applyProject({ ...bind, requestId: 'bind-evidence', resource: pageRef }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'the page grant does not allow that' })
+    await expect(registry.applyProject({ ...bind, requestId: 'bind-deleted', resource: { ...pageRef, objectId: deleted } }))
+      .rejects.toMatchObject({ code: 'page/not-found', message: 'the project resource is unavailable' })
+    await expect(registry.applyProject({ ...bind, requestId: 'bind-foreign', resource: { ...pageRef, objectId: foreign } }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'project resources must belong to this space' })
+    for (const unavailable of [detached, otherMount]) {
+      const resource = { ...mountRef, objectId: unavailable.id }
+      await expect(registry.applyProject({ ...bind, requestId: `bind-${unavailable.id}`, resource }))
+        .rejects.toMatchObject({ code: 'page/forbidden', message: 'the project mount is unavailable' })
+    }
+    await expect(registry.applyProject({ ...bind, actorId: guest.principalId, requestId: 'guest-mount', resource: mountRef }))
+      .rejects.toMatchObject({ code: 'forbidden', message: 'a guest cannot change this space' })
+    expect(registry.getPage(project.projectId)).toEqual(before)
+
+    await share(evidence, editor.principalId, ['read'])
+    const bound = await registry.applyProject({ ...bind, requestId: 'bind-evidence', resource: pageRef })
+    const withMount = await registry.applyProject({ ...bind, expectedRevision: bound.revision,
+      requestId: 'bind-mount', resource: mountRef })
+    expect(withMount.resourceRefs).toEqual([pageRef, mountRef])
+    await registry.revoke(evidence, editor.principalId)
+    await ctx.fiber.dispose()
+    const { registry: restored } = await boot(pool)
+    expect(restored.projectOverview(project.projectId, 'owner')).toMatchObject({
+      revision: project.revision + 2, resourceRefs: [pageRef, mountRef],
+    })
+    expect(restored.projectOverview(project.projectId, editor.principalId).resourceRefs).toEqual([mountRef])
+  })
+
   it('binds and unlinks existing resources while archive and restore retain page and task identities', async () => {
     const { registry } = await boot()
     const space = await registry.createSpace('Research')
