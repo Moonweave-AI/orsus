@@ -41,12 +41,17 @@
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Exact affected coverage passed 1193 tests with one skip and one inherited 15-second timeout. The timed-out scenario passed an isolated instrumented retry. Six changed files still miss 100%. Client entry reached 99.13% lines and 96.77% branches; the Registry reached 97.10% lines and 91.52% branches. The next Client tests target the mounted database table. Independently reviewed mounted Form, Calendar and Timeline tests passed 16 cases with scoped TypeScript. Matching coverage maps now project 347/404 DatabaseView lines and 524/624 branch paths; exact whole affected gate remains open. Independently reviewed SQLite autosave conflict recovery and mounted membership authorization tests passed their focused gates. Reviewed mounted file preview verifies real PNG bytes and revision-bound rectangle annotation. Reviewed MountForm test verifies catalog retry, a real attach/browse/detach and persisted state. Independently reviewed Board/List coverage projects 354/404 DatabaseView lines and 541/624 branches against matching source."
+   "note": "Exact affected coverage passed 1193 tests with one skip and one inherited 15-second timeout. The timed-out scenario passed an isolated instrumented retry. Six changed files still miss 100%. Client entry reached 99.13% lines and 96.77% branches; the Registry reached 97.10% lines and 91.52% branches. The next Client tests target the mounted database table. Independently reviewed mounted Form, Calendar and Timeline tests passed 16 cases with scoped TypeScript. Matching coverage maps now project 347/404 DatabaseView lines and 524/624 branch paths; exact whole affected gate remains open. Independently reviewed SQLite autosave conflict recovery and mounted membership authorization tests passed their focused gates. Reviewed mounted file preview verifies real PNG bytes and revision-bound rectangle annotation. Reviewed MountForm test verifies catalog retry, a real attach/browse/detach and persisted state. Independently reviewed Board/List coverage projects 354/404 DatabaseView lines and 541/624 branches against matching source. Reviewed mounted property button authorization covers inherited and owned properties, revocation and partial receipts."
   },
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
    "note": "Independent review approved the per-Peer transport restrictions and final test-only follow-up. Built Node and Worker loader smokes, 7 artifact gates, 2 build aggregates and all 43 doc gates passed. Exact affected run passed 1417 tests with one skip. Focused adapter coverage is 100%; inherited Registry is at 96.20% lines and 90.20% branches before the latest shared tests. Merge-forward kept auth source and integrated persistence records identical; six owning catalog/graph checks passed. Expanded exact Registry scope passed 751 tests with one skip. Registry improved to 96.97% lines, 91.55% branches, 94.52% statements and 97.97% functions. No mapped auth changes are uncovered."
+  },
+  "space-registry-coverage-team-dispatch": {
+   "branch": "org/P1/space-registry-coverage-team-dispatch",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-team-dispatch",
+   "note": "Tests only, with actual collaborator grants and durable SQLite state."
   }
  },
  "parked": {},
@@ -125,7 +130,8 @@
   "Independent reproduction found an inherited trusted-Host ledger validation gap in recordTaskEvidenceRead. A direct caller with access to both Spaces can provide a foreign page revision labeled with the producer Space. The shipped native writer rejects this through stored page and work-set scope checks. No default native or remote bypass was demonstrated. The test-only tranche leaves Registry source frozen.",
   "Scheduled scoped workstream participant and resource permission tests, while U1-1 resumes saved-view coverage.",
   "Scheduled a focused native project tool test tranche for the inherited controller coverage gate.",
-  "Merged reviewed workstream participant and resource grants plus real native project tool tests. Lead verified 72 focused tests and both build aggregates."
+  "Merged reviewed workstream participant and resource grants plus real native project tool tests. Lead verified 72 focused tests and both build aggregates.",
+  "Scheduled a scoped Registry collaborator notification and Send reservation test tranche."
  ],
  "extra": {
   "clock-port-1": {
@@ -416,6 +422,22 @@
     "U1-1"
    ],
    "reason": "The shared controller file still lacks native project tool coverage."
+  },
+  "space-registry-coverage-team-dispatch": {
+   "title": "Cover Registry collaborator messaging and Send reservation",
+   "deps": [
+    "space-registry-coverage-workstream-acl"
+   ],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Exercise real teammate notification authorization and durable Send reservations with a scoped source Session and normalized context.",
+   "verify": "Run owning focused specs, scoped source TypeScript and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1"
+   ],
+   "reason": "Registry coverage remains incomplete for organization messaging and scoped dispatch."
   }
  },
  "approvedDecisions": {
