@@ -637,6 +637,49 @@ describe('space writes on SQLite', () => {
     expect(registry.snapshot(space.id).runs).toHaveLength(0)
   })
 
+  it('preserves task state on repeated stage labels and enforces run transitions across reopen', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    const member = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const task = await registry.createPage({ spaceId: space.id, title: 'Review measurements', kind: 'task',
+      bodyKind: 'prose', mediaType: 'text/plain', assigneeAgentId: member.id })
+    await registry.transitionTask(task.page.id, 'queued', 'owner')
+    const { run } = await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: member.id, actorId: 'owner',
+      readablePageIds: [], toolPreset: 'read', hold: true })
+    const queued = registry.getPage(task.page.id)
+    expect(queued?.status).toBe('queued')
+    await expect(registry.setRunPhase(run.id, 'waiting', 'Too early', null))
+      .rejects.toMatchObject({ code: 'illegal-transition', message: 'cannot move a run from starting to waiting' })
+    const labeled = await registry.setRunPhase(run.id, 'starting', 'Preparing', null, { expectedRevision: run.revision })
+    expect(labeled).toEqual({ ...run, revision: run.revision + 1, stageLabel: 'Preparing' })
+    expect(await registry.setRunPhase(run.id, 'starting', 'Preparing', null, { expectedRevision: labeled.revision })).toEqual(labeled)
+    expect(registry.getPage(task.page.id)).toEqual(queued)
+    await expect(registry.setRunPhase(run.id, 'running', null, null, { expectedRevision: run.revision }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict' })
+    const running = await registry.setRunPhase(run.id, 'running', 'Reviewing', null, { expectedRevision: labeled.revision })
+    const paused = await registry.setRunPhase(run.id, 'paused', 'Paused', null, { expectedRevision: running.revision })
+    expect(paused).toMatchObject({ phase: 'paused', endedAt: null })
+    expect(registry.getPage(task.page.id)?.status).toBe('paused')
+    const resumed = await registry.setRunPhase(run.id, 'running', 'Resumed', null, { expectedRevision: paused.revision })
+    const submitted = await registry.submitRun(run.id, null, null, { expectedRevision: resumed.revision })
+    await expect(registry.setRunPhase(run.id, 'waiting', null, null, { expectedRevision: submitted.revision }))
+      .rejects.toMatchObject({ code: 'illegal-transition' })
+    expect(registry.getRun(run.id)).toEqual(submitted)
+    const cancelled = await registry.setRunPhase(run.id, 'cancelled', null, null, { expectedRevision: submitted.revision })
+    expect(cancelled.endedAt).not.toBeNull()
+    await expect(registry.setRunPhase(run.id, 'running', null, null))
+      .rejects.toMatchObject({ code: 'illegal-transition' })
+
+    const restored = await reopen()
+    expect(restored.getRun(run.id)).toEqual(cancelled)
+    expect(restored.getPage(task.page.id)?.status).toBe('cancelled')
+    expect(restored.listChecks(run.id)).toEqual([])
+    using database = new DatabaseSync(join(directory, 'space.db'))
+    const stages = database.prepare(`SELECT json_extract(value, '$.phase') AS phase FROM u_space_stage_events
+      WHERE json_extract(value, '$.runId') = ? ORDER BY phase`).all(run.id)
+    expect(stages.map(stage => stage.phase)).toEqual(['cancelled', 'paused', 'running', 'running', 'starting', 'submitted'])
+  })
+
   it('publishes a database only after its columns and first view are durable and resumes the same creation', async () => {
     const { registry, space, directory, reopen } = await boot()
     const input = { spaceId: space.id, actorId: 'owner', title: 'Measurements', kind: 'organization' as const,
@@ -1002,6 +1045,62 @@ describe('space writes on SQLite', () => {
     expect(registry.getPage(task.page.id)?.kind).toBe('task')
     expect(registry.getPage(agent.pageId)?.kind).toBe('agent')
     await expect(registry.setProperty(agent.pageId, own.propertyId, 'wrong page', 'owner', null)).rejects.toMatchObject({ code: 'page/not-found' })
+  })
+
+  it('removes only the confirmed database column and its dependent values, triggers, and view fields', async () => {
+    const { registry, space, reopen } = await boot()
+    const prose = { spaceId: space.id, bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const database = await registry.createPage({ ...prose, title: 'Measurements', kind: 'organization' })
+    const initial = await registry.defineDatabase(database.page.id, [{ name: 'Old total', type: 'number' }], 'owner')
+    const [removed] = initial.database.properties
+    if (removed === undefined) throw new Error('The first column is required')
+    const keep = await saveProperty(registry, { pageId: database.page.id, scope: 'database', name: 'Latest total',
+      type: 'number', actorId: 'owner', expectedRevision: initial.database.revision })
+    const first = await registry.createPage({ ...prose, parentId: database.page.id, title: 'First result', kind: 'content' })
+    const second = await registry.createPage({ ...prose, parentId: database.page.id, title: 'Second result', kind: 'content' })
+    await registry.setProperty(first.page.id, removed.id, '4', 'owner', null)
+    await registry.setProperty(second.page.id, removed.id, '8', 'owner', null)
+    await registry.setProperty(first.page.id, keep.propertyId, '12', 'owner', null)
+
+    const member = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: '', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' } })
+    const removedTrigger = await registry.addTrigger(space.id, database.page.id, removed.id, member.id)
+    const keptTrigger = await registry.addTrigger(space.id, database.page.id, keep.propertyId, member.id)
+    const board = await registry.saveView({ ...initial.view, kind: 'board', name: 'Old totals',
+      filterPropertyId: removed.id, filterEquals: '4', sortPropertyId: removed.id, groupPropertyId: keep.propertyId })
+    const chart = await registry.saveView({ ...initial.view, kind: 'chart', name: 'Old chart', chartPropertyId: removed.id })
+    const keepView = await registry.saveView({ ...initial.view, kind: 'board', name: 'Latest totals',
+      filterPropertyId: keep.propertyId, filterEquals: '12', sortPropertyId: keep.propertyId, groupPropertyId: keep.propertyId })
+    const other = await registry.createPage({ ...prose, title: 'Forecast', kind: 'organization' })
+    const otherDatabase = await registry.defineDatabase(other.page.id, [{ name: 'Old total', type: 'number' }], 'owner')
+    await registry.updateSettings(space.id, space.settings.revision, { confirm: { ...space.settings.confirm, edit: 'confirm' } })
+    const request = { pageId: database.page.id, scope: 'database' as const, propertyId: removed.id,
+      actorId: 'owner', expectedRevision: keep.revision }
+    await expect(registry.removePropertyDefinition({ ...request, expectedRevision: initial.database.revision }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict' })
+    const preview = await registry.removePropertyDefinition(request)
+    expect(preview).toMatchObject({ previewId: expect.any(String), revision: null })
+    const before = registry.snapshot(space.id)
+    expect(before.propertyValues.filter(value => value.propertyId === removed.id)).toHaveLength(2)
+    expect(before.triggers.map(trigger => trigger.id)).toEqual(expect.arrayContaining([removedTrigger, keptTrigger]))
+    expect(before.views.find(view => view.id === board.id)).toEqual(board)
+    expect(before.views.find(view => view.id === chart.id)).toEqual(chart)
+    expect(await registry.removePropertyDefinition({ ...request, previewId: preview.previewId }))
+      .toEqual({ revision: keep.revision + 1, previewId: null })
+    await expect(registry.removePropertyDefinition({ ...request, expectedRevision: keep.revision + 1 }))
+      .rejects.toMatchObject({ code: 'page/not-found' })
+
+    const restored = await reopen()
+    const after = restored.snapshot(space.id)
+    expect(after.databases.find(schema => schema.pageId === database.page.id))
+      .toMatchObject({ revision: keep.revision + 1, properties: [{ id: keep.propertyId }] })
+    expect(after.propertyValues).toMatchObject([{ pageId: first.page.id, propertyId: keep.propertyId, text: '12' }])
+    expect(after.triggers.map(trigger => trigger.id)).toEqual([keptTrigger])
+    expect(after.views.find(view => view.id === board.id))
+      .toEqual({ ...board, filterPropertyId: null, filterEquals: null, sortPropertyId: null })
+    expect(after.views.find(view => view.id === chart.id)).toEqual({ ...chart, chartPropertyId: null })
+    expect(after.views.find(view => view.id === keepView.id)).toEqual(keepView)
+    expect(after.views.find(view => view.id === otherDatabase.view.id)).toEqual(otherDatabase.view)
   })
 
   it('edits file and external page metadata without replacing their bodies', async () => {
