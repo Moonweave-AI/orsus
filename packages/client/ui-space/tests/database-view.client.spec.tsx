@@ -3,7 +3,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ComponentProps } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
@@ -40,7 +40,7 @@ function translate(key: SpaceKey, values?: Record<string, string | number>): str
   return text
 }
 
-async function database() {
+async function database(options: { readonlySchema?: boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'cantilune-database-view-'))
   const ctx = new Context()
   resources.push({ ctx, root })
@@ -139,12 +139,12 @@ async function database() {
         values={snapshot.propertyValues}
         properties={snapshot.databases.find(item => item.pageId === page.id)?.properties ?? []}
         schemaRevision={snapshot.databases.find(item => item.pageId === page.id)?.revision ?? 0}
-        onSaveProperty={(input) => {
+        {...(options.readonlySchema === true ? {} : { onSaveProperty: (input: Parameters<NonNullable<ComponentProps<typeof SpaceDatabaseView>['onSaveProperty']>>[0]) => {
           const result = controller.savePropertyDefinition({ ...input, pageId: page.id, scope: 'database', actorId: 'owner' })
             .then((saved) => { refresh(); return saved.previewId === null }, () => false)
           pending = result.then(() => {})
           return result
-        }}
+        } })}
         onRemoveProperty={(propertyId, expectedRevision) => {
           const result = controller.removePropertyDefinition({ propertyId, expectedRevision, pageId: page.id, scope: 'database', actorId: 'owner' })
             .then((saved) => { refresh(); return saved.previewId === null }, () => false)
@@ -1491,4 +1491,56 @@ it('keeps status independent and persists an optional assignee column per view',
   expect(screen.getByRole('columnheader', { name: 'Measurement' })).toBeTruthy()
   expect(host.ctx.spaceRegistry.snapshot(host.space.id).views[0]!.titleName).toBe('Measurement')
   expect(host.ctx.spaceRegistry.snapshot(host.space.id).databases[0]!.properties).toHaveLength(2)
+})
+
+it('submits a saved view once, ignores IME Enter, and drops a cell edit abandoned while it saves', async () => {
+  const host = await database()
+  const saveView = vi.spyOn(host.controller, 'saveView')
+  fireEvent.click(screen.getByRole('button', { name: en['database.saveView'] }))
+  fireEvent.change(screen.getByRole('textbox', { name: en['database.viewName'] }), { target: { value: 'Once only' } })
+  const form = screen.getByRole('textbox', { name: en['database.viewName'] }).closest('form')
+  if (form === null) throw new Error('The saved view name is not inside its form')
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+  await act(async () => { await host.settled() })
+  expect(saveView).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('tab', { name: 'Once only' }).getAttribute('aria-selected')).toBe('true')
+
+  const propertyId = host.definition.database.properties[0]!.id
+  await host.controller.submitForm({ actorId: 'owner', databasePageId: host.page.id, title: 'Probe', values: [{ propertyId, text: '4' }] })
+  await act(async () => { host.refresh() })
+  const setProperty = vi.spyOn(host.controller, 'setProperty')
+  const input = screen.getByRole('spinbutton', { name: 'Reading' })
+  input.focus()
+  fireEvent.change(input, { target: { value: '8' } })
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(document.activeElement).toBe(input)
+  expect(setProperty).not.toHaveBeenCalled()
+
+  await act(async () => {
+    fireEvent.blur(input)
+    fireEvent.blur(input)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await host.settled()
+  })
+  expect(setProperty).toHaveBeenCalledTimes(1)
+})
+
+it('closes an untouched column editor when the pointer leaves it', async () => {
+  const host = await database()
+  const columnName = { name: en['db.columnName'] }
+  fireEvent.click(screen.getByRole('button', { name: translate('property.actions', { name: 'Reading' }) }))
+  expect(screen.getByRole('textbox', columnName)).toBeTruthy()
+  fireEvent.pointerDown(screen.getByRole('columnheader', { name: 'Checked' }))
+  expect(screen.queryByRole('textbox', columnName)).toBeNull()
+  const schema = host.ctx.spaceRegistry.snapshot(host.space.id).databases.find(item => item.pageId === host.page.id)
+  expect(schema?.properties.map(item => item.name)).toEqual(['Reading', 'Checked'])
+})
+
+it('hands column creation to the properties page when the host offers no schema editor', async () => {
+  const host = await database({ readonlySchema: true })
+  expect(host.propertiesOpened()).toBe(false)
+  fireEvent.click(within(screen.getAllByRole('columnheader').at(-1)!).getByRole('button'))
+  expect(host.propertiesOpened()).toBe(true)
+  expect(screen.queryByRole('textbox', { name: en['db.columnName'] })).toBeNull()
 })
