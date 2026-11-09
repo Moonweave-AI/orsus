@@ -471,7 +471,6 @@ test('saves title metadata and confirms column removal after a stale schema', as
     const changed = committedChange.mock.calls[0]?.[0]
     if (changed === undefined) throw new Error('The committed schema change did not emit an invalidation')
     mock.streams.push('$events', { type: 'emit', event: 'space/changed', args: [changed] })
-    await mock.streams.drained('$events')
     fireEvent.click(await table.findByRole('button', { name: columnActions('Calibrated reading') }, { timeout: 5000 }))
     fireEvent.click(menus.getByRole('button', { name: en['property.remove'] }))
     const confirm = within(await menus.findByRole('dialog', dialog, { timeout: 5000 }))
