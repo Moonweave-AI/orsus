@@ -31,11 +31,6 @@
    "worktree": "../cantilune-org-worktrees/verify-P1-B6",
    "note": "Round-1 review found public clock compatibility and idle timer liveness regressions; fix builder started."
   },
-  "P1-B9": {
-   "branch": "org/P1/P1-B9",
-   "worktree": "../cantilune-org-worktrees/P1-B9",
-   "note": "Scheduled tool-resident and its explicit charter draft domain migration. Check session-to-resident dependency."
-  },
   "verify-P1-B2": {
    "branch": "org/P1/verify-P1-B2",
    "worktree": "../cantilune-org-worktrees/verify-P1-B2",
@@ -53,6 +48,8 @@
    "blocks": [
     "P1-B10",
     "P1-B7",
+    "P1-B9",
+    "U1-5",
     "resident-memory-link"
    ],
    "draft": "12f33ff4"
@@ -66,6 +63,20 @@
    "worktree": "../cantilune-org-worktrees/U1-5",
    "blocks": [],
    "draft": "af1765c4"
+  },
+  "P1-B9": {
+   "condition": 6,
+   "evidence": "Drafts would collide with applied revisions or each other under the existing resident-and-revision key. The current Session has no trusted resident binding until P1-B3 and resident-memory-link land.",
+   "decision": "Approve independent draft identity, base revision rules and trusted proposer binding.",
+   "recommendation": "Use a separate key namespace for drafts in charter_revisions and migrate old rows as applied. Validate draft content and require current-base and protected-field approvals when applying. Resolve the resident through the Host-owned Session binding.",
+   "branch": "org/P1/P1-B9",
+   "worktree": "../cantilune-org-worktrees/P1-B9",
+   "draft": "3721453b",
+   "blocks": [
+    "U1-5",
+    "P1-B10",
+    "P1-Q1"
+   ]
   }
  },
  "gates": {
@@ -91,7 +102,8 @@
   "Scheduled U1-5 from the P1 ready set.",
   "Parked P1-B3 and U1-5 under stop condition 6 with dependent work and recommended decisions. Assigned U1-1 and verify-P1-B6 review fixes.",
   "Scheduled P1-B9 and isolated verify-P1-B2 JSDoc fix.",
-  "P1-B3 draft 12f33ff4 and U1-5 draft af1765c4 preserve proposed amendments on their branches. P1-B3 focused resident coverage passed 125 tests at 100%, including five in-process Host restarts using durable Session storage. P1-B3 behavior remains parked."
+  "P1-B3 draft 12f33ff4 and U1-5 draft af1765c4 preserve proposed amendments on their branches. P1-B3 focused resident coverage passed 125 tests at 100%, including five in-process Host restarts using durable Session storage. P1-B3 behavior remains parked.",
+  "Parked P1-B9 under stop condition 6. The trusted Session binding depends on P1-B3 and the charter draft format needs an owner decision. Draft 3721453b. Copied the three proposed amendments into integration state for review."
  ],
  "extra": {
   "clock-port-1": {

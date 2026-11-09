@@ -42,3 +42,11 @@ The Lead appends one entry per parked work package: the work package, the stop c
 - Decision needed. Approve a Host controller and its authorization, ownership, and dependencies.
 - Recommended answer. Use a Host-resolved human principal, current persona-page ACL, and resident-bound fact checks. Add P1-B3 and P1-B9 dependencies. Store drafts in P1 and route to the inbox in P2.
 - Blocked work. P1-Q1.
+
+### P1-B9
+
+- Stop condition 6. Drafts need independent identity and a trusted Session-to-resident binding. The existing applied-revision key would collide with another draft or an amendment.
+- Decision needed. Approve the draft record and authority rules.
+- Recommended answer. Use a distinct draft key and base revision, preserve applied history, and validate the current base and approvals before applying. Use the Host-owned Session binding for the proposer.
+- Blocked work. U1-5, P1-B10, P1-Q1 and packages that depend on them.
+- [Proposed amendment](reviews/P1-B9-proposed.md).
