@@ -744,6 +744,69 @@ describe('space writes on SQLite', () => {
     expect(restored.snapshot(space.id).runs).toHaveLength(1)
   })
 
+  it.each([
+    {
+      rollback: 'page restoration',
+      startFault: 'BEFORE INSERT ON u_space_runs',
+      rollbackFault: "BEFORE INSERT ON u_space_pages WHEN json_extract(NEW.value, '$.kind') = 'content'",
+      message: 'record execution failed and its preparation could not be restored',
+      retainedRuns: 0,
+      retryCode: 'confirm/required',
+    },
+    {
+      rollback: 'held run removal',
+      startFault: "BEFORE INSERT ON u_space_receipts WHEN json_extract(NEW.value, '$.operation') = 'start-run'",
+      rollbackFault: 'BEFORE DELETE ON u_space_stage_events',
+      message: 'record execution failed and the held run could not be removed',
+      retainedRuns: 1,
+      retryCode: 'active-run',
+    },
+  ])('retains the partial execution state when $rollback fails', async ({ startFault, rollbackFault, message, retainedRuns, retryCode }) => {
+    const { registry, space, directory, reopen } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Analyze', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const { page, revision } = await registry.createPage({ spaceId: space.id, actorId: 'owner', title: 'Analyze',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Read the source', assigneeAgentId: agent.id })
+    const request = { pageId: page.id, actorId: 'owner', expectedHeadId: revision.id, toolPreset: 'read', previewId: null,
+      instruction: 'Compare the supplied measurements.', inputPageIds: [page.id], sessionId: null }
+    const { previewId } = await registry.prepareRecordRun(request)
+    if (previewId === null) throw new Error('Execution must require confirmation')
+    const database = new DatabaseSync(join(directory, 'space.db'))
+    cleanups.push(async () => { database.close() })
+    database.exec(`CREATE TRIGGER fail_start ${startFault}
+      BEGIN SELECT RAISE(ABORT, 'execution storage unavailable'); END;
+      CREATE TRIGGER fail_rollback ${rollbackFault}
+      BEGIN SELECT RAISE(ABORT, 'rollback storage unavailable'); END;`)
+
+    const confirmed = { ...request, previewId }
+    const failed = registry.prepareRecordRun(confirmed)
+    await expect(failed).rejects.toBeInstanceOf(AggregateError)
+    await expect(failed).rejects.toMatchObject({ message,
+      errors: [{ message: 'execution storage unavailable' }, { message: 'rollback storage unavailable' }] })
+    const partialPage = registry.getPage(page.id)
+    expect(partialPage).toMatchObject({ kind: 'task', status: 'queued', headRevisionId: revision.id })
+    const { runs, workSets } = registry.snapshot(space.id)
+    expect(runs).toHaveLength(retainedRuns)
+    expect(workSets).toHaveLength(retainedRuns)
+    for (const run of runs) {
+      expect(run).toMatchObject({ phase: 'starting', endedAt: null, taskPageId: page.id, sessionId: null })
+      expect(registry.getRunWorkSet(run.id)).toMatchObject({ runId: run.id, authorizedBy: 'owner' })
+    }
+    const receipt = registry.listReceipts(space.id).find(item => item.previewId === previewId && item.status === 'partial')
+    if (receipt === undefined) throw new Error('The partial execution receipt is required')
+    expect(receipt).toMatchObject({ operation: 'run', status: 'partial', writtenRevisionIds: [], items: [
+      { targetId: page.id, result: 'written', status: 'succeeded', message: 'record prepared for execution' },
+      { targetId: page.id, result: 'conflict', status: 'failed', errorCode: 'operation/failed', message },
+    ] })
+    database.exec('DROP TRIGGER fail_start; DROP TRIGGER fail_rollback;')
+    const restored = await reopen()
+    expect(restored.getPage(page.id)).toEqual(partialPage)
+    expect(restored.snapshot(space.id)).toMatchObject({ runs, workSets })
+    expect(restored.listReceipts(space.id).find(item => item.id === receipt.id)).toEqual(receipt)
+    await expect(restored.prepareRecordRun(confirmed)).rejects.toMatchObject({ code: retryCode })
+    expect(restored.snapshot(space.id)).toMatchObject({ runs, workSets })
+  })
+
   it('leaves a record unmodified when execution preparation no longer matches its page, member, or inputs', async () => {
     const { registry, space } = await boot()
     const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Review', instructions: '',
