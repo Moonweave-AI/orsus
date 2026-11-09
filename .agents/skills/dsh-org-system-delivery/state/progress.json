@@ -64,14 +64,13 @@
   "space-controller-coverage-legacy-review",
   "space-registry-coverage-attempt-guards",
   "space-registry-coverage-reference-anchors",
-  "space-registry-coverage-activity-cancel"
+  "space-registry-coverage-activity-cancel",
+  "space-registry-coverage-verification-linkage",
+  "space-registry-coverage-trash-evidence-scope",
+  "tool-catalog-fix",
+  "coverage-ratchet"
  ],
  "inProgress": {
-  "U1-1": {
-   "branch": "org/P1/U1-1",
-   "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue. Independent review accepted mounted Inbox and stale settings tests. The same-map projections now cover 550/853 SpacePage lines and 1148/1618 Store lines; these are focused additions, not a new full-file result. Reviewed mounted duplicate/trash/sweep/restore. Focused test and scoped TypeScript passed. Same-map projections cover 554/853 SpacePage lines and 1163/1618 Store lines. Reviewed real slot startChat and scope guards. Same-source projection reaches 230/230 Client entry lines, 302/303 statements, 112/112 functions and 122/124 branch arms. Independently reviewed mounted Share with authoritative no-write assertions and Home task-plan lifecycle with awaited navigation refresh. Latest test-only merge from integration passed both refreshed build:check aggregates. A new affected coverage run will follow the current Registry lane."
-  },
   "removed-ai-comment-reply": {
    "branch": "org/P1/removed-ai-comment-reply",
    "worktree": "../cantilune-org-worktrees/removed-ai-comment-reply",
@@ -122,15 +121,15 @@
    "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
    "note": "Test-only. No product or threshold changes."
   },
-  "space-registry-coverage-verification-linkage": {
-   "branch": "org/P1/space-registry-coverage-verification-linkage",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-verification-linkage",
-   "note": "Test-only. Uses real run and verification cases. No changes to committed generations or live data."
+  "U1-1": {
+   "branch": "org/P1/U1-1",
+   "worktree": "../cantilune-org-worktrees/U1-1",
+   "note": "Unparked 2026-11-09: owner chose option 3 (split and delete unreachable code first, then a documented per-file ratchet exception only for files still short; new files keep 100%). Lanes: coverage-ratchet (infrastructure), Registry requireDomain simplification and tests, U1-1 split of store.ts/SpacePage.tsx and deletion of unreachable branches."
   },
-  "space-registry-coverage-trash-evidence-scope": {
-   "branch": "org/P1/space-registry-coverage-trash-evidence-scope",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-trash-evidence-scope",
-   "note": "Test-only with actual retained evidence and isolated fixture data."
+  "space-registry-combined": {
+   "branch": "org/P1/space-registry-combined",
+   "worktree": "../cantilune-org-worktrees/space-registry-combined",
+   "note": "Owner option 3: simplify unstarted-registry guards and add tests for reachable gaps."
   }
  },
  "parked": {},
@@ -303,7 +302,13 @@
   "Scheduled an isolated SQLite integrity regression for the retained verification-case ownership guard. The guard remains in production.",
   "Latest exact combined Registry and reference query gate passed 807 tests with one skip and no failures. Both build aggregates and all artifacts passed. Reference query stayed at 100%; Registry reached 99.94% lines and 95.25% branches, below the unchanged full-file gate.",
   "Scheduled real cross-Space trash evidence retention tests based on the exact Registry map.",
-  "2026-11-09 Lead handover: owner re-invoked skill in session d89f5c; peer 4da965 idle, integration pushed at 529ea3d4. 13 in-progress branches have no live subagent; resuming in three lanes (test-only merges, Registry source combine, U1-1 close-out)."
+  "2026-11-09 Lead handover: owner re-invoked skill in session d89f5c; peer 4da965 idle, integration. 13 in-progress branches have no live subagent; resuming in three lanes (test-only merges, Registry source combine, U1-1 close-out).",
+  "2026-11-09 merged space-registry-coverage-verification-linkage and -trash-evidence-scope (test-only; independent review approved, no blocking findings; vitest verification.spec + task-candidate.spec 47/47 on integration; typecheck/coverage/build not run by Lead). U1-1-page-preview-coverage and U1-1-agent-form-coverage are stacked on U1-1 and wait for it.",
+  "2026-11-09 tool-catalog-fix merged: gen-tool-catalog.spec expected-name list lacked memory_recall, memory_remember, memory_request_forget, resident_charter_propose, resident_charter_read (catalog doc was current; verify-tool-catalog up to date). Two-line test change, Lead-reviewed, spec 10/10. Lane B: org/P1/space-registry-combined pushed, not merged; Registry index.ts 99.97% lines / 97.83% statements / 95.65% branches before merging integration; re-measure in progress.",
+  "2026-11-09 U1-1 parked (coverage gate decision); branch org/P1/U1-1. Dependents U1-1-page-preview-coverage and U1-1-agent-form-coverage stay in progress, blocked.",
+  "2026-11-09 Registry re-measure reported; org/P1/space-registry-combined stays unmerged and parked with U1-1.",
+  "2026-11-09 Owner answered the coverage-gate decision: 'Split, then exception' (option 3). U1-1 unparked; three lanes started.",
+  "2026-11-09 coverage-ratchet merged (branch org/P1/coverage-ratchet): empty ratchet record, four eligible paths, verify-coverage-ratchet gate in run-gates, docs/testing triplet, doc budget 1350 to 1400. Independent review requested one blocking fix (two eligible paths did not exist) and five non-blocking items; all fixed; Lead re-ran coverage-ratchet, verify-coverage-ratchet and run-gates specs 186/186 and confirmed the four paths exist. Not run: non-empty record on the real repo, full test:coverage. Lanes must add floors with verify-coverage-ratchet --record after their splits."
  ],
  "extra": {
   "clock-port-1": {
