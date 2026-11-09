@@ -29,8 +29,9 @@ import type SpaceController from '../src/index.ts'
 import { nativeReadObserver } from '../src/native-read-observation.ts'
 import { coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 
+const laneTestTimeout = coverageTestTimeoutOptions(process.env.DSH_COVERAGE_TEST_TIMEOUT_MS).testTimeout ?? 0
 // This full closure includes serial durable stage/review/delivery commits (37s in isolation); preserve larger CI budgets.
-const closureTimeout = Math.max(60_000, coverageTestTimeoutOptions(process.env.DSH_COVERAGE_TEST_TIMEOUT_MS).testTimeout ?? 0)
+const closureTimeout = Math.max(60_000, laneTestTimeout)
 const resources: { ctx: Context; root: string }[] = []
 afterEach(async () => {
   for (const { ctx, root } of resources.splice(0).reverse()) {
@@ -500,6 +501,7 @@ it('reads retained execution rows without automatic-verification fields using ma
   expect(launches).toHaveLength(1)
 })
 
+// Two milestone reviews and the final delivery review commit in sequence.
 it('verifies accepted mapped stages while awaiting other business acceptance without dispatching that business', async () => {
   const test = await fixture(true, true, false, true)
   const { ctx, registry, project, business, pending, producer, space, launches } = test
@@ -534,7 +536,7 @@ it('verifies accepted mapped stages while awaiting other business acceptance wit
   expect(registry.structuredPlan(project.projectId, 'owner').milestoneAcceptances).toHaveLength(2)
   expect(launches).not.toContain(pending.page.id)
   expect(Object.keys(ctx.nativeProjectRuns.get(record.id).verificationSources ?? {})).toHaveLength(2)
-}, 15000)
+}, Math.max(15_000, laneTestTimeout))
 
 it('does not restart cancelled project verification from the same accepted source cohort', async () => {
   const { ctx, project, launches, plugin, limits } = await fixture()
