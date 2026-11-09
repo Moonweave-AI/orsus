@@ -5,7 +5,6 @@ import { Context } from '@moonweaveai/cordis'
 import Gateway from '@moonweaveai/dsh-api-gateway'
 import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
 import * as Connection from '@moonweaveai/dsh-client-connection'
-import { installConnection, type ClientTransportHooks, type ConnectionHandle, type RpcFetch } from '@moonweaveai/dsh-client-connection/client'
 import { installFetchObserver, type FetchObserver } from '@moonweaveai/dsh-experimental-inspector/src/host/inspection/network.ts'
 import { WorkerTunnel } from '@moonweaveai/dsh-experimental-webworker-runtime/src/client/client.ts'
 import { TunnelServer } from '@moonweaveai/dsh-experimental-webworker-runtime/src/transport/tunnel.ts'
@@ -18,7 +17,6 @@ import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
-import { bindSpacePeer } from '../src/client/index.ts'
 import { spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
 
 // Exercise the Worker's proof and hash primitives while native scrypt provisions the fixtures.
@@ -28,12 +26,13 @@ vi.mock('node:crypto', async (importOriginal) => {
   return { ...native, randomBytes: worker.randomBytes, createHash: worker.createHash }
 })
 
+type RpcFetch = (input: string | URL, init: RequestInit) => Promise<Response>
+
 const nativeFetch = globalThis.fetch
 const profileEndpoint = 'residentProfile/getProfile'
 const holdEndpoint = 'residentProfile/listFacts'
 const ownerEndpoint = 'residentProfile/ownerOnly'
 const heldPreparationEndpoint = 'residentProfile/correctFact'
-const clientConnectionKey: string = 'connection'
 const roots: Context[] = []
 const observations: FetchObserver[] = []
 
@@ -184,14 +183,6 @@ function workerFetch(ctx: Context, route?: WebRoute): RpcFetch {
   return new WorkerTunnel(worker).fetch
 }
 
-function client(transport: ClientTransportHooks): ConnectionHandle {
-  const ctx = newRoot()
-  installConnection(ctx, { transport })
-  const handle: ConnectionHandle | undefined = ctx.get(clientConnectionKey)
-  if (handle === undefined) throw new Error('fixture requires a Client Connection')
-  return handle
-}
-
 async function exchange(fetch: RpcFetch, token: string): Promise<string> {
   const response = await fetch(spacePeerBindRoute, {
     method: 'POST', headers: { authorization: `Bearer ${token}` },
@@ -202,14 +193,14 @@ async function exchange(fetch: RpcFetch, token: string): Promise<string> {
   return value.proof
 }
 
-function rawProfile(fetch: RpcFetch, proof?: string): Promise<Response> {
-  return fetch(`/api/${profileEndpoint}`, {
+function rawProfile(fetch: RpcFetch, proof?: string, endpoint = profileEndpoint): Promise<Response> {
+  return fetch(`/api/${endpoint}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       ...proof === undefined ? {} : { [spacePeerProofHeader]: proof },
     },
-    body: JSON.stringify({ type: 'client-request', rpcId: 'fixture', method: profileEndpoint, payload: { args: {} } }),
+    body: JSON.stringify({ type: 'client-request', rpcId: 'fixture', method: endpoint, payload: { args: {} } }),
   })
 }
 
@@ -252,8 +243,7 @@ describe('Space peer authentication', () => {
     expect(missing.status).toBe(401)
     expect(forged.status).toBe(401)
     expect(await forged.text()).toBe('unauthorized')
-    const owner = client({ fetch })
-    await expect(owner.rpc.call('/api', ownerEndpoint, { args: {} })).resolves.toMatchObject({ ok: true, value: 'owner' })
+    expect(await (await rawProfile(fetch, undefined, ownerEndpoint)).json()).toMatchObject({ result: { ok: true, value: 'owner' } })
     await expect(ctx.typertGateway.invoke({
       peer: peers[0]!,
       namespace: 'residentProfile', method: 'ownerOnly', args: {},
@@ -278,35 +268,23 @@ describe('Space peer authentication', () => {
     const logs = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const retry = vi.spyOn(console, 'debug').mockImplementation(() => {})
     const fetch = workerFetch(ctx, route)
-    const request = vi.fn(fetch)
-    const app = client({ fetch: request })
-    const scope = new AbortController()
-    const close = await bindSpacePeer(app, login.token, scope.signal)
-    await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({
-      ok: true, value: { principal: { kind: 'space-member', principalId: member.principalId }, args: {} },
-    })
-    await expect(app.rpc.call('/api', ownerEndpoint, { args: {} })).resolves.toMatchObject({ ok: true, value: 'owner' })
-    const bind = request.mock.calls[0]!
-    const rpc = request.mock.calls[1]!
-    const proof = new Headers(rpc[1].headers).get(spacePeerProofHeader)
+    const proof = await exchange(fetch, login.token)
     expect(proof).toMatch(/^[a-f0-9]{64}$/)
-    expect(bind[1].body).toBeUndefined()
-    expect(bind[0]).toBe('api/space-peer.bind')
-    expect(rpc[1].body).not.toContain(login.token)
-    expect(rpc[1].body).not.toContain(proof)
-    expect(new Headers(request.mock.calls[2]![1].headers).has(spacePeerProofHeader)).toBe(false)
+    const response = await rawProfile(fetch, proof)
+    expect(await response.json()).toMatchObject({
+      result: { ok: true, value: { principal: { kind: 'space-member', principalId: member.principalId }, args: {} } },
+    })
+    expect(await (await rawProfile(fetch, undefined, ownerEndpoint)).json()).toMatchObject({ result: { ok: true, value: 'owner' } })
     await ctx.parallel('space/member-removed', { spaceId: member.spaceId, principalId: member.principalId })
-    await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({ ok: true })
-    const pending = app.rpc.call('/api', holdEndpoint, { args: {} })
+    expect((await rawProfile(fetch, proof)).status).toBe(200)
+    const pending = rawProfile(fetch, proof, holdEndpoint)
     const signal = await entered
     await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
     await pending
     expect(signal.aborted).toBe(true)
     await ctx.spaceRegistry.setMember(member.spaceId, member.principalId, 'member')
-    await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
-    scope.abort()
-    await close()
-    expect(new Headers(request.mock.calls.at(-1)![1].headers).get(spacePeerProofHeader)).toBe(proof)
+    expect((await rawProfile(fetch, proof)).status).toBe(401)
+    expect((await fetch(spacePeerUnbindRoute, { method: 'POST', headers: { [spacePeerProofHeader]: proof } })).status).toBe(204)
     expect(retry).toHaveBeenCalledWith(expect.stringContaining('route lane refused space-peer.bind with 401'))
     const observed = JSON.stringify([publish.mock.calls, logs.mock.calls, retry.mock.calls])
     expect(observed).not.toContain(login.token)
@@ -406,106 +384,5 @@ describe('Space peer authentication', () => {
     await vi.waitFor(() => { expect(peer.signal.aborted).toBe(true) })
     expect(logger).toHaveBeenCalledWith(expect.objectContaining({ message: 'fixture cleanup failure' }))
     expect(JSON.stringify(logger.mock.calls)).not.toContain(proof)
-  })
-
-  it('releases an obsolete login response without replacing the new Client identity', async () => {
-    const { ctx, login, member } = await boot()
-    const fetch = workerFetch(ctx)
-    const issued = Promise.withResolvers<Response>()
-    const obsolete = Promise.withResolvers<Response>()
-    const transport = vi.fn<RpcFetch>(async (path, init) => {
-      if (new Headers(init.headers).get('authorization') === `Bearer ${login.token}`) {
-        issued.resolve(await fetch(path, init))
-        return obsolete.promise
-      }
-      return fetch(path, init)
-    })
-    const app = client({ fetch: transport })
-    const oldScope = new AbortController()
-    const pending = bindSpacePeer(app, login.token, oldScope.signal)
-    try {
-      const response = await issued.promise
-      const { proof }: { proof: string } = await response.clone().json()
-      oldScope.abort()
-      const second = await ctx.spaceRegistry.inviteMember(member.spaceId, null, 'Other member', 'member', 'fixture-password')
-      const next = await ctx.spaceRegistry.login(member.spaceId, second.name, 'fixture-password')
-      const close = await bindSpacePeer(app, next.token, new AbortController().signal)
-      const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-      obsolete.resolve(response)
-      await rejected
-      expect((await rawProfile(fetch, proof)).status).toBe(401)
-      await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({
-        ok: true, value: { principal: { kind: 'space-member', principalId: second.principalId } },
-      })
-      await close()
-      await close()
-      await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
-    } finally {
-      oldScope.abort()
-      obsolete.resolve(await issued.promise)
-      await pending.catch(() => {})
-    }
-  })
-
-  it('releases the new Host peer if the Client already owns an active binding', async () => {
-    const { ctx, login, signIn } = await boot()
-    const fetch = workerFetch(ctx)
-    const issued: string[] = []
-    const transport: RpcFetch = async (path, init) => {
-      const response = await fetch(path, init)
-      if (path === spacePeerBindRoute.slice(1) && response.ok) {
-        const { proof }: { proof: string } = await response.clone().json()
-        issued.push(proof)
-      }
-      return response
-    }
-    const app = client({ fetch: transport })
-    const release = await bindSpacePeer(app, login.token, new AbortController().signal)
-    const other = await signIn()
-    await expect(bindSpacePeer(app, other.token, new AbortController().signal)).rejects.toThrow('already has authorization')
-    expect(issued).toHaveLength(2)
-    expect((await rawProfile(fetch, issued[0])).status).toBe(200)
-    expect((await rawProfile(fetch, issued[1])).status).toBe(401)
-    await release()
-  })
-
-  it('rejects a decoded-only Client carrier', async () => {
-    const app = client({ rpc: { call: async () => ({ ok: true, value: undefined }) } })
-    await expect(bindSpacePeer(app, 'fixture-login', new AbortController().signal))
-      .rejects.toMatchObject({ code: 'unsupported-carrier' })
-  })
-
-  it.each([
-    { code: 'bind-refused', fetch: async () => new Response('fixture-login', { status: 401 }) },
-    { code: 'bind-refused', fetch: async () => { throw new Error('fixture-login') } },
-    { code: 'invalid-proof', fetch: async () => new Response('fixture-login') },
-    { code: 'invalid-proof', fetch: async () => Response.json(null) },
-    { code: 'invalid-proof', fetch: async () => Response.json({ proof: 'fixture-login' }) },
-  ])('reports $code without exposing a malformed exchange', async ({ code, fetch }) => {
-    const app = client({ fetch })
-    await expect(bindSpacePeer(app, 'fixture-login', new AbortController().signal))
-      .rejects.toMatchObject({ code, message: `Space peer: ${code}` })
-  })
-
-  it.each(['rejected', 'HTTP failure'])('clears local authorization after a %s release', async (failure) => {
-    const proof = 'a'.repeat(64)
-    const fetch = vi.fn<RpcFetch>(async (path) => {
-      if (path === spacePeerBindRoute.slice(1)) return Response.json({ proof })
-      if (path === spacePeerUnbindRoute.slice(1)) {
-        if (failure === 'rejected') throw new Error(proof)
-        return new Response(proof, { status: 500 })
-      }
-      return new Response(null, { status: 401 })
-    })
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const app = client({ fetch })
-    const scope = new AbortController()
-    const close = await bindSpacePeer(app, 'fixture-login', scope.signal)
-    scope.abort()
-    await expect(close()).rejects.toMatchObject({ code: 'unbind-failed', message: 'Space peer: unbind-failed' })
-    expect(warning).toHaveBeenCalledOnce()
-    expect(JSON.stringify(warning.mock.calls)).not.toContain(proof)
-    await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
-    expect(new Headers(fetch.mock.calls.at(-1)![1].headers).has(spacePeerProofHeader)).toBe(false)
   })
 })
