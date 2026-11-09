@@ -636,9 +636,9 @@ it('pauses, resumes, and retries a task in the same retained Session', async () 
   const halt = async (status: 'paused' | 'waiting' | 'failed', calls: number) => {
     await expect.poll(() => adapter.requests.length).toBe(calls)
     expect((await transition(status)).page.status).toBe(status)
+    expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
     await agent.whenIdle()
     expect(space.getRun(first.run.id).phase).toBe(status)
-    expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
   }
   await halt('paused', 1)
   expect((await transition('running')).page.status).toBe('running')
@@ -663,8 +663,8 @@ it('pauses, resumes, and retries a task in the same retained Session', async () 
   expect((await controller.submitRun({ runId: second.run.id })).run).toMatchObject({
     sessionId, phase: 'submitted', outputRevisionIds: [evidence.revision.id],
   })
-  await agent.whenIdle()
   expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+  await agent.whenIdle()
   const accepted = await controller.acceptRun({ runId: second.run.id, acceptedBy: 'owner', basis: 'Verified the replacement measurement.' })
   expect(accepted.acceptance).toMatchObject({ runId: second.run.id, acceptedBy: 'owner', basis: 'Verified the replacement measurement.' })
   expect(space.getPage(task.page.id)?.status).toBe('done')
@@ -677,12 +677,12 @@ it('pauses, resumes, and retries a task in the same retained Session', async () 
   await expect.poll(() => adapter.requests.length).toBe(5)
   expect(await controller.cancelTask({ pageId: task.page.id, actorId: 'owner', reason: 'Use the accepted measurement.' }))
     .toEqual({ pageId: task.page.id })
+  expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
   await agent.whenIdle()
   await expect.poll(() => space.getRun(third.run.id)).toMatchObject({
     attempt: 3, sessionId, phase: 'cancelled', endedAt: expect.any(String), sessionSeqTo: expect.any(Number),
   })
   expect(space.getPage(task.page.id)?.status).toBe('cancelled')
-  expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
   expect(adapter.requests.map(request => request.sessionId)).toEqual([sessionId, sessionId, sessionId, sessionId, sessionId])
 })
 
