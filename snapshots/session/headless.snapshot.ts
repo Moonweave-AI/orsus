@@ -260,9 +260,10 @@ async function writeSessionFixtures(
     if (replacement.from === ctx.cwd) replacements.push({ from: ctx.cwd.split(sep).join('/'), to: replacement.to })
   }
   const fresh = actualLogs.map((log, index) => {
+    const workspaceCwd = scenario.name === 'resident-episode-extraction' && index > 0 ? ctx.cwd : undefined
     const stable = tokenizeSessionFixtureCwd(mode === 'refresh'
       ? stabilizeRefreshLog(log.content, prior[index] as string, replacements, ctx)
-      : log.content)
+      : log.content, workspaceCwd)
     return scrubSessionSnapshot(prepareSessionSnapshotFixtureForComparison(stable))
   })
   const output = redactSessionSnapshotIds(stabilizeFixtureMessageIds(fresh, prior))
@@ -928,6 +929,9 @@ async function verifyHeaders(scenario: HeadlessScenario, actualLogs: readonly Se
     childSchemas.set(index, [child.initial, ...child.changes])
   }
 
+  const independentMaintenance = scenario.name === 'resident-episode-extraction'
+    ? (await fixtureSessions(scenario))[2]
+    : undefined
   for (const [logIndex, log] of actualLogs.entries()) {
     const headers = normalizedHeaders(log.content, ctx)
     const prompts = normalizedSystemPrompts(log.content, ctx)
@@ -938,7 +942,9 @@ async function verifyHeaders(scenario: HeadlessScenario, actualLogs: readonly Se
     }
     for (const [index, header] of headers.entries()) {
       const selectedSchemas = childSchemas.get(logIndex)?.[index]
-      const base = reconstructed[index] ?? reconstructed[0]
+      const base = logIndex === 2 && independentMaintenance !== undefined
+        ? normalizedHeaders(independentMaintenance, fixtureContext(independentMaintenance))[index]
+        : reconstructed[index] ?? reconstructed[0]
       const expected = selectedSchemas === undefined ? base : { ...base as JsonObject, tools: selectedSchemas }
       expect(header, `${scenario.name}: request header ${index + 1}`).toEqual(expected)
     }

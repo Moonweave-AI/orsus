@@ -6,8 +6,9 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { SessionId } from '@moonweaveai/dsh-session'
 import {
-  FactId, MemoryError, ResidentId, formatActor,
-  type MemoryActor, type MemoryEpisode, type MemoryFact, type MemoryWrite, type Trust,
+  FactId, MemoryError, ResidentId, TRUST_LEVELS, formatActor,
+  type ExtractionId, type MemoryActor, type MemoryEpisode, type MemoryExtraction, type MemoryExtractionReceipt,
+  type MemoryFact, type MemoryWrite, type Trust,
 } from '@moonweaveai/dsh-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 import { decodeVector, encodeVector, entityKey, similarity } from './search.ts'
@@ -19,6 +20,13 @@ type Row = Record<string, SQLOutputValue>
 export interface StoredVector {
   readonly model: string
   readonly vector: Float32Array
+}
+
+/** A prepared fact and its optional index for an extraction transaction. */
+export interface PreparedExtractionFact {
+  readonly id: FactId
+  readonly write: MemoryWrite
+  readonly vector: StoredVector | undefined
 }
 
 /** Everything one recall needs to find candidates; the service resolves defaults and embeddings first. */
@@ -92,25 +100,27 @@ export class MemoryStore {
    * nothing is stored or invalidated.
    */
   insertFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
-    runInTransaction(this.db, () => {
-      if (write.supersedes !== undefined) {
-        const actor = formatActor({ kind: 'system', job: 'supersession' })
-        this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident)
-        this.assertSharesEntity(write.supersedes, write.entities)
-      }
-      this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt)
-      write.entities.forEach((entity, position) => {
-        const key = entityKey(entity)
-        this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, key)
-        this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, key)
-      })
-      this.db.prepare('INSERT INTO facts_fts (statement, fact_id) VALUES (?, ?)').run(write.statement, id)
-      if (vector !== undefined) {
-        this.db.prepare('INSERT INTO fact_vectors (fact_id, model, dimensions, embedding) VALUES (?, ?, ?, ?)')
-          .run(id, vector.model, vector.vector.length, encodeVector(vector.vector))
-      }
+    runInTransaction(this.db, () => this.writeFact(id, write, createdAt, vector))
+  }
+
+  private writeFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
+    if (write.supersedes !== undefined) {
+      const actor = formatActor({ kind: 'system', job: 'supersession' })
+      this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident)
+      this.assertSharesEntity(write.supersedes, write.entities)
+    }
+    this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt)
+    write.entities.forEach((entity, position) => {
+      const key = entityKey(entity)
+      this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, key)
+      this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, key)
     })
+    this.db.prepare('INSERT INTO facts_fts (statement, fact_id) VALUES (?, ?)').run(write.statement, id)
+    if (vector !== undefined) {
+      this.db.prepare('INSERT INTO fact_vectors (fact_id, model, dimensions, embedding) VALUES (?, ?, ?, ?)')
+        .run(id, vector.model, vector.vector.length, encodeVector(vector.vector))
+    }
   }
 
   /**
@@ -285,14 +295,74 @@ export class MemoryStore {
    * @param createdAt - recording time in epoch milliseconds.
    */
   insertEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
+    runInTransaction(this.db, () => this.writeEpisode(id, episode, createdAt))
+  }
+
+  private writeEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
     const commitments = episode.commitments.map(({ to, what, due }) => ({
       to, what, ...(due === undefined ? {} : { due: due.toISOString() }),
     }))
-    runInTransaction(this.db, () => {
-      this.db.prepare(`INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at, commitments)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, JSON.stringify(commitments))
-      this.db.prepare('INSERT INTO episodes_fts (summary, episode_id) VALUES (?, ?)').run(episode.summary, id)
+    this.db.prepare(`INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at, commitments)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, JSON.stringify(commitments))
+    this.db.prepare('INSERT INTO episodes_fts (summary, episode_id) VALUES (?, ?)').run(episode.summary, id)
+  }
+
+  /**
+   * Read a prior receipt after checking its input digest.
+   * @param id - stable extraction key.
+   * @param digest - hash of the canonical validated payload.
+   * @returns the committed receipt, if one exists.
+   */
+  extractionReceipt(id: ExtractionId, digest: string): MemoryExtractionReceipt | undefined {
+    const row = this.db.prepare('SELECT input_hash, fact_ids FROM extraction_receipts WHERE id = ?').get(id)
+    if (row === undefined) return undefined
+    if (row['input_hash'] !== digest) {
+      throw new MemoryError(`memory-sqlite: extraction "${id}" already has different input`, 'MEMORY_INVALID_REQUEST')
+    }
+    const facts: unknown = JSON.parse(String(row['fact_ids']))
+    if (!Array.isArray(facts) || !facts.every((fact: unknown) => typeof fact === 'string')) {
+      throw new MemoryError(`memory-sqlite: extraction "${id}" receipt is invalid`, 'MEMORY_INVALID_REQUEST')
+    }
+    return { facts: facts.map(FactId) }
+  }
+
+  /**
+   * Insert all extraction records and its receipt in one transaction, or return the existing receipt.
+   * @param extraction - the owned source and episode input.
+   * @param digest - hash of the canonical validated payload.
+   * @param facts - the facts prepared for insertion.
+   * @param createdAt - recording time in milliseconds.
+   * @returns the existing or newly committed receipt.
+   */
+  commitExtraction(
+    extraction: MemoryExtraction, digest: string, facts: readonly PreparedExtractionFact[], createdAt: number,
+  ): MemoryExtractionReceipt {
+    return runInTransaction(this.db, () => {
+      const previous = this.extractionReceipt(extraction.id, digest)
+      if (previous !== undefined) return previous
+      this.writeEpisode(extraction.id, extraction.episode, createdAt)
+      for (const fact of facts) {
+        this.assertExtractionSupersession(fact.write)
+        this.writeFact(fact.id, fact.write, createdAt, fact.vector)
+      }
+      const ids = facts.map(fact => fact.id)
+      this.db.prepare('INSERT INTO extraction_receipts (id, input_hash, fact_ids) VALUES (?, ?, ?)')
+        .run(extraction.id, digest, JSON.stringify(ids))
+      return { facts: ids }
     })
+  }
+
+  private assertExtractionSupersession(write: MemoryWrite): void {
+    if (write.supersedes === undefined) return
+    const row = this.db.prepare('SELECT trust FROM facts WHERE id = ? AND resident = ?')
+      .get(write.supersedes, write.resident)
+    if (row === undefined) {
+      throw new MemoryError('memory-sqlite: no fact matches the extraction supersession target', 'MEMORY_FACT_NOT_FOUND', { fact: write.supersedes })
+    }
+    const target = TRUST_LEVELS.findIndex(level => level === row['trust'])
+    if (TRUST_LEVELS.indexOf(write.trust) > target) {
+      throw new MemoryError('memory-sqlite: the extraction fact has lower trust than its supersession target', 'MEMORY_FORBIDDEN')
+    }
   }
 
   /**

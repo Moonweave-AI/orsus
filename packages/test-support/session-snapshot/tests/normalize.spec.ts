@@ -1084,6 +1084,17 @@ describe('tokenizeSessionFixtureCwd', () => {
     expect(tokenizeSessionFixtureCwd(out)).toBe(out)
   })
 
+  it('uses the workspace cwd for an independent Session without a header cwd', () => {
+    const raw = [
+      JSON.stringify({ type: 'session', id: 's', createdAt: 1 }),
+      JSON.stringify({ type: 'working-directory/change', data: { cwd: '/tmp/snapshot' } }),
+      '',
+    ].join('\n')
+    const output = tokenizeSessionFixtureCwd(raw, '/tmp/snapshot')
+    expect(JSON.parse(output.split('\n')[0]!)).not.toHaveProperty('cwd')
+    expect(output).toContain('"cwd":"{{cwd}}"')
+  })
+
   it('rejects a log without a session cwd', () => {
     expect(() => tokenizeSessionFixtureCwd('')).toThrow(
       'acp-snapshot: cannot tokenize a cwd without a basename',

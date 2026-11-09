@@ -44,6 +44,8 @@ Choose it when residents, their charters, and their lifecycle state must survive
 
 Both fields must be integers of at least 1. A plugin row with another value fails when it loads. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-resident) is the exhaustive source for every accepted field.
 
+When absent, `episodeExtraction` is disabled. An enabled block needs a model route and an atomic memory provider. Eligible work ranges run in a tool-denied daily maintenance Session. The logged input contains a bounded JSON excerpt of work messages and tool results. Malformed replies write no memory. A restart can consume a completed recorded reply without making another model request.
+
 ### Using the service
 
 `ctx.residents` is the `ResidentService` type exported by this package. The package also provides `ctx.residentMemory` for memory tools. It resolves an exact Session id through the durable thread binding and records one pending forget request per resident and fact. A request needs a capable memory provider and a current fact owned by the calling resident. A later approval must recheck ownership and validity before withdrawing the fact.

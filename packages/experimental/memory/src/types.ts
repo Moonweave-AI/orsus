@@ -1,9 +1,9 @@
 /** Memory requests, records, and results shared by providers, model tools, and clients. Types only. */
 
 import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { FactId, ResidentId } from './ids.ts'
+import type { ExtractionId, FactId, ResidentId } from './ids.ts'
 
-export type { FactId, ResidentId } from './ids.ts'
+export type { ExtractionId, FactId, ResidentId } from './ids.ts'
 
 /**
  * How far the origin of a fact is trusted, from most to least trusted.
@@ -117,6 +117,18 @@ export interface MemoryEpisode {
   readonly toSeq: number
   readonly summary: string
   readonly commitments: readonly EpisodeCommitment[]
+}
+
+/** The episode and all facts accepted from one validated extraction. */
+export interface MemoryExtraction {
+  readonly id: ExtractionId
+  readonly episode: MemoryEpisode
+  readonly facts: readonly Omit<MemoryWrite, 'resident' | 'source'>[]
+}
+
+/** Identifies the facts durably written by an extraction, in output order. */
+export interface MemoryExtractionReceipt {
+  readonly facts: readonly FactId[]
 }
 
 /** The creation-time range a consolidation pass covers: from inclusive, to exclusive. */

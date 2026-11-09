@@ -44,6 +44,8 @@ kind: "package-reference"
 
 两个字段都必须是不小于 1 的整数。使用其他值的插件行在加载时失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-resident)是所有受支持字段的完整真源。
 
+省略 `episodeExtraction` 时关闭提取。启用后需要模型路由和支持原子写入的记忆提供方。符合条件的工作区间由禁止工具执行的每日维护 Session 处理。输入日志包含工作消息和工具结果的限长 JSON 摘录。无效回复不写入记忆。重启后可使用已完成并记录的回复，无需再次请求模型。
+
 ### 使用服务
 
 `ctx.residents` 是本包导出的 `ResidentService` 类型。 本包还为记忆工具提供 `ctx.residentMemory`。它通过持久化的线程绑定查询指定的 Session ID，并为每个常驻 agent 与事实组合记录一条待处理的遗忘请求。请求需要支持精确查询的记忆 provider，且该事实必须归调用者所有并在当前时刻成立。后续审批在撤回事实前必须重新核验归属与有效期。
