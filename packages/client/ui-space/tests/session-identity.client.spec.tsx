@@ -19,7 +19,8 @@ import { SessionNodeItem } from '@moonweaveai/dsh-client-ui-workspace/src/client
 import { api } from './space-api.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
-import { SidebarAgentIdentity, TurnIdentity, type SpaceTranslate } from '../src/client/SpacePage.tsx'
+import type { SpaceTranslate } from '../src/client/SpacePage.tsx'
+import { SidebarAgentIdentity, TurnIdentity } from '../src/client/SpaceConversationIdentity.tsx'
 import { SpaceAgentWorkspace } from '../src/client/SpaceAgentWorkspace.tsx'
 import { zh } from '../src/client/locales.ts'
 
