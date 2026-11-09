@@ -48,6 +48,11 @@
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
    "note": "Owner approved Host-only identity metadata. Implement exact Peer identity lookup and Gateway restrictions without changing persisted Session declarations. The approved Space source remains frozen."
+  },
+  "space-controller-coverage": {
+   "branch": "org/P1/space-controller-coverage",
+   "worktree": "../cantilune-org-worktrees/space-controller-coverage",
+   "note": "Test-only tranche for existing conversation and reference operations. U1-1 Client tests and Space peer authentication have disjoint paths."
   }
  },
  "parked": {},
@@ -108,7 +113,8 @@
   "Merged the test-only shared Space Registry branch after independent review, 150 focused tests and both build:check aggregates. It adds 17 feature-independent tests; U1-specific structured view cases remain separate.",
   "Scheduled the next shared Space Registry coverage tranche for lifecycle and authority paths, with the existing 100% requirement intact.",
   "Parked space-peer-auth under condition 6 after persistence-review detected four widened Session event types. Requested Host-only identity metadata with the approved expiration, revocation and endpoint restrictions. Independent review approved the P1-B8 recovery and trust changes. Registry and U1-1 coverage work continues.",
-  "Owner approved using Host-only connection metadata for the Space member identity. Resumed space-peer-auth with explicit Gateway endpoint restrictions and unchanged persisted Session types."
+  "Owner approved using Host-only connection metadata for the Space member identity. Resumed space-peer-auth with explicit Gateway endpoint restrictions and unchanged persisted Session types.",
+  "Scheduled a focused Space controller test-only tranche for inherited U1-1 coverage gaps. No controller source changes are in scope."
  ],
  "extra": {
   "clock-port-1": {
@@ -292,6 +298,19 @@
    ],
    "out": "Add meaningful existing Registry tests for lifecycle readiness, access denial and retained reference transactions. No production or gate changes.",
    "reason": "The shared Registry full-file threshold still blocks both U1-1 and Space peer authentication."
+  },
+  "space-controller-coverage": {
+   "title": "Cover existing Space controller behavior used by U1-1",
+   "deps": [],
+   "paths": [
+    "packages/api/space-controller/tests"
+   ],
+   "out": "Add focused tests for existing controller behavior and fixture-backed failures in the uncovered conversation and reference paths.",
+   "verify": "Run the owning Host tests, scoped source TypeScript and independent test reliability review.",
+   "mustLandBefore": [
+    "U1-1"
+   ],
+   "reason": "The U1-1 full-file coverage requirement extends to existing Space controller behavior."
   }
  },
  "approvedDecisions": {
