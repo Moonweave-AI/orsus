@@ -57,6 +57,11 @@
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
    "note": "Host-only identity and scoped transport are independently approved. Session schemas unchanged, Node/Worker loader checks and build/doc gates passed. Last expanded Registry run reached 97.58% lines and 92.33% branches with one inherited timeout. Shared verification suite now honors the configured lane, so resume exact coverage with unchanged thresholds."
+  },
+  "space-registry-coverage-file-lifecycle": {
+   "branch": "org/P1/space-registry-coverage-file-lifecycle",
+   "worktree": "../cantilune-org-worktrees/space-registry-coverage-file-lifecycle",
+   "note": "Tests only, using disposable temporary files and existing confirmation policies."
   }
  },
  "parked": {},
@@ -153,7 +158,8 @@
   "Parked space-peer-auth under condition 3 for repeated explicit native verification timeouts outside its paths. Shared test-only repair is in progress. Registry coverage is still below 100% independently.",
   "Separate inherited run input finding: a dual-member author can explicitly pin a readable foreign page for initial task input, but the resulting local Work Set denies later reads. The shipped prompt assembly uses current authorizer ACL. No unauthorized actor access or provider invocation was demonstrated. The initial-input cross-Space policy remains a separate decision.",
   "Merged the reviewed Registry retained run admission and rollback tests. Lead verified 123 tests and both build aggregates.",
-  "Merged the independently reviewed native verification suite budget repair. Both previously timed-out cases and all 58 instrumented owning tests passed. Scoped source and both build aggregates passed. Resumed space-peer-auth with the full-file gate intact."
+  "Merged the independently reviewed native verification suite budget repair. Both previously timed-out cases and all 58 instrumented owning tests passed. Scoped source and both build aggregates passed. Resumed space-peer-auth with the full-file gate intact.",
+  "Scheduled shared Registry external-file lifecycle tests while exact auth coverage resumes."
  ],
  "extra": {
   "clock-port-1": {
@@ -537,6 +543,22 @@
     "U1-1"
    ],
    "reason": "A second inherited native verification case overrode the configured lane with the same 15-second literal."
+  },
+  "space-registry-coverage-file-lifecycle": {
+   "title": "Cover external original confirmation and file lifecycle",
+   "deps": [
+    "space-registry-coverage-run-admission"
+   ],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Exercise actual confirmed original-file operations on an isolated workspace, current authority and retained receipts.",
+   "verify": "Run focused owning specs, scoped source TypeScript and independent review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1"
+   ],
+   "reason": "The shared Registry gate still has existing untested file lifecycle branches."
   }
  },
  "approvedDecisions": {
