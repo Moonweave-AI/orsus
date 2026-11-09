@@ -9,6 +9,7 @@
 import { z } from 'zod'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { pendingForgetRequestSchema, type PendingForgetRequest } from './memory-link.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import { residentThreadRecordSchema } from './threads-schema.ts'
 import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS, DutyId, ResidentId } from './types.ts'
@@ -158,7 +159,7 @@ export function charterRevisionKey(id: ResidentId, revision: number): string {
 /**
  * The `resident` domain: `residents` keyed by resident id, append-only
  * `charter_revisions` keyed by {@link charterRevisionKey}, and
- * `resident_thread` keyed by the thread's Session id.
+ * `resident_thread` keyed by the thread's Session id, and pending forget requests keyed by resident and fact.
  */
 export const residentDomainSpec = defineDomain({
   name: 'resident',
@@ -167,5 +168,6 @@ export const residentDomainSpec = defineDomain({
     residents: domainTable<ResidentId, ResidentRecord>(residentRecordSchema),
     charter_revisions: domainTable<string, CharterRevisionRecord>(charterRevisionRecordSchema),
     resident_thread: domainTable<SessionId, ResidentThreadRecord>(residentThreadRecordSchema),
+    pending_forget_requests: domainTable<string, PendingForgetRequest>(pendingForgetRequestSchema),
   },
 })

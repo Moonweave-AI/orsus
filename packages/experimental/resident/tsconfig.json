@@ -9,6 +9,9 @@
   ],
   "references": [
     {
+      "path": "../memory"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {

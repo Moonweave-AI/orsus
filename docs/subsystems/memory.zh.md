@@ -300,6 +300,16 @@ abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise
 abstract listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>>
 
 /**
+ * Check one resident's fact at the provider's current time without changing memory.
+ * @param resident - resident whose fact may be checked.
+ * @param fact - the exact fact id.
+ * @returns true when the fact belongs to the resident and holds at the sampled time; false for a missing,
+ * foreign, future, or invalid fact.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support exact current-fact lookup.
+ */
+hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>
+
+/**
  * Record the summary of a Session event range.
  * @param episode - the resident, the Session range, the summary, and the extracted commitments.
  * @returns after the episode is durable.

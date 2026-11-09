@@ -45,6 +45,7 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-default-model": "workspace:*",
     "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
+    "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*"
@@ -66,6 +67,7 @@
     "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
+    "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",

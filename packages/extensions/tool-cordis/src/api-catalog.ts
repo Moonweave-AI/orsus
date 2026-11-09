@@ -2209,6 +2209,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit`; `MEMORY_FACT_NOT_FOUND` for an unknown `after`.'],
       },
       {
+        signature: 'hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>',
+        description: 'Check one resident\'s fact at the provider\'s current time without changing memory.',
+        parameters: [{ name: 'resident', description: 'resident whose fact may be checked.' }, { name: 'fact', description: 'the exact fact id.' }],
+        returns: 'true when the fact belongs to the resident and holds at the sampled time; false for a missing, foreign, future, or invalid fact.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support exact current-fact lookup.'],
+      },
+      {
         signature: 'abstract recordEpisode(episode: MemoryEpisode): Promise<void>',
         description: 'Record the summary of a Session event range.',
         parameters: [{ name: 'episode', description: 'the resident, the Session range, the summary, and the extracted commitments.' }],
@@ -2923,6 +2930,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Stream the calling Peer\'s access snapshot: one baseline, then `upsert` and `remove` frames after each `invalidate()` and each policy registration or removal that changes a grant. The owner receives only `{ owner: true }`. The generation ends when `signal` aborts or this service unloads, so a reloaded service starts every reader from a fresh baseline.',
         parameters: [{ name: 'signal', description: 'generation cancellation.' }],
         returns: 'the access frames of one generation.',
+      },
+    ],
+  },
+  {
+    key: 'residentMemory',
+    summary: 'Resident capabilities used by memory tools.',
+    description: 'Resident capabilities used by memory tools.',
+    methods: [
+      {
+        signature: 'abstract residentOf(session: SessionId): Promise<ResidentId | undefined>',
+        description: 'Resolve the resident that owns a durable resident-thread Session, including an idle-closed Session.',
+        parameters: [{ name: 'session', description: 'the exact Session id.' }],
+        returns: 'the resident, or undefined for an unbound Session, fork, or archived resident.',
+      },
+      {
+        signature: 'abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>',
+        description: 'Record one pending request per resident and fact for review. Applying an approval owns fact withdrawal.',
+        parameters: [{ name: 'request', description: 'the resident, fact, reason, and the Session and event that carried the request.' }],
+        returns: 'the identity of the recorded or already pending request.',
+        throws: ['{MemoryError} `MEMORY_FORBIDDEN` when the Session does not belong to the non-archived resident, `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive, or `MEMORY_INVALID_REQUEST` when this provider is closing or there is no capable memory service.'],
       },
     ],
   },
@@ -9252,6 +9279,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FinishReasonMap',
     declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
+  },
+  {
+    name: 'ForgetReceipt',
+    declaration: 'export interface ForgetReceipt {\n    readonly id: ForgetRequestId;\n    readonly status: ForgetRequestStatus;\n}',
+  },
+  {
+    name: 'ForgetRequest',
+    declaration: 'export interface ForgetRequest {\n    readonly resident: ResidentId;\n    readonly fact: FactId;\n    readonly reason: string;\n    readonly source: MemorySource;\n}',
+  },
+  {
+    name: 'ForgetRequestId',
+    declaration: 'export type ForgetRequestId = Branded<\'ForgetRequestId\'>;',
+  },
+  {
+    name: 'ForgetRequestStatus',
+    declaration: 'export type ForgetRequestStatus = \'pending\' | \'already-pending\';',
   },
   {
     name: 'FrequencyTooHighError',

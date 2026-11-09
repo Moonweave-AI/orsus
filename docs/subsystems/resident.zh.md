@@ -49,6 +49,35 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxresidentmemory--residentmemorylink-abstract-seam"></a>
+
+### `ctx.residentMemory` — `ResidentMemoryLink` (abstract seam)
+
+Resident capabilities used by memory tools.
+
+```ts cordis-catalog
+/**
+ * Resolve the resident that owns a durable resident-thread Session, including an idle-closed Session.
+ * @param session - the exact Session id.
+ * @returns the resident, or undefined for an unbound Session, fork, or archived resident.
+ */
+abstract residentOf(session: SessionId): Promise<ResidentId | undefined>
+
+/**
+ * Record one pending request per resident and fact for review. Applying an approval owns fact withdrawal.
+ * @param request - the resident, fact, reason, and the Session and event that carried the request.
+ * @returns the identity of the recorded or already pending request.
+ * @throws {MemoryError} `MEMORY_FORBIDDEN` when the Session does not belong to the non-archived resident,
+ * `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive, or `MEMORY_INVALID_REQUEST`
+ * when this provider is closing or there is no capable memory service.
+ */
+abstract requestForget(request: ForgetRequest): Promise<ForgetReceipt>
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/experimental/resident/src/memory-link.ts`](../../packages/experimental/resident/src/memory-link.ts)
+
 <a id="ctxresidents--residentservice"></a>
 
 ### `ctx.residents` — `ResidentService`

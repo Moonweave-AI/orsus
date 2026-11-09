@@ -992,6 +992,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state.',
   },
   {
+    key: 'residentMemory',
+    pkg: 'experimental-resident',
+    title: 'Resident memory request service',
+    mode: 'core',
+    note: 'Resolves durable resident Session ownership and records pending withdrawal requests after a current-fact check.',
+  },
+  {
     key: 'residents',
     pkg: 'experimental-resident',
     title: 'Resident agent registry',
