@@ -25,25 +25,19 @@
    "branch": "org/P1/P1-B7",
    "worktree": "../cantilune-org-worktrees/P1-B7",
    "note": "Source-event fix reviewed and committed on its package branch. Focused memory-tools keyless replay passed on retry. All 46 focused tests passed with 100% coverage; export JSDoc and unknown-cast checks passed. Merge depends on resident-memory-link after parked P1-B3."
+  },
+  "P1-B3": {
+   "branch": "org/P1/P1-B3",
+   "worktree": "../cantilune-org-worktrees/P1-B3",
+   "note": "Owner approved preserving the same Session after idle close. Resume implementation from the existing worktree."
+  },
+  "approved-designs": {
+   "branch": "org/P1/approved-designs",
+   "worktree": "../cantilune-org-worktrees/approved-designs",
+   "note": "Apply the approved design drafts and reconcile the manifest; P1-B9 and U1-5 wait on P1-B3."
   }
  },
  "parked": {
-  "P1-B3": {
-   "condition": 6,
-   "evidence": "The resident Agent Note requires a cold resume after idle close. P1-B3 specifies finding an open row or creating a Session. The inherited idle-close test expects a new Session.",
-   "decision": "Confirm whether idle close preserves the thread’s Session.",
-   "recommendation": "Reopen the same Session for the same resident and topic. Keep the binding in resident_thread and mount the charter preset through existing Agent setup.",
-   "branch": "org/P1/P1-B3",
-   "worktree": "../cantilune-org-worktrees/P1-B3",
-   "blocks": [
-    "P1-B10",
-    "P1-B7",
-    "P1-B9",
-    "U1-5",
-    "resident-memory-link"
-   ],
-   "draft": "reviews/P1-B3-proposed.md"
-  },
   "U1-5": {
    "condition": 6,
    "evidence": "The client-only scope lacks a Host RPC and a thread-list service, and the inbox is introduced in P2. Memory invalidation requires trusted actor and resident/fact scoping.",
@@ -117,7 +111,8 @@
   "Changed progress and review records to use branch and draft paths because verify-repository-references rejects commit ids in tracked files. Scheduled P0-5 README example repair.",
   "verify-P0-5-docs merged after independent review. Lead compiled 35 code blocks and 35 paired derivatives scoped to the two README pairs, verified both translation pairs and checked staged whitespace. Builder also executed both revised examples. Repository references check passed after removing bare commit ids from state.",
   "Merged the reviewed clock compatibility and resident catalog repairs. Builder and Lead each verified 99 memory-sqlite tests with 100% coverage. New resident inspection snapshot passed independent review, focused keyless replay, and snapshot corpus policy. Integration doc-sync passed 43 gates, build:artifacts passed 7, and build:check passed 2. The clock testkit importer is recorded in the lockfile.",
-  "P1 has no ready unblocked work. P1-B3, P1-B9, U1-1 and U1-5 remain parked. P1-B7 has a reviewed checkpoint waiting for resident-memory-link. G1 remains pending."
+  "P1 has no ready unblocked work. P1-B3, P1-B9, U1-1 and U1-5 remain parked. P1-B7 has a reviewed checkpoint waiting for resident-memory-link. G1 remains pending.",
+  "Owner approved all three recorded design amendments. Restarted P1-B3 and scheduled binding design updates. U1-1 recording remains separately parked."
  ],
  "extra": {
   "clock-port-1": {
@@ -204,6 +199,21 @@
    ],
    "out": "Fix typechecked examples of in-memory storage setup and mock route authentication in bilingual docs.",
    "reason": "doc-typecheck failed on existing examples while verifying the clock repair."
+  },
+  "approved-designs": {
+   "title": "Apply owner-approved P1 designs",
+   "deps": [],
+   "paths": [
+    ".agents/skills/dsh-org-system-delivery/references",
+    ".agents/notes/proposed/feature/2026-11-08-space-all-in-one-work-platform.*"
+   ],
+   "out": "Apply the approved P1-B3, P1-B9, and U1-5 drafts to the delivery design, including an extra Host controller package and explicit dependencies.",
+   "reason": "Owner approved all three draft designs."
   }
+ },
+ "approvedDecisions": {
+  "P1-B3": "reviews/P1-B3-proposed.md",
+  "P1-B9": "reviews/P1-B9-proposed.md",
+  "U1-5": "reviews/U1-5-proposed.md"
  }
 }
