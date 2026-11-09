@@ -180,7 +180,11 @@ AI 设置使用 `space.upsertAgent`，明确传入当前 `actorId`；Host 在保
 
 `replyTimeoutMs`、`projectListLimit`、`referenceListLimit`、`previewTimeoutMs`、`leaseDurationMs`、`externalRefreshTimeoutMs`、`projectDownloadMemoryBytes` 和 `maxInlineBytes` 配置主机超时与限制。`trashSweepIntervalMs` 控制自动保留期清理，零表示关闭定时器。启动时执行一次清理，各次清理不会重叠。清理失败会保留过期页面，并在下一次定时尝试之前报告错误。
 
-同一 AI 成员的提及按到达顺序在独立回复会话中执行，并根据作者当前权限读取评论固定的源修订和明确附加的文件修订。已删除评论和已解决的祖先线程不接纳迟到回复。运行时在请求模型前和保存回复前，重新检查成员活跃状态及作者的互动、评论和固定修订读取权限。回复超时或正文不可读时会记录失败；提交提示失败或桥接释放时移除回复观察器。`readCommentAttachment` 要求查看者身份和精确修订；`uploadCommentAttachment` 仅授权在可读且可评论的讨论页面下创建文件子页。
+同一 AI 成员的提及按到达顺序在独立回复会话中执行，并根据作者当前权限读取评论固定的源修订和明确附加的文件修订。已删除评论和已解决的祖先线程不接纳迟到回复。运行时在提交提示前和保存回复前检查作者当前的互动、评论和固定修订读取权限。回复超时或正文不可读时会记录失败；提交提示失败或桥接释放时移除回复观察器。`readCommentAttachment` 要求查看者身份和精确修订；`uploadCommentAttachment` 仅授权在可读且可评论的讨论页面下创建文件子页。
+
+Host 在接纳提及提示、发送回复或标题生成请求以及发布回复前，都会检查当前成员身份。回复仍在等待时移除成员，讨论会显示该次尝试失败。已写入日志的回答仅保留在 Session 中。
+
+Space 控制器卸载时停止接纳自动回复，结束待处理的尝试，并在撤下请求检查前释放这些尝试的 Agent。持久化的 Session 历史仍可查阅。
 
 `space/context` 和 `page/used` 是可忽略的审计记录；模型可见的任务及页面内容仍可从普通用户消息和工具结果重建。引用记录保留精确的会话序号，客户端无需比较时钟时间戳即可将使用情况关联到轮次。
 
@@ -272,10 +276,6 @@ Read the exact candidate revisions and original criteria. The producer cannot ac
 每次评审使用独立 Session。初始证据消息及后续工具结果保留在该 Session 中；提供方缓存行为仍由提供方负责。
 
 ### 提及回复
-
-Host 在接纳提及提示及发送相关模型请求前都会检查当前成员身份，使用该提示生成标题时也会检查。回复仍在等待时移除成员，讨论会显示该次尝试失败。已写入 Session 日志的回答会保留在其中。页面不会发布这条回答。
-
-Space 控制器卸载时停止接纳自动回复，结束待处理的尝试，并在撤下请求检查前释放这些尝试的 Agent。持久化的 Session 历史仍可查阅。
 
 #### 模型所见
 

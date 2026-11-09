@@ -176,7 +176,11 @@ Resolved references include readable location labels. Agent identity and task ag
 
 `replyTimeoutMs`, `projectListLimit`, `referenceListLimit`, `previewTimeoutMs`, `leaseDurationMs`, `externalRefreshTimeoutMs`, `projectDownloadMemoryBytes`, and `maxInlineBytes` configure host deadlines and limits. `trashSweepIntervalMs` controls automatic retention sweeps; zero disables the timer. Sweeps run once at startup and never overlap. Failed sweeps retain expired pages and report the error before the next scheduled attempt.
 
-Mentions for one AI member execute in arrival order. They read the comment’s fixed source revision and explicitly attached file revisions under the author’s current access. Deleted comments and resolved ancestors do not accept late replies. The runtime rechecks the member’s active status and the author’s interaction, comment, and fixed-revision read permissions before prompting and before storing a reply. A reply timeout or unreadable body records a failed reply. The reply observer is removed when prompting fails or the bridge is disposed. `readCommentAttachment` requires the viewer identity and exact revision; `uploadCommentAttachment` authorizes only a file child of a readable, commentable discussion page.
+Mentions for one AI member execute in arrival order. They read the comment’s fixed source revision and explicitly attached file revisions under the author’s current access. Deleted comments and resolved ancestors do not accept late replies. The runtime checks the author’s current interaction, comment, and fixed-revision read permissions before prompting and before storing a reply. A reply timeout or unreadable body records a failed reply. The reply observer is removed when prompting fails or the bridge is disposed. `readCommentAttachment` requires the viewer identity and exact revision; `uploadCommentAttachment` authorizes only a file child of a readable, commentable discussion page.
+
+The Host checks current membership before admitting a mention prompt, dispatching a reply or title request, and publishing a reply. Removal during a pending reply produces a failed attempt in the discussion. Only the Session retains an answer already logged there.
+
+When the Space controller unloads, it stops admitting automatic replies, settles pending attempts, and disposes their Agents before removing the dispatch check. Their persisted Session histories remain available.
 
 `space/context` and `page/used` are ignorable audit records; model-visible task and page content remains reconstructable from ordinary user messages and tool results. Citation records retain the exact session sequence so the client can associate usage with a turn without comparing wall-clock timestamps.
 
@@ -266,10 +270,6 @@ One review admission adds one user message containing fixed evidence identities 
 Each review uses a separate Session. Its initial evidence message and later tool results remain in that Session; provider cache handling remains provider-owned.
 
 ### Mention reply
-
-The Host checks current membership before admitting a mention prompt and before dispatching its model requests, including title generation from that prompt. If the member is removed while a reply is pending, the discussion shows the failed attempt. An answer already logged in its Session stays there. The page does not publish that answer.
-
-When the Space controller unloads, it stops admitting automatic replies, settles pending attempts, and disposes their Agents before removing the dispatch check. Their persisted Session histories remain available.
 
 #### What the model sees
 
