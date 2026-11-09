@@ -30,7 +30,9 @@ describe('plugin', () => {
       expect(tool?.output.schema.additionalProperties).toBe(false)
     }
     expect(tools[0]?.output.schema.properties?.items?.items?.properties).toHaveProperty('untrusted')
-    expect(tools[0]?.parameters.properties?.limit?.description).toBe('Most facts to return, from 1 to 25. Defaults to 8.')
+    expect(tools[0]?.parameters).toMatchObject({
+      properties: { limit: { description: 'Most facts to return, from 1 to 25. Defaults to 8.' } },
+    })
     expect(tools[1]?.output.schema.properties).toHaveProperty('source')
     expect(tools[2]?.output.schema.properties?.status?.enum).toEqual(['pending', 'already-pending'])
     await ctx.fiber.dispose()
@@ -39,7 +41,9 @@ describe('plugin', () => {
 
   it('states configured recall sizes in the limit description', async () => {
     const { ctx, agent } = await setup([], { defaultRecallLimit: 2, maxRecallLimit: 4 })
-    expect(ctx.tools.get('memory_recall', scopeOf(agent.ctx))?.parameters.properties?.limit?.description).toBe('Most facts to return, from 1 to 4. Defaults to 2.')
+    expect(ctx.tools.get('memory_recall', scopeOf(agent.ctx))?.parameters).toMatchObject({
+      properties: { limit: { description: 'Most facts to return, from 1 to 4. Defaults to 2.' } },
+    })
   })
 
   it('rejects a default recall limit above the maximum and registers nothing', async () => {
