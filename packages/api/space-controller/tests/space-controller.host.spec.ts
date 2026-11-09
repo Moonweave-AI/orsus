@@ -285,6 +285,8 @@ it('lists a titled conversation only in its authorized Space and a private Sessi
   ctx.sessionProjections.register(titleProjectionDefinition)
   const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
   const created = await space.createSpace('Fieldwork')
+  const other = await space.createSpace('Other fieldwork')
+  const visitor = await space.inviteMember(created.id, 'owner', 'Visitor', 'member', 'reference-test-password')
   const member = await space.upsertAgent({ spaceId: created.id, name: 'Archivist', duty: '', instructions: '',
     modelId: 'fixture/model', toolPreset: 'read-only', mayOwnTasks: true, avatar: { kind: 'monogram' } })
   const session = ctx.sessions.create(SessionId('fieldwork-conversation'), { meta: { cwd: root } })
@@ -297,13 +299,17 @@ it('lists a titled conversation only in its authorized Space and a private Sessi
   expect(await controller.referenceCandidates({ actorId: 'owner', query: '  DRAFT MEASUREMENTS  ', spaceId: created.id }))
     .toEqual({ candidates: [{ kind: 'session', label: title, description: member.name,
       url: contentReferenceLink({ type: 'session', sessionId: session.id }) }], truncated: false })
-  expect(await controller.referenceCandidates({ actorId: 'visitor', query: 'draft measurements' }))
+  expect(await controller.referenceCandidates({ actorId: 'owner', query: 'draft measurements', spaceId: other.id }))
+    .toEqual({ candidates: [], truncated: false })
+  expect(await controller.referenceCandidates({ actorId: visitor.principalId, query: 'draft measurements' }))
     .toEqual({ candidates: [], truncated: false })
   const unbound = ctx.sessions.create(SessionId('private-owner-conversation'), { meta: { cwd: root } })
   expect(await controller.referenceCandidates({ actorId: 'owner', query: 'private-owner' }))
     .toEqual({ candidates: [{ kind: 'session', label: unbound.id,
       url: contentReferenceLink({ type: 'session', sessionId: unbound.id }) }], truncated: false })
   expect(await controller.referenceCandidates({ actorId: 'owner', query: 'private-owner', spaceId: created.id }))
+    .toEqual({ candidates: [], truncated: false })
+  expect(await controller.referenceCandidates({ actorId: visitor.principalId, query: unbound.id }))
     .toEqual({ candidates: [], truncated: false })
 })
 
@@ -383,7 +389,7 @@ it('scopes candidate discovery to live pages and project mounts authorized on th
   await space.trashPage(trashed.page.id)
   await space.createPage({ spaceId: other.id, title: 'Other notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
   expect(space.snapshot(created.id, 'owner').mounts).toContainEqual(expect.objectContaining({ id: remoteMount.id, status: 'active' }))
-  expect(await controller.referenceCandidates({ actorId: 'owner', query: ' EVIDENCE WORKSPACE ', spaceId: created.id }))
+  expect(await controller.referenceCandidates({ actorId: 'owner', query: ' Evidence WORKSPACE ', spaceId: created.id }))
     .toEqual({ candidates: [
       { kind: 'page', label: page.page.title, description: created.title,
         url: contentReferenceLink({ type: 'page', spaceId: created.id, pageId: page.page.id }) },
