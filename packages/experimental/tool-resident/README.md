@@ -53,7 +53,7 @@ The tool arguments carry no resident id. The registry uses the calling Agent's S
 
 The current charter is returned in full. Its size depends on the charter fields.
 
-#### KV cache effect
+#### KV Cache effect
 
 The result appends to the Session and leaves existing messages intact.
 
@@ -67,7 +67,7 @@ The result appends to the Session and leaves existing messages intact.
 
 The result is a compact receipt. It omits the candidate charter.
 
-#### KV cache effect
+#### KV Cache effect
 
 The result appends to the Session and leaves existing messages intact.
 
