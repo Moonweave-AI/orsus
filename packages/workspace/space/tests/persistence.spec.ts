@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -1509,6 +1509,122 @@ describe('space writes on SQLite', () => {
     expect(registry.readFor(page.id, null, null).text).toBe('retained history')
     await registry.detachMount(mount.id)
     expect(() =>{  registry.assertMountWriter(mount.id, 'host-a') }).toThrow()
+  })
+
+  it.each(['head', 'authority'] as const)('rechecks the mounted deletion %s after confirmation waits for a page write',
+    async (changed) => {
+      const { registry, space, directory, reopen } = await boot()
+      const operator = await registry.inviteMember(space.id, null, 'Operator', 'member', 'fixture-password')
+      const mount = await registry.attachMount(space.id, 'fixture-directory', null, null, 'host-a')
+      const original = 'Original file'
+      const replacement = 'Edited file'
+      const file = join(directory, 'source.txt')
+      await writeFile(file, original)
+      const { page, revision } = await registry.createPage({ spaceId: space.id, title: 'Source', kind: 'content',
+        bodyKind: 'mount-file', mountId: mount.id, mountRelativePath: 'source.txt', mediaType: 'text/plain', text: original })
+      const grant = { pageId: page.id, actorId: 'owner', granteePrincipalId: operator.principalId,
+        actions: ['admin'] as const, expiresAt: null, previewId: null }
+      await registry.share({ ...grant, previewId: await registry.share(grant) })
+      const deleteFile = vi.fn(async () => {
+        registry.assertMountWriter(mount.id, 'host-a')
+        await unlink(file)
+      })
+      const previewId = await registry.deleteExternalOriginal(page.id, operator.principalId, null, deleteFile)
+      if (previewId === null) throw new Error('Original deletion must require confirmation')
+      expect(deleteFile).not.toHaveBeenCalled()
+
+      const entered = Promise.withResolvers<undefined>()
+      const resume = Promise.withResolvers<undefined>()
+      const writing = registry.appendRevision(page.id, revision.id, { text: replacement }, {
+        writeMountedFile: async () => {
+          entered.resolve(undefined)
+          await resume.promise
+          await writeFile(file, replacement)
+          return { digest: createHash('sha256').update(replacement).digest('hex'), byteSize: Buffer.byteLength(replacement) }
+        },
+      })
+      let deletion: Promise<PromiseSettledResult<string | null>[]> | undefined
+      try {
+        const first = await Promise.race([entered.promise.then(() => 'entered'), writing.then(() => 'completed')])
+        expect(first).toBe('entered')
+        deletion = Promise.allSettled([registry.deleteExternalOriginal(page.id, operator.principalId, previewId, deleteFile)])
+        await expect(registry.rejectPreview(space.id, previewId, operator.principalId))
+          .rejects.toMatchObject({ code: 'confirm/required', message: 'the preview has already been consumed' })
+        expect(deleteFile).not.toHaveBeenCalled()
+        if (changed === 'authority') await registry.revoke(page.id, operator.principalId)
+        resume.resolve(undefined)
+        const head = await writing
+        const reason = changed === 'authority'
+          ? { code: 'page/forbidden', message: 'the page grant does not allow that' }
+          : { name: 'SpaceRevisionConflictError', pageId: page.id, expected: revision.id, actual: head.id }
+        expect(await deletion).toMatchObject([{ status: 'rejected', reason }])
+        expect(deleteFile).not.toHaveBeenCalled()
+        expect(await readFile(file, 'utf8')).toBe(replacement)
+
+        const restored = await reopen()
+        expect(restored.getPage(page.id)?.headRevisionId).toBe(head.id)
+        const receipts = restored.listReceipts(space.id).filter(receipt => receipt.operation === 'delete-original'
+          && receipt.previewId === previewId)
+        expect(receipts).toHaveLength(2)
+        expect(receipts).toContainEqual(expect.objectContaining({
+          status: changed === 'authority' ? 'denied' : 'failed',
+          items: [expect.objectContaining({ targetId: page.id,
+            errorCode: changed === 'authority' ? 'page/forbidden' : 'page/revision-conflict' })],
+          writtenRevisionIds: [],
+        }))
+      } finally {
+        resume.resolve(undefined)
+        await Promise.allSettled([writing, deletion])
+      }
+    })
+
+  it('records a real unlink failure and requires fresh confirmation before deleting restored bytes', async () => {
+    const { registry, space, directory, reopen } = await boot()
+    const mount = await registry.attachMount(space.id, 'fixture-directory', null, null, 'host-a')
+    const original = 'Retained original'
+    const file = join(directory, 'source.txt')
+    await writeFile(file, original)
+    const { page, revision } = await registry.createPage({ spaceId: space.id, title: 'Source', kind: 'content',
+      bodyKind: 'mount-file', mountId: mount.id, mountRelativePath: 'source.txt', mediaType: 'text/plain', text: original })
+    const deleteFile = vi.fn(async () => {
+      registry.assertMountWriter(mount.id, 'host-a')
+      await unlink(file)
+    })
+    const previewId = await registry.deleteExternalOriginal(page.id, 'owner', null, deleteFile)
+    if (previewId === null) throw new Error('Original deletion must require confirmation')
+    expect(deleteFile).not.toHaveBeenCalled()
+    expect(await readFile(file, 'utf8')).toBe(original)
+    await unlink(file)
+    await expect(registry.deleteExternalOriginal(page.id, 'owner', previewId, deleteFile))
+      .rejects.toMatchObject({ code: 'ENOENT' })
+    expect(deleteFile).toHaveBeenCalledOnce()
+
+    const restored = await reopen()
+    expect(restored.listReceipts(space.id).filter(receipt => receipt.operation === 'delete-original'
+      && receipt.previewId === previewId && receipt.status === 'failed')).toMatchObject([{
+      items: [{ targetId: page.id, status: 'failed' }], writtenRevisionIds: [],
+    }])
+    expect(restored.getPage(page.id)).toEqual(page)
+    await writeFile(file, original)
+    const retryDelete = vi.fn(async () => {
+      restored.assertMountWriter(mount.id, 'host-a')
+      await unlink(file)
+    })
+    await expect(restored.deleteExternalOriginal(page.id, 'owner', previewId, retryDelete))
+      .rejects.toMatchObject({ code: 'confirm/required' })
+    expect(retryDelete).not.toHaveBeenCalled()
+    expect(await readFile(file, 'utf8')).toBe(original)
+    const fresh = await restored.deleteExternalOriginal(page.id, 'owner', null, retryDelete)
+    if (fresh === null) throw new Error('A fresh confirmation must precede original deletion')
+    await expect(restored.deleteExternalOriginal(page.id, 'owner', fresh, retryDelete)).resolves.toBeNull()
+    expect(retryDelete).toHaveBeenCalledOnce()
+    await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(restored.listRevisions(page.id)).toEqual([revision])
+    expect(restored.readFor(page.id, 'owner', null).text).toBe(original)
+    expect(restored.listReceipts(space.id).filter(receipt => receipt.operation === 'delete-original'
+      && receipt.previewId === fresh && receipt.status === 'succeeded')).toMatchObject([{
+      items: [{ targetId: page.id, status: 'succeeded' }], writtenRevisionIds: [],
+    }])
   })
 
   it('refuses ungranted destructive operations and a nonwritable copy destination', async () => {
