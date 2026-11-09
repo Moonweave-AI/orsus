@@ -450,6 +450,100 @@ it('persists a dashboard as a named view over the same database', async () => {
   expect(screen.getByRole('heading', { name: 'Table' })).toBeTruthy()
 })
 
+it('submits dated records through a saved Form and opens them in Timeline and Calendar', async () => {
+  const host = await database()
+  const snapshot = () => host.ctx.spaceRegistry.snapshot(host.space.id)
+  const definition = () => snapshot().databases.find(item => item.pageId === host.page.id)!
+  for (const property of [
+    { name: 'Measured on', type: 'date' },
+    { name: 'Created at', type: 'created-time' },
+    { name: 'Run analysis', type: 'button' },
+  ] as const) {
+    await host.controller.addProperty({ ...property, pageId: host.page.id, actorId: 'owner', expectedRevision: definition().revision })
+  }
+  await host.controller.submitForm({ databasePageId: host.page.id, actorId: 'owner', title: 'Unscheduled measurement', values: [] })
+  host.refresh()
+
+  const createView = async (kind: 'calendar' | 'form' | 'timeline', name: string): Promise<void> => {
+    fireEvent.click(screen.getByRole('button', { name: en['database.saveView'] }))
+    fireEvent.change(screen.getByRole('textbox', { name: en['database.viewName'] }), { target: { value: name } })
+    fireEvent.click(screen.getByRole('button', { name: en[`view.${kind}`] }))
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: en['database.saveView'] }).at(-1)!)
+      await host.settled()
+    })
+    expect(screen.getByRole('tab', { name, selected: true })).toBeDefined()
+    expect(snapshot().views.find(view => view.name === name)).toMatchObject({ kind, databasePageId: host.page.id })
+  }
+  await createView('calendar', 'Measurement calendar')
+  expect(screen.getByText(en['calendar.empty'])).toBeDefined()
+  const calendarDay = (): string => {
+    const calendar = screen.getByRole('button', { name: en['db.previousMonth'] }).closest('section')
+    const day = calendar?.querySelector('time[datetime$="-15"]')?.getAttribute('datetime')
+    if (day == null) throw new Error('Calendar did not render the fifteenth day')
+    return day
+  }
+  const earlierDate = calendarDay()
+  fireEvent.click(screen.getByRole('button', { name: en['db.nextMonth'] }))
+  const laterDate = calendarDay()
+  expect(laterDate > earlierDate).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: en['db.previousMonth'] }))
+  expect(calendarDay()).toBe(earlierDate)
+
+  await createView('timeline', 'Measurement timeline')
+  expect(screen.getByText(en['calendar.empty'])).toBeDefined()
+  await createView('form', 'Record a measurement')
+  expect(screen.queryByLabelText('Created at')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Run analysis' })).toBeNull()
+  const title = screen.getByRole('textbox', { name: en['title.placeholder'] })
+  const reading = screen.getByRole('spinbutton', { name: 'Reading' })
+  const measuredOn = screen.getByLabelText('Measured on')
+  const checked = screen.getByRole('checkbox', { name: 'Checked' })
+  const submit = screen.getByRole('button', { name: en['database.submit'] })
+  expect(submit).toHaveProperty('disabled', true)
+  const record = async (name: string, date: string, number: string, verified: boolean): Promise<void> => {
+    fireEvent.change(title, { target: { value: name } })
+    fireEvent.change(reading, { target: { value: number } })
+    fireEvent.blur(reading)
+    fireEvent.change(measuredOn, { target: { value: date } })
+    fireEvent.blur(measuredOn)
+    if (verified) fireEvent.click(checked)
+    await act(async () => { fireEvent.click(submit); await host.settled() })
+    expect(title).toHaveProperty('value', '')
+    expect(reading).toHaveProperty('value', '')
+    expect(measuredOn).toHaveProperty('value', '')
+    expect(checked).toHaveProperty('checked', false)
+    expect(submit).toHaveProperty('disabled', true)
+  }
+  await record('Later observation', laterDate, '8', false)
+  await record('Earlier observation', earlierDate, '4', true)
+  const earlier = snapshot().pages.find(page => page.parentId === host.page.id && page.title === 'Earlier observation')!
+  const dateProperty = definition().properties.find(property => property.name === 'Measured on')!
+  const [readingProperty, checkedProperty] = host.definition.database.properties
+  expect(snapshot().propertyValues.filter(value => value.pageId === earlier.id)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ propertyId: dateProperty.id, text: earlierDate }),
+    expect.objectContaining({ propertyId: readingProperty?.id, text: '4' }),
+    expect.objectContaining({ propertyId: checkedProperty?.id, text: 'true' }),
+  ]))
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Measurement timeline' }))
+  const timeline = screen.getByRole('list')
+  expect(within(timeline).getAllByRole('listitem').map(item => item.querySelector('time')?.dateTime))
+    .toEqual([earlierDate, laterDate])
+  expect(within(timeline).queryByRole('button', { name: 'Unscheduled measurement' })).toBeNull()
+  fireEvent.click(within(timeline).getByRole('button', { name: earlier.title }))
+  expect(host.openedPage()).toBe(earlier.id)
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Measurement calendar' }))
+  const dayOf = (name: string): string | undefined => screen.getByRole('button', { name }).closest('[data-outside]')
+    ?.querySelector('time')?.dateTime
+  expect(dayOf(earlier.title)).toBe(earlierDate)
+  expect(screen.queryByRole('button', { name: 'Later observation' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en['db.nextMonth'] }))
+  expect(dayOf('Later observation')).toBe(laterDate)
+  expect(screen.queryByRole('button', { name: earlier.title })).toBeNull()
+})
+
 it('dispatches each button activation and rejects missing or revoked authorization', async () => {
   const host = await database()
   await host.controller.addProperty({
