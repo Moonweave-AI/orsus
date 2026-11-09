@@ -608,6 +608,46 @@ it('pins validated execution bindings and atomically retains candidate artifacts
   expect(registry.getRun(started.run.id).revision).toBe(5)
 })
 
+it('refuses native admission after an execution binding, project, or task becomes unavailable', async () => {
+  const { registry } = await boot()
+  const space = await registry.createSpace('Research')
+  const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'project',
+    action: 'create', project: { title: 'Project' } })
+  const source = await registry.createPage({ spaceId: space.id, title: 'Bound input', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Retained source.' })
+  const bound = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'bind',
+    action: 'bind_resource', projectId: project.projectId, expectedRevision: 1,
+    resource: { id: 'input', type: 'page', objectId: source.page.id, label: 'Bound input', version: source.revision.id } })
+  const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Worker', duty: '', instructions: '',
+    modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, readableScope: 'space', writableScope: 'selected',
+    avatar: { kind: 'monogram' } })
+  const taskPageId = await task(registry, space.id)
+  await registry.relateTask({ taskPageId, actorId: 'owner', requestId: 'associate', expectedRevision: 0,
+    projectIds: [project.projectId] })
+  await registry.updatePage(taskPageId, { assigneeAgentId: agent.id })
+  await registry.transitionTask(taskPageId, 'queued', 'owner')
+  const resource = { projectId: project.projectId, bindingId: 'input', mountId: null, workspaceId: null }
+  const input = { taskPageId, ownerPrincipalId: agent.id, readablePageIds: [taskPageId],
+    toolPreset: 'read', executionResource: resource }
+
+  await expect(registry.startRun({ ...input, executionResource: { ...resource, bindingId: 'removed' } }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'the selected execution binding is unavailable' })
+  await expect(registry.startRun({ ...input, spaceReadable: true, spaceWritable: true }))
+    .rejects.toMatchObject({ code: 'page/forbidden',
+      message: 'the requested execution scope exceeds the selected agent scope' })
+  await registry.trashPage(source.page.id)
+  await expect(registry.startRun(input))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'the bound page is unavailable' })
+  await registry.applyProject({ spaceId: space.id, actorId: 'owner', projectId: project.projectId,
+    requestId: 'archive', expectedRevision: bound.revision, action: 'archive' })
+  await expect(registry.startRun(input))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'the execution project is unavailable' })
+  await registry.trashPage(taskPageId)
+  await expect(registry.startRun(input))
+    .rejects.toMatchObject({ code: 'forbidden', message: 'a task must be active before starting a run' })
+  expect(registry.snapshot(space.id).runs).toEqual([])
+})
+
 it('rejects extra workspace identities for logical execution and requires the task project association', async () => {
   const { registry } = await boot()
   const space = await registry.createSpace('Research')
@@ -630,6 +670,54 @@ it('rejects extra workspace identities for logical execution and requires the ta
   expect(registry.snapshot(space.id).mounts).toEqual([])
 })
 
+
+it('checks native run owners, acting agents, and exact input and output authority before admission', async () => {
+  const { registry } = await boot()
+  const space = await registry.createSpace('Controlled execution')
+  const profile = { duty: 'Check measurements', instructions: '', modelId: 'provider/model', toolPreset: 'read',
+    avatar: { kind: 'monogram' as const } }
+  const worker = await registry.upsertAgent({ ...profile, spaceId: space.id, name: 'Worker', mayOwnTasks: true })
+  const observer = await registry.upsertAgent({ ...profile, spaceId: space.id, name: 'Observer', mayOwnTasks: false })
+  const other = await registry.createSpace('Other Space')
+  const foreign = await registry.upsertAgent({ ...profile, spaceId: other.id, name: 'Other worker', mayOwnTasks: true })
+  const taskPageId = await task(registry, space.id, 'Analyze current evidence')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Source', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Original evidence' })
+  const current = await registry.appendRevision(source.page.id, source.revision.id, { text: 'New evidence' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  await registry.transitionTask(taskPageId, 'queued', 'owner')
+  const input = { taskPageId, ownerPrincipalId: worker.id, readablePageIds: [source.page.id], toolPreset: 'read' }
+
+  for (const deniedOwner of [observer.id, foreign.id]) {
+    await expect(registry.startRun({ ...input, ownerPrincipalId: deniedOwner }))
+      .rejects.toMatchObject({ code: 'forbidden', message: 'this agent cannot own a task in this space' })
+  }
+  await expect(registry.startRun({ ...input, actorId: worker.id }))
+    .rejects.toMatchObject({ code: 'forbidden', message: 'agents cannot start runs in this space' })
+  await expect(registry.startRun({ ...input, ownerPrincipalId: 'owner', sessionId: 'ordinary-session' }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'only an AI member can continue an agent conversation' })
+  const pin = { pageId: source.page.id, start: 0, end: 3, unit: 'char' }
+  await expect(registry.startRun({ ...input, pinRanges: [{ ...pin, expectedRevisionId: source.revision.id }] }))
+    .rejects.toMatchObject({ name: 'SpaceRevisionConflictError', pageId: source.page.id,
+      expected: source.revision.id, actual: current.id })
+
+  const agreement = await registry.saveTask(taskPageId, 1, { outputPageId: output.page.id })
+  await registry.trashPage(output.page.id)
+  await expect(registry.startRun(input)).rejects.toMatchObject({
+    code: 'page/forbidden', message: 'a declared output destination is unavailable in this space',
+  })
+  expect(registry.getPage(taskPageId)).toMatchObject({ status: 'queued' })
+  expect(registry.snapshot(space.id)).toMatchObject({ runs: [], workSets: [] })
+
+  await registry.saveTask(taskPageId, agreement.revision, { outputPageId: null })
+  const started = await registry.startRun({ ...input, pinRanges: [pin] })
+  expect(started.run.inputPins).toEqual([{
+    pageId: source.page.id, revisionId: current.id, anchor: { start: 0, end: 3, unit: 'char' },
+  }])
+  expect(started.run.attempt).toBe(1)
+  expect(started.workSet.writablePageIds).toEqual([taskPageId])
+})
 
 it('starts review dependencies from current retained candidates and clears obsolete dependency blockers', async () => {
   const { registry } = await boot()

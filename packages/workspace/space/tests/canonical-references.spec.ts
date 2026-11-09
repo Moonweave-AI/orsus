@@ -74,6 +74,59 @@ it('keeps head, exact revisions, roles and opaque anchors distinct across canoni
   }
 })
 
+it('retains exact revision and block pins and rejects a replacement batch with an invalid target', async () => {
+  const { registry, space, source, output, request } = await fixture()
+  const revision = await registry.appendRevision(output.page.id, output.revision.id, {}, {
+    blocks: [{ id: 'excerpt', type: 'paragraph', text: 'Exact evidence' }],
+  })
+  const pinned = { toPageId: output.page.id, toSpaceId: space.id, pin: revision.id }
+  const block = { ...pinned, anchor: 'excerpt', anchorKind: 'block' as const }
+  const range = { ...pinned, anchor: JSON.stringify({ unit: 'char', start: 0, end: 5 }), anchorKind: 'content' as const }
+  const selected = await registry.writeReferences({ ...request, references: [block, range] })
+  expect(selected).toHaveLength(2)
+  expect(selected).toEqual(expect.arrayContaining([
+    expect.objectContaining({ pin: revision.id, anchorKind: 'block', anchor: 'excerpt' }),
+    expect.objectContaining({ pin: revision.id, anchorKind: 'content', anchor: range.anchor }),
+  ]))
+
+  const replacement = { ...request, mode: 'replace' as const }
+  for (const [target, code, message] of [
+    [{ ...block, anchor: 'absent' }, 'page/not-found', 'The reference block is unavailable in the selected revision.'],
+    [{ ...block, anchor: null }, 'page/not-found', 'The reference block is unavailable in the selected revision.'],
+    [{ ...range, anchor: '{' }, 'page/forbidden', 'The exact content anchor is malformed.'],
+    [{ ...range, anchor: '{}' }, 'page/forbidden', 'A content anchor requires a valid exact revision selection.'],
+    [{ ...range, pin: 'head' }, 'page/forbidden', 'A content anchor requires a valid exact revision selection.'],
+    [{ ...range, toSpaceId: 'other-space' }, 'page/forbidden',
+      'A requested reference target revision is unavailable to the current actor.'],
+  ] as const) {
+    await expect(registry.writeReferences({ ...replacement, references: [range, target] }))
+      .rejects.toMatchObject({ code, message })
+  }
+  await expect(registry.writeReferences({ ...replacement, fromSpaceId: 'other-space', references: [range] }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'The reference source belongs to another space.' })
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true }))
+    .toEqual(expect.arrayContaining([...selected]))
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toHaveLength(2)
+})
+
+it('keeps an active run’s evidence claim through refused replacement and closure', async () => {
+  const { registry, space, source, request } = await fixture()
+  await registry.transitionTask(source.page.id, 'queued', 'owner')
+  const { run } = await registry.startRun({ taskPageId: source.page.id, ownerPrincipalId: 'worker', actorId: 'owner',
+    readablePageIds: [], toolPreset: 'write' })
+  const owner = { kind: 'run' as const, runId: run.id, taskId: source.page.id, role: 'artifact' as const }
+  const [claim] = await registry.writeReferences({ ...request, owner })
+  expect(claim?.claims).toEqual([expect.objectContaining({ owner })])
+  await expect(registry.writeReferences({ ...request, owner: { ...owner, taskId: 'another-task' } }))
+    .rejects.toMatchObject({ code: 'page/forbidden' })
+  await expect(registry.writeReferences({ ...request, owner, mode: 'replace' }))
+    .rejects.toMatchObject({ code: 'page/forbidden' })
+  await registry.setRunPhase(run.id, 'failed', null, { code: 'stopped', message: 'Worker stopped' })
+  await expect(registry.writeReferences({ ...request, owner })).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true }))
+    .toEqual([expect.objectContaining({ claims: [expect.objectContaining({ owner, retractedAt: null })] })])
+})
+
 it('retains each exact body occurrence and groups backlinks once while older source revisions remain history', async () => {
   const { registry, space, source, output } = await fixture()
   const linked = `First [[${output.page.id}]], repeated [[${output.page.id}]].`

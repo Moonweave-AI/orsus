@@ -69,6 +69,30 @@ async function approveSuccessor(registry: SpaceRegistry, taskId: string, runId: 
   })
 }
 
+it('serializes competing run controls and keeps the revision on a denied reservation', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Run control')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  const { runId } = await task(registry, space.id, 'Producer', output.page.id)
+  const initial = registry.getRun(runId)
+  const denied = new Error('write authority was revoked')
+  await expect(registry.reserveRunControl(runId, {
+    expectedRevision: initial.revision,
+    authorize: () => { throw denied },
+  })).rejects.toBe(denied)
+  expect(registry.getRun(runId)).toEqual(initial)
+
+  const attempts = await Promise.allSettled([
+    registry.reserveRunControl(runId, { expectedRevision: initial.revision }),
+    registry.reserveRunControl(runId, { expectedRevision: initial.revision }),
+  ])
+  expect(attempts).toEqual(expect.arrayContaining([
+    expect.objectContaining({ status: 'fulfilled', value: expect.objectContaining({ revision: initial.revision + 1 }) }),
+    expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ code: 'page/revision-conflict' }) }),
+  ]))
+  expect(registry.getRun(runId)).toEqual({ ...initial, revision: initial.revision + 1 })
+})
+
 it('publishes submission, task state and canonical evidence together, with no cache publication on failure', async () => {
   const { registry, pool, ctx } = await boot(), space = await registry.createSpace('Atomic selected submission')
   const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Result' })
@@ -425,6 +449,22 @@ it('freezes actual producer read identities separately from declared inputs and 
   expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === attempt.taskId)?.currentAcceptance?.current).toBe(true)
   expect(await registry.recordTaskEvidenceRead(read)).toBe(id)
   await expect(registry.recordTaskEvidenceRead({ ...read, toolCallId: 'after-submit' })).rejects.toMatchObject({ code: 'illegal-transition' })
+
+  const disposable = await registry.createPage({ spaceId: space.id, title: 'Unreferenced notes', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Temporary bytes' })
+  await registry.trashPage(source.page.id)
+  await registry.trashPage(output.page.id)
+  await registry.trashPage(disposable.page.id)
+  expect(await registry.sweepTrash(space.id, '2099-01-01T00:00:00.000Z')).toBe(1)
+  expect(registry.getPage(disposable.page.id)?.lifecycle).toBe('purged')
+  expect(registry.getPage(source.page.id)?.lifecycle).toBe('trashed')
+  expect(registry.getPage(output.page.id)?.lifecycle).toBe('trashed')
+  expect(registry.listRevisions(source.page.id)).toContainEqual(expect.objectContaining({
+    id: source.revision.id, text: source.revision.text,
+  }))
+  expect(registry.getAcceptanceDecision(attempt.runId)?.artifacts).toContainEqual(expect.objectContaining({
+    pageId: output.page.id, revisionId: output.revision.id,
+  }))
 })
 
 it('preserves original observed retention while requiring an exact successful capture before durable acceptance', async () => {
@@ -485,6 +525,104 @@ it('rechecks declared producer completeness after a queued dependency edit befor
   release()
   await Promise.all([holding, changing, rejected])
   expect(selected(registry, c.taskId)).toEqual(original)
+})
+
+it('commits only the exact reviewed evidence and replays the same acceptance without changing history', async () => {
+  const { registry } = await boot(), space = await registry.createSpace('Acceptance authority')
+  const source = await registry.createPage({ spaceId: space.id, title: 'Source', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Reviewed input' })
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Reviewed output' })
+  const { taskId, runId } = await task(registry, space.id, 'Reviewed attempt', output.page.id,
+    [{ pageId: source.page.id, revisionId: source.revision.id }])
+  await register(registry, runId, output.page.id, output.revision.id)
+  await registry.submitRun(runId)
+  const candidate = selected(registry, taskId)
+  const submitted = registry.getRun(runId)
+  const basis = 'Independently reviewed the selected input and output'
+  await expect(registry.acceptRun(runId, 'owner', basis, null, { candidateId: candidate.id, reviewInputPins: [] }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'Independent acceptance must identify the exact selected candidate input revisions.' })
+  expect(registry.getRun(runId)).toEqual(submitted)
+  expect(registry.getAcceptanceDecision(runId)).toBeUndefined()
+  const reviewInputPins = candidate.inputPins.map(({ pageId, revisionId }) => ({ pageId, revisionId }))
+  const preconditions = { candidateId: candidate.id, reviewInputPins }
+  const original = await registry.acceptRun(runId, 'owner', basis, null, preconditions)
+  const ended = registry.getRun(runId)
+  expect(await registry.acceptRun(runId, 'owner', basis, null, preconditions)).toEqual(original)
+
+  const agreement = registry.snapshot(space.id).taskMeta.find(item => item.pageId === taskId)
+  if (agreement === undefined) throw new Error('The reviewed agreement must be retained')
+  const ruleId = 'independent-recheck'
+  await registry.saveTask(taskId, agreement.revision, { acceptanceRuleId: ruleId })
+  const recheck = { ...preconditions, artifacts: candidate.artifacts, expectedAcceptanceDecisionId: original.id }
+  const conclusion = 'Independent recheck confirmed the retained evidence'
+  await expect(registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, {
+    ...recheck, expectedAcceptanceDecisionId: 'superseded-receipt',
+  })).rejects.toMatchObject({ code: 'page/revision-conflict',
+    message: 'The previously accepted execution or decision changed.' })
+  await expect(registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, { ...recheck, artifacts: [] }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'The reviewed output evidence differs from the selected task candidate.' })
+  expect(registry.getAcceptanceDecision(runId)).toEqual(original)
+
+  const successor = await registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, recheck)
+  expect(successor).toMatchObject({ previousAcceptanceId: original.id, candidateId: candidate.id })
+  expect(await registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, recheck)).toEqual(successor)
+  for (const changed of [{ artifacts: [] }, { reviewInputPins: [] }]) {
+    await expect(registry.revalidateRunAcceptance(runId, 'owner', conclusion, ruleId, { ...recheck, ...changed }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict',
+        message: 'This acceptance already identifies a different decision.' })
+  }
+  expect(registry.getRun(runId)).toEqual(ended)
+  expect(registry.getAcceptanceDecision(runId)).toEqual(successor)
+  expect(registry.snapshot(space.id).acceptances).toEqual(expect.arrayContaining([original, successor]))
+})
+
+it('keeps a native run owner from accepting it and reuses the authorized reviewer identity across decisions', async () => {
+  const { registry } = await boot()
+  const space = await registry.createSpace('Independent acceptance')
+  const worker = await registry.upsertAgent({ spaceId: space.id, name: 'Worker', duty: 'Produce evidence', instructions: '',
+    modelId: 'provider/model', toolPreset: 'write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const source = await registry.createPage({ spaceId: space.id, title: 'Shared input', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Retained source' })
+  const ruleId = 'independent-review'
+  const submit = async (title: string) => {
+    const page = await registry.createPage({ spaceId: space.id, title, kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+    await registry.saveTask(page.page.id, 1, { acceptanceRuleId: ruleId })
+    await registry.transitionTask(page.page.id, 'queued', 'owner')
+    const started = await registry.startRun({ taskPageId: page.page.id, ownerPrincipalId: worker.id,
+      readablePageIds: [source.page.id], toolPreset: 'write' })
+    await register(registry, started.run.id, page.page.id, page.revision.id)
+    const run = await registry.submitRun(started.run.id)
+    const candidate = selected(registry, page.page.id)
+    const preconditions = { candidateId: candidate.id,
+      reviewInputPins: candidate.inputPins.map(({ pageId, revisionId }) => ({ pageId, revisionId })) }
+    return { run, taskId: page.page.id, candidate, preconditions }
+  }
+  const first = await submit('First reviewed task')
+  expect(registry.getPage(first.taskId)?.assigneeAgentId).toBeNull()
+  await expect(registry.acceptRun(first.run.id, worker.id, 'My result', ruleId, first.preconditions))
+    .rejects.toMatchObject({ code: 'self-accept', message: 'the agent who owns this run cannot accept it' })
+  await expect(registry.revalidateRunAcceptance(first.run.id, 'owner', 'Recheck without prior approval', ruleId, {
+    ...first.preconditions, artifacts: first.candidate.artifacts, expectedAcceptanceDecisionId: null,
+  })).rejects.toMatchObject({ code: 'page/revision-conflict',
+    message: 'The previously accepted execution or decision changed.' })
+  expect(registry.getRun(first.run.id)).toEqual(first.run)
+  expect(registry.getPage(first.taskId)?.status).toBe('review')
+  expect(registry.getAcceptanceDecision(first.run.id)).toBeUndefined()
+  expect(registry.getPrincipal(`automation:${ruleId}`)).toBeUndefined()
+
+  const accepted = await registry.acceptRun(first.run.id, 'owner', 'First result verified', ruleId, first.preconditions)
+  expect(accepted).toMatchObject({ id: first.run.id, reviewedInputs: first.preconditions.reviewInputPins })
+  const reviewer = registry.getPrincipal(accepted.acceptedBy)
+  expect(reviewer).toMatchObject({ kind: 'automation', displayName: ruleId })
+  const second = await submit('Second reviewed task')
+  const next = await registry.acceptRun(second.run.id, 'owner', 'Second result verified', ruleId, second.preconditions)
+  expect(next).toMatchObject({ id: second.run.id, acceptedBy: accepted.acceptedBy,
+    reviewedInputs: second.preconditions.reviewInputPins })
+  expect(registry.getPrincipal(next.acceptedBy)).toEqual(reviewer)
+  expect(registry.getAcceptanceDecision(first.run.id)).toEqual(accepted)
 })
 
 it('adopts only the selected successor decision and its reviewed inputs without changing either historical receipt', async () => {
