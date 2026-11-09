@@ -1719,7 +1719,7 @@ export interface Config {
   defaultRecallLimit: number
   /** Most facts one recall may request. */
   maxRecallLimit: number
-  /** Longest query, statement, reason, or entity name, in characters. */
+  /** Longest query, statement, reason, or entity name, in UTF-16 code units. */
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number

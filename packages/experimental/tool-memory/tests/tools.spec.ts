@@ -1,35 +1,30 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { alice, call, commitEvent, NOW, setup, teardown, textOf, recallValue, rememberValue } from './harness.ts'
+import { createToolResultMessage, ToolCallId } from '@moonweaveai/dsh-llm'
+import { SessionId, type SessionSeq } from '@moonweaveai/dsh-session'
+import { alice, call, commitEvent, NOW, setup, teardown, textOf, toolCallSeqs, recallValue, rememberValue } from './harness.ts'
 
 afterEach(teardown)
 
 const at = (day: number): Date => new Date(Date.UTC(2026, 10, day))
 
-/** The event position the next write cites: the latest committed event of the Session. */
-function lastSeq(agent: Awaited<ReturnType<typeof setup>>['agent']): number {
-  return (agent.session.seq as number) - 1
-}
-
 async function remember(fixture: Awaited<ReturnType<typeof setup>>, args: object) {
-  commitEvent(fixture.agent)
   const result = await call(fixture.ctx, fixture.agent, 'memory_remember', args)
   expect(result.isError, textOf(result)).toBe(false)
   return rememberValue(result)
 }
 
 describe('memory_remember', () => {
-  it('stores an internal-trust fact that cites the latest committed event of the calling Session', async () => {
+  it('stores an internal-trust fact that cites the tool/call event of the call', async () => {
     const fixture = await setup()
     commitEvent(fixture.agent)
-    const seq = lastSeq(fixture.agent)
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', {
       statement: '  Release train leaves on Fridays.  ',
       entities: ['Release train', ' release TRAIN ', 'Friday'],
       validFrom: '2026-11-01',
     })
     expect(result.isError, textOf(result)).toBe(false)
+    const [seq] = toolCallSeqs(fixture.agent)
     expect(rememberValue(result)).toEqual({
       id: 'fact-1',
       entities: ['Release train', 'Friday'],
@@ -84,23 +79,60 @@ describe('memory_remember', () => {
     expect(textOf(result)).toContain('need a calling Agent')
   })
 
-  it('refuses to write when the calling Session has no committed event to cite', async () => {
+  it('cites the tool/call event when another event is appended between the call and its execution', async () => {
     const fixture = await setup()
-    expect(fixture.agent.session.seq).toBe(0)
-    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] })
+    const result = await call(
+      fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] }, undefined,
+      { between: () => { commitEvent(fixture.agent) } },
+    )
+    expect(result.isError, textOf(result)).toBe(false)
+    const [callSeq] = toolCallSeqs(fixture.agent)
+    expect(fixture.agent.session.seq).toBeGreaterThan(callSeq! + 1)
+    expect(rememberValue(result).source).toEqual({ session: 'resident-session', seq: callSeq })
+    expect(fixture.memory.rows.get(FactId(rememberValue(result).id))?.fact.source.seq).toBe(callSeq)
+  })
+
+  it('cites the root call event for a nested call', async () => {
+    const fixture = await setup()
+    const result = await call(
+      fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] }, undefined,
+      { rootCallId: ToolCallId('root-call') },
+    )
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(rememberValue(result).source).toEqual({ session: 'resident-session', seq: toolCallSeqs(fixture.agent)[0] })
+  })
+
+  it('refuses to write when no tool/call event was logged for the call', async () => {
+    const fixture = await setup()
+    commitEvent(fixture.agent)
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] }, undefined, { logCall: false })
     expect(result.isError).toBe(true)
-    expect(textOf(result)).toContain('no committed event')
+    expect(textOf(result)).toContain('no source event')
     expect(fixture.memory.rows.size).toBe(0)
   })
 
   it('does not write when the call is already aborted', async () => {
     const fixture = await setup()
-    commitEvent(fixture.agent)
     const controller = new AbortController()
     controller.abort()
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'ok', entities: [] }, controller.signal)
     expect(result.isError).toBe(true)
     expect(fixture.memory.rows.size).toBe(0)
+  })
+
+  it('stops tracking a call once its tool/result is logged', async () => {
+    const fixture = await setup()
+    const callId = ToolCallId('tracked-call')
+    const args = { statement: 'ok', entities: [] }
+    const first = await call(fixture.ctx, fixture.agent, 'memory_remember', args, undefined, { callId })
+    expect(first.isError, textOf(first)).toBe(false)
+    const [callSeq] = toolCallSeqs(fixture.agent)
+    fixture.agent.session.append('tool/result', {
+      turn: 0, step: 0, message: createToolResultMessage({ callId, content: [{ type: 'text', text: 'ok' }], isError: false }),
+    }, { surfaceOp: 'append', sourceEventSeqs: [callSeq as SessionSeq] })
+    const again = await call(fixture.ctx, fixture.agent, 'memory_remember', args, undefined, { callId, logCall: false })
+    expect(again.isError).toBe(true)
+    expect(textOf(again)).toContain('no source event')
   })
 })
 
@@ -189,10 +221,9 @@ describe('memory_recall', () => {
 describe('memory_request_forget', () => {
   it('records a pending request carrying the resident, reason, and citing event', async () => {
     const fixture = await setup()
-    commitEvent(fixture.agent)
-    const seq = lastSeq(fixture.agent)
     const result = await call(fixture.ctx, fixture.agent, 'memory_request_forget', { factId: 'fact-7', reason: ' it is outdated ' })
     expect(result.isError, textOf(result)).toBe(false)
+    const [seq] = toolCallSeqs(fixture.agent)
     expect(JSON.parse(textOf(result))).toEqual({ requestId: 'forget-1', factId: 'fact-7', status: 'pending' })
     expect(result.meta).toEqual({ requestId: 'forget-1', status: 'pending' })
     expect(fixture.link.requests).toEqual([{

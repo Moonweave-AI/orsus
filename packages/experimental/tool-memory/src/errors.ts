@@ -8,7 +8,7 @@ import { HarnessError } from '@moonweaveai/dsh-llm'
  * - `MEMORY_TOOL_NO_AGENT`: the call carries no calling Agent, so no Session can be named as the source.
  * - `MEMORY_TOOL_NOT_RESIDENT`: the calling Session belongs to no resident; memory belongs to residents.
  * - `MEMORY_TOOL_INVALID_ARGUMENT`: an argument is empty, too long, or not a valid instant.
- * - `MEMORY_TOOL_NO_SOURCE_EVENT`: the calling Session has no committed event to cite as the fact's source.
+ * - `MEMORY_TOOL_NO_SOURCE_EVENT`: no observed `tool/call` event in the calling Session can serve as the fact's source.
  * - `MEMORY_TOOL_INVALID_CONFIG`: the plugin configuration is inconsistent; raised at load, before any tool exists.
  */
 export type MemoryToolErrorCode =

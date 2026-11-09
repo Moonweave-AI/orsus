@@ -10,7 +10,7 @@ import type {} from '@moonweaveai/dsh-experimental-memory'
 import type {} from '@moonweaveai/dsh-tools'
 import { assertConsistentLimits } from './limits.ts'
 import type {} from './link.ts'
-import { createMemoryTools } from './tools.ts'
+import { createCallSources, createMemoryTools } from './tools.ts'
 
 export { MemoryToolError } from './errors.ts'
 export type { MemoryToolErrorCode } from './errors.ts'
@@ -30,7 +30,7 @@ export interface Config {
   defaultRecallLimit: number
   /** Most facts one recall may request. */
   maxRecallLimit: number
-  /** Longest query, statement, reason, or entity name, in characters. */
+  /** Longest query, statement, reason, or entity name, in UTF-16 code units. */
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number
@@ -55,7 +55,9 @@ export const Config: z<ConfigInput, Config> = z.object({
  */
 export function apply(ctx: Context, config: Config): void {
   assertConsistentLimits(config)
-  for (const tool of createMemoryTools({ services: ctx, limits: config, now: () => new Date() })) {
+  const sources = createCallSources()
+  ctx.on('session/event', (session, event) => { sources.observe(session, event) })
+  for (const tool of createMemoryTools({ services: ctx, limits: config, sources, now: () => new Date() })) {
     ctx.tools.register(tool)
   }
 }

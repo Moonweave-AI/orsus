@@ -91,21 +91,38 @@ export async function teardown(): Promise<void> {
 
 let callNumber = 0
 
-/** Run one tool call through the registry as the given Agent. */
+/** Run one tool call through the registry as the given Agent, after logging its `tool/call` event as the agent loop does. */
 export function call(
   ctx: Context,
   agent: Agent | undefined,
   name: string,
   args: unknown,
   signal: AbortSignal = new AbortController().signal,
+  options: {
+    readonly logCall?: boolean
+    readonly between?: () => void
+    readonly callId?: ToolCallId
+    readonly rootCallId?: ToolCallId
+  } = {},
 ) {
+  const callId = options.callId ?? ToolCallId(`memory-call-${++callNumber}`)
+  if (agent !== undefined && options.logCall !== false) {
+    agent.session.append('tool/call', { turn: 0, step: 0, callId: options.rootCallId ?? callId, name, arguments: JSON.stringify(args) })
+  }
+  options.between?.()
   return ctx.tools.execute({
-    callId: ToolCallId(`memory-call-${++callNumber}`),
+    callId,
+    ...options.rootCallId === undefined ? {} : { rootCallId: options.rootCallId },
     name,
     arguments: args,
     signal,
     ...agent === undefined ? {} : { agent },
   })
+}
+
+/** Positions of the `tool/call` events in the Agent's Session, in log order. */
+export function toolCallSeqs(agent: Agent): number[] {
+  return agent.session.snapshotEvents().filter(event => event.type === 'tool/call').map(event => event.seq as number)
 }
 
 /** Join the text blocks of a result. */

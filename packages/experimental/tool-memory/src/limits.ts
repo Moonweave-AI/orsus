@@ -8,7 +8,7 @@ export interface MemoryToolLimits {
   readonly defaultRecallLimit: number
   /** Most items one recall may request. */
   readonly maxRecallLimit: number
-  /** Longest query, statement, reason, or entity name, in characters. */
+  /** Longest query, statement, reason, or entity name, in UTF-16 code units (`String.length`). */
   readonly maxTextChars: number
   /** Most entities one remembered fact may name. */
   readonly maxEntities: number

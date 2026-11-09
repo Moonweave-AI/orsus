@@ -272,7 +272,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Most facts to return."
+            "description": "Most facts to return, from 1 to 25. Defaults to 8."
           }
         },
         "required": [
@@ -292,7 +292,7 @@
           },
           "entities": {
             "type": "array",
-            "description": "Names the fact is about, such as people, projects, or systems.",
+            "description": "Names the fact is about, such as people, projects, or systems. May be empty.",
             "items": {
               "type": "string"
             }

@@ -26,7 +26,7 @@ export interface ForgetRequest {
   readonly fact: FactId
   /** Why the fact should be withdrawn, as written by the resident. */
   readonly reason: string
-  /** The Session event that carried the request. */
+  /** The `tool/call` event of the calling Session that carried the request. */
   readonly source: MemorySource
 }
 
@@ -73,7 +73,7 @@ export abstract class ResidentMemoryLink extends Service {
 
   /**
    * Record a pending request to withdraw a fact.
-   * @param request - the resident, the fact, the reason, and the carrying event.
+   * @param request - the resident, the fact, the reason, and the `tool/call` event that carried the request.
    * @returns the identity of the recorded or already pending request.
    * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is unknown, `MEMORY_FORBIDDEN` when it belongs to
    * another resident, or `MEMORY_FACT_ALREADY_INVALID` when it no longer holds; nothing is recorded.

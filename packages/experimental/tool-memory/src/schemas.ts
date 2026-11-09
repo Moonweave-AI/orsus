@@ -1,5 +1,7 @@
 /** Parameter and result schemas of the memory tools. The canonical results are the logged model-visible text. */
 
+import type { MemoryToolLimits } from './limits.ts'
+
 const SOURCE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -18,11 +20,23 @@ const FACT_PROPERTIES = {
   trust: { type: 'string', required: true, enum: ['verified', 'internal', 'untrusted'] },
 } as const
 
-/** Parameters of `memory_recall`. */
-export const RECALL_PARAMETERS = {
-  query: { type: 'string', required: true, description: 'What to look for, in plain words.' },
-  limit: { type: 'integer', description: 'Most facts to return.' },
-} as const
+/**
+ * Parameters of `memory_recall`.
+ * @param limits - the recall sizes the description states.
+ * @returns the parameter schema.
+ */
+export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLimit' | 'maxRecallLimit'>): {
+  readonly query: { readonly type: 'string'; readonly required: true; readonly description: string }
+  readonly limit: { readonly type: 'integer'; readonly description: string }
+} {
+  return {
+    query: { type: 'string', required: true, description: 'What to look for, in plain words.' },
+    limit: {
+      type: 'integer',
+      description: `Most facts to return, from 1 to ${limits.maxRecallLimit}. Defaults to ${limits.defaultRecallLimit}.`,
+    },
+  } as const
+}
 
 /** Result of `memory_recall`. */
 export const RECALL_OUTPUT = {
@@ -56,7 +70,7 @@ export const REMEMBER_PARAMETERS = {
     type: 'array',
     required: true,
     items: { type: 'string' },
-    description: 'Names the fact is about, such as people, projects, or systems.',
+    description: 'Names the fact is about, such as people, projects, or systems. May be empty.',
   },
   validFrom: { type: 'string', description: 'ISO 8601 date or date-time the fact became true. Omit for now.' },
 } as const

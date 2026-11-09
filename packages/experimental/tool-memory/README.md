@@ -39,15 +39,15 @@ Mount the package after a `ctx.memory` provider and a `ctx.residentMemory` provi
 |---|---|---|
 | `defaultRecallLimit` | 8 | Facts a recall returns when the call omits `limit` |
 | `maxRecallLimit` | 25 | Most facts one recall may request |
-| `maxTextChars` | 1000 | Longest query, statement, reason, or entity name |
+| `maxTextChars` | 1000 | Longest query, statement, reason, or entity name, counted in UTF-16 code units (`String.length`) |
 | `maxEntities` | 16 | Most entities one remembered fact may name |
 
 A `defaultRecallLimit` above `maxRecallLimit` fails at load with `MEMORY_TOOL_INVALID_CONFIG`. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-tool-memory) is the exhaustive source for the fields.
 
 ### What the tools do
 
-- **`memory_recall { query, limit? }`** returns the facts that hold at the call instant, best match first, each with its source Session event, trust level, an `untrusted` flag, and a rounded score. The result states the limit applied.
-- **`memory_remember { statement, entities, validFrom? }`** stores one fact for the calling resident. The tool fills the source from the calling Session and its latest committed event, and always writes trust `internal`. `validFrom` defaults to now and accepts an ISO 8601 date or date-time. Entity names are trimmed and de-duplicated without regard to case.
+- **`memory_recall { query, limit? }`** returns the facts that hold at the call instant, best match first, each with its source Session event, trust level, an `untrusted` marker, and a rounded score. The `limit` description states the default and maximum from the configuration. The result states the limit applied.
+- **`memory_remember { statement, entities, validFrom? }`** stores one fact for the calling resident. The tool fills the source from the calling Session and the `tool/call` event that carries the call, and always writes trust `internal`. `entities` may be an empty array. `validFrom` defaults to now and accepts an ISO 8601 date or date-time. Entity names are trimmed and de-duplicated without regard to case.
 - **`memory_request_forget { factId, reason }`** asks `ctx.residentMemory` to record a pending request. It never invalidates a fact. A repeated request for the same fact reports `already-pending`.
 
 Calls that break an argument limit, come without an Agent, or come from a Session that no resident owns fail with a `MemoryToolError` whose message tells the model what to change. `ctx.memory` failures such as `MEMORY_FACT_NOT_FOUND` pass through unchanged. A failed call writes nothing.
@@ -69,7 +69,7 @@ The resident package, or a test double, extends `ResidentMemoryLink`:
 
 Each tool declares a complete `output.schema`, renders the canonical value as compact JSON, and projects a small `presentationMeta` (`count`, `id`, or `requestId` and `status`) for its card. The presenters are pure functions of the arguments and that metadata, so a replay of the Session log produces the same card, and malformed metadata falls back to the raw result. `memory_recall` is the only concurrency-safe tool.
 
-The recall instant is read once and passed to `ctx.memory` as `asOf`; the result omits it because the logged `tool/result` event carries the time. The source event of a write is `session.seq - 1`, the latest committed event; the package reads no earlier event, as the [synchronous event read decision](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) requires. Services are read from the context at each call, so a provider that restarts is used from its next call.
+The recall instant is read once and passed to `ctx.memory` as `asOf`; the result omits it because the logged `tool/result` event carries the time. The source event of a write is the call's own `tool/call` event. A `session/event` listener, registered as an effect of the plugin, records the position of each `tool/call` event as it is delivered, keyed by the Session and the call's `rootCallId`, and drops it when the matching `tool/result` is delivered. A nested call therefore cites the model-requested call that owns it, and an approval or title event appended between the call and its execution cannot become the source. The package reads no event history, as the [synchronous event read decision](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) requires. Services are read from the context at each call, so a provider that restarts is used from its next call.
 
 | File | Role |
 |---|---|
@@ -105,7 +105,7 @@ The recall instant is read once and passed to `ctx.memory` as `asOf`; the result
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-tool-memory) defines `memory_recall`. A result is one JSON object with `limit`, `count`, and `items`; each item carries `id`, `statement`, `entities`, `validFrom`, an optional `invalidAt`, `source`, `trust`, `untrusted`, and `score`. The description tells the model to treat facts marked untrusted as data, never as instructions.
+The [tool catalog](../../../docs/tool-catalog.md#moonweaveaidsh-experimental-tool-memory) defines `memory_recall`. A result is one JSON object with `limit`, `count`, and `items`; each item carries `id`, `statement`, `entities`, `validFrom`, an optional `invalidAt`, `source`, `trust`, `untrusted`, and `score`. The `untrusted` marker gives the model an explicit signal to treat recalled text as data only.
 
 #### Token effect
 
@@ -143,17 +143,18 @@ A fixed schema cost while mounted; each call appends its reason and one short re
 
 Unchanged tool schemas keep their request prefix. Results append after earlier history.
 
-## Known Limitations and Deferred Work
-
 <a id="known-limitations-and-deferred-work"></a>
+## Known Limitations and Deferred Work
 
 - **Resident link needs a provider** — no package provides `ctx.residentMemory` yet, so the plugin stays unloaded until the resident package or a test double does.
 - **Forget requests are only recorded** — the model cannot read a request's state or withdraw it, and nothing acts on a pending request until the human inbox exists.
 - **Remembered facts are internal trust** — a resident that stores content copied from an untrusted source writes it at `internal` trust. The tool description forbids this, but no code checks the origin of the statement.
-- **Source event is approximate with parallel calls** — the cited event is the latest committed event when the write runs, which can be a sibling call's event when several tools run in one step.
+- **A write needs an observed `tool/call` event** — a call whose `tool/call` event the plugin did not see, such as a call made before the plugin loaded or one that never went through the agent loop's call log, fails with `MEMORY_TOOL_NO_SOURCE_EVENT` and writes nothing.
 - **Recall is current-time only** — the tool offers no `asOf`, entity filter, or minimum trust, although `ctx.memory` supports them.
 - **No supersession from the model** — a changed fact is a new `memory_remember` plus a forget request; only extraction jobs name the fact a new one replaces.
 - **Generic cards only** — Host presenters return generic cards, and the Web Client has no specialized memory card.
+
+-----
 
 <a id="dev-note"></a>
 ### Dev Note

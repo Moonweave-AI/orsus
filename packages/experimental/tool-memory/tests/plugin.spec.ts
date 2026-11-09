@@ -22,6 +22,7 @@ describe('plugin', () => {
   it('registers the three tools with full result schemas and removes them on disposal', async () => {
     const { ctx, agent } = await setup()
     const scope = scopeOf(agent.ctx)
+    const registry = ctx.tools
     const tools = NAMES.map(name => ctx.tools.get(name, scope))
     expect(tools.map(tool => tool?.name)).toEqual(NAMES)
     for (const tool of tools) {
@@ -29,9 +30,16 @@ describe('plugin', () => {
       expect(tool?.output.schema.additionalProperties).toBe(false)
     }
     expect(tools[0]?.output.schema.properties?.items?.items?.properties).toHaveProperty('untrusted')
+    expect(tools[0]?.parameters.properties?.limit?.description).toBe('Most facts to return, from 1 to 25. Defaults to 8.')
     expect(tools[1]?.output.schema.properties).toHaveProperty('source')
     expect(tools[2]?.output.schema.properties?.status?.enum).toEqual(['pending', 'already-pending'])
     await ctx.fiber.dispose()
+    expect(NAMES.map(name => registry.get(name, scope))).toEqual([undefined, undefined, undefined])
+  })
+
+  it('states configured recall sizes in the limit description', async () => {
+    const { ctx, agent } = await setup([], { defaultRecallLimit: 2, maxRecallLimit: 4 })
+    expect(ctx.tools.get('memory_recall', scopeOf(agent.ctx))?.parameters.properties?.limit?.description).toBe('Most facts to return, from 1 to 4. Defaults to 2.')
   })
 
   it('rejects a default recall limit above the maximum and registers nothing', async () => {

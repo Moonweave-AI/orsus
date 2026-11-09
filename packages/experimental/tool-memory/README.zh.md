@@ -39,15 +39,15 @@ kind: "package-reference"
 |---|---|---|
 | `defaultRecallLimit` | 8 | 调用省略 `limit` 时召回返回的事实数 |
 | `maxRecallLimit` | 25 | 一次召回最多可请求的事实数 |
-| `maxTextChars` | 1000 | 查询、陈述、理由或实体名称的最大长度 |
+| `maxTextChars` | 1000 | 查询、陈述、理由或实体名称的最大长度，按 UTF-16 代码单元计数（`String.length`） |
 | `maxEntities` | 16 | 一条被记住的事实最多可点名的实体数 |
 
 `defaultRecallLimit` 大于 `maxRecallLimit` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)是这些字段的完整来源。
 
 ### 工具的行为
 
-- **`memory_recall { query, limit? }`** 按匹配程度从高到低返回调用时刻成立的事实，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数。结果写明所用的 limit。
-- **`memory_remember { statement, entities, validFrom? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及其最新已提交事件填写来源，并始终写入 `internal` 可信等级。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
+- **`memory_recall { query, limit? }`** 按匹配程度从高到低返回调用时刻成立的事实，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数。`limit` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit。
+- **`memory_remember { statement, entities, validFrom? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源，并始终写入 `internal` 可信等级。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
 - **`memory_request_forget { factId, reason }`** 请 `ctx.residentMemory` 记录一条待处理请求。它从不使事实失效。对同一事实的重复请求会报告 `already-pending`。
 
 超出参数限制、没有 Agent 或来自不属于任何 resident 的 Session 的调用，会以 `MemoryToolError` 失败，其消息告诉模型应修改什么。`ctx.memory` 的失败（如 `MEMORY_FACT_NOT_FOUND`）原样传递。失败的调用不写入任何内容。
@@ -69,7 +69,7 @@ resident 包或测试替身继承 `ResidentMemoryLink`：
 
 每个工具都声明完整的 `output.schema`，把规范值渲染为紧凑 JSON，并为其卡片投影一小段 `presentationMeta`（`count`、`id`，或 `requestId` 与 `status`）。呈现器是参数与该元数据的纯函数，因此重放 Session 日志会得到同样的卡片，元数据格式不符时回退到原始结果。`memory_recall` 是唯一可并发的工具。
 
-召回时刻只读取一次，并作为 `asOf` 传给 `ctx.memory`；结果不含该时刻，因为已记录的 `tool/result` 事件带有时间。写入的来源事件是 `session.seq - 1`，即最新已提交事件；本包不读取更早的事件，这是[同步事件读取决策](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)的要求。服务在每次调用时从 context 读取，因此重启的 provider 从下一次调用起生效。
+召回时刻只读取一次，并作为 `asOf` 传给 `ctx.memory`；结果不含该时刻，因为已记录的 `tool/result` 事件带有时间。写入的来源事件是该调用自己的 `tool/call` 事件。作为插件 effect 注册的 `session/event` 监听器在每个 `tool/call` 事件送达时记录其位置，以 Session 与调用的 `rootCallId` 为键，并在对应的 `tool/result` 送达时丢弃。因此嵌套调用引用拥有它的模型请求调用，调用与执行之间追加的审批或标题事件不会成为来源。本包不读取事件历史，这是[同步事件读取决策](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)的要求。服务在每次调用时从 context 读取，因此重启的 provider 从下一次调用起生效。
 
 | 文件 | 作用 |
 |---|---|
@@ -105,7 +105,7 @@ resident 包或测试替身继承 `ResidentMemoryLink`：
 
 #### 模型看到的内容
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)定义了 `memory_recall`。结果是一个 JSON 对象，含 `limit`、`count` 与 `items`；每个条目带有 `id`、`statement`、`entities`、`validFrom`、可选的 `invalidAt`、`source`、`trust`、`untrusted` 与 `score`。描述要求模型把标为 untrusted 的事实当作数据，绝不当作指令。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)定义了 `memory_recall`。结果是一个 JSON 对象，含 `limit`、`count` 与 `items`；每个条目带有 `id`、`statement`、`entities`、`validFrom`、可选的 `invalidAt`、`source`、`trust`、`untrusted` 与 `score`。`untrusted` 标记提示模型只把召回文本当作数据。
 
 #### Token 影响
 
@@ -143,14 +143,13 @@ resident 包或测试替身继承 `ResidentMemoryLink`：
 
 未变化的工具 schema 保持其请求前缀。结果追加在既有历史之后。
 
-## 已知限制与后续工作
-
 <a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
 
 - **resident 链接需要 provider**——目前没有包提供 `ctx.residentMemory`，因此在 resident 包或测试替身提供之前，插件保持未加载。
 - **遗忘请求只被记录**——模型无法读取请求的状态或撤回它，在人工收件箱出现之前，没有任何组件处理待处理请求。
 - **被记住的事实为 internal 可信等级**——resident 若存入从不受信任来源复制的内容，会以 `internal` 可信等级写入。工具描述禁止这样做，但没有代码检查陈述的来源。
-- **并行调用时来源事件只是近似**——所引用的事件是写入时的最新已提交事件，同一步骤中运行多个工具时，它可能是兄弟调用的事件。
+- **写入需要已观察到的 `tool/call` 事件**——插件未观察到其 `tool/call` 事件的调用，例如插件加载之前发出的调用或从未经过 agent loop 调用日志的调用，会以 `MEMORY_TOOL_NO_SOURCE_EVENT` 失败且不写入任何内容。
 - **召回只针对当前时刻**——虽然 `ctx.memory` 支持，工具并不提供 `asOf`、实体过滤或最低可信等级。
 - **模型不能提交取代关系**——事实变化时需要新的 `memory_remember` 加一次遗忘请求；只有提取任务才会指明新事实所取代的事实。
 - **仅有通用卡片**——Host 呈现器返回通用卡片，Web Client 没有专门的记忆卡片。
