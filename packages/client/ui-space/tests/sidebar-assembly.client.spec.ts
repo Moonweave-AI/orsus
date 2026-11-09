@@ -393,6 +393,112 @@ test('limits Home tasks to five, then expands and sorts its independent query vi
   }
 }, 60_000)
 
+test('saves title metadata and confirms column removal after a stale schema', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Observation catalog')
+    const controller = host.ctx.spaceController
+    const { page } = await controller.createPage({
+      spaceId: space.id, actorId: 'owner', kind: 'organization', title: 'Lab readings', bodyKind: 'prose', mediaType: 'text/plain',
+    })
+    const { database, view } = await controller.defineDatabase({ pageId: page.id, actorId: 'owner',
+      properties: [{ name: 'Reading', type: 'number' }, { name: 'Notes', type: 'text' }] })
+    const [reading, notes] = database.properties
+    if (reading === undefined || notes === undefined) throw new Error('The database did not retain its two properties')
+    await controller.saveView({
+      viewId: view.id, actorId: 'owner', spaceId: space.id, databasePageId: page.id, name: 'Observations', kind: 'table',
+      filterPropertyId: null, filterEquals: null, sortPropertyId: reading.id, groupPropertyId: null,
+    })
+    const values = [{ propertyId: reading.id, text: '24' }, { propertyId: notes.id, text: 'Meter calibrated' }]
+    await controller.submitForm({ actorId: 'owner', databasePageId: page.id, title: 'Monday reading', values })
+    const snapshot = () => host.space.snapshot(space.id)
+    const remove = vi.fn(host.api.removePropertyDefinition)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/savePropertyDefinition': whileOpen(host.api.savePropertyDefinition),
+      'space/removePropertyDefinition': whileOpen(remove), 'space/saveView': whileOpen(host.api.saveView),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const menus = within(document.body)
+    const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
+    fireEvent.click(await sidebar.findByRole('button', { name: page.title }, { timeout: 5000 }))
+    const table = within(await web.findByRole('region', { name: en['database.title'] }, { timeout: 5000 }))
+    const columnActions = (name: string) => en['property.actions'].replace('{name}', name)
+    fireEvent.click(table.getByRole('button', { name: en['title.placeholder'] }))
+    const titleName = menus.getByRole('textbox', { name: en['db.columnName'] })
+    const titleForm = titleName.closest('form')
+    if (titleForm === null) throw new Error('The title editor did not render a form')
+    const titleEditor = within(titleForm)
+    fireEvent.change(titleName, { target: { value: 'Observation' } })
+    fireEvent.click(titleEditor.getByRole('button', { name: en['page.icon'] }))
+    fireEvent.click(titleEditor.getByRole('button', { name: en['icon.named'].replace('{name}', 'Clock') }))
+    fireEvent.click(titleEditor.getByRole('button', { name: en['body.save'] }))
+    await table.findByRole('columnheader', { name: 'Observation' }, { timeout: 5000 })
+    const titleMetadata = { titleName: 'Observation', titleIcon: 'icon:IconClockOutlineRegular' }
+    expect(snapshot().views.find(item => item.id === view.id)).toMatchObject({ ...titleMetadata, sortPropertyId: reading.id })
+
+    fireEvent.click(table.getByRole('button', { name: columnActions(reading.name) }))
+    const committedChange = vi.fn<(event: { spaceId: string; reason: string }) => void>()
+    const stop = host.ctx.on('space/changed', (event) => {
+      if (event.spaceId === space.id && event.reason === 'property-definition') committedChange(event)
+    })
+    const rename = await controller.savePropertyDefinition({
+      pageId: page.id, scope: 'database', actorId: 'owner', expectedRevision: database.revision,
+      propertyId: reading.id, name: 'Calibrated reading', type: 'number',
+    }).finally(stop)
+    expect(rename).toMatchObject({ revision: database.revision + 1, previewId: null })
+    await controller.updateSettings({
+      spaceId: space.id, expectedRevision: space.settings.revision, confirm: { ...space.settings.confirm, edit: 'confirm' },
+    })
+    const current = snapshot()
+    const dialog = { name: en['confirm.title'] }
+    const removeRequest = { pageId: page.id, scope: 'database', actorId: 'owner', propertyId: reading.id }
+    fireEvent.click(menus.getByRole('button', { name: en['property.remove'] }))
+    await menus.findByText(en['editor.saveFailed'], {}, { timeout: 5000 })
+    expect(web.getByText('property definitions changed; refresh before deleting')).toBeDefined()
+    expect(remove).toHaveBeenCalledExactlyOnceWith({ ...removeRequest, expectedRevision: database.revision, previewId: null })
+    expect(menus.queryByRole('dialog', dialog)).toBeNull()
+    expect(snapshot().previews).toEqual(current.previews)
+    expect(snapshot().propertyValues).toEqual(current.propertyValues)
+
+    const changed = committedChange.mock.calls[0]?.[0]
+    if (changed === undefined) throw new Error('The committed schema change did not emit an invalidation')
+    mock.streams.push('$events', { type: 'emit', event: 'space/changed', args: [changed] })
+    await mock.streams.drained('$events')
+    fireEvent.click(await table.findByRole('button', { name: columnActions('Calibrated reading') }, { timeout: 5000 }))
+    fireEvent.click(menus.getByRole('button', { name: en['property.remove'] }))
+    const confirm = within(await menus.findByRole('dialog', dialog, { timeout: 5000 }))
+    expect(confirm.getByText(en['confirm.edit'])).toBeDefined()
+    const preview = snapshot().previews.find(item => item.pageId === page.id && item.op === 'edit' && item.status === 'open')
+    if (preview === undefined) throw new Error('Removal did not retain an open edit preview')
+    expect(snapshot().databases).toEqual(current.databases)
+    expect(snapshot().propertyValues).toEqual(current.propertyValues)
+
+    fireEvent.click(confirm.getByRole('button', { name: en['confirm.apply'] }))
+    await expect.poll(() => table.queryByRole('button', { name: columnActions('Calibrated reading') }), { timeout: 5000 }).toBeNull()
+    expect(table.getByRole('cell', { name: 'Meter calibrated' })).toBeDefined()
+    expect(menus.queryByRole('dialog', dialog)).toBeNull()
+    expect(remove.mock.calls.slice(1)).toEqual([
+      [{ ...removeRequest, expectedRevision: rename.revision, previewId: null }],
+      [{ ...removeRequest, expectedRevision: rename.revision, previewId: preview.id }],
+    ])
+    const committed = snapshot()
+    expect(committed.previews.find(item => item.id === preview.id)?.status).toBe('consumed')
+    expect(committed.databases.find(item => item.pageId === page.id)?.properties).toEqual([notes])
+    expect(committed.propertyValues).toEqual(current.propertyValues.filter(item => item.propertyId === notes.id))
+    expect(committed.views.find(item => item.id === view.id)).toMatchObject({ ...titleMetadata, sortPropertyId: null })
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
 test('retries Space Session bindings from the Workspace sidebar', async ({ mock, start }) => {
   const host = await api()
   onTestFinished(host.dispose)
