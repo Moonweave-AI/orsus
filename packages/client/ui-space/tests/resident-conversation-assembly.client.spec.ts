@@ -6,10 +6,12 @@ import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import { assertSessionWireEvent } from '@moonweaveai/dsh-api-session-controller/src/client/session-wire-event.ts'
 import type { SessionFollowFrame, SessionSummary } from '@moonweaveai/dsh-api-session-controller/types'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
-import { usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
+import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
 import { createClientTest, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
 import { createMessage, createUserMessage } from '@moonweaveai/dsh-llm'
 import { Session, SessionId } from '@moonweaveai/dsh-session'
+import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
+import { contentReferenceMention } from '../src/client/conversation-references.ts'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
 
@@ -33,12 +35,16 @@ test('opens a resident profile from its Session and follows a cited file', async
     includeChildren: false, followReferences: false, toolPreset: 'read', maxTokens: null, instruction: null })
   await registry.stampAssignment(sessionId, agent.id, 0)
 
+  const formerSpace = await registry.createSpace('Previous evidence location')
+  const staleReference = { type: 'page', spaceId: formerSpace.id, pageId: document.page.id, revisionId: document.revision.id } as const
+  const label = 'Earlier calibration link'
+  const mention = contentReferenceMention(label, contentReferenceLink(staleReference))
   const session = Session.create(sessionId)
   const answer = 'The resident checked the retained calibration evidence.'
   const events = [
     session.append('turn/start', { turn: 1 }),
     session.append('user/message', createUserMessage({
-      content: [{ type: 'text', text: 'Check the retained calibration evidence.' }], source: { kind: 'user' },
+      content: [{ type: 'text', text: `Check the retained calibration evidence ${mention}` }], source: { kind: 'user' },
     }), { surfaceOp: 'append' }),
     session.append('step/start', { turn: 1, step: 1 }),
     session.append('assistant/message', { turn: 1, step: 1, stream: [], message: createMessage({
@@ -65,6 +71,14 @@ test('opens a resident profile from its Session and follows a cited file', async
     hasMore: false, projections: { asOfSeq: cursor, values: { title } }, assistantStream: { revision: 0 },
   }
   const catalog = vi.fn(host.api.taskSessions)
+  const controller = host.ctx.spaceController
+  const resolve = vi.fn(async (request: Parameters<typeof controller.resolveContentReference>[0]) => {
+    try { return { ok: true, value: await controller.resolveContentReference(request) } }
+    catch (error) {
+      if (!(error instanceof RemoteError)) throw error
+      return { ok: false, error }
+    }
+  })
   mock.stream('session/follow', (_args, stream) => { stream.push(frame) })
   mock.stream('job/list', (_args, stream) => { stream.push({ type: 'rows', jobs: [] }) })
   mock.load({ unary: {
@@ -74,7 +88,7 @@ test('opens a resident profile from its Session and follows a cited file', async
     'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
     'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/bindings': host.api.bindings,
     'space/taskSessions': catalog, 'space/visitPage': host.api.visitPage, 'space/cite': host.api.cite,
-    'space/setCursor': host.api.setCursor,
+    'space/setCursor': host.api.setCursor, 'space/resolveContentReference': resolve,
   } })
 
   const client = await start()
@@ -88,6 +102,12 @@ test('opens a resident profile from its Session and follows a cited file', async
   expect(catalog).toHaveBeenCalledWith({ actorId: 'owner', agentId: agent.id })
   expect(await web.findByText(answer, {}, { timeout: 5000 })).toBeDefined()
   const retained = client.ctx.sessions.retainInfo(sessionId)
+  expect(retained.getSnapshot().retainedBy).toMatchObject({ spaceAgentConversation: 1 })
+
+  fireEvent.click(await web.findByRole('button', { name: label }, { timeout: 5000 }))
+  const failure = 'The referenced content is unavailable, changed, or no longer authorized.'
+  expect(await web.findByText(failure, {}, { timeout: 5000 })).toBeDefined()
+  expect(resolve).toHaveBeenCalledExactlyOnceWith({ actorId: 'owner', reference: staleReference })
   expect(retained.getSnapshot().retainedBy).toMatchObject({ spaceAgentConversation: 1 })
 
   fireEvent.click(await web.findByRole('button', { name: /^Calibration evidence /u }, { timeout: 5000 }))

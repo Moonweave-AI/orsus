@@ -32,7 +32,7 @@ async function evidenceLibrary(mock: ClientTestFixtures['mock']) {
     'space/cite': host.api.cite, 'space/setCursor': host.api.setCursor,
   } })
 
-  return { space, target, visit }
+  return { host, space, target, visit }
 }
 
 test('opens a saved page from the Web sidebar and selects the visible row', async ({ mock, start }) => {
@@ -50,8 +50,10 @@ test('opens a saved page from the Web sidebar and selects the visible row', asyn
   expect(visit).toHaveBeenCalledExactlyOnceWith({ pageId: target.page.id, principalId: 'owner' })
 }, 60_000)
 
-test('adds the current page once to a retained assistant draft and dismisses the dock', async ({ mock, start }) => {
-  const { space, target } = await evidenceLibrary(mock)
+test('adds context once and reopens the retained assistant from Teams', async ({ mock, start }) => {
+  const { host, space, target } = await evidenceLibrary(mock)
+  const project = await host.space.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'assistant-project',
+    action: 'create', project: { title: 'Measurement audit' } })
   const sessionId = SessionId('fixture-assistant-session')
   const createdAt = Date.parse('2026-10-01T00:00:00.000Z')
   const frame: SessionFollowFrame = {
@@ -64,8 +66,20 @@ test('adds the current page once to a retained assistant draft and dismisses the
   mock.stream('session/follow', (_args, stream) => { stream.push(frame) })
   mock.load({ unary: { 'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } } } })
   const location = { spaceId: space.id, projectId: null, pageId: target.page.id }
-  const select = vi.fn().mockResolvedValue({ ok: true, value: location })
-  mock.unary('space/selectConversationContext', select)
+  const select = vi.fn((request: Parameters<typeof host.ctx.spaceController.selectConversationContext>[0]) => ({
+    ok: true, value: { spaceId: request.spaceId, projectId: request.projectId, pageId: request.pageId },
+  }))
+  const { teamController, spaceController } = host.ctx
+  mock.load({ unary: {
+    'space/selectConversationContext': select,
+    'teams/overview': (request: Parameters<typeof teamController.overview>[0]) => ({
+      ok: true, value: teamController.overview(request),
+    }),
+    'space/nativeProjectState': { ok: true, value: { automatic: null, reviewerIds: [], deliveryIds: [], items: [] } },
+    'space/verificationTargets': (request: Parameters<typeof spaceController.verificationTargets>[0]) => ({
+      ok: true, value: spaceController.verificationTargets(request),
+    }),
+  } })
 
   const client = await start()
   if (client.container === undefined) throw new Error('The Web shell did not mount')
@@ -95,5 +109,14 @@ test('adds the current page once to a retained assistant draft and dismisses the
   fireEvent.click(within(dock).getByRole('button', { name: en['reference.close'] }))
   expect(web.queryByLabelText(en['workbench.scope'])).toBeNull()
   expect(input.state.getSnapshot()).toEqual(draft)
+  fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
+  fireEvent.click(await web.findByRole('button', { name: en['workbench.openAI'] }, { timeout: 5000 }))
+  const projectLocation = { spaceId: space.id, projectId: project.projectId, pageId: project.projectId, sessionId }
+  await expect.poll(() => select.mock.calls.at(-1)?.[0], { timeout: 5000 }).toEqual(projectLocation)
+  await expect.poll(() => web.queryAllByLabelText(en['workbench.scope'])
+    .find(item => within(item).queryByRole('button', { name: en['workbench.addContext'] }) !== null)
+    ?.textContent, { timeout: 5000 }).toContain('Measurement audit')
+  expect(input.state.getSnapshot()).toEqual(draft)
+  expect(mock.log.requests('session/create')).toEqual([])
   expect(mock.log.requests('session/prompt')).toEqual([])
 }, 60_000)
