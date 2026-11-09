@@ -2,7 +2,7 @@
 
 English | [中文](resident.zh.md)
 
-The resident subsystem keeps agent identities that outlive Sessions. `ctx.residents` owns the resident records and their charter revisions in the `resident` storage domain; it starts no Agent and adds nothing to model requests. The [resident Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) records the design, and the [package contract](../../packages/experimental/resident/README.md) records configuration and limits.
+The resident subsystem keeps agent identities that outlive Sessions. `ctx.residents` owns the resident records and their charter revisions in the `resident` storage domain. `openThread` creates or resumes Agents without adding resident identity to model requests. The [resident Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) records the design, and the [package contract](../../packages/experimental/resident/README.md) records configuration and limits.
 
 ## Shared values
 
@@ -36,6 +36,10 @@ The packages that own presets, skills, Space objects, members, and approval requ
 ## Lifecycle
 
 `provision` creates a resident at revision 1 and fails with `ResidentLimitReached` when `maxResidents` non-archived residents exist. `archive` ends the resident; its charter stays readable and archived residents do not count toward the limit. `onChange` listeners run after the change is durable; a listener that throws or returns a rejected promise is logged and does not affect the change or other listeners. Input that violates the stored record schemas rejects with `ResidentInputInvalid` before anything is written; charter validation runs after that check.
+
+## Work threads
+
+The `resident_thread` table is keyed by Session id. Each row records the owning resident, topic key, kind, open or closed state, and the time of the last open request or transition to idle. A resident and topic key have one row across idle closure and reopening. The binding lives in this table, so copying Session history does not create a resident thread. See the [package reference](../../packages/experimental/resident/README.md#work-threads) for topic key rules and idle closing.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

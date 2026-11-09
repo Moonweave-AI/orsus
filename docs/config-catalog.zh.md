@@ -1590,14 +1590,14 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:27`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:40`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
 export interface Config {
   /** Most non-archived residents a deployment can hold; provisioning beyond it fails. */
   maxResidents: number
-  /** Minutes a work thread may stay idle before it closes. */
+  /** Minutes a work thread may stay idle before it closes; at most 35791, the longest timer delay a clock keeps. */
   threadIdleCloseMinutes: number
 }
 ```

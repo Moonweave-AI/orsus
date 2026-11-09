@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Give an agent a durable identity that outlives Sessions: `ctx.residents` provisions a resident, stores its charter as numbered revisions, and changes the charter only by compare-and-set on the revision, so two writers cannot overwrite each other. Saving a charter validates presets, skills, scopes, escalation targets, and autonomy caps; changing autonomy, budget, scopes, or escalation requires a human editor's approval. Choose it when other packages need one registry of residents. Load fails if stored data points at a missing record. The package starts no Agent and adds nothing to model requests.
+Give an agent a durable identity that outlives Sessions: `ctx.residents` provisions a resident, stores its charter as numbered revisions, and changes the charter only by compare-and-set on the revision, so two writers cannot overwrite each other. Saving a charter validates presets, skills, scopes, escalation targets, and autonomy caps; changing autonomy, budget, scopes, or escalation requires a human editor's approval. Choose it when other packages need one registry of residents. `openThread` gives each resident one Agent per topic key, resumed after restarts and closed when idle. Load fails if stored data points at a missing record.
 
 ## Table of Contents
 
@@ -40,9 +40,9 @@ Choose it when residents, their charters, and their lifecycle state must survive
 | Field | Default | Meaning |
 |---|---|---|
 | `maxResidents` | `24` | Most non-archived residents; provisioning one more fails with `ResidentLimitReached`. Archived residents do not count. |
-| `threadIdleCloseMinutes` | `120` | Validated for work-thread idle closing, which the package does not perform yet. |
+| `threadIdleCloseMinutes` | `120` | Minutes a work thread may stay idle before it closes. |
 
-Both fields must be integers of at least 1; a plugin row with another value fails when it loads. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-resident) is the exhaustive source for every accepted field.
+Both fields must be integers of at least 1, and `threadIdleCloseMinutes` at most 35791, the longest timer delay a clock keeps; a plugin row with another value fails when it loads. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-resident) is the exhaustive source for every accepted field.
 
 ### Using the service
 
@@ -56,9 +56,9 @@ Both fields must be integers of at least 1; a plugin row with another value fail
 | `archive(id, approval)` | Validates `approval`, marks the resident `archived`, and records `approval` as `archivedBy` with `archivedAt`; its charter and revisions stay readable. |
 | `registerCharterResolver(resolver)` | Adds a provider's answers about the objects charters name and about who may approve; returns a function that removes it. |
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
-| `openThread(id, topic)` | Fails with `ResidentThreadsUnavailable`. |
+| `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
 
-Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `archived`, `revision-conflict`, `limit-reached`, `input-invalid`, `threads-unavailable`, `store-invalid`, and the charter failures `charter-invalid`, `approval-required`, `approval-rejected`, and `verification-failed` described below. A `CharterRevisionConflict` carries `expected` and `current`. Read the resident again and resubmit against `current`. Every refused call leaves storage unchanged. An input that violates the stored record schemas, such as an empty name, rejects with `ResidentInputInvalid`, which lists every `{ path, message }` issue, before anything is written.
+Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `archived`, `revision-conflict`, `limit-reached`, `input-invalid`, `threads-unavailable`, `store-invalid`, the thread failures `topic-invalid` and `thread-store-invalid`, and the charter failures `charter-invalid`, `approval-required`, `approval-rejected`, and `verification-failed` described below. A `CharterRevisionConflict` carries `expected` and `current`. Read the resident again and resubmit against `current`. Every refused call leaves storage unchanged. An input that violates the stored record schemas, such as an empty name, rejects with `ResidentInputInvalid`, which lists every `{ path, message }` issue, before anything is written.
 
 ### Charter validation and approvals
 
@@ -81,6 +81,19 @@ The registry does not know presets, skills, Space, or the approval inbox. Provid
 
 `@moonweaveai/dsh-experimental-resident/types` exports the browser-safe types (`ResidentId`, `Charter`, `DutySpec`, `AutonomyLevel`, `ActionClass`, `MemberRef`, `ResidentView`) for client packages.
 
+<a id="work-threads"></a>
+### Work threads
+
+A thread is one Agent and Session that works one topic key for one resident. The key fixes the thread kind: `main` is the resident's single thread for direct conversation, `triage:YYYY-MM-DD` and `maintenance:YYYY-MM-DD` are one thread per day, and any other key is a `work` thread. An empty key, or a `triage:` or `maintenance:` key without a calendar day, rejects with `ThreadTopicInvalid`.
+
+`openThread` returns the live Agent of the thread for the key; otherwise it resumes the thread's stored Session; otherwise it stores a new open thread and creates its Agent with the charter's `presetId`, bound through `agentPresets`, and the `agentDefaultModel` selection. Calls for one key run one at a time, so concurrent callers receive the same Agent. Without `agents`, `agentPresets`, or `agentDefaultModel` the call rejects with `ResidentThreadsUnavailable`, whose `missing` names the absent services. The record is written before its Agent exists: when creation fails, the record stays open and the next call creates the Session under the same id.
+
+A work thread closes after `threadIdleCloseMinutes` without an `openThread` call while its Agent is idle; a running Agent counts as active, and becoming idle restarts the idle time. Closing disposes the Agent if this package created it, then marks the record `closed`. The next call for the key reopens the thread on the same Session. `main`, `triage`, and `maintenance` threads never close idle. A failed close is logged and retried after another idle period.
+
+Thread Agents belong to the plugin and stop when it unloads; their records stay open. After a Host restart the next call resumes the stored Session, and an Agent that never wrote an event, which has no stored Session, is created again under its id. Open work threads found at load keep their idle deadline, so a stale one closes right after load.
+
+A Host or test that needs another time source loads `createResidentPlugin({ clock })`, which builds the same plugin over a `Clock` from `@moonweaveai/dsh-util-time`.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -89,9 +102,9 @@ The registry does not know presets, skills, Space, or the approval inbox. Provid
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The `resident` storage domain holds two tables: `residents` keyed by resident id and append-only `charter_revisions` keyed by `<residentId>:<revision>`. They share one domain unit because a charter amendment writes a revision record and moves the resident record to it in one transaction, and a domain transaction cannot span domains. These records are domain data, not Session events, so the Session persistence-type catalog does not list them and no persistence acknowledgement applies.
+The `resident` storage domain holds three tables: `residents` keyed by resident id, append-only `charter_revisions` keyed by `<residentId>:<revision>`, and `resident_thread` keyed by the thread's Session id. They share one domain unit because a charter amendment writes a revision record and moves the resident record to it in one transaction, and a domain transaction cannot span domains. These records are domain data, not Session events, so the Session persistence-type catalog does not list them and no persistence acknowledgement applies.
 
-Every write validates its complete records against the stored schemas before staging them, so data the registry writes always loads again. Loading checks that each resident's revisions 1 through current exist, that each revision belongs to a stored resident, and that each key matches the id inside its record. Any inconsistency fails the plugin load with `ResidentStoreInvalid`, which lists every issue. Nothing is repaired or deleted, and the domain is released.
+Every write validates its complete records against the stored schemas before staging them, so data the registry writes always loads again. Loading checks that each resident's revisions 1 through current exist, that each revision belongs to a stored resident, and that each key matches the id inside its record. Any inconsistency fails the plugin load with `ResidentStoreInvalid`, which lists every issue. Thread records must then carry their key as Session id, name a stored resident, have the kind their topic key names, be the only record of their resident and key, and not be a closed `main` thread; a violation fails the load with `ThreadStoreInvalid`. Nothing is repaired or deleted, and the domain is released.
 
 Validation runs before the transaction, because resolvers are asynchronous and a transaction callback is not. The registry serializes `amendCharter` and `archive` per resident so that an amendment is validated against the revision it commits on; the transaction still repeats the revision check. The persona page is stored as written and is not itself resolved.
 
@@ -108,6 +121,9 @@ Validation runs before the transaction, because resolvers are asynchronous and a
 | [`src/charter-policy.ts`](src/charter-policy.ts) | Changed-field detection and the autonomy caps |
 | [`src/charter-errors.ts`](src/charter-errors.ts), [`src/charter-types.ts`](src/charter-types.ts) | Charter failures, issue records, protected fields, and cap constants |
 | [`src/types.ts`](src/types.ts) | Browser-safe ids, charter, and view types |
+| [`src/threads.ts`](src/threads.ts) | Thread lookup, per-key serialization, Agent creation and resumption, idle close |
+| [`src/threads-schema.ts`](src/threads-schema.ts), [`src/threads-types.ts`](src/threads-types.ts) | Thread record schema, kinds, and topic-key classification |
+| [`src/threads-integrity.ts`](src/threads-integrity.ts), [`src/threads-errors.ts`](src/threads-errors.ts) | The load-time thread check and thread failures |
 
 </details>
 
@@ -129,7 +145,7 @@ Validation runs before the transaction, because resolvers are asynchronous and a
 
 #### What the model sees
 
-Nothing. The package registers no tools, injects no prompts, and appends no Session events; it stores resident records behind `ctx.residents` for other packages to read.
+Nothing from this package. Thread Agents see what their charter's `presetId` and the deployment compose; the package registers no tools, injects no prompts, and appends no Session events.
 
 #### Token effect
 
@@ -145,7 +161,10 @@ Independent: registry reads and writes never touch request prefixes, so nothing 
 
 These are current package constraints, not a task backlog.
 
-- **No work threads** — `openThread` always rejects and `threadIdleCloseMinutes` has no effect, so no resident can run an Agent through this package yet.
+- **Sessions carry no resident binding** — the `resident_thread` record is the only link from a Session to its resident; Session metadata holds the preset id but no resident id or topic key.
+- **Resume binds the current charter preset** — a resumed thread mounts the charter's current `presetId` without appending a preset-selection event, so after a charter change the Session's recorded preset can differ from the bound one.
+- **Archiving leaves threads open** — archiving a resident closes none of its threads; only later `openThread` calls are refused.
+- **Thread lookups scan** — `openThread` scans stored thread records.
 - **No resolvers ship with the package** — until a provider calls `registerCharterResolver`, provision, amendment, and archive reject with `CharterVerificationFailed`. Nothing here yet bridges to the Space member registry, the agent preset registry, the skill registry, or `user-approval`.
 - **Approvals are checked at call time** — a principal whose rights change after validation still has its recorded approval; the registry keeps no approval ledger of its own.
 - **Duty autonomy has no per-class check** — a duty may name any level up to the highest the charter grants; the effective level per action class is the minimum of the two when an action runs.

@@ -100,11 +100,19 @@ export interface ResidentService {
   ): Promise<ResidentView>
 
   /**
-   * Open or resume the Agent that works a topic for a resident.
+   * Return the Agent of the resident's thread for a topic key. A stored thread
+   * reopens on its existing Session. A new topic creates a Session with the
+   * charter preset and the deployment default model. The
+   * topic key fixes the thread kind: `main`, `triage:YYYY-MM-DD`,
+   * `maintenance:YYYY-MM-DD`, or `work` for any other key. Concurrent calls for
+   * one key receive the same Agent.
    * @param id - resident that owns the thread.
-   * @param topic - topic the thread works.
+   * @param topic - topic key of the thread.
    * @returns the thread's Agent.
-   * @throws ResidentThreadsUnavailable always; this registry has no work threads.
+   * @throws ThreadTopicInvalid when the topic key names no valid thread.
+   * @throws ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.
+   * @throws ResidentNotFound when no resident has that id.
+   * @throws ResidentArchived when the resident is archived.
    */
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 

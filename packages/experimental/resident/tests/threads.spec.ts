@@ -1,0 +1,398 @@
+/** Resident threads: per-key serialization, main uniqueness, cold resume after restart, and idle close. */
+
+import { describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { agentEvents } from '@moonweaveai/dsh-agent'
+import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import {
+  classifyTopicKey, ResidentArchived, ResidentId, ResidentNotFound, threadKindOf, ThreadStoreInvalid, ThreadTopicInvalid,
+  TopicKey,
+} from '../src/index.ts'
+import type { ResidentThreadRecord } from '../src/index.ts'
+import { residentDomainSpec } from '../src/schema.ts'
+import { approval, charterDraft, provisionRequest } from './harness.ts'
+import { bootHost, makeDisk, prompt, stopHost, storedEvents, threadsOf } from './threads-fixtures.ts'
+import type { Disk, Host } from './threads-fixtures.ts'
+
+const MINUTE = 60_000
+const IDLE = 120 * MINUTE
+
+async function provisioned(host: Host, presetId = 'default'): Promise<ResidentId> {
+  return (await host.ctx.residents.provision(provisionRequest('Ada', { charter: charterDraft({ presetId }) }), approval)).id
+}
+
+function only(host: Host, id: ResidentId): ResidentThreadRecord {
+  const threads = threadsOf(host, id)
+  expect(threads).toHaveLength(1)
+  return threads[0]!
+}
+
+/** Write raw thread records into the stored `resident` domain while no Host holds it. */
+async function seedThreads(disk: Disk, records: Record<string, ResidentThreadRecord>): Promise<void> {
+  const ctx = new Context()
+  await mountMemoryStorageDomain(ctx, { media: disk.media })
+  const domain = await ctx.storageDomain.open(residentDomainSpec)
+  for (const [key, record] of Object.entries(records)) await domain.table('resident_thread').put(SessionId(key), record)
+  await ctx.fiber.dispose()
+}
+
+describe('topic keys', () => {
+  it.each([
+    ['main', 'main'], ['triage:2026-11-08', 'triage'], ['maintenance:2024-02-29', 'maintenance'],
+    ['feature/login', 'work'], ['triage-board', 'work'],
+  ])('%s names a %s thread', (key, kind) => {
+    expect(threadKindOf(TopicKey(key))).toBe(kind)
+  })
+
+  it.each(['', 'triage:2026-02-30', 'triage:2026-13-01', 'maintenance:today', 'triage:2026-11-8'])('rejects %j', (key) => {
+    expect(classifyTopicKey(TopicKey(key))).toMatchObject({ valid: false })
+    expect(() => threadKindOf(TopicKey(key))).toThrow(ThreadTopicInvalid)
+  })
+
+  it('rejects an invalid key before any service lookup', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    await expect(host.ctx.residents.openThread(id, TopicKey('triage:soon'))).rejects.toMatchObject({ code: 'topic-invalid' })
+    expect(threadsOf(host, id)).toEqual([])
+  })
+})
+
+describe('openThread', () => {
+  it('serializes concurrent calls for one key so every caller receives the same Agent', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const agents = await Promise.all(Array.from({ length: 5 }, () => host.ctx.residents.openThread(id, TopicKey('feature/a'))))
+    expect(new Set(agents).size).toBe(1)
+    const record = only(host, id)
+    expect(record).toMatchObject({ residentId: id, topicKey: 'feature/a', kind: 'work', state: 'open', sessionId: agents[0]!.id })
+    expect(host.ctx.agents.get(record.sessionId)).toBe(agents[0])
+  })
+
+  it('opens separate threads for separate keys and kinds', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const [work, triage, maintenance] = await Promise.all([
+      host.ctx.residents.openThread(id, TopicKey('feature/a')),
+      host.ctx.residents.openThread(id, TopicKey('triage:2026-11-08')),
+      host.ctx.residents.openThread(id, TopicKey('maintenance:2026-11-08')),
+    ])
+    expect(new Set([work.id, triage.id, maintenance.id]).size).toBe(3)
+    expect(threadsOf(host, id).map(record => [record.topicKey, record.kind])).toEqual([
+      ['feature/a', 'work'], ['maintenance:2026-11-08', 'maintenance'], ['triage:2026-11-08', 'triage'],
+    ])
+  })
+
+  it('records the charter preset on the new Session', async () => {
+    const host = await bootHost(await makeDisk(), { presets: ['default', 'analyst'] })
+    const id = await provisioned(host, 'analyst')
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    expect(agent.session.header.agentPreset).toBe('analyst')
+    expect(host.ctx.agentPresets.composedPreset(agent.ctx)).toBe('analyst')
+  })
+
+  it('refuses unknown and archived residents without writing', async () => {
+    const host = await bootHost(await makeDisk())
+    await expect(host.ctx.residents.openThread(ResidentId('nobody'), TopicKey('feature/a'))).rejects.toBeInstanceOf(ResidentNotFound)
+    const id = await provisioned(host)
+    await host.ctx.residents.archive(id, approval)
+    await expect(host.ctx.residents.openThread(id, TopicKey('feature/a'))).rejects.toBeInstanceOf(ResidentArchived)
+    expect(threadsOf(host, id)).toEqual([])
+  })
+
+  it('keeps the record open when Agent creation fails and creates the Session under it on the next call', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host, 'missing')
+    await expect(host.ctx.residents.openThread(id, TopicKey('feature/a'))).rejects.toThrow()
+    const record = only(host, id)
+    expect(record.state).toBe('open')
+    await host.ctx.agentPresets.register({ id: 'missing', plugins: [] })
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    expect(agent.id).toBe(record.sessionId)
+  })
+})
+
+describe('main thread', () => {
+  it('is unique per resident across concurrent calls and Host restarts', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk, { script: [textResponse('hello')] })
+    const id = await provisioned(first)
+    const mains = await Promise.all(Array.from({ length: 3 }, () => first.ctx.residents.openThread(id, TopicKey('main'))))
+    expect(new Set(mains).size).toBe(1)
+    await prompt(first.ctx, mains[0]!.id, 'hi')
+    await first.clock.advance(10 * IDLE)
+    expect(only(first, id)).toMatchObject({ kind: 'main', state: 'open' })
+    await stopHost(first.ctx)
+
+    const second = await bootHost(disk)
+    const resumed = await second.ctx.residents.openThread(id, TopicKey('main'))
+    expect(resumed.id).toBe(mains[0]!.id)
+    expect(only(second, id)).toMatchObject({ kind: 'main', state: 'open', sessionId: mains[0]!.id })
+  })
+})
+
+describe('stored thread integrity', () => {
+  it('refuses to start over inconsistent records and leaves them unchanged', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk)
+    const id = await provisioned(first)
+    await stopHost(first.ctx)
+    const record = (sessionId: string, topicKey: string, kind: ResidentThreadRecord['kind'], state: ResidentThreadRecord['state'] = 'open', residentId: string = id): ResidentThreadRecord => ({
+      residentId: ResidentId(residentId), topicKey: TopicKey(topicKey), sessionId: SessionId(sessionId), kind, state, lastActivityAt: 0,
+    })
+    await seedThreads(disk, {
+      'main-1': record('main-1', 'main', 'main'),
+      'main-2': record('main-2', 'main', 'main'),
+      'main-3': record('main-3', 'main', 'main', 'closed'),
+      'work-1': record('work-1', 'duplicate/work', 'work', 'closed'),
+      'work-2': record('work-2', 'duplicate/work', 'work'),
+      'moved': record('elsewhere', 'feature/a', 'work'),
+      'ghost': record('ghost', 'feature/b', 'work', 'open', 'nobody'),
+      'odd': record('odd', 'triage:never', 'triage'),
+      'wrong': record('wrong', 'feature/c', 'main'),
+      'stray': record('other', 'feature/d', 'work', 'open', 'nobody'),
+    })
+    const before = disk.media.records('resident', 'resident_thread')
+    const refusal = await bootHost(disk).catch((error: unknown) => error)
+    expect(refusal).toBeInstanceOf(ThreadStoreInvalid)
+    const issues = (refusal as ThreadStoreInvalid).issues.map(issue => `${issue.kind} ${issue.key}`)
+    expect(issues).toHaveLength(10)
+    expect(issues).toEqual(expect.arrayContaining([
+      'duplicate-topic main-2', 'main-closed main-3', 'key-mismatch moved',
+      'duplicate-topic main-3', 'duplicate-topic work-2',
+      'kind-mismatch wrong', 'kind-mismatch odd', 'unknown-resident ghost',
+      'key-mismatch stray', 'unknown-resident stray',
+    ]))
+    expect(issues.indexOf('duplicate-topic main-2')).toBeLessThan(issues.indexOf('main-closed main-3'))
+    expect(issues.indexOf('key-mismatch stray')).toBe(issues.indexOf('unknown-resident stray') - 1)
+    expect((refusal as ThreadStoreInvalid).message).toContain("key-mismatch for 'moved'")
+    expect(disk.media.records('resident', 'resident_thread')).toEqual(before)
+  })
+})
+
+describe('stored thread integrity with one issue', () => {
+  it('names the single issue', async () => {
+    const disk = await makeDisk()
+    await seedThreads(disk, {
+      ghost: { residentId: ResidentId('nobody'), topicKey: TopicKey('feature/a'), sessionId: SessionId('ghost'), kind: 'work', state: 'closed', lastActivityAt: 0 },
+    })
+    await expect(bootHost(disk)).rejects.toThrow("Stored resident threads are inconsistent (1 issue): unknown-resident for 'ghost'")
+  })
+})
+
+describe('cold resume', () => {
+  it('resumes the same Session and resident charter through five Host restarts', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk, { script: [textResponse('noted')] })
+    const id = await provisioned(first)
+    const agent = await first.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await prompt(first.ctx, agent.id, 'remember the login bug')
+    await stopHost(first.ctx)
+
+    const start = Date.parse('2026-11-08T09:00:00.000Z')
+    for (let restart = 1; restart <= 5; restart++) {
+      const resumedAt = new Date(start + restart * MINUTE)
+      const host = await bootHost(disk, { start: resumedAt })
+      expect(host.ctx.agents.get(agent.id)).toBeUndefined()
+      expect(host.ctx.residents.get(id)?.charter).toMatchObject({ residentId: id, revision: 1 })
+
+      const resumed = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+      expect(resumed.id).toBe(agent.id)
+      expect(resumed.session.snapshotEvents().some(event => event.type === 'user/message')).toBe(true)
+      expect(only(host, id)).toMatchObject({ state: 'open', lastActivityAt: resumedAt.getTime() })
+      await stopHost(host.ctx)
+    }
+  })
+
+  it('creates the Session under the stored id when the Agent never wrote an event', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk)
+    const id = await provisioned(first)
+    const agent = await first.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await stopHost(first.ctx)
+
+    const second = await bootHost(disk)
+    const reopened = await second.ctx.residents.openThread(id, TopicKey('feature/a'))
+    expect(reopened.id).toBe(agent.id)
+    expect(threadsOf(second, id)).toHaveLength(1)
+  })
+
+  it('reports a resume failure other than a missing Session', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk, { script: [textResponse('noted')], presets: ['default', 'analyst'] })
+    const id = await provisioned(first, 'analyst')
+    const agent = await first.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await prompt(first.ctx, agent.id, 'start')
+    await stopHost(first.ctx)
+
+    const second = await bootHost(disk)
+    await expect(second.ctx.residents.openThread(id, TopicKey('feature/a'))).rejects.toThrow()
+    expect(second.ctx.agents.get(agent.id)).toBeUndefined()
+    expect(only(second, id).state).toBe('open')
+  })
+})
+
+describe('idle close', () => {
+  it('closes a work thread idle for the configured time, releases its Agent, and keeps its Session', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, { script: [textResponse('done')] })
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await prompt(host.ctx, agent.id, 'fix it')
+
+    await host.clock.advance(IDLE - MINUTE)
+    expect(only(host, id).state).toBe('open')
+    await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await host.clock.advance(IDLE - MINUTE)
+    expect(only(host, id).state).toBe('open')
+    await host.clock.advance(MINUTE)
+    expect(only(host, id).state).toBe('closed')
+    expect(host.ctx.agents.get(agent.id)).toBeUndefined()
+    expect((await storedEvents(host.ctx, agent.id)).length).toBeGreaterThan(0)
+
+    const next = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    expect(next).not.toBe(agent)
+    expect(next.id).toBe(agent.id)
+    expect(next.session.snapshotEvents().some(event => event.type === 'user/message')).toBe(true)
+    expect(only(host, id)).toMatchObject({ state: 'open', sessionId: agent.id })
+  })
+
+  it('keeps main, triage, and maintenance threads open', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    for (const key of ['main', 'triage:2026-11-08', 'maintenance:2026-11-08']) await host.ctx.residents.openThread(id, TopicKey(key))
+    await host.clock.advance(3 * IDLE)
+    expect(threadsOf(host, id).every(record => record.state === 'open')).toBe(true)
+  })
+
+  it('counts a running Agent as active and restarts the idle time when it becomes idle', async () => {
+    const host = await bootHost(await makeDisk(), { script: ['hang'] })
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    const running = new Promise<void>((resolve) => {
+      host.ctx.on('agent/status', ({ agent: changed, status }) => { if (changed.id === agent.id && status === 'running') resolve() })
+    })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'work' }], source: { kind: 'user' } }))
+    await running
+    await host.clock.advance(IDLE)
+    expect(only(host, id).state).toBe('open')
+    await host.clock.advance(MINUTE)
+    agent.cancel({ kind: 'user' })
+    await agent.whenIdle()
+    await waitFor(() => only(host, id).lastActivityAt === host.clock.now().getTime())
+    await host.clock.advance(IDLE - MINUTE)
+    expect(only(host, id).state).toBe('open')
+    await host.clock.advance(MINUTE)
+    expect(only(host, id).state).toBe('closed')
+  })
+
+  it('closes stale open work threads found at start whose Agents are not live', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk)
+    const id = await provisioned(first)
+    await first.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await stopHost(first.ctx)
+
+    const second = await bootHost(disk, { start: new Date('2026-11-08T12:00:00.000Z') })
+    await second.clock.advance(1)
+    const closed = only(second, id)
+    expect(closed.state).toBe('closed')
+    await stopHost(second.ctx)
+
+    const third = await bootHost(disk)
+    expect(third.clock.pendingTimers).toBe(0)
+    const reopened = await third.ctx.residents.openThread(id, TopicKey('feature/a'))
+    expect(only(third, id)).toMatchObject({ state: 'open', sessionId: reopened.id })
+    expect(reopened.id).toBe(closed.sessionId)
+  })
+
+  it('closes the record of a thread whose Agent another owner resumed and leaves that Agent running', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk, { script: [textResponse('one')] })
+    const id = await provisioned(first)
+    const agent = await first.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await prompt(first.ctx, agent.id, 'start')
+    await stopHost(first.ctx)
+
+    const second = await bootHost(disk, { script: [textResponse('two')] })
+    const handle = await second.ctx.agents.resume({ resumeSessionId: agent.id, agentOptions: { provider: 'mock', model: 'mock' } })
+    expect(await second.ctx.residents.openThread(id, TopicKey('feature/a'))).toBe(handle.agent)
+    await second.clock.advance(IDLE)
+    expect(only(second, id).state).toBe('closed')
+    expect(second.ctx.agents.get(agent.id)).toBe(handle.agent)
+    await prompt(second.ctx, agent.id, 'continue')
+    expect(only(second, id).state).toBe('closed')
+    await handle.dispose()
+  })
+
+  it('logs a failed close, keeps the thread open, and retries after another idle period', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk)
+    const id = await provisioned(host)
+    await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    disk.media.failNextWrites(1, new Error('disk full'))
+    await host.clock.advance(IDLE)
+    expect(host.warn).toHaveBeenCalledWith(expect.stringContaining('idle close failed: Error: disk full'))
+    expect(only(host, id).state).toBe('open')
+    await host.clock.advance(IDLE)
+    expect(only(host, id).state).toBe('closed')
+  })
+
+  it('retries after Agent disposal fails without counting its stale idle event', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const { agents } = host.ctx
+    const create = agents.create
+    const creation = vi.spyOn(agents, 'create').mockImplementationOnce(async function (this: typeof agents, options) {
+      const handle = await create.call(this, options)
+      return {
+        agent: handle.agent,
+        async dispose() {
+          agentEvents(host.ctx, handle.agent).emit('agent/status', { status: 'idle' })
+          await handle.dispose()
+          throw new Error('disposal failed')
+        },
+      }
+    })
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a')).finally(() => creation.mockRestore())
+    const original = only(host, id)
+
+    await host.clock.advance(IDLE)
+    expect(host.warn).toHaveBeenCalledWith(expect.stringContaining('idle close failed: Error: disposal failed'))
+    expect(host.ctx.agents.get(agent.id)).toBeUndefined()
+    expect(only(host, id)).toEqual(original)
+    await host.clock.advance(IDLE)
+    expect(only(host, id)).toMatchObject({ state: 'closed', sessionId: agent.id })
+  })
+
+  it('logs a failed activity write', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, { script: [textResponse('done')] })
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    disk.media.failNextWrites(1, new Error('disk full'))
+    await prompt(host.ctx, agent.id, 'go')
+    await waitFor(() => host.warn.mock.calls.length > 0)
+    expect(host.warn).toHaveBeenCalledWith(expect.stringContaining('recording activity failed: Error: disk full'))
+  })
+
+  it('stops closing threads after the plugin unloads', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk)
+    const id = await provisioned(host)
+    await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    expect(host.clock.pendingTimers).toBe(1)
+    await stopHost(host.ctx)
+    expect(host.clock.pendingTimers).toBe(0)
+  })
+})
+
+async function waitFor(condition: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (condition()) return
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  throw new Error('condition not reached')
+}

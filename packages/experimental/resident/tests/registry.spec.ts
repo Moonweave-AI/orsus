@@ -98,7 +98,7 @@ describe('Config', () => {
     expect(Config({})).toEqual({ maxResidents: 24, threadIdleCloseMinutes: 120 })
   })
 
-  it.each([{ maxResidents: 0 }, { maxResidents: 1.5 }, { threadIdleCloseMinutes: 0 }])('rejects %j at load', async (config) => {
+  it.each([{ maxResidents: 0 }, { maxResidents: 1.5 }, { threadIdleCloseMinutes: 0 }, { threadIdleCloseMinutes: 35_792 }])('rejects %j at load', async (config) => {
     await expect(boot(await makeRoot(), config)).rejects.toThrow()
   })
 })
@@ -229,11 +229,11 @@ describe('archive', () => {
 })
 
 describe('openThread', () => {
-  it('is unavailable until work threads exist', async () => {
+  it('names every missing Agent service and writes nothing', async () => {
     const { ctx } = await boot(await makeRoot())
     const refusal = await ctx.residents.openThread(ResidentId('any'), TopicKey('topic')).catch((error: unknown) => error)
     expect(refusal).toBeInstanceOf(ResidentThreadsUnavailable)
-    expect(refusal).toMatchObject({ code: 'threads-unavailable' })
+    expect(refusal).toMatchObject({ code: 'threads-unavailable', missing: ['agents', 'agentPresets', 'agentDefaultModel'] })
   })
 })
 
@@ -305,7 +305,7 @@ describe('onChange', () => {
   it('drops every listener on dispose', async () => {
     const { facility } = await bootStorage(await makeRoot())
     const domain = await facility.open(residentDomainSpec)
-    const registry = new ResidentRegistry(domain, 24, { warn: () => {} })
+    const registry = new ResidentRegistry(domain, 24, { warn: () => {} }, { openThread: () => Promise.reject(new Error('no threads in this test')) })
     const seen: ResidentChange[] = []
     registry.onChange((change) => { seen.push(change) })
     registry.dispose()

@@ -31,6 +31,21 @@
     },
     {
       "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../util/time"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../session/session-persistence"
+    },
+    {
+      "path": "../../core/agent-default-model"
+    },
+    {
+      "path": "../../preset/agent-preset-registry"
     }
   ]
 }

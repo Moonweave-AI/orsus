@@ -99,12 +99,16 @@ export class ResidentInputInvalid extends ResidentError {
   }
 }
 
-/** Work threads are not provided by this registry. Nothing was written. */
+/**
+ * A service that thread Agents need is not composed. Nothing was written;
+ * load the plugins that provide the listed services and call again.
+ */
 export class ResidentThreadsUnavailable extends ResidentError {
   readonly code = 'threads-unavailable'
 
-  constructor() {
-    super('This resident registry does not provide work threads yet.')
+  /** @param missing - every missing service name, such as `agents`, `agentPresets`, or `agentDefaultModel`. */
+  constructor(readonly missing: readonly string[]) {
+    super(`Resident threads need the services ${missing.map(name => `'${name}'`).join(', ')}, which are not loaded. Nothing was written.`)
   }
 }
 
