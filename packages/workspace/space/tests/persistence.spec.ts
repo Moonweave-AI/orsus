@@ -630,6 +630,48 @@ describe('space writes on SQLite', () => {
     await expect(restored.createPage({ ...input, text: 'Changed content' })).rejects.toThrow('different content')
   })
 
+  it('refuses ambiguous creation identities, incomplete definitions, and output outside the Space', async () => {
+    const { registry, space, reopen } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Review', instructions: '',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const foreignSpace = await registry.createSpace('Other Space')
+    const output = await registry.createPage({ spaceId: foreignSpace.id, title: 'Foreign output', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Retained output' })
+    const content = { spaceId: space.id, title: 'Proposed record', kind: 'content' as const,
+      bodyKind: 'prose' as const, mediaType: 'text/plain', text: 'Proposed content' }
+    const task = { ...content, kind: 'task' as const, actorId: 'owner', assigneeAgentId: agent.id }
+    const agreement = { requestId: 'assignment', objective: 'Compare results', acceptanceCriteria: 'Retain both sources' }
+    const before = registry.snapshot(space.id)
+
+    await expect(registry.createPage({ ...content, requestId: 'retry-without-actor' }))
+      .rejects.toMatchObject({ code: 'page/forbidden', message: 'page creation retry requires an actor and request id' })
+    await expect(registry.createPage({ ...task, requestId: 'different-id', taskAgreement: agreement }))
+      .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'a page creation has one request identity and one page kind' })
+    await expect(registry.createPage({ ...task, taskAgreement: { ...agreement, requestId: 'blank-objective', objective: '  ' } }))
+      .rejects.toMatchObject({ code: 'page/forbidden',
+        message: 'assigned task creation requires an actor, request id, agent, and agreement' })
+    await expect(registry.createPage({ ...task, taskAgreement: {
+      ...agreement, requestId: 'foreign-output', outputPageId: output.page.id,
+    } })).rejects.toMatchObject({ code: 'page/forbidden', message: 'task output must belong to the same space' })
+    await expect(registry.createPage({ ...content, kind: 'organization', actorId: 'owner', databaseDefinition: {
+      requestId: 'unnamed-view', viewName: ' ', properties: [{ name: 'Stage', type: 'status' }],
+    } })).rejects.toMatchObject({ code: 'page/forbidden',
+      message: 'database creation requires an organization page, actor, and named view' })
+    await expect(registry.createPage({ ...content, bodyKind: 'file', blobId: 'missing-file' }))
+      .rejects.toMatchObject({ code: 'page/not-found', message: 'page file bytes are unavailable' })
+
+    const restored = await reopen()
+    expect(restored.snapshot(space.id)).toMatchObject({
+      pages: before.pages, revisions: before.revisions, taskMeta: [], databases: [], views: [],
+    })
+    expect(restored.getPage(output.page.id)?.headRevisionId).toBe(output.revision.id)
+    const created = await restored.createPage({ ...task, taskAgreement: agreement })
+    expect(created.page).toMatchObject({ kind: 'task', status: 'draft', assigneeAgentId: agent.id })
+    expect(restored.snapshot(space.id).taskMeta).toEqual([
+      expect.objectContaining({ pageId: created.page.id, objective: agreement.objective, outputPageId: null }),
+    ])
+  })
+
   it('publishes assigned tasks only after their agreement and recovers a failed publication without duplicates', async () => {
     const { registry, space, directory, reopen } = await boot()
     const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Analyze', instructions: '',
@@ -803,6 +845,70 @@ describe('space writes on SQLite', () => {
     expect(reopened.snapshot(space.id).propertyValues.find(value => value.pageId === copy.page.id)?.text).toBe('12.5')
     expect(reopened.snapshot(space.id).pageMeta.find(meta => meta.pageId === note.page.id)?.properties
       .map(property => property.id)).toEqual([second.propertyId])
+  })
+
+  it('keeps inherited row properties and remaps copied database views only after authorization', async () => {
+    const { registry, space, reopen } = await boot()
+    const database = await registry.createPage({ spaceId: space.id, title: 'Results', kind: 'organization',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    const { database: schema, view } = await registry.defineDatabase(database.page.id, [
+      { name: 'Stage', type: 'status' }, { name: 'Count', type: 'number' },
+    ], 'owner')
+    const [stage, count] = schema.properties
+    if (stage === undefined || count === undefined) throw new Error('Expected both database columns')
+    const row = await registry.createPage({ spaceId: space.id, parentId: database.page.id, title: 'Measured values',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'First measurement' })
+    const own = await saveProperty(registry, { pageId: row.page.id, scope: 'page', name: 'Source',
+      type: 'text', actorId: 'owner', expectedRevision: 0 })
+    await registry.setProperty(row.page.id, stage.id, 'Ready', 'owner', null)
+    await registry.setProperty(row.page.id, own.propertyId, 'Lab record', 'owner', null)
+    const structured = await registry.saveView({ ...view, kind: 'board', name: 'Ready measurements',
+      config: { columnBy: stage.id, wipLimits: {}, filter: [] },
+      filterPropertyId: stage.id, filterEquals: 'Ready', sortPropertyId: count.id, groupPropertyId: stage.id })
+    const chart = await registry.saveView({ ...view, kind: 'chart', name: 'Counts', chartPropertyId: count.id })
+    const unrelated = await registry.createPage({ spaceId: space.id, title: 'Unrelated', kind: 'organization',
+      bodyKind: 'prose', mediaType: 'text/plain' })
+    const otherView = await registry.defineDatabase(unrelated.page.id, [{ name: 'Code', type: 'text' }], 'owner')
+    await registry.saveView({ ...otherView.view, name: 'Unrelated view' }, otherView.view.id)
+
+    const copiedRow = await registry.duplicatePage(row.page.id)
+    const copiedOwn = registry.snapshot(space.id).pageMeta.find(meta => meta.pageId === copiedRow.page.id)?.properties[0]
+    expect(copiedOwn).toMatchObject({ name: 'Source', type: 'text' })
+    expect(copiedOwn?.id).not.toBe(own.propertyId)
+    expect(copiedRow.page.parentId).toBe(database.page.id)
+    expect(registry.snapshot(space.id).propertyValues.filter(value => value.pageId === copiedRow.page.id))
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ propertyId: stage.id, text: 'Ready' }),
+        expect.objectContaining({ propertyId: copiedOwn?.id, text: 'Lab record' }),
+      ]))
+
+    const destination = await registry.createSpace('Archive')
+    const reader = await registry.inviteMember(space.id, null, 'Reader', 'member', 'fixture-reader')
+    await registry.setMember(destination.id, reader.principalId, 'member')
+    await registry.setAudience(database.page.id, 'private', 'owner')
+    const copy = { pageId: database.page.id, targetSpaceId: destination.id, parentId: null, previewId: null }
+    await expect(registry.crossSpaceCopy({ ...copy, actorId: reader.principalId })).rejects.toMatchObject({ code: 'page/forbidden' })
+    expect(registry.snapshot(destination.id)).toMatchObject({ pages: [], databases: [], views: [] })
+    const request = { ...copy, actorId: 'owner' }
+    const preview = await registry.crossSpaceCopy(request)
+    expect(preview).toMatchObject({ previewId: expect.any(String), page: null })
+    const accepted = await registry.crossSpaceCopy({ ...request, previewId: preview.previewId })
+    const restored = await reopen()
+    const target = restored.snapshot(destination.id)
+    expect(target.pages).toEqual([expect.objectContaining({ id: accepted.page?.id, organizationRole: 'database' })])
+    const [copiedSchema] = target.databases
+    const [newStage, newCount] = copiedSchema?.properties ?? []
+    expect(newStage).toMatchObject({ name: 'Stage', type: 'status' })
+    expect(newCount).toMatchObject({ name: 'Count', type: 'number' })
+    expect(newStage?.id).not.toBe(stage.id)
+    expect(newCount?.id).not.toBe(count.id)
+    expect(target.views.map(item => item.name).sort()).toEqual([view.name, structured.name, chart.name].sort())
+    expect(target.views.find(item => item.name === structured.name)).toMatchObject({
+      databasePageId: accepted.page?.id, filterPropertyId: newStage?.id, filterEquals: 'Ready',
+      sortPropertyId: newCount?.id, groupPropertyId: newStage?.id, config: { columnBy: newStage?.id },
+    })
+    expect(target.views.find(item => item.name === chart.name)).toMatchObject({ chartPropertyId: newCount?.id })
+    expect(restored.snapshot(space.id).views.find(item => item.id === structured.id)).toEqual(structured)
   })
 
   it('keeps task and agent own properties distinct from inherited database columns', async () => {
