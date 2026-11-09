@@ -30,6 +30,16 @@
    "branch": "org/P1/verify-P1-B6",
    "worktree": "../cantilune-org-worktrees/verify-P1-B6",
    "note": "Round-1 review found public clock compatibility and idle timer liveness regressions; fix builder started."
+  },
+  "P1-B9": {
+   "branch": "org/P1/P1-B9",
+   "worktree": "../cantilune-org-worktrees/P1-B9",
+   "note": "Scheduled tool-resident and its explicit charter draft domain migration. Check session-to-resident dependency."
+  },
+  "verify-P1-B2": {
+   "branch": "org/P1/verify-P1-B2",
+   "worktree": "../cantilune-org-worktrees/verify-P1-B2",
+   "note": "Isolated ApprovalRef JSDoc correction; independent review found e048af3d omitted archivedBy and unavailable resolver behavior."
   }
  },
  "parked": {
@@ -82,7 +92,8 @@
   "2026-11-08 U1-1 builder returned (94f6af60): all round-1 items resolved per report; focused tests 591 passed, build:check and doc gates passed; second review started.",
   "Resumed P1: restarted independent reviews of U1-1 and verify-P1-B6 and resumed the P1-B3 and P1-B7 builders.",
   "Scheduled U1-5 from the P1 ready set.",
-  "Parked P1-B3 and U1-5 under stop condition 6 with dependent work and recommended decisions. Assigned U1-1 and verify-P1-B6 review fixes."
+  "Parked P1-B3 and U1-5 under stop condition 6 with dependent work and recommended decisions. Assigned U1-1 and verify-P1-B6 review fixes.",
+  "Scheduled P1-B9 and isolated verify-P1-B2 JSDoc fix."
  ],
  "extra": {
   "clock-port-1": {
