@@ -26,33 +26,22 @@
   "P1-B4",
   "P1-B9",
   "episode-extraction-scope",
-  "space-registry-coverage"
+  "space-registry-coverage",
+  "space-registry-coverage-followup",
+  "space-controller-coverage",
+  "P1-B8",
+  "space-registry-coverage-references"
  ],
  "inProgress": {
   "U1-1": {
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Full-file gate retained. Matching focused evidence projects 228/230 Client entry lines with 19 remaining V8 locations. The unused startChat callback is present in the public TypeScript interface."
-  },
-  "P1-B8": {
-   "branch": "org/P1/P1-B8",
-   "worktree": "../cantilune-org-worktrees/P1-B8",
-   "note": "Independent review approved the recovery, trust and maintenance changes. Real maintenance replay and both SDK projections pass. Per-file coverage and aggregate checks remain."
-  },
-  "space-registry-coverage-followup": {
-   "branch": "org/P1/space-registry-coverage-followup",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-followup",
-   "note": "Scoped baseline tests with no production changes; U1-1 continues disjoint Client scope."
+   "note": "Full-file gate retained. Exact ten-spec Client entry run passed 20 tests and measured 228/230 lines, 116/124 branches, 298/303 statements and 111/112 functions. Shared Registry and controller test additions are ready for merge-forward."
   },
   "space-peer-auth": {
    "branch": "org/P1/space-peer-auth",
    "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Owner approved Host-only identity metadata. Implement exact Peer identity lookup and Gateway restrictions without changing persisted Session declarations. The approved Space source remains frozen."
-  },
-  "space-controller-coverage": {
-   "branch": "org/P1/space-controller-coverage",
-   "worktree": "../cantilune-org-worktrees/space-controller-coverage",
-   "note": "Test-only tranche for existing conversation and reference operations. U1-1 Client tests and Space peer authentication have disjoint paths."
+   "note": "Independent review approved the per-Peer transport restrictions and final test-only follow-up. Built Node and Worker loader smokes, 7 artifact gates, 2 build aggregates and all 43 doc gates passed. Exact affected run passed 1417 tests with one skip. Focused adapter coverage is 100%; inherited Registry is at 96.20% lines and 90.20% branches before the latest shared tests."
   }
  },
  "parked": {},
@@ -114,7 +103,13 @@
   "Scheduled the next shared Space Registry coverage tranche for lifecycle and authority paths, with the existing 100% requirement intact.",
   "Parked space-peer-auth under condition 6 after persistence-review detected four widened Session event types. Requested Host-only identity metadata with the approved expiration, revocation and endpoint restrictions. Independent review approved the P1-B8 recovery and trust changes. Registry and U1-1 coverage work continues.",
   "Owner approved using Host-only connection metadata for the Space member identity. Resumed space-peer-auth with explicit Gateway endpoint restrictions and unchanged persisted Session types.",
-  "Scheduled a focused Space controller test-only tranche for inherited U1-1 coverage gaps. No controller source changes are in scope."
+  "Scheduled a focused Space controller test-only tranche for inherited U1-1 coverage gaps. No controller source changes are in scope.",
+  "Merged the reviewed shared Registry lifecycle follow-up. Lead verified 111 focused tests, both build:check aggregates and all 43 documentation gates. The tranche changes tests only.",
+  "Merged the reviewed shared Space controller test tranche. Lead verified 39 Host tests and both build:check aggregates. The tranche changes tests only.",
+  "Independent U1-1 fixture re-review approved bounded and drained cancellation tests. The exact ten-spec Client run passed 20 tests, with 228 of 230 Client entry lines and 116 of 124 branches covered. U1-1 is still below the required full-file threshold.",
+  "Space peer authentication passed 7 artifact gates, both build aggregates and all 43 documentation gates. Exact 1417 passing tests with one skip left Space Registry and one Space adapter guard below full-file coverage. Scheduled inherited reference and retention tests.",
+  "Merged P1-B8 after independent review. Lead verified 432 affected tests at 100% full-file coverage, a keyless built headless replay, both SDK projections, all 7 artifact gates, both build aggregates and all 43 doc gates. The three Session generations are new fixtures and extraction remains opt-in.",
+  "Merged the independent Registry reference and retention tranche after review, 34 focused tests and both build aggregates. No Registry production source changes."
  ],
  "extra": {
   "clock-port-1": {
@@ -311,6 +306,22 @@
     "U1-1"
    ],
    "reason": "The U1-1 full-file coverage requirement extends to existing Space controller behavior."
+  },
+  "space-registry-coverage-references": {
+   "title": "Cover Registry reference writes and retention behavior",
+   "deps": [
+    "space-registry-coverage-followup"
+   ],
+   "paths": [
+    "packages/workspace/space/tests"
+   ],
+   "out": "Add existing-behavior tests for reference write validation, canonical target scoping and retention cleanup as supported by real Registry fixtures.",
+   "verify": "Run the owning focused specs, scoped source TypeScript and independent reliability review.",
+   "mustLandBefore": [
+    "space-peer-auth",
+    "U1-1"
+   ],
+   "reason": "Exact affected coverage still leaves inherited gaps in the shared Registry file."
   }
  },
  "approvedDecisions": {

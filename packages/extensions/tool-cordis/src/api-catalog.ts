@@ -2221,6 +2221,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'episode', description: 'the resident, the Session range, the summary, and the extracted commitments.' }],
         returns: 'after the episode is durable.',
       },
+      {
+        signature: 'readonly supportsExtraction: boolean = false',
+        description: 'Whether this provider can commit atomic, replay-safe extraction bundles.',
+        parameters: [],
+      },
+      {
+        signature: 'commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt>',
+        description: 'Commit an episode and its facts together under a stable extraction key. Repeating the key with the same input returns its original receipt. A different input is refused.',
+        parameters: [{ name: 'extraction', description: 'the validated source range, episode and facts.' }],
+        returns: 'the original or newly committed receipt.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.'],
+      },
     ],
   },
   {
@@ -9213,6 +9225,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
   },
   {
+    name: 'ExtractionId',
+    declaration: 'export type ExtractionId = Branded<\'ExtractionId\'>;',
+  },
+  {
     name: 'FactId',
     declaration: 'export type FactId = Branded<\'FactId\'>;',
   },
@@ -10055,6 +10071,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MemoryEpisode',
     declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n}',
+  },
+  {
+    name: 'MemoryExtraction',
+    declaration: 'export interface MemoryExtraction {\n    readonly id: ExtractionId;\n    readonly episode: MemoryEpisode;\n    readonly facts: readonly (Omit<MemoryWrite, \'resident\' | \'source\' | \'trust\'> & {\n        readonly trust: Exclude<Trust, \'verified\'>;\n    })[];\n}',
+  },
+  {
+    name: 'MemoryExtractionReceipt',
+    declaration: 'export interface MemoryExtractionReceipt {\n    readonly facts: readonly FactId[];\n}',
   },
   {
     name: 'MemoryFact',

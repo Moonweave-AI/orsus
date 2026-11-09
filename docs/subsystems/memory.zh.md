@@ -213,6 +213,8 @@ interface ConsolidationReport {
 }
 ```
 
+一次提取包含一个片段、其事实和一个提取标识。支持该操作的提供方原子提交批次并返回事实标识。相同标识和输入会返回相同回执。相同标识搭配不同输入会失败。
+
 ## 失败
 
 `MemoryError` 带有稳定的 `code`，并在涉及某条事实时带有 `fact`。每个 code 都使已存储的事实保持不变。
@@ -315,6 +317,15 @@ hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>
  * @returns after the episode is durable.
  */
 abstract recordEpisode(episode: MemoryEpisode): Promise<void>
+
+/**
+ * Commit an episode and its facts together under a stable extraction key.
+ * Repeating the key with the same input returns its original receipt. A different input is refused.
+ * @param extraction - the validated source range, episode and facts.
+ * @returns the original or newly committed receipt.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.
+ */
+commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt>
 ```
 
 Types: [ResidentId](resident.zh.md)

@@ -213,6 +213,8 @@ interface ConsolidationReport {
 }
 ```
 
+An extraction joins one episode, its facts, and an extraction id. A supporting provider commits the batch atomically and returns the fact ids. The same id and input return the same receipt. Reusing an id with different input fails.
+
 ## Failures
 
 `MemoryError` carries a stable `code` and, when a fact is addressed, `fact`. Every code leaves stored facts unchanged.
@@ -315,6 +317,15 @@ hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>
  * @returns after the episode is durable.
  */
 abstract recordEpisode(episode: MemoryEpisode): Promise<void>
+
+/**
+ * Commit an episode and its facts together under a stable extraction key.
+ * Repeating the key with the same input returns its original receipt. A different input is refused.
+ * @param extraction - the validated source range, episode and facts.
+ * @returns the original or newly committed receipt.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.
+ */
+commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt>
 ```
 
 Types: [ResidentId](resident.md)

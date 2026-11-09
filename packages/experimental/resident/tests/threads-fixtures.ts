@@ -68,6 +68,8 @@ export interface HostOptions {
   readonly humanDisplayName?: ResidentDisplayNameResolver
   /** Directory answers used by charter validation. */
   readonly charterResolver?: CharterResolver
+  /** Optional provider composition before residents are loaded. */
+  readonly setup?: (ctx: Context) => Promise<void>
 }
 
 /** One booted Host. */
@@ -103,6 +105,7 @@ export async function bootHost(disk: Disk, options: HostOptions = {}): Promise<H
   ctx.llm.registerAdapter(['mock'], adapter)
   await mountMemoryStorageDomain(ctx, { media: disk.media })
   const clock = createFakeClock(options.start ?? new Date('2026-11-08T09:00:00.000Z'))
+  await options.setup?.(ctx)
   const plugin = createResidentPlugin({ clock, humanDisplayName: options.humanDisplayName })
   const resident = await ctx.plugin(plugin, Config(options.config ?? {}))
   ctx.residents.registerCharterResolver(options.charterResolver ?? acceptAllResolver)

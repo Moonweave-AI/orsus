@@ -38,6 +38,7 @@ This is a library-style Service Definition with no default provider. The package
 | `listCurrent(resident, page)` | Facts that hold now, newest first, in pages |
 | `hasCurrentFact(resident, fact)` | Whether the exact fact belongs to the resident and holds at the provider’s current time |
 | `recordEpisode(episode)` | Store the summary of a Session event range |
+| `commitExtraction(extraction)` | Store one episode and its facts atomically by extraction id. Use only when `supportsExtraction` is true. |
 
 ### Facts and time
 

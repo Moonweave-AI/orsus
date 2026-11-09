@@ -1028,6 +1028,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   FactId: 'memory.md',
   MemoryActor: 'memory.md',
   MemoryEpisode: 'memory.md',
+  MemoryExtraction: 'memory.md',
+  MemoryExtractionReceipt: 'memory.md',
   MemoryFact: 'memory.md',
   MemoryItem: 'memory.md',
   MemoryPage: 'memory.md',

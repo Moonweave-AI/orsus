@@ -46,10 +46,12 @@
     "@moonweaveai/dsh-agent-default-model": "workspace:*",
     "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*"
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-agent-default-model": {
@@ -70,6 +72,7 @@
     "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
     "@moonweaveai/dsh-compaction": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
+    "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
@@ -77,6 +80,7 @@
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-storage-json": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*"
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
   }
 }
