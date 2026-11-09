@@ -35,7 +35,7 @@ export const extractionJobSchema = z.union([
     ...source, ...attempt, result: sequence.optional(),
     state: z.literal('failed'), code: z.enum(['invalid-output', 'unknown-outcome', 'commit-refused', 'source-unavailable']),
   }),
-  z.strictObject({ ...source, state: z.literal('failed'), code: z.literal('source-unavailable') }),
+  z.strictObject({ ...source, state: z.literal('failed'), code: z.enum(['source-unavailable', 'maintenance-unavailable']) }),
 ]).refine(job => job.from <= job.to, { message: 'The extraction source range is reversed.' })
 
 /** A persisted episode extraction job. */

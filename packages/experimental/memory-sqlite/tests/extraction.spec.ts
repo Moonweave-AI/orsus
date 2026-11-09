@@ -88,3 +88,15 @@ it('allows an extraction fact to supersede a same-resident fact with equal trust
   expect(db.prepare('SELECT invalid_at FROM facts WHERE id = ?').get(target))
     .toEqual({ invalid_at: input.facts[0]!.validFrom.getTime() })
 })
+
+it('commits one receipt when concurrent callers present the same extraction', async () => {
+  const dshHome = await tempHome()
+  const { memory } = await mount({ dshHome, path: 'm.sqlite' })
+  const [first, second] = await Promise.all([memory.commitExtraction(batch), memory.commitExtraction(batch)])
+  expect(first.facts).toHaveLength(1)
+  expect(second).toEqual(first)
+  const db = inspect(join(dshHome, 'm.sqlite'))
+  expect(db.prepare('SELECT id FROM episodes').all()).toEqual([{ id: batch.id }])
+  expect(db.prepare('SELECT id FROM extraction_receipts').all()).toEqual([{ id: batch.id }])
+  expect(db.prepare('SELECT id FROM facts').all()).toEqual([{ id: first.facts[0] }])
+})

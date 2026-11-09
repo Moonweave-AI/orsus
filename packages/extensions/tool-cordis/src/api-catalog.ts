@@ -10058,7 +10058,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryExtraction',
-    declaration: 'export interface MemoryExtraction {\n    readonly id: ExtractionId;\n    readonly episode: MemoryEpisode;\n    readonly facts: readonly Omit<MemoryWrite, \'resident\' | \'source\'>[];\n}',
+    declaration: 'export interface MemoryExtraction {\n    readonly id: ExtractionId;\n    readonly episode: MemoryEpisode;\n    readonly facts: readonly (Omit<MemoryWrite, \'resident\' | \'source\' | \'trust\'> & {\n        readonly trust: Exclude<Trust, \'verified\'>;\n    })[];\n}',
   },
   {
     name: 'MemoryExtractionReceipt',

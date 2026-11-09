@@ -1,9 +1,10 @@
 /** Episode extraction through resident threads, real Agent turns and SQLite memory. */
 
 import { readFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { appendFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
+import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import SqliteMemory from '@moonweaveai/dsh-experimental-memory-sqlite'
@@ -12,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, createResidentPlugin, TopicKey } from '../src/index.ts'
 import type { EpisodeExtractionConfig } from '../src/episodes.ts'
-import { approval, provisionRequest } from './harness.ts'
+import { approval, bootStorage, makeRoot, provisionRequest } from './harness.ts'
 import { bootHost, makeDisk, prompt, stopHost, storedEvents, threadsOf } from './threads-fixtures.ts'
 import type { Disk } from './threads-fixtures.ts'
 
@@ -73,6 +74,15 @@ describe('episode extraction', () => {
       .rejects.toThrow('owns this maintenance Session')
   })
 
+  it('rejects incomplete configuration and missing Host services before opening resident storage', async () => {
+    expect(() => Reflect.apply(Config, undefined, [{ episodeExtraction: { provider: 'mock' } }])).toThrow()
+    expect(() => Config({ episodeExtraction: { ...limits, excerptMaxChars: 32 } })).toThrow()
+    const { ctx } = await bootStorage(await makeRoot())
+    const plugin = createResidentPlugin({ clock: createFakeClock(new Date(instant)) })
+    await expect(ctx.plugin(plugin, Config({ episodeExtraction: limits }))).rejects.toThrow('requires ctx.agents')
+    expect(ctx.get('residents')).toBeUndefined()
+  })
+
   it('keeps disabled profiles inert and rejects opt-in without a capable provider', async () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, { script: [textResponse('Work completed.')] })
@@ -99,7 +109,7 @@ describe('episode extraction', () => {
     expect(jobs(disk)).toEqual([])
   })
 
-  it('waits for a live source range to become durable and extracts once on the next flush', async () => {
+  it.each(['after-read', 'during-read'] as const)('rechecks an incomplete source after a %s flush without duplicate calls', async (timing) => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
@@ -110,27 +120,95 @@ describe('episode extraction', () => {
     const persistence = host.ctx.sessionPersistence
     const open = persistence.open.bind(persistence)
     let flushed = false
+    const reading = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
     vi.spyOn(persistence, 'open').mockImplementation(async (id, mode, options) => {
       const handle = await open(id, mode, options)
       if (id === work.id && mode === 'read') {
         const read = handle.read.bind(handle)
         vi.spyOn(handle, 'read').mockImplementation(async (from, length, options) => {
           const result = await read(from, length, options)
-          return flushed || length === undefined ? result : { ...result, events: result.events.slice(0, -1) }
+          if (flushed || from === 0) return result
+          reading.resolve(undefined)
+          if (timing === 'during-read') await release.promise
+          return { ...result, events: result.events.slice(0, -1) }
         })
       }
       return handle
     })
     await prompt(host.ctx, work.id, 'Please finish the work.')
+    try {
+      await reading.promise
+      if (timing === 'after-read') {
+        await expect.poll(() => host.warn).toHaveBeenCalledWith(
+          'Resident episode extraction is waiting for the source Session to flush.', expect.any(Object),
+        )
+      }
+      expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
+      expect(host.adapter.requests).toHaveLength(1)
+      flushed = true
+      await host.ctx.sessions.flush(work.session)
+    } finally {
+      release.resolve(undefined)
+    }
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
+    expect(host.adapter.requests).toHaveLength(2)
+  })
+
+  it('retries source discovery after an initial flush failure without calling the model early', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse('Work completed.'), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/flush-failure'))
+    const flush = vi.spyOn(host.ctx.sessions, 'flush').mockRejectedValueOnce(new Error('Cannot flush yet'))
+    await prompt(host.ctx, work.id, 'Please finish the work.')
     await expect.poll(() => host.warn).toHaveBeenCalledWith(
-      'Resident episode extraction is waiting for the source Session to flush.', expect.any(Object),
+      'Resident episode extraction could not flush the source Session.', expect.any(Object),
     )
-    expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
     expect(host.adapter.requests).toHaveLength(1)
-    flushed = true
+    flush.mockRestore()
     await host.ctx.sessions.flush(work.session)
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
     expect(host.adapter.requests).toHaveLength(2)
+  })
+
+  it('records an archived resident’s queued extraction as unavailable without issuing a model request', async () => {
+    const disk = await makeDisk()
+    const config = { episodeExtraction: limits }
+    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.')] })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/archived'))
+    vi.spyOn(host.ctx.agents, 'create').mockRejectedValueOnce(new Error('Maintenance creation unavailable'))
+    await prompt(host.ctx, work.id, 'Please finish the work.')
+    await expect.poll(() => host.warn).toHaveBeenCalled()
+    expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
+    await host.ctx.residents.archive(id, approval)
+    await stopHost(host.ctx)
+    const next = await bootHost(disk, { config, setup: compose(disk) })
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'maintenance-unavailable' }])
+    expect(next.adapter.requests).toHaveLength(0)
+  })
+
+  it('records an unreadable attempted maintenance reply as unknown without sending it again', async () => {
+    const disk = await makeDisk()
+    const config = { episodeExtraction: limits }
+    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.'), 'hang'] })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/unreadable-maintenance'))
+    await prompt(host.ctx, work.id, 'Please finish the work.')
+    await expect.poll(() => host.adapter.requests).toHaveLength(2)
+    const maintenance = threadsOf(host, id).find(thread => thread.kind === 'maintenance')!
+    await host.unloadResident()
+    await stopHost(host.ctx)
+    const path = join(disk.sessions, '_no-cwd', maintenance.sessionId, `session.v${SESSION_FORMAT_VERSION}.jsonl`)
+    await appendFile(path, '{broken JSON}\n')
+    const next = await bootHost(disk, { config, setup: compose(disk) })
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'unknown-outcome' }])
+    expect(next.adapter.requests).toHaveLength(0)
+    expect((await next.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
   })
 
   it('records missing durable source ranges as terminal failures after restart', async () => {
