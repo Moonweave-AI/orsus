@@ -133,6 +133,14 @@ function assertDate(date: Date, what: string): void {
   if (Number.isNaN(date.getTime())) throw new MemoryError(`memory: ${what} is an invalid date`, 'MEMORY_INVALID_REQUEST')
 }
 
+function extractionDigest({ episode, facts }: MemoryExtraction): string {
+  return createHash('sha256').update(JSON.stringify([
+    episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary,
+    episode.commitments.map(item => [item.to, item.what, item.due?.toISOString()]),
+    facts.map(fact => [fact.statement, fact.entities, fact.validFrom.toISOString(), fact.trust, fact.supersedes]),
+  ])).digest('hex')
+}
+
 /**
  * SQLite implementation of {@link MemoryService}.
  *
@@ -216,6 +224,10 @@ export class SqliteMemory extends MemoryService {
       db.close()
     }, 'memorySqlite.close')
     this.schedule.start()
+    ctx.provide('memoryExtractionEvidence', {
+      // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+      verifyCommittedExtraction: async expected => this.store.verifyCommittedExtraction(expected, extractionDigest(expected)),
+    })
   }
 
   /** @inheritDoc */
@@ -301,11 +313,7 @@ export class SqliteMemory extends MemoryService {
 
   private async writeExtraction(input: MemoryExtraction): Promise<MemoryExtractionReceipt> {
     const { episode, facts } = input
-    const digest = createHash('sha256').update(JSON.stringify([
-      episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary,
-      episode.commitments.map(item => [item.to, item.what, item.due?.toISOString()]),
-      facts.map(fact => [fact.statement, fact.entities, fact.validFrom.toISOString(), fact.trust, fact.supersedes]),
-    ])).digest('hex')
+    const digest = extractionDigest(input)
     const previous = this.store.extractionReceipt(input.id, digest)
     if (previous !== undefined) return previous
     const prepared = []
