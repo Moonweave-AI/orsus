@@ -108,6 +108,11 @@
    "branch": "org/P2/U2-5",
    "worktree": "../cantilune-org-worktrees/U2-5",
    "note": "Activity renderer owns the saved-view wiring in ui-space SpaceViewSlot, SpacePage, SpaceTeamActivity, SpaceDatabaseView, view creation and locales, plus client-ui-space-views renderer registration, package docs and owning tests. Use existing authorized Teams resource. Ledger and Session targets require verified producer data."
+  },
+  "P2-B8": {
+   "branch": "org/P2/P2-B8",
+   "worktree": "../cantilune-org-worktrees/P2-B8",
+   "note": "Resume existing resident-only work. Duty documentation remains a merge prerequisite. No shared generated files until Lead coordinates."
   }
  },
  "parked": {
@@ -357,7 +362,8 @@
   "2026-11-10 Owner transferred sole Lead responsibility to the current delivery chat. Resumed the four unfinished worktrees without discarding their edits. The Duty documentation candidate enters independent review.",
   "2026-11-10 Scheduled the independent U2-5 activity renderer while the Duty documentation candidate runs review and verification.",
   "2026-11-10 Extended U2-5 only to the non-overlapping saved-view owner, registration, localization and owning tests. Existing authorized Teams activity is the data source. Exact resident ledger and Session links remain a separate producer requirement.",
-  "2026-11-10 Parked separate scope decisions for inbox atomicity, a restricted Watchdog SDK lane, and the command palette binding. Isolated package work and Duty verification continue."
+  "2026-11-10 Parked separate scope decisions for inbox atomicity, a restricted Watchdog SDK lane, and the command palette binding. Isolated package work and Duty verification continue.",
+  "2026-11-10 Resumed isolated P2-B8 resident commitments while Duty documentation verification runs. Its integration remains sequenced after that repair."
  ],
  "extra": {
   "clock-port-1": {
