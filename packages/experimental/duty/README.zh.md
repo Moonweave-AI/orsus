@@ -45,7 +45,7 @@ kind: "package-reference"
 | `triageModel` | *必填* | 加载时校验的模型路由。分流由单独注册的处理器执行。 |
 | `heartbeatMinutes` | `30` | 预留的心跳间隔，单位为分钟。 |
 | `heartbeatJitterMinutes` | `5` | 预留的心跳抖动，单位为分钟。 |
-| `globalDailyActivationCap` | `400` | 所有常驻智能体在一天内允许准入的 duty 激活总量硬顶。 |
+| `globalDailyActivationCap` | `400` | 所有常驻 agent 每个 UTC 日的配置准入上限。并发准入可能在各自记录激活前读到相同的进程内计数。 |
 | `digestOnlyDays` | `14` | 预留的仅摘要投递时长，单位为天。 |
 | `maxConcurrentThreads` | `2` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
 | `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |

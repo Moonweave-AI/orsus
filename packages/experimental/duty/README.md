@@ -45,7 +45,7 @@ Choose this package to control when resident agents respond to incoming events. 
 | `triageModel` | *required* | Model route validated at load. A separately registered handler performs triage. |
 | `heartbeatMinutes` | `30` | Reserved heartbeat interval in minutes. |
 | `heartbeatJitterMinutes` | `5` | Reserved heartbeat jitter in minutes. |
-| `globalDailyActivationCap` | `400` | Hard cap on total duty activations admitted across all residents in one day. |
+| `globalDailyActivationCap` | `400` | Configured admission cap across residents per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
 | `digestOnlyDays` | `14` | Reserved duration in days for digest-only delivery. |
 | `maxConcurrentThreads` | `2` | Maximum simultaneous open work threads per resident before triggers are dropped. |
 | `ledgerRetentionDays` | `90` | Number of days admission ledger entries are retained before pruning. |
