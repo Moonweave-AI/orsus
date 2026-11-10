@@ -31,6 +31,10 @@ Enable the package as a Web Client plugin; the Host export is inert and the pack
 
 A plugin renders one kind with `ctx.slots.register({ name: 'space.view', key: '<kind>', locale }, Component)`. The component receives the selected view (`kind` and its typed `config`), the database's property definitions, its active rows with their active descendants in tree order, the stored cell values of those rows only, and an `onOpen` callback. It filters and groups rows itself from `config` and ignores a configured property reference that matches no definition, because removing a property leaves the stored `config` unchanged. The page draws only the view tabs above the renderer, so the renderer draws its own toolbar. The key is the stored kind, so a kind registered by a Host plugin through the Space view-kind registry is rendered the same way.
 
+### Member picker
+
+`MemberPicker` and `MemberAvatar` are exported from the Client entry. The picker takes the selectable humans and resident agents as `{ ref: SpaceMemberRef, name }` options, the current `SpaceMemberRef[]`, `multiple`, and `onChange`, and lists both kinds in one searchable `listbox`. Humans draw a circular avatar and agents a rounded-square avatar; selection and the emitted value follow one path for both kinds. The picker does not write the property: the caller serializes the value with `formatMemberValue` from `@moonweaveai/dsh-space/types`.
+
 ### Install notice
 
 A saved view routed to the slot whose kind has no registered renderer shows a notice in place of the view. The notice says that the view is unavailable and asks the user to install or enable a plugin that shows it from the Plugins page. The notice never edits the saved view, and the Space ledger refuses writes to a view whose kind has no registered validator.
@@ -51,7 +55,9 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | [`src/client/slots.ts`](src/client/slots.ts) | `space.view` slot declaration; owner props come from the database page |
 | [`src/client/SpaceViewHost.tsx`](src/client/SpaceViewHost.tsx) | Dispatch by view kind |
 | [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | Notice for views without a renderer |
-| [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese notice copy |
+| [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese notice and picker copy |
+| [`src/member/MemberPicker.tsx`](src/member/MemberPicker.tsx) | Searchable picker of humans and resident agents |
+| [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | Circle (human) or rounded-square (agent) avatar |
 | [`src/index.ts`](src/index.ts) | Inert Host entry |
 
 </details>

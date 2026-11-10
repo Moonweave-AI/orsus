@@ -31,6 +31,10 @@ kind: "package-reference"
 
 插件通过 `ctx.slots.register({ name: 'space.view', key: '<kind>', locale }, Component)` 渲染一种类型。组件会收到当前视图（含 `kind` 及其带类型的 `config`）、数据库的属性定义、按树顺序排列的活动行及其活动后代、仅属于这些行的已存储单元格值，以及 `onOpen` 回调。组件根据 `config` 自行筛选和分组行，并忽略不匹配任何定义的属性引用，因为移除属性不会修改已存储的 `config`。页面在渲染器上方只绘制视图标签页，因此渲染器自行绘制工具栏。键就是已存储的类型，因此 Host 插件通过空间视图类型注册表注册的类型，也以同样方式渲染。
 
+### 成员选择器
+
+Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的人类和常驻 agent（`{ ref: SpaceMemberRef, name }` 选项）、当前的 `SpaceMemberRef[]`、`multiple` 与 `onChange`，在同一个可搜索的 `listbox` 中列出两类成员。人类使用圆形头像，agent 使用圆角方形头像；两类成员的选择与输出值走同一条路径。选择器不写入属性，由调用方用 `@moonweaveai/dsh-space/types` 的 `formatMemberValue` 序列化。
+
 ### 安装提示
 
 交给插槽的已保存视图没有已注册的渲染器时，用提示替代该视图。提示说明此视图不可用，并请用户在“插件”页面安装或启用能显示它的插件。提示从不编辑已保存的视图，空间账本也会拒绝写入类型没有已注册校验器的视图。
@@ -51,7 +55,9 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/client/slots.ts`](src/client/slots.ts) | `space.view` 的插槽声明；所有者属性来自数据库页面 |
 | [`src/client/SpaceViewHost.tsx`](src/client/SpaceViewHost.tsx) | 按视图类型分发 |
 | [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | 无渲染器视图的提示 |
-| [`src/client/locales.ts`](src/client/locales.ts) | 中英文提示文案 |
+| [`src/client/locales.ts`](src/client/locales.ts) | 中英文提示与选择器文案 |
+| [`src/member/MemberPicker.tsx`](src/member/MemberPicker.tsx) | 可搜索的人类与常驻 agent 选择器 |
+| [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | 圆形（人类）或圆角方形（agent）头像 |
 | [`src/index.ts`](src/index.ts) | 不做任何事的 Host 入口 |
 
 </details>

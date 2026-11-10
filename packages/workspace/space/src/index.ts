@@ -98,6 +98,7 @@ import {
 } from './spec.ts'
 import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTask, type TaskStatus } from './tasks.ts'
 import { databaseSystemFields } from './public-types.ts'
+import { memberValueProblem } from './properties.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
   PageRevisionsPage, TeamMessageRequest, TeamActivityPage, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
@@ -332,9 +333,15 @@ export class SpaceStateError extends Error {
    * @param message - what the caller can change.
    * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed', message: string, options?: ErrorOptions) {
+  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value', message: string, options?: ErrorOptions) {
     super(message, options)
   }
+}
+
+/** Refuse stored text that the definition's type does not admit. */
+function assertPropertyText(definition: DatabaseRecord['properties'][number], text: string): void {
+  const problem = definition.type === 'member' ? memberValueProblem(text, definition.multiple === true) : null
+  if (problem !== null) throw new SpaceStateError('property/invalid-value', problem)
 }
 
 type Stored<T> = T & { readonly id: string }
@@ -4434,9 +4441,11 @@ export default class SpaceRegistry extends Service {
       let written = false
       try {
         this.assertPropertyEditor(pageId, actorId)
-        if (!this.pagePropertyDefinitions(pageId).some(property => property.id === propertyId)) {
+        const definition = this.pagePropertyDefinitions(pageId).find(property => property.id === propertyId)
+        if (definition === undefined) {
           throw new SpaceStateError('page/not-found', `property '${propertyId}' does not belong to this page`)
         }
+        assertPropertyText(definition, text)
         const key = `${pageId}\0${propertyId}`
         const current = this.requirePropertyValues().get(key)?.text ?? null
         if (current !== expectedText) throw new SpaceStateError('page/revision-conflict', 'property value changed; refresh before saving')
@@ -4481,10 +4490,12 @@ export default class SpaceRegistry extends Service {
         }
         const previous = current.properties.find(property => property.id === input.propertyId)
         const icon = input.icon === undefined ? previous?.icon : input.icon
-        const property = databaseProperty.parse({ id: input.propertyId ?? randomUUID(), name: input.name.trim(), type: input.type, icon })
+        const property = databaseProperty.parse({ id: input.propertyId ?? randomUUID(), name: input.name.trim(), type: input.type, icon,
+          ...(input.type === 'member' ? { multiple: input.multiple ?? false } : {}) })
         const preview = await this.confirmPropertyEdit(input.pageId, input.actorId, {
           kind: 'property-definition-save', scope: input.scope, propertyId: input.propertyId ?? null,
-          name: input.name, type: input.type, icon: icon ?? null, expectedRevision: input.expectedRevision,
+          name: input.name, type: input.type, ...(property.multiple === undefined ? {} : { multiple: property.multiple }),
+          icon: icon ?? null, expectedRevision: input.expectedRevision,
         }, input.previewId ?? null)
         if (preview !== null) return { previewId: preview, propertyId: null, revision: null }
         const properties = input.propertyId === undefined ? [...current.properties, property]
@@ -4764,7 +4775,9 @@ export default class SpaceRegistry extends Service {
       this.assertPropertyEditor(created.page.id, actorId ?? 'owner')
       const definitions = this.pagePropertyDefinitions(created.page.id)
       for (const value of values) {
-        if (!definitions.some(property => property.id === value.propertyId)) throw new SpaceStateError('page/not-found', 'form property no longer exists')
+        const definition = definitions.find(property => property.id === value.propertyId)
+        if (definition === undefined) throw new SpaceStateError('page/not-found', 'form property no longer exists')
+        assertPropertyText(definition, value.text)
       }
       for (const value of values) {
         await this.requirePropertyValues().put(`${created.page.id}\0${value.propertyId}`, {

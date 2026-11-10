@@ -1439,7 +1439,7 @@ function tagTone(text: string): number {
  */
 export function PropertyIcon({ type }: { type: string }) {
   if (type === 'relation' || type === 'url') return <IconLinkOutlineRegular />
-  if (type === 'person' || type === 'created-by') return <IconUserOutlineRegular />
+  if (type === 'person' || type === 'member' || type === 'created-by') return <IconUserOutlineRegular />
   if (type === 'number' || type === 'formula' || type === 'rollup') return <IconDataOutlineRegular />
   if (type === 'date' || type === 'created-time' || type === 'last-edited') return <IconClockOutlineRegular />
   if (type === 'checkbox') return <IconCheckOutlineRegular />

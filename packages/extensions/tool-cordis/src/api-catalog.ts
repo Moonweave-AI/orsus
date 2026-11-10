@@ -10832,7 +10832,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PropertyDefinitionRequest',
-    declaration: 'export interface PropertyDefinitionRequest {\n    readonly icon?: string | null;\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId?: string;\n    readonly name: string;\n    readonly type: DatabaseRecord[\'properties\'][number][\'type\'];\n}',
+    declaration: 'export interface PropertyDefinitionRequest {\n    readonly icon?: string | null;\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId?: string;\n    readonly name: string;\n    readonly type: DatabaseRecord[\'properties\'][number][\'type\'];\n    readonly multiple?: boolean;\n}',
   },
   {
     name: 'PropertyDefinitionResult',

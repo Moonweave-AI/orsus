@@ -15,6 +15,7 @@ kind: "package-reference"
 
 - [访问权限与持久化写入](#access-and-durable-writes)
 - [已保存视图类型](#saved-view-kinds)
+- [成员属性](#member-properties)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -135,6 +136,13 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 `saveView` 在存储前校验写入。没有已注册校验器的类型会以 `view/unknown-kind` 拒绝。`config` 与其类型不符、引用视图所在数据库未定义的属性（`$status` 等系统字段可以）或序列化后超过 65,536 个字符时，以 `view/invalid-config` 拒绝。已注册的校验器抛出异常时，以 `view/validator-failed` 拒绝写入，抛出的值作为错误的 `cause`。省略 `config` 的重写在类型不变时保留已存储的 `config`，类型改变时将其清除。移除属性不会修改 `config`，因此在客户端或调用方重写之前，配置可能仍引用已移除的属性。把数据库复制到另一个页面时，会重命名每个被复制 `config` 中的属性引用。
 
 `registerViewKind(kind, spec)` 添加一种类型并返回其注销函数。`spec.validate` 校验已存储的 `config`，`spec.propertyRefPaths` 列出 `config` 中保存属性引用的位置（`field`、`field.field`、`field[]`、`field[].field`），供 Host 检查和重命名。注册内置类型或已注册的类型会失败。类型没有校验器的已存储视图会原样读回（含其 `config`）并原样复制，但在重新注册校验器之前，任何写入都会被拒绝。
+
+<a id="member-properties"></a>
+## 成员属性
+
+`member` 类型的属性定义指向人类或常驻 agent。可选的 `multiple` 标志允许多个成员，缺省按 false 读取；`savePropertyDefinition` 仅为 `member` 保存它。值以 `SpaceMemberRef`（`{ kind: 'human', principal }` 或 `{ kind: 'agent', resident }`）的 JSON 列表文本保存，空字符串表示空值。`SpaceMemberRef` 与 resident 包的 `MemberRef` 字段相同，本包不能导入后者。`setProperty` 与表单提交会拒绝不是合法 JSON、成员类型未知、成员重复，或在单成员属性中列出多个成员的文本，错误码为 `property/invalid-value`。
+
+`/types` 导出提供 `SpaceMemberRef`、`parseMemberValue`、`formatMemberValue`、`memberRefKey`、`memberGroupKeys`、`matchesMemberFilter` 和 `legacyAssigneeMembers`。筛选、分组和负载代码基于 `SpaceMemberRef` 与这些函数工作，没有针对 agent 的特例。页面字段 `$assigneeAgentId` 仍被保存且可读；`legacyAssigneeMembers` 把它呈现为 agent 成员，已存储的记录不会迁移。新的负责人写入使用成员属性。
 
 <a id="model-experience"></a>
 ## 模型体验
