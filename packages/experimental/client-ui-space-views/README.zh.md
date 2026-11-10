@@ -1,5 +1,5 @@
 ---
-description: "通过注册在插槽中的各视图类型渲染器显示空间已保存视图；没有插件渲染的类型显示安装提示。"
+description: "通过注册在插槽中的各视图类型渲染器显示空间已保存视图，自行绘制列表类型，没有插件渲染的类型显示安装提示。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。某个类型的渲染器以该类型作为键注册到其中。只要某个类型注册了渲染器，数据库页面就把该类型的当前视图交给插槽，包括 `list`、`board`、`calendar` 和 `form`；`LEGACY_VIEW_KINDS` 中没有渲染器的类型仍由页面根据扁平视图字段自行绘制。其他没有渲染器的类型显示一条提示，说明此视图不可用、指向“插件”页面，并说明已保存的视图保持不变。本包目前不渲染任何类型：列表、看板、甘特、日历、负载、表单和活动渲染器由后续工作加入。
+本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。渲染器按视图类型注册。只要某类型注册了渲染器，数据库页面就把视图交给插槽；未注册的传统类型由页面默认绘制。其他未注册类型显示指向插件页面的安装提示。本包自行渲染 `list` 类型：按属性分组、可折叠分组、子任务展开、列选择器与行内状态修改。其他渲染器由后续包加入。
 
 ## 目录
 
@@ -30,6 +30,20 @@ kind: "package-reference"
 ### 注册渲染器
 
 插件通过 `ctx.slots.register({ name: 'space.view', key: '<kind>', locale }, Component)` 渲染一种类型。组件会收到当前视图（含 `kind` 及其带类型的 `config`）、数据库的属性定义、按树顺序排列的活动行及其活动后代、仅属于这些行的已存储单元格值，以及 `onOpen` 回调。组件根据 `config` 自行筛选和分组行，并忽略不匹配任何定义的属性引用，因为移除属性不会修改已存储的 `config`。页面在渲染器上方只绘制视图标签页，因此渲染器自行绘制工具栏。键就是已存储的类型，因此 Host 插件通过空间视图类型注册表注册的类型，也以同样方式渲染。
+
+### 列表视图
+
+`list` 渲染器以键 `list` 和 `space-list` 词典注册。它的各行就是数据库的行，即表格视图显示的那些行，按视图的 `config.filter`（视图没有 `config` 时用扁平筛选字段）筛选，并按扁平排序字段排序。只渲染视口附近的行，行高固定为 40 px，因此滚动开销随视口而不是行数变化。
+
+| 部分 | 行为 |
+|---|---|
+| 分组 | 起始值为 `config.groupBy`（没有 `config` 时为扁平分组字段），可在工具栏改为页面状态、负责人或任一属性。引用已移除属性时不分组。分组是一个可折叠其行的按钮；空值归入“无值”分组。 |
+| 子任务 | 有后代的行带展开按钮。`config.expandSubtasks` 决定各行初始是否展开。子任务缩进显示，不参与筛选和分组。 |
+| 列 | `config.columns` 决定初始列；没有时与表格一样显示页面状态、全部属性，以及视图显示负责人时的负责人。已移除属性的引用被丢弃。“列”按钮打开包含状态、负责人和全部属性的勾选列表。 |
+| 行内状态修改 | `status` 或 `select` 单元格是一个下拉框，选项为该列已存储的值，修改会调用 `onCell(pageId, propertyId, text, expectedText)` 属性。调用期间控件禁用；结果为 `false` 或被拒绝时保留已存储的值，并在原位显示提示。没有 `onCell` 时单元格只读。页面状态（`$status`）由任务执行派生，不在此处编辑。 |
+| 单元格文本 | 与表格一致地计算：创建时间、最后编辑、短 id、关联（行标题）以及 `count` 和 `sum` 汇总。人员显示可选属性 `members` 中的名称，否则显示已存储的 id。 |
+
+分组、列和折叠的选择只保存在打开的视图中，不会写回已保存的视图，切换视图会重置它们。
 
 ### 安装提示
 
@@ -53,6 +67,11 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | 无渲染器视图的提示 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 中英文提示文案 |
 | [`src/index.ts`](src/index.ts) | 不做任何事的 Host 入口 |
+| [`src/list/mount.ts`](src/list/mount.ts) | `registerListView`：`list` 渲染器与 `space-list` 词典 |
+| [`src/list/ListView.tsx`](src/list/ListView.tsx) | 列表网格、工具栏、窗口化与行内状态编辑 |
+| [`src/list/model.ts`](src/list/model.ts) | 纯函数：设置、单元格文本、筛选、排序、分组与子任务展平 |
+| [`src/list/window.ts`](src/list/window.ts) | 固定行高窗口化 |
+| [`src/list/locales.ts`](src/list/locales.ts) | 列表中英文文案 |
 
 </details>
 
@@ -80,7 +99,10 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **尚无渲染器** — 本包目前没有任何视图类型的渲染器，因此 `gantt`、`workload`、`activity` 或插件注册的视图在安装渲染器之前显示安装提示。
+- **只绘制 `list`** — `gantt`、`workload`、`activity`、`board`、`calendar`、`form` 或插件注册的视图在安装渲染器之前显示安装提示。
+- **列表数据来自页面** — 插槽所有者属性目前不携带成员列表和单元格保存回调，因此 `members` 和 `onCell` 是可选的：在数据库页面提供它们之前，人员单元格显示已存储的 id，状态单元格只读。
+- **公式** — 公式单元格显示其已存储的表达式，而不是计算结果。
+- **列表选择不保存** — 分组、列和已折叠的分组在切换视图或重新加载时重置。
 - **没有本包时** — 数据库页面对无法绘制的类型的视图显示通用提示，已保存的视图保持不变。
 - **不显示提供者名称** — 提示不指出渲染该视图的插件；用户在“插件”页面查找。
 
