@@ -8,7 +8,8 @@ import type { SpaceInjected } from '../src/client/index.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
 import { MemberRole } from '../src/client/SpaceTeams.tsx'
-import { createSpaceActions, SpaceScreenStore } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
+import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
 
 function translate(key: SpaceKey, values?: Record<string, string | number>): string {
