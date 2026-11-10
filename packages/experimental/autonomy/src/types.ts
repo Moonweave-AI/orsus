@@ -74,6 +74,11 @@ export type ToolClassifier = (call: ClassifierCall) => ActionClassification | un
  */
 export type WriteScopeResolver = (agent: Agent, charter: Charter) => readonly string[]
 
+declare const autonomyTurnTokenBrand: unique symbol
+
+/** Process-local identity of one live committed Session turn. */
+export type AutonomyTurnToken = symbol & { readonly [autonomyTurnTokenBrand]: true }
+
 /** Per-turn limits a duty or task places under the charter. */
 export interface TurnAutonomy {
   /** The duty the turn runs for. */
@@ -190,19 +195,29 @@ export interface AutonomyService {
    */
   classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification
   /**
-   * Bind the duty and task limits of the Session's current turn.
-   * @param session - the exact live resident Session.
-   * @param turn - limits for the turn, or undefined to clear the limits and trust.
+   * Capture the current turn before starting a producer operation that can wait.
+   * @param session - exact live Session that owns the input.
+   * @returns the committed live turn's token, if a turn is open.
    */
-  bindTurn(session: Session, turn: TurnAutonomy | undefined): void
+  turnToken(session: Session): AutonomyTurnToken | undefined
   /**
-   * Record the trust of an input authenticated by the current Host producer.
-   * Unknown and untrusted input cap the effective level at L1. Internal input
-   * preserves the cap and only a verified input lifts it.
-   * @param session - the exact live resident Session that claimed the input.
-   * @param trust - the producer's trust decision.
+   * Bind duty and task limits and reset input trust within the captured turn.
+   * @param session - exact live Session that owns the turn.
+   * @param token - token captured by the producer before it could wait.
+   * @param limits - current duty and task limits, or undefined to clear them.
+   * @returns whether the update was accepted for the current turn.
    */
-  noteInput(session: Session, trust: InputTrust): void
+  bindTurn(session: Session, token: AutonomyTurnToken, limits: TurnAutonomy | undefined): boolean
+  /**
+   * Record trust authenticated by the current Host producer. Unknown and
+   * untrusted input cap the effective level at L1. Internal input preserves
+   * the cap and only a verified input lifts it.
+   * @param session - exact live Session that claimed the input.
+   * @param token - token captured by the producer before it could wait.
+   * @param trust - the producer's trust decision.
+   * @returns whether the update was accepted for the current turn.
+   */
+  noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolean
   /**
    * Compute the effective level of one call.
    * @param agent - calling Agent.

@@ -4,13 +4,13 @@
  */
 
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type { Session } from '@moonweaveai/dsh-session'
+import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import type { Charter } from '@moonweaveai/dsh-experimental-resident/types'
 import { ActionClassifier } from './classifier.ts'
 import { AutonomyInboxConflict } from './errors.ts'
 import type {
-  ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService,
+  ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
   InputTrust, ToolClassifier, TurnAutonomy, WriteScopeResolver,
 } from './types.ts'
 
@@ -35,7 +35,9 @@ export function effectiveLevel(
 }
 
 interface SessionAutonomy {
-  readonly turn?: TurnAutonomy | undefined
+  readonly token: AutonomyTurnToken
+  observedSeq: SessionSeq
+  readonly limits?: TurnAutonomy | undefined
   readonly verified: boolean
   readonly authority: symbol
 }
@@ -113,24 +115,65 @@ export class AutonomyServiceImpl implements AutonomyService {
     return this.classifier.classify({ toolName, input, writeRoots })
   }
 
-  /** @inheritdoc */
-  bindTurn(session: Session, turn: TurnAutonomy | undefined): void {
-    if (turn === undefined) {
-      this.sessions.delete(session)
-    } else {
+  /**
+   * Track live committed turn boundaries for producer authorization.
+   * @param session - the Session that appended the event.
+   * @param event - its post-commit event.
+   */
+  observeSessionEvent(session: Session, event: SessionEvent): void {
+    if (event.type === 'turn/start') {
       this.sessions.set(session, {
-        turn: { duty: turn.duty === undefined ? undefined : { ...turn.duty }, taskOverride: turn.taskOverride },
+        token: Symbol() as AutonomyTurnToken,
+        observedSeq: event.seq,
         verified: false,
         authority: Symbol(),
       })
+      return
     }
+    if (event.type === 'turn/end') {
+      this.sessions.delete(session)
+      return
+    }
+    const state = this.sessions.get(session)
+    if (state !== undefined) state.observedSeq = event.seq
+  }
+
+  /** An append is authoritative before its earlier observers yield to our listener. */
+  private current(session: Session): SessionAutonomy | undefined {
+    const state = this.sessions.get(session)
+    return state?.observedSeq === session.seq - 1 ? state : undefined
+  }
+
+  /**
+   * Forget the detached Session's live authority.
+   * @param session - the detached Session.
+   */
+  disposeSession(session: Session): void {
+    this.sessions.delete(session)
   }
 
   /** @inheritdoc */
-  noteInput(session: Session, trust: InputTrust): void {
-    if (trust === 'internal') return
-    const turn = this.sessions.get(session)?.turn
-    this.sessions.set(session, { turn, verified: trust === 'verified', authority: Symbol() })
+  turnToken(session: Session): AutonomyTurnToken | undefined {
+    return this.current(session)?.token
+  }
+
+  /** @inheritdoc */
+  bindTurn(session: Session, token: AutonomyTurnToken, limits: TurnAutonomy | undefined): boolean {
+    const state = this.current(session)
+    if (state?.token !== token) return false
+    const captured = limits === undefined
+      ? undefined
+      : { duty: limits.duty === undefined ? undefined : { ...limits.duty }, taskOverride: limits.taskOverride }
+    this.sessions.set(session, { ...state, limits: captured, verified: false, authority: Symbol() })
+    return true
+  }
+
+  /** @inheritdoc */
+  noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolean {
+    const state = this.current(session)
+    if (state?.token !== token) return false
+    if (trust !== 'internal') this.sessions.set(session, { ...state, verified: trust === 'verified', authority: Symbol() })
+    return true
   }
 
   /** @inheritdoc */
@@ -138,8 +181,8 @@ export class AutonomyServiceImpl implements AutonomyService {
     const classification: ActionClassification = readTool
       ? { kind: 'class', actionClass: 'read' }
       : this.classify(agent, toolName, input, charter)
-    const state = this.sessions.get(agent.session)
-    const turn = state?.turn
+    const state = this.current(agent.session)
+    const turn = state?.limits
     const untrusted = state?.verified !== true
     const charterLevel = charter.autonomy[classification.actionClass]
     return {

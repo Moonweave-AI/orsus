@@ -1,9 +1,10 @@
 /** Test host: tool registry, fake resident charters and worktree, and the autonomy plugin. */
 
+import { onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { type Config as ToolConfig, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
@@ -31,8 +32,8 @@ export function charter(levels: Partial<Record<ActionClass, AutonomyLevel>> = {}
 }
 
 /** An Agent handle with the members autonomy reads. */
-export function agentOf(id: string): Agent {
-  const session = Session.create(SessionId(id))
+export function agentOf(id: string, ctx?: Context): Agent {
+  const session = ctx === undefined ? Session.create(SessionId(id)) : ctx.sessions.create(SessionId(id))
   const handle: Pick<Agent, 'id' | 'session'> = { id: session.id, session }
   return handle as Agent
 }
@@ -52,6 +53,8 @@ export interface Host {
 /** Boot a host with tools that record each real execution in `calls`. */
 export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readonly string[] = [], mode: ToolConfig['mode'] = 'native'): Promise<Host> {
   const ctx = new Context()
+  onTestFinished(async () => { await ctx.fiber.dispose() })
+  await ctx.plugin(SessionStore)
   const calls: string[] = []
   const charters = new Map<string, Charter>()
   const bindings = new Map<string, ResidentId>()
@@ -89,6 +92,13 @@ export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readon
       signal: new AbortController().signal, callId: ToolCallId(`c${++n}`), name, arguments: args, ...agent ? { agent } : {},
     }),
   }
+}
+
+/** Capture a turn that the test expects to be open. */
+export function turnToken(service: Autonomy.AutonomyService, session: Session): Autonomy.AutonomyTurnToken {
+  const token = service.turnToken(session)
+  if (token === undefined) throw new Error('test needs an open autonomy turn')
+  return token
 }
 
 /** First text block of a result. */

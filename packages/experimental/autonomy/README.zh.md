@@ -57,8 +57,9 @@ kind: "package-reference"
 | `registerReadTool(tool)` | 为一个确切的本地只读工具定义登记资格。工具提供方负责检查读取权限。 |
 | `readToolLease(tool)` | 返回当前注册在进程内的标识（如有）。 |
 | `registerInbox(port)` | 提供 `postDraft`。同一时刻只能有一个提供方。 |
-| `bindTurn(session, turn)` | 为当前实际运行的 Session 设置职责和任务限制，并重置输入信任度。 |
-| `noteInput(session, trust)` | 记录当前 Host 提供方判定的信任度。只有 `verified` 能解除 L1 上限。 |
+| `turnToken(session)` | 提供方在开始等待前获取当前已提交轮次的令牌。 |
+| `bindTurn(session, token, limits)` | 为令牌对应的轮次设置职责和任务限制，并重置信任度。 |
+| `noteInput(session, token, trust)` | 记录当前 Host 提供方对令牌对应轮次的信任判定。只有 `verified` 能解除 L1 上限。 |
 | `classify(agent, toolName, input, charter)` | 返回 `{ kind: 'class', actionClass }` 或 `{ kind: 'scope-violation', reason }`。 |
 | `evaluate(agent, toolName, input, charter)` | 返回形成有效级别的各项级别。 |
 | `inbox()` | 返回已注册的收件箱端口（如有）。 |
@@ -131,7 +132,7 @@ kind: "package-reference"
 此包的执行策略依赖 Host 所加载的提供方。
 
 - **草稿交付**需要 Host 提供方注册收件箱端口。
-- **职责和任务权限**需要当前 Host 提供方。历史来源字段视为不可信。轮次停止或 Agent 销毁时会清除当前权限。
+- **职责和任务权限**需要当前 Host 提供方。历史来源字段视为不可信。轮次结束提交后，或 Session 脱离存储时，令牌失效。轮次停止监听器可以在同一轮次中继续发起步骤，因此触发该监听器时令牌仍然有效。
 - **文件、shell 和原始 PTC** 需要能约束实际副作用的后端。路径文本分类本身不能支持这些操作。
 - **读取工具的可用性**取决于提供方是否明确注册确切的工具定义。
 - **L3 报告**需要持久化报告意图和工具实际进入主体的证据，才能启用 L3 自主执行。

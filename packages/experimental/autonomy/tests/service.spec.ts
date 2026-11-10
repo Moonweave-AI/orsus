@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AutonomyDraftId, AutonomyInboxConflict, AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS, effectiveLevel } from '../src/index.ts'
-import { DutyId, WORKTREE, agentOf, charter } from './harness.ts'
+import { DutyId, WORKTREE, agentOf, charter, turnToken } from './harness.ts'
 
 describe('effectiveLevel', () => {
   it('is the minimum of the charter, duty, and task levels', () => {
@@ -23,16 +23,18 @@ describe('AutonomyServiceImpl', () => {
     const service = make()
     const agent = agentOf('s1')
     service.registerWriteScope(() => [WORKTREE])
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    const token = turnToken(service, agent.session)
     const duty = { id: DutyId('d1'), autonomy: 3 as const }
-    service.bindTurn(agent.session, { duty, taskOverride: 2 })
-    service.noteInput(agent.session, 'verified')
+    service.bindTurn(agent.session, token, { duty, taskOverride: 2 })
+    service.noteInput(agent.session, token, 'verified')
     const evaluation = service.evaluate(agent, 'write', { file_path: 'a' }, charter({ 'write-domain': 4 }))
     expect(evaluation).toMatchObject({
       residentId: 'ada', dutyId: 'd1', charterLevel: 4, dutyLevel: 3, taskLevel: 2, untrusted: false, effectiveLevel: 2,
     })
-    service.bindTurn(agent.session, { taskOverride: 0 })
+    service.bindTurn(agent.session, token, { taskOverride: 0 })
     expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter())).toMatchObject({ dutyLevel: undefined, effectiveLevel: 0 })
-    service.bindTurn(agent.session, undefined)
+    service.bindTurn(agent.session, token, undefined)
     expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter()).effectiveLevel).toBe(1)
   })
 
@@ -80,15 +82,17 @@ describe('AutonomyServiceImpl', () => {
   it('caps after an untrusted input until a verified one, ignoring internal inputs', () => {
     const service = make()
     const agent = agentOf('s1')
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    const token = turnToken(service, agent.session)
     const level = () => service.evaluate(agent, 'read', {}, charter()).effectiveLevel
     expect(level()).toBe(1)
-    service.noteInput(agent.session, 'untrusted')
+    service.noteInput(agent.session, token, 'untrusted')
     expect(level()).toBe(1)
-    service.noteInput(agent.session, 'internal')
+    service.noteInput(agent.session, token, 'internal')
     expect(level()).toBe(1)
-    service.noteInput(agent.session, 'verified')
+    service.noteInput(agent.session, token, 'verified')
     expect(level()).toBe(4)
-    service.noteInput(agent.session, 'internal')
+    service.noteInput(agent.session, token, 'internal')
     expect(level()).toBe(4)
   })
 

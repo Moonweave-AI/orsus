@@ -57,8 +57,8 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)]))
   ctx.provide('autonomy', service)
   ctx.effect(() => registerAutonomyEnforcement(ctx, service))
-  ctx.on('agent/turn-stopping', ({ agent }) => { service.bindTurn(agent.session, undefined) })
-  ctx.on('agent/disposed', ({ agent }) => { service.bindTurn(agent.session, undefined) })
+  ctx.on('session/event', (session, event) => { service.observeSessionEvent(session, event) })
+  ctx.on('session/disposed', (session) => { service.disposeSession(session) })
 }
 
 declare module '@moonweaveai/cordis' {

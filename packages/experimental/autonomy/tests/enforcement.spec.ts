@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import LlmRuntime, { ToolCallId } from '@moonweaveai/dsh-llm'
-import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/dsh-ptc-runtime'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
@@ -13,7 +13,7 @@ import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindi
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import * as Autonomy from '../src/index.ts'
 import { AutonomyDraftId, type AutonomyActionRecord } from '../src/index.ts'
-import { DutyId, agentOf, boot, charter, textOf, type Host } from './harness.ts'
+import { DutyId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 function inboxPort() {
   const drafts: AutonomyActionRecord[] = []
@@ -29,9 +29,10 @@ function inboxPort() {
 }
 
 function resident(host: Host, levels: Parameters<typeof charter>[0] = {}, id = 'r1'): Agent {
-  const agent = agentOf(id)
+  const agent = agentOf(id, host.ctx)
   host.bind(agent, charter(levels))
-  host.service.noteInput(agent.session, 'verified')
+  agent.session.append('turn/start', { turn: 1 })
+  host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
   return agent
 }
 
@@ -176,8 +177,8 @@ describe('drafts, scopes, and trust', () => {
     const inbox = inboxPort()
     host.service.registerInbox(inbox.port)
     const agent = resident(host, { 'external-send': 4 })
-    host.service.bindTurn(agent.session, { duty: { id: DutyId('d1'), autonomy: 4 } })
-    host.service.noteInput(agent.session, 'verified')
+    host.service.bindTurn(agent.session, turnToken(host.service, agent.session), { duty: { id: DutyId('d1'), autonomy: 4 } })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
     const result = await host.run(agent, 'mcp_send', { to: 'x' })
     expect(result.error?.info?.code).toBe('AUTONOMY_DRAFTED')
     expect(textOf(result)).toContain('inbox draft draft-1')
@@ -211,13 +212,14 @@ describe('drafts, scopes, and trust', () => {
     expect(host.calls).toEqual([])
   })
 
-  it('treats unconfirmed source fields as untrusted and clears live trust at turn stopping', async () => {
+  it('treats unconfirmed source fields as untrusted and clears live trust at committed turn end', async () => {
     const host = await boot()
     const inbox = inboxPort()
     host.service.registerInbox(inbox.port)
     const local = registerRead(host.ctx)
-    const agent = agentOf('historical')
+    const agent = agentOf('historical', host.ctx)
     host.bind(agent, charter())
+    agent.session.append('turn/start', { turn: 1 })
     const message = {
       role: 'user',
       id: 'legacy-event',
@@ -226,20 +228,20 @@ describe('drafts, scopes, and trust', () => {
     }
     expect((await host.run(agent, local.definition.name, { history: message })).error?.info?.code).toBe('AUTONOMY_DRAFTED')
     expect(inbox.drafts[0]).toMatchObject({ level: 1, untrusted: true })
-    host.service.noteInput(agent.session, 'verified')
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
     expect((await host.run(agent, local.definition.name)).isError).toBe(false)
-    await host.ctx.serial('agent/turn-stopping', { agent, turn: 1, signal: new AbortController().signal })
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_DRAFTED')
     expect(local.ran).toHaveBeenCalledOnce()
   })
 
-  it('clears trust on disposal of the exact live Agent', async () => {
+  it('clears trust when the exact live Session detaches', async () => {
     const host = await boot()
     const local = registerRead(host.ctx)
     const agent = resident(host)
     const reopened = agentOf(agent.id)
     expect((await host.run(reopened, local.definition.name)).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
-    host.ctx.emit('agent/disposed', { agent })
+    host.ctx.emit('session/disposed', agent.session)
     expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
     expect(local.ran).not.toHaveBeenCalled()
   })
@@ -248,11 +250,11 @@ describe('drafts, scopes, and trust', () => {
     const host = await boot()
     const local = registerRead(host.ctx)
     const agent = resident(host)
-    host.service.bindTurn(agent.session, { duty: { id: DutyId('d'), autonomy: 4 }, taskOverride: 0 })
-    host.service.noteInput(agent.session, 'verified')
+    host.service.bindTurn(agent.session, turnToken(host.service, agent.session), { duty: { id: DutyId('d'), autonomy: 4 }, taskOverride: 0 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
     expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_L0')
-    host.service.bindTurn(agent.session, undefined)
-    host.service.noteInput(agent.session, 'verified')
+    host.service.bindTurn(agent.session, turnToken(host.service, agent.session), undefined)
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
     expect((await host.run(agent, local.definition.name)).isError).toBe(false)
   })
 })
@@ -264,6 +266,7 @@ describe('approval', () => {
     onRequest?: (ctx: Context, agent: Agent, caller: AbortController) => void,
   ) {
     const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
@@ -272,8 +275,7 @@ describe('approval', () => {
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(AgentLoop, { agents: [] })
     await ctx.plugin(ApprovalService)
-    const session = Session.create(SessionId('approval-agent'))
-    session.append('turn/start', { turn: 1 })
+    const session = ctx.sessions.create(SessionId('approval-agent'))
     const agent: Pick<Agent, 'id' | 'session'> = { id: session.id, session }
     let target = charter({ read: level })
     const charters: Pick<ResidentCharterService, 'charterForSession'> = {
@@ -285,7 +287,8 @@ describe('approval', () => {
     const wd: Pick<WorkingDirectoryService, 'get'> = { get: () => '/w' }
     ctx.provide('workingDirectory', wd as WorkingDirectoryService)
     await ctx.plugin(Autonomy, {})
-    ctx.autonomy.noteInput(session, 'verified')
+    session.append('turn/start', { turn: 1 })
+    ctx.autonomy.noteInput(session, turnToken(ctx.autonomy, session), 'verified')
     const local = registerRead(ctx)
     const caller = new AbortController()
     const ask = vi.fn(() => {
@@ -359,15 +362,17 @@ describe('approval', () => {
   })
 
   it('invalidates the grant if producer authority changes during the approval wait', async () => {
-    const approved = await approvalHost('allowed-once', 2, (ctx, agent) => ctx.autonomy.noteInput(agent.session, 'untrusted'))
+    const approved = await approvalHost('allowed-once', 2, (ctx, agent) => {
+      ctx.autonomy.noteInput(agent.session, turnToken(ctx.autonomy, agent.session), 'untrusted')
+    })
     expect(textOf(await approved.execute())).toContain('needs a current approval')
     expect(approved.ran).not.toHaveBeenCalled()
   })
 
   it('invalidates the grant when a later input restores the same level', async () => {
     const approved = await approvalHost('allowed-once', 2, (ctx, agent) => {
-      ctx.autonomy.noteInput(agent.session, 'untrusted')
-      ctx.autonomy.noteInput(agent.session, 'verified')
+      ctx.autonomy.noteInput(agent.session, turnToken(ctx.autonomy, agent.session), 'untrusted')
+      ctx.autonomy.noteInput(agent.session, turnToken(ctx.autonomy, agent.session), 'verified')
     })
     expect(textOf(await approved.execute())).toContain('needs a current approval')
     expect(approved.ran).not.toHaveBeenCalled()

@@ -57,8 +57,9 @@ The plugin requires `tools`, `residentBindings`, `residentCharters`, and `workin
 | `registerReadTool(tool)` | Attests one exact local read definition whose provider enforces its own read authorization. |
 | `readToolLease(tool)` | Returns the process-local identity of the current registration, if present. |
 | `registerInbox(port)` | Provides `postDraft`. Only one provider can be active. |
-| `bindTurn(session, turn)` | Sets duty and task limits for the exact live Session and resets input trust. |
-| `noteInput(session, trust)` | Records trust supplied by the current Host producer. Only `verified` lifts the L1 cap. |
+| `turnToken(session)` | Captures the current committed turn’s token before a producer can wait. |
+| `bindTurn(session, token, limits)` | Sets duty and task limits and resets trust for the captured turn. |
+| `noteInput(session, token, trust)` | Records the current Host producer’s decision for the captured turn. Only `verified` lifts the L1 cap. |
 | `classify(agent, toolName, input, charter)` | Returns `{ kind: 'class', actionClass }` or `{ kind: 'scope-violation', reason }`. |
 | `evaluate(agent, toolName, input, charter)` | Returns every level that produced the effective level. |
 | `inbox()` | Returns the registered inbox port, if any. |
@@ -131,7 +132,7 @@ No prompt text is added, so the cached prefix is unaffected.
 This package’s execution policy depends on the mounted Host providers.
 
 - **Draft delivery** requires a Host provider to register an inbox port.
-- **Duty and task authority** require a live Host producer. The package treats historical source fields as untrusted and clears live authority when a turn stops or its Agent is disposed.
+- **Duty and task authority** require a live Host producer. The package treats historical source fields as untrusted. A committed turn end or Session detach invalidates the token. A turn-stopping listener can steer another step in the same turn, so it does not invalidate the token.
 - **File, shell, and raw PTC** require providers that can enforce their actual effects. Lexical classification alone leaves these operations unsupported.
 - **Read availability** depends on providers explicitly registering their exact read definitions.
 - **L3 reporting** requires durable intent and invocation evidence before autonomous L3 execution can be enabled.
