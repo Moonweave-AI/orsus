@@ -7,6 +7,8 @@
 
 本矩阵展示哪些包会派发各个 harness 自有事件，以及哪些包会监听这些事件。事件之间存在多对多关系，因此密集的关系数据以表格而非一张大型关系图呈现。接收方和事件名称类型还涵盖有意绕过 `ctx.emit` 的内含派发位置，例如 subagent 生命周期封装。
 
+[Duty 包](../packages/experimental/duty/README.zh.md)通过 Agent 收件箱生成带 `duty-trigger` 来源元数据的消息。Session 以 `user/message` 记录该消息，模型请求组装和 SDK 通过用户消息投影读取它。元数据和历史记录的规则见 [Duty 准入](subsystems/duty.zh.md#trigger-message)。
+
 <!-- BEGIN GENERATED event-producer-consumer:events -->
 | Event | Mode | Declared in | Dispatchers | Listeners |
 | --- | --- | --- | --- | --- |

@@ -5,6 +5,8 @@
 
 This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.
 
+The [Duty package](../packages/experimental/duty/README.md) produces `duty-trigger` as message source metadata through the Agent inbox. Session records the message as `user/message`, and model assembly and the SDKs read it through the user-message projection. See [Duty admission](subsystems/duty.md#trigger-message) for metadata and historical records.
+
 <!-- BEGIN GENERATED event-producer-consumer:events -->
 | Event | Mode | Declared in | Dispatchers | Listeners |
 | --- | --- | --- | --- | --- |

@@ -75,7 +75,7 @@ Choose this package to control when resident agents respond to incoming events. 
 3. **Rule Filter:** Applies deduplication, cooldown, quiet hours (deferred to the window end), and duty and global daily activation caps.
 4. **Triage.** A handler set through `setTriageHandler` decides whether action is warranted and may supply a topic key. The stage is skipped when no handler is registered.
 5. **Admission check.** Applies pauses and the open work-thread limit. See [Known Limitations and Deferred Work](#known-limitations-and-deferred-work) for token accounting.
-6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues the event payload through `agent.followup`.
+6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues a framed trigger through `agent.followup`.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -86,11 +86,11 @@ Choose this package to control when resident agents respond to incoming events. 
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through admitted event content and relevant facts recalled for idle resident threads.
+The model receives admitted triggers as one logged text block. It starts with `[DUTY TRIGGER]` and `This message is a trigger delivered to your duty <dutyId> from <origin.source>`, followed by `trust: <trust>`, `dedupe_key_json`, and `payload_json`. Image and file blocks are represented by their JSON data in the payload. Native attachment delivery requires a separate message.
 
 #### KV Cache effect
 
-Duty admission queues the event payload as supplied. When recall returns facts, the package adds a separate logged message headed `[resident:memory]`. Admitted content and recalled facts contribute to request tokens and can affect cache reuse.
+When recall returns facts, the package adds a separate logged message headed `[resident:memory]`. The trigger frame and recalled facts contribute to request tokens and can affect cache reuse.
 
 ## Known Limitations and Deferred Work
 
