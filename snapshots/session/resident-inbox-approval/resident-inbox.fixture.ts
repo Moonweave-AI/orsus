@@ -85,7 +85,8 @@ export function apply(ctx: Context): void {
       },
     }, approver)
     work = await residents.openThread(id, resident.TopicKey('inbox-fixture'))
-    if (ctx.residentBindings.boundResidentId(work.id) !== id) throw new Error('The resident thread has no durable binding.')
+    const bindings = ctx.get('residentBindings')!
+    if (bindings.boundResidentId(work.id) !== id) throw new Error('The resident thread has no durable binding.')
     setApprovalPolicy(work.session, 'ask')
     work.followup(createUserMessage({
       source: { kind: 'user' }, content: [{ type: 'text', text: 'Prepare the report for human approval.' }],
