@@ -30,6 +30,17 @@ describe('coverage ratchet record', () => {
 })
 
 describe('ratchetEligiblePaths', () => {
+  it('is a frozen, sorted, duplicate-free list that contains every recorded path', () => {
+    expect(ratchetEligiblePaths).toEqual([...new Set(ratchetEligiblePaths)].sort())
+    for (const { path } of coverageRatchetRecord) expect(ratchetEligiblePaths).toContain(path)
+  })
+
+  it('names a new file as ineligible without listing the frozen paths', () => {
+    const newFile = 'packages/client/ui-space/src/client/NewModule.tsx'
+    expect(ratchetEligiblePaths).not.toContain(newFile)
+    expect(() => { assertValidRatchetRecord([entry(newFile)]) }).toThrow(/eligible list is frozen; a new file stays at 100%/)
+  })
+
   // Loaded by URL so the config's own typing issues stay out of this spec's program.
   const loadCoverage = async (): Promise<{ include: string[]; exclude: string[] }> => {
     const module = await import(new URL('../vitest.config.ts', import.meta.url).href) as {
