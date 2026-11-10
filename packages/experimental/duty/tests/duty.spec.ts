@@ -111,11 +111,14 @@ describe('Duty Admission Subsystem', () => {
       threads: (id: ResidentId) => mockThreads.get(id) ?? [],
       openThread: async (id: ResidentId, topic: TopicKey) => {
         const sessionId = SessionId(`sess-${id}-${topic}`)
+        const isTriage = topic.startsWith('triage:')
         const agentMock = {
           id: sessionId,
           status: openThreadStatus,
           inject: (msg: UserMessage) => { injectedMessages.push(msg) },
-          followup: (msg: UserMessage) => { followupMessages.push(msg) },
+          followup: (msg: UserMessage) => {
+            if (!isTriage) followupMessages.push(msg)
+          },
         } as unknown as Agent
         return agentMock
       },
@@ -1192,16 +1195,39 @@ describe('Duty Admission Subsystem', () => {
     const freshMedia = new MemoryStorageMedia()
     await mountMemoryStorageDomain(freshCtx, { media: freshMedia })
 
+    const freshResId = ResidentId('res-fresh')
+    const triageSessionId = SessionId('sess-fresh-triage')
+    const freshResidentsList = [{ id: freshResId } as unknown as ResidentView]
+    const freshThreadsList = [{ sessionId: triageSessionId, kind: 'triage' as const } as unknown as ResidentThreadRecord]
+
     freshCtx.provide('residents', {
       get: () => { throw new Error('Not found') },
-      list: () => [],
-      threads: () => [],
+      list: () => freshResidentsList,
+      threads: () => freshThreadsList,
       openThread: async () => { throw new Error('Unused') },
     } as unknown as ResidentService)
 
     // Call apply with default system clock
     await apply(freshCtx, Config({ triageModel: 'default-triage' }))
     expect(freshCtx.duties).toBeDefined()
+
+    // Dispatch agent/request for triage thread
+    const triageLlmConfig = await freshCtx.bail('agent/request', {
+      agent: { session: { id: triageSessionId } } as unknown as Agent,
+      turn: 1,
+      step: 1,
+      signal: new AbortController().signal,
+    }, async () => ({ provider: 'original', model: 'original' }))
+    expect(triageLlmConfig.model).toBe('default-triage')
+
+    // Dispatch agent/request for non-triage thread
+    const nonTriageLlmConfig = await freshCtx.bail('agent/request', {
+      agent: { session: { id: SessionId('sess-other') } } as unknown as Agent,
+      turn: 1,
+      step: 1,
+      signal: new AbortController().signal,
+    }, async () => ({ provider: 'original', model: 'original' }))
+    expect(nonTriageLlmConfig.model).toBe('original')
 
     // Unload / dispose context
     await freshCtx.fiber.dispose()

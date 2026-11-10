@@ -11,6 +11,7 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { dutyDomainSpec } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
+import { createTriageSessionHandler, installTriageModelRoute } from './triage.ts'
 import type { DutyService } from './types.ts'
 
 export * from './types.ts'
@@ -22,6 +23,7 @@ export * from './rule-filter.ts'
 export * from './admission.ts'
 export * from './execution.ts'
 export * from './service.ts'
+export * from './triage.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -125,7 +127,24 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
     ledgerRetentionDays: config.ledgerRetentionDays,
   }, memory)
 
+  const triageHandler = createTriageSessionHandler(residents, {
+    clock: options.clock,
+    triageModel: config.triageModel,
+  })
+  service.setTriageHandler(triageHandler)
+
+  const disposeModelRoute = installTriageModelRoute(ctx, config.triageModel, (sessionId) => {
+    for (const res of residents.list()) {
+      const records = residents.threads(res.id)
+      if (records.some(r => r.sessionId === sessionId && r.kind === 'triage')) {
+        return true
+      }
+    }
+    return false
+  })
+
   ctx.effect(() => async () => {
+    disposeModelRoute()
     service.dispose()
     await domain.close()
   }, 'duty.service')
