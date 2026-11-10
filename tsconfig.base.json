@@ -392,6 +392,8 @@
       "@moonweaveai/dsh-experimental-tool-worktree": ["./packages/experimental/tool-worktree/src"],
       "@moonweaveai/dsh-experimental-resident": ["./packages/experimental/resident/src"],
       "@moonweaveai/dsh-experimental-resident/types": ["./packages/experimental/resident/src/types.ts"],
+      "@moonweaveai/dsh-experimental-duty": ["./packages/experimental/duty/src"],
+      "@moonweaveai/dsh-experimental-duty/types": ["./packages/experimental/duty/src/types.ts"],
       "@moonweaveai/dsh-experimental-resident-profile-controller": ["./packages/experimental/resident-profile-controller/src"],
       "@moonweaveai/dsh-experimental-resident-profile-controller/types": ["./packages/experimental/resident-profile-controller/src/types.ts"],
       "@moonweaveai/dsh-experimental-space-peer-auth": ["./packages/experimental/space-peer-auth/src"],

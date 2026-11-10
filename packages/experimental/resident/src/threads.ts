@@ -102,12 +102,13 @@ export class ResidentThreads {
       }
     }, { prepend: true })
     this.stopIdentity = options.ctx.on('agent/created', ({ agent }) => {
-      if (this.disposed) return
+      if (this.disposed) return undefined
       const thread = options.domain.table('resident_thread').get(agent.id)
       if (thread?.kind === 'maintenance' && options.extractionEnabled && !this.extractionAgents.has(agent)) {
         throw new Error('Resident extraction owns this maintenance Session.')
       }
       if (thread !== undefined && !this.extractionAgents.has(agent)) this.ensureIdentity(agent, thread.residentId)
+      return undefined
     }, { prepend: true })
     options.ctx.on('agent/disposed', ({ agent }) => {
       this.handles.delete(agent.id)

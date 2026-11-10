@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/duty/README.md
+/:
+  en: c7719cc4de356f93
+  zh: b2aa9b36a37e5e1c
+/moonweaveai-dsh-experimental-duty:
+  en: d6e717bfa484f076
+  zh: 2b30104653f58adc
+/moonweaveai-dsh-experimental-duty/summary:
+  en: fac713cdf1efd16c
+  zh: 433819ae2f6c9dc8
+/moonweaveai-dsh-experimental-duty/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-duty/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-duty/use-this-package/when-to-choose-it:
+  en: 9108ef069ff46c06
+  zh: de7d45d841bf2c75
+/moonweaveai-dsh-experimental-duty/use-this-package/minimal-configuration:
+  en: 6f25cf8c1d0cef50
+  zh: b537dd5b5d8f044d
+/moonweaveai-dsh-experimental-duty/use-this-package/using-the-service:
+  en: 124d57a5e3725067
+  zh: 85835b55138ce5e2
+/moonweaveai-dsh-experimental-duty/understand-the-implementation:
+  en: ee4615a04fa6503d
+  zh: ee2c5fb2204a43cf
+/moonweaveai-dsh-experimental-duty/understand-the-implementation/admission-pipeline-stages:
+  en: c065bebeb0729aab
+  zh: 0ae113ce5cddb9e2
+/moonweaveai-dsh-experimental-duty/further-exploration:
+  en: ee9ccc21e1728e20
+  zh: 0f415a547ada9d00
+/moonweaveai-dsh-experimental-duty/model-experience:
+  en: 3f43d5efa8515406
+  zh: 706d75134dc4923a
+/moonweaveai-dsh-experimental-duty/model-experience/kv-cache-effect:
+  en: edba89f3361a65bd
+  zh: 04e6807325e7a6ad
+/moonweaveai-dsh-experimental-duty/known-limitations-and-deferred-work:
+  en: 4ebd33dbaea320a2
+  zh: 54a78e81f79b8691
+/moonweaveai-dsh-experimental-duty/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: b23ea3e6cbd56734

@@ -1,0 +1,136 @@
+/**
+ * Execution and message delivery stage of the duty admission pipeline.
+ * @module @moonweaveai/dsh-experimental-duty/execution
+ */
+
+import { createUserMessage, type ContentBlock } from '@moonweaveai/dsh-llm'
+import type { DutyId, DutySpec, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
+import type { ActivatedDecision, CoalescedDecision, TriggerEvent } from './types.ts'
+
+declare module '@moonweaveai/dsh-llm' {
+  interface MessageSourceMap {
+    'duty-trigger': {
+      readonly kind: 'duty-trigger'
+      readonly dutyId?: string | undefined
+      readonly eventId?: string | undefined
+      readonly source?: string | undefined
+      readonly ref?: string | undefined
+      readonly trust?: string | undefined
+    }
+  }
+}
+
+/**
+ * Derive a topic key from a template rule and trigger event.
+ *
+ * @param template - topic key template with optional placeholders `{dutyId}`, `{kind}`, `{topicHint}`, `{dedupeKey}`.
+ * @param event - incoming trigger event.
+ * @param dutyId - duty identifier.
+ * @returns validated topic key.
+ */
+export function deriveTopicKey(template: string, event: TriggerEvent, dutyId: DutyId): TopicKey {
+  const rendered = template
+    .replaceAll('{dutyId}', dutyId)
+    .replaceAll('{kind}', event.kind)
+    .replaceAll('{topicHint}', event.topicHint ?? dutyId)
+    .replaceAll('{dedupeKey}', event.dedupeKey)
+    .trim()
+  return TopicKey(rendered || `duty:${dutyId}`)
+}
+
+/** Format recalled memory items into a structured block. */
+function formatMemoryBlock(items: readonly { statement: string; untrustedMarker?: boolean }[]): string {
+  const lines = ['[resident:memory]']
+  for (const item of items) {
+    lines.push(`- ${item.statement}${item.untrustedMarker ? ' (untrusted)' : ''}`)
+  }
+  return lines.join('\n')
+}
+
+/**
+ * Execute admission: open thread, inject memory recall if available, deliver trigger message,
+ * and return whether the thread was activated or coalesced.
+ *
+ * @param event - incoming trigger event.
+ * @param residentId - target resident id.
+ * @param duty - duty being executed.
+ * @param explicitTopicKey - override topic key (e.g. from triage), when specified.
+ * @param residents - resident service to open threads.
+ * @param memory - optional memory service for relevant fact recall.
+ * @param memoryRecallLimit - maximum memory items to inject.
+ * @returns activated or coalesced admission decision.
+ */
+export async function executeAdmission(
+  event: TriggerEvent,
+  residentId: ResidentId,
+  duty: DutySpec,
+  explicitTopicKey: TopicKey | undefined,
+  residents: ResidentService,
+  memory?: MemoryService,
+  memoryRecallLimit = 10,
+): Promise<ActivatedDecision | CoalescedDecision> {
+  const topicKey = explicitTopicKey ?? deriveTopicKey(duty.topicKey.template, event, duty.id)
+  const agent = await residents.openThread(residentId, topicKey)
+  const isRunning = agent.status === 'running'
+
+  // If idle, inject relevant recalled memory before delivery
+  if (!isRunning && memory !== undefined) {
+    const textBlocks: string[] = []
+    for (const block of event.payload) {
+      if (block.type === 'text' && typeof (block as { text?: unknown }).text === 'string') {
+        textBlocks.push((block as { text: string }).text)
+      }
+    }
+    const queryText = textBlocks.join('\n').trim()
+    if (queryText.length > 0) {
+      try {
+        const recalled = await memory.recall({
+          resident: residentId,
+          text: queryText,
+          limit: memoryRecallLimit,
+        })
+        if (recalled.length > 0) {
+          const memoryContent = formatMemoryBlock(recalled)
+          agent.inject(createUserMessage({
+            content: [{ type: 'text', text: memoryContent }],
+            source: { kind: 'user' },
+          }))
+        }
+      } catch {
+        // Recall failure does not block execution of the duty
+      }
+    }
+  }
+
+  // Deliver the trigger message
+  agent.followup(createUserMessage({
+    content: [...event.payload] as ContentBlock[],
+    source: {
+      kind: 'duty-trigger',
+      ...event.origin,
+    },
+  }))
+
+  if (isRunning) {
+    return {
+      decision: 'coalesced',
+      eventId: event.id,
+      residentId,
+      dutyId: duty.id,
+      topicKey,
+      sessionId: agent.id,
+    }
+  }
+
+  return {
+    decision: 'activated',
+    eventId: event.id,
+    residentId,
+    dutyId: duty.id,
+    topicKey,
+    sessionId: agent.id,
+  }
+}
