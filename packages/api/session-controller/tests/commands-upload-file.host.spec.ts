@@ -386,6 +386,29 @@ describe('Session file uploads', () => {
     await expect(prompting).rejects.toMatchObject({ code: 'session/not-found' })
   })
 
+  it('rechecks Session ownership after waiting for prompt attachments', async () => {
+    const { ctx, controller, agent, saveImages, followup } = await uploadHarness()
+    const started = Promise.withResolvers<undefined>()
+    const admitted = Promise.withResolvers<readonly ImageAttachmentRef[]>()
+    saveImages.mockImplementationOnce(() => {
+      started.resolve(undefined)
+      return admitted.promise
+    })
+    const prompting = controller.prompt(promptRequest([
+      { type: 'image', mediaType: 'image/png', data: 'AAAA' },
+    ]), USER_SOURCE)
+
+    await started.promise
+    ctx.sessions.registerUsePolicy(({ sessionId }) => sessionId === agent.id ? 'Host ownership changed.' : undefined)
+    admitted.resolve([{
+      attachmentId: AttachmentId('admitted-image'), mediaType: 'image/png', bytes: 3, width: 1, height: 1,
+    }])
+    await expect(prompting).rejects.toMatchObject({
+      code: 'session/agent-busy', details: { reason: 'Host ownership changed.' },
+    })
+    expect(followup).not.toHaveBeenCalled()
+  })
+
   it('rejects when a previously bound receipt retires during image admission', async () => {
     const { controller, uploads, agent, saveImages } = await uploadHarness()
     const receipt = await uploads.upload(agent, { data: 'AAAA' }, new AbortController().signal)

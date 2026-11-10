@@ -502,7 +502,9 @@ export class ApiSessionAgentController {
         throw new ApiSessionCwdConflict(live.id, request.cwd, live.session.header.cwd)
       }
       const composition = await this.composeAgent(request.agentPreset)
-      return await this.reuseLive(live, request, composition) ?? this.createMinted(request.cwd, composition)
+      const reused = await this.reuseLive(live, request, composition)
+      this.ctx.sessions.assertUse(sessionId, 'open')
+      return reused ?? this.createMinted(request.cwd, composition)
     }
     let observation: SessionObservation
     try {
@@ -523,6 +525,7 @@ export class ApiSessionAgentController {
       reusable = request.reusable(sessionId) && !observed.events.some(event => event.type === 'turn/start')
     }
     const composition = await this.composeAgent(request.agentPreset)
+    this.ctx.sessions.assertUse(sessionId, 'open')
     if (!reusable) return this.createMinted(request.cwd, composition)
     this.assertPresetApplicable(sessionId, request.agentPreset)
     try {
@@ -547,6 +550,7 @@ export class ApiSessionAgentController {
     request: ApiSessionCreateRequest,
     composition: ApiSessionComposition,
   ): Promise<Agent | undefined> {
+    this.ctx.sessions.assertUse(live.id, 'open')
     if (!request.reusable(live.id) || !this.isBlank(live.session)) return undefined
     this.assertPresetApplicable(live.id, request.agentPreset)
     const current = this.presetForSession(live.session)
@@ -567,6 +571,7 @@ export class ApiSessionAgentController {
     return async (agentCtx, agent) => {
       if (!this.isBlank(agent.session)) throw new ApiSessionStartedSinceObserved()
       const commit = await composition.setup(agentCtx, agent)
+      this.ctx.sessions.assertUse(agent.id, 'open')
       const target = composition.agentPreset
       if (target !== undefined && this.presetForSession(agent.session) !== target) {
         agent.session.append('agent-preset/selected', { agentPreset: target })

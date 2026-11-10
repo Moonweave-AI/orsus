@@ -184,6 +184,7 @@ export class SessionCommandController {
             ? {}
             : { reasoningEffort: resolved.reasoningEffort }),
         }
+        this.assertOrdinaryUse(agent.id)
         this.agents.selectForNextRequest(agent, selected)
         void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
           this.ctx.logger.warn(
@@ -214,6 +215,7 @@ export class SessionCommandController {
       throw new RemoteError('gateway/internal', 'renaming is unavailable: this deployment mounts no session-title service', {})
     }
     try {
+      this.assertOrdinaryUse(agent.id)
       const accepted = titles.rename(agent.session, request.title)
       return { title: accepted.title, seq: accepted.eventSeq }
     } catch (error) {
@@ -341,6 +343,7 @@ export class SessionCommandController {
    */
   async prompt(request: SessionPromptRequest, source: MessageSource): Promise<SessionPromptValue> {
     const agent = await this.resolveAgent(request.sessionId)
+    this.assertOrdinaryUse(agent.id)
     if (hasPromptRequest(agent, request.requestId)) return { accepted: true }
     const hasImage = request.content.some(part => part.type === 'image')
     const admit = async (): Promise<SessionPromptValue> => {
@@ -369,6 +372,7 @@ export class SessionCommandController {
             { sessionId: agent.id },
           )
         }
+        this.assertOrdinaryUse(agent.id)
         using binding = this.ctx.fileUploads.bindPrompt(agent, admission.receiptIds, request.requestId)
         if (request.mode === 'steer') agent.steer(message)
         else agent.followup(message)
@@ -456,8 +460,7 @@ export class SessionCommandController {
         )
       }
     }
-    const denied = this.ctx.sessions.checkUse(request.sessionId, 'open')
-    if (denied !== undefined) throw apiSessionUseError(denied)
+    this.assertOrdinaryUse(request.sessionId)
     let agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       const found = await this.agents.resolveAgent(request.sessionId)
@@ -467,6 +470,7 @@ export class SessionCommandController {
       }
       agent = found.agent
     }
+    this.assertOrdinaryUse(agent.id)
     if (hasApiSessionSubagentOwner(this.ctx, agent.session, agent)) {
       const identity = this.ctx.sessionProjections
         .snapshot(agent.session, ['subagent'])
@@ -520,8 +524,7 @@ export class SessionCommandController {
    * @returns acknowledgement that cancellation was requested.
    */
   cancel(request: SessionCancelRequest): SessionCancelValue {
-    const denied = this.ctx.sessions.checkUse(request.sessionId, 'open')
-    if (denied !== undefined) throw apiSessionUseError(denied)
+    this.assertOrdinaryUse(request.sessionId)
     const agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       throw new RemoteError(
@@ -535,6 +538,11 @@ export class SessionCommandController {
     }
     agent.cancel({ kind: 'user' }, { keepInbox: true })
     return { accepted: true }
+  }
+
+  private assertOrdinaryUse(sessionId: SessionId): void {
+    const denied = this.ctx.sessions.checkUse(sessionId, 'open')
+    if (denied !== undefined) throw apiSessionUseError(denied)
   }
 
   private async resolveAgent(sessionId: SessionId): Promise<Agent> {

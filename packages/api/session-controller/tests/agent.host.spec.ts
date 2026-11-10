@@ -139,6 +139,26 @@ describe('ApiSession identity failures', () => {
 })
 
 describe('ApiSession Agent lookup and recovery', () => {
+  it('rechecks a named live claim after resolving its preset', async () => {
+    const { ctx, agents } = await harness()
+    const live = ctx.sessions.create(SessionId('late-protection'), { meta: { cwd: '/workspace' } })
+    await ctx.agents.register({ id: live.id, session: live, status: 'idle', ctx } as Agent)
+    const started = Promise.withResolvers<undefined>()
+    const composition = Promise.withResolvers<Awaited<ReturnType<typeof agents.composeAgent>>>()
+    vi.spyOn(agents, 'composeAgent').mockImplementationOnce(() => {
+      started.resolve(undefined)
+      return composition.promise
+    })
+    const claim = agents.createSession({ sessionId: live.id, cwd: '/workspace', reusable: () => true })
+    await started.promise
+    ctx.sessions.registerUsePolicy(({ sessionId }) => sessionId === live.id ? 'Host ownership changed.' : undefined)
+    composition.resolve({ setup: () => undefined })
+
+    await expect(claim).rejects.toMatchObject({
+      message: 'Host ownership changed.', request: { sessionId: live.id, operation: 'open' },
+    })
+  })
+
   it('refuses protected cold or live identities before ordinary Agent use', async () => {
     const { ctx, agents } = await harness()
     const coldId = SessionId('workflow-cold')
