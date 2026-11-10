@@ -8,7 +8,7 @@ import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-
 import { apply as applyHost } from '../src/client/index.ts'
 import { ListView, type ListViewProps } from '../src/list/ListView.tsx'
 import { en, zh } from '../src/list/locales.ts'
-import { LIST_VIEW_KIND, registerListView } from '../src/list/mount.ts'
+import { LIST_VIEW_KIND } from '../src/list/mount.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -272,7 +272,7 @@ describe('list view registration', () => {
     runtime.slots.installLocale(locale)
     locale.setLocale('en')
     await runtime.declare({ 'space.database.view': { kind: 'single', scope: 'root' } })
-    const handle = await runtime.mount({ inject: ['slots', 'locale'], apply(ctx) { applyHost(ctx); registerListView(ctx) } })
+    const handle = await runtime.mount({ inject: ['slots', 'locale'], apply: applyHost })
     const entries = () => runtime.slots.entries('space.view')
     expect(entries()).toHaveLength(1)
     expect(entries()[0]).toMatchObject({ component: ListView, locale: 'space-list', options: { key: LIST_VIEW_KIND } })
