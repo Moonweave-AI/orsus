@@ -1,0 +1,28 @@
+# Experimental organization profile layer. Apply after dsh-base on a profile that
+# also mounts Space and Connection (the Web profile): the resident profile
+# controller and Space peer authentication consume their services.
+
+- insert:
+    - id: resident
+      name: '@moonweaveai/dsh-experimental-resident'
+      config:
+        maxResidents: 24
+        threadIdleCloseMinutes: 120
+
+    - id: memory-sqlite
+      name: '@moonweaveai/dsh-experimental-memory-sqlite'
+      config:
+        consolidationCron: '0 3 * * *'
+        untrustedRecallWeight: 0.3
+
+    - id: tool-memory
+      name: '@moonweaveai/dsh-experimental-tool-memory'
+
+    - id: tool-resident
+      name: '@moonweaveai/dsh-experimental-tool-resident'
+
+    - id: space-peer-auth
+      name: '@moonweaveai/dsh-experimental-space-peer-auth'
+
+    - id: resident-profile-controller
+      name: '@moonweaveai/dsh-experimental-resident-profile-controller'

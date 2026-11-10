@@ -9791,6 +9791,52 @@ importers:
         specifier: workspace:~
         version: link:../../../vendor/cordis
 
+  packages/experimental/org-profile:
+    dependencies:
+      '@moonweaveai/dsh-experimental-memory-sqlite':
+        specifier: workspace:*
+        version: link:../memory-sqlite
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/dsh-experimental-resident-profile-controller':
+        specifier: workspace:*
+        version: link:../resident-profile-controller
+      '@moonweaveai/dsh-experimental-space-peer-auth':
+        specifier: workspace:*
+        version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-tool-memory':
+        specifier: workspace:*
+        version: link:../tool-memory
+      '@moonweaveai/dsh-experimental-tool-resident':
+        specifier: workspace:*
+        version: link:../tool-resident
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/cordis-plugin-include':
+        specifier: workspace:~
+        version: link:../../../vendor/include
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/dsh-loader-smoke':
+        specifier: workspace:*
+        version: link:../../test-support/loader-smoke
+      '@moonweaveai/dsh-session-snapshot':
+        specifier: workspace:*
+        version: link:../../test-support/session-snapshot
+      '@moonweaveai/dsh-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
+      '@moonweaveai/dsh-storage-json':
+        specifier: workspace:*
+        version: link:../../storage/storage-json
+      js-yaml:
+        specifier: ^4.3.2
+        version: 4.3.2
+
   packages/experimental/plugin-market-bundle:
     dependencies:
       '@moonweaveai/dsh-client-ui-plugin-market':

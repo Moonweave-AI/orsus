@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/org-profile/README.md
+/:
+  en: 7981958d88050dec
+  zh: 6897a4f178403234
+/moonweaveai-dsh-experimental-org-profile:
+  en: 30910be4c86ad5fc
+  zh: e9052614b63a2552
+/moonweaveai-dsh-experimental-org-profile/summary:
+  en: b8e1a90d0b3412bf
+  zh: 1f9d467a7a041ee3
+/moonweaveai-dsh-experimental-org-profile/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-org-profile/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-org-profile/use-this-package/install-into-a-profile:
+  en: bc07ac691548e65e
+  zh: 47899002dd41e183
+/moonweaveai-dsh-experimental-org-profile/use-this-package/what-you-get:
+  en: 5ed4f5b67169580b
+  zh: 54fcbc1feb4dce18
+/moonweaveai-dsh-experimental-org-profile/understand-the-implementation:
+  en: d21d3f42ebf91a15
+  zh: 593de2cf42308c9c
+/moonweaveai-dsh-experimental-org-profile/further-exploration:
+  en: 6c02be6b09116185
+  zh: b50010976459bac8
+/moonweaveai-dsh-experimental-org-profile/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-org-profile/model-experience/resident-stack-composition:
+  en: e7cfbebb7c083911
+  zh: 55bb7bd857a42b88
+/moonweaveai-dsh-experimental-org-profile/model-experience/resident-stack-composition/what-the-model-sees:
+  en: 9ba16f77e1f46a64
+  zh: 785d0b3cb472b6d7
+/moonweaveai-dsh-experimental-org-profile/model-experience/resident-stack-composition/token-effect:
+  en: 1e0df7cf53e48a36
+  zh: d75a9d9d0fea498b
+/moonweaveai-dsh-experimental-org-profile/model-experience/resident-stack-composition/kv-cache-effect:
+  en: ac5096e9f485123b
+  zh: 39175c988c487c41
+/moonweaveai-dsh-experimental-org-profile/known-limitations-and-deferred-work:
+  en: 4a3a9596f9249259
+  zh: 3e0f431787627489
+/moonweaveai-dsh-experimental-org-profile/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

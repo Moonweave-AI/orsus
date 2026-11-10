@@ -1,0 +1,116 @@
+---
+description: "Experimental profile layer that adds resident agents, long-term memory, charter and memory tools, and the resident profile controller."
+kind: "package-bundle"
+---
+
+# @moonweaveai/dsh-experimental-org-profile
+
+English | [中文](README.zh.md)
+
+## Summary
+
+`dsh-experimental-org-profile` mounts the resident stack with one bundle: durable [resident](../resident/README.md) identities with charters and work threads, [SQLite long-term memory](../memory-sqlite/README.md), the memory and charter tools, and the [Space-authenticated profile controller](../resident-profile-controller/README.md). Apply it to a Web profile to give agents a durable identity, recall, and a human-facing profile. No shipped profile enables it; add it to an initialized profile.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### Install into a profile
+
+Add the package to an initialized Web profile, then start it:
+
+```sh
+dsh plugin --profile web add @moonweaveai/dsh-experimental-org-profile
+dsh --profile web
+```
+
+The profile must already contain `@moonweaveai/dsh-base` and `@moonweaveai/dsh-web-app`, which supply storage, the agent preset registry, Space, and Connection. `dsh plugin --profile web remove @moonweaveai/dsh-experimental-org-profile` removes the layer from the profile's ordered bundle list.
+
+### What you get
+
+| Row | Package | Role |
+|---|---|---|
+| `resident` | [`resident`](../resident/README.md) | Resident registry, revisioned charters, and one Agent per work thread. Limits: `maxResidents` (24) and `threadIdleCloseMinutes` (120). |
+| `memory-sqlite` | [`memory-sqlite`](../memory-sqlite/README.md) | `ctx.memory` provider with valid-time facts and nightly consolidation. Settings: `consolidationCron` (`0 3 * * *`) and `untrustedRecallWeight` (0.3). |
+| `tool-memory` | [`tool-memory`](../tool-memory/README.md) | Resident memory tools for the model. |
+| `tool-resident` | [`tool-resident`](../tool-resident/README.md) | Charter read and propose tools. |
+| `space-peer-auth` | [`space-peer-auth`](../space-peer-auth/README.md) | Binds profile calls to a human Space sign-in. |
+| `resident-profile-controller` | [`resident-profile-controller`](../resident-profile-controller/README.md) | `residentProfile` Remote RPC for profiles, facts, corrections, and charter drafts. |
+
+Override any value through a user patch targeting the row id. A value outside a package's validated `Config` fails when the row loads.
+
+-----
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals — click to expand</summary>
+
+The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Applied after `dsh-base`, it inserts the six rows above and disables nothing. `space-peer-auth` and `resident-profile-controller` wait for Space and Connection; a profile without them, such as `headless`, reports both rows as pending at startup and runs without the human-facing profile. Resident threads create Agents through the profile's agent preset registry, so a charter's `presetId` must name a registered preset.
+
+| File | Role |
+|---|---|
+| [`cordis.patch.yml`](cordis.patch.yml) | Ordered patch over `dsh-base` |
+| [`src/index.ts`](src/index.ts) | Empty module entry; the patch is the runtime content |
+| [`tests/loader-smoke.e2e.ts`](tests/loader-smoke.e2e.ts) | Boots `dsh --profile headless` with the patch and creates a seeded resident's Agent without a model key |
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Experimental packages](../README.md) — incubation status and publication policy.
+- [Resident](../resident/README.md) — registry, charters, and work threads.
+- [Memory](../memory/README.md) — the memory service definition.
+- [Resident profile controller](../resident-profile-controller/README.md) — the human-facing profile RPC.
+- [Base bundle](../../bundle/base/README.md) — the profile layer this patch extends.
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Resident stack composition
+
+#### What the model sees
+
+This bundle changes composition only. The memory tools are described by [`tool-memory`](../tool-memory/README.md#model-experience), the charter tools by [`tool-resident`](../tool-resident/README.md#model-experience), and resident identity and recalled memory by [`resident`](../resident/README.md#model-experience). The bundle adds no prompt text of its own.
+
+#### Token effect
+
+The bundle adds the tool schemas and context blocks of the packages it mounts; it adds no tokens of its own.
+
+#### KV Cache effect
+
+The shared system prompt and tool schemas stay prefix-stable while the patch and the configured limits stay unchanged. Resident identity and recalled memory arrive as runtime context blocks defined by the mounted packages.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Opt-in only** — the package is not part of the installation's bundled set yet and no shipped CLI, Web, SDK, ACP, or Python profile enables it.
+- **Web profile required for the profile page** — Space and Connection come from the Web application bundle; `headless` runs the resident stack without the controller.
+- **Preset required** — opening a resident thread needs the agent preset registry and the charter's preset, which `headless` does not provide.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

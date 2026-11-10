@@ -540,6 +540,7 @@
     { "path": "./packages/experimental/webhook" },
     { "path": "./packages/experimental/messages" },
     { "path": "./packages/experimental/messages-profile" },
+    { "path": "./packages/experimental/org-profile" },
     { "path": "./packages/experimental/webhook-github" },
     { "path": "./packages/todo/tool-todo" },
     { "path": "./packages/plan/plan-mode" },
