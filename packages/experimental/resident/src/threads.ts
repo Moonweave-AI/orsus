@@ -190,7 +190,7 @@ export class ResidentThreads {
     if (binding.kind !== 'triage') return { allowed: true }
     if (!this.disposed && (
       (request.operation === 'open' && request.requester === this.options.triageOwner.fiber)
-      || (request.operation === 'publish' && this.triageSessions.has(request.session))
+      || (request.operation === 'publish' && this.triageSessions.delete(request.session))
     )) return { allowed: true }
     return { allowed: false, reason: `Resident triage Session "${request.sessionId}" opens only through Duty and cannot be forked.` }
   }
@@ -230,7 +230,9 @@ export class ResidentThreads {
         tools.guard(() => 'Resident triage cannot execute tools.')
         tools.restrict({ allow: [] })
         tools.presentAs('native')
-        systemPrompt.suppressRuntimeContext()
+        agentCtx.on('system-prompt/assemble', async (_assembly, _request, next) => ({
+          ...await next(), contexts: [],
+        }), { prepend: true })
         const workerCommit = await request.setup(agentCtx, agent)
         return { commit: () => {
           request.signal.throwIfAborted()

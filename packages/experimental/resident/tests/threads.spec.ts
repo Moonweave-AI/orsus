@@ -92,6 +92,17 @@ describe('openThread', () => {
     ])
   })
 
+  it('cannot publish a previously released restricted Session a second time', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const handle = await host.ctx.residentTriage.openThread(id, '2026-11-08', {
+      model: {}, signal: new AbortController().signal, setup: () => undefined,
+    })
+    const { session } = handle.agent
+    await handle.dispose()
+    expect(() => host.ctx.sessions.enter(session)).toThrow('opens only through Duty')
+  })
+
   it('rejects configured startup without the Resident owner before either Session or Agent publishes', async () => {
     const disk = await makeDisk()
     const ctx = new Context()

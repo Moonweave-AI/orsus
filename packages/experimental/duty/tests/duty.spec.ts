@@ -724,6 +724,73 @@ describe('Duty Admission Subsystem', () => {
     }
   })
 
+  it.each([
+    { constraint: 'duty cap', cooldownMs: 0, dutyCap: 1, globalCap: 2, reason: 'daily-cap', releaseByFailure: false },
+    { constraint: 'global cap', cooldownMs: 0, dutyCap: 2, globalCap: 1, reason: 'daily-cap', releaseByFailure: true },
+    { constraint: 'dedupe', cooldownMs: 1000, dutyCap: 2, globalCap: 2, reason: 'duplicate', releaseByFailure: false },
+    { constraint: 'cooldown', cooldownMs: 1000, dutyCap: 2, globalCap: 2, reason: 'cooldown', releaseByFailure: false },
+  ])('reserves $constraint when deliveries finish triage together', async ({
+    cooldownMs, dutyCap, globalCap, reason, releaseByFailure,
+  }) => {
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', cooldownMs, dutyCap)])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage', globalDailyActivationCap: globalCap }))
+    const triage = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    const threadReady = Promise.withResolvers<undefined>()
+    const classify = vi.fn(async ([candidate]: readonly TriageCandidate[]) => {
+      await triage.promise
+      return [{ eventId: candidate!.event.id, dutyId: candidate!.dutyId, act: true }]
+    })
+    ctx.duties.setTriageHandler(classify)
+    const openThread = ctx.residents.openThread
+    const open = vi.spyOn(ctx.residents, 'openThread').mockImplementationOnce(async (id, topic) => {
+      entered.resolve(undefined)
+      await threadReady.promise
+      return openThread(id, topic)
+    })
+    const firstEvent: TriggerEvent = {
+      id: TriggerEventId('ev-concurrent-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'shared',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'First event' }],
+      targets: [residentA],
+    }
+    const secondEvent: TriggerEvent = {
+      ...firstEvent,
+      id: TriggerEventId('ev-concurrent-2'),
+      dedupeKey: reason === 'duplicate' ? 'shared' : 'different',
+    }
+    const first = ctx.duties.deliver(firstEvent)
+    const firstResult = releaseByFailure
+      ? expect(first).rejects.toThrow('Thread open failed')
+      : expect(first).resolves.toMatchObject({ decision: 'coalesced' })
+    const second = ctx.duties.deliver(secondEvent)
+    expect(classify).toHaveBeenCalledTimes(2)
+    triage.resolve(undefined)
+    try {
+      await entered.promise
+      await expect(second).resolves.toMatchObject({ decision: 'dropped', reason })
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(followupMessages).toHaveLength(0)
+    } finally {
+      openThreadStatus = 'running'
+      if (releaseByFailure) threadReady.reject(new Error('Thread open failed'))
+      else threadReady.resolve(undefined)
+      await firstResult
+    }
+    if (releaseByFailure) {
+      await expect(ctx.duties.deliver(secondEvent)).resolves.toMatchObject({ decision: 'coalesced' })
+    }
+    await expect(ctx.duties.deliver(secondEvent)).resolves.toMatchObject({ decision: 'dropped' })
+    expect(followupMessages).toHaveLength(1)
+    const ledger = await ctx.duties.ledger(residentA)
+    expect(ledger.filter(row => row.decision.decision === 'coalesced')).toHaveLength(1)
+  })
+
   it('evaluates daily token limits during admission check', () => {
     const charterWithLimit = createDummyCharter([], [], 500)
     const check1 = evaluateAdmissionCheck(residentA, charterWithLimit, () => false, ctx.residents, 2, 600)

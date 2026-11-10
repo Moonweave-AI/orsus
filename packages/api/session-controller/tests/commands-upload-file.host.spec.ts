@@ -176,6 +176,22 @@ describe('Session file uploads', () => {
     ])
   })
 
+  it('refuses a live protected Session before storing raw or encoded files', async () => {
+    const { ctx, agent, uploads, saveFile, saveFileStream, uploadRoute } = await uploadHarness()
+    ctx.sessions.registerUsePolicy(({ sessionId }) =>
+      sessionId === agent.id ? 'Duty owns this Session.' : undefined)
+    await expect(uploads.upload(agent, { data: 'AAAA' }, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'gateway/bad-request', message: 'Duty owns this Session.' })
+    const result = await uploadRoute(new Request(`http://host/api/session/uploadFileBinary?sessionId=${agent.id}`, {
+      method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: new Blob(['upload']),
+    }))
+    expect(await result.json()).toMatchObject({
+      ok: false, error: { code: 'gateway/bad-request', message: 'Duty owns this Session.' },
+    })
+    expect(saveFile).not.toHaveBeenCalled()
+    expect(saveFileStream).not.toHaveBeenCalled()
+  })
+
   it('stages a bounded byte stream and forwards cancellation to storage', async () => {
     const { controller, uploads, followup, saveFileStream } = await uploadHarness()
     const abort = new AbortController()

@@ -125,7 +125,6 @@ export interface ResidentService {
    * @throws ResidentThreadsClosed when the resident plugin unloads.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
-   * @throws ResidentTriageOwned when the topic names a daily triage thread.
    */
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 

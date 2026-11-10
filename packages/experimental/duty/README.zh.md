@@ -29,6 +29,8 @@ kind: "package-reference"
 
 使用本包可以控制常驻 agent 何时响应传入事件。静默时段会推迟投递。服务会丢弃 duty 冷却时间内的重复事件，并将已准入的触发消息排入正在运行的线程。
 
+分流结束后，服务会按最新规则重新检查，在打开工作线程前预留一次激活名额。并发投递共享每日上限和冷却时间。Agent 接收触发消息时计入激活次数，复用运行中的线程也计入。在此之前投递失败会释放名额，已打开的线程可能继续保留。
+
 ### 最小配置
 
 ```yaml
@@ -42,7 +44,9 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `triageModel` | *必填* | 加载时校验的模型路由。分流由单独注册的处理器执行。 |
+| `triageModel` | *必填* | 加载时解析的模型路由。只提供模型名时使用启动时的默认提供方。 |
+| `triageBatchSize` | `5` | 单个常驻 agent 每轮分流的候选数上限。 |
+| `triagePendingLimit` | `100` | 所有常驻 agent 排队和处理中的候选总数上限。 |
 | `heartbeatMinutes` | `30` | 预留的心跳间隔，单位为分钟。 |
 | `heartbeatJitterMinutes` | `5` | 预留的心跳抖动，单位为分钟。 |
 | `globalDailyActivationCap` | `400` | 所有常驻 agent 每个 UTC 日的配置准入上限。并发准入可能在各自记录激活前读到相同的进程内计数。 |
@@ -63,7 +67,7 @@ kind: "package-reference"
 | `resume(target, actor)` | 删除该目标已存储的暂停记录。 |
 | `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
 | `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的账本记录，范围由 `since`、`until` 或 `limit` 限定。 |
-| `setTriageHandler(handler)` | 配置自定义分流处理函数（或清除它）。 |
+| `setTriageHandler(handler)` | 为 Host 集成覆盖生产分流处理器。省略处理器时恢复配置的分流任务。 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -73,7 +77,7 @@ kind: "package-reference"
 1. **规范化 (Normalize)：** 字段缺失或无效的事件以 `invalid-event` 丢弃。
 2. **路由 (Route)：** 事件按 duty 触发器 kind 匹配显式目标，或所有未归档的常驻智能体。只评估第一个候选。
 3. **规则过滤 (Rule Filter)：** 应用去重、冷却、静默时段（推迟到窗口结束）以及 duty 与全局每日激活上限。
-4. **分流。** 通过 `setTriageHandler` 设置的处理器决定是否采取行动，并可提供主题键。没有注册处理器时跳过该阶段。
+4. **分流。** 常驻 agent 的每日受限 Session 批量接收候选项，并为每个确切的事件和 duty 返回决定。响应无效时重试一次。没有可用响应、重试耗尽或队列已满时，以 `triage-noop` 丢弃候选项。如果有已记录的 assistant 事件，台账会保存其引用。
 5. **准入检查。** 应用暂停规则和打开的工作线程数上限。Token 统计见[已知限制与延期工作](#known-limitations-and-deferred-work)。
 6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将带有固定格式的触发消息排入队列。
 

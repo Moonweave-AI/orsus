@@ -46,7 +46,7 @@ interface TriageTurn {
   admitted: boolean
   route?: LlmCallConfig
   openTurn?: number
-  targetTurn?: number
+  targetTurn?: number | undefined
   assistant?: Extract<SessionEvent, { type: 'assistant/message' }>
   completed?: boolean
 }
@@ -89,14 +89,13 @@ function parseOutput(text: string, batch: readonly QueuedCandidate[], triageRef:
   let value: unknown
   try {
     value = JSON.parse(text)
-  } catch (error: unknown) {
-    if (!(error instanceof SyntaxError)) throw error
+  } catch {
     return { error: 'Return a valid JSON object.' }
   }
   const parsed = responseSchema.safeParse(value)
   if (!parsed.success) {
-    const issue = parsed.error.issues[0]
-    return { error: `Invalid decision schema at ${issue?.path.join('.') || 'the response root'}.` }
+    const path = parsed.error.issues.map(issue => issue.path.join('.')).find(Boolean)
+    return { error: `Invalid decision schema at ${path ?? 'the response root'}.` }
   }
   const entries = new Map(parsed.data.decisions.map(decision => [candidateKey(decision.eventId, decision.dutyId), decision]))
   if (entries.size !== batch.length || entries.size !== parsed.data.decisions.length) {
@@ -151,11 +150,7 @@ export class DutyTriage {
         turn.admitted = true
         const decision = await next()
         if (decision.kind === 'reject') return decision
-        const inputs = decision.messages.filter((message) => {
-          const kind: string = message.source.kind
-          return kind !== 'runtime-context'
-        })
-        if (!matches(inputs, turn)) return { kind: 'reject' }
+        if (!matches(decision.messages, turn)) return { kind: 'reject' }
         if (!isolated.needsSeries) return decision
         isolated.needsSeries = false
         return { ...decision, startsRequestSeries: true }
@@ -218,54 +213,61 @@ export class DutyTriage {
   }
 
   private startWorker(): void {
-    this.worker ??= Promise.resolve().then(() => this.drain()).finally(() => {
-      delete this.worker
-      if (this.queue.length > 0) this.startWorker()
-    })
+    this.worker ??= Promise.resolve().then(() => this.drain())
   }
 
   private async drain(): Promise<void> {
-    let first: QueuedCandidate | undefined
-    while ((first = this.queue.shift()) !== undefined) {
-      const batch = [first]
-      const keys = new Set([candidateKey(first.candidate.event.id, first.candidate.dutyId)])
-      while (batch.length < this.options.batchSize) {
-        const next = this.queue[0]
-        if (next === undefined || next.candidate.residentId !== first.candidate.residentId || next.day !== first.day) break
-        const key = candidateKey(next.candidate.event.id, next.candidate.dutyId)
-        if (keys.has(key)) break
-        this.queue.shift()
-        keys.add(key)
-        batch.push(next)
-      }
-      this.inFlight = batch.length
-      try {
-        const decisions = await this.evaluate(first, batch)
-        for (const [index, item] of batch.entries()) {
-          item.resolve(decisions[index] ?? denied(item.candidate, 'Duty triage produced no decision.'))
+    try {
+      let first: QueuedCandidate | undefined
+      while ((first = this.queue.shift()) !== undefined) {
+        const batch = [first]
+        const keys = new Set([candidateKey(first.candidate.event.id, first.candidate.dutyId)])
+        while (batch.length < this.options.batchSize) {
+          const next = this.queue[0]
+          if (next === undefined || next.candidate.residentId !== first.candidate.residentId || next.day !== first.day) break
+          const key = candidateKey(next.candidate.event.id, next.candidate.dutyId)
+          if (keys.has(key)) break
+          this.queue.shift()
+          keys.add(key)
+          batch.push(next)
         }
-      } catch (error: unknown) {
-        if (!this.closed) this.ctx.logger.warn('Duty triage turn failed', error)
-        for (const item of batch) item.resolve(denied(item.candidate, 'Duty triage could not complete its model turn.'))
-      } finally {
-        delete this.active
-        this.inFlight = 0
+        this.inFlight = batch.length
+        try {
+          const decisions = await this.evaluate(first, batch)
+          for (const [index, item] of batch.entries()) {
+            item.resolve(decisions[index] ?? denied(item.candidate, 'Duty triage produced no decision.'))
+          }
+        } catch (error: unknown) {
+          if (!this.closed) this.ctx.logger.warn('Duty triage turn failed', error)
+          for (const item of batch) item.resolve(denied(item.candidate, 'Duty triage could not complete its model turn.'))
+        } finally {
+          delete this.active
+          this.inFlight = 0
+        }
       }
+    } finally {
+      delete this.worker
     }
   }
 
   private async evaluate(first: QueuedCandidate, batch: readonly QueuedCandidate[]): Promise<TriageDecision[]> {
     const { residentId } = first.candidate
     const resident = this.residents.get(residentId)
-    if (resident === undefined) return batch.map(({ candidate }) => denied(candidate, 'Duty triage resident is unavailable.'))
+    if (resident === undefined || resident.state === 'archived') {
+      return batch.map(({ candidate }) => denied(candidate, 'Duty triage resident is unavailable.'))
+    }
     const summaries = batch.map(({ candidate }) => {
       const duty = resident.charter.duties.find(duty => duty.id === candidate.dutyId)
+      const { id, kind, origin, trust, occurredAt, payload, topicHint } = candidate.event
       return {
         dutyId: candidate.dutyId,
         duty: duty === undefined ? undefined : { kind: duty.kind, procedure: duty.procedure, output: duty.output },
-        event: candidate.event,
+        event: { id, kind, origin, trust, occurredAt, payload, topicHint },
       }
     })
+    if (summaries.some(summary => summary.duty === undefined)) {
+      return batch.map(({ candidate }) => denied(candidate, 'Duty triage candidate no longer names a current duty.'))
+    }
     const handle = await this.triage.openThread(residentId, first.day, {
       model: this.options.model,
       signal: this.abort.signal,
@@ -303,11 +305,11 @@ export class DutyTriage {
     for (let attempt = 0; attempt < 2; attempt++) {
       const text = error === undefined ? prompt : `${prompt}\nPrevious response rejected. ${error}`
       const reply = await this.runTurn(isolated, residentId, day, text)
-      if (reply === undefined) {
+      triageRef = reply?.ref ?? triageRef
+      if (reply?.text === undefined) {
         return batch.map(({ candidate }) => denied(candidate, 'Duty triage did not complete with a text response.', triageRef))
       }
-      triageRef = reply.ref
-      const parsed = parseOutput(reply.text, batch, triageRef)
+      const parsed = parseOutput(reply.text, batch, reply.ref)
       if ('decisions' in parsed) return parsed.decisions
       error = parsed.error
     }
@@ -327,14 +329,12 @@ export class DutyTriage {
       agent.followup(message)
       await agent.whenIdle()
       const assistant = turn.assistant
-      if (!turn.completed || assistant === undefined || assistant.data.interrupted) return undefined
-      const content = assistant.data.message.content
-      if (content.some(block => block.type === 'tool-call')) return undefined
+      if (assistant === undefined) return undefined
       await this.ctx.sessions.flush(agent.session)
-      return {
-        ref: JSON.stringify([agent.id, assistant.seq]),
-        text: content.filter(block => block.type === 'text').map(block => block.text).join(''),
-      }
+      const ref = JSON.stringify([agent.id, assistant.seq])
+      const content = assistant.data.message.content
+      if (!turn.completed || assistant.data.interrupted || content.some(block => block.type === 'tool-call')) return { ref }
+      return { ref, text: content.filter(block => block.type === 'text').map(block => block.text).join('') }
     } finally {
       delete isolated.turn
     }
@@ -343,7 +343,7 @@ export class DutyTriage {
   private observe(turn: TriageTurn, event: SessionEvent): void {
     if (event.type === 'turn/start') turn.openTurn = event.data.turn
     if (event.type === 'user/message' && event.data.id === turn.message.id && event.data.source.kind === 'duty-triage') {
-      if (turn.openTurn !== undefined) turn.targetTurn = turn.openTurn
+      turn.targetTurn = turn.openTurn
     }
     if (turn.targetTurn === undefined) return
     if (event.type === 'assistant/message' && event.data.turn === turn.targetTurn) turn.assistant = event

@@ -89,7 +89,7 @@ describe('@moonweaveai/dsh-command-feedback registration', () => {
   it('registers one global command with Loader-safe exports and disposes it', async () => {
     const test = await harness()
     expect(commandFeedback.name).toBe('command-feedback')
-    expect(commandFeedback.inject).toEqual(['commands'])
+    expect(commandFeedback.inject).toEqual(['commands', 'sessions'])
     expect('default' in commandFeedback).toBe(false)
     const loader = Object.create(Loader.prototype) as Loader
     expect(loader.unwrapExports(commandFeedback)).toBe(commandFeedback)
@@ -131,6 +131,15 @@ describe('sessionFeedback Host Remote', () => {
       {},
     ])
     expect(getOrCreateAnonymousUserId).not.toHaveBeenCalled()
+  })
+
+  it('rejects feedback from both product routes for a protected Session', async () => {
+    const test = await harness()
+    test.ctx.sessions.registerUsePolicy(request => request.sessionId === test.session.id ? 'Duty owns this Session.' : undefined)
+    await expect(test.ctx.sessionFeedback.record({ sessionId: test.session.id, text: 'feedback' }))
+      .rejects.toMatchObject({ message: 'Duty owns this Session.' })
+    await expect(run(test, ' feedback')).resolves.toMatchObject({ kind: 'error', text: 'Duty owns this Session.' })
+    expect(feedbackRecords(test.session)).toEqual([])
   })
 
   it('reports session-not-found for a Session no live owner carries', async () => {

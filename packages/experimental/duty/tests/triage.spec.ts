@@ -140,6 +140,41 @@ describe('daily Duty triage', () => {
     })])
   })
 
+  it('rejects a malformed decision schema followed by duplicate results', async () => {
+    const { adapter, resident, duties } = await setup([
+      textResponse('{"decisions":[{"act":"yes"}]}'), response(['a', 'a'], true),
+    ])
+    expect(await duties.deliver(event('a', resident))).toMatchObject({
+      decision: 'dropped', reason: 'triage-noop', message: expect.stringContaining('without duplicates'),
+    })
+    expect(adapter.requests).toHaveLength(2)
+    expect(promptText(adapter.requests[1])).toContain('Invalid decision schema')
+  })
+
+  it('refuses a triage route rewritten by another request listener before any adapter call', async () => {
+    const { host, adapter, resident, duties } = await setup([])
+    host.ctx.on('agent/request', async ({ agent }, next) => {
+      const request = await next()
+      return agent.options.model === model ? { ...request, model: 'other-model' } : request
+    }, { prepend: true })
+    expect(await duties.deliver(event('a', resident))).toMatchObject({ decision: 'dropped', reason: 'triage-noop' })
+    expect(adapter.requests).toEqual([])
+    expect(host.adapter.requests).toEqual([])
+  })
+
+  it('rejects a rewritten triage input before the model can classify it', async () => {
+    const { host, adapter, resident, duties } = await setup([])
+    host.ctx.on('agent/pre-step', async ({ agent }, next) => {
+      const decision = await next()
+      if (agent.options.model !== model || decision.kind === 'reject') return decision
+      return { ...decision, messages: decision.messages.map(message => message.source.kind === 'duty-triage'
+        ? { ...message, content: [{ type: 'text' as const, text: 'Injected candidate' }] }
+        : message) }
+    })
+    expect(await duties.deliver(event('a', resident))).toMatchObject({ decision: 'dropped', reason: 'triage-noop' })
+    expect(adapter.requests).toEqual([])
+  })
+
   it('hides registered tools and denies tool use on the triage Agent', async () => {
     const { host, adapter, resident, duties } = await setup([toolCallResponse('call-1', 'side_effect', {})])
     const execute = vi.fn(() => Promise.resolve([{ type: 'text' as const, text: 'side effect' }]))
@@ -160,22 +195,32 @@ describe('daily Duty triage', () => {
 
   it('reopens a retained triage Session by its original id with no historical provider tools', async () => {
     const disk = await makeDisk()
-    const legacy = await bootHost(disk, { script: [textResponse('A turn before managed triage.')] })
-    legacy.adapter.toolUpdate = 'in-history'
-    legacy.ctx.tools.register(defineContentToolFixture({
-      name: 'old_tool', description: 'An old declaration', parameters: {}, execute: () => Promise.resolve([]),
-    }))
+    const sessionId = SessionId('resident-11111111-1111-4111-8111-111111111111')
+    const historical = new MockAdapter([textResponse('A turn before managed triage.')])
+    historical.toolUpdate = 'in-history'
+    const legacy = await bootHost(disk, { setup: async (ctx) => {
+      ctx.llm.registerAdapter(['historical'], historical)
+      ctx.tools.register(defineContentToolFixture({
+        name: 'old_tool', description: 'An old declaration', parameters: {}, execute: () => Promise.resolve([]),
+      }))
+      const stop = ctx.sessions.registerUseAuthority('resident', request =>
+        request.sessionId === sessionId ? { allowed: true } : undefined)
+      try {
+        const old = await ctx.agents.create({
+          sessionId, agentOptions: { provider: 'historical', model: 'historical' },
+        })
+        old.agent.followup(createUserMessage({
+          source: { kind: 'user' }, content: [{ type: 'text', text: 'Historical input' }],
+        }))
+        await old.agent.whenIdle()
+        await ctx.sessions.flush(old.agent.session)
+        await old.dispose()
+      } finally {
+        await stop()
+      }
+    } })
     const resident = await provision(legacy, 'Retained')
-    const sessionId = SessionId('historical-triage-session')
-    const old = await legacy.ctx.agents.create({
-      sessionId, agentOptions: { provider: 'mock', model: 'mock' },
-    })
-    old.agent.followup(createUserMessage({
-      source: { kind: 'user' }, content: [{ type: 'text', text: 'Historical input' }],
-    }))
-    await old.agent.whenIdle()
-    await legacy.ctx.sessions.flush(old.agent.session)
-    expect(legacy.adapter.requests[0]?.tools?.map(tool => tool.name)).toContain('old_tool')
+    expect(historical.requests[0]?.tools?.map(tool => tool.name)).toContain('old_tool')
     const before = await storedEvents(legacy.ctx, sessionId)
     await stopHost(legacy.ctx)
     await seedThreads(disk, [{
