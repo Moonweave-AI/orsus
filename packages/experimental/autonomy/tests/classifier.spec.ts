@@ -86,6 +86,29 @@ describe('declarations and dynamic classifiers', () => {
     expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'external-send' })
   })
 
+  it('preserves a replacement declaration of the same class when the earlier one is disposed', () => {
+    const c = classifier()
+    const first = c.declare('custom', 'spend')
+    const replacement = c.declare('custom', 'spend')
+    first()
+    expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'spend' })
+    replacement()
+    expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'external-send' })
+  })
+
+  it('disposes only the selected registration of a reused classifier callback', () => {
+    const c = classifier()
+    const classify = () => ({ kind: 'class', actionClass: 'spend' } as const)
+    const first = c.register(classify)
+    c.register(() => ({ kind: 'class', actionClass: 'task' }))
+    const latest = c.register(classify)
+    first()
+    first()
+    expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'spend' })
+    latest()
+    expect(classOf(c, 'custom')).toEqual({ kind: 'class', actionClass: 'task' })
+  })
+
   it('keeps built-in scope violations when a declaration or classifier sets a different class', () => {
     const c = classifier()
     c.declare('write', 'read')

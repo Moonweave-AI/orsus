@@ -72,8 +72,8 @@ function classifyWrite(what: string, path: string | undefined, roots: readonly s
 
 /** Ordered classifiers and declarations behind `ctx.autonomy.classify`. */
 export class ActionClassifier {
-  private readonly declared = new Map<string, ActionClass>()
-  private readonly classifiers: ToolClassifier[] = []
+  private readonly declared = new Map<string, { readonly actionClass: ActionClass }>()
+  private readonly classifiers: { readonly classify: ToolClassifier }[] = []
   private readonly mergeDeploy: readonly RegExp[]
 
   /** @param mergeDeployPatterns - validated pattern sources; each compiled once, case-insensitively. */
@@ -88,9 +88,10 @@ export class ActionClassifier {
    * @returns a disposer that removes the declaration if it is still the current one.
    */
   declare(toolName: string, actionClass: ActionClass): () => void {
-    this.declared.set(toolName, actionClass)
+    const entry = { actionClass }
+    this.declared.set(toolName, entry)
     return () => {
-      if (this.declared.get(toolName) === actionClass) this.declared.delete(toolName)
+      if (this.declared.get(toolName) === entry) this.declared.delete(toolName)
     }
   }
 
@@ -100,9 +101,10 @@ export class ActionClassifier {
    * @returns a disposer that removes it.
    */
   register(classifier: ToolClassifier): () => void {
-    this.classifiers.unshift(classifier)
+    const entry = { classify: classifier }
+    this.classifiers.unshift(entry)
     return () => {
-      const index = this.classifiers.indexOf(classifier)
+      const index = this.classifiers.indexOf(entry)
       if (index >= 0) this.classifiers.splice(index, 1)
     }
   }
@@ -115,11 +117,11 @@ export class ActionClassifier {
   classify(call: ClassifierCall): ActionClassification {
     const builtIn = this.classifyBuiltIn(call)
     if (builtIn.kind === 'scope-violation') return builtIn
-    for (const classifier of this.classifiers) {
-      const found = classifier(call)
+    for (const { classify } of this.classifiers) {
+      const found = classify(call)
       if (found !== undefined) return found
     }
-    const declared = this.declared.get(call.toolName)
+    const declared = this.declared.get(call.toolName)?.actionClass
     return declared === undefined ? builtIn : { kind: 'class', actionClass: declared }
   }
 

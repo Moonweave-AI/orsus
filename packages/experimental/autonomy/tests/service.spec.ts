@@ -52,6 +52,19 @@ describe('AutonomyServiceImpl', () => {
     expect(service.classify(agent, 'write', { file_path: '/a/x' }, charter()).kind).toBe('scope-violation')
   })
 
+  it('preserves the other registration of a reused write scope resolver', () => {
+    const service = make()
+    const agent = agentOf('s1')
+    const resolve = () => ['/shared']
+    const first = service.registerWriteScope(resolve)
+    const replacement = service.registerWriteScope(resolve)
+    first()
+    first()
+    expect(service.classify(agent, 'write', { file_path: '/shared/x' }, charter()).kind).toBe('class')
+    replacement()
+    expect(service.classify(agent, 'write', { file_path: '/shared/x' }, charter()).kind).toBe('scope-violation')
+  })
+
   it('declares classes and registers classifiers through the service', () => {
     const service = make()
     const agent = agentOf('s1')
@@ -85,10 +98,9 @@ describe('AutonomyServiceImpl', () => {
     expect(() => service.registerInbox(port)).toThrow(AutonomyInboxConflict)
     dispose()
     expect(service.inbox()).toBeUndefined()
-    const other = { ...port }
-    const replacement = service.registerInbox(other)
+    const replacement = service.registerInbox(port)
     dispose()
-    expect(service.inbox()).toBe(other)
+    expect(service.inbox()).toBe(port)
     replacement()
     expect(service.inbox()).toBeUndefined()
   })

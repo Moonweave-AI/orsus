@@ -152,25 +152,25 @@ export interface AutonomyService {
    * Declare the class of a tool by name.
    * @param toolName - registered tool name.
    * @param actionClass - class the tool belongs to.
-   * @returns a disposer that removes the declaration.
+   * @returns an idempotent disposer that removes this declaration if it is current.
    */
   declare(toolName: string, actionClass: ActionClass): () => void
   /**
    * Add a dynamic classifier; the latest registration is asked first.
    * @param classifier - the classifier.
-   * @returns a disposer that removes it.
+   * @returns an idempotent disposer for this registration.
    */
   registerClassifier(classifier: ToolClassifier): () => void
   /**
    * Add directories beyond the task worktree that residents may write.
    * @param resolver - maps a Session and charter to directories.
-   * @returns a disposer that removes it.
+   * @returns an idempotent disposer for this registration.
    */
   registerWriteScope(resolver: WriteScopeResolver): () => void
   /**
    * Provide the inbox operations; at most one provider is active.
    * @param port - the inbox operations.
-   * @returns a disposer that removes the provider.
+   * @returns an idempotent disposer for this provider registration.
    * @throws AutonomyInboxConflict when a provider is already registered.
    */
   registerInbox(port: AutonomyInboxPort): () => void

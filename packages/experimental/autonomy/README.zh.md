@@ -97,7 +97,7 @@ kind: "package-reference"
 
 ### 接缝
 
-收件箱端口是 human-inbox 包的消费方接口，由提供者调用 `registerInbox`。duty 包在开启轮次时调用 `bindTurn` 和 `noteInput`，因为只有它知道职责和事件信任度；没有这些调用时，有效级别就是章程级别，不会检测不可信输入，也不会应用职责级别。工具包为自己的工具调用 `declare`。
+收件箱端口是 human-inbox 包的消费方接口，由提供者调用 `registerInbox`。duty 包在开启轮次时调用 `bindTurn` 和 `noteInput`，因为只有它知道职责和事件信任度；没有这些调用时，有效级别就是章程级别，不会检测不可信输入，也不会应用职责级别。工具包为自己的工具调用 `declare`。每次注册返回的清理函数只移除本次注册，即使其他注册使用了同一个值。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

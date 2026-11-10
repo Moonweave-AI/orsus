@@ -97,7 +97,7 @@ The prepended `tools/pre-execute` policy handles drafts and approvals. The execu
 
 ### Seams
 
-The inbox port is the consumer side of the human-inbox package. A provider calls `registerInbox`. The duty package calls `bindTurn` and `noteInput` when it opens a turn, because it knows the duty and the event trust; without those calls the effective level is the charter level, untrusted input is not detected, and a duty is not applied. Tool packages call `declare` for their own tools.
+The inbox port is the consumer side of the human-inbox package. A provider calls `registerInbox`. The duty package calls `bindTurn` and `noteInput` when it opens a turn, because it knows the duty and the event trust; without those calls the effective level is the charter level, untrusted input is not detected, and a duty is not applied. Tool packages call `declare` for their own tools. Each registration returns a disposer that affects only that registration, even when another registration reuses the same value.
 
 <a id="further-exploration"></a>
 ## Further Exploration

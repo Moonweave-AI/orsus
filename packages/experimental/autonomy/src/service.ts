@@ -36,10 +36,10 @@ export function effectiveLevel(
 /** Implementation of {@link AutonomyService}. */
 export class AutonomyServiceImpl implements AutonomyService {
   private readonly classifier: ActionClassifier
-  private readonly scopes: WriteScopeResolver[] = []
+  private readonly scopes: { readonly resolve: WriteScopeResolver }[] = []
   private readonly turns = new Map<SessionId, TurnAutonomy>()
   private readonly tainted = new Set<SessionId>()
-  private port: AutonomyInboxPort | undefined
+  private inboxProvider: { readonly port: AutonomyInboxPort } | undefined
 
   /** @param mergeDeployPatterns - validated shell merge/deploy pattern sources. */
   constructor(mergeDeployPatterns: readonly string[]) {
@@ -58,30 +58,32 @@ export class AutonomyServiceImpl implements AutonomyService {
 
   /** @inheritdoc */
   registerWriteScope(resolver: WriteScopeResolver): () => void {
-    this.scopes.push(resolver)
+    const entry = { resolve: resolver }
+    this.scopes.push(entry)
     return () => {
-      const index = this.scopes.indexOf(resolver)
+      const index = this.scopes.indexOf(entry)
       if (index >= 0) this.scopes.splice(index, 1)
     }
   }
 
   /** @inheritdoc */
   registerInbox(port: AutonomyInboxPort): () => void {
-    if (this.port !== undefined) throw new AutonomyInboxConflict()
-    this.port = port
+    if (this.inboxProvider !== undefined) throw new AutonomyInboxConflict()
+    const entry = { port }
+    this.inboxProvider = entry
     return () => {
-      if (this.port === port) this.port = undefined
+      if (this.inboxProvider === entry) this.inboxProvider = undefined
     }
   }
 
   /** @inheritdoc */
   inbox(): AutonomyInboxPort | undefined {
-    return this.port
+    return this.inboxProvider?.port
   }
 
   /** @inheritdoc */
   classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification {
-    const writeRoots = this.scopes.flatMap(resolver => resolver(agent, charter))
+    const writeRoots = this.scopes.flatMap(({ resolve }) => resolve(agent, charter))
     return this.classifier.classify({ toolName, input, writeRoots })
   }
 
