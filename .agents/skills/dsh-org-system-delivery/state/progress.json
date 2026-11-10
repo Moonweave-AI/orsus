@@ -99,32 +99,32 @@
   "U2-5": {
    "branch": "org/P2/U2-5",
    "worktree": "../cantilune-org-worktrees/U2-5",
-   "note": "Activity renderer owns the saved-view wiring in ui-space SpaceViewSlot, SpacePage, SpaceTeamActivity, SpaceDatabaseView, view creation and locales, plus client-ui-space-views renderer registration, package docs and owning tests. Use existing authorized Teams resource. Ledger and Session targets require verified producer data."
+   "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains."
   },
   "P2-B6": {
    "branch": "org/P2/P2-B6",
    "worktree": "../cantilune-org-worktrees/P2-B6",
-   "note": "Owner approved atomic item and append-only audit writes in one physical domain. Isolated package checkpoint remains in place."
+   "note": "Independent source review passed. The Lead measured 252 affected tests and 100% scoped coverage, and build:artifacts passed. The final candidate fixes a branded test call and the Chinese capability graph pairing. Aggregate checks, real keyless Loader, snapshots and doc-sync are running."
   },
   "P2-B9": {
    "branch": "org/P2/P2-B9",
    "worktree": "../cantilune-org-worktrees/P2-B9",
-   "note": "Owner approved an opt-in typed SDK Host unary lane with separate revocable Watchdog authority and observed-turn cancellation. Host control effects remain a separate acceptance requirement."
+   "note": "Independent review approved the restricted transport and credential-name hardening. Actual SessionQuery and Duty ledger reads are in progress. Freeze, autonomy clamp and alert delivery require owning consumers before final acceptance."
   },
   "U2-4": {
    "branch": "org/P2/U2-4",
    "worktree": "../cantilune-org-worktrees/U2-4",
-   "note": "Owner approved handing off the existing session.search shortcut when the palette is installed, with user overrides and supported platform defaults retained, plus scoped command and Space search contributions."
+   "note": "Shortcut handoff, authorized title navigation and production password/SAML member binding have local checkpoints. Scoped body search, aggregate coverage and the required browser GIF remain."
   },
   "P2-B5": {
-   "branch": "org/P2/P2-B5",
-   "worktree": "../cantilune-org-worktrees/P2-B5",
-   "note": "Owner approved actual-effect checks. First slice owns an opt-in synchronous body guard and immutable tool identity in core/tools, then effect policy. Lead coordinates producer trust and inbox durability."
+   "branch": "org/P2/P2-B5-policy",
+   "worktree": "../cantilune-org-worktrees/P2-B5-policy",
+   "note": "The original worktree remains intact. The isolated policy worktree combines the reviewed tool body guard with the exact resident binding from B6. Current scope is exact definition leases, one-shot approval, and denial or drafts for unsupported effects."
   },
   "P2-B2": {
    "branch": "org/P2/P2-B2",
    "worktree": "../cantilune-org-worktrees/P2-B2",
-   "note": "Owner directed a single rule for retained and new triage threads. First slice owns common pre-open and pre-fork policy plus scoped tests. Resident wiring waits for P2-B6 metadata integration."
+   "note": "One Resident-owned route covers existing and new triage. The same-home SDK profile lacks Resident, so unresolved managed resident IDs fail closed for mutable access across profiles. Read-only inspection remains supported. Core policy and async API checks have local checkpoints. Owner wiring and startup tests are in progress."
   }
  },
  "parked": {},
@@ -133,6 +133,7 @@
   "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
+  "2026-11-10 Reconciled active P2 worktrees after B3. Policy review found the stock SDK can share organization Session storage without loading Resident, so unified triage enforcement includes this entrypoint. Watchdog transport review verified credential inheritance is blocked.",
   "2026-11-10 P2-B3 merged after exact independent review and Lead checks: build:artifacts 7/7, build:check 2/2, doc-sync 43/43, 28 Duty tests at 100% per-file V8, one keyless Session replay, and one projection test each for TypeScript and Python SDK. New Session generations only.",
   "2026-11-10 Owner directed one Resident-owned triage policy for existing and new Sessions, including refusal at ordinary resume and fork before seeding. P2-B2 is unparked and queued behind serialized Resident changes. Existing Session data stays in place.",
   "2026-11-10 P2-B2 guarded runtime has a local checkpoint and is parked for durable ownership and fork policy. P2-B5 resumes with the opt-in core tool body guard.",
