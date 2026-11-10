@@ -1,6 +1,6 @@
 /** Database views share persisted properties, filters, and row editing. */
 import { DiagramPreview } from './SpaceDiagram.tsx'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Button,
   Input,
@@ -23,10 +23,14 @@ import {
   IconTrashOutlineRegular,
   IconAgentPresetOutlineRegular,
   IconPlayOutlineRegular,
+  IconPlanOutlineRegular,
+  IconGaugeOutlineRegular,
+  IconQueueOutlineRegular,
+  IconCordisPluginOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AgentRecord, PageRecord, SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
 import { evaluate } from 'mathjs'
-import { databaseSystemFields, databasePropertyTypes } from '@moonweaveai/dsh-space/types'
+import { databaseSystemFields, databasePropertyTypes, isLegacyViewKind } from '@moonweaveai/dsh-space/types'
 import type { SpaceKey } from './locales.ts'
 import css from './SpaceDatabaseView.module.css'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
@@ -80,9 +84,11 @@ type Assignment = {
   readonly onAssign: (pageId: string, agentId: string | null) => Promise<void>
   readonly onExecute: (pageId: string) => Promise<boolean>
 }
+/** Saved view of any kind; a kind this component cannot draw, or one with a registered renderer, goes to `renderView`. */
+type ViewSummary = Omit<View, 'kind'> & { kind: string }
 /** Shared persisted-database or explicit record-query presentation and authorized row operations. */
-export type DatabaseProps = ButtonConfiguration & {
-  readonly schemaRevision?: number
+export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfiguration & {
+  readonly schemaRevision: number
   readonly onSaveProperty?: (input: {
     propertyId?: string
     name: string
@@ -107,7 +113,12 @@ export type DatabaseProps = ButtonConfiguration & {
     fromTaskPageId: string
     toTaskPageId: string
   }[]
-  readonly views: readonly View[]
+  /** Saved views of every kind, in tab order. */
+  readonly views: readonly V[]
+  /** View kinds with a registered renderer, including kinds this page can draw itself. */
+  readonly viewRendererKinds?: readonly string[] | undefined
+  /** Draw the selected view in place of the toolbar and rows when its kind is outside `LEGACY_VIEW_KINDS` or has a registered renderer. */
+  readonly renderView?: ((view: V) => ReactNode) | undefined
   readonly selectedViewId: string | null
   readonly onSelectView: (id: string | null) => void
   readonly onCreateView?: (view: { name: string; kind: Kind }) => Promise<boolean>
@@ -147,6 +158,7 @@ const KINDS: readonly Kind[] = [
   'form',
   'dashboard',
 ]
+const CHART_TYPES = ['bar', 'line', 'donut'] as const
 const EMPTY_FILTER: Filter = {
   filterPropertyId: null,
   filterEquals: null,
@@ -158,7 +170,7 @@ const EMPTY_FILTER: Filter = {
  * @param props - database data, localization, and mutation callbacks.
  * @returns a database workspace with one toolbar and a selected view.
  */
-export function SpaceDatabaseView(props: DatabaseProps) {
+export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: DatabaseProps<V>) {
   const {
     t,
     views,
@@ -169,8 +181,12 @@ export function SpaceDatabaseView(props: DatabaseProps) {
     properties,
     onView: commitView,
   } = props
-  const savedViews = views.filter(view => view.databasePageId === databaseId)
+  const savedViews = props.queryRows === undefined ? views.filter(view => view.databasePageId === databaseId) : []
   const selected = savedViews.find(view => view.id === selectedViewId) ?? savedViews[0]
+  const selectedRouted = selected !== undefined
+    && (!isLegacyViewKind(selected.kind) || props.viewRendererKinds?.includes(selected.kind) === true)
+    ? selected
+    : undefined
   const onView = (patch: Filter) => {
     if (props.queryRows !== undefined) { setQueryFilter(patch); return }
     if (selected !== undefined) onSelectView(selected.id)
@@ -183,7 +199,7 @@ export function SpaceDatabaseView(props: DatabaseProps) {
   const [search, setSearch] = useState('')
   const [queryKind, setQueryKind] = useState<Kind>('table')
   const [queryFilter, setQueryFilter] = useState<Filter>({ ...EMPTY_FILTER, showAssignee: true })
-  const kind = props.queryRows === undefined ? selected?.kind ?? 'table' : queryKind
+  const kind = props.queryRows === undefined ? (selected !== undefined && isLegacyViewKind(selected.kind) ? selected.kind : 'table') : queryKind
   const filter = props.queryRows === undefined ? selected ?? EMPTY_FILTER : queryFilter
   let rows = props.queryRows === undefined
     ? props.pages.filter(page => page.parentId === databaseId && page.lifecycle === 'active')
@@ -203,9 +219,8 @@ export function SpaceDatabaseView(props: DatabaseProps) {
   }
   const sortProperty = properties.find(property => property.id === filter.sortPropertyId)
   if (filter.sortPropertyId === databaseSystemFields.assignee || filter.sortPropertyId === databaseSystemFields.status) {
-    rows = [...rows].sort((left, right) =>
-      (systemValue(left, filter.sortPropertyId) ?? '')
-        .localeCompare(systemValue(right, filter.sortPropertyId) ?? ''))
+    const key = (row: Row): string => (filter.sortPropertyId === databaseSystemFields.assignee ? row.assigneeAgentId : row.status) ?? ''
+    rows = [...rows].sort((left, right) => key(left).localeCompare(key(right)))
   }
   if (sortProperty !== undefined) {
     rows = [...rows].sort((left, right) => {
@@ -240,7 +255,7 @@ export function SpaceDatabaseView(props: DatabaseProps) {
               {t('view.table')}
             </button>
           ) : null}
-          {(props.queryRows === undefined ? savedViews : []).map(view => (
+          {savedViews.map(view => (
             <button
               key={view.id}
               type="button"
@@ -315,132 +330,134 @@ export function SpaceDatabaseView(props: DatabaseProps) {
           </form>
         </Menu>}
       </div>
-      <div className={css.toolbar}>
-        <div className={css.tools}>
-          {(['filter', 'sort', 'group'] as const).map((control) => {
-            const propertyId =
-              control === 'filter'
-                ? filter.filterPropertyId
-                : control === 'sort'
-                  ? filter.sortPropertyId
-                  : filter.groupPropertyId
-            return (
-              <Menu compact dense listClassName={css.popover}
-                key={control}
-                portal
-                open={menu === control}
-                onClose={() => {
-                  setMenu(null)
-                }}
-                anchor={
-                  <button
-                    type="button"
-                    className={css.tool}
-                    data-active={propertyId !== null}
-                    onClick={() => {
-                      setMenu(menu === control ? null : control)
-                    }}
-                  >
-                    {control === 'filter' ? <IconSlidersTwoOutlineRegular /> : null}
-                    {t(`database.${control}`)}
-                    {propertyId !== null ? <span className={css.dot} /> : null}
-                  </button>
-                }
-              >
-                <div className={css.menu}>
-                  <label>
-                    {t(`database.${control}`)}
-                    <SpaceValuePicker label={t(`database.${control}`)} value={propertyId ?? ''}
-                      locked={false} embedded t={t}
-                      options={[{ id: '', label: t('db.none'), icon: <IconSlidersTwoOutlineRegular /> },
-                        ...(props.assignment === undefined ? [] : [
-                          { id: databaseSystemFields.assignee, label: t('task.assignee'), icon: <IconAgentPresetOutlineRegular /> },
-                          { id: databaseSystemFields.status, label: t('database.status'), icon: <IconChecklistOutlineRegular /> },
-                        ]),
-                        ...properties.map(property => ({ id: property.id, label: property.name,
-                          icon: <PropertyIcon type={property.type} /> }))]}
-                      onSelect={(value) => {
-                        const id = value || null
-                        onView({ ...filter, ...(control === 'filter' ? { filterPropertyId: id }
-                          : control === 'sort' ? { sortPropertyId: id } : { groupPropertyId: id }) })
-                      }} />
-                  </label>
-                  {control === 'filter' && (propertyId === databaseSystemFields.assignee || propertyId === databaseSystemFields.status)
-                    ? <SpaceValuePicker label={t('db.equals')} value={filter.filterEquals ?? ''} locked={false} embedded t={t}
-                      options={propertyId === databaseSystemFields.assignee
-                        ? [{ id: '', label: t('agent.unassigned'), icon: <IconUserOutlineRegular /> }, ...(props.assignment?.agents ?? []).map(agent =>
-                          ({ id: agent.id, label: agent.name, icon: <IconAgentPresetOutlineRegular /> }))]
-                        : [{ id: '', label: t('db.none'), icon: <IconChecklistOutlineRegular /> }, ...RECORD_STATUSES.map(status =>
-                          ({ id: status, label: t(`status.${status}`), icon: <IconChecklistOutlineRegular /> }))]}
-                      onSelect={(value) => { onView({ ...filter, filterEquals: value }) }} />
-                    : control === 'filter' ? (
-                      <Input
-                        key={`${selected?.id ?? ''}:${filter.filterEquals ?? ''}`}
-                        aria-label={t('db.equals')}
-                        placeholder={t('db.equals')}
-                        defaultValue={filter.filterEquals ?? ''}
-                        onBlur={(event) => {
-                          onView({ ...filter, filterEquals: event.target.value })
-                        }}
-                      />
-                    ) : null}
-                </div>
-              </Menu>
-            )
-          })}
-          {props.assignment === undefined ? null : <label className={css.tool}>
-            <input type="checkbox" checked={filter.showAssignee === true}
-              onChange={(event) => { onView({ ...filter, showAssignee: event.target.checked }) }} />
-            {t('db.showAssignee')}
-          </label>}
-          {kind !== 'chart' && kind !== 'dashboard' ? null : <>
-            <SpaceValuePicker locked={false} label={t('db.chartType')} value={filter.chartType ?? 'bar'} t={t}
-              options={(['bar', 'line', 'donut'] as const).map(id => ({ id, label: t(`db.${id}`), icon: <IconDataOutlineRegular /> }))}
-              onSelect={(id) => { if (id === 'bar' || id === 'line' || id === 'donut') onView({ ...filter, chartType: id }) }} />
-            <SpaceValuePicker locked={false} label={t('db.measure')} value={filter.chartPropertyId ?? ''} t={t}
-              options={[{ id: '', label: t('db.count'), icon: <IconDataOutlineRegular /> },
-                ...properties.filter(property => property.type === 'number').map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
-              onSelect={(id) => { onView({ ...filter, chartPropertyId: id === '' ? null : id }) }} />
-          </>}
-          {props.onProperties === undefined ? null : <button type="button" className={css.tool} onClick={props.onProperties}>
-            {t('page.properties')}
-          </button>}
+      {selectedRouted !== undefined ? props.renderView?.(selectedRouted) : <>
+        <div className={css.toolbar}>
+          <div className={css.tools}>
+            {(['filter', 'sort', 'group'] as const).map((control) => {
+              const propertyId =
+                control === 'filter'
+                  ? filter.filterPropertyId
+                  : control === 'sort'
+                    ? filter.sortPropertyId
+                    : filter.groupPropertyId
+              return (
+                <Menu compact dense listClassName={css.popover}
+                  key={control}
+                  portal
+                  open={menu === control}
+                  onClose={() => {
+                    setMenu(null)
+                  }}
+                  anchor={
+                    <button
+                      type="button"
+                      className={css.tool}
+                      data-active={propertyId !== null}
+                      onClick={() => {
+                        setMenu(menu === control ? null : control)
+                      }}
+                    >
+                      {control === 'filter' ? <IconSlidersTwoOutlineRegular /> : null}
+                      {t(`database.${control}`)}
+                      {propertyId !== null ? <span className={css.dot} /> : null}
+                    </button>
+                  }
+                >
+                  <div className={css.menu}>
+                    <label>
+                      {t(`database.${control}`)}
+                      <SpaceValuePicker label={t(`database.${control}`)} value={propertyId ?? ''}
+                        locked={false} embedded t={t}
+                        options={[{ id: '', label: t('db.none'), icon: <IconSlidersTwoOutlineRegular /> },
+                          ...(props.assignment === undefined ? [] : [
+                            { id: databaseSystemFields.assignee, label: t('task.assignee'), icon: <IconAgentPresetOutlineRegular /> },
+                            { id: databaseSystemFields.status, label: t('database.status'), icon: <IconChecklistOutlineRegular /> },
+                          ]),
+                          ...properties.map(property => ({ id: property.id, label: property.name,
+                            icon: <PropertyIcon type={property.type} /> }))]}
+                        onSelect={(value) => {
+                          const id = value || null
+                          onView({ ...filter, ...(control === 'filter' ? { filterPropertyId: id }
+                            : control === 'sort' ? { sortPropertyId: id } : { groupPropertyId: id }) })
+                        }} />
+                    </label>
+                    {control === 'filter' && (propertyId === databaseSystemFields.assignee || propertyId === databaseSystemFields.status)
+                      ? <SpaceValuePicker label={t('db.equals')} value={filter.filterEquals ?? ''} locked={false} embedded t={t}
+                        options={propertyId === databaseSystemFields.assignee
+                          ? [{ id: '', label: t('agent.unassigned'), icon: <IconUserOutlineRegular /> }, ...(props.assignment?.agents ?? []).map(agent =>
+                            ({ id: agent.id, label: agent.name, icon: <IconAgentPresetOutlineRegular /> }))]
+                          : [{ id: '', label: t('db.none'), icon: <IconChecklistOutlineRegular /> }, ...RECORD_STATUSES.map(status =>
+                            ({ id: status, label: t(`status.${status}`), icon: <IconChecklistOutlineRegular /> }))]}
+                        onSelect={(value) => { onView({ ...filter, filterEquals: value }) }} />
+                      : control === 'filter' ? (
+                        <Input
+                          key={`${selected?.id ?? ''}:${filter.filterEquals ?? ''}`}
+                          aria-label={t('db.equals')}
+                          placeholder={t('db.equals')}
+                          defaultValue={filter.filterEquals ?? ''}
+                          onBlur={(event) => {
+                            onView({ ...filter, filterEquals: event.target.value })
+                          }}
+                        />
+                      ) : null}
+                  </div>
+                </Menu>
+              )
+            })}
+            {props.assignment === undefined ? null : <label className={css.tool}>
+              <input type="checkbox" checked={filter.showAssignee === true}
+                onChange={(event) => { onView({ ...filter, showAssignee: event.target.checked }) }} />
+              {t('db.showAssignee')}
+            </label>}
+            {kind !== 'chart' && kind !== 'dashboard' ? null : <>
+              <SpaceValuePicker locked={false} label={t('db.chartType')} value={filter.chartType ?? 'bar'} t={t}
+                options={CHART_TYPES.map(id => ({ id, label: t(`db.${id}`), icon: <IconDataOutlineRegular /> }))}
+                onSelect={(chartType) => { onView({ ...filter, chartType }) }} />
+              <SpaceValuePicker locked={false} label={t('db.measure')} value={filter.chartPropertyId ?? ''} t={t}
+                options={[{ id: '', label: t('db.count'), icon: <IconDataOutlineRegular /> },
+                  ...properties.filter(property => property.type === 'number').map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
+                onSelect={(id) => { onView({ ...filter, chartPropertyId: id === '' ? null : id }) }} />
+            </>}
+            {props.onProperties === undefined ? null : <button type="button" className={css.tool} onClick={props.onProperties}>
+              {t('page.properties')}
+            </button>}
+          </div>
+          <div className={css.tools}>
+            <input
+              className={css.search}
+              aria-label={t('db.search')}
+              placeholder={t('db.search')}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+              }}
+            />
+            <Button size="sm" onClick={props.onAddRow}>
+              <IconPlusOutlineRegular />
+              {t('database.row')}
+            </Button>
+          </div>
         </div>
-        <div className={css.tools}>
-          <input
-            className={css.search}
-            aria-label={t('db.search')}
-            placeholder={t('db.search')}
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-            }}
-          />
-          <Button size="sm" onClick={props.onAddRow}>
-            <IconPlusOutlineRegular />
-            {t('database.row')}
-          </Button>
-        </div>
-      </div>
-      {kind === 'dashboard' ? (
-        <div className={css.dashboard}>
-          <section>
-            <h3>{t('view.chart')}</h3>
-            <DatabaseBody {...bodyProps} kind="chart" />
-          </section>
-          <section>
-            <h3>{t('view.board')}</h3>
-            <DatabaseBody {...bodyProps} kind="board" />
-          </section>
-          <section className={css.wide}>
-            <h3>{t('view.table')}</h3>
-            <DatabaseBody {...bodyProps} kind="table" />
-          </section>
-        </div>
-      ) : (
-        <DatabaseBody {...bodyProps} kind={kind} />
-      )}
-      <div className={css.footer}>{t('db.rows', { count: rows.length })}</div>
+        {kind === 'dashboard' ? (
+          <div className={css.dashboard}>
+            <section>
+              <h3>{t('view.chart')}</h3>
+              <DatabaseBody {...bodyProps} kind="chart" />
+            </section>
+            <section>
+              <h3>{t('view.board')}</h3>
+              <DatabaseBody {...bodyProps} kind="board" />
+            </section>
+            <section className={css.wide}>
+              <h3>{t('view.table')}</h3>
+              <DatabaseBody {...bodyProps} kind="table" />
+            </section>
+          </div>
+        ) : (
+          <DatabaseBody {...bodyProps} kind={kind} />
+        )}
+        <div className={css.footer}>{t('db.rows', { count: rows.length })}</div>
+      </>}
     </section>
   )
 }
@@ -474,12 +491,12 @@ function ColumnEditor({ property, revision, onSave, onRemove, onFallback, t }: {
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const [icons, setIcons] = useState(false)
-  const save = async (): Promise<void> => {
-    if (draft === null || onSave === undefined) return
+  const save = async (current: NonNullable<typeof draft>): Promise<void> => {
+    if (onSave === undefined) return
     setSaving(true)
     try {
       const accepted = await onSave({ ...(property === null ? {} : { propertyId: property.id }),
-        name: draft.name, type: draft.type, icon: draft.icon, expectedRevision: draft.revision })
+        name: current.name, type: current.type, icon: current.icon, expectedRevision: current.revision })
       setFailed(!accepted)
       if (accepted) setDraft(null)
     } finally { setSaving(false) }
@@ -498,15 +515,12 @@ function ColumnEditor({ property, revision, onSave, onRemove, onFallback, t }: {
         {property.icon == null ? <PropertyIcon type={property.type} /> : <SpaceIconValue value={property.icon} size={16} />}{property.name}
       </>}
     </button>}>
-    {draft === null ? null : <form className={css.columnForm} onSubmit={(event) => { event.preventDefault(); void save() }}>
+    {draft === null ? null : <form className={css.columnForm} onSubmit={(event) => { event.preventDefault(); void save(draft) }}>
       <Input autoFocus required aria-label={t('db.columnName')} value={draft.name} disabled={saving}
         onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} />
       <SpaceValuePicker embedded label={t('property.type')} value={draft.type} locked={saving} t={t}
         options={databasePropertyTypes.map(type => ({ id: type, label: t(`property.type.${type}`), icon: <PropertyIcon type={type} /> }))}
-        onSelect={(id) => {
-          const type = databasePropertyTypes.find(type => type === id)
-          if (type !== undefined) setDraft({ ...draft, type })
-        }} />
+        onSelect={(type) => { setDraft({ ...draft, type }) }} />
       <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setIcons(!icons) }}>
         <SpaceIconValue value={draft.icon} size={16} />{t('page.icon')}
       </Button>
@@ -538,8 +552,8 @@ function DatabaseChart({ series, kind, label, t }: { series: readonly { label: s
     <table className={css.chartValues}><tbody>{data.map(item => <tr key={item.name}><th scope="row">{item.name}</th><td>{item.value}</td></tr>)}</tbody></table>
   </figure>
 }
-function DatabaseBody(
-  props: DatabaseProps & {
+function DatabaseBody<V extends ViewSummary = ViewSummary>(
+  props: DatabaseProps<V> & {
     rows: readonly Row[]
     filter: Filter
     kind: Kind
@@ -673,14 +687,14 @@ function DatabaseBody(
               <th><TitleColumn filter={filter} t={t} onView={props.onView} /></th>
               {properties.map(property => (
                 <th key={property.id} aria-label={property.name}>
-                  <ColumnEditor property={property} revision={props.schemaRevision ?? 0} t={t}
+                  <ColumnEditor property={property} revision={props.schemaRevision} t={t}
                     onSave={props.onSaveProperty} onRemove={props.onRemoveProperty} />
                 </th>
               ))}
               <th><IconChecklistOutlineRegular />{t('database.status')}</th>
               {props.assignment === undefined ? null : <th><IconAgentPresetOutlineRegular />{t('task.assignee')}</th>}
               <th>
-                <ColumnEditor property={null} revision={props.schemaRevision ?? 0} t={t}
+                <ColumnEditor property={null} revision={props.schemaRevision} t={t}
                   onSave={props.onSaveProperty} onFallback={props.onProperties} />
               </th>
             </tr>
@@ -866,21 +880,18 @@ function DatabaseBody(
                 ))}
                 {props.dependencies
                   .filter(edge => edge.fromTaskPageId === row.id)
-                  .map((edge) => {
-                    const target = pages.find(page => page.id === edge.toTaskPageId)
-                    return target === undefined ? null : (
-                      <button
-                        key={edge.toTaskPageId}
-                        type="button"
-                        className={css.dependency}
-                        onClick={() => {
-                          onOpen(target.id)
-                        }}
-                      >
-                        {t('db.dependsOn', { title: target.title })}
-                      </button>
-                    )
-                  })}
+                  .flatMap(edge => pages.filter(page => page.id === edge.toTaskPageId).map(target => (
+                    <button
+                      key={edge.toTaskPageId}
+                      type="button"
+                      className={css.dependency}
+                      onClick={() => {
+                        onOpen(target.id)
+                      }}
+                    >
+                      {t('db.dependsOn', { title: target.title })}
+                    </button>
+                  )))}
               </article>
             ))}
           </div>
@@ -1328,13 +1339,18 @@ function isComputed(type: string) {
 function label(kind: Kind, t: Translate): string {
   return kind === 'dashboard' ? t('db.view.dashboard') : t(`view.${kind}`)
 }
-function ViewIcon({ kind }: { kind: Kind }) {
+/** Tab icon of a stored view kind; a kind no built-in icon names shows the plugin icon. */
+function ViewIcon({ kind }: { kind: string }) {
   if (kind === 'table' || kind === 'gallery') return <IconDatabaseOutlineRegular />
   if (kind === 'board') return <IconChecklistOutlineRegular />
   if (kind === 'calendar' || kind === 'timeline') return <IconClockOutlineRegular />
   if (kind === 'chart' || kind === 'dashboard') return <IconDataOutlineRegular />
   if (kind === 'form') return <IconDeliverDocRegular />
-  return <IconFlatListOutlineRegular />
+  if (kind === 'list') return <IconFlatListOutlineRegular />
+  if (kind === 'gantt') return <IconPlanOutlineRegular />
+  if (kind === 'workload') return <IconGaugeOutlineRegular />
+  if (kind === 'activity') return <IconQueueOutlineRegular />
+  return <IconCordisPluginOutlineRegular />
 }
 function cellText(
   page: Row,
@@ -1436,8 +1452,8 @@ export function PropertyIcon({ type }: { type: string }) {
  * @param props - current row, visible data, and authorized mutation callbacks.
  * @returns a compact property list for the page header.
  */
-export function SpacePageProperties(props: ButtonConfiguration & {
-  readonly assignment?: Assignment | undefined
+export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigureButton'> & {
+  readonly onConfigureButton: NonNullable<ButtonConfiguration['onConfigureButton']>
   readonly cellDrafts?: SpaceScreen['cellDrafts'] | undefined
   readonly pageId: string
   readonly pages: readonly Row[]
@@ -1450,19 +1466,15 @@ export function SpacePageProperties(props: ButtonConfiguration & {
   readonly onOpen: DatabaseProps['onOpen']
   readonly onButton: DatabaseProps['onButton']
   readonly schemaRevision: number
-  readonly onEditProperty?: (propertyId: string, revision: number) => void
-  readonly onRemoveProperty?: (propertyId: string, revision: number) => void
+  readonly onEditProperty: (propertyId: string, revision: number) => void
+  readonly onRemoveProperty: (propertyId: string, revision: number) => void
 }) {
   const { pageId, pages, properties, values, members, t, onCell, onButton, onOpen, onConfigureButton } = props
   const [menuProperty, setMenuProperty] = useState<{ id: string; revision: number } | null>(null)
   const page = pages.find(item => item.id === pageId)
-  if (page === undefined || (properties.length === 0 && props.assignment === undefined)) return null
+  if (page === undefined || properties.length === 0) return null
   return (
     <dl className={css.pageProperties}>
-      {props.assignment === undefined ? null : <div className={css.pageProperty}>
-        <dt><IconAgentPresetOutlineRegular /><span>{t('task.assignee')}</span></dt>
-        <dd><RecordAssignment row={page} assignment={props.assignment} t={t} /></dd>
-      </div>}
       {properties.map((property) => {
         const raw =
           values.find(value => value.pageId === pageId && value.propertyId === property.id)?.text ?? null
@@ -1475,45 +1487,41 @@ export function SpacePageProperties(props: ButtonConfiguration & {
             <dt>
               {property.icon == null ? <PropertyIcon type={property.type} /> : <SpaceIconValue value={property.icon} size={16} />}
               <span>{property.name}</span>
-              {props.onEditProperty === undefined ? null : (
-                <Menu compact dense listClassName={css.popover}
-                  portal
-                  open={menuProperty?.id === property.id}
-                  onClose={() => {
-                    setMenuProperty(null)
-                  }}
-                  anchor={
-                    <button
-                      type="button"
-                      className={css.iconButton}
-                      aria-label={t('property.actions', { name: property.name })}
-                      onClick={() => {
-                        setMenuProperty({ id: property.id, revision: props.schemaRevision })
-                      }}
-                    >
-                      <IconEllipsisOutlineRegular />
-                    </button>
-                  }
-                  items={[
-                    { id: 'edit', label: t('property.edit'), icon: <IconEditOutlineRegular /> },
-                    ...(props.onRemoveProperty === undefined
-                      ? []
-                      : [{ id: 'remove', label: t('property.remove'), icon: <IconTrashOutlineRegular />, danger: true }]),
-                  ]}
-                  onSelect={(id) => {
-                    setMenuProperty(null)
-                    if (id === 'edit' && menuProperty !== null) props.onEditProperty?.(property.id, menuProperty.revision)
-                    if (id === 'remove' && menuProperty !== null) props.onRemoveProperty?.(property.id, menuProperty.revision)
-                  }}
-                />
-              )}
+              <Menu compact dense listClassName={css.popover}
+                portal
+                open={menuProperty?.id === property.id}
+                onClose={() => {
+                  setMenuProperty(null)
+                }}
+                anchor={
+                  <button
+                    type="button"
+                    className={css.iconButton}
+                    aria-label={t('property.actions', { name: property.name })}
+                    onClick={() => {
+                      setMenuProperty({ id: property.id, revision: props.schemaRevision })
+                    }}
+                  >
+                    <IconEllipsisOutlineRegular />
+                  </button>
+                }
+                items={[
+                  { id: 'edit', label: t('property.edit'), icon: <IconEditOutlineRegular /> },
+                  { id: 'remove', label: t('property.remove'), icon: <IconTrashOutlineRegular />, danger: true },
+                ]}
+                onSelect={(id) => {
+                  setMenuProperty(null)
+                  if (id === 'edit' && menuProperty !== null) props.onEditProperty(property.id, menuProperty.revision)
+                  if (id === 'remove' && menuProperty !== null) props.onRemoveProperty(property.id, menuProperty.revision)
+                }}
+              />
             </dt>
             <dd>
               <Cell
                 onOpen={onOpen}
                 buttonAgents={props.buttonAgents}
                 configuredAgents={props.triggers?.filter(trigger => trigger.propertyId === property.id).map(trigger => trigger.agentId)}
-                onConfigure={onConfigureButton === undefined ? undefined : agentId => onConfigureButton(pageId, property.id, agentId)}
+                onConfigure={agentId => onConfigureButton(pageId, property.id, agentId)}
                 property={property}
                 value={cellText(page, property, values, pages, properties, members)}
                 retainedDraft={props.cellDrafts?.[pageId]?.[property.id]}

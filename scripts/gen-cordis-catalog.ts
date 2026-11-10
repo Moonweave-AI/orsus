@@ -590,6 +590,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   TaskStatus: 'workspace.md',
   UpdatePageInput: 'workspace.md',
   UpsertAgentInput: 'workspace.md',
+  ViewConfig: 'workspace.md',
+  ViewKindSpec: 'workspace.md',
   ViewRecord: 'workspace.md',
   WorkSetRecord: 'workspace.md',
 

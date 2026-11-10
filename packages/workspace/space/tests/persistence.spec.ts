@@ -1367,7 +1367,8 @@ describe('space writes on SQLite', () => {
       type: 'text', actorId: 'owner', expectedRevision: 0 })
     await registry.setProperty(row.page.id, stage.id, 'Ready', 'owner', null)
     await registry.setProperty(row.page.id, own.propertyId, 'Lab record', 'owner', null)
-    const board = await registry.saveView({ ...view, kind: 'board', name: 'Ready measurements',
+    const structured = await registry.saveView({ ...view, kind: 'board', name: 'Ready measurements',
+      config: { columnBy: stage.id, wipLimits: {}, filter: [] },
       filterPropertyId: stage.id, filterEquals: 'Ready', sortPropertyId: count.id, groupPropertyId: stage.id })
     const chart = await registry.saveView({ ...view, kind: 'chart', name: 'Counts', chartPropertyId: count.id })
     const unrelated = await registry.createPage({ spaceId: space.id, title: 'Unrelated', kind: 'organization',
@@ -1406,13 +1407,13 @@ describe('space writes on SQLite', () => {
     expect(newCount).toMatchObject({ name: 'Count', type: 'number' })
     expect(newStage?.id).not.toBe(stage.id)
     expect(newCount?.id).not.toBe(count.id)
-    expect(target.views.map(item => item.name).sort()).toEqual([view.name, board.name, chart.name].sort())
-    expect(target.views.find(item => item.name === board.name)).toMatchObject({
+    expect(target.views.map(item => item.name).sort()).toEqual([view.name, structured.name, chart.name].sort())
+    expect(target.views.find(item => item.name === structured.name)).toMatchObject({
       databasePageId: accepted.page?.id, filterPropertyId: newStage?.id, filterEquals: 'Ready',
-      sortPropertyId: newCount?.id, groupPropertyId: newStage?.id,
+      sortPropertyId: newCount?.id, groupPropertyId: newStage?.id, config: { columnBy: newStage?.id },
     })
     expect(target.views.find(item => item.name === chart.name)).toMatchObject({ chartPropertyId: newCount?.id })
-    expect(restored.snapshot(space.id).views.find(item => item.id === board.id)).toEqual(board)
+    expect(restored.snapshot(space.id).views.find(item => item.id === structured.id)).toEqual(structured)
   })
 
   it('keeps task and agent own properties distinct from inherited database columns', async () => {

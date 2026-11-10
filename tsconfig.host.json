@@ -10,6 +10,9 @@
   // SQLite/controller regressions exercise these Cordis-free client state modules.
   "files": [
     "packages/client/ui-space/src/client/store.ts",
+    "packages/client/ui-space/src/client/store-types.ts",
+    "packages/client/ui-space/src/client/store-helpers.ts",
+    "packages/client/ui-space/src/client/space-actions.ts",
     "packages/client/ui-space/src/client/project.ts",
     "packages/client/ui-space/src/client/navigation.ts",
     "packages/client/ui-space/src/client/reference-access.ts"

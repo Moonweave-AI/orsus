@@ -1074,6 +1074,25 @@ it('updates a named database view without creating another view', async () => {
   expect(space.snapshot(created.space.id).views[0]).toMatchObject({ id: database.view.id, name: 'Results', kind: 'board' })
 })
 
+it('stores a typed view configuration through saveView and refuses a kind without a registered validator', async () => {
+  const { controller, space } = await boot()
+  const created = await controller.createSpace({ title: 'Data' })
+  const page = await controller.createPage({ spaceId: created.space.id, title: 'Plan', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' })
+  const database = await controller.defineDatabase({ actorId: 'owner', pageId: page.page.id, properties: [{ name: 'Stage', type: 'text' }] })
+  const stage = space.snapshot(created.space.id).databases[0]!.properties[0]!.id
+  const flat = { filterPropertyId: null, filterEquals: null, sortPropertyId: null }
+  const fields = { actorId: 'owner', spaceId: created.space.id, databasePageId: page.page.id, ...flat }
+  const saved = await controller.saveView({ ...fields, name: 'Columns', kind: 'board',
+    config: { columnBy: stage, wipLimits: { Doing: 3 }, filter: [] } })
+  expect(saved.view).toMatchObject({ kind: 'board', config: { columnBy: stage, wipLimits: { Doing: 3 }, filter: [] } })
+  expect(space.snapshot(created.space.id).views.find(view => view.id === saved.view.id)?.config).toEqual(saved.view.config)
+  await expect(controller.saveView({ ...fields, name: 'Columns', viewId: saved.view.id, kind: 'board',
+    config: { columnBy: 'missing', wipLimits: {}, filter: [] } })).rejects.toMatchObject({ code: 'view/invalid-config' })
+  await expect(controller.saveView({ ...fields, name: 'Map', kind: 'mind-map' })).rejects.toMatchObject({ code: 'view/unknown-kind' })
+  expect(database.view.kind).toBe('table')
+  expect(space.snapshot(created.space.id).views).toHaveLength(2)
+})
+
 
 it('binds edit, move, and restore confirmation to the displayed head and payload', async () => {
   const { controller, space } = await boot()

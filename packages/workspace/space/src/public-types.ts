@@ -41,6 +41,14 @@ export { TASK_STATUSES, transitionTask } from './tasks.ts'
 export { contentReferenceLink, parseContentReferenceLink, spaceContentAnchor, spaceContentReference } from './references.ts'
 export type { SpaceContentReference, SpaceContentAnchor } from './references.ts'
 
+export type {
+  SavedViewConfig, PropertyRef, SortSpec, FilterSpec, CapacitySource, MemberFilter, AutomationRef, ActivityKind,
+  TableViewConfig, ListViewConfig, BoardViewConfig, GanttViewConfig, CalendarViewConfig, WorkloadViewConfig, FormViewConfig,
+  ActivityViewConfig, ViewConfig, ViewJson,
+} from './view-config.ts'
+export type { LegacyViewKind } from './view-config.ts'
+export { LEGACY_VIEW_KINDS, isLegacyViewKind } from './view-config.ts'
+
 /** Reserved view field identifiers backed by page state, never user property values. */
 export const databaseSystemFields = { assignee: '$assigneeAgentId', status: '$status' } as const
 

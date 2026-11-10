@@ -65,16 +65,22 @@ import { SpaceTaskComposer } from './SpaceTaskComposer.tsx'
 import { SpaceTaskExecution } from './SpaceTaskExecution.tsx'
 import { SpacePageTitle } from './SpacePageTitle.tsx'
 import { SpacePageAttributes } from './SpacePageAttributes.tsx'
+import { Avatar } from './SpaceConversationIdentity.tsx'
+import { AgreementField, ManagementField, PlanEditor } from './SpaceTaskManagement.tsx'
 import { SpaceDocumentBlock, SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceDatabaseView } from './SpaceDatabaseView.tsx'
+import './SpaceViewSlot.ts'
+import { databaseRows, rowValues } from './view-rows.ts'
+import type { ViewRendererKindsInjected } from './view-renderer-kinds.ts'
 
 /** Translate one space-page key. */
 export type SpaceTranslate = (key: SpaceKey, values?: Record<string, string | number>) => string
 
 /** Props the page reads. The slot host also passes framework fields. */
 export type SpacePageProps = Omit<SpaceInjected, 'navigate' | 'saveHumanResponsibility' | 'humanTask'>
-& PropsRenderFactories & PropsRenderSlots<'space.agent.conversation'> & Pick<PropsRuntime<'main'>, 'useResource'>
+& PropsRenderFactories & PropsRenderSlots<'space.agent.conversation' | 'space.database.view'> & Pick<PropsRuntime<'main'>, 'useResource'>
+& ViewRendererKindsInjected
 
 type NativeReviewProps = Pick<SpaceInjected, 'requestNativeReview'> & Pick<PropsRuntime<'main'>, 'useResource'>
 
@@ -92,6 +98,7 @@ export function SpacePage({
   openSession,
   renderFactorySlot,
   renderSlot,
+  useViewRendererKinds,
   loadModels,
   loadPermissionPresets,
   loadDirectories,
@@ -103,6 +110,7 @@ export function SpacePage({
   useResource,
 }: SpacePageProps) {
   const screen = useSpace(value => value)
+  const viewRendererKinds = useViewRendererKinds(value => value)
   const [models, setModels] = useState<Awaited<ReturnType<SpaceInjected['loadModels']>> | null>(null)
   const [modelError, setModelError] = useState<string | null>(null)
   const [modelLoading, setModelLoading] = useState(false)
@@ -213,6 +221,8 @@ export function SpacePage({
     name: snapshot.principals.find(principal => principal.id === item.principalId)?.displayName ?? item.principalId,
   })) ?? []
   const activePages = snapshot?.pages.filter(item => item.lifecycle === 'active') ?? []
+  const propertyValues = snapshot?.propertyValues ?? []
+  const databaseProperties = snapshot?.databases.find(item => item.pageId === page?.id)?.properties ?? []
   const referenceRevision = page === undefined ? null : store.referenceRevision(page.id)
   const pageSourceReference = screen.spaceId !== null && page !== undefined && referenceRevision !== null
     ? { type: 'page' as const, spaceId: screen.spaceId, pageId: page.id, revisionId: referenceRevision } : undefined
@@ -635,10 +645,21 @@ export function SpacePage({
                   titleDrafts={screen.titleDrafts}
                   onTitleDraft={store.updateTitleDraft}
                   onDiscardTitleDraft={store.discardTitleDraft}
-                  values={snapshot?.propertyValues ?? []}
-                  properties={snapshot?.databases.find(item => item.pageId === page.id)?.properties ?? []}
+                  values={propertyValues}
+                  properties={databaseProperties}
                   dependencies={snapshot?.dependencies ?? []}
                   views={snapshot?.views ?? []}
+                  viewRendererKinds={viewRendererKinds}
+                  renderView={(view) => {
+                    const viewRows = databaseRows(activePages, page.id)
+                    return renderSlot('space.database.view', {
+                      view,
+                      properties: databaseProperties,
+                      rows: viewRows,
+                      values: rowValues(propertyValues, viewRows),
+                      onOpen: openPage,
+                    }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })
+                  }}
                   selectedViewId={screen.selectedViewId}
                   t={t}
                   onSelectView={(id) => {
@@ -1272,58 +1293,8 @@ Pick<SpaceInjected, 'actions' | 't' | 'openPage' | 'openSession'> & NativeReview
  * @param props - requested size.
  * @returns the icon.
  */
-export function SpaceIcon({ size }: PropsRuntime<'sidebar.panellist'>) {
+export function SpaceIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
   return <IconFolderOpenOutlineRegular size={size} />
-}
-
-/**
- * Agent name and avatar for a conversation header.
- * @param props - binding and copy.
- * @returns the badge, or null when this session has no agent.
- */
-export function AgentBadge({
-  sessionId,
-  useSpace,
-  t,
-  openPage,
-}: Pick<PropsRuntime<'conversation.session.header.utilities'>, 'sessionId'> & Pick<SpaceInjected, 'useSpace' | 't' | 'openPage'>) {
-  const screen = useSpace(value => value)
-  const binding = screen.bindings.find(item => item.sessionId === sessionId)
-  if (binding === undefined) return null
-  return (
-    <button
-      type="button"
-      className={css.badge}
-      onClick={() => {
-        openPage(binding.pageId)
-      }}
-    >
-      <Avatar
-        avatar={binding.avatar}
-        name={binding.name}
-        src={binding.avatar.kind === 'image' ? screen.avatars[binding.avatar.blobId] : undefined}
-      />
-      <span>{t('agent.badge', { name: binding.name })}</span>
-    </button>
-  )
-}
-
-/**
- * Display the persisted agent identity beside a sidebar topic without replacing its title or state.
- * @param props - row session and the shared permission-filtered workspace screen.
- * @returns the current avatar and name, or null for an unbound session.
- */
-export function SidebarAgentIdentity({ sessionId, useSpace }:
-Pick<PropsRuntime<'sidebar.session.row.identity'>, 'sessionId'> & Pick<SpaceInjected, 'useSpace'>) {
-  const screen = useSpace(value => value)
-  const binding = screen.bindings.find(item => item.sessionId === sessionId)
-  if (binding === undefined) return null
-  return <Tooltip label={binding.name} portal>
-    <span className={css.sessionIdentity} aria-label={binding.name}>
-      <Avatar avatar={binding.avatar} name={binding.name}
-        src={binding.avatar.kind === 'image' ? screen.avatars[binding.avatar.blobId] : undefined} />
-    </span>
-  </Tooltip>
 }
 
 function AgentCreate({ models, error, loading, onReloadModels, t, onCreate }: {
@@ -1478,95 +1449,6 @@ export function AgentPresetPicker({ value, t, load, onChange }: {
   </div>
 }
 
-/**
- * Render an agent's persisted glyph, image, or initial.
- * @param props - avatar metadata, display name, and loaded image URL.
- * @returns the decorative avatar.
- */
-export function Avatar({
-  avatar,
-  name,
-  src,
-}: {
-  readonly avatar: AgentRecord['avatar']
-  readonly name: string
-  readonly src: string | undefined
-}) {
-  return (
-    <span className={css.avatar} aria-hidden="true">
-      {avatar.kind === 'emoji' ? <SpaceIconValue value={avatar.value} size={20} /> : src === undefined ? name.slice(0, 1) : <img src={src} alt="" />}
-    </span>
-  )
-}
-
-/** Agent identity at the beginning of a consecutive run of that agent's replies. */
-export function TurnIdentity({
-  sessionId,
-  seq,
-  previousSeq,
-  useSpace,
-}: Pick<PropsRuntime<'conversation.chat.assistant.identity'>, 'sessionId' | 'seq' | 'previousSeq'> & Pick<SpaceInjected, 'useSpace'>) {
-  const screen = useSpace(value => value)
-  const binding = screen.bindings.find(item => item.sessionId === sessionId)
-  const history = binding?.identityHistory ?? screen.snapshot?.assignments
-    .filter(item => item.sessionId === sessionId).map(item => ({ seqFrom: item.seqFrom,
-      agent: screen.snapshot?.agents.find(agent => agent.id === item.agentId) ?? null })) ?? []
-  const assignedAt = (position: number) => history
-    .filter(item => item.seqFrom <= position).sort((left, right) => right.seqFrom - left.seqFrom)[0]?.agent
-  const currentAgent = binding === undefined ? undefined : { ...binding, id: binding.agentId }
-  const agent = history.length === 0 ? currentAgent : assignedAt(seq)
-  const previous = previousSeq === undefined ? undefined : history.length === 0 ? currentAgent : assignedAt(previousSeq)
-  if (agent == null || (previous !== undefined && previous !== null && previous.id === agent.id)) return null
-  return (
-    <p className={css.badge}>
-      <Avatar
-        avatar={agent.avatar}
-        name={agent.name}
-        src={agent.avatar.kind === 'image' ? screen.avatars[agent.avatar.blobId] : undefined}
-      />
-      <span>{agent.name}</span>
-    </p>
-  )
-}
-
-/** Weighted accepted progress for the active task; dropped items do not count. */
-export function PlanMeter({
-  sessionId,
-  useSpace,
-  t,
-  openPage,
-}: PropsRuntime<'conversation.input.overlay'> & SpaceInjected) {
-  const screen = useSpace(value => value)
-  const run = screen.snapshot?.runs.find(item => item.sessionId === sessionId)
-  const task = screen.snapshot?.taskMeta.find(item => item.pageId === run?.taskPageId)
-  const items =
-    screen.snapshot?.planItems.filter(
-      item =>
-        item.taskPageId === run?.taskPageId &&
-        item.planRevision === task?.planRevision &&
-        item.countable &&
-        item.state !== 'dropped',
-    ) ?? []
-  const planned = items.reduce((sum, item) => sum + item.weight, 0)
-  if (run === undefined || planned === 0) return null
-  const accepted = items.reduce((sum, item) => sum + (item.state === 'accepted' ? item.weight : 0), 0)
-  return (
-    <button
-      type="button"
-      className={css.planMeter}
-      onClick={() => {
-        openPage(run.taskPageId)
-      }}
-    >
-      <progress
-        value={accepted}
-        max={planned}
-        aria-label={t('plan.progress', { ratio: Math.round((accepted / planned) * 100) })}
-      />
-      <span>{t('plan.count', { done: accepted, total: planned })}</span>
-    </button>
-  )
-}
 
 function MemberForm({ store, t, name, members }: {
   readonly store: SpaceActions
@@ -2743,97 +2625,6 @@ function TaskStatusField({ page, hasRun, actions, t }: {
   </>
 }
 
-function ManagementField({ label, icon, children }: {
-  readonly label: string
-  readonly icon: ReactNode
-  readonly children: ReactNode
-}) {
-  return <div className={css.managementField}>
-    <span className={css.managementLabel}>{icon}<span>{label}</span></span>
-    <div className={css.managementValue}>{children}</div>
-  </div>
-}
-
-function PlanEditor({
-  items,
-  t,
-  onAdd,
-  onAccept,
-  onDrop,
-  onCancel,
-  onReopen,
-}: {
-  readonly items: readonly { id: string; title: string; planRevision: number; state: string; weight: number }[]
-  readonly t: SpaceTranslate
-  readonly onAdd: (title: string, weight: number, parentId: string | null) => void
-  readonly onAccept: (id: string) => void
-  readonly onDrop: (id: string) => void
-  readonly onCancel: (reason: string) => void
-  readonly onReopen: (reason: string) => void
-}) {
-  const [title, setTitle] = useState('')
-  const [reason, setReason] = useState('')
-  const [weight, setWeight] = useState(1)
-  const [parentId, setParentId] = useState('')
-  const current = items.reduce((max, item) => Math.max(max, item.planRevision), 0)
-  const older = items.filter(item => item.planRevision < current && item.state === 'accepted')
-  return (
-    <section className={css.managementSection} aria-label={t('plan.add')}>
-      <div className={css.managementFields}>
-        <ManagementField label={t('plan.add')} icon={<IconChecklistOutlineRegular size={15} />}>
-          <input className={css.agentInlineInput} aria-label={t('plan.add')} value={title}
-            onChange={(event) => { setTitle(event.target.value) }} />
-        </ManagementField>
-        <ManagementField label={t('plan.weight')} icon={<IconChecklistOutlineRegular size={15} />}>
-          <div className={css.weightControl}>
-            <input className={css.agentInlineInput} aria-label={t('plan.weight')} type="number" min={0} step={1} value={weight}
-              onChange={(event) => { setWeight(Number(event.target.value)) }} />
-            <Button size="sm" variant="ghost" aria-label={t('plan.increaseWeight')} onClick={() => { setWeight(weight + 1) }}>
-              <IconChevronDownOutlineRegular className={css.increaseWeight} size={14} />
-            </Button>
-            <Button size="sm" variant="ghost" aria-label={t('plan.decreaseWeight')} disabled={weight <= 0}
-              onClick={() => { setWeight(weight - 1) }}><IconChevronDownOutlineRegular size={14} /></Button>
-          </div>
-        </ManagementField>
-        <ManagementField label={t('plan.parent')} icon={<IconChecklistOutlineRegular size={15} />}>
-          <SpaceValuePicker label={t('plan.parent')} value={parentId} locked={false} t={t}
-            options={[{ id: '', label: t('db.none'), icon: <IconChecklistOutlineRegular /> },
-              ...items.filter(item => item.planRevision === current && item.state !== 'dropped').map(item => ({
-                id: item.id, label: item.title, icon: <IconChecklistOutlineRegular />,
-              }))]} onSelect={setParentId} />
-        </ManagementField>
-      </div>
-      <div className={css.managementActions}>
-        <Button size="sm" variant="ghost" disabled={title.trim() === '' || !Number.isInteger(weight) || weight < 0}
-          onClick={() => { onAdd(title, weight, parentId === '' ? null : parentId); setTitle('') }}>
-          <IconChecklistOutlineRegular size={15} />{t('plan.add')}
-        </Button>
-      </div>
-      {items.filter(item => item.planRevision === current).map(item => (
-        <div key={item.id} className={css.planItem}>
-          <div className={css.planItemTitle}><IconChecklistOutlineRegular size={15} /><span>{item.title}</span>
-            <small>{item.weight} · {item.state === 'accepted' ? t('plan.accepted') : item.state === 'dropped' ? t('plan.dropped') : t('plan.pending')}</small>{item.state === 'accepted' ? <IconCheckOutlineRegular size={15} /> : null}</div>
-          <div className={css.managementActions}>
-            <Button size="sm" variant="ghost" aria-label={`${t('plan.accept')} ${item.id.slice(0, 8)}`}
-              onClick={() => { onAccept(item.id) }}>{t('plan.accept')}</Button>
-            <Button size="sm" variant="ghost" aria-label={`${t('plan.drop')} ${item.id.slice(0, 8)}`}
-              onClick={() => { onDrop(item.id) }}>{t('plan.drop')}</Button>
-          </div>
-        </div>
-      ))}
-      {older.map(item => <p className={css.note} key={item.id}>{item.planRevision} {item.title}</p>)}
-      <ManagementField label={t('task.cancel')} icon={<IconRefreshOutlineRegular size={15} />}>
-        <input className={css.agentInlineInput} aria-label={t('task.cancelAction')} value={reason}
-          onChange={(event) => { setReason(event.target.value) }} />
-      </ManagementField>
-      <div className={css.managementActions}>
-        <Button size="sm" variant="ghost" disabled={reason.trim() === ''} onClick={() => { onCancel(reason) }}>{t('task.cancelAction')}</Button>
-        <Button size="sm" variant="ghost" disabled={reason.trim() === ''} onClick={() => { onReopen(reason) }}>{t('task.reopenAction')}</Button>
-      </div>
-    </section>
-  )
-}
-
 function TaskFields({
   pageId,
   meta,
@@ -3052,32 +2843,6 @@ function WikiPages({
   )
 }
 
-function AgreementField({ value, revision, label, icon, onCommit }: {
-  value: string
-  revision: number
-  label: string
-  icon: ReactNode
-  onCommit: (value: string, expectedRevision: number, originalValue: string) => void
-}) {
-  const [text, setText] = useState(value)
-  const focused = useRef(false)
-  const base = useRef(revision)
-  const original = useRef(value)
-  useEffect(() => {
-    if (!focused.current) setText(value)
-  }, [value])
-  return <label>
-    <span>{icon}{label}</span>
-    <textarea aria-label={label} placeholder={label} value={text}
-      onFocus={() => { focused.current = true; base.current = revision; original.current = value }}
-      onChange={(event) => { setText(event.target.value) }}
-      onBlur={() => {
-        focused.current = false
-        if (text !== original.current) onCommit(text, base.current, original.current)
-      }} />
-  </label>
-}
-
 function HomeTasks({ screen, actions, t, onOpen, onOpenSession, requestNativeReview, useResource }: NativeReviewProps & {
   screen: SpaceScreen
   actions: SpaceActions
@@ -3103,7 +2868,7 @@ function HomeTasks({ screen, actions, t, onOpen, onOpenSession, requestNativeRev
       <SpaceTaskLocation snapshot={snapshot} value={parentId} onChange={setParentId} t={t} />
     </div>
     <SpaceDatabaseView key={`home-tasks:${snapshot.space.id}`} databaseId={snapshot.space.id}
-      queryRows={tasks} rowLimit={expanded ? undefined : 5}
+      queryRows={tasks} rowLimit={expanded ? undefined : 5} schemaRevision={0}
       rowPaths={Object.fromEntries(tasks.map(task => [task.id, spacePagePath(snapshot.pages, task.id)]))}
       pages={snapshot.pages} members={members} properties={[]} values={snapshot.propertyValues}
       dependencies={snapshot.dependencies} views={[]} selectedViewId={null} onSelectView={actions.selectDatabaseView}

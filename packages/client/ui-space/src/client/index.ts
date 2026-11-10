@@ -14,6 +14,7 @@ import type {} from '@moonweaveai/dsh-client-ui-chat/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { spaceSessionHierarchy } from './session-hierarchy.ts'
+import { viewRendererKindsSource } from './view-renderer-kinds.ts'
 import { TeamsIcon } from './SpaceTeams.tsx'
 import { SpaceTeamWorkbench } from './SpaceTeamWorkbench.tsx'
 import { SpaceTeamContext, type TeamAssistantSelection, type SpaceTeamContextInjected } from './SpaceTeamContext.tsx'
@@ -28,9 +29,11 @@ import type {} from '@moonweaveai/dsh-client-resources/client'
 import { SpaceSidebar } from './SpaceSidebar.tsx'
 import { ProjectFileOpenNotice } from './ProjectFileOpenNotice.tsx'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
-import { AgentBadge, SidebarAgentIdentity, PlanMeter, SpacePage, TurnFiles, TurnIdentity } from './SpacePage.tsx'
+import { SpacePage, TurnFiles } from './SpacePage.tsx'
+import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './SpaceConversationIdentity.tsx'
 import { en, zh, type SpaceKey } from './locales.ts'
-import { createSpaceActions, SpaceScreenStore } from './store.ts'
+import { SpaceScreenStore } from './store.ts'
+import { createSpaceActions } from './space-actions.ts'
 import type { InjectFace } from '@moonweaveai/dsh-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
 import { displayPermissionPreset, type PermissionCatalog } from '@moonweaveai/dsh-permission-presets/client'
@@ -272,6 +275,7 @@ export function apply(ctx: ClientContext): void {
     void openContentReference(url).catch(reportReferenceError)
     return true
   }), 'ui-space: content link navigation')
+  const viewRendererKinds = viewRendererKindsSource(ctx.slots)
   const injection = {
     t,
     actions: createSpaceActions(store),
@@ -360,9 +364,12 @@ export function apply(ctx: ClientContext): void {
       {
         name: 'main',
         key: PANEL_ID,
-        children: { 'space.agent.conversation': { kind: 'single', scope: 'root' } },
+        children: {
+          'space.agent.conversation': { kind: 'single', scope: 'root' },
+          'space.database.view': { kind: 'single', scope: 'root' },
+        },
         locale: NS,
-        inject: () => injection,
+        inject: () => ({ ...injection, hooks: { ...injection.hooks, viewRendererKinds } }),
       },
       SpacePage,
     ),
@@ -468,3 +475,5 @@ export type SpaceInjected = InjectFace<{
   pickDirectory: () => Promise<{ id: string; title: string; path: string } | null>
   loadModels: () => Promise<ModelCatalog>
 }>
+
+export type { SpaceViewOwnerProps, SpaceViewRow } from './SpaceViewSlot.ts'

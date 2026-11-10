@@ -1374,3 +1374,4 @@
 .sessionIdentity { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: none; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .sessionIdentity > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sessionIdentity .avatar { width: 18px; height: 18px; flex: 0 0 18px; font-size: 13px; }
+.viewNotice { margin: 0; padding: 16px; font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-secondary); }
