@@ -77,6 +77,10 @@ Choose this package to control when resident agents respond to incoming events. 
 5. **Admission check.** Applies pauses and the open work-thread limit. See [Known Limitations and Deferred Work](#known-limitations-and-deferred-work) for token accounting.
 6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues a framed trigger through `agent.followup`.
 
+<a id="trigger-framing"></a>
+
+The model receives admitted triggers as one logged text block. It starts with `[DUTY TRIGGER]` and `This message is a trigger delivered to your duty <dutyId> from <origin.source>`, followed by `trust: <trust>`, `dedupe_key_json`, and `payload_json`. Image and file blocks are represented by their JSON data in the payload. Native attachment delivery requires a separate message.
+
 <a id="further-exploration"></a>
 ## Further Exploration
 
@@ -86,7 +90,7 @@ Choose this package to control when resident agents respond to incoming events. 
 <a id="model-experience"></a>
 ## Model Experience
 
-The model receives admitted triggers as one logged text block. It starts with `[DUTY TRIGGER]` and `This message is a trigger delivered to your duty <dutyId> from <origin.source>`, followed by `trust: <trust>`, `dedupe_key_json`, and `payload_json`. Image and file blocks are represented by their JSON data in the payload. Native attachment delivery requires a separate message.
+Indirectly, through framed trigger messages and relevant facts recalled for idle resident threads.
 
 #### KV Cache effect
 

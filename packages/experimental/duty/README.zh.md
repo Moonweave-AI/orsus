@@ -77,6 +77,10 @@ kind: "package-reference"
 5. **准入检查。** 应用暂停规则和打开的工作线程数上限。Token 统计见[已知限制与延期工作](#known-limitations-and-deferred-work)。
 6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将带有固定格式的触发消息排入队列。
 
+<a id="trigger-framing"></a>
+
+模型以一个写入日志的文本块接收已准入的触发消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
+
 <a id="further-exploration"></a>
 ## 延伸阅读
 
@@ -86,7 +90,7 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-模型以一个写入日志的文本块接收已准入的触发消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
+间接通过带有固定格式的触发消息，以及为常驻空闲线程召回的相关事实发挥作用。
 
 #### KV Cache 影响
 

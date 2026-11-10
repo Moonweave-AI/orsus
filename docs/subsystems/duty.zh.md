@@ -19,11 +19,11 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 3. **rule-filter。** 对（常驻 agent，duty）这一对依次检查：同一 `dedupeKey` 在 duty 的 `cooldownMs` 内已被准入，以 `duplicate` 丢弃；任何准入发生在 `cooldownMs` 内，以 `cooldown` 丢弃；时刻落在章程静默时段窗口内，则推迟；`maxActivationsPerDay` 与已配置的 `globalDailyActivationCap` 以 `daily-cap` 丢弃。上限为 0 表示关闭该检查。日期按 UTC 日期计算。
 4. **triage。** 没有通过 `setTriageHandler` 注册处理器时，该阶段为 `skip`。否则处理器收到一个 `TriageCandidate`，服务读取返回的第一个 `TriageDecision`。`act: false`，或处理器抛出异常，以 `triage-noop` 丢弃。返回的 `topicKey` 取代 duty 模板生成的键。
 5. **admission。** 依次检查：`'all'` 或该常驻 agent 存在已存储的暂停记录，以 `paused` 丢弃；章程 `budget.dailyTokenLimit` 已用尽，以 `token-cap` 丢弃；打开的工作线程数已达 `maxConcurrentThreads`，以 `concurrency-limit` 丢弃。服务从不记录 token 用量，因此不会产生 `token-cap`。
-6. **execute。** 主题键是 triage 返回的键，或把 `{dutyId}`、`{kind}`、`{topicHint}` 与 `{dedupeKey}` 代入后的 duty `topicKey.template`。`openThread` 打开或恢复线程。当该 Agent 空闲且 `ctx.memory` 可用时，服务按 payload 中各文本块拼接后的文本召回最多 `memoryRecallLimit` 条事实，并把它们作为一条以 `[resident:memory]` 开头的用户消息注入。召回失败会被忽略，也不会被记录。服务通过 `followup` 将[带有固定格式的触发消息](../../packages/experimental/duty/README.zh.md#model-experience)排入队列。Agent 正在运行时得到 `coalesced`，空闲时得到 `activated`。两者都会记录去重时间与第 3 阶段读取的激活计数。
+6. **execute。** 主题键是 triage 返回的键，或把 `{dutyId}`、`{kind}`、`{topicHint}` 与 `{dedupeKey}` 代入后的 duty `topicKey.template`。`openThread` 打开或恢复线程。当该 Agent 空闲且 `ctx.memory` 可用时，服务按 payload 中各文本块拼接后的文本召回最多 `memoryRecallLimit` 条事实，并把它们作为一条以 `[resident:memory]` 开头的用户消息注入。召回失败会被忽略，也不会被记录。服务通过 `followup` 将[带有固定格式的触发消息](../../packages/experimental/duty/README.zh.md#trigger-framing)排入队列。Agent 正在运行时得到 `coalesced`，空闲时得到 `activated`。两者都会记录去重时间与第 3 阶段读取的激活计数。
 
 <a id="trigger-message"></a>
 
-写入日志的 `duty-trigger` 来源记录 `eventId`、已准入的 `dutyId`、生产方 `source`、可选的 `ref` 和经过校验的 `trust`。历史消息缺少元数据时仍可显示为用户消息。进行信任判断的消费方必须从来源对象读取元数据，将缺少信任级别或触发器身份的消息视为不可信。
+Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 origin 复制生产方 `source` 和可选的 `ref`，并记录经过校验的 `trust`。历史消息可以缺少这些字段，仍可显示为用户消息。早期生产方复制整个 origin，其中可以包含任意字段。进行信任判断的消费方必须核实元数据来自当前的 Duty 准入逻辑，并将无法核实的消息视为不可信。
 
 推迟的决定还会设置一个内存中的定时器，在静默时段窗口结束时用同一事件再次调用 `deliver`。定时器、去重时间与激活计数只存在于内存中，重启后清空。
 
