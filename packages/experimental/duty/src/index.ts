@@ -8,7 +8,6 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-tools'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import { dutyDomainSpec } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
@@ -37,7 +36,7 @@ declare module '@moonweaveai/cordis' {
 export const name = 'duty'
 
 /** Cordis injected services. */
-export const inject = ['storageDomain', 'residents', 'sessions', 'tools']
+export const inject = ['storageDomain', 'residents', 'residentTriage', 'sessions']
 
 /** Configuration schema for the duty admission plugin. */
 export interface Config {
@@ -122,14 +121,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 
 async function start(ctx: Context, config: Config, options: DutyPluginOptions): Promise<void> {
+  const slash = config.triageModel.indexOf('/')
+  const model = await ctx.residentTriage.resolveModel(slash === -1 ? { model: config.triageModel } : {
+    provider: config.triageModel.slice(0, slash), model: config.triageModel.slice(slash + 1),
+  })
   const domain = await ctx.storageDomain.open(dutyDomainSpec)
   ctx.effect(function* () {
     yield () => domain.close()
     const residents = ctx.residents
     const memory = ctx.get('memory')
-    const triage = new DutyTriage(ctx, residents, {
+    const triage = new DutyTriage(ctx, residents, ctx.residentTriage, {
       clock: options.clock,
-      modelRoute: config.triageModel,
+      model,
       batchSize: config.triageBatchSize,
       pendingLimit: config.triagePendingLimit,
     })
@@ -147,6 +150,5 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       await triage.close()
       await service.drain()
     }
-    triage.isolateLiveAgents()
   }, 'duty.service')
 }

@@ -394,7 +394,6 @@ export class AgentRegistry extends Service {
   async create(options: CreateAgentOptions): Promise<AgentHandle> {
     const ownerCtx = this.ctx
     const sessions = ownerCtx.get('sessions')
-    sessions?.assertUse(options.sessionId, 'open')
     const forkSource = options.meta?.parentSession
     if (options.meta?.isSeeded === true && forkSource !== undefined) {
       sessions?.assertUse(forkSource, 'fork')
@@ -406,7 +405,8 @@ export class AgentRegistry extends Service {
     const { target } = this.requireFactory()
     const receiver = getTraceable(ownerCtx, target)
     // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver
-    return Reflect.apply(target.createAgent, receiver, [ownerCtx, options])
+    const create = (): Promise<AgentHandle> => Reflect.apply(target.createAgent, receiver, [ownerCtx, options])
+    return sessions === undefined ? create() : sessions.withPersistenceWrite(options.sessionId, 'create', create)
   }
 
   /**
@@ -419,11 +419,12 @@ export class AgentRegistry extends Service {
    */
   async resume(options: ResumeAgentOptions): Promise<AgentHandle> {
     const ownerCtx = this.ctx
-    ownerCtx.get('sessions')?.assertUse(options.resumeSessionId, 'open')
+    const sessions = ownerCtx.get('sessions')
     const { target } = this.requireFactory()
     const receiver = getTraceable(ownerCtx, target)
     // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver
-    return Reflect.apply(target.resume, receiver, [ownerCtx, options])
+    const resume = (): Promise<AgentHandle> => Reflect.apply(target.resume, receiver, [ownerCtx, options])
+    return sessions === undefined ? resume() : sessions.withPersistenceWrite(options.resumeSessionId, 'resume', resume)
   }
 
   /**

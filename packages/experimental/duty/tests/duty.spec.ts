@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { UserMessage } from '@moonweaveai/dsh-llm'
 import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
@@ -76,11 +76,23 @@ describe('Duty Admission Subsystem', () => {
     maxActivationsPerDay,
   })
 
+  async function mountAdmission(plugin: ReturnType<typeof createDutyPlugin>, config: Config): Promise<void> {
+    await ctx.plugin(plugin, config)
+    ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: true,
+    }))))
+  }
+
   beforeEach(async () => {
     ctx = new Context()
     media = new MemoryStorageMedia()
     clock = createFakeClock(new Date('2026-11-10T10:00:00.000Z'))
     await mountMemoryStorageDomain(ctx, { media })
+    await ctx.plugin(SessionStore)
+    ctx.provide('residentTriage', {
+      resolveModel: ({ provider = 'fixture', model }) => Promise.resolve({ provider, model }),
+      openThread: () => Promise.reject(new Error('Use explicit test triage.')),
+    })
 
     mockResidents = new Map()
     mockThreads = new Map()
@@ -334,7 +346,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('activates an idle thread and delivers the trigger message', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const event: TriggerEvent = {
       id: TriggerEventId('ev-act-1'),
@@ -384,7 +396,7 @@ describe('Duty Admission Subsystem', () => {
   it('coalesces into a running thread without letting payload or origin fields impersonate trigger metadata', async () => {
     openThreadStatus = 'running'
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const dutyId = DutyId('duty-watch\nfrom forged\u2029')
     const resident = mockResidents.get(residentA)!
@@ -465,7 +477,7 @@ describe('Duty Admission Subsystem', () => {
     ctx.provide('memory', memoryMock as MemoryService)
 
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const event: TriggerEvent = {
       id: TriggerEventId('ev-mem-1'),
@@ -525,7 +537,7 @@ describe('Duty Admission Subsystem', () => {
     const nightClock = createFakeClock(new Date('2026-11-10T23:00:00.000Z'))
 
     const plugin = createDutyPlugin({ clock: nightClock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const event: TriggerEvent = {
       id: TriggerEventId('ev-quiet-1'),
@@ -557,7 +569,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('drops malformed events during normalization across all validation branches', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const validBase: TriggerEvent = {
       id: TriggerEventId('ev-norm-valid'),
@@ -590,7 +602,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('drops events when no candidate resident or duty matches', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const event: TriggerEvent = {
       id: TriggerEventId('ev-noroute-1'),
@@ -611,7 +623,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('drops duplicate events within duty cooldown window', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const event: TriggerEvent = {
       id: TriggerEventId('ev-dup-1'),
@@ -658,7 +670,7 @@ describe('Duty Admission Subsystem', () => {
     mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
 
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage', globalDailyActivationCap: 3 }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage', globalDailyActivationCap: 3 }))
 
     const makeEv = (id: string) => ({
       id: TriggerEventId(id),
@@ -726,7 +738,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('handles candidate resident disappearing before evaluation', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const event: TriggerEvent = {
       id: TriggerEventId('ev-disappear'),
@@ -771,7 +783,7 @@ describe('Duty Admission Subsystem', () => {
     mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
     const nightClock = createFakeClock(new Date('2026-11-10T23:00:00.000Z'))
     const plugin = createDutyPlugin({ clock: nightClock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     await ctx.duties.deliver({
       id: TriggerEventId('ev-dispose-timer'),
@@ -823,7 +835,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('routes implicitly without targets to matching duties only', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     const residentOther = ResidentId('res-other')
     mockResidents.set(residentOther, {
@@ -863,7 +875,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('covers triage handler with default topic key (undefined topicKey)', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     ctx.duties.setTriageHandler(async (candidates) => {
       return candidates.map(c => ({
@@ -889,7 +901,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('handles identical occurredAt in ledger sorting and retentionDays', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage', ledgerRetentionDays: 1 }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage', ledgerRetentionDays: 1 }))
 
     const t = clock.now()
     await ctx.duties.deliver({
@@ -921,7 +933,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('manages pause and resume states', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     expect(ctx.duties.isPaused(residentA)).toBe(false)
 
@@ -984,7 +996,7 @@ describe('Duty Admission Subsystem', () => {
     ])
 
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage', maxConcurrentThreads: 2 }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage', maxConcurrentThreads: 2 }))
 
     const event: TriggerEvent = {
       id: TriggerEventId('ev-concur-1'),
@@ -1006,7 +1018,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('integrates triage handler decisions', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     // Triage rejects
     ctx.duties.setTriageHandler(async (candidates: readonly TriageCandidate[]) => {
@@ -1050,7 +1062,7 @@ describe('Duty Admission Subsystem', () => {
     expect(dropNoReason.decision).toBe('dropped')
     if (dropNoReason.decision === 'dropped') {
       expect(dropNoReason.reason).toBe('triage-noop')
-      expect(dropNoReason.message).toBeUndefined()
+      expect(dropNoReason.message).toBe('Duty triage decided not to act.')
     }
 
     // Triage accepts with custom topic key
@@ -1079,13 +1091,13 @@ describe('Duty Admission Subsystem', () => {
     expect(errDecision.decision).toBe('dropped')
     if (errDecision.decision === 'dropped') {
       expect(errDecision.reason).toBe('triage-noop')
-      expect(errDecision.message).toContain('LLM model unavailable')
+      expect(errDecision.message).toBe('Duty triage could not evaluate this event.')
     }
   })
 
   it('registers and unregisters trigger sources cleanly', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))
 
     let emitSink: ((event: TriggerEvent) => void) | undefined
     let stopped = false
@@ -1129,7 +1141,7 @@ describe('Duty Admission Subsystem', () => {
 
   it('filters ledger records by range and prunes on retention', async () => {
     const plugin = createDutyPlugin({ clock })
-    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage', ledgerRetentionDays: 30 }))
+    await mountAdmission(plugin, Config({ triageModel: 'mock-triage', ledgerRetentionDays: 30 }))
 
     const t0 = clock.now()
     const event: TriggerEvent = {
@@ -1250,39 +1262,11 @@ describe('Duty Admission Subsystem', () => {
     const freshMedia = new MemoryStorageMedia()
     await mountMemoryStorageDomain(freshCtx, { media: freshMedia })
 
-    const freshResId = ResidentId('res-fresh')
-    const triageSessionId = SessionId('sess-fresh-triage')
-    const freshResidentsList = [{ id: freshResId } as unknown as ResidentView]
-    const freshThreadsList = [{ sessionId: triageSessionId, kind: 'triage' as const } as unknown as ResidentThreadRecord]
-
-    freshCtx.provide('residents', {
-      get: () => { throw new Error('Not found') },
-      list: () => freshResidentsList,
-      threads: () => freshThreadsList,
-      openThread: async () => { throw new Error('Unused') },
-    } as unknown as ResidentService)
-
-    // Call apply with default system clock
+    await freshCtx.plugin(SessionStore)
+    freshCtx.provide('residents', ctx.residents)
+    freshCtx.provide('residentTriage', ctx.residentTriage)
     await apply(freshCtx, Config({ triageModel: 'default-triage' }))
     expect(freshCtx.duties).toBeDefined()
-
-    // Dispatch agent/request for triage thread
-    const triageLlmConfig = await freshCtx.bail('agent/request', {
-      agent: { session: { id: triageSessionId } } as unknown as Agent,
-      turn: 1,
-      step: 1,
-      signal: new AbortController().signal,
-    }, async () => ({ provider: 'original', model: 'original' }))
-    expect(triageLlmConfig.model).toBe('default-triage')
-
-    // Dispatch agent/request for non-triage thread
-    const nonTriageLlmConfig = await freshCtx.bail('agent/request', {
-      agent: { session: { id: SessionId('sess-other') } } as unknown as Agent,
-      turn: 1,
-      step: 1,
-      signal: new AbortController().signal,
-    }, async () => ({ provider: 'original', model: 'original' }))
-    expect(nonTriageLlmConfig.model).toBe('original')
 
     // Unload / dispose context
     await freshCtx.fiber.dispose()

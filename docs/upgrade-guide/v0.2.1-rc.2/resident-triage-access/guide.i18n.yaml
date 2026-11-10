@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.md
+/:
+  en: bee8c4839d8f2cbb
+  zh: 97874239fe0896de
+/accessing-resident-triage-sessions:
+  en: fc77ea42f6158b89
+  zh: 1c6fc7dad6e997e8
+/accessing-resident-triage-sessions/change:
+  en: b00bde4361ae8e58
+  zh: 5953037f50500d47
+/accessing-resident-triage-sessions/migration:
+  en: f3c5b3cc4ad181a4
+  zh: 47b62fe4484b86bc

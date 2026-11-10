@@ -1,11 +1,15 @@
 /** Resident threads: per-key serialization, main uniqueness, cold resume after restart, and idle close. */
 
 import { describe, expect, it, vi } from 'vitest'
+import { readFile, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
 import { agentEvents } from '@moonweaveai/dsh-agent'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId, SessionSeq, SessionUseDenied } from '@moonweaveai/dsh-session'
+import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
@@ -77,13 +81,57 @@ describe('openThread', () => {
     const id = await provisioned(host)
     const [work, triage, maintenance] = await Promise.all([
       host.ctx.residents.openThread(id, TopicKey('feature/a')),
-      host.ctx.residents.openThread(id, TopicKey('triage:2026-11-08')),
+      host.ctx.residentTriage.openThread(id, '2026-11-08', {
+        model: {}, signal: new AbortController().signal, setup: () => undefined,
+      }),
       host.ctx.residents.openThread(id, TopicKey('maintenance:2026-11-08')),
     ])
-    expect(new Set([work.id, triage.id, maintenance.id]).size).toBe(3)
+    expect(new Set([work.id, triage.agent.id, maintenance.id]).size).toBe(3)
     expect(threadsOf(host, id).map(record => [record.topicKey, record.kind])).toEqual([
       ['feature/a', 'work'], ['maintenance:2026-11-08', 'maintenance'], ['triage:2026-11-08', 'triage'],
     ])
+  })
+
+  it('rejects configured startup without the Resident owner before either Session or Agent publishes', async () => {
+    const disk = await makeDisk()
+    const ctx = new Context()
+    try {
+      await mountAgentLoopTestDependencies(ctx)
+      await ctx.plugin(JsonlSessionPersistence, { root: disk.sessions, compression: 'none' })
+      const id = SessionId('resident-11111111-1111-4111-8111-111111111111')
+      const stop = ctx.sessions.registerUseAuthority('resident', request =>
+        request.sessionId === id ? { allowed: true } : undefined)
+      const handle = await ctx.sessionPersistence.create(ctx.sessions.prepare(id).header)
+      try {
+        await handle.append([{ type: 'turn/start', seq: SessionSeq(0), time: 1, data: { turn: 1 } }])
+      } finally {
+        await handle.close()
+      }
+      await stop()
+      const artifact = (await readdir(disk.sessions, { recursive: true })).find(path => path.endsWith('.jsonl'))
+      if (artifact === undefined) throw new Error('expected the interrupted Session to be durable')
+      const path = join(disk.sessions, artifact)
+      const before = await readFile(path)
+      const rejected = Promise.withResolvers<Error>()
+      const publishedSession = vi.fn()
+      const publishedAgent = vi.fn()
+      ctx.on('session/created', publishedSession)
+      ctx.on('agent/created', publishedAgent)
+      ctx.on('agent-loop/config-start-failed', ({ sessionId, error }) => {
+        if (sessionId === id && error instanceof Error) rejected.resolve(error)
+      })
+      await ctx.plugin(AgentLoop, { agents: [{ id: 'protected-resume', resumeSessionId: id }] })
+
+      expect(await rejected.promise).toBeInstanceOf(SessionUseDenied)
+      expect(ctx.agents.get(id)).toBeUndefined()
+      expect(ctx.sessions.get(id)).toBeUndefined()
+      expect(publishedSession).not.toHaveBeenCalled()
+      expect(publishedAgent).not.toHaveBeenCalled()
+      expect(await readFile(path)).toEqual(before)
+      expect(await storedEvents(ctx, id)).toEqual([expect.objectContaining({ type: 'turn/start' })])
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it('records the charter preset on the new Session', async () => {
@@ -338,7 +386,10 @@ describe('idle close', () => {
   it('keeps main, triage, and maintenance threads open', async () => {
     const host = await bootHost(await makeDisk())
     const id = await provisioned(host)
-    for (const key of ['main', 'triage:2026-11-08', 'maintenance:2026-11-08']) await host.ctx.residents.openThread(id, TopicKey(key))
+    for (const key of ['main', 'maintenance:2026-11-08']) await host.ctx.residents.openThread(id, TopicKey(key))
+    await host.ctx.residentTriage.openThread(id, '2026-11-08', {
+      model: {}, signal: new AbortController().signal, setup: () => undefined,
+    })
     await host.clock.advance(3 * IDLE)
     expect(threadsOf(host, id).every(record => record.state === 'open')).toBe(true)
   })
