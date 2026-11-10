@@ -183,3 +183,25 @@ it('rejects a standalone episode substituted under the original extraction id', 
     db.close()
   }
 })
+
+it('rejects two copies of one receipt fact id when the extraction committed two facts', async () => {
+  const dshHome = await tempHome()
+  const { ctx, memory } = await mount({ dshHome, path: 'evidence.sqlite' })
+  const input: MemoryExtraction = {
+    ...batch,
+    facts: [...batch.facts, { statement: 'Ada shared the result.', entities: ['Ada'], validFrom: day(2), trust: 'untrusted' }],
+  }
+  const { facts } = await memory.commitExtraction(input)
+  expect(new Set(facts).size).toBe(2)
+  await expect(ctx.memoryExtractionEvidence.verifyCommittedExtraction(input)).resolves.toBe(true)
+
+  const db = new DatabaseSync(join(dshHome, 'evidence.sqlite'))
+  try {
+    db.prepare('UPDATE extraction_receipts SET fact_ids = ? WHERE id = ?').run(JSON.stringify([facts[0], facts[0]]), input.id)
+    await expect(ctx.memoryExtractionEvidence.verifyCommittedExtraction(input))
+      .rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
+    expect(db.prepare('SELECT COUNT(*) AS n FROM facts').get()).toEqual({ n: 2 })
+  } finally {
+    db.close()
+  }
+})

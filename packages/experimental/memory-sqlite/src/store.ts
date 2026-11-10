@@ -106,7 +106,7 @@ export class MemoryStore {
    * nothing is stored or invalidated.
    */
   insertFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
-    runInTransaction(this.db, () => this.writeFact(id, write, createdAt, vector))
+    runInTransaction(this.db, () => { this.writeFact(id, write, createdAt, vector) })
   }
 
   private writeFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
@@ -324,7 +324,7 @@ export class MemoryStore {
    * @param createdAt - recording time in epoch milliseconds.
    */
   insertEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
-    runInTransaction(this.db, () => this.writeEpisode(id, episode, createdAt))
+    runInTransaction(this.db, () => { this.writeEpisode(id, episode, createdAt) })
   }
 
   private writeEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
@@ -348,13 +348,15 @@ export class MemoryStore {
       AND e.summary = ? AND e.commitments = ?
       AND CASE WHEN json_valid(r.fact_ids) THEN
         json_type(r.fact_ids) = 'array' AND json_array_length(r.fact_ids) = ?
-        AND NOT EXISTS (SELECT 1 FROM json_each(r.fact_ids) WHERE type <> 'text' OR value = '')
+        AND (
+          SELECT COUNT(DISTINCT value) FROM json_each(r.fact_ids) WHERE type = 'text' AND value <> ''
+        ) = ?
       ELSE 0 END
     ) AS matches
     FROM episodes e JOIN extraction_receipts r ON r.id = e.id
     WHERE e.resident = ? AND e.id = ?`).get(
       digest, episode.session, episode.fromSeq, episode.toSeq, episode.summary,
-      encodeEpisodeCommitments(episode.commitments), expected.facts.length, episode.resident, expected.id,
+      encodeEpisodeCommitments(episode.commitments), expected.facts.length, expected.facts.length, episode.resident, expected.id,
     )
     if (row === undefined) return false
     if (row['matches'] !== 1) {
