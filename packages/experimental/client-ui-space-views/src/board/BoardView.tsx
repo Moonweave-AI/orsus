@@ -36,6 +36,11 @@ const STATUS_LABELS: Readonly<Record<string, SpaceBoardKey>> = {
   done: 'status.done', cancelled: 'status.cancelled',
 }
 
+function statusLabel(t: Translate, status: string): string {
+  const key = STATUS_LABELS[status]
+  return key !== undefined ? t(key) : status
+}
+
 function normalizeMembers(inputs: readonly BoardMemberInput[]): readonly BoardMemberOption[] {
   return inputs.map((item) => {
     if ('ref' in item) {
@@ -190,7 +195,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
     const memberProp = properties.find(p => p.type === 'member')
     const personProp = properties.find(p => p.type === 'person')
 
-    let targetPropId = databaseSystemFields.assignee
+    let targetPropId: string = databaseSystemFields.assignee
     let text = ''
     let prev: string | null = null
 
@@ -459,7 +464,7 @@ function CardItem({
       <div className={css.cardFooter}>
         {row.status !== null && (
           <span className={css.tag}>
-            {STATUS_LABELS[row.status] !== undefined ? t(STATUS_LABELS[row.status]) : row.status}
+            {statusLabel(t, row.status)}
           </span>
         )}
 

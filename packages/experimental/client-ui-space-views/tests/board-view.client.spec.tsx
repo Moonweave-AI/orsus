@@ -31,7 +31,7 @@ function makeView(patch: Partial<View> = {}): View {
   }
 }
 
-function makeRow(id: string, patch: Partial<SpaceViewRow> = {}): SpaceViewRow {
+function makeRow(id: string, patch: Partial<Omit<SpaceViewRow, 'status'>> & { readonly status?: string | null } = {}): SpaceViewRow {
   return {
     id, spaceId: 's', parentId: 'db', title: `Task ${id}`, status: null, assigneeAgentId: null, createdBy: null,
     createdAt: '', updatedAt: '', lifecycle: 'active', ...patch,
@@ -308,7 +308,7 @@ describe('BoardView', () => {
   it('supports drag to change column on select property', async () => {
     const onCell = vi.fn(async () => true)
     const selectProps: SpaceViewOwnerProps['properties'] = [
-      { id: 'cat', name: 'Category', type: 'select', options: [{ id: 'opt1', name: 'Frontend' }, { id: 'opt2', name: 'Backend' }] },
+      { id: 'cat', name: 'Category', type: 'select' },
     ]
     const selectRows = [
       makeRow('x', { status: 'active' }),
@@ -374,7 +374,7 @@ describe('BoardView', () => {
   it('renders noValue label for empty column and empty swimlane value', () => {
     const row = makeRow('empty-row', { status: 'custom' })
     const props: SpaceViewOwnerProps['properties'] = [
-      { id: 'cat', name: 'Category', type: 'select', options: [{ id: '', name: '' }, { id: 'custom', name: 'Custom' }] },
+      { id: 'cat', name: 'Category', type: 'select' },
     ]
     const vals: SpaceViewOwnerProps['values'] = [
       { id: 'v1', pageId: 'empty-row', propertyId: 'cat', text: '' },
