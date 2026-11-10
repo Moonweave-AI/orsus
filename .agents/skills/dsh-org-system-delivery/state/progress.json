@@ -86,14 +86,10 @@
   "U1-4",
   "board-typefix",
   "resident-profile-host",
-  "board-casts-fix"
+  "board-casts-fix",
+  "U1-6"
  ],
  "inProgress": {
-  "U1-6": {
-   "branch": "org/P1/U1-6",
-   "worktree": "../cantilune-org-worktrees/U1-6",
-   "note": "Builder started 2026-11-09 by the sole Lead (session d89f5c)."
-  },
   "P1-B10": {
    "branch": "org/P1/P1-B10",
    "worktree": "../cantilune-org-worktrees/P1-B10",
@@ -298,7 +294,8 @@
   "2026-11-09 Lead handover confirmed by owner: session d89f5c is the sole Lead; peer session stood down (no running work). Integration doc-sync run: 40/43 gates passed; regenerated stale cordis catalog, client slot catalog and event/graph docs after the U1-2/U1-3/U1-4 merges, and documented four store-types exports. Started U1-6 and resumed resident-profile-host. Unverified on the integrated tip: build:check, full test:coverage with the ratchet verifier, the two binary-rpc.host.spec failures that also fail on a clean checkout, independent review evidence for the merges of space-peer-auth, U1-2, U1-3, U1-4 and removed-ai-comment-reply (review notes exist under state/reviews).",
   "2026-11-09 board-typefix merged: org/integration client compiler was red after the U1-4 merge (BoardView.tsx and model.ts type errors, plus a client spec importing scripts/coverage-partitions.ts). Fixed behavior-preserving without casts or ignores; typecheck 5/5 gates on integration, board package 102 tests at 100% coverage, verify-client-ui-i18n and build:artifacts pass. The fix was not independently reviewed. build:check on integration and the full test:coverage with the ratchet verifier are still not run.",
   "2026-11-09 resident-profile-host merged (branch org/P1/resident-profile-host): Typert residentProfile controller with exact per-operation key allowlist, uniform not-found for unknown and foreign-Space residents, listFacts cap of 100, correctFact in a single UPDATE, threads() projection, charter drafts inert until approval. Independent review requested changes (B1 existence oracle, B2 key allowlist and type checks, B3 uncapped limit); all fixed and the Lead checked the authorize order and the allowlist in the code, but no second independent review pass was run. Checks: resident-profile-controller, memory, memory-sqlite and resident specs 406/406 on integration, typecheck 5/5 and build:artifacts, build:check by the builder, doc-sync 43/43 by the builder. Known limitation: a grant revocation racing a draftCharter write is not caught. Started P1-B10 and U1-5.",
-  "2026-11-09 board-casts-fix merged: replaced two `as unknown` casts in the U1-4 board spec with typed empty FileList and DataTransferItemList fakes; verify-no-unknown-casts passes, typecheck 5/5, board package 102 tests at 100% coverage, verify-client-ui-i18n passes. Not independently reviewed (test-only)."
+  "2026-11-09 board-casts-fix merged: replaced two `as unknown` casts in the U1-4 board spec with typed empty FileList and DataTransferItemList fakes; verify-no-unknown-casts passes, typecheck 5/5, board package 102 tests at 100% coverage, verify-client-ui-i18n passes. Not independently reviewed (test-only).",
+  "2026-11-09 U1-6 merged (branch org/P1/U1-6): benchmarks/space-views with 2,000 seeded rows, list scroll and board drag frame-time and task-time budgets (list/board frame p95 45 ms, max 88 ms, list task 15 ms, board task 4 ms, board drop commit 88 ms). Independent review approved with no blocking findings; reviewer ran the bench 3/3. Non-blocking notes kept: it bundles src with its own Vite build instead of the shared Web scaffold (README justifies it), vite/react are not declared in benchmarks/package.json (watch the hygiene job), the budgets were calibrated on one loaded arm64 laptop so the list task-time budget may flake on slower CI runners, board regression sensitivity is weak and the README says so, temp directories can leak if the run is killed, and cpuMs endpoints include a constant frame wait. Not run by the Lead: the benchmark on integration, hygiene after the merge."
  ],
  "extra": {
   "clock-port-1": {
