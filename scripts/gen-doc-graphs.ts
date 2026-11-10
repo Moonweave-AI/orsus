@@ -1634,6 +1634,8 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
   lines.push(
     'This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.',
     '',
+    'The [Duty package](../packages/experimental/duty/README.md) queues messages with the `duty-trigger` source through the Agent inbox. Session records each accepted message as `user/message`. Model assembly reads it through Session projection, and the SDKs preserve its data in raw `session.event` notifications. See [Duty admission](subsystems/duty.md#trigger-message) for metadata and historical records.',
+    '',
   )
   const rows = ['| Event | Mode | Declared in | Dispatchers | Listeners |', '| --- | --- | --- | --- | --- |']
   for (const event of [...events].sort((a, b) => a.name.localeCompare(b.name))) {

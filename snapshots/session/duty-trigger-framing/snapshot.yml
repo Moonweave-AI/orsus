@@ -1,0 +1,10 @@
+version: 1
+scenario: duty-trigger-framing
+profile: headless
+composition: default
+recording: authored
+header:
+  class: duty-trigger-framing
+  pin: true
+  systemPromptSource: text-turn
+  toolSchemasSource: text-turn

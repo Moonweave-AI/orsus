@@ -92,18 +92,14 @@
   "U1-5",
   "P1-Q1",
   "P2-B1",
-  "duty-docs-fix"
+  "duty-docs-fix",
+  "P2-B3"
  ],
  "inProgress": {
   "U2-5": {
    "branch": "org/P2/U2-5",
    "worktree": "../cantilune-org-worktrees/U2-5",
    "note": "Activity renderer owns the saved-view wiring in ui-space SpaceViewSlot, SpacePage, SpaceTeamActivity, SpaceDatabaseView, view creation and locales, plus client-ui-space-views renderer registration, package docs and owning tests. Use existing authorized Teams resource. Ledger and Session targets require verified producer data."
-  },
-  "P2-B3": {
-   "branch": "org/P2/P2-B3",
-   "worktree": "../cantilune-org-worktrees/P2-B3",
-   "note": "Stacked on the Duty documentation candidate. Own framing and runtime delivery of trusted source metadata. Lead coordinates persistence acknowledgement and SDK projections."
   },
   "P2-B6": {
    "branch": "org/P2/P2-B6",
@@ -120,35 +116,27 @@
    "worktree": "../cantilune-org-worktrees/U2-4",
    "note": "Owner approved handing off the existing session.search shortcut when the palette is installed, with user overrides and supported platform defaults retained, plus scoped command and Space search contributions."
   },
+  "P2-B5": {
+   "branch": "org/P2/P2-B5",
+   "worktree": "../cantilune-org-worktrees/P2-B5",
+   "note": "Owner approved actual-effect checks. First slice owns an opt-in synchronous body guard and immutable tool identity in core/tools, then effect policy. Lead coordinates producer trust and inbox durability."
+  },
   "P2-B2": {
    "branch": "org/P2/P2-B2",
    "worktree": "../cantilune-org-worktrees/P2-B2",
-   "note": "Rebuild the retained draft on Duty documentation. Own triage, index and service wiring and named triage tests. P2-B3 owns execution, framing, and shared replay files."
+   "note": "Owner directed a single rule for retained and new triage threads. First slice owns common pre-open and pre-fork policy plus scoped tests. Resident wiring waits for P2-B6 metadata integration."
   }
  },
- "parked": {
-  "P2-B5": {
-   "condition": 6,
-   "branch": "org/P2/P2-B5",
-   "worktree": "../cantilune-org-worktrees/P2-B5",
-   "evidence": "Preparation-only guard can miss revocation before the tool body. Archived bindings, indirect shell, mutable filesystem roots, direct PTC, and inaccurate L3 reports are unresolved.",
-   "decision": "Require current authorization at actual execution and stable effect scope enforced by the backend.",
-   "recommendation": "reviews/P2-B5-effect-boundary.md"
-  },
-  "P2-B8": {
-   "condition": 6,
-   "branch": "org/P2/P2-B8",
-   "worktree": "../cantilune-org-worktrees/P2-B8",
-   "evidence": "Extracted free text cannot verify an active Space recipient or authorize an actionable commitment. The current human resolver is global.",
-   "decision": "Require exact evidence and authenticated Space approval before candidate promotion, and scoped verification on the explicit tool.",
-   "recommendation": "reviews/P2-B8-authorized-promotion.md"
-  }
- },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)",
-  "G1": "passed (all criteria verified 2026-11-10)"
+  "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
+  "2026-11-10 P2-B3 merged after exact independent review and Lead checks: build:artifacts 7/7, build:check 2/2, doc-sync 43/43, 28 Duty tests at 100% per-file V8, one keyless Session replay, and one projection test each for TypeScript and Python SDK. New Session generations only.",
+  "2026-11-10 Owner directed one Resident-owned triage policy for existing and new Sessions, including refusal at ordinary resume and fork before seeding. P2-B2 is unparked and queued behind serialized Resident changes. Existing Session data stays in place.",
+  "2026-11-10 P2-B2 guarded runtime has a local checkpoint and is parked for durable ownership and fork policy. P2-B5 resumes with the opt-in core tool body guard.",
+  "2026-11-10 Owner approved actual-effect autonomy checks, scoped authorized commitment promotion, and U2 recordings with a real local Web Host, isolated test data and zero model calls. B5 and B8 are unparked. The Lead serializes B5 behind verified Duty trust and inbox authority, and B8 behind the shared resident binding repair.",
   "2026-11-10 P2-B5 and P2-B8 parked under stop condition 6 with tested local checkpoints. P2-B2 resumes with an exact deny-all-tools triage route and production batching.",
   "2026-11-10 P2-B1 merged: duty admission pipeline and trigger registry in @moonweaveai/dsh-experimental-duty; 6-stage admission pipeline (route, rule-filter, quiet-hours, triage, admission-check, execute), 5-field cron quiet hours evaluation with timezone support, cooldowns and caps, trigger source registry with scoped effect disposers, memory recall injection, and queryable SQLite/KvTable admission ledger; 100% per-file test coverage (28/28 tests passed), 0 oxlint errors/warnings, build:artifacts, build:check, and 21 test:docs gates passed; independent review approved (APPROVED); merged into org/integration and pushed.",
   "2026-11-09 U1-4 merged: Board view renderer in client-ui-space-views with status columns, swimlanes, WIP overflow alerts, drag-to-column, drag-to-assign avatar with execution confirmation; 100% per-file coverage on all board source files, 102/102 tests passed, 0 oxlint warnings/errors, 21 doc-sync gates passed; independent review approved (READY FOR MERGE).",
@@ -1355,6 +1343,10 @@
   "P1-space-private-invariant-policy": "reviews/space-reference-nonempty-projection-proposed.md",
   "P2-B6": "reviews/P2-B6-resume-decision.md",
   "P2-B9": "reviews/P2-B9-resume-decision.md",
-  "U2-4": "reviews/U2-4-resume-decision.md"
+  "U2-4": "reviews/U2-4-resume-decision.md",
+  "P2-B5": "reviews/P2-B5-effect-boundary.md",
+  "P2-B8": "reviews/P2-B8-authorized-promotion.md",
+  "U2-keyless-recording": "reviews/U2-keyless-recording.md",
+  "P2-B2": "reviews/P2-B2-triage-ownership.md"
  }
 }
