@@ -75,7 +75,11 @@ kind: "package-reference"
 3. **规则过滤 (Rule Filter)：** 应用去重、冷却、静默时段（推迟到窗口结束）以及 duty 与全局每日激活上限。
 4. **分流。** 通过 `setTriageHandler` 设置的处理器决定是否采取行动，并可提供主题键。没有注册处理器时跳过该阶段。
 5. **准入检查。** 应用暂停规则和打开的工作线程数上限。Token 统计见[已知限制与延期工作](#known-limitations-and-deferred-work)。
-6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将事件 payload 排入队列。
+6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将带有固定格式的触发消息排入队列。
+
+<a id="trigger-framing"></a>
+
+模型以一个写入日志的文本块接收已准入的触发消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -86,11 +90,11 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-间接通过准入的事件内容以及为常驻空闲线程召回的相关事实发挥作用。
+间接通过带有固定格式的触发消息，以及为常驻空闲线程召回的相关事实发挥作用。
 
 #### KV Cache 影响
 
-Duty 准入按原样将事件 payload 排入队列。召回得到事实时，本包会另加一条以 `[resident:memory]` 开头并写入日志的消息。准入的内容和召回的事实会计入请求 token，并可能影响缓存复用。
+召回得到事实时，本包会另加一条以 `[resident:memory]` 开头并写入日志的消息。触发消息和召回的事实会计入请求 token，并可能影响缓存复用。
 
 ## 已知限制与延期工作
 

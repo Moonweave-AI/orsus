@@ -1,0 +1,3 @@
+- insert:
+    - id: duty-trigger-fixture
+      name: './duty-trigger.fixture.ts'
