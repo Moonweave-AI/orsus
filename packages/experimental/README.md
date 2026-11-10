@@ -72,6 +72,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-space-views`](client-ui-space-views/README.md) | Renderer slot and install notice for Space saved view kinds | — |
 | [`memory`](memory/README.md) | Resident memory Service Definition: valid-time facts, trust levels, and as-of recall | `ctx.memory` |
 | [`memory-sqlite`](memory-sqlite/README.md) | SQLite provider for `ctx.memory`: valid-time facts, FTS5 recall, nightly consolidation, optional vector index | `ctx.memory` |
+| [`duty`](duty/README.md) | Duty admission pipeline, trigger sources, quiet hours gating, and admission ledger | `ctx.duties` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
 | [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |

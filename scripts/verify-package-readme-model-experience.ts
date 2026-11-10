@@ -87,6 +87,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/workspace/space': { kind: 'indirect', reason: 'The ledger stores pages and agent instructions; the space controller admits mention prompts.' },
   'packages/experimental/resident-profile-controller': { kind: 'none', reason: 'The controller serves human Remote RPCs and registers no model prompts or tools; resident Sessions see charters and memory only through the resident and memory packages.' },
   'packages/experimental/space-peer-auth': { kind: 'none', reason: 'The plugin binds browser unary authentication and contributes no model inputs or tools.' },
+  'packages/experimental/duty': { kind: 'indirect', reason: 'The admission pipeline delivers trigger messages to resident threads; the resident agent presets and model providers own prompt assembly.' },
   'packages/shell/shell-env': { kind: 'indirect', reason: 'The env service exposes managed DSH_* facts through the shell tools (dsh-tool-bash/dsh-tool-pwsh); it registers no prompt or schema of its own.' },
   'packages/shell/bash-local': { kind: 'indirect', reason: 'The executor backend delegates model rendering to dsh-tool-bash.' },
   'packages/shell/pwsh-local': { kind: 'indirect', reason: 'The executor backend delegates model rendering to dsh-tool-pwsh.' },

@@ -1,0 +1,280 @@
+/**
+ * Duty admission vocabulary: branded ids, trigger events, admission decisions,
+ * and ledger types for resident agents.
+ * @module @moonweaveai/dsh-experimental-duty/types
+ */
+
+import type { Branded } from '@moonweaveai/dsh-brand'
+import type { ContentBlock } from '@moonweaveai/dsh-llm'
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type {
+  DutyId, MemberRef, ResidentId, TopicKey,
+} from '@moonweaveai/dsh-experimental-resident/types'
+
+export type { DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+
+/** Identifies one trigger event submitted to the admission pipeline. */
+export type TriggerEventId = Branded<'TriggerEventId'>
+
+/**
+ * Brand a trigger event id.
+ * @param value - id string minted by the event producer or caller.
+ * @returns the same string with its compile-time brand.
+ */
+export function TriggerEventId(value: string): TriggerEventId {
+  return value as TriggerEventId
+}
+
+/** Origin details of a trigger event. */
+export interface TriggerEventOrigin {
+  /** Machine-readable name of the producing source. */
+  readonly source: string
+  /** Optional source-relative reference, such as a webhook delivery id or space page id. */
+  readonly ref?: string | undefined
+}
+
+/**
+ * How far the origin of a trigger event is trusted.
+ * - `verified`: confirmed by a human or trusted system.
+ * - `internal`: produced by the harness or local platform.
+ * - `untrusted`: external input (webhooks, internet feeds, external messages).
+ */
+export type TriggerTrust = 'verified' | 'internal' | 'untrusted'
+
+/** One event submitted to the duty admission pipeline. */
+export interface TriggerEvent {
+  /** Unique id for this event instance. */
+  readonly id: TriggerEventId
+  /** Category or trigger kind matching duty trigger specifications. */
+  readonly kind: string
+  /** Producing source details. */
+  readonly origin: TriggerEventOrigin
+  /** Origin trust level. */
+  readonly trust: TriggerTrust
+  /** Deduplication key checked within duty cooldown windows. */
+  readonly dedupeKey: string
+  /** When the event occurred in the outside world or at source. */
+  readonly occurredAt: Date
+  /** Message blocks carried by this trigger event. */
+  readonly payload: readonly ContentBlock[]
+  /** Optional explicit recipient residents; when omitted, routed by subscriptions and duties. */
+  readonly targets?: readonly ResidentId[] | undefined
+  /** Optional hint used when deriving thread topic keys. */
+  readonly topicHint?: string | undefined
+}
+
+/**
+ * An event producer that registers with the duty service as an effect.
+ */
+export interface TriggerSource {
+  /** Trigger kind emitted by this source. */
+  readonly kind: string
+  /** Human-readable description of this source instance. */
+  describe(): string
+  /**
+   * Start producing events.
+   * @param emit - sink to deliver emitted events to the admission pipeline.
+   * @returns unregister / stop disposer.
+   */
+  start(emit: (event: TriggerEvent) => void): () => void
+}
+
+/** Reasons why an event or duty activation was dropped during admission. */
+export type DropReason =
+  | 'invalid-event'
+  | 'no-route'
+  | 'duplicate'
+  | 'cooldown'
+  | 'daily-cap'
+  | 'token-cap'
+  | 'concurrency-limit'
+  | 'paused'
+  | 'triage-noop'
+
+/** Admitted trigger activated an idle thread. */
+export interface ActivatedDecision {
+  readonly decision: 'activated'
+  readonly eventId: TriggerEventId
+  readonly residentId: ResidentId
+  readonly dutyId: DutyId
+  readonly topicKey: TopicKey
+  readonly sessionId: SessionId
+}
+
+/** Admitted trigger coalesced into an already-running thread's inbox. */
+export interface CoalescedDecision {
+  readonly decision: 'coalesced'
+  readonly eventId: TriggerEventId
+  readonly residentId: ResidentId
+  readonly dutyId: DutyId
+  readonly topicKey: TopicKey
+  readonly sessionId: SessionId
+}
+
+/** Trigger was deferred due to active quiet hours; will be re-evaluated at `until`. */
+export interface DeferredDecision {
+  readonly decision: 'deferred'
+  readonly eventId: TriggerEventId
+  readonly residentId: ResidentId
+  readonly dutyId: DutyId
+  readonly until: Date
+  readonly reason: 'quiet-hours'
+}
+
+/** Trigger was dropped at validation, routing, rule filtering, triage, or admission. */
+export interface DroppedDecision {
+  readonly decision: 'dropped'
+  readonly eventId: TriggerEventId
+  readonly residentId?: ResidentId | undefined
+  readonly dutyId?: DutyId | undefined
+  readonly reason: DropReason
+  readonly message?: string | undefined
+}
+
+/** One of the four admission pipeline outcomes. */
+export type AdmissionDecision =
+  | ActivatedDecision
+  | CoalescedDecision
+  | DeferredDecision
+  | DroppedDecision
+
+/** Admission stage name. */
+export type StageName = 'normalize' | 'route' | 'rule-filter' | 'triage' | 'admission' | 'execute'
+
+/** Outcome status for a single pipeline stage. */
+export type StageStatus = 'pass' | 'skip' | 'drop' | 'defer' | 'coalesce'
+
+/** Record of one stage's evaluation. */
+export interface StageRecord {
+  readonly status: StageStatus
+  readonly detail?: string | undefined
+}
+
+/** Stored duty admission record in the duty ledger. */
+export interface DutyLedgerRecord {
+  /** Unique id for this ledger entry. */
+  readonly id: string
+  /** Trigger event id. */
+  readonly eventId: TriggerEventId
+  /** Resident evaluated, when routed. */
+  readonly residentId?: ResidentId | undefined
+  /** Duty evaluated, when routed. */
+  readonly dutyId?: DutyId | undefined
+  /** Instant the event occurred (epoch milliseconds). */
+  readonly occurredAt: number
+  /** Individual stage outcomes in order. */
+  readonly stageOutcomes: Readonly<Record<string, StageRecord>>
+  /** Processing timings. */
+  readonly timings: {
+    readonly receivedAt: number
+    readonly completedAt: number
+    readonly durationMs: number
+  }
+  /** Reference or session id from triage, when evaluated. */
+  readonly triageRef?: string | undefined
+  /** Final admission decision. */
+  readonly decision: AdmissionDecision
+  /** Model or execution cost when known. */
+  readonly cost?: number | undefined
+  /** When this ledger record was written (epoch milliseconds). */
+  readonly createdAt: number
+}
+
+/** Query range for reading duty ledger records. */
+export interface DutyLedgerRange {
+  /** Read records occurred at or after this date. */
+  readonly since?: Date | undefined
+  /** Read records occurred at or before this date. */
+  readonly until?: Date | undefined
+  /** Maximum number of records to return. */
+  readonly limit?: number | undefined
+}
+
+/** Target scope that can be paused or resumed. */
+export type PauseTarget =
+  | 'all'
+  | ResidentId
+  | { readonly kind: 'resident'; readonly id: ResidentId }
+  | { readonly kind: 'circle'; readonly id: string }
+
+/** Durable pause record stored in the paused_targets table. */
+export interface StoredPauseRecord {
+  readonly targetKey: string
+  readonly target: PauseTarget
+  readonly reason: string
+  readonly actor: MemberRef
+  readonly pausedAt: number
+}
+
+/** Candidate (resident, duty) pair submitted to triage. */
+export interface TriageCandidate {
+  readonly residentId: ResidentId
+  readonly dutyId: DutyId
+  readonly event: TriggerEvent
+}
+
+/** Decision from the triage stage for one candidate. */
+export interface TriageDecision {
+  readonly eventId: TriggerEventId
+  readonly act: boolean
+  readonly dutyId: DutyId
+  readonly priority?: 'low' | 'normal' | 'high' | 'urgent' | undefined
+  readonly topicKey?: TopicKey | undefined
+  readonly reason?: string | undefined
+}
+
+/** Handler invoked during stage 4 (triage) to evaluate candidate triggers. */
+export type TriageHandler = (candidates: readonly TriageCandidate[]) => Promise<readonly TriageDecision[]>
+
+/** Public service interface provided at `ctx.duties`. */
+export interface DutyService {
+  /**
+   * Register a trigger source as an effect.
+   * @param source - source instance to start and observe.
+   * @returns unregister disposer that stops the source.
+   */
+  registerSource(source: TriggerSource): () => void
+
+  /**
+   * Submit an event to the admission pipeline.
+   * @param event - incoming trigger event.
+   * @returns final admission decision.
+   */
+  deliver(event: TriggerEvent): Promise<AdmissionDecision>
+
+  /**
+   * Read duty ledger records for a resident within a date range.
+   * @param resident - resident whose ledger to query.
+   * @param range - optional time bounds and result limit.
+   * @returns matching ledger records, ordered newest first.
+   */
+  ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>
+
+  /**
+   * Pause admissions for a target.
+   * @param target - resident, circle, or 'all'.
+   * @param reason - human-readable pause reason.
+   * @param actor - member who commanded the pause.
+   */
+  pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void>
+
+  /**
+   * Resume admissions for a paused target.
+   * @param target - resident, circle, or 'all'.
+   * @param actor - member who commanded the resume.
+   */
+  resume(target: PauseTarget, actor: MemberRef): Promise<void>
+
+  /**
+   * Check whether admissions are paused for a resident.
+   * @param target - resident to check.
+   * @returns true if paused individually or via 'all'.
+   */
+  isPaused(target: ResidentId): boolean
+
+  /**
+   * Configure an optional triage handler (expanded in P2-B2).
+   * @param handler - custom triage evaluation function, or undefined for default pass-through.
+   */
+  setTriageHandler(handler?: TriageHandler): void
+}

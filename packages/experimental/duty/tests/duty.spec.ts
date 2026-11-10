@@ -1,0 +1,1209 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type { UserMessage } from '@moonweaveai/dsh-llm'
+import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Charter, CronWindow, DutySpec, MemberRef, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ResidentService, ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident'
+import type { MemoryItem, MemoryService } from '@moonweaveai/dsh-experimental-memory'
+import {
+  Config, createDutyPlugin, apply, DutyError, DutyServiceImpl,
+  TriggerEventId, checkQuietHours, parseCronExpression, parseCronField, deriveTopicKey,
+  routeTriggerEvent, evaluateAdmissionCheck,
+  type TriggerEvent, type TriggerSource, type TriageCandidate, type TriageDecision,
+} from '../src/index.ts'
+import { dutyDomainSpec, pauseTargetKey } from '../src/schema.ts'
+
+describe('Duty Admission Subsystem', () => {
+  const residentA = ResidentId('res-alpha')
+  const residentB = ResidentId('res-beta')
+  const residentArchived = ResidentId('res-archived')
+  const dutyWatch = DutyId('duty-watch')
+  const dutyRoutine = DutyId('duty-routine')
+  const actorHuman: MemberRef = { kind: 'human', principal: 'user-alice' }
+
+  let ctx: Context
+  let clock: ReturnType<typeof createFakeClock>
+  let media: MemoryStorageMedia
+  let mockResidents: Map<ResidentId, ResidentView>
+  let mockThreads: Map<ResidentId, ResidentThreadRecord[]>
+  let openThreadStatus: 'idle' | 'running'
+  let injectedMessages: UserMessage[]
+  let followupMessages: UserMessage[]
+
+  const createDummyCharter = (duties: DutySpec[], quietHours: CronWindow[] = [], dailyTokenLimit = 100_000): Charter => ({
+    residentId: residentA,
+    revision: 1,
+    role: { title: 'Security Sentinel' },
+    purpose: 'Monitor systems and respond to duties',
+    domains: [],
+    accountabilities: ['Watch telemetry', 'Execute routine sweeps'],
+    duties,
+    autonomy: {
+      read: 4,
+      'write-domain': 3,
+      task: 3,
+      'message-agent': 3,
+      'message-human': 2,
+      'external-send': 1,
+      'merge-deploy': 1,
+      spend: 1,
+      workforce: 0,
+    },
+    budget: { dailyTokenLimit },
+    scopes: [],
+    escalation: [actorHuman],
+    quietHours,
+    presetId: 'default',
+    personaPage: { spaceId: 'sp-1', pageId: 'pg-1' },
+    kpis: [],
+  })
+
+  const createDummyDuty = (id: DutyId, kind = 'watch', cooldownMs = 1000, maxActivationsPerDay = 10, triggerKind = 'feed'): DutySpec => ({
+    id,
+    kind: kind as DutySpec['kind'],
+    triggers: [
+      { kind: triggerKind, config: {} },
+      { kind: 'webhook', config: { source: 'github', ref: 'main', topicHint: 'deploy' } },
+    ],
+    procedure: 'skill-watch',
+    output: 'report-page',
+    autonomy: 2,
+    topicKey: { template: 'duty:{dutyId}:{topicHint}' },
+    cooldownMs,
+    maxActivationsPerDay,
+  })
+
+  beforeEach(async () => {
+    ctx = new Context()
+    media = new MemoryStorageMedia()
+    clock = createFakeClock(new Date('2026-11-10T10:00:00.000Z'))
+    await mountMemoryStorageDomain(ctx, { media })
+
+    mockResidents = new Map()
+    mockThreads = new Map()
+    openThreadStatus = 'idle'
+    injectedMessages = []
+    followupMessages = []
+
+    const charterA = createDummyCharter([
+      createDummyDuty(dutyWatch, 'watch', 1000, 10, 'feed'),
+      createDummyDuty(dutyRoutine, 'routine', 5000, 5, 'routine-trigger'),
+    ])
+    mockResidents.set(residentA, {
+      id: residentA,
+      name: 'Alpha Sentinel',
+      state: 'active',
+      charterRevision: 1,
+      createdAt: clock.now().getTime() - 100_000,
+      charter: charterA,
+    })
+
+    const residentServiceMock: Partial<ResidentService> = {
+      get: (id: ResidentId) => {
+        const res = mockResidents.get(id)
+        if (!res) throw new Error(`Resident not found: ${id}`)
+        return res
+      },
+      list: () => [...mockResidents.values()],
+      threads: (id: ResidentId) => mockThreads.get(id) ?? [],
+      openThread: async (id: ResidentId, topic: TopicKey) => {
+        const sessionId = SessionId(`sess-${id}-${topic}`)
+        const agentMock = {
+          id: sessionId,
+          status: openThreadStatus,
+          inject: (msg: UserMessage) => { injectedMessages.push(msg) },
+          followup: (msg: UserMessage) => { followupMessages.push(msg) },
+        } as unknown as Agent
+        return agentMock
+      },
+    }
+    ctx.provide('residents', residentServiceMock as ResidentService)
+  })
+
+  it('parses cron fields and expressions with edge cases', () => {
+    const star = parseCronField('*', 0, 59)
+    expect(star.matchesAll).toBe(true)
+    expect(star.values.size).toBe(60)
+
+    const step = parseCronField('*/15', 0, 59)
+    expect(step.matchesAll).toBe(false)
+    expect([...step.values]).toEqual([0, 15, 30, 45])
+
+    const range = parseCronField('1-5/2', 0, 10)
+    expect([...range.values]).toEqual([1, 3, 5])
+
+    const rangeDefaultStep = parseCronField('1-3', 0, 10)
+    expect([...rangeDefaultStep.values]).toEqual([1, 2, 3])
+
+    const emptyBaseWithStep = parseCronField('/5', 0, 10)
+    expect([...emptyBaseWithStep.values]).toEqual([0, 5, 10])
+
+    const stepWithSundayAlias = parseCronField('*/7', 0, 7, true)
+    expect(stepWithSundayAlias.values.has(0)).toBe(true)
+
+    const list = parseCronField('1,3,7', 0, 10)
+    expect([...list.values]).toEqual([1, 3, 7])
+
+    const dow = parseCronField('7', 0, 7, true)
+    expect([...dow.values]).toEqual([0])
+
+    const dowRangeWithSunday = parseCronField('5-7', 0, 7, true)
+    expect([...dowRangeWithSunday.values]).toEqual([5, 6, 0])
+
+    // Invalid step, out of bounds, and invalid numbers
+    expect(parseCronField('*/0', 0, 59).values.size).toBe(0)
+    expect(parseCronField('5-2', 0, 59).values.size).toBe(0)
+    expect(parseCronField('abc', 0, 59).values.size).toBe(0)
+    expect(parseCronField('70', 0, 59).values.size).toBe(0)
+
+    // Expression with default wildcard fallbacks
+    const sparseParsed = parseCronExpression('* * *')
+    expect(sparseParsed.minutes.values.has(0)).toBe(true)
+    expect(sparseParsed.hours.values.has(0)).toBe(true)
+
+    const parsed = parseCronExpression('*/5 9-17 * * 1-5')
+    expect(parsed.minutes.values.has(0)).toBe(true)
+    expect(parsed.hours.values.has(9)).toBe(true)
+    expect(parsed.hours.values.has(18)).toBe(false)
+  })
+
+  it('evaluates quiet hours accurately across boundaries and invalid timezones', () => {
+    // 22:00 to 06:00 (480 minutes duration)
+    const window = { cron: '0 22 * * *', durationMinutes: 480 }
+
+    // 23:30 (inside window)
+    const inside = checkQuietHours(new Date('2026-11-10T23:30:00.000Z'), [window])
+    expect(inside.inQuietHours).toBe(true)
+    expect(inside.until?.toISOString()).toBe('2026-11-11T06:00:00.000Z')
+
+    // 05:00 next day (inside window)
+    const nextMorning = checkQuietHours(new Date('2026-11-11T05:00:00.000Z'), [window])
+    expect(nextMorning.inQuietHours).toBe(true)
+    expect(nextMorning.until?.toISOString()).toBe('2026-11-11T06:00:00.000Z')
+
+    // 06:01 next day (outside window)
+    const outside = checkQuietHours(new Date('2026-11-11T06:01:00.000Z'), [window])
+    expect(outside.inQuietHours).toBe(false)
+
+    // Empty windows list
+    expect(checkQuietHours(new Date(), []).inQuietHours).toBe(false)
+
+    // Zero or negative duration
+    expect(checkQuietHours(new Date(), [{ cron: '* * * * *', durationMinutes: 0 }]).inQuietHours).toBe(false)
+
+    // Invalid timezone fallback to UTC
+    const invalidTzResult = checkQuietHours(new Date('2026-11-10T23:30:00.000Z'), [
+      { cron: '0 22 * * *', durationMinutes: 480, timeZone: 'Invalid/NonExistent_Zone' },
+    ])
+    expect(invalidTzResult.inQuietHours).toBe(true)
+
+    // Cron dom and dow combination variants
+    const dowOnly = checkQuietHours(new Date('2026-11-10T10:00:00.000Z'), [
+      { cron: '0 10 * * 2', durationMinutes: 30 }, // Nov 10 2026 is Tuesday (2)
+    ])
+    expect(dowOnly.inQuietHours).toBe(true)
+
+    const domOnly = checkQuietHours(new Date('2026-11-10T10:00:00.000Z'), [
+      { cron: '0 10 10 * *', durationMinutes: 30 },
+    ])
+    expect(domOnly.inQuietHours).toBe(true)
+
+    const domAndDow = checkQuietHours(new Date('2026-11-10T10:00:00.000Z'), [
+      { cron: '0 10 10 * 2', durationMinutes: 30 },
+    ])
+    expect(domAndDow.inQuietHours).toBe(true)
+
+    // Month mismatch
+    const janOnlyWindow = { cron: '0 0 1 1 *', durationMinutes: 60 }
+    expect(checkQuietHours(new Date('2026-11-10T00:30:00.000Z'), [janOnlyWindow]).inQuietHours).toBe(false)
+
+    // DOM & DOW combination (domMatch || dowMatch)
+    // 2026-11-10 is Tuesday (2), day 10.
+    // Window on 15th of month OR Friday (5)
+    const domOrDowWindow = { cron: '0 0 15 * 5', durationMinutes: 60 }
+    // Neither: Tuesday 10th
+    expect(checkQuietHours(new Date('2026-11-10T00:30:00.000Z'), [domOrDowWindow]).inQuietHours).toBe(false)
+    // Friday 13th: dom=13 (false), dow=5 (true)
+    expect(checkQuietHours(new Date('2026-11-13T00:30:00.000Z'), [domOrDowWindow]).inQuietHours).toBe(true)
+    // Sunday 15th: dom=15 (true), dow=0 (false)
+    expect(checkQuietHours(new Date('2026-11-15T00:30:00.000Z'), [domOrDowWindow]).inQuietHours).toBe(true)
+
+    // Overlapping windows where second window end is <= maxUntilMs
+    const winLong = { cron: '0 20 * * *', durationMinutes: 240 } // 20:00 - 00:00
+    const winShort = { cron: '0 21 * * *', durationMinutes: 60 } // 21:00 - 22:00
+    const overlapping = checkQuietHours(new Date('2026-11-10T21:30:00.000Z'), [winLong, winShort])
+    expect(overlapping.inQuietHours).toBe(true)
+    expect(overlapping.until?.toISOString()).toBe('2026-11-11T00:00:00.000Z')
+
+    // Past window that closed 10 minutes ago
+    const pastWindow = checkQuietHours(new Date('2026-11-10T10:40:00.000Z'), [
+      { cron: '0 10 * * *', durationMinutes: 30 },
+    ])
+    expect(pastWindow.inQuietHours).toBe(false)
+  })
+
+  it('derives topic keys with placeholders and defaults', () => {
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-101',
+      occurredAt: new Date(),
+      payload: [{ type: 'text', text: 'Hello' }],
+      topicHint: 'security-feed',
+    }
+    const topic = deriveTopicKey('duty:{dutyId}:{kind}:{topicHint}:{dedupeKey}', event, dutyWatch)
+    expect(topic).toBe(TopicKey('duty:duty-watch:feed:security-feed:item-101'))
+
+    const fallback = deriveTopicKey('', event, dutyWatch)
+    expect(fallback).toBe(TopicKey('duty:duty-watch'))
+  })
+
+  it('covers pauseTargetKey helper variants', () => {
+    expect(pauseTargetKey('all')).toBe('all')
+    expect(pauseTargetKey(residentA)).toBe('resident:res-alpha')
+    expect(pauseTargetKey({ kind: 'resident', id: residentA })).toBe('resident:res-alpha')
+    expect(pauseTargetKey({ kind: 'circle', id: 'circle-99' })).toBe('circle:circle-99')
+  })
+
+  it('covers routing filter mismatches and archived resident filtering', () => {
+    // Add archived resident
+    mockResidents.set(residentArchived, {
+      id: residentArchived,
+      name: 'Archived Sentinel',
+      state: 'archived',
+      charterRevision: 1,
+      createdAt: clock.now().getTime(),
+      charter: createDummyCharter([createDummyDuty(dutyWatch, 'watch')]),
+    })
+
+    const baseEvent: TriggerEvent = {
+      id: TriggerEventId('ev-route-edge'),
+      kind: 'webhook',
+      origin: { source: 'gitlab', ref: 'main' },
+      trust: 'verified',
+      dedupeKey: 'd1',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'webhook' }],
+      topicHint: 'deploy',
+    }
+
+    // Config source mismatch
+    const routed1 = routeTriggerEvent(baseEvent, ctx.residents)
+    expect(routed1).toHaveLength(0)
+
+    // Config ref mismatch
+    const routed2 = routeTriggerEvent({
+      ...baseEvent,
+      origin: { source: 'github', ref: 'dev' },
+    }, ctx.residents)
+    expect(routed2).toHaveLength(0)
+
+    // Config topicHint mismatch
+    const routed3 = routeTriggerEvent({
+      ...baseEvent,
+      origin: { source: 'github', ref: 'main' },
+      topicHint: 'other',
+    }, ctx.residents)
+    expect(routed3).toHaveLength(0)
+
+    // All match (both duties on residentA have matching webhook trigger)
+    const routed4 = routeTriggerEvent({
+      ...baseEvent,
+      origin: { source: 'github', ref: 'main' },
+      topicHint: 'deploy',
+    }, ctx.residents)
+    expect(routed4).toHaveLength(2)
+
+    // Explicit targets with archived and unknown resident
+    const explicitArchived = routeTriggerEvent({
+      ...baseEvent,
+      origin: { source: 'github', ref: 'main' },
+      topicHint: 'deploy',
+      targets: [residentArchived, ResidentId('unknown-resident')],
+    }, ctx.residents)
+    expect(explicitArchived).toHaveLength(0)
+  })
+
+  it('activates an idle thread and delivers the trigger message', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-act-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-1',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Telemetry alert' }],
+      targets: [residentA],
+      topicHint: 'telemetry',
+    }
+
+    const decision = await ctx.duties.deliver(event)
+    expect(decision.decision).toBe('activated')
+    if (decision.decision === 'activated') {
+      expect(decision.residentId).toBe(residentA)
+      expect(decision.dutyId).toBe(dutyWatch)
+      expect(decision.topicKey).toBe(TopicKey('duty:duty-watch:telemetry'))
+    }
+    expect(followupMessages).toHaveLength(1)
+
+    // Ledger query verification
+    const records = await ctx.duties.ledger(residentA)
+    expect(records).toHaveLength(1)
+    expect(records[0]!.decision.decision).toBe('activated')
+    expect(records[0]!.stageOutcomes.execute?.status).toBe('pass')
+  })
+
+  it('coalesces into an already running thread', async () => {
+    openThreadStatus = 'running'
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-coal-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-2',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Incremental event' }],
+      targets: [residentA],
+      topicHint: 'stream',
+    }
+
+    const decision = await ctx.duties.deliver(event)
+    expect(decision.decision).toBe('coalesced')
+    if (decision.decision === 'coalesced') {
+      expect(decision.residentId).toBe(residentA)
+      expect(decision.dutyId).toBe(dutyWatch)
+    }
+    expect(followupMessages).toHaveLength(1)
+
+    const records = await ctx.duties.ledger(residentA)
+    expect(records[0]!.decision.decision).toBe('coalesced')
+    expect(records[0]!.stageOutcomes.execute?.status).toBe('coalesce')
+  })
+
+  it('injects recalled memory and handles empty or failing memory recall', async () => {
+    let recallBehavior: 'facts' | 'empty' | 'throw' = 'facts'
+
+    const memoryMock: Partial<MemoryService> = {
+      recall: async () => {
+        if (recallBehavior === 'throw') throw new Error('Recall store offline')
+        if (recallBehavior === 'empty') return []
+        return [
+          { statement: 'Known incident on server-01', untrustedMarker: false } as MemoryItem,
+          { statement: 'Unverified report of outage', untrustedMarker: true } as MemoryItem,
+        ]
+      },
+    }
+    ctx.provide('memory', memoryMock as MemoryService)
+
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-mem-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-3',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Server incident report' }, { type: 'image' } as unknown as { type: 'text'; text: string }],
+      targets: [residentA],
+    }
+
+    // 1. Facts injected
+    const decision1 = await ctx.duties.deliver(event)
+    expect(decision1.decision).toBe('activated')
+    expect(injectedMessages).toHaveLength(1)
+    expect((injectedMessages[0]!.content[0] as { text: string }).text).toContain('[resident:memory]')
+    expect((injectedMessages[0]!.content[0] as { text: string }).text).toContain('(untrusted)')
+
+    // 2. Empty recall returns no injected message
+    await clock.advance(2000)
+    injectedMessages = []
+    recallBehavior = 'empty'
+    const decision2 = await ctx.duties.deliver({ ...event, id: TriggerEventId('ev-mem-2'), dedupeKey: 'item-4' })
+    expect(decision2.decision).toBe('activated')
+    expect(injectedMessages).toHaveLength(0)
+
+    // 3. Memory recall throws but delivery proceeds
+    await clock.advance(2000)
+    recallBehavior = 'throw'
+    const decision3 = await ctx.duties.deliver({ ...event, id: TriggerEventId('ev-mem-3'), dedupeKey: 'item-5' })
+    expect(decision3.decision).toBe('activated')
+
+    // 4. Non-text payload yields no queryText
+    await clock.advance(2000)
+    const decision4 = await ctx.duties.deliver({
+      ...event,
+      id: TriggerEventId('ev-mem-4'),
+      dedupeKey: 'item-6',
+      payload: [{ type: 'image' } as unknown as { type: 'text'; text: string }],
+    })
+    expect(decision4.decision).toBe('activated')
+  })
+
+  it('defers events occurring in quiet hours and re-delivers at window close', async () => {
+    // Quiet hours 22:00 to 06:00
+    const charter = createDummyCharter(
+      [createDummyDuty(dutyWatch, 'watch', 1000, 10)],
+      [{ cron: '0 22 * * *', durationMinutes: 480 }],
+    )
+    mockResidents.set(residentA, {
+      ...mockResidents.get(residentA)!,
+      charter,
+    })
+
+    // Start clock at 23:00 (inside quiet hours)
+    const nightClock = createFakeClock(new Date('2026-11-10T23:00:00.000Z'))
+
+    const plugin = createDutyPlugin({ clock: nightClock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-quiet-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-quiet-1',
+      occurredAt: nightClock.now(),
+      payload: [{ type: 'text', text: 'Overnight event' }],
+      targets: [residentA],
+    }
+
+    const decision = await ctx.duties.deliver(event)
+    expect(decision.decision).toBe('deferred')
+    if (decision.decision === 'deferred') {
+      expect(decision.reason).toBe('quiet-hours')
+      expect(decision.until.toISOString()).toBe('2026-11-11T06:00:00.000Z')
+    }
+
+    // Still no thread followup message
+    expect(followupMessages).toHaveLength(0)
+
+    // Fast-forward clock past quiet hours
+    await nightClock.advanceTo(new Date('2026-11-11T06:00:01.000Z'))
+
+    // The scheduled timer fires and re-delivers!
+    expect(followupMessages).toHaveLength(1)
+  })
+
+  it('drops malformed events during normalization across all validation branches', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const validBase: TriggerEvent = {
+      id: TriggerEventId('ev-norm-valid'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'k',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'ok' }],
+    }
+
+    const invalidCases = [
+      { ...validBase, id: '' as TriggerEventId },
+      { ...validBase, kind: '' },
+      { ...validBase, origin: { source: '' } },
+      { ...validBase, trust: 'invalid-trust' as unknown as TriggerEvent['trust'] },
+      { ...validBase, dedupeKey: 123 as unknown as string },
+      { ...validBase, occurredAt: new Date(NaN) },
+      { ...validBase, payload: 'not-an-array' as unknown as TriggerEvent['payload'] },
+    ]
+
+    for (const bad of invalidCases) {
+      const decision = await ctx.duties.deliver(bad)
+      expect(decision.decision).toBe('dropped')
+      if (decision.decision === 'dropped') {
+        expect(decision.reason).toBe('invalid-event')
+      }
+    }
+  })
+
+  it('drops events when no candidate resident or duty matches', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-noroute-1'),
+      kind: 'unknown-kind',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-none',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'No route' }],
+    }
+
+    const decision = await ctx.duties.deliver(event)
+    expect(decision.decision).toBe('dropped')
+    if (decision.decision === 'dropped') {
+      expect(decision.reason).toBe('no-route')
+    }
+  })
+
+  it('drops duplicate events within duty cooldown window', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-dup-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'same-dedupe-key',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'First attempt' }],
+      targets: [residentA],
+    }
+
+    const first = await ctx.duties.deliver(event)
+    expect(first.decision).toBe('activated')
+
+    // Same dedupeKey delivered immediately within cooldown (1000ms)
+    const second = await ctx.duties.deliver(event)
+    expect(second.decision).toBe('dropped')
+    if (second.decision === 'dropped') {
+      expect(second.reason).toBe('duplicate')
+    }
+
+    // Cooldown check on duty itself with different dedupeKey
+    const diffDedupe: TriggerEvent = {
+      ...event,
+      id: TriggerEventId('ev-dup-2'),
+      dedupeKey: 'different-dedupe-key',
+    }
+    const third = await ctx.duties.deliver(diffDedupe)
+    expect(third.decision).toBe('dropped')
+    if (third.decision === 'dropped') {
+      expect(third.reason).toBe('cooldown')
+    }
+
+    // Advance clock past cooldownMs (1000ms)
+    await clock.advance(1500)
+    const fourth = await ctx.duties.deliver(diffDedupe)
+    expect(fourth.decision).toBe('activated')
+  })
+
+  it('drops events when duty or global daily cap is reached', async () => {
+    // Duty maxActivationsPerDay = 2
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 2)])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage', globalDailyActivationCap: 3 }))
+
+    const makeEv = (id: string) => ({
+      id: TriggerEventId(id),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified' as const,
+      dedupeKey: id,
+      occurredAt: clock.now(),
+      payload: [{ type: 'text' as const, text: 'Cap test' }],
+      targets: [residentA],
+    })
+
+    expect((await ctx.duties.deliver(makeEv('ev-cap-1'))).decision).toBe('activated')
+    expect((await ctx.duties.deliver(makeEv('ev-cap-2'))).decision).toBe('activated')
+
+    // 3rd reaches duty cap (2)
+    const third = await ctx.duties.deliver(makeEv('ev-cap-3'))
+    expect(third.decision).toBe('dropped')
+    if (third.decision === 'dropped') {
+      expect(third.reason).toBe('daily-cap')
+      expect(third.message).toContain('daily cap of 2')
+    }
+
+    // Test global cap
+    const duty2 = createDummyDuty(dutyRoutine, 'routine', 0, 100)
+    mockResidents.set(residentB, {
+      id: residentB,
+      name: 'Beta Sentinel',
+      state: 'active',
+      charterRevision: 1,
+      createdAt: clock.now().getTime(),
+      charter: createDummyCharter([duty2]),
+    })
+
+    // 3rd activation globally (globalDailyActivationCap = 3)
+    const beta1 = await ctx.duties.deliver({
+      ...makeEv('ev-beta-1'),
+      targets: [residentB],
+    })
+    expect(beta1.decision).toBe('activated')
+
+    // 4th activation globally exceeds global cap of 3
+    const beta2 = await ctx.duties.deliver({
+      ...makeEv('ev-beta-2'),
+      targets: [residentB],
+    })
+    expect(beta2.decision).toBe('dropped')
+    if (beta2.decision === 'dropped') {
+      expect(beta2.reason).toBe('daily-cap')
+      expect(beta2.message).toContain('Global daily activation cap (3) reached')
+    }
+  })
+
+  it('evaluates daily token limits during admission check', () => {
+    const charterWithLimit = createDummyCharter([], [], 500)
+    const check1 = evaluateAdmissionCheck(residentA, charterWithLimit, () => false, ctx.residents, 2, 600)
+    expect(check1.outcome).toBe('drop')
+    if (check1.outcome === 'drop') {
+      expect(check1.reason).toBe('token-cap')
+    }
+
+    const check2 = evaluateAdmissionCheck(residentA, charterWithLimit, () => false, ctx.residents, 2, 100)
+    expect(check2.outcome).toBe('pass')
+  })
+
+  it('handles candidate resident disappearing before evaluation', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-disappear'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'd-disappear',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Disappearing' }],
+      targets: [residentA],
+    }
+
+    let getCallCount = 0
+    const realService = ctx.get('residents') as ResidentService
+    const originalGet = realService.get.bind(realService)
+    vi.spyOn(realService, 'get').mockImplementation((id: ResidentId) => {
+      getCallCount++
+      if (getCallCount === 2) {
+        throw new Error('Resident vanished')
+      }
+      return originalGet(id)
+    })
+
+    const decision = await ctx.duties.deliver(event)
+    expect(decision.decision).toBe('dropped')
+    if (decision.decision === 'dropped') {
+      expect(decision.reason).toBe('no-route')
+    }
+  })
+
+  it('passes admission check when resident charter defines no token limit', () => {
+    const charterNoLimit = createDummyCharter([], [], 0)
+    const check = evaluateAdmissionCheck(residentA, { ...charterNoLimit, budget: {} }, () => false, ctx.residents, 2, 500)
+    expect(check.outcome).toBe('pass')
+  })
+
+  it('clears active deferred quiet-hours timers on dispose', async () => {
+    const charter = createDummyCharter(
+      [createDummyDuty(dutyWatch, 'watch', 1000, 10)],
+      [{ cron: '0 22 * * *', durationMinutes: 480 }],
+    )
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    const nightClock = createFakeClock(new Date('2026-11-10T23:00:00.000Z'))
+    const plugin = createDutyPlugin({ clock: nightClock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    await ctx.duties.deliver({
+      id: TriggerEventId('ev-dispose-timer'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-timer',
+      occurredAt: nightClock.now(),
+      payload: [{ type: 'text', text: 'Timer test' }],
+      targets: [residentA],
+    })
+
+    // Now dispose context while timer is active
+    await ctx.fiber.dispose()
+  })
+
+  it('parses schemas with zod transforms', () => {
+    const parsed = dutyDomainSpec.tables.ledger.valueSchema.parse({
+      id: 'led-1',
+      eventId: 'ev-test',
+      residentId: 'res-alpha',
+      dutyId: 'duty-watch',
+      occurredAt: 123456,
+      stageOutcomes: {
+        normalize: { status: 'pass' },
+      },
+      timings: { receivedAt: 123456, completedAt: 123500, durationMs: 44 },
+      decision: {
+        decision: 'activated',
+        eventId: 'ev-test',
+        residentId: 'res-alpha',
+        dutyId: 'duty-watch',
+        topicKey: 'topic-test',
+        sessionId: 'sess-1',
+      },
+      createdAt: 123500,
+    })
+    expect(parsed.id).toBe('led-1')
+
+    const pauseRecord = dutyDomainSpec.tables.paused_targets.valueSchema.parse({
+      targetKey: 'resident:res-alpha',
+      target: 'res-alpha',
+      reason: 'pause',
+      actor: { kind: 'human', principal: 'alice' },
+      pausedAt: 1000,
+    })
+    expect(pauseRecord.targetKey).toBe('resident:res-alpha')
+  })
+
+  it('routes implicitly without targets to matching duties only', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    const residentOther = ResidentId('res-other')
+    mockResidents.set(residentOther, {
+      id: residentOther,
+      name: 'Other',
+      state: 'active',
+      charterRevision: 1,
+      createdAt: clock.now().getTime(),
+      charter: createDummyCharter([
+        {
+          id: DutyId('duty-other'),
+          kind: 'watch',
+          triggers: [{ kind: 'unrelated', config: {} }],
+          procedure: 'proc',
+          output: 'report-page',
+          autonomy: 1,
+          topicKey: { template: 'topic' },
+          cooldownMs: 0,
+          maxActivationsPerDay: 10,
+        },
+      ]),
+    })
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-implicit-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-imp-1',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Broadcast' }],
+    }
+
+    const decision = await ctx.duties.deliver(event)
+    expect(decision.decision).toBe('activated')
+  })
+
+  it('covers triage handler with default topic key (undefined topicKey)', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    ctx.duties.setTriageHandler(async (candidates) => {
+      return candidates.map(c => ({
+        eventId: c.event.id,
+        dutyId: c.dutyId,
+        act: true,
+      }))
+    })
+
+    await clock.advance(2000)
+    const decision = await ctx.duties.deliver({
+      id: TriggerEventId('ev-triage-notopic'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'd-triage-notopic',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'No topic key from triage' }],
+      targets: [residentA],
+    })
+    expect(decision.decision).toBe('activated')
+  })
+
+  it('handles identical occurredAt in ledger sorting and retentionDays', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage', ledgerRetentionDays: 1 }))
+
+    const t = clock.now()
+    await ctx.duties.deliver({
+      id: TriggerEventId('ev-tie-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'tie-1',
+      occurredAt: t,
+      payload: [{ type: 'text', text: 'Tie 1' }],
+      targets: [residentA],
+    })
+
+    await clock.advance(100)
+    await ctx.duties.deliver({
+      id: TriggerEventId('ev-tie-2'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'tie-2',
+      occurredAt: t,
+      payload: [{ type: 'text', text: 'Tie 2' }],
+      targets: [residentA],
+    })
+
+    const results = await ctx.duties.ledger(residentA)
+    expect(results).toHaveLength(2)
+  })
+
+  it('manages pause and resume states', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    expect(ctx.duties.isPaused(residentA)).toBe(false)
+
+    // Pause residentA specifically
+    await ctx.duties.pause(residentA, 'Maintenance window', actorHuman)
+    expect(ctx.duties.isPaused(residentA)).toBe(true)
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-pause-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-pause-1',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Paused delivery' }],
+      targets: [residentA],
+    }
+
+    const pausedDecision = await ctx.duties.deliver(event)
+    expect(pausedDecision.decision).toBe('dropped')
+    if (pausedDecision.decision === 'dropped') {
+      expect(pausedDecision.reason).toBe('paused')
+    }
+
+    // Resume residentA
+    await ctx.duties.resume(residentA, actorHuman)
+    expect(ctx.duties.isPaused(residentA)).toBe(false)
+
+    const resumedDecision = await ctx.duties.deliver(event)
+    expect(resumedDecision.decision).toBe('activated')
+
+    // Pause 'all'
+    await ctx.duties.pause('all', 'Global incident', actorHuman)
+    expect(ctx.duties.isPaused(residentA)).toBe(true)
+    expect(ctx.duties.isPaused(residentB)).toBe(true)
+
+    // Resume 'all'
+    await ctx.duties.resume('all', actorHuman)
+    expect(ctx.duties.isPaused(residentA)).toBe(false)
+  })
+
+  it('drops when maximum concurrent work threads are reached', async () => {
+    mockThreads.set(residentA, [
+      {
+        residentId: residentA,
+        topicKey: TopicKey('work:1'),
+        sessionId: SessionId('sess-1'),
+        kind: 'work',
+        state: 'open',
+        lastActivityAt: clock.now().getTime(),
+      },
+      {
+        residentId: residentA,
+        topicKey: TopicKey('work:2'),
+        sessionId: SessionId('sess-2'),
+        kind: 'work',
+        state: 'open',
+        lastActivityAt: clock.now().getTime(),
+      },
+    ])
+
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage', maxConcurrentThreads: 2 }))
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-concur-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-concur',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Concurrency test' }],
+      targets: [residentA],
+    }
+
+    const decision = await ctx.duties.deliver(event)
+    expect(decision.decision).toBe('dropped')
+    if (decision.decision === 'dropped') {
+      expect(decision.reason).toBe('concurrency-limit')
+    }
+  })
+
+  it('integrates triage handler decisions', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    // Triage rejects
+    ctx.duties.setTriageHandler(async (candidates: readonly TriageCandidate[]) => {
+      return candidates.map((c): TriageDecision => ({
+        eventId: c.event.id,
+        dutyId: c.dutyId,
+        act: false,
+        reason: 'Noise filter',
+      }))
+    })
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-triage-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'item-triage',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Triage test' }],
+      targets: [residentA],
+    }
+
+    const dropDecision = await ctx.duties.deliver(event)
+    expect(dropDecision.decision).toBe('dropped')
+    if (dropDecision.decision === 'dropped') {
+      expect(dropDecision.reason).toBe('triage-noop')
+      expect(dropDecision.message).toBe('Noise filter')
+    }
+
+    // Triage drops without explicit reason
+    ctx.duties.setTriageHandler(async (candidates: readonly TriageCandidate[]) => {
+      return candidates.map((c): TriageDecision => ({
+        eventId: c.event.id,
+        dutyId: c.dutyId,
+        act: false,
+      }))
+    })
+
+    await clock.advance(2000)
+    const dropNoReason = await ctx.duties.deliver({ ...event, id: TriggerEventId('ev-triage-no-reason'), dedupeKey: 'item-triage-no-reason' })
+    expect(dropNoReason.decision).toBe('dropped')
+    if (dropNoReason.decision === 'dropped') {
+      expect(dropNoReason.reason).toBe('triage-noop')
+      expect(dropNoReason.message).toBeUndefined()
+    }
+
+    // Triage accepts with custom topic key
+    ctx.duties.setTriageHandler(async (candidates: readonly TriageCandidate[]) => {
+      return candidates.map((c): TriageDecision => ({
+        eventId: c.event.id,
+        dutyId: c.dutyId,
+        act: true,
+        topicKey: TopicKey('triage-assigned-topic'),
+      }))
+    })
+
+    await clock.advance(2000)
+    const actDecision = await ctx.duties.deliver({ ...event, id: TriggerEventId('ev-triage-2'), dedupeKey: 'item-triage-2' })
+    expect(actDecision.decision).toBe('activated')
+    if (actDecision.decision === 'activated') {
+      expect(actDecision.topicKey).toBe(TopicKey('triage-assigned-topic'))
+    }
+
+    // Triage throws
+    ctx.duties.setTriageHandler(async () => {
+      throw new Error('LLM model unavailable')
+    })
+    await clock.advance(2000)
+    const errDecision = await ctx.duties.deliver({ ...event, id: TriggerEventId('ev-triage-3'), dedupeKey: 'item-triage-3' })
+    expect(errDecision.decision).toBe('dropped')
+    if (errDecision.decision === 'dropped') {
+      expect(errDecision.reason).toBe('triage-noop')
+      expect(errDecision.message).toContain('LLM model unavailable')
+    }
+  })
+
+  it('registers and unregisters trigger sources cleanly', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage' }))
+
+    let emitSink: ((event: TriggerEvent) => void) | undefined
+    let stopped = false
+
+    const source: TriggerSource = {
+      kind: 'test-source',
+      describe: () => 'Test trigger source',
+      start: (emit) => {
+        emitSink = emit
+        return () => { stopped = true }
+      },
+    }
+
+    const unregister = ctx.duties.registerSource(source)
+    expect(emitSink).toBeDefined()
+
+    // Duplicate registration throws DutyError
+    expect(() => ctx.duties.registerSource(source)).toThrow(DutyError)
+
+    // Source emits event
+    emitSink!({
+      id: TriggerEventId('ev-src-1'),
+      kind: 'feed',
+      origin: { source: 'test-source' },
+      trust: 'verified',
+      dedupeKey: 'src-1',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Source event' }],
+      targets: [residentA],
+    })
+
+    // Allow deliver promise to settle
+    await new Promise(r => setTimeout(r, 10))
+    expect(followupMessages).toHaveLength(1)
+
+    // Unregister stops source (calling twice is safe no-op)
+    unregister()
+    expect(stopped).toBe(true)
+    unregister()
+  })
+
+  it('filters ledger records by range and prunes on retention', async () => {
+    const plugin = createDutyPlugin({ clock })
+    await ctx.plugin(plugin, Config({ triageModel: 'mock-triage', ledgerRetentionDays: 30 }))
+
+    const t0 = clock.now()
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-range-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'range-1',
+      occurredAt: t0,
+      payload: [{ type: 'text', text: 'Range test 1' }],
+      targets: [residentA],
+    }
+
+    await ctx.duties.deliver(event)
+
+    // Add entry for residentB to cover ledger filtering
+    mockResidents.set(residentB, {
+      id: residentB,
+      name: 'Beta',
+      state: 'active',
+      charterRevision: 1,
+      createdAt: clock.now().getTime(),
+      charter: createDummyCharter([createDummyDuty(dutyWatch, 'watch')]),
+    })
+    await ctx.duties.deliver({
+      ...event,
+      id: TriggerEventId('ev-range-b'),
+      dedupeKey: 'range-b',
+      targets: [residentB],
+    })
+
+    await clock.advance(100_000)
+    await ctx.duties.deliver({
+      ...event,
+      id: TriggerEventId('ev-range-2'),
+      dedupeKey: 'range-2',
+      occurredAt: clock.now(),
+    })
+
+    // Filter by since
+    const sinceResults = await ctx.duties.ledger(residentA, { since: new Date(t0.getTime() + 50_000) })
+    expect(sinceResults).toHaveLength(1)
+    expect(sinceResults[0]!.eventId).toBe(TriggerEventId('ev-range-2'))
+
+    // Filter by until
+    const untilResults = await ctx.duties.ledger(residentA, { until: new Date(t0.getTime() + 50_000) })
+    expect(untilResults).toHaveLength(1)
+    expect(untilResults[0]!.eventId).toBe(TriggerEventId('ev-range-1'))
+
+    // Filter by limit
+    const limited = await ctx.duties.ledger(residentA, { limit: 1 })
+    expect(limited).toHaveLength(1)
+
+    // Fast forward 31 days to trigger retention prune
+    await clock.advance(31 * 86_400_000)
+    await ctx.duties.deliver({
+      ...event,
+      id: TriggerEventId('ev-range-3'),
+      dedupeKey: 'range-3',
+      occurredAt: clock.now(),
+    })
+
+    const afterPrune = await ctx.duties.ledger(residentA)
+    // Older 2 records pruned, only the newest survives
+    expect(afterPrune).toHaveLength(1)
+    expect(afterPrune[0]!.eventId).toBe(TriggerEventId('ev-range-3'))
+  })
+
+  it('supports disabling ledger retention pruning (retentionDays = 0)', async () => {
+    const freshCtx = new Context()
+    const freshMedia = new MemoryStorageMedia()
+    await mountMemoryStorageDomain(freshCtx, { media: freshMedia })
+
+    freshCtx.provide('residents', {
+      get: (id: ResidentId) => mockResidents.get(id)!,
+      list: () => [...mockResidents.values()],
+      threads: () => [],
+      openThread: async (id: ResidentId, topic: TopicKey) => {
+        return {
+          id: SessionId(`sess-${id}-${topic}`),
+          status: 'idle',
+          inject: () => {},
+          followup: () => {},
+        } as unknown as Agent
+      },
+    } as unknown as ResidentService)
+
+    const domain = await freshCtx.storageDomain.open(dutyDomainSpec)
+    const residentService = freshCtx.get('residents') as ResidentService
+    const svc = new DutyServiceImpl(freshCtx, domain, residentService, {
+      clock,
+      globalDailyActivationCap: 100,
+      maxConcurrentThreads: 3,
+      memoryRecallLimit: 5,
+      ledgerRetentionDays: 0,
+    })
+    freshCtx.provide('duties', svc)
+
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-noretention-1'),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: 'nr-1',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'No retention test' }],
+      targets: [residentA],
+    }
+
+    const decision = await svc.deliver(event)
+    expect(decision.decision).toBe('activated')
+    const records = await svc.ledger(residentA)
+    expect(records).toHaveLength(1)
+  })
+
+  it('starts plugin via default apply function and disposes cleanly', async () => {
+    const freshCtx = new Context()
+    const freshMedia = new MemoryStorageMedia()
+    await mountMemoryStorageDomain(freshCtx, { media: freshMedia })
+
+    freshCtx.provide('residents', {
+      get: () => { throw new Error('Not found') },
+      list: () => [],
+      threads: () => [],
+      openThread: async () => { throw new Error('Unused') },
+    } as unknown as ResidentService)
+
+    // Call apply with default system clock
+    await apply(freshCtx, Config({ triageModel: 'default-triage' }))
+    expect(freshCtx.duties).toBeDefined()
+
+    // Unload / dispose context
+    await freshCtx.fiber.dispose()
+  })
+})
