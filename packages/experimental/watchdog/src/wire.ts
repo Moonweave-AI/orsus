@@ -23,7 +23,7 @@ import {
 } from './types.ts'
 
 const residentId = z.string().min(1).transform(value => ResidentId(value))
-const lastEventSeq = z.number().int().nonnegative().transform(SessionSeq)
+const lastEventSeq = z.number().int().nonnegative().refine(value => !Object.is(value, -0)).transform(SessionSeq)
 const turnId = z.uuid().transform(value => WatchdogTurnId(value))
 const reason = z.string().max(2000).optional()
 

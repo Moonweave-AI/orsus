@@ -150,6 +150,30 @@ describe('watchdog Host plugin', () => {
     await expect(client.heartbeat()).rejects.toMatchObject({ code: 'WATCHDOG_TRANSPORT_FAILED' })
   })
 
+  it('rejects negative zero in an otherwise valid cancellation request', async () => {
+    const { ctx, clock, url } = await mount()
+    await ctx.plugin(watchdogPlugin(clock), Config({}))
+    const session = ctx.sessions.create()
+    session.append('turn/start', { turn: 1 })
+    const [observed] = await ctx.watchdog.queryActiveTurns()
+    if (observed === undefined) throw new Error('missing live turn')
+    const cancel = vi.fn()
+    ctx.provide('agents', { get: () => ({ session, status: 'running', cancel }) } as never)
+    const body = JSON.stringify({
+      type: 'client-request', rpcId: 'negative-zero', method: 'watchdog/cancelTurn',
+      payload: { args: { request: { sessionId: session.id, turnId: observed.turnId, lastEventSeq: 0 } } },
+    }).replace('"lastEventSeq":0', '"lastEventSeq":-0')
+    const response = await fetch(`${url}/api/watchdog/cancelTurn`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body,
+    })
+    await expect(response.json()).resolves.toMatchObject({
+      result: { ok: false, error: { code: 'gateway/bad-request' } },
+    })
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
   it('uses the exact resident binding to dispatch a cap and excludes ordinary Sessions and forks', async () => {
     const { ctx, clock, url } = await mount()
     const domain = await ctx.storageDomain.open(residentDomainSpec)

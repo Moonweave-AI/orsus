@@ -68,7 +68,7 @@ kind: "package-reference"
 | `queryActiveTurns()` | 运行中的轮次，含最后事件的确切序号和时间、工具名称及其参数的 SHA-256 摘要，以及外部发送计数。 |
 | `queryDutyLedger({ residentId, windowMinutes, limit })` | 读取一名常驻智能体过去 1–1440 分钟的准入结果和已测费用，最多 100 条。费用未知或 Duty 服务不可用时使用 `null`。结果标明是否截断。 |
 | `queryBudgetRates({ windowMinutes })` | 比较每名常驻智能体的已测费用小计与每日预算。结果包含未测记录数，并标明是否截断。返回的记录均未测时，小计为 `null`。 |
-| `cancelTurn({ sessionId, turnId, lastEventSeq })` | 根据观测中的确切 Session、轮次和事件序号取消，并保留智能体收件箱。出现后续事件或轮次被替换时返回 `accepted: false`。 |
+| `cancelTurn({ sessionId, turnId, lastEventSeq })` | 根据观测中的确切 Session、轮次和事件序号取消，并保留智能体收件箱。出现后续事件或轮次被替换时返回 `accepted: false`。第一个事件的序号使用 `0`。 |
 | `freezeThread({ threadId })` | 持久化冻结并向线程所有者发出 `watchdog/thread-frozen`。 |
 | `pauseAdmissions({ target })` | 以 `watchdog` 参与者身份调用 `ctx.duties.pause`。 |
 | `lowerAutonomy({ residentId })` | 持久化级别 1 上限并发出 `watchdog/autonomy-lowered`。 |
