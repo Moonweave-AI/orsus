@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { installConnection, type ClientTransportHooks, type ConnectionHandle, type RpcFetch } from '@moonweaveai/dsh-client-connection/client'
-import { bindSpacePeer } from '../src/client/index.ts'
+import { apply, bindSpacePeer, inject } from '../src/client/index.ts'
 import { spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
 
 const profileEndpoint = 'residentProfile/getProfile'
@@ -13,13 +13,17 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function client(transport: ClientTransportHooks): ConnectionHandle {
+function clientRoot(transport: ClientTransportHooks): { ctx: Context; connection: ConnectionHandle } {
   const ctx = new Context()
   roots.push(ctx)
   installConnection(ctx, { transport })
   const handle: ConnectionHandle | undefined = ctx.get(clientConnectionKey)
   if (handle === undefined) throw new Error('fixture requires a Client Connection')
-  return handle
+  return { ctx, connection: handle }
+}
+
+function client(transport: ClientTransportHooks): ConnectionHandle {
+  return clientRoot(transport).connection
 }
 
 const firstProof = 'a'.repeat(64)
@@ -48,6 +52,35 @@ function fixture() {
 }
 
 describe('Space peer Client authentication', () => {
+  it('provides the optional sign-in exchange and withdraws its exact route on Connection loss', async () => {
+    const { transport, released } = fixture()
+    const { ctx, connection } = clientRoot({ fetch: transport })
+    await ctx.plugin({ inject, apply }).await()
+    const binding = ctx.get('spaceMemberPeerBinding')
+    if (binding === undefined) throw new Error('Space sign-in provider was not installed')
+    const active = new AbortController()
+    await expect(binding.bind(firstToken, active.signal)).rejects.toMatchObject({ code: 'connection-unavailable' })
+
+    connection.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => { resolve() }, { once: true })
+      ready({ home: '/space' })
+    }))
+    const connected = Promise.withResolvers<undefined>()
+    const loop = connection.start({ onConnected: () => { connected.resolve(undefined) } })
+    await connected.promise
+    transport.mockResolvedValueOnce(new Response(null, { status: 401 }))
+    await expect(binding.bind(firstToken, active.signal)).rejects.toMatchObject({ code: 'bind-refused' })
+    await binding.bind(firstToken, active.signal)
+    await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({ ok: true })
+    const request = transport.mock.calls.find(([path]) => path.endsWith(profileEndpoint))
+    expect(new Headers(request?.[1].headers).get('authorization')).toBeNull()
+    expect(new Headers(request?.[1].headers).get(spacePeerProofHeader)).toBe(firstProof)
+    expect(JSON.stringify(request?.[1].body)).not.toContain(firstToken)
+    loop.stop()
+    await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
+    await vi.waitFor(() => { expect(released).toContain(firstProof) })
+  })
+
   it('releases an obsolete login response without replacing the new Client identity', async () => {
     const { transport, released } = fixture()
     const obsolete = Promise.withResolvers<Response>()

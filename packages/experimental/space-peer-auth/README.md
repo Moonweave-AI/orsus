@@ -31,7 +31,7 @@ Mount it beside the resident profile controller in a Host composition that provi
 - name: '@moonweaveai/dsh-experimental-space-peer-auth'
 ```
 
-In the Client, call `bindSpacePeer(connection, token, signal)` from `@moonweaveai/dsh-experimental-space-peer-auth/client` with the token returned by Space sign-in. Keep the signal tied to the selected identity. Abort it on sign-out, identity switch, or disposal. The returned asynchronous function also releases the binding. If release cannot reach the Host, Client authorization ends locally and Host authorization still expires with its source login.
+With the Space UI mounted, password and SAML sign-in use this package’s optional Client provider to exchange the Host login. The Client keeps the binding only for the current Space, member, and Connection generation. A new sign-in, sign-out, Space switch, disconnect, or plugin unload ends local authorization. If the release request cannot reach the Host, the binding still expires with the original login.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

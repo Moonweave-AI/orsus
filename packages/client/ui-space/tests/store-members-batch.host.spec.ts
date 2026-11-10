@@ -1,7 +1,8 @@
 /** Store member, directory, batch and form actions run through the production SQLite controller. */
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
 
@@ -139,4 +140,80 @@ it('applies a configured directory and rejects unreadable directories and assert
   await set(await serve('[]'), await serve('unavailable', 503))
   await store.loginSaml(Buffer.from('<Response/>').toString('base64'))
   expect(store.getSnapshot().error).toBe('SAML metadata could not be read')
+})
+
+
+it('binds password and signed SAML logins using only their current Host-issued Space identity', async () => {
+  const { host } = await fixture()
+  const space = await host.space.createSpace('Bound sign-in')
+  const next = await host.space.createSpace('Next Space')
+  const member = await host.space.inviteMember(space.id, 'owner', 'Local member', 'member', 'fixture-password')
+  const scopes: AbortSignal[] = []
+  const identities: string[] = []
+  const binding = {
+    bind: vi.fn(async (token: string, signal: AbortSignal) => {
+      const identity = host.space.whoami(token)
+      expect(identity?.spaceId).toBe(space.id)
+      if (identity === undefined) throw new Error('expected a current Host login')
+      identities.push(identity.principalId)
+      scopes.push(signal)
+    }),
+  }
+  const store = new SpaceScreenStore(host.api, { binding: () => binding, bindingFailureMessage: () => 'Sign in again' })
+  await store.selectSpace(space.id)
+  await store.login('Local member', 'fixture-password')
+  expect(store.getSnapshot()).toMatchObject({ actorId: member.principalId, memberName: 'Local member' })
+  expect(identities).toEqual([member.principalId])
+  expect(scopes[0]?.aborted).toBe(false)
+
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const assertion = '<Assertion ID="member"><NameID>saml-reader@example.test</NameID></Assertion>'
+  const digest = createHash('sha256').update(assertion).digest('base64')
+  const info = `<SignedInfo><Reference URI="#member"><DigestValue>${digest}</DigestValue></Reference></SignedInfo>`
+  const signature = sign('RSA-SHA256', Buffer.from(info), privateKey).toString('base64')
+  const response = `<Response>${info}<Signature><SignatureValue>${signature}</SignatureValue></Signature>${assertion}</Response>`
+  const metadata = await serve(publicKey.export({ type: 'spki', format: 'pem' }).toString())
+  await host.space.updateSettings(space.id, space.settings.revision, { samlMetadataUrl: metadata })
+  await store.loginSaml(Buffer.from(response).toString('base64'))
+  expect(scopes[0]?.aborted).toBe(true)
+  expect(scopes[1]?.aborted).toBe(false)
+  expect(identities).toHaveLength(2)
+  expect(identities[1]).not.toBe(member.principalId)
+  expect(store.getSnapshot()).toMatchObject({ actorId: identities[1], memberName: 'saml-reader@example.test' })
+  const switching = store.selectSpace(next.id)
+  expect(scopes[1]?.aborted).toBe(true)
+  await switching
+  await store.selectSpace(space.id)
+  await store.login('Local member', 'fixture-password')
+  store.signOut()
+  expect(scopes[2]?.aborted).toBe(true)
+  expect(store.getSnapshot().actorId).toBeNull()
+  await store.refresh()
+})
+
+it.each(['resolves', 'rejects'] as const)('ignores a binding that %s after sign-out and reports a current bind failure', async (outcome) => {
+  const { host } = await fixture()
+  const space = await host.space.createSpace('Sign-in races')
+  await host.space.inviteMember(space.id, 'owner', 'Local member', 'member', 'fixture-password')
+  const arrived = Promise.withResolvers<AbortSignal>()
+  const settlement = Promise.withResolvers<undefined>()
+  const binding = {
+    bind: vi.fn(async (_token: string, signal: AbortSignal) => {
+      arrived.resolve(signal)
+      await settlement.promise
+    }),
+  }
+  const store = new SpaceScreenStore(host.api, { binding: () => binding, bindingFailureMessage: () => 'Sign in again' })
+  await store.selectSpace(space.id)
+  const pending = store.login('Local member', 'fixture-password')
+  const signal = await arrived.promise
+  store.signOut()
+  expect(signal.aborted).toBe(true)
+  if (outcome === 'resolves') settlement.resolve(undefined)
+  else settlement.reject(new Error('obsolete exchange'))
+  await pending
+  expect(store.getSnapshot().actorId).toBeNull()
+  binding.bind.mockRejectedValueOnce(new Error('private details of failed exchange'))
+  await store.login('Local member', 'fixture-password')
+  expect(store.getSnapshot()).toMatchObject({ actorId: null, error: 'Sign in again' })
 })

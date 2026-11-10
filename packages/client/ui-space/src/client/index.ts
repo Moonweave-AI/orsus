@@ -34,6 +34,7 @@ import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './Spa
 import { en, zh, type SpaceKey } from './locales.ts'
 import { SpaceScreenStore } from './store.ts'
 import { createSpacePaletteSearch, type UiSpaceSearch } from './palette-search.ts'
+import type { SpaceMemberPeerBinding } from './member-peer.ts'
 import { createSpaceActions } from './space-actions.ts'
 import type { InjectFace } from '@moonweaveai/dsh-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
@@ -50,12 +51,15 @@ import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
 
+export type { SpaceMemberPeerBinding } from './member-peer.ts'
 export type { SpacePalettePage, UiSpaceSearch } from './palette-search.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Authorized page titles in the active Space. */
     uiSpaceSearch: UiSpaceSearch
+    /** Optional connection exchange for Space sign-in. */
+    spaceMemberPeerBinding: SpaceMemberPeerBinding
   }
 }
 
@@ -81,7 +85,11 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-space: dictionaries')
   const t = ctx.locale.bind(NS)
   const permissionLabel = ctx.locale.bind('permission.access')
-  const store = new SpaceScreenStore(ctx.remote.space)
+  const store = new SpaceScreenStore(ctx.remote.space, {
+    binding: () => ctx.get('spaceMemberPeerBinding'),
+    bindingFailureMessage: () => t('member.peerBindingFailed'),
+  })
+  ctx.effect(() => () => { store.clearMemberSignIn() }, 'ui-space: Space sign-in')
   const openPage = (pageId: string): void => {
     store.navigate('page')
     void store.selectPage(pageId)
@@ -177,6 +185,7 @@ export function apply(ctx: ClientContext): void {
       store.invalidateReferenceAccess(reason)
       refresh()
     }), ctx.on('connection/reset', () => {
+      store.clearMemberSignIn()
       store.invalidateReferenceAccess(null)
       refresh()
     })]

@@ -1,5 +1,7 @@
 /** Client exchange for the active Space sign-in's unary RPC connection. */
 
+import type { Context } from '@moonweaveai/cordis'
+import type { SpaceMemberPeerBinding } from '@moonweaveai/dsh-client-ui-space/client'
 import type { ConnectionHandle, ConnectionHttp } from '@moonweaveai/dsh-client-connection/client'
 import {
   residentProfileEndpoints,
@@ -9,12 +11,42 @@ import {
   spacePeerUnbindRoute,
 } from '../protocol.ts'
 
+/** Browser Connection required for Space member authorization. */
+export const inject = ['connection']
+
+/**
+ * Supply the optional Space sign-in exchange for this Client's Connection.
+ * @param ctx - Client plugin context.
+ */
+export function apply(ctx: Context): void {
+  const connection = ctx.get('connection') as ConnectionHandle
+  const owner = new AbortController()
+  ctx.effect(() => () => { owner.abort() }, 'space-peer-auth: Client lifetime')
+  const memberPeer: SpaceMemberPeerBinding = {
+    bind: async (token, signal) => {
+      if (connection.generation.getSnapshot() === undefined) throw new SpacePeerBindError('connection-unavailable')
+      const binding = new AbortController()
+      const scope = AbortSignal.any([owner.signal, signal, binding.signal])
+      scope.throwIfAborted()
+      const stop = connection.generation.subscribe(() => { binding.abort() })
+      scope.addEventListener('abort', stop, { once: true })
+      try {
+        await bindSpacePeer(connection, token, scope)
+      } catch (error: unknown) {
+        binding.abort()
+        throw error
+      }
+    },
+  }
+  ctx.effect(() => ctx.provide('spaceMemberPeerBinding', memberPeer), 'space-peer-auth: Space member sign-in')
+}
+
 /** Expected failures opening or releasing a Space-bound connection. */
 export class SpacePeerBindError extends Error {
   override readonly name = 'SpacePeerBindError'
 
-  /** @param code - unavailable carrier, refused exchange, malformed success, or failed release. */
-  constructor(readonly code: 'unsupported-carrier' | 'bind-refused' | 'invalid-proof' | 'unbind-failed') {
+  /** @param code - unavailable Connection or carrier, refused exchange, malformed proof, or failed release. */
+  constructor(readonly code: 'connection-unavailable' | 'unsupported-carrier' | 'bind-refused' | 'invalid-proof' | 'unbind-failed') {
     super(`Space peer: ${code}`)
   }
 }

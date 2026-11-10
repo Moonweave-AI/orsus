@@ -20,14 +20,18 @@
     },
     "./client": {
       "types": "./lib/types/client/index.d.ts",
-      "default": "./lib/client.js"
+      "node": "./lib/client.node.js",
+      "import": "./lib/client.node.js",
+      "browser": "./lib/client.browser.js",
+      "default": "./lib/client.browser.js"
     },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
-    "lib/client.js",
+    "lib/client.node.js",
+    "lib/client.browser.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
@@ -46,6 +50,7 @@
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-api-remote-access": "workspace:*",
     "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-client-ui-space": "workspace:*",
     "@moonweaveai/dsh-experimental-inspector": "workspace:*",
     "@moonweaveai/dsh-experimental-webworker-runtime": "workspace:*",
     "@moonweaveai/dsh-host-webserver": "workspace:*",
@@ -54,5 +59,13 @@
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-typert-registry": "workspace:*"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@moonweaveai/dsh-client-connection"
+      ],
+      "platform": "web"
+    }
   }
 }
