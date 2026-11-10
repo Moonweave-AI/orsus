@@ -17,7 +17,7 @@ describe('effectiveLevel', () => {
 })
 
 describe('AutonomyServiceImpl', () => {
-  const make = () => new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS)
+  const make = () => new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)
 
   it('evaluates charter, duty, and task levels', () => {
     const service = make()

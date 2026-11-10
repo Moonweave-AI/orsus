@@ -23,7 +23,7 @@ export * from './types.ts'
 export const name = 'autonomy'
 
 /** Services the gate needs before it starts. */
-export const inject = ['tools', 'residentBindings', 'residentCharters', 'workingDirectory']
+export const inject = ['tools', 'sessions', 'residentBindings', 'residentCharters', 'workingDirectory']
 
 /** Deployment settings of the autonomy gate. */
 export interface Config {
@@ -53,7 +53,10 @@ export function apply(ctx: Context, config: Config): void {
       throw new AutonomyConfigInvalid(pattern, error)
     }
   }
-  const service = new AutonomyServiceImpl(config.mergeDeployPatterns)
+  const service = new AutonomyServiceImpl(
+    config.mergeDeployPatterns,
+    session => ctx.sessions.get(session.id) === session,
+  )
   ctx.effect(() => service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)]))
   ctx.provide('autonomy', service)
   ctx.effect(() => registerAutonomyEnforcement(ctx, service))

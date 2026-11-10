@@ -75,6 +75,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const definition = ctx.tools.get(exec.name, agent)
     const lease = definition === undefined ? undefined : service.readToolLease(definition)
     const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, lease !== undefined)
+    if (!evaluation.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     const { classification, effectiveLevel: level } = evaluation
     if (classification.kind === 'scope-violation') return deny('AUTONOMY_SCOPE_VIOLATION', classification.reason)
     const where = `'${exec.name}' (${classification.actionClass}) at autonomy level ${level}`
@@ -131,6 +132,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const lease = service.readToolLease(definition)
     if (lease === undefined) return UNSUPPORTED
     const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, true)
+    if (!evaluation.available) return UNAVAILABLE
     const receipt = approvals.get(exec)
     if (receipt === undefined) return evaluation.effectiveLevel === 4 ? undefined : APPROVAL_REQUIRED
     if (receipt.consumed

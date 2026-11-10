@@ -43,7 +43,7 @@ kind: "package-reference"
 |---|---|---|
 | `mergeDeployPatterns` | git push/merge、`gh pr merge`/`release`/`workflow run`、包发布、`docker push`、`kubectl apply/rollout/delete`、`terraform apply`、`deploy` | 不区分大小写的正则表达式。匹配其中之一的 shell 命令属于 `merge-deploy`。无效表达式会在加载时以 `AutonomyConfigInvalid` 失败。 |
 
-插件需要 `tools`、`residentBindings`、`residentCharters` 和 `workingDirectory`。
+插件需要 `tools`、`sessions`、`residentBindings`、`residentCharters` 和 `workingDirectory`。
 
 ### 使用服务
 
@@ -100,7 +100,7 @@ kind: "package-reference"
 
 ### 接缝
 
-`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限以及实际工具定义的只读注册。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。
+`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限以及实际工具定义的只读注册。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

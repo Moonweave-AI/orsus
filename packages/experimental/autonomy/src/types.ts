@@ -89,6 +89,8 @@ export interface TurnAutonomy {
 
 /** The levels that produced one effective level. */
 export interface AutonomyEvaluation {
+  /** Whether the exact Session is live and its current turn state is fully observed. */
+  readonly available: boolean
   /** Current producer state. A changed token invalidates pending approval. */
   readonly authority?: symbol | undefined
   /** Resident the Session belongs to. */
@@ -105,7 +107,7 @@ export interface AutonomyEvaluation {
   readonly taskLevel?: AutonomyLevel | undefined
   /** Whether untrusted input capped the level. */
   readonly untrusted: boolean
-  /** `min` of the defined levels, capped at 1 while untrusted. */
+  /** Zero when unavailable. Otherwise the lowest defined level, capped at 1 while untrusted. */
   readonly effectiveLevel: AutonomyLevel
 }
 

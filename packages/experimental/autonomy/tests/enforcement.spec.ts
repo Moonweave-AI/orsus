@@ -8,7 +8,7 @@ import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
 import AgentLoop from '@moonweaveai/dsh-agent-loop'
 import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/dsh-user-approval'
-import ToolRuntime, { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition } from '@moonweaveai/dsh-tools'
+import ToolRuntime, { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import * as Autonomy from '../src/index.ts'
@@ -235,14 +235,84 @@ describe('drafts, scopes, and trust', () => {
     expect(local.ran).toHaveBeenCalledOnce()
   })
 
-  it('clears trust when the exact live Session detaches', async () => {
+  it('rejects a reentrant tool call before a new event can temporarily lift an L0 cap', async () => {
     const host = await boot()
+    const inbox = inboxPort()
+    host.service.registerInbox(inbox.port)
     const local = registerRead(host.ctx)
     const agent = resident(host)
-    const reopened = agentOf(agent.id)
-    expect((await host.run(reopened, local.definition.name)).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
-    host.ctx.emit('session/disposed', agent.session)
-    expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
+    const token = turnToken(host.service, agent.session)
+    expect(host.service.bindTurn(agent.session, token, { taskOverride: 0 })).toBe(true)
+    expect(host.service.noteInput(agent.session, token, 'verified')).toBe(true)
+    let pending: Promise<ToolExecutionResult> | undefined
+    host.ctx.on('session/event', (session, event) => {
+      if (session === agent.session && event.type === 'step/start') pending = host.run(agent, local.definition.name)
+    }, { prepend: true })
+
+    agent.session.append('step/start', { turn: 1, step: 1 })
+    expect(pending).toBeDefined()
+    expect((await pending)?.error?.info?.code).toBe('AUTONOMY_UNAVAILABLE')
+    expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_L0')
+    expect(inbox.drafts).toEqual([])
+    expect(local.ran).not.toHaveBeenCalled()
+  })
+
+  it('denies a detached Session from the first disposal observer and after its ID is reused', async () => {
+    const host = await boot()
+    const inbox = inboxPort()
+    host.service.registerInbox(inbox.port)
+    const local = registerRead(host.ctx)
+    const agent = agentOf('detached')
+    const detach = host.ctx.sessions.enter(agent.session)
+    onTestFinished(detach)
+    host.ctx.sessions.announce(agent.session)
+    host.bind(agent, charter())
+    agent.session.append('turn/start', { turn: 1 })
+    const token = turnToken(host.service, agent.session)
+    expect(host.service.noteInput(agent.session, token, 'verified')).toBe(true)
+    let observed: ReturnType<typeof host.service.evaluate> | undefined
+    let seenToken: ReturnType<typeof host.service.turnToken>
+    let accepted: readonly boolean[] | undefined
+    let pending: Promise<ToolExecutionResult> | undefined
+    host.ctx.on('session/disposed', (session) => {
+      if (session !== agent.session) return
+      seenToken = host.service.turnToken(session)
+      accepted = [
+        host.service.noteInput(session, token, 'verified'),
+        host.service.bindTurn(session, token, { taskOverride: 4 }),
+      ]
+      observed = host.service.evaluate(agent, local.definition.name, {}, charter(), true)
+      pending = host.run(agent, local.definition.name)
+    }, { prepend: true })
+
+    detach()
+    expect(seenToken).toBeUndefined()
+    expect(accepted).toEqual([false, false])
+    expect(observed).toMatchObject({ available: false, effectiveLevel: 0 })
+    expect((await pending)?.error?.info?.code).toBe('AUTONOMY_UNAVAILABLE')
+    const replacement = agentOf(agent.id, host.ctx)
+    replacement.session.append('turn/start', { turn: 1 })
+    expect(host.service.noteInput(replacement.session, token, 'verified')).toBe(false)
+    expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_UNAVAILABLE')
+    expect(inbox.drafts).toEqual([])
+    expect(local.ran).not.toHaveBeenCalled()
+  })
+
+  it('rechecks exact Session liveness after an around wrapper detaches it', async () => {
+    const host = await boot()
+    const local = registerRead(host.ctx)
+    const agent = agentOf('detached-in-wrapper')
+    const detach = host.ctx.sessions.enter(agent.session)
+    onTestFinished(detach)
+    host.ctx.sessions.announce(agent.session)
+    host.bind(agent, charter())
+    agent.session.append('turn/start', { turn: 1 })
+    expect(host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')).toBe(true)
+    host.ctx.on('tools/execute', (_exec, next) => {
+      detach()
+      return next()
+    })
+    expect(textOf(await host.run(agent, local.definition.name))).toContain('authority could not be verified')
     expect(local.ran).not.toHaveBeenCalled()
   })
 

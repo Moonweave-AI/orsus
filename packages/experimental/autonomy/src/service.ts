@@ -50,8 +50,11 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly reads = new WeakMap<Readonly<ToolDefinition>, { readonly lease: symbol; readonly execute: object }>()
   private inboxProvider: { readonly port: AutonomyInboxPort } | undefined
 
-  /** @param mergeDeployPatterns - validated shell merge/deploy pattern sources. */
-  constructor(mergeDeployPatterns: readonly string[]) {
+  /**
+   * @param mergeDeployPatterns - validated shell merge/deploy pattern sources.
+   * @param isLive - whether the Host store still owns this exact Session object.
+   */
+  constructor(mergeDeployPatterns: readonly string[], private readonly isLive: (session: Session) => boolean) {
     this.classifier = new ActionClassifier(mergeDeployPatterns)
   }
 
@@ -138,10 +141,11 @@ export class AutonomyServiceImpl implements AutonomyService {
     if (state !== undefined) state.observedSeq = event.seq
   }
 
-  /** An append is authoritative before its earlier observers yield to our listener. */
-  private current(session: Session): SessionAutonomy | undefined {
+  /** Unavailable authority denies during earlier append observers and immediately on detachment. */
+  private current(session: Session): SessionAutonomy | undefined | null {
+    if (!this.isLive(session)) return null
     const state = this.sessions.get(session)
-    return state?.observedSeq === session.seq - 1 ? state : undefined
+    return state === undefined || state.observedSeq === session.seq - 1 ? state : null
   }
 
   /**
@@ -186,6 +190,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     const untrusted = state?.verified !== true
     const charterLevel = charter.autonomy[classification.actionClass]
     return {
+      available: state !== null,
       authority: state?.authority,
       residentId: charter.residentId,
       dutyId: turn?.duty?.id,
@@ -194,7 +199,7 @@ export class AutonomyServiceImpl implements AutonomyService {
       dutyLevel: turn?.duty?.autonomy,
       taskLevel: turn?.taskOverride,
       untrusted,
-      effectiveLevel: effectiveLevel(charterLevel, [turn?.duty?.autonomy, turn?.taskOverride], untrusted),
+      effectiveLevel: state === null ? 0 : effectiveLevel(charterLevel, [turn?.duty?.autonomy, turn?.taskOverride], untrusted),
     }
   }
 }

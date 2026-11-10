@@ -9,7 +9,7 @@ import { WORKTREE, agentOf, boot, charter } from './harness.ts'
 describe('plugin', () => {
   it('exposes the plugin identity and defaults', () => {
     expect(Autonomy.name).toBe('autonomy')
-    expect(Autonomy.inject).toEqual(['tools', 'residentBindings', 'residentCharters', 'workingDirectory'])
+    expect(Autonomy.inject).toEqual(['tools', 'sessions', 'residentBindings', 'residentCharters', 'workingDirectory'])
     expect(Autonomy.Config({})).toEqual({ mergeDeployPatterns: [...DEFAULT_MERGE_DEPLOY_PATTERNS] })
   })
 

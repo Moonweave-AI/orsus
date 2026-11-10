@@ -43,7 +43,7 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 |---|---|---|
 | `mergeDeployPatterns` | git push/merge, `gh pr merge`/`release`/`workflow run`, package publish, `docker push`, `kubectl apply/rollout/delete`, `terraform apply`, `deploy` | Case-insensitive regular expressions. A shell command matching one is `merge-deploy`. An invalid expression fails at load with `AutonomyConfigInvalid`. |
 
-The plugin requires `tools`, `residentBindings`, `residentCharters`, and `workingDirectory`.
+The plugin requires `tools`, `sessions`, `residentBindings`, `residentCharters`, and `workingDirectory`.
 
 ### Using the service
 
@@ -100,7 +100,7 @@ Unsupported actions remain drafts or denials even at L4. Resident `run_code` is 
 
 ### Seams
 
-`tools/pre-execute` handles drafts and approvals. `tools.guardBody()` checks the exact durable resident binding, current charter, live turn authority, and the resolved definition’s read registration. Each grant is spent at most once. A provider must own its registration and dispose it when the definition or its authority changes.
+`tools/pre-execute` handles drafts and approvals. `tools.guardBody()` checks the exact durable resident binding, current charter, live turn authority, and the resolved definition’s read registration. The policy denies without drafting when the Session has detached or a tracked turn’s latest committed event has yet to reach the autonomy observer. Each grant is spent at most once. A provider must own its registration and dispose it when the definition or its authority changes.
 
 <a id="further-exploration"></a>
 ## Further Exploration
