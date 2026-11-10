@@ -189,6 +189,12 @@ describe('rowSwimlane & cardAssignedMember', () => {
       key: 'human:other-user',
       name: 'human:other-user',
     })
+
+    const valuesKnown = new Map([[cellKey('1', 'lead'), JSON.stringify([humanRef])]])
+    expect(rowSwimlane(row, 'lead', properties, valuesKnown, members)).toEqual({
+      key: 'human:user-1',
+      name: 'Alice',
+    })
   })
 
   it('resolves person property swimlane with unknown person id', () => {
@@ -229,6 +235,21 @@ describe('rowSwimlane & cardAssignedMember', () => {
     expect(rowSwimlane(row, 'priority', properties, values, members)).toEqual({
       key: 'High',
       name: 'High',
+    })
+    // When cell value is missing in valueIndex
+    expect(rowSwimlane(row, 'priority', properties, new Map(), members)).toEqual({
+      key: '',
+      name: '',
+    })
+  })
+
+  it('resolves member property swimlane when member is not in options', () => {
+    const row = makeRow('1')
+    const unknownRef: SpaceMemberRef = { kind: 'human', principal: 'unknown-principal' }
+    const values = new Map([[cellKey('1', 'lead'), JSON.stringify([unknownRef])]])
+    expect(rowSwimlane(row, 'lead', properties, values, members)).toEqual({
+      key: 'human:unknown-principal',
+      name: 'human:unknown-principal',
     })
   })
 

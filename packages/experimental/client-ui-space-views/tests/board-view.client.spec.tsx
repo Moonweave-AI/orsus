@@ -308,13 +308,17 @@ describe('BoardView', () => {
   it('supports drag to change column on select property', async () => {
     const onCell = vi.fn(async () => true)
     const selectProps: SpaceViewOwnerProps['properties'] = [
-      { id: 'cat', name: 'Category', type: 'select', options: [{ id: 'opt1', name: 'Frontend' }, { id: 'opt2', name: 'Backend' }] } as BoardProperty,
+      { id: 'cat', name: 'Category', type: 'select', options: [{ id: 'opt1', name: 'Frontend' }, { id: 'opt2', name: 'Backend' }] },
     ]
-    const selectRows = [makeRow('x', { status: 'active' }), makeRow('y', { status: 'active' })]
+    const selectRows = [
+      makeRow('x', { status: 'active' }),
+      makeRow('y', { status: 'active' }),
+      makeRow('z', { status: 'active' }),
+    ]
     const selectValues: SpaceViewOwnerProps['values'] = [
       { id: '1', pageId: 'x', propertyId: 'cat', text: 'Frontend' },
       { id: '2', pageId: 'y', propertyId: 'cat', text: 'Backend' },
-    ] as SpaceViewOwnerProps['values']
+    ]
 
     render(<BoardView {...make({ properties: selectProps, rows: selectRows, values: selectValues, onCell })} />)
     const backendCol = screen.getByRole('region', { name: 'Board view' })
@@ -325,6 +329,13 @@ describe('BoardView', () => {
       fireEvent.drop(backendCol, { dataTransfer })
     })
     expect(onCell).toHaveBeenCalledWith('x', 'cat', 'Backend', 'Frontend')
+
+    // Drop card z with no existing cell value (prev is null)
+    const dataTransferZ = createDataTransfer({ 'application/x-cantilune-card': 'z' })
+    await act(async () => {
+      fireEvent.drop(backendCol, { dataTransfer: dataTransferZ })
+    })
+    expect(onCell).toHaveBeenCalledWith('z', 'cat', 'Backend', null)
   })
 
   it('prevents column drop when columnBy is read-only system status', async () => {
@@ -342,24 +353,39 @@ describe('BoardView', () => {
   })
 
   it('handles drag leave and scrolling spacers', () => {
-    const manyRows = Array.from({ length: 25 }, (_, i) => makeRow(`row-${i}`, { status: 'custom_stage' }))
-    const values: SpaceViewOwnerProps['values'] = manyRows.map(r => ({
-      id: `v-${r.id}`, pageId: r.id, propertyId: 'stage', text: 'custom_stage',
-    })) as SpaceViewOwnerProps['values']
-    const manyProps: SpaceViewOwnerProps['properties'] = [
-      { id: 'stage', name: 'Stage', type: 'status' },
-      ...Array.from({ length: 10 }, (_, i) => ({ id: `extra-${i}`, name: `Extra ${i}`, type: 'status' as const })),
-    ]
-
-    render(<BoardView {...make({ rows: manyRows, properties: manyProps, values })} />)
+    const manyRows = Array.from({ length: 25 }, (_, i) => makeRow(`row-${i}`, { status: `extra_${i}` }))
+    render(<BoardView {...make({
+      rows: manyRows,
+      properties: [],
+      values: [],
+      view: makeView({ config: { columnBy: databaseSystemFields.status } }),
+    })} />)
     const canvas = screen.getByRole('region', { name: 'Board view' }).querySelector(`.${css.canvas}`)!
-    fireEvent.scroll(canvas, { target: { scrollLeft: 800 } })
+    // scrollLeft 1000 gives start = 1 > 0, so leftColSpacer > 0
+    fireEvent.scroll(canvas, { target: { scrollLeft: 1000 } })
 
-    const cardList = canvas.querySelector(`.${css.cardList}`)!
+    const cardList = canvas.querySelector('[data-card-list="true"]')!
     fireEvent.scroll(cardList, { target: { scrollTop: 1200 } })
 
     fireEvent.dragEnter(cardList)
-    fireEvent.dragLeave(cardList, { relatedTarget: document.body })
+    fireEvent.dragLeave(cardList)
+  })
+
+  it('renders noValue label for empty column and empty swimlane value', () => {
+    const row = makeRow('empty-row', { status: 'custom' })
+    const props: SpaceViewOwnerProps['properties'] = [
+      { id: 'cat', name: 'Category', type: 'select', options: [{ id: '', name: '' }, { id: 'custom', name: 'Custom' }] },
+    ]
+    const vals: SpaceViewOwnerProps['values'] = [
+      { id: 'v1', pageId: 'empty-row', propertyId: 'cat', text: '' },
+    ]
+    render(<BoardView {...make({
+      rows: [row],
+      properties: props,
+      values: vals,
+      view: makeView({ config: { columnBy: 'cat', swimlaneBy: 'cat' } }),
+    })} />)
+    expect(screen.getAllByText('No value').length).toBeGreaterThan(0)
   })
 
   it('handles onCell throwing an error and displays alert', async () => {

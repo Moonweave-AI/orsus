@@ -51,6 +51,7 @@ export interface BoardSwimlaneColumn {
   readonly column: BoardColumn
   readonly cards: readonly BoardCard[]
   readonly count: number
+  readonly totalCount: number
   readonly limit?: number | undefined
   readonly isOverflow: boolean
 }
@@ -346,7 +347,7 @@ export function buildBoard(input: BoardBuildInput): BoardBuild {
     else colVal = valueIndex.get(cellKey(row.id, columnBy)) ?? ''
 
     // If card's column value is not among resolved columns, fall back to empty column or first column
-    const effectiveColKey = colKeys.has(colVal) ? colVal : (colKeys.has('') ? '' : (columns[0]?.key ?? ''))
+    const effectiveColKey = colKeys.has(colVal) ? colVal : columns[0].key
 
     const swim = rowSwimlane(row, swimlaneBy, properties, valueIndex, members)
     const assigned = cardAssignedMember(row, properties, valueIndex)
@@ -363,9 +364,9 @@ export function buildBoard(input: BoardBuildInput): BoardBuild {
 
   // Global column counts across all swimlanes
   const colCounts = new Map<string, number>()
-  for (const c of columns) colCounts.set(c.key, 0)
   for (const card of cards) {
-    colCounts.set(card.columnKey, (colCounts.get(card.columnKey) ?? 0) + 1)
+    const prev = colCounts.get(card.columnKey) ?? 0
+    colCounts.set(card.columnKey, prev + 1)
   }
 
   // Column overflows against WIP limits
@@ -406,6 +407,7 @@ export function buildBoard(input: BoardBuildInput): BoardBuild {
         column: col,
         cards: colCards,
         count: colCards.length,
+        totalCount: totalColCount,
         limit,
         isOverflow: limit !== undefined && limit > 0 && totalColCount > limit,
       }

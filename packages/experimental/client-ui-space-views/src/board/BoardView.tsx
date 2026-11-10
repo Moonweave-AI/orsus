@@ -6,7 +6,7 @@ import { MemberAvatar } from '../member/MemberAvatar.tsx'
 import { BOARD_NS, type SpaceBoardKey } from './locales.ts'
 import {
   boardSettings, buildBoard, cellKey, indexValues, resolveColumnProperty,
-  type BoardCard, type BoardMemberOption, type BoardProperty,
+  type BoardCard, type BoardColumn, type BoardMemberOption, type BoardProperty,
 } from './model.ts'
 import { BOARD_COLUMN_WIDTH, boardCardWindow, boardColumnWindow } from './window.ts'
 import css from './BoardView.module.css'
@@ -30,16 +30,16 @@ type Translate = BoardViewProps['t']
 const NO_MEMBERS: readonly BoardMemberInput[] = []
 const NO_SET: ReadonlySet<string> = new Set()
 
-const STATUS_LABELS = {
+const STATUS_LABELS: Readonly<Record<string, SpaceBoardKey>> = {
   draft: 'status.draft', queued: 'status.queued', running: 'status.running', waiting: 'status.waiting',
   paused: 'status.paused', failed: 'status.failed', rework: 'status.rework', review: 'status.review',
   done: 'status.done', cancelled: 'status.cancelled',
-} as const satisfies Record<string, SpaceBoardKey>
+}
 
 function normalizeMembers(inputs: readonly BoardMemberInput[]): readonly BoardMemberOption[] {
   return inputs.map((item) => {
-    if ('ref' in item && typeof item.ref === 'object' && item.ref !== null) {
-      return item as BoardMemberOption
+    if ('ref' in item) {
+      return item
     }
     const id = (item as { id: string }).id
     const isAgent = id.startsWith('agent:') || id.startsWith('r')
@@ -111,10 +111,11 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
 
   const valueIndex = useMemo(() => indexValues(values), [values])
 
-  const columnLabel = (colKey: string, isSystem: boolean): string => {
-    if (colKey === '') return t('board.noValue')
-    if (isSystem && colKey in STATUS_LABELS) return t(STATUS_LABELS[colKey as keyof typeof STATUS_LABELS])
-    return colKey
+  const columnLabel = (col: BoardColumn): string => {
+    if (col.key === '') return t('board.noValue')
+    const statusKey = STATUS_LABELS[col.key]
+    if (col.isSystem && statusKey !== undefined) return t(statusKey)
+    return col.name
   }
 
   const toggleSwimlane = (key: string): void => {
@@ -213,7 +214,6 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
 
   // Virtualized column windowing
   const colWindow = boardColumnWindow(board.columns.length, scrollLeft, viewportWidth)
-  const visibleColumns = board.columns.slice(colWindow.start, colWindow.end)
   const leftColSpacer = colWindow.start * BOARD_COLUMN_WIDTH
   const rightColSpacer = Math.max(0, (board.columns.length - colWindow.end) * BOARD_COLUMN_WIDTH)
 
@@ -338,12 +338,8 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
                 {!swimlane.collapsed && (
                   <div className={css.columnsRow}>
                     {leftColSpacer > 0 && <div style={{ width: leftColSpacer, flex: 'none' }} />}
-                    {visibleColumns.map((col) => {
-                      const swimCol = swimlane.columns.find(c => c.column.key === col.key)
-                      const cards = swimCol?.cards ?? []
-                      const totalInCol = board.columnCounts.get(col.key) ?? 0
-                      const isOverflow = board.columnOverflows.get(col.key) ?? false
-                      const limit = settings.wipLimits[col.key]
+                    {swimlane.columns.slice(colWindow.start, colWindow.end).map((swimCol) => {
+                      const { column: col, cards, totalCount: totalInCol, isOverflow, limit } = swimCol
 
                       const colScrollKey = `${swimlane.key}:${col.key}`
                       const colScrollTop = columnScrollTops.get(colScrollKey) ?? 0
@@ -364,7 +360,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
                             data-overflow={isOverflow}
                           >
                             <span className={css.columnTitle}>
-                              {columnLabel(col.name, col.isSystem)}
+                              {columnLabel(col)}
                             </span>
                             <div className={css.columnMeta}>
                               <span className={css.wipBadge} aria-label={t('board.columnCount', { name: col.name, count: String(totalInCol) })}>
@@ -391,11 +387,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
                             }}
                             onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move' }}
                             onDragEnter={() => { setDragOverColumn(colScrollKey) }}
-                            onDragLeave={(e) => {
-                              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                                setDragOverColumn(null)
-                              }
-                            }}
+                            onDragLeave={() => { setDragOverColumn(null) }}
                             onDrop={(e) => { onColumnDrop(e, col.key) }}
                           >
                             {cardWin.topPadding > 0 && <div style={{ height: cardWin.topPadding }} />}
@@ -467,7 +459,7 @@ function CardItem({
       <div className={css.cardFooter}>
         {row.status !== null && (
           <span className={css.tag}>
-            {row.status in STATUS_LABELS ? t(STATUS_LABELS[row.status as keyof typeof STATUS_LABELS]) : row.status}
+            {STATUS_LABELS[row.status] !== undefined ? t(STATUS_LABELS[row.status]) : row.status}
           </span>
         )}
 
