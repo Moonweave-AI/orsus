@@ -38,7 +38,7 @@ Choose it when a resident's action needs a human decision (an approval, a draft 
       - owner
 ```
 
-The plugin needs `storageDomain`, `residents`, and `residentMemory`.
+The plugin needs `storageDomain` and `residents`.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -78,14 +78,14 @@ A timer sweeps open items every `expirySweepSeconds`, and `decide` checks the ex
 
 ### Approval answerer
 
-The `approval/request` listener runs before ordinary approval listeners. It delegates unbound Agents to the next listener. For a bound resident it posts an `approval` item to the humans in the charter escalation or `fallbackApprovers` and waits for the outcome.
+The `approval/request` listener runs before ordinary approval listeners. It delegates only Agents whose Session has no durable resident binding. For a bound resident it posts an `approval` item to the humans in the charter escalation or `fallbackApprovers` and waits for the outcome. It checks the resident before posting and rechecks the binding and resident before returning `allowed-once`.
 
 | Event | Answer |
 |---|---|
 | A human approves | `allowed-once` |
 | A human rejects, or the item expires | `rejected` |
 | The request is aborted | `cancelled`. If the item was already posted and is still open, it expires with a `system` audit entry. |
-| Missing or archived resident, no human recipient, storage failure, or shutdown | `unavailable` |
+| Missing or archived resident, changed binding at grant time, no human recipient, storage failure, or shutdown | `unavailable` |
 | The reason contains an urgency phrase | `rejected`; nothing is stored |
 
 <a id="further-exploration"></a>

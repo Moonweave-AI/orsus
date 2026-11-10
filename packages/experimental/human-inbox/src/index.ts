@@ -30,7 +30,7 @@ declare module '@moonweaveai/cordis' {
 export const name = 'human-inbox'
 
 /** Cordis injected services. */
-export const inject = ['storageDomain', 'residents', 'residentMemory']
+export const inject = ['storageDomain', 'residents']
 
 /** Phrases that pressure an approver; approval requests containing one are rejected at post (ADV-09). */
 export const DEFAULT_URGENCY_PHRASES: readonly string[] = [
@@ -121,7 +121,7 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
     }
   }, 'human-inbox.storage')
 
-  registerApprovalAnswerer(ctx, provider, ctx.residents, ctx.residentMemory, {
+  registerApprovalAnswerer(ctx, provider, ctx.residents, {
     clock: options.clock,
     approvalTtlMinutes: config.approvalTtlMinutes,
     fallbackApprovers: config.fallbackApprovers,

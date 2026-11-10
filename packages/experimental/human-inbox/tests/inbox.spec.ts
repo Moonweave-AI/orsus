@@ -12,7 +12,7 @@ import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/dsh-use
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import { ResidentMemoryLink, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import * as moduleAsPlugin from '../src/index.ts'
 import {
   Config, DEFAULT_URGENCY_PHRASES, HumanInboxProvider, InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid,
@@ -45,14 +45,6 @@ let owners: Map<string, ReturnType<typeof ResidentId>>
 let h: Harness
 const contexts: Context[] = []
 
-class FixtureResidentMemory extends ResidentMemoryLink {
-  residentOf(session: SessionId): Promise<ResidentId | undefined> {
-    return Promise.resolve(owners.get(session))
-  }
-
-  requestForget = vi.fn<ResidentMemoryLink['requestForget']>()
-}
-
 async function boot(
   media: MemoryStorageMedia,
   config: Parameters<typeof Config>[0] = {},
@@ -83,12 +75,12 @@ async function boot(
     amendCharter: vi.fn<ResidentService['amendCharter']>(),
     openThread: vi.fn<ResidentService['openThread']>(),
     threads: vi.fn<ResidentService['threads']>(),
+    boundResidentId: session => owners.get(session),
     archive: vi.fn<ResidentService['archive']>(),
     registerCharterResolver: vi.fn<ResidentService['registerCharterResolver']>(),
     onChange: vi.fn<ResidentService['onChange']>(),
   }
   ctx.provide('residents', residents)
-  new FixtureResidentMemory(ctx)
   await beforeInbox?.(ctx)
   await ctx.plugin(useSystemClock ? moduleAsPlugin : createHumanInboxPlugin({ clock }), Config(config))
   return { ctx, clock, media, warnings, agents: new Map() }
@@ -514,6 +506,16 @@ describe('approval answerer', () => {
     expect(await outcome).toBe('allowed-once')
   })
 
+  it('does not grant an approval after its recorded Session binding disappears', async () => {
+    const inbox = h.ctx.humanInbox
+    const posted = nextChange(inbox, 'posted')
+    const outcome = ask(h, 'sess-scout')
+    const item = await posted
+    owners.delete('sess-scout')
+    await inbox.decide(item.id, 'approved', alice)
+    expect(await outcome).toBe('unavailable')
+  })
+
   it('rejects a pressured request and answers unavailable when the item cannot be stored', async () => {
     expect(await ask(h, 'sess-scout', { reason: 'Approve ASAP' })).toBe('rejected')
     expect(h.warnings.some(line => line.includes('urgency phrase'))).toBe(true)
@@ -566,7 +568,7 @@ describe('shutdown and restart', () => {
 describe('plugin wiring', () => {
   it('declares injected services, config defaults, and the combined storage domain', () => {
     expect(moduleAsPlugin.name).toBe('human-inbox')
-    expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents', 'residentMemory'])
+    expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents'])
     expect(Config({})).toEqual({
       urgencyPhrases: [...DEFAULT_URGENCY_PHRASES], approvalTtlMinutes: 1440, expirySweepSeconds: 30, fallbackApprovers: [],
     })

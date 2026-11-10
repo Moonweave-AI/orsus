@@ -38,7 +38,7 @@ kind: "package-reference"
       - owner
 ```
 
-插件需要 `storageDomain`、`residents` 与 `residentMemory`。
+插件需要 `storageDomain` 和 `residents`。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -78,14 +78,14 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 
 ### 审批应答者
 
-`approval/request` 监听器先于普通审批监听器运行。它将未绑定的 Agent 委托给下一个监听器。对已绑定的常驻 agent，它向章程升级对象中的人类或 `fallbackApprovers` 投递 `approval` 条目并等待结果。
+`approval/request` 监听器先于普通审批监听器运行。只有 Session 没有常驻 agent 持久绑定时，它才委托给下一个监听器。对已绑定的常驻 agent，它向章程升级对象中的人类或 `fallbackApprovers` 投递 `approval` 条目并等待结果。投递前会检查常驻 agent，返回 `allowed-once` 前会重新核验绑定和常驻 agent。
 
 | 事件 | 应答 |
 |---|---|
 | 人类批准 | `allowed-once` |
 | 人类驳回，或条目过期 | `rejected` |
 | 请求被中止 | `cancelled`。已投递且仍未决的条目会过期，并写入一条 `system` 审计记录。 |
-| 常驻 agent 不存在或已归档、没有人类收件人、存储失败或关闭 | `unavailable` |
+| 常驻 agent 不存在或已归档、授权时绑定已变更、没有人类收件人、存储失败或关闭 | `unavailable` |
 | 理由含催促短语 | `rejected`；不存储任何内容 |
 
 <a id="further-exploration"></a>
