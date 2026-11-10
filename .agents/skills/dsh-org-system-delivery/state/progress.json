@@ -115,7 +115,7 @@
   "P2-B2": {
    "branch": "org/P2/P2-B2",
    "worktree": "../cantilune-org-worktrees/P2-B2",
-   "note": "One Resident-owned route covers existing and new triage. The same-home SDK profile lacks Resident, so unresolved managed resident IDs fail closed for mutable access across profiles. Read-only inspection remains supported. Core policy and async API checks have local checkpoints. Owner wiring and startup tests are in progress."
+   "note": "Paused at a clean local checkpoint at the owner’s request. Unified ownership, persisted triage reply verification, stale charter rejection, and work-topic reservations have focused evidence. 66 Duty tests passed at 100% scoped V8, five keyless replays passed, and all 665 preexisting JSONL hashes matched. Full acceptance remains open."
   },
   "P2-B8": {
    "branch": "org/P2/P2-B8",
@@ -134,6 +134,7 @@
   "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
+  "2026-11-10 Owner requested stopping after the next checkpoint. B2 finished focused verification and a clean local checkpoint. The phase remains at 25 of 80 manifest packages. No further package integration was started.",
   "2026-11-10 Owner approved persistent Resident freeze, Autonomy L1 cap and idempotent attributed Human Inbox alerts with authorized recipients. P2-B9 is unparked and queued for owner-path handoff.",
   "2026-11-10 P2-B9 Stage 3 parked for enforced control ownership and alert attribution after the scoped transport/read checkpoints. P2-B4 starts in an isolated source-adapter lane.",
   "2026-11-10 P2-B6 merged after independent review: 252 affected tests at 100% scoped V8, build:artifacts 7/7, build:check 2/2, one shipped keyless Loader test, four focused keyless replays including prior resident inspection, and doc-sync 43/43. Exact ownership lookup is on ctx.residentBindings and existing residents introspection is unchanged. All new Session generations are additive.",
