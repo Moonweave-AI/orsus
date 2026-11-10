@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod'
+import { SessionSeq } from '@moonweaveai/dsh-session'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   WATCHDOG_LEDGER_LIMIT,
@@ -22,6 +23,7 @@ import {
 } from './types.ts'
 
 const residentId = z.string().min(1).transform(value => ResidentId(value))
+const lastEventSeq = z.number().int().nonnegative().transform(SessionSeq)
 const turnId = z.uuid().transform(value => WatchdogTurnId(value))
 const reason = z.string().max(2000).optional()
 
@@ -55,7 +57,7 @@ export const dutyLedgerRequest: z.ZodType<DutyLedgerParams> = z.strictObject({
   limit: z.number().int().min(1).max(WATCHDOG_LEDGER_LIMIT),
 })
 /** Request schema of `cancelTurn`. */
-export const cancelTurnRequest: z.ZodType<CancelTurnParams> = z.object({ sessionId: z.string().min(1), turnId, reason })
+export const cancelTurnRequest: z.ZodType<CancelTurnParams> = z.object({ sessionId: z.string().min(1), turnId, lastEventSeq, reason })
 /** Request schema of `freezeThread`. */
 export const freezeThreadRequest: z.ZodType<FreezeThreadParams> = z.object({ threadId: z.string().min(1), reason })
 /** Request schema of `pauseAdmissions`. */
@@ -71,6 +73,7 @@ const turn = z.object({
   sessionId: z.string(),
   turnId,
   turn: z.number(),
+  lastEventSeq,
   lastEventTime: z.number(),
   residentId: residentId.optional(),
   recentToolCalls: z.array(z.object({ name: z.string(), argumentsDigest: z.string(), timestamp: z.number() })).optional(),

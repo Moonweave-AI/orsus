@@ -140,7 +140,9 @@ export class WatchdogRunner {
   }
 
   private cancelRequest(turn: ActiveTurnInfo, result: RuleEvaluationResult): Promise<ControlAck> {
-    return this.client.cancelTurn({ sessionId: turn.sessionId, turnId: turn.turnId, reason: `Watchdog: ${result.rule}` })
+    return this.client.cancelTurn({
+      sessionId: turn.sessionId, turnId: turn.turnId, lastEventSeq: turn.lastEventSeq, reason: `Watchdog: ${result.rule}`,
+    })
   }
 
   private async intervene(

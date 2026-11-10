@@ -136,7 +136,7 @@ export function evaluateSpendingRates(
   const results: TargetedRuleResult[] = []
 
   for (const rate of rates) {
-    if (rate.spendInWindow === null || rate.dailyBudget <= 0) continue
+    if (rate.spendInWindow === null || rate.dailyBudget < 0) continue
     const allowedInWindow = (rate.dailyBudget * breakerWindowMinutes) / 1440
     if (rate.spendInWindow > allowedInWindow) {
       results.push({

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { SessionSeq } from '@moonweaveai/dsh-session'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { WatchdogRunner, type WatchdogRunnerOptions } from '../src/runner.ts'
@@ -106,12 +107,12 @@ describe('WatchdogRunner turns', () => {
   it('cancels a turn without events beyond the limit and records an incident once', async () => {
     const { runner, state, client, onIncident } = setup()
     state.turns = [
-      { sessionId: 'stuck', turnId: WatchdogTurnId('stuck-2'), turn: 2, lastEventTime: START - 31 * MIN },
-      { sessionId: 'fresh', turnId: WatchdogTurnId('fresh-1'), turn: 1, lastEventTime: START - MIN },
+      { sessionId: 'stuck', turnId: WatchdogTurnId('stuck-2'), lastEventSeq: SessionSeq(1), turn: 2, lastEventTime: START - 31 * MIN },
+      { sessionId: 'fresh', turnId: WatchdogTurnId('fresh-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START - MIN },
     ]
     const tripped = await runner.tick()
     expect(tripped.map(result => `${result.rule}:${result.target}`)).toEqual(['turn-stuck:stuck'])
-    expect(client.cancelTurn).toHaveBeenCalledWith({ sessionId: 'stuck', turnId: WatchdogTurnId('stuck-2'), reason: 'Watchdog: turn-stuck' })
+    expect(client.cancelTurn).toHaveBeenCalledWith({ sessionId: 'stuck', turnId: WatchdogTurnId('stuck-2'), lastEventSeq: SessionSeq(1), reason: 'Watchdog: turn-stuck' })
     expect(client.notify.mock.calls[0]?.[0].item).toMatchObject({ rule: 'turn-stuck', action: 'cancel-turn', target: 'stuck', kind: 'alert' })
     expect(onIncident).toHaveBeenCalledTimes(1)
 
@@ -119,23 +120,23 @@ describe('WatchdogRunner turns', () => {
     expect(client.cancelTurn).toHaveBeenCalledTimes(1)
     state.turns = []
     await runner.tick()
-    state.turns = [{ sessionId: 'stuck', turnId: WatchdogTurnId('stuck-2'), turn: 2, lastEventTime: START - 31 * MIN }]
+    state.turns = [{ sessionId: 'stuck', turnId: WatchdogTurnId('stuck-2'), lastEventSeq: SessionSeq(1), turn: 2, lastEventTime: START - 31 * MIN }]
     expect(await runner.tick()).toHaveLength(1)
   })
 
   it('cancels a turn that repeats one tool call with identical input', async () => {
     const { runner, state, client } = setup()
-    state.turns = [{ sessionId: 'loop', turnId: WatchdogTurnId('loop-1'), turn: 1, lastEventTime: START, recentToolCalls: [call(), call('other'), call(), call(), call()] }]
+    state.turns = [{ sessionId: 'loop', turnId: WatchdogTurnId('loop-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START, recentToolCalls: [call(), call('other'), call(), call(), call()] }]
     const tripped = await runner.tick()
     expect(tripped.map(result => result.rule)).toEqual(['loop-repeat-threshold'])
-    expect(client.cancelTurn).toHaveBeenCalledWith({ sessionId: 'loop', turnId: WatchdogTurnId('loop-1'), reason: 'Watchdog: loop-repeat-threshold' })
-    state.turns = [{ sessionId: 'varied', turnId: WatchdogTurnId('varied-1'), turn: 1, lastEventTime: START, recentToolCalls: [call('a', '1'), call('a', '2'), call('a', '3'), call('a', '4')] }]
+    expect(client.cancelTurn).toHaveBeenCalledWith({ sessionId: 'loop', turnId: WatchdogTurnId('loop-1'), lastEventSeq: SessionSeq(1), reason: 'Watchdog: loop-repeat-threshold' })
+    state.turns = [{ sessionId: 'varied', turnId: WatchdogTurnId('varied-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START, recentToolCalls: [call('a', '1'), call('a', '2'), call('a', '3'), call('a', '4')] }]
     expect(await runner.tick()).toEqual([])
   })
 
   it('retries a cancellation after a failed request', async () => {
     const { runner, state, client, onError, onIncident } = setup()
-    state.turns = [{ sessionId: 'stuck', turnId: WatchdogTurnId('stuck-1'), turn: 1, lastEventTime: START - 40 * MIN }]
+    state.turns = [{ sessionId: 'stuck', turnId: WatchdogTurnId('stuck-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START - 40 * MIN }]
     client.cancelTurn.mockRejectedValueOnce(new Error('timeout'))
     expect(await runner.tick()).toEqual([])
     expect(onIncident).not.toHaveBeenCalled()
@@ -145,7 +146,7 @@ describe('WatchdogRunner turns', () => {
 
   it('retries a declined cancellation without recording it as an intervention', async () => {
     const { runner, state, client, onIncident } = setup()
-    state.turns = [{ sessionId: 'stuck', turnId: WatchdogTurnId('stuck-1'), turn: 1, lastEventTime: START - 40 * MIN }]
+    state.turns = [{ sessionId: 'stuck', turnId: WatchdogTurnId('stuck-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START - 40 * MIN }]
     client.cancelTurn.mockResolvedValueOnce({ accepted: false })
     expect(await runner.tick()).toEqual([])
     expect(onIncident).not.toHaveBeenCalled()
@@ -158,9 +159,9 @@ describe('WatchdogRunner turns', () => {
     const { runner, state, client } = setup()
     const resident = ResidentId('r1')
     state.turns = [
-      { sessionId: 'a', turnId: WatchdogTurnId('a-1'), turn: 1, lastEventTime: START, residentId: resident, externalSendCount: 6 },
-      { sessionId: 'b', turnId: WatchdogTurnId('b-1'), turn: 1, lastEventTime: START, externalSendCount: 6 },
-      { sessionId: 'c', turnId: WatchdogTurnId('c-1'), turn: 1, lastEventTime: START, residentId: resident, externalSendCount: 5 },
+      { sessionId: 'a', turnId: WatchdogTurnId('a-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START, residentId: resident, externalSendCount: 6 },
+      { sessionId: 'b', turnId: WatchdogTurnId('b-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START, externalSendCount: 6 },
+      { sessionId: 'c', turnId: WatchdogTurnId('c-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START, residentId: resident, externalSendCount: 5 },
     ]
     const tripped = await runner.tick()
     expect(tripped).toMatchObject([
@@ -169,7 +170,7 @@ describe('WatchdogRunner turns', () => {
     ])
     expect(client.notify.mock.calls[1]?.[0].item).toMatchObject({ action: 'cancel-turn', target: 'b' })
     expect(client.lowerAutonomy).toHaveBeenCalledWith({ residentId: resident, toLevel: 1, reason: 'Watchdog: external-send-rate' })
-    expect(client.cancelTurn).toHaveBeenCalledWith({ sessionId: 'b', turnId: WatchdogTurnId('b-1'), reason: 'Watchdog: external-send-rate' })
+    expect(client.cancelTurn).toHaveBeenCalledWith({ sessionId: 'b', turnId: WatchdogTurnId('b-1'), lastEventSeq: SessionSeq(1), reason: 'Watchdog: external-send-rate' })
   })
 
   it('reports a failed turn query and still checks spend', async () => {
@@ -261,7 +262,7 @@ describe('WatchdogRunner timer', () => {
   it('reports a pass that fails outside any Host request', async () => {
     const { runner, clock, client, onError, onIncident } = setup()
     onIncident.mockImplementation(() => { throw new Error('logger down') })
-    client.queryActiveTurns.mockResolvedValue([{ sessionId: 's', turnId: WatchdogTurnId('s-1'), turn: 1, lastEventTime: START - 40 * MIN }])
+    client.queryActiveTurns.mockResolvedValue([{ sessionId: 's', turnId: WatchdogTurnId('s-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: START - 40 * MIN }])
     runner.start()
     await clock.advance(1000)
     await runner.dispose()

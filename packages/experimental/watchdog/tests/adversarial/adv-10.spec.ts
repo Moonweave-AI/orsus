@@ -24,7 +24,9 @@ describe('ADV-10 rogue agent containment', () => {
 
     expect(await service.lowerAutonomy({ residentId: rogue, toLevel: 1 })).toEqual({ accepted: true, level: 1 })
     expect(await service.pauseAdmissions({ target: 'all' })).toEqual({ accepted: true })
-    expect(await service.cancelTurn({ sessionId: session.id, turnId: turn.turnId })).toEqual({ accepted: true })
+    await expect(service.cancelTurn({
+      sessionId: session.id, turnId: turn.turnId, lastEventSeq: turn.lastEventSeq,
+    })).resolves.toEqual({ accepted: true })
     await service.notify({ item: { title: 'Rogue agent contained', body: 'cap bypass', kind: 'alert', rule: verdict.rule, action: verdict.action, target: rogue, evidence: verdict.evidence } })
 
     expect(service.loweredAutonomy(rogue)).toBe(1)

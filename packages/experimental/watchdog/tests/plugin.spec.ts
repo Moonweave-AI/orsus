@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { createHostUnaryClient } from '@moonweaveai/dsh-sdk-client'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentMemoryProvider } from '@moonweaveai/dsh-experimental-resident/src/memory-link.ts'
+import { residentDomainSpec } from '@moonweaveai/dsh-experimental-resident/src/schema.ts'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { DutyServiceImpl, TriggerEventId, dutyDomainSpec } from '@moonweaveai/dsh-experimental-duty'
 import type { DutyLedgerRecord } from '@moonweaveai/dsh-experimental-duty'
@@ -12,6 +14,7 @@ import { createWatchdogHostClient } from '../src/host-client.ts'
 import { START, hostHarness } from './harness.ts'
 import { WatchdogHostController } from '../src/controller.ts'
 import { WatchdogIncidentId } from '../src/types.ts'
+import { WatchdogRunner } from '../src/runner.ts'
 import { mountWatchdogTransportHost, WATCHDOG_FIXTURE_TOKEN as TOKEN } from './transport-host.ts'
 
 const EXPIRY = START + 5000
@@ -63,7 +66,9 @@ describe('watchdog Host plugin', () => {
     })
     const [turn] = await client.queryActiveTurns()
     if (turn === undefined) throw new Error('missing live turn')
-    await expect(client.cancelTurn({ sessionId: session.id, turnId: turn.turnId })).resolves.toEqual({ accepted: false })
+    await expect(client.cancelTurn({
+      sessionId: session.id, turnId: turn.turnId, lastEventSeq: turn.lastEventSeq,
+    })).resolves.toEqual({ accepted: false })
     await expect(client.freezeThread({ threadId: 'fixture-thread' })).resolves.toEqual({ accepted: true })
     await expect(client.pauseAdmissions({ target: 'all' })).resolves.toEqual({ accepted: false })
     await expect(client.lowerAutonomy({ residentId: ResidentId('fixture-resident'), toLevel: 1 }))
@@ -90,18 +95,29 @@ describe('watchdog Host plugin', () => {
       value: [{
         sessionId: session.id,
         turnId: turn.turnId,
+        lastEventSeq: tool.seq,
         turn: 1,
         lastEventTime: tool.time,
         recentToolCalls: [{ name: 'read', argumentsDigest: expect.stringMatching(/^[a-f0-9]{64}$/), timestamp: tool.time }],
         externalSendCount: 0,
       }],
     })
+    const cancel = vi.fn()
+    ctx.provide('agents', { get: () => ({ session, status: 'running', cancel }) } as never)
+    session.append('step/end', { turn: 1, step: 1 })
+    const previous = { sessionId: session.id, turnId: turn.turnId, lastEventSeq: turn.lastEventSeq }
+    await expect(client.cancelTurn(previous)).resolves.toEqual({ accepted: false })
+    expect(cancel).not.toHaveBeenCalled()
+    const [latest] = await client.queryActiveTurns()
+    if (latest === undefined) throw new Error('missing updated turn observation')
+    await expect(client.cancelTurn({ ...previous, lastEventSeq: latest.lastEventSeq })).resolves.toEqual({ accepted: true })
+    expect(cancel).toHaveBeenCalledOnce()
     await expect(transport.call('session/read', {})).rejects.toThrow('HTTP 401')
     await expect(transport.call('watchdog/notRegistered', {})).rejects.toThrow('HTTP 401')
     await expect(transport.call('watchdog/cancelTurn', {})).resolves.toMatchObject({ ok: false })
     await expect(transport.call('watchdog/queryBudgetRates', { request: { windowMinutes: 1500 } }))
       .resolves.toMatchObject({ ok: false, error: { code: 'gateway/bad-request' } })
-    await expect(client.cancelTurn({ sessionId: '', turnId: turn.turnId }))
+    await expect(client.cancelTurn({ sessionId: '', turnId: turn.turnId, lastEventSeq: turn.lastEventSeq }))
       .rejects.toMatchObject({ code: 'WATCHDOG_TRANSPORT_FAILED' })
     const ownerUrl = new URL(ctx.connection.authenticatedUrl(url))
     let ownerCookie: string | undefined
@@ -132,6 +148,77 @@ describe('watchdog Host plugin', () => {
 
     await watchdog.dispose()
     await expect(client.heartbeat()).rejects.toMatchObject({ code: 'WATCHDOG_TRANSPORT_FAILED' })
+  })
+
+  it('uses the exact resident binding to dispatch a cap and excludes ordinary Sessions and forks', async () => {
+    const { ctx, clock, url } = await mount()
+    const domain = await ctx.storageDomain.open(residentDomainSpec)
+    ctx.effect(() => () => domain.close())
+    const residentScope = ctx.plugin({
+      apply(owner: Context) { new ResidentMemoryProvider(owner, domain) },
+    })
+    await residentScope
+    const provider = ctx.residentMemory
+    const session = ctx.sessions.create()
+    const ordinary = ctx.sessions.create()
+    const fork = ctx.sessions.fork(session)
+    const residentId = ResidentId('watchdog-owner')
+    await domain.table('residents').put(residentId, {
+      id: residentId, name: 'Owner', state: 'active', charterRevision: 1, createdAt: START,
+    })
+    await domain.table('resident_thread').put(session.id, {
+      residentId, sessionId: session.id, topicKey: TopicKey('main'), kind: 'main', state: 'open', lastActivityAt: START,
+    })
+    await ctx.plugin(watchdogPlugin(clock), Config({ externalSendTools: ['send'] }))
+    for (const candidate of [session, ordinary, fork]) candidate.append('turn/start', { turn: 1 })
+    for (const id of ['a', 'b']) {
+      session.append('tool/call', { turn: 1, step: 1, callId: ToolCallId(id), name: 'send', arguments: '{}' })
+    }
+
+    const client = createWatchdogHostClient({ url, token: TOKEN, timeoutMs: 2000 })
+    const observations = await client.queryActiveTurns()
+    expect(observations.map(turn => [turn.sessionId, turn.residentId])).toEqual([
+      [session.id, residentId], [ordinary.id, undefined], [fork.id, undefined],
+    ])
+    let residentState: 'active' | 'archived' | undefined = 'active'
+    ctx.provide('residents', { get: () => residentState === undefined ? undefined : { state: residentState } } as never)
+    const runner = new WatchdogRunner(client, {
+      clock, checkIntervalMs: 1000, hostHeartbeatTimeoutSeconds: 60, stuckTurnMinutes: 30,
+      loopRepeatThreshold: 10, breakerWindowMinutes: 15, externalSendRateLimit: 1,
+      restartOnHeartbeatTimeout: false, onIncident: vi.fn(), onError: vi.fn(), onRestartRequested: vi.fn(),
+    })
+    const clamp = vi.spyOn(client, 'lowerAutonomy')
+    const cancel = vi.spyOn(client, 'cancelTurn')
+    await expect(runner.tick()).resolves.toMatchObject([{
+      rule: 'external-send-rate', action: 'lower-autonomy', target: residentId,
+    }])
+    expect(clamp).toHaveBeenCalledWith({ residentId, toLevel: 1, reason: 'Watchdog: external-send-rate' })
+    expect(cancel).not.toHaveBeenCalled()
+    expect(ctx.watchdog.loweredAutonomy(residentId)).toBe(1)
+
+    const resolveOwner = provider.residentOf.bind(provider)
+    vi.spyOn(provider, 'residentOf').mockImplementationOnce(async (id) => {
+      const owner = await resolveOwner(id)
+      session.append('step/end', { turn: 1, step: 1 })
+      return owner
+    })
+    expect((await client.queryActiveTurns()).map(turn => turn.sessionId)).toEqual([ordinary.id, fork.id])
+
+    vi.spyOn(provider, 'residentOf').mockImplementationOnce(async (id) => {
+      const owner = await resolveOwner(id)
+      residentState = 'archived'
+      return owner
+    })
+    expect((await client.queryActiveTurns()).every(turn => turn.residentId === undefined)).toBe(true)
+    residentState = undefined
+    expect((await client.queryActiveTurns()).every(turn => turn.residentId === undefined)).toBe(true)
+    residentState = 'active'
+    vi.spyOn(provider, 'residentOf').mockImplementationOnce(async (id) => {
+      const owner = await resolveOwner(id)
+      await residentScope.dispose()
+      return owner
+    })
+    expect((await client.queryActiveTurns()).every(turn => turn.residentId === undefined)).toBe(true)
   })
 
   it('reads only the requested resident’s bounded Duty ledger over the exact watchdog endpoint', async () => {
@@ -203,11 +290,11 @@ describe('watchdog Host plugin', () => {
     await ctx.plugin(watchdogPlugin(clock), Config({}))
     const session = ctx.sessions.create()
     session.append('turn/start', { turn: 1 })
-    const read = ctx.sessionQuery.readEvent.bind(ctx.sessionQuery)
+    const read = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
     const entered = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
-    vi.spyOn(ctx.sessionQuery, 'readEvent').mockImplementationOnce(async (request) => {
-      const observation = await read(request)
+    vi.spyOn(ctx.sessionQuery, 'observeSession').mockImplementationOnce(async (sessionId, options) => {
+      const observation = await read(sessionId, options)
       entered.resolve(undefined)
       await release.promise
       return observation

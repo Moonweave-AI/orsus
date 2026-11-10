@@ -5,13 +5,13 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import type { Context } from '@moonweaveai/cordis'
+import { symbols, type Context } from '@moonweaveai/cordis'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-session-query'
-import { SessionId, SessionSeq, type Session } from '@moonweaveai/dsh-session'
+import { SessionId, type Session, type SessionSeq } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { watchdogDomainSpec } from './schema.ts'
@@ -78,25 +78,26 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
   async queryActiveTurns(): Promise<readonly ActiveTurnInfo[]> {
     const observed: ActiveTurnInfo[] = []
     for (const turn of this.tracker.snapshot(this.now())) {
-      const { session, turnId } = turn
-      if (!this.isCurrentTurn(session, turnId)) continue
-      let lastEventTime: number
+      const { session, turnId, lastEventSeq } = turn
+      if (!this.isCurrentTurn(session, turnId, lastEventSeq)) continue
       try {
-        const tail = await this.ctx.sessionQuery.readEvent({ sessionId: session.id, seq: SessionSeq(session.seq - 1) })
-        lastEventTime = tail.target.time
-      } catch (error) {
-        if (!this.isCurrentTurn(session, turnId)) continue
-        throw error
-      }
-      if (this.isCurrentTurn(session, turnId)) {
+        using cut = await this.ctx.sessionQuery.observeSession(session.id, { projectionMode: 'none' })
+        if (cut.source !== 'live' || cut.cursor !== lastEventSeq || !this.isCurrentTurn(session, turnId, lastEventSeq)) continue
+        const residentId = await this.residentForTurn(session)
+        if (!this.isCurrentTurn(session, turnId, lastEventSeq)) continue
         observed.push({
           sessionId: session.id,
           turnId,
           turn: turn.turn,
-          lastEventTime,
+          lastEventSeq,
+          lastEventTime: turn.lastEventTime,
           recentToolCalls: turn.recentToolCalls,
           externalSendCount: turn.externalSendCount,
+          ...(residentId === undefined ? {} : { residentId }),
         })
+      } catch (error) {
+        if (!this.isCurrentTurn(session, turnId, lastEventSeq)) continue
+        throw error
       }
     }
     return observed
@@ -155,12 +156,12 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
 
   /**
    * Cancel the running turn of a live Session, keeping its inbox.
-   * @param params - Session and observed turn identity.
-   * @returns `accepted: false` when the observed turn is no longer the live turn.
+   * @param params - Session, observed turn identity, and its exact latest event.
+   * @returns `accepted: false` when the Session or turn changed, or another event was appended.
    */
   cancelTurn(params: CancelTurnParams): Promise<ControlAck> {
     const agent = this.ctx.get('agents')?.get(SessionId(params.sessionId))
-    if (agent?.status !== 'running' || !this.isCurrentTurn(agent.session, params.turnId)) {
+    if (agent?.status !== 'running' || !this.isCurrentTurn(agent.session, params.turnId, params.lastEventSeq)) {
       return Promise.resolve({ accepted: false })
     }
     agent.cancel({ kind: 'user' }, { keepInbox: true })
@@ -259,8 +260,22 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     return this.domain.table('autonomy_caps').get(residentId)?.level
   }
 
-  private isCurrentTurn(session: Session, turnId: WatchdogTurnId): boolean {
-    return this.ctx.sessions.get(session.id) === session && this.tracker.matches(session, turnId)
+  private isCurrentTurn(session: Session, turnId: WatchdogTurnId, lastEventSeq: SessionSeq): boolean {
+    return this.ctx.sessions.get(session.id) === session && session.seq === lastEventSeq + 1 && this.tracker.matches(session, turnId)
+  }
+
+  private async residentForTurn(session: Session): Promise<ResidentId | undefined> {
+    const link = this.ctx.get('residentMemory')
+    if (link === undefined || session.header.parentSession !== undefined) return undefined
+    const residentId = await link.residentOf(session.id)
+    const current = this.ctx.get('residentMemory')
+    // Cordis creates a new service proxy on each lookup.
+    if (current === undefined || Reflect.get(current, symbols.original) !== Reflect.get(link, symbols.original)
+      || residentId === undefined) return undefined
+    const residents = this.ctx.get('residents')
+    if (residents === undefined) return residentId
+    const state = residents.get(residentId)?.state
+    return state === undefined || state === 'archived' ? undefined : residentId
   }
 
   private ledgerRange(windowMinutes: number, limit: number): { since: Date; until: Date; limit: number } {

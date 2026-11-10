@@ -104,11 +104,18 @@ describe('Watchdog Rules', () => {
     const resident2 = ResidentId('res-2')
     const residentZero = ResidentId('res-zero')
 
-    it('ignores residents with zero or negative daily budget', () => {
+    it('trips measured positive spending against zero budget and rejects negative limits', () => {
       const rates: ResidentSpendRate[] = [
         { residentId: residentZero, spendInWindow: 50, unmeasuredRecords: 0, truncated: false, dailyBudget: 0 },
       ]
-      expect(evaluateSpendingRates(rates, 15)).toHaveLength(0)
+      expect(evaluateSpendingRates(rates, 15)).toMatchObject([{
+        target: residentZero, evidence: { allowedInWindow: 0, spendInWindow: 50 },
+      }])
+      expect(evaluateSpendingRates([
+        { residentId: residentZero, spendInWindow: 0, unmeasuredRecords: 0, truncated: false, dailyBudget: 0 },
+        { residentId: resident1, spendInWindow: null, unmeasuredRecords: 1, truncated: true, dailyBudget: 0 },
+        { residentId: resident2, spendInWindow: 50, unmeasuredRecords: 0, truncated: false, dailyBudget: -1 },
+      ], 15)).toEqual([])
     })
 
     it('does not trigger when spending is within breaker fraction', () => {

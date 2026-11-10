@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-watchdog/types
  */
 
+import type { SessionSeq } from '@moonweaveai/dsh-session'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { AdmissionDecision, PauseTarget } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -120,7 +121,9 @@ export interface ActiveTurnInfo {
   readonly turnId: WatchdogTurnId
   /** Turn number currently executing. */
   readonly turn: number
-  /** Epoch milliseconds of the last event recorded on this session. */
+  /** Exact sequence of the last event in this observation. */
+  readonly lastEventSeq: SessionSeq
+  /** Epoch milliseconds of that event. */
   readonly lastEventTime: number
   /** Resident running this session, when the Host can attribute it. */
   readonly residentId?: ResidentId | undefined
@@ -197,6 +200,8 @@ export interface CancelTurnParams {
   readonly sessionId: string
   /** Turn previously observed by the monitor. */
   readonly turnId: WatchdogTurnId
+  /** Exact latest event observed before requesting cancellation. */
+  readonly lastEventSeq: SessionSeq
   /** Optional reason for the cancellation. */
   readonly reason?: string | undefined
 }

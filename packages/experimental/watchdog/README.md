@@ -65,10 +65,10 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | Method | Effect |
 |---|---|
 | `heartbeat()` | Liveness and the Host clock. |
-| `queryActiveTurns()` | Running turns with last-event time, tool names with SHA-256 digests of their arguments, and external-send counts. |
+| `queryActiveTurns()` | Running turns with exact last-event sequence and time, tool names with SHA-256 digests of their arguments, and external-send counts. |
 | `queryDutyLedger({ residentId, windowMinutes, limit })` | Read one resident’s admission outcomes and measured costs for the last 1–1440 minutes, with at most 100 rows. Unknown costs and an unavailable Duty service use `null`. The result marks truncation. |
 | `queryBudgetRates({ windowMinutes })` | Compare the measured subtotal against the daily budget for each resident. The result counts unmeasured records and flags truncation. If all returned records are unmeasured, the subtotal is `null`. |
-| `cancelTurn({ sessionId, turnId })` | Cancel the exact observed turn and keep the Agent inbox. A stale observation returns `accepted: false`. |
+| `cancelTurn({ sessionId, turnId, lastEventSeq })` | Cancel the exact observed Session, turn, and event sequence while keeping the Agent inbox. A later event or replaced turn returns `accepted: false`. |
 | `freezeThread({ threadId })` | Persist the freeze and emit `watchdog/thread-frozen` for thread owners. |
 | `pauseAdmissions({ target })` | Call `ctx.duties.pause` as the `watchdog` actor. |
 | `lowerAutonomy({ residentId })` | Persist a level-1 cap and emit `watchdog/autonomy-lowered`. |
@@ -80,11 +80,11 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 <details>
 <summary>Implementation internals</summary>
 
-The Host tracks live turn identities and tool-argument digests from Session events. For each observed turn, SessionQuery reads the tail event from the live Session. The Host verifies the Session and turn after the read and returns only the last-event timestamp and the watchdog fields. A turn already running when the plugin starts is first observed at its next `turn/start`.
+The Host tracks live turn identities, the latest event sequence and time, and tool-argument digests from Session events. SessionQuery verifies the exact live cursor without materializing events or projections. The Host checks the cursor and turn again after resident lookup. The monitor receives only the watchdog fields. A turn already running when the plugin starts is first observed at its next `turn/start`.
 
 The SDK calls `POST /api/watchdog/<method>` over loopback. Connection checks the dedicated bearer in constant time and reserves those nine unary routes for a private Host Peer. Gateway rechecks its endpoint grant and currentness before dispatch. The controller requires that same private Peer. Requests authenticated as the browser owner cannot enter the controller, and the watchdog credential grants no other Host endpoints. Request bodies are limited to 64 KiB.
 
-The monitor runs one pass per interval. It probes the heartbeat first; while the Host is down it skips the other queries and records one incident per outage, because the Host cannot store it, through the `onIncident` log line. The monitor reports control request errors and retries failed or declined interventions on the next pass if the rule still applies. It records accepted interventions and suppresses repeats until the turn or resident leaves the offending state. A measured subtotal over budget can trip the breaker. The monitor allows a repeat pause only after a complete observation within budget. Rules are pure functions in `rules.ts`. `evaluateGoalHijack` and `evaluateRogueAgent` implement the first half of the ADV-01 and ADV-10 checks; no monitor pass calls them yet.
+The monitor runs one pass per interval. It probes the heartbeat first; while the Host is down it skips the other queries and records one incident per outage, because the Host cannot store it, through the `onIncident` log line. The monitor reports control request errors and retries failed or declined interventions on the next pass if the rule still applies. It records accepted interventions and suppresses repeats until the turn or resident leaves the offending state. A measured subtotal over budget can trip the breaker. With a zero budget, any measured positive spend trips it. The monitor allows a repeat pause only after a complete observation within budget. Rules are pure functions in `rules.ts`. `evaluateGoalHijack` and `evaluateRogueAgent` implement the first half of the ADV-01 and ADV-10 checks; no monitor pass calls them yet.
 
 Incidents live in the `watchdog_incident` storage domain (version 1) with the tables `watchdog_incidents`, `frozen_threads`, and `autonomy_caps`.
 
@@ -116,7 +116,7 @@ These are current package constraints, not a task backlog:
 - **Alerts need an inbox consumer.** `watchdog/alert` carries the incident; nothing in this package posts it to an inbox.
 - **Cap and freeze consumers.** Autonomy enforcement and thread owners must honor `watchdog/autonomy-lowered` and `watchdog/thread-frozen`; this package persists and announces them.
 - **Restart is a signal.** `restartOnHeartbeatTimeout` sends `SIGTERM`; a supervisor must restart the process.
-- **Resident attribution.** Turns carry no resident id yet, so an external-send breach cancels the turn.
+- **Resident attribution.** Only an exact, non-archived resident binding identifies the owner of a live turn. An external-send breach on an unbound Session or fork cancels that turn.
 
 <a id="dev-note"></a>
 ### Dev Note

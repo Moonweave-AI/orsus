@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import { WatchdogIncidentId, WatchdogTurnId } from '../src/types.ts'
@@ -21,10 +21,12 @@ describe('WatchdogHostServiceImpl', () => {
     session.append('turn/start', { turn: 1 })
     session.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c'), name: 'send_email', arguments: '{}' })
     const tail = session.append('step/end', { turn: 1, step: 1 })
-    const read = vi.spyOn(ctx.sessionQuery, 'readEvent')
+    const snapshotEvents = vi.spyOn(session, 'snapshotEvents')
+    const read = vi.spyOn(ctx.sessionQuery, 'observeSession')
     const [turn] = await service.queryActiveTurns()
     expect(turn).toMatchObject({ sessionId: session.id, turn: 1, externalSendCount: 1, lastEventTime: tail.time })
-    expect(read).toHaveBeenCalledWith({ sessionId: session.id, seq: tail.seq })
+    expect(read).toHaveBeenCalledWith(session.id, { projectionMode: 'none' })
+    expect(snapshotEvents).not.toHaveBeenCalled()
 
     const prepared = ctx.sessions.prepare(SessionId('gone'))
     const detach = ctx.sessions.enter(prepared)
@@ -44,9 +46,9 @@ describe('WatchdogHostServiceImpl', () => {
     const second = ctx.sessions.create()
     first.append('turn/start', { turn: 1 })
     second.append('turn/start', { turn: 1 })
-    const read = ctx.sessionQuery.readEvent.bind(ctx.sessionQuery)
-    vi.spyOn(ctx.sessionQuery, 'readEvent').mockImplementationOnce(async (request) => {
-      const snapshot = await read(request)
+    const read = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
+    vi.spyOn(ctx.sessionQuery, 'observeSession').mockImplementationOnce(async (sessionId, options) => {
+      const snapshot = await read(sessionId, options)
       first.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
       first.append('turn/start', { turn: 2 })
       second.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
@@ -56,17 +58,60 @@ describe('WatchdogHostServiceImpl', () => {
     expect(await service.queryActiveTurns()).toMatchObject([{ sessionId: first.id, turn: 2 }])
   })
 
+  it('drops same-turn progress during observation and refuses cancellation after more progress', async () => {
+    const { ctx, service } = await hostHarness()
+    const session = ctx.sessions.create()
+    const cancel = vi.fn()
+    ctx.provide('agents', { get: () => ({ cancel, session, status: 'running' }) } as never)
+    session.append('turn/start', { turn: 1 })
+    const read = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
+    vi.spyOn(ctx.sessionQuery, 'observeSession').mockImplementationOnce(async (sessionId, options) => {
+      const cut = await read(sessionId, options)
+      session.append('step/start', { turn: 1, step: 1 })
+      return cut
+    })
+    await expect(service.queryActiveTurns()).resolves.toEqual([])
+    const [observed] = await service.queryActiveTurns()
+    if (observed === undefined) throw new Error('missing current observation')
+    const progress = session.append('step/end', { turn: 1, step: 1 })
+    const stale = { sessionId: session.id, turnId: observed.turnId, lastEventSeq: observed.lastEventSeq }
+    await expect(service.cancelTurn(stale)).resolves.toEqual({ accepted: false })
+    expect(cancel).not.toHaveBeenCalled()
+    await expect(service.queryActiveTurns()).resolves.toMatchObject([{ turnId: observed.turnId, lastEventSeq: progress.seq }])
+    await expect(service.cancelTurn({ ...stale, lastEventSeq: progress.seq })).resolves.toEqual({ accepted: true })
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('rejects a query cut for a different event or a prepared Session', async () => {
+    const { ctx, service } = await hostHarness()
+    const session = ctx.sessions.create()
+    session.append('turn/start', { turn: 1 })
+    const read = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
+    vi.spyOn(ctx.sessionQuery, 'observeSession')
+      .mockImplementationOnce(async (sessionId, options) => {
+        session.append('step/start', { turn: 1, step: 1 })
+        return read(sessionId, options)
+      })
+      .mockImplementationOnce(async (sessionId, options) => {
+        const cut = await read(sessionId, options)
+        return Object.create(cut, { source: { value: 'prepared' } })
+      })
+    await expect(service.queryActiveTurns()).resolves.toEqual([])
+    await expect(service.queryActiveTurns()).resolves.toEqual([])
+    await expect(service.queryActiveTurns()).resolves.toHaveLength(1)
+  })
+
   it('contains a lost Session read but reports a query failure for a still-live turn', async () => {
     const { ctx, service } = await hostHarness()
     const session = ctx.sessions.prepare(SessionId('detaching'))
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 1 })
-    const read = ctx.sessionQuery.readEvent.bind(ctx.sessionQuery)
+    const read = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
     const error = new Error('fixture read failure')
-    vi.spyOn(ctx.sessionQuery, 'readEvent')
+    vi.spyOn(ctx.sessionQuery, 'observeSession')
       .mockRejectedValueOnce(error)
-      .mockImplementationOnce((request) => { detach(); return read(request) })
+      .mockImplementationOnce((sessionId, options) => { detach(); return read(sessionId, options) })
     await expect(service.queryActiveTurns()).rejects.toBe(error)
     await expect(service.queryActiveTurns()).resolves.toEqual([])
   })
@@ -102,7 +147,7 @@ describe('WatchdogHostServiceImpl', () => {
   it('only cancels the exact observed turn and preserves its inbox', async () => {
     const { ctx, service } = await hostHarness()
     const unknown = WatchdogTurnId('unknown')
-    expect(await service.cancelTurn({ sessionId: 'missing', turnId: unknown })).toEqual({ accepted: false })
+    expect(await service.cancelTurn({ sessionId: 'missing', turnId: unknown, lastEventSeq: SessionSeq(0) })).toEqual({ accepted: false })
     const session = ctx.sessions.create()
     const cancel = vi.fn()
     ctx.provide('agents', { get: () => ({ cancel, session, status: 'running' }) } as never)
@@ -114,9 +159,13 @@ describe('WatchdogHostServiceImpl', () => {
     const [replacement] = await service.queryActiveTurns()
     if (replacement === undefined) throw new Error('missing replacement turn')
 
-    expect(await service.cancelTurn({ sessionId: session.id, turnId: first.turnId })).toEqual({ accepted: false })
+    await expect(service.cancelTurn({
+      sessionId: session.id, turnId: first.turnId, lastEventSeq: first.lastEventSeq,
+    })).resolves.toEqual({ accepted: false })
     expect(cancel).not.toHaveBeenCalled()
-    expect(await service.cancelTurn({ sessionId: session.id, turnId: replacement.turnId, reason: 'stuck' })).toEqual({ accepted: true })
+    await expect(service.cancelTurn({
+      sessionId: session.id, turnId: replacement.turnId, lastEventSeq: replacement.lastEventSeq, reason: 'stuck',
+    })).resolves.toEqual({ accepted: true })
     expect(cancel).toHaveBeenCalledOnce()
     expect(cancel).toHaveBeenCalledWith({ kind: 'user' }, { keepInbox: true })
   })

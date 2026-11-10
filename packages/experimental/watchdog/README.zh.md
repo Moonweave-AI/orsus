@@ -65,10 +65,10 @@ kind: "package-reference"
 | 方法 | 作用 |
 |---|---|
 | `heartbeat()` | 存活状态和 Host 时钟。 |
-| `queryActiveTurns()` | 运行中的轮次，含最后事件时间、工具名称及其参数的 SHA-256 摘要，以及外部发送计数。 |
+| `queryActiveTurns()` | 运行中的轮次，含最后事件的确切序号和时间、工具名称及其参数的 SHA-256 摘要，以及外部发送计数。 |
 | `queryDutyLedger({ residentId, windowMinutes, limit })` | 读取一名常驻智能体过去 1–1440 分钟的准入结果和已测费用，最多 100 条。费用未知或 Duty 服务不可用时使用 `null`。结果标明是否截断。 |
 | `queryBudgetRates({ windowMinutes })` | 比较每名常驻智能体的已测费用小计与每日预算。结果包含未测记录数，并标明是否截断。返回的记录均未测时，小计为 `null`。 |
-| `cancelTurn({ sessionId, turnId })` | 取消观察到的特定轮次并保留智能体收件箱。观察已过期时返回 `accepted: false`。 |
+| `cancelTurn({ sessionId, turnId, lastEventSeq })` | 根据观测中的确切 Session、轮次和事件序号取消，并保留智能体收件箱。出现后续事件或轮次被替换时返回 `accepted: false`。 |
 | `freezeThread({ threadId })` | 持久化冻结并向线程所有者发出 `watchdog/thread-frozen`。 |
 | `pauseAdmissions({ target })` | 以 `watchdog` 参与者身份调用 `ctx.duties.pause`。 |
 | `lowerAutonomy({ residentId })` | 持久化级别 1 上限并发出 `watchdog/autonomy-lowered`。 |
@@ -80,11 +80,11 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节</summary>
 
-Host 根据 Session 事件跟踪运行中轮次的标识和工具参数摘要。对于每个已观察到的轮次，SessionQuery 读取活动 Session 的末尾事件。读取后，Host 复核 Session 和轮次，只返回最后事件的时间和看门狗字段。插件启动时已在运行的轮次，要到下一次 `turn/start` 才会被观察到。
+Host 根据 Session 事件跟踪运行中轮次的标识、末尾事件序号和时间，以及工具参数摘要。SessionQuery 复核活动 Session 的确切游标，无需复制事件或计算投影。查找常驻智能体后，Host 再次复核游标和轮次，只返回看门狗字段。插件启动时已在运行的轮次，要到下一次 `turn/start` 才会被观察到。
 
 SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常量时间比较专用 bearer 令牌，并将九个一元调用路由保留给 Host 私有 Peer。Gateway 在分派前复核端点授权和凭据是否有效，控制器也要求调用来自同一个私有 Peer。以浏览器所有者身份认证的请求无法进入该控制器，看门狗凭据也无法访问 Host 的其他端点。请求体上限为 64 KiB。
 
-监视器每个间隔执行一次巡检。它先探测心跳；Host 宕机期间跳过其余查询，并通过 `onIncident` 日志行为每次宕机记录一个事件，因为 Host 无法存储它。监视器会报告控制请求错误。如果下一次巡检仍触发规则，监视器会重试失败或被拒绝的干预。监视器只记录已获接受的干预，在轮次或常驻智能体脱离违规状态前会抑制重复干预。已测费用小计超过预算时可以触发熔断。监视器只有在一次完整观测确认费用在预算内后，才会再次尝试暂停该常驻智能体。规则是 `rules.ts` 中的纯函数。`evaluateGoalHijack` 和 `evaluateRogueAgent` 实现 ADV-01 和 ADV-10 检查的前半部分；目前没有监视巡检调用它们。
+监视器每个间隔执行一次巡检。它先探测心跳；Host 宕机期间跳过其余查询，并通过 `onIncident` 日志行为每次宕机记录一个事件，因为 Host 无法存储它。监视器会报告控制请求错误。如果下一次巡检仍触发规则，监视器会重试失败或被拒绝的干预。监视器只记录已获接受的干预，在轮次或常驻智能体脱离违规状态前会抑制重复干预。已测费用小计超过预算时可以触发熔断。预算为零时，任何已测的正数费用都会触发熔断。监视器只有在一次完整观测确认费用在预算内后，才会再次尝试暂停该常驻智能体。规则是 `rules.ts` 中的纯函数。`evaluateGoalHijack` 和 `evaluateRogueAgent` 实现 ADV-01 和 ADV-10 检查的前半部分；目前没有监视巡检调用它们。
 
 事件存放在 `watchdog_incident` 存储域（版本 1）中，包含表 `watchdog_incidents`、`frozen_threads` 和 `autonomy_caps`。
 
@@ -116,7 +116,7 @@ SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常�
 - **告警需要收件箱消费者。** `watchdog/alert` 携带事件；本包不会把它投递到收件箱。
 - **上限与冻结的消费者。** 自主级别执行方和线程所有者必须遵守 `watchdog/autonomy-lowered` 与 `watchdog/thread-frozen`；本包只持久化并宣告它们。
 - **重启是一个信号。** `restartOnHeartbeatTimeout` 发送 `SIGTERM`；需要监督者重启进程。
-- **常驻智能体归属。** 轮次尚未携带常驻智能体 id，因此外部发送越限会取消该轮次。
+- **常驻智能体归属。** 活动轮次只有存在确切且未归档的常驻智能体绑定时才能确定归属。未绑定的 Session 或分叉超出外发限额时，该轮次会被取消。
 
 <a id="dev-note"></a>
 ### 开发备注

