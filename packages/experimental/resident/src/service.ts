@@ -135,6 +135,13 @@ export interface ResidentService {
   threads(id: ResidentId): readonly ResidentThreadRecord[]
 
   /**
+   * Read the exact durable thread binding independently of the resident's current state or presence.
+   * @param session - the trusted Session id, without following forks or parents.
+   * @returns the recorded resident id, or `undefined` when the Session has no thread binding.
+   */
+  boundResidentId(session: SessionId): ResidentId | undefined
+
+  /**
    * Retire a resident. Its charter and revisions stay readable.
    * @param id - resident to retire.
    * @param approval - the human approval for retiring the resident, recorded as `archivedBy`.

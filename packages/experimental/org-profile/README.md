@@ -1,5 +1,5 @@
 ---
-description: "Experimental profile layer that adds resident agents, long-term memory, charter and memory tools, and the resident profile controller."
+description: "Experimental profile layer for resident agents, long-term memory, human approvals, and resident profiles."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-profile` mounts the resident stack with one bundle: durable [resident](../resident/README.md) identities with charters and work threads, [SQLite long-term memory](../memory-sqlite/README.md), the memory and charter tools, and the [Space-authenticated profile controller](../resident-profile-controller/README.md). Apply it to a Web profile to give agents a durable identity, recall, and a human-facing profile. No shipped profile enables it; add it to an initialized profile.
+`dsh-experimental-org-profile` gives agents durable [resident](../resident/README.md) identities, [SQLite long-term memory](../memory-sqlite/README.md), and a [human inbox](../human-inbox/README.md) for approval requests. Apply the bundle to an initialized Web profile to use the memory and charter tools and the [Space-authenticated resident profile](../resident-profile-controller/README.md).
 
 ## Table of Contents
 
@@ -41,6 +41,7 @@ The profile must already contain `@moonweaveai/dsh-base` and `@moonweaveai/dsh-w
 | Row | Package | Role |
 |---|---|---|
 | `resident` | [`resident`](../resident/README.md) | Resident registry, revisioned charters, and one Agent per work thread. Limits: `maxResidents` (24) and `threadIdleCloseMinutes` (120). |
+| `human-inbox` | [`human-inbox`](../human-inbox/README.md) | Durable human approval queue and audit for resident Agents. |
 | `memory-sqlite` | [`memory-sqlite`](../memory-sqlite/README.md) | `ctx.memory` provider with valid-time facts and nightly consolidation. Settings: `consolidationCron` (`0 3 * * *`) and `untrustedRecallWeight` (0.3). |
 | `tool-memory` | [`tool-memory`](../tool-memory/README.md) | Resident memory tools for the model. |
 | `tool-resident` | [`tool-resident`](../tool-resident/README.md) | Charter read and propose tools. |
@@ -57,13 +58,13 @@ Override any value through a user patch targeting the row id. A value outside a 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Applied after `dsh-base`, it inserts the six rows above and disables nothing. `space-peer-auth` and `resident-profile-controller` wait for Space and Connection; a profile without them, such as `headless`, reports both rows as pending at startup and runs without the human-facing profile. Resident threads create Agents through the profile's agent preset registry, so a charter's `presetId` must name a registered preset.
+The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Applied after `dsh-base`, it adds the rows above. `space-peer-auth` and `resident-profile-controller` wait for Space and Connection. A profile without them, such as `headless`, reports both rows as pending at startup and runs without the human-facing profile. Resident threads create Agents through the profile's agent preset registry, so a charter's `presetId` must name a registered preset.
 
 | File | Role |
 |---|---|
 | [`cordis.patch.yml`](cordis.patch.yml) | Ordered patch over `dsh-base` |
 | [`src/index.ts`](src/index.ts) | Empty module entry; the patch is the runtime content |
-| [`tests/loader-smoke.e2e.ts`](tests/loader-smoke.e2e.ts) | Boots `dsh --profile headless` with the patch and creates a seeded resident's Agent without a model key |
+| [`tests/loader-smoke.e2e.ts`](tests/loader-smoke.e2e.ts) | Boots `dsh --profile headless` with the patch and verifies persisted approval decisions without a model key |
 
 </details>
 

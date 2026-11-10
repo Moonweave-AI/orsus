@@ -1,0 +1,7 @@
+version: 1
+scenario: resident-inbox-approval
+profile: headless
+composition: default
+recording: authored
+header:
+  class: resident-episode-extraction

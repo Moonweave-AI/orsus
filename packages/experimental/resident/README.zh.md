@@ -54,6 +54,7 @@ kind: "package-reference"
 |---|---|
 | `provision({ name, charter, state? }, approval)` | 校验章程与 `approval`，以章程修订 1 创建常驻 agent，并在其上记录 `approval`。除非请求 `probation`，状态为 `active`。 |
 | `get(id)` / `list()` | 读取常驻 agent 及其当前章程；`list` 包含已归档的，按创建时间再按 id 排序。 |
+| `boundResidentId(session)` | 读取该 Session 的持久线程绑定。常驻 agent 已归档或记录缺失时仍返回绑定中的 id，供调用方另行核验当前权限。 |
 | `amendCharter(id, patch, expectedRevision, approval?)` | 校验结果后替换补丁中的章程字段。仅当 `expectedRevision` 是当前修订时才成功，成功后追加修订 `expectedRevision + 1`。 |
 | `archive(id, approval)` | 校验 `approval`，把常驻 agent 标记为 `archived`，并把 `approval` 连同 `archivedAt` 记为 `archivedBy`；其章程与各修订仍可读取。 |
 | `registerCharterResolver(resolver)` | 加入某个提供方对章程所指对象以及谁可以审批的回答；返回移除它的函数。 |

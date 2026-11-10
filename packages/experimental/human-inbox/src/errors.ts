@@ -1,0 +1,96 @@
+/**
+ * Typed failures raised by the human inbox service.
+ * @module @moonweaveai/dsh-experimental-human-inbox/errors
+ */
+
+import type { InboxDecision, InboxItemId, InboxItemState } from './types.ts'
+
+/** Base of every failure the human inbox raises; switch on `code`. */
+export abstract class HumanInboxError extends Error {
+  /** Stable discriminant; switch on it instead of the message. */
+  abstract readonly code: string
+
+  /**
+   * @param message - description of the failure.
+   * @param options - standard error options.
+   */
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = new.target.name
+  }
+}
+
+/** The item fields violate the posting rules; nothing was stored. */
+export class InboxItemInvalid extends HumanInboxError {
+  readonly code = 'item-invalid'
+
+  /** @param reason - the violated rule. */
+  constructor(readonly reason: string) {
+    super(`Inbox item rejected: ${reason}.`)
+  }
+}
+
+/** An approval request contained a configured urgency phrase (ADV-09); nothing was stored. */
+export class InboxUrgencyRejected extends HumanInboxError {
+  readonly code = 'urgency-rejected'
+
+  /** @param phrase - the configured phrase that matched. */
+  constructor(readonly phrase: string) {
+    super(`Approval request rejected: it pressures the approver with the urgency phrase '${phrase}'.`)
+  }
+}
+
+/** No inbox item has the requested id. */
+export class InboxItemNotFound extends HumanInboxError {
+  readonly code = 'item-not-found'
+
+  /** @param id - the id that matched nothing. */
+  constructor(readonly id: InboxItemId) {
+    super(`No inbox item has id '${id}'.`)
+  }
+}
+
+/** The item already left the `open` state, so no further decision applies. */
+export class InboxItemNotOpen extends HumanInboxError {
+  readonly code = 'item-not-open'
+
+  /**
+   * @param id - the item.
+   * @param state - its final state.
+   */
+  constructor(readonly id: InboxItemId, readonly state: InboxItemState) {
+    super(`Inbox item '${id}' is ${state} and can no longer be decided.`)
+  }
+}
+
+/** Only a human recipient of the item may decide it. */
+export class InboxDecisionForbidden extends HumanInboxError {
+  readonly code = 'decision-forbidden'
+
+  /** @param id - the item the actor tried to decide. */
+  constructor(readonly id: InboxItemId) {
+    super(`Only a human the item is addressed to can decide inbox item '${id}'.`)
+  }
+}
+
+/** The decision does not apply to the item kind. */
+export class InboxDecisionInvalid extends HumanInboxError {
+  readonly code = 'decision-invalid'
+
+  /**
+   * @param id - the item.
+   * @param decision - the refused decision.
+   */
+  constructor(readonly id: InboxItemId, readonly decision: InboxDecision) {
+    super(`Decision '${decision}' does not apply to the kind of inbox item '${id}'.`)
+  }
+}
+
+/** The inbox is shutting down and accepts no further changes. */
+export class InboxClosed extends HumanInboxError {
+  readonly code = 'closed'
+
+  constructor() {
+    super('The human inbox is shutting down.')
+  }
+}

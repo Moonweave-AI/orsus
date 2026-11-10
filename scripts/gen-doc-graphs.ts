@@ -1023,6 +1023,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain.',
   },
   {
+    key: 'humanInbox',
+    pkg: 'experimental-human-inbox',
+    title: 'Human inbox service',
+    mode: 'core',
+    note: 'Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval.',
+  },
+  {
     key: 'lsp',
     pkg: 'lsp',
     title: 'Language-server navigation seam',

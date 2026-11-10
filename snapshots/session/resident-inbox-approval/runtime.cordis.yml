@@ -1,0 +1,3 @@
+- insert:
+    - id: resident-inbox-fixture
+      name: './resident-inbox.fixture.ts'
