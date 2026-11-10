@@ -125,7 +125,7 @@ interface RecallSpec {
 
 `invalidate(id, at, reason, actor)` 把 `invalidAt` 设为 `at`；`at` 可以在过去或未来，但不得早于 `validFrom`。首次失效会被保留。携带 `supersedes` 的 `MemoryWrite` 会在同一步骤中，于自身的 `validFrom` 使被指明的事实失效。
 
-`correctFact(resident, fact, at, reason, actor)` 是人工纠正路径。仅当事实属于被指明的常驻 agent 且在 `at` 时仍然成立时，它才在一次更新中使该事实失效；缺失、属于其他常驻 agent 以及已失效的事实都以同一个 `MEMORY_FACT_NOT_FOUND` 错误报告。被纠正的事实自 `at` 起不再出现在 `recall` 和 `listCurrent` 中。
+`correctFact(resident, fact, at, reason, actor)` 是人工纠正路径。仅当事实属于被指明的常驻 agent 且在 `at` 时仍然成立时，它才在一次更新中使该事实失效；缺失、属于其他常驻 agent 以及已失效的事实都以同一个 `MEMORY_FACT_NOT_FOUND` 错误报告。纠正一个已安排未来 `invalidAt` 的事实会覆盖先前的失效及其归属记录。被纠正的事实自 `at` 起不再出现在 `recall` 和 `listCurrent` 中。
 
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */

@@ -57,10 +57,12 @@ export class ResidentProfileController extends TypertRemoteService {
    * @returns Complete resident profile view.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async getProfile(request: GetProfileRequest, signal?: AbortSignal): Promise<ResidentProfileView> {
     signal?.throwIfAborted()
-    const { resident } = this.authorize(request, 'read')
-    await Promise.resolve()
+    const member = this.authenticate()
+    assertKeys(request, ['residentId'])
+    const resident = this.resolve(member, request.residentId, 'read')
     return {
       residentId: resident.id,
       name: resident.name,
@@ -75,39 +77,51 @@ export class ResidentProfileController extends TypertRemoteService {
 
   /**
    * List current facts for a resident.
-   * @param request - Paged facts query for the resident.
+   * @param request - Paged facts query; `limit` defaults to {@link DEFAULT_FACT_PAGE_SIZE} and may not exceed {@link MAX_FACT_PAGE_SIZE}.
    * @param signal - Optional cancellation signal.
    * @returns Paged memory facts.
    */
   @Remote
   async listFacts(request: ListFactsRequest, signal?: AbortSignal): Promise<ResidentFactPage> {
     signal?.throwIfAborted()
-    const { resident } = this.authorize(request, 'read')
-    const limit = typeof request.limit === 'number' && Number.isSafeInteger(request.limit) && request.limit > 0
-      ? request.limit
-      : 20
-    const page = await this.ctx.memory.listCurrent(
-      resident.id,
-      request.after === undefined ? { limit } : { limit, after: FactId(request.after) },
-    )
-    return page.next === undefined
-      ? { items: page.items.map(factView) }
-      : { items: page.items.map(factView), next: page.next }
+    const member = this.authenticate()
+    assertKeys(request, ['residentId', 'limit', 'after'])
+    const limit: unknown = request.limit === undefined ? DEFAULT_FACT_PAGE_SIZE : request.limit
+    if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > MAX_FACT_PAGE_SIZE) {
+      throw badRequest(`limit must be an integer from 1 to ${MAX_FACT_PAGE_SIZE}`)
+    }
+    if (request.after !== undefined) assertString(request.after, 'after')
+    const resident = this.resolve(member, request.residentId, 'read')
+    try {
+      const page = await this.ctx.memory.listCurrent(
+        resident.id,
+        request.after === undefined ? { limit } : { limit, after: FactId(request.after) },
+      )
+      return page.next === undefined
+        ? { items: page.items.map(factView) }
+        : { items: page.items.map(factView), next: page.next }
+    } catch (error: unknown) {
+      if (error instanceof MemoryError && error.code === 'MEMORY_FACT_NOT_FOUND') {
+        throw badRequest('after names no current fact of this resident')
+      }
+      throw error
+    }
   }
 
   /**
    * Mark a flawed or outdated fact invalid with human attribution and Host timestamp.
-   * @param request - Fact invalidation parameters.
+   * @param request - Fact invalidation parameters; `reason` is non-empty and at most {@link MAX_REASON_LENGTH} characters.
    * @param signal - Optional cancellation signal.
    * @returns Invalidation confirmation.
    */
   @Remote
   async correctFact(request: CorrectFactRequest, signal?: AbortSignal): Promise<CorrectFactResult> {
     signal?.throwIfAborted()
-    if (typeof request.factId !== 'string' || typeof request.reason !== 'string') {
-      throw new RemoteError('gateway/bad-request', 'factId and reason are required', {})
-    }
-    const { member, resident } = this.authorize(request, 'write')
+    const member = this.authenticate()
+    assertKeys(request, ['residentId', 'factId', 'reason'])
+    assertString(request.factId, 'factId')
+    assertReason(request.reason)
+    const resident = this.resolve(member, request.residentId, 'write')
     const hostTime = new Date()
     const actor: MemoryActor = { kind: 'human', principal: member.principalId }
     try {
@@ -130,14 +144,17 @@ export class ResidentProfileController extends TypertRemoteService {
   @Remote
   async draftCharter(request: DraftCharterRequest, signal?: AbortSignal): Promise<DraftCharterResult> {
     signal?.throwIfAborted()
-    if (
-      typeof request.baseRevision !== 'number'
-      || typeof request.patch !== 'object'
-      || typeof request.reason !== 'string'
-    ) {
-      throw new RemoteError('gateway/bad-request', 'baseRevision, patch, and reason are required', {})
+    const member = this.authenticate()
+    assertKeys(request, ['residentId', 'baseRevision', 'patch', 'reason'])
+    if (!Number.isSafeInteger(request.baseRevision) || request.baseRevision < 0) {
+      throw badRequest('baseRevision must be a non-negative safe integer')
     }
-    const { member, resident } = this.authorize(request, 'write')
+    const patch: unknown = request.patch
+    if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
+      throw badRequest('patch must be an object')
+    }
+    assertReason(request.reason)
+    const resident = this.resolve(member, request.residentId, 'write')
     const proposer = { kind: 'human' as const, principal: member.principalId }
     try {
       const proposalId = await this.ctx.residentCharters.draftCharter(
@@ -159,35 +176,29 @@ export class ResidentProfileController extends TypertRemoteService {
     }
   }
 
-  private authorize(
-    request: { readonly residentId: string },
-    action: 'read' | 'write',
-  ): { readonly member: VerifiedSpaceMember; readonly resident: ResidentView } {
-    if (typeof request.residentId !== 'string') {
-      throw new RemoteError('gateway/bad-request', 'residentId is required', {})
-    }
-
+  private authenticate(): VerifiedSpaceMember {
     const invocation = this.ctx.invocation
     if (invocation === undefined) {
       throw unauthenticated('invocation context is missing')
     }
-
     const member = verifiedSpaceMember(invocation.peer)
     if (member === undefined) {
       throw unauthenticated('authenticated Space member peer is required')
     }
+    return member
+  }
 
-    assertNotForgedActor(request, member.principalId)
-
-    const resident = this.ctx.residents.get(ResidentId(request.residentId))
-    if (resident === undefined) {
-      throw residentNotFound(ResidentId(request.residentId))
+  /**
+   * Resolve the resident and check the caller's current standing. An unknown resident and a resident whose persona
+   * page is in another Space are indistinguishable, so callers cannot probe resident ids of other Spaces.
+   */
+  private resolve(member: VerifiedSpaceMember, residentId: string, action: 'read' | 'write'): ResidentView {
+    assertString(residentId, 'residentId')
+    const resident = this.ctx.residents.get(ResidentId(residentId))
+    if (resident === undefined || resident.charter.personaPage.spaceId !== member.spaceId) {
+      throw residentNotFound(ResidentId(residentId))
     }
-
     const personaPage = resident.charter.personaPage
-    if (personaPage.spaceId !== member.spaceId) {
-      throw forbidden('resident persona page does not belong to the authenticated Space')
-    }
 
     const registry: SpaceRegistry = this.ctx.spaceRegistry
     const activeMember = registry.listMembers(member.spaceId)
@@ -207,7 +218,41 @@ export class ResidentProfileController extends TypertRemoteService {
       throw forbidden(error instanceof Error ? error.message : 'persona page access denied')
     }
 
-    return { member, resident }
+    return resident
+  }
+}
+
+/** Page size used when a `listFacts` request omits `limit`. */
+export const DEFAULT_FACT_PAGE_SIZE = 20
+
+/** Largest `limit` a `listFacts` request may ask for. */
+export const MAX_FACT_PAGE_SIZE = 100
+
+/** Longest accepted `reason` for fact corrections and charter drafts, in UTF-16 code units. */
+export const MAX_REASON_LENGTH = 500
+
+function badRequest(message: string): RemoteError<'gateway/bad-request'> {
+  return new RemoteError('gateway/bad-request', message, {})
+}
+
+function assertString(value: unknown, name: string): asserts value is string {
+  if (typeof value !== 'string') throw badRequest(`${name} must be a string`)
+}
+
+function assertReason(value: unknown): asserts value is string {
+  assertString(value, 'reason')
+  if (value.trim() === '' || value.length > MAX_REASON_LENGTH) {
+    throw badRequest(`reason must be non-empty and at most ${MAX_REASON_LENGTH} characters`)
+  }
+}
+
+/** Accept exactly the listed request keys; identity keys such as `actor` are never accepted. */
+function assertKeys(request: unknown, allowed: readonly string[]): void {
+  if (typeof request !== 'object' || request === null || Array.isArray(request)) {
+    throw badRequest('request must be an object')
+  }
+  for (const key of Object.keys(request)) {
+    if (!allowed.includes(key)) throw badRequest(`unexpected request field '${key}'`)
   }
 }
 
@@ -221,21 +266,6 @@ function factView(fact: MemoryFact): ResidentFactView {
     trust: fact.trust,
   }
   return fact.invalidAt === undefined ? view : { ...view, invalidAt: fact.invalidAt.getTime() }
-}
-
-function assertNotForgedActor(request: object, principalId: string): void {
-  const record = request as Record<string, unknown>
-  for (const key of ['actor', 'principal', 'proposer', 'actorId', 'principalId']) {
-    if (key in record && record[key] !== undefined) {
-      const val = record[key]
-      const actual = typeof val === 'object' && val !== null && 'principal' in val
-        ? val.principal
-        : val
-      if (actual !== principalId) {
-        throw forbidden('forged actor input is forbidden')
-      }
-    }
-  }
 }
 
 export default ResidentProfileController

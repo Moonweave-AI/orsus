@@ -125,7 +125,7 @@ Time is valid time only: the service has no query for the facts a resident held 
 
 `invalidate(id, at, reason, actor)` sets `invalidAt` to `at`, which may be past or future and must not precede `validFrom`. The first invalidation is kept. A `MemoryWrite` that carries `supersedes` invalidates the named fact at its own `validFrom` in the same step.
 
-`correctFact(resident, fact, at, reason, actor)` is the human correction path. It invalidates the fact only when it belongs to the addressed resident and holds at `at`, in one update, and reports missing, foreign, and already invalid facts with the same `MEMORY_FACT_NOT_FOUND` error. The corrected fact is absent from `recall` and `listCurrent` from `at` on.
+`correctFact(resident, fact, at, reason, actor)` is the human correction path. It invalidates the fact only when it belongs to the addressed resident and holds at `at`, in one update, and reports missing, foreign, and already invalid facts with the same `MEMORY_FACT_NOT_FOUND` error. Correcting a fact that already has a scheduled future `invalidAt` overwrites that earlier invalidation and its attribution. The corrected fact is absent from `recall` and `listCurrent` from `at` on.
 
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */

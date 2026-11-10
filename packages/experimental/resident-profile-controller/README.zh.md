@@ -39,7 +39,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节</summary>
 
-[控制器](src/index.ts) 使用 `@moonweaveai/dsh-experimental-space-peer-auth` 中的 `verifiedSpaceMember(invocation.peer)` 验证调用者身份。提供不匹配或伪造的主体标识的请求均会被拒绝。控制器验证常驻成员的身份页属于调用者所在的 Space，调用者为有效的人类 Space 成员，且该成员持有必需的页面操作权限（档案与事实查询需要 `'read'`；事实更正与草案起草需要 `'write'`）。
+[控制器](src/index.ts) 使用 `@moonweaveai/dsh-experimental-space-peer-auth` 中的 `verifiedSpaceMember(invocation.peer)` 验证调用者身份。每个方法只接受固定的请求字段；任何其他字段（包括与调用者相同的 `actor` 或 `principal`）都会在认证之后、查找常驻成员之前以 `gateway/bad-request` 拒绝。未知的常驻成员与身份页位于其他 Space 的常驻成员返回相同的 `resident-profile/not-found` 错误。`listFacts` 的 `limit` 取值为 1 到 100（默认 20），其他值会被拒绝；`reason` 不得为空且最多 500 个字符。控制器验证常驻成员的身份页属于调用者所在的 Space，调用者为有效的人类 Space 成员，且该成员持有必需的页面操作权限（档案与事实查询需要 `'read'`；事实更正与草案起草需要 `'write'`）。
 
 记忆更正在 SQLite 中强制检查常驻成员归属与有效时间区间，对于不存在、不属于该常驻成员或已失效的事实统一返回 `resident-profile/fact-not-found` 错误。章程起草暂存一个 `state: 'draft'` 的修订记录，而不修改当前生效的章程版本。
 
@@ -66,7 +66,8 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - 事实更正目前仅标记事实为无效；替代新事实的生成由后续常驻成员记忆轮次处理。
-- 章程修订草案需要人类审核与批准后方可生效。
+- 章程修订草案需要人类审核与批准后方可生效；批准前草案不起作用（P2 将其路由到人工收件箱）。草案补丁可以修改 `personaPage`，该修改仅在批准后生效。
+- 身份页授权只在每次调用开始时检查一次。与 `draftCharter` 写入并发的授权撤销不会被发现，草案仍会被保存。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -20,6 +20,7 @@ import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { residentDomainSpec } from '@moonweaveai/dsh-experimental-resident/src/schema.ts'
 import ResidentProfileController from '../src/index.ts'
 
 const roots: Context[] = []
@@ -239,7 +240,7 @@ describe('ResidentProfileController', () => {
       const { body } = await invokeRpc(proof, 'getProfile', { residentId: ada.id, actor: 'forged-actor' })
       expect(body.result.ok).toBe(false)
       if (!body.result.ok) {
-        expect(body.result.error.code).toBe('resident-profile/forbidden')
+        expect(body.result.error.code).toBe('gateway/bad-request')
       }
     })
 
@@ -254,18 +255,37 @@ describe('ResidentProfileController', () => {
       })
       expect(body.result.ok).toBe(false)
       if (!body.result.ok) {
-        expect(body.result.error.code).toBe('resident-profile/forbidden')
+        expect(body.result.error.code).toBe('gateway/bad-request')
       }
     })
 
-    it('accepts matching actor identifier', async () => {
+    it('rejects an actor identifier even when it equals the caller', async () => {
       const { bindAlice, invokeRpc, ada, alice } = await bootHarness()
       const proof = await bindAlice()
       const { body } = await invokeRpc(proof, 'getProfile', {
         residentId: ada.id,
         actor: alice.principalId,
       })
-      expect(body.result.ok).toBe(true)
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) expect(body.result.error.code).toBe('gateway/bad-request')
+    })
+
+    it('rejects unexpected keys before the resident lookup', async () => {
+      const { bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: 'ghost-resident', principalId: 'x' })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) expect(body.result.error.code).toBe('gateway/bad-request')
+    })
+
+    it('rejects a request that is not an object', async () => {
+      const { bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      for (const args of [null, ['x'], 'x']) {
+        const { body } = await invokeRpc(proof, 'getProfile', args as never)
+        expect(body.result.ok).toBe(false)
+        if (!body.result.ok) expect(body.result.error.code).toBe('gateway/bad-request')
+      }
     })
   })
 
@@ -288,10 +308,14 @@ describe('ResidentProfileController', () => {
         charter: validCharter(spaceB, pageB.id),
       }, testApproval)
 
-      const { body } = await invokeRpc(proof, 'getProfile', { residentId: foreignResident.id })
-      expect(body.result.ok).toBe(false)
-      if (!body.result.ok) {
-        expect(body.result.error.code).toBe('resident-profile/forbidden')
+      const foreign = (await invokeRpc(proof, 'getProfile', { residentId: foreignResident.id })).body
+      const ghost = (await invokeRpc(proof, 'getProfile', { residentId: 'ghost-resident' })).body
+      expect(foreign.result.ok).toBe(false)
+      expect(ghost.result.ok).toBe(false)
+      if (!foreign.result.ok && !ghost.result.ok) {
+        expect(foreign.result.error.code).toBe('resident-profile/not-found')
+        expect(ghost.result.error.code).toBe(foreign.result.error.code)
+        expect(Object.keys(ghost.result.error.details as object)).toEqual(Object.keys(foreign.result.error.details as object))
       }
     })
 
@@ -430,6 +454,61 @@ describe('ResidentProfileController', () => {
       if (!body.result.ok) {
         expect(body.result.error.code).toBe('gateway/bad-request')
       }
+    })
+  })
+
+  describe('request validation', () => {
+    const bad = async (method: string, args: Record<string, unknown>) => {
+      const { bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, method, { residentId: ada.id, ...args })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) expect(body.result.error.code).toBe('gateway/bad-request')
+    }
+
+    it.each([0, -1, 1.5, 101, 'ten', null])('rejects listFacts limit %j', async (limit) => {
+      await bad('listFacts', { limit })
+    })
+
+    it('rejects a non-string after cursor and an unknown after cursor', async () => {
+      await bad('listFacts', { after: 7 })
+      await bad('listFacts', { after: 'no-such-fact' })
+    })
+
+    it('accepts the maximum listFacts limit', async () => {
+      const { bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'listFacts', { residentId: ada.id, limit: 100 })
+      expect(body.result.ok).toBe(true)
+    })
+
+    it.each(['', '   ', 'x'.repeat(501), 7])('rejects correctFact reason %j', async (reason) => {
+      await bad('correctFact', { factId: 'f', reason })
+    })
+
+    it('rejects a non-string factId', async () => {
+      await bad('correctFact', { factId: 1, reason: 'r' })
+    })
+
+    it.each([-1, 1.5, '1', null])('rejects draftCharter baseRevision %j', async (baseRevision) => {
+      await bad('draftCharter', { baseRevision, patch: {}, reason: 'r' })
+    })
+
+    it.each([null, [], 'patch', 3])('rejects draftCharter patch %j', async (patch) => {
+      await bad('draftCharter', { baseRevision: 1, patch, reason: 'r' })
+    })
+
+    it('rejects a draftCharter reason that is empty or too long', async () => {
+      await bad('draftCharter', { baseRevision: 1, patch: {}, reason: '' })
+      await bad('draftCharter', { baseRevision: 1, patch: {}, reason: 'x'.repeat(501) })
+    })
+
+    it('rejects a non-string residentId', async () => {
+      const { bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: 5 })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) expect(body.result.error.code).toBe('gateway/bad-request')
     })
   })
 
@@ -577,6 +656,9 @@ describe('ResidentProfileController', () => {
       })
       expect(body.result.ok).toBe(true)
       expect(await ctx.memory.hasCurrentFact(ada.id, factId)).toBe(false)
+      const recalled = await ctx.memory.recall({ resident: ada.id, text: 'Ada lives in London', limit: 10, asOf: new Date() })
+      expect(recalled.map(item => item.id)).not.toContain(factId)
+      expect((await ctx.memory.listCurrent(ada.id, { limit: 10 })).items.map(item => item.id)).not.toContain(factId)
     })
 
     it('uniformly rejects absent, foreign, and inactive facts with resident-profile/fact-not-found', async () => {
@@ -644,7 +726,7 @@ describe('ResidentProfileController', () => {
 
   describe('charter drafting', () => {
     it('creates draft charter revision without changing active revision or applied charter', async () => {
-      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
+      const { ctx, bindAlice, invokeRpc, ada, alice } = await bootHarness()
       const proof = await bindAlice()
 
       const patch = { purpose: 'Expanded research purpose' }
@@ -666,6 +748,15 @@ describe('ResidentProfileController', () => {
       const current = ctx.residents.get(ada.id)
       expect(current?.charterRevision).toBe(1)
       expect(current?.charter.purpose).toBe('Analyze data')
+
+      const domain = ctx.storageDomain.get(residentDomainSpec.name)!
+      const stored = await domain.table('charter_revisions').get(`draft:${(body.result as { value: { proposalId: string } }).value.proposalId}`)
+      expect(stored).toMatchObject({
+        state: 'draft',
+        residentId: ada.id,
+        baseRevision: 1,
+        proposer: { kind: 'human', principal: alice.principalId },
+      })
     })
 
     it('rejects stale baseRevision with resident-profile/revision-conflict', async () => {
@@ -765,6 +856,25 @@ describe('ResidentProfileController', () => {
       const service = callCtx.get('residentProfile') as ResidentProfileController
       await expect(service.correctFact({ residentId: ada.id, factId: FactId('f1'), reason: 'fix' }))
         .rejects.toThrow('disk full')
+    })
+
+    it('propagates unexpected memory error while listing facts', async () => {
+      const { ctx, ada, alice } = await bootHarness()
+      vi.spyOn(ctx.memory, 'listCurrent').mockRejectedValueOnce(new MemoryError('disk full', 'MEMORY_CORRUPT' as never))
+      vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue({
+        kind: 'space-member',
+        spaceId: ada.charter.personaPage.spaceId as Branded<'SpaceId'>,
+        principalId: alice.principalId as Branded<'SpacePrincipalId'>,
+      })
+      const callCtx = ctx.extend({
+        invocation: {
+          peer: ctx.connection.createPeer({ principal: { kind: 'owner' } }),
+          signal: new AbortController().signal,
+          request: { namespace: 'residentProfile', method: 'listFacts', args: {} },
+        } as never,
+      })
+      const service = callCtx.get('residentProfile') as ResidentProfileController
+      await expect(service.listFacts({ residentId: ada.id })).rejects.toThrow('disk full')
     })
 
     it('propagates unexpected draft error', async () => {

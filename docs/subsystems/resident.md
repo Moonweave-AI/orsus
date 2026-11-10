@@ -22,7 +22,7 @@ The `resident` domain has a `residents` table keyed by `ResidentId` and an appen
 
 `proposeCharter` resolves the resident from the calling Session’s durable thread binding and stores a draft under its own `draft:<proposalId>` key. Several drafts can share a base revision. Drafts do not occupy applied revision numbers. Applying a draft requires human approval and a current base revision. A stale draft stays in history.
 
-`draftCharter(residentId, request, proposer)` stores a human candidate the same way under its own `draft:<proposalId>` key, with the verified human as `proposer`. It checks the expected base revision, validates the candidate, and never advances the applied revision. The profile Host controller is its only caller.
+`draftCharter(residentId, request, proposer)` stores a human candidate the same way under its own `draft:<proposalId>` key, with the verified human as `proposer`. It checks the expected base revision, validates the candidate, and never advances the applied revision. A draft patch may change `personaPage`; the draft stays inert until approval. The profile Host controller is its only caller.
 
 ## Charter validation and approvals
 

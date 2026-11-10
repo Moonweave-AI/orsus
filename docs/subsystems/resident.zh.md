@@ -22,7 +22,7 @@
 
 `proposeCharter` 根据调用 Session 的持久化线程绑定确定常驻 Agent，并用独立的 `draft:<proposalId>` 键保存草案。多个草案可以共享基础版本。草案不占用生效修订号。应用草案需要人工审批，且基础版本必须仍为当前版本。过期草案保留在历史记录中。
 
-`draftCharter(residentId, request, proposer)` 以同样方式用独立的 `draft:<proposalId>` 键保存人工候选草案，并把已验证的人类记为 `proposer`。它检查预期基础版本并校验候选内容，不会推进生效修订号。只有档案 Host 控制器调用它。
+`draftCharter(residentId, request, proposer)` 以同样方式用独立的 `draft:<proposalId>` 键保存人工候选草案，并把已验证的人类记为 `proposer`。它检查预期基础版本并校验候选内容，不会推进生效修订号。草案补丁可以修改 `personaPage`，在批准前草案不生效。只有档案 Host 控制器调用它。
 
 ## 章程校验与审批
 
