@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write benchmarks/space-views/README.md
+/space-views-benchmark:
+  en: cbf5e78585e934aa
+  zh: 3ef83f40c17bbc00
+/space-views-benchmark/run:
+  en: 69af368d53ab705e
+  zh: b12c2b2df2f0ee09
+/space-views-benchmark/workload:
+  en: 7e1657b1b6cc0854
+  zh: 6f07828852298460
+/space-views-benchmark/harness:
+  en: 230272153bd734a2
+  zh: 17a098e5172eb017
+/space-views-benchmark/measurements:
+  en: b10bb25c3680a1ee
+  zh: 9df0848b3e80fd35
+/space-views-benchmark/budgets:
+  en: 8119e69b166f054d
+  zh: 52f5d8b4cd090cbc
