@@ -1,0 +1,206 @@
+/**
+ * Browser-safe human inbox vocabulary: branded ids, item records, audit
+ * entries, and the `ctx.humanInbox` Service Definition.
+ * @module @moonweaveai/dsh-experimental-human-inbox/types
+ */
+
+import type { Branded } from '@moonweaveai/dsh-brand'
+import type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
+import type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
+
+export type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
+export type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
+
+/** Identifies one inbox item. */
+export type InboxItemId = Branded<'InboxItemId'>
+
+/**
+ * Brand an inbox item id.
+ * @param value - non-empty item id issued by the inbox.
+ * @returns the same string with its compile-time brand.
+ */
+export function InboxItemId(value: string): InboxItemId {
+  return value as InboxItemId
+}
+
+/** Every inbox item kind. */
+export const INBOX_ITEM_KINDS = [
+  'approval', 'draft', 'requisition', 'proposal', 'mention', 'assignment', 'reminder', 'brief', 'alert',
+] as const
+
+/**
+ * What an item asks of its recipients. `approval`, `draft`, `requisition`, and `proposal` need an approve or
+ * reject decision; the others are acknowledged with `done`.
+ */
+export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number]
+
+/** Kinds that a human settles with `approved` or `rejected`. */
+export const DECISION_KINDS: readonly InboxItemKind[] = ['approval', 'draft', 'requisition', 'proposal']
+
+/** Every item state. */
+export const INBOX_ITEM_STATES = ['open', 'approved', 'rejected', 'done', 'expired'] as const
+
+/** Lifecycle state of an item. Only `open` changes; every other state is final. */
+export type InboxItemState = (typeof INBOX_ITEM_STATES)[number]
+
+/** What a human can decide on an item. */
+export const INBOX_DECISIONS = ['approved', 'rejected', 'done'] as const
+
+/** A human's verdict on an open item. */
+export type InboxDecision = (typeof INBOX_DECISIONS)[number]
+
+/** Why the poster believes the item is worth the recipient's attention; shown beside the item as its evidence (依据). */
+export interface InboxBasis {
+  /** Identifier or description of the trigger event that caused the item. */
+  readonly trigger?: string | undefined
+  /** The triage verdict that let the item through. */
+  readonly triage?: string | undefined
+  /** Remembered facts the item relies on. */
+  readonly facts?: readonly FactId[] | undefined
+  /** Unified diff of the change a draft, proposal, or requisition would make. */
+  readonly diff?: string | undefined
+}
+
+/** One stored inbox item. */
+export interface InboxItem {
+  readonly id: InboxItemId
+  readonly kind: InboxItemKind
+  /** Humans who see the item and may decide it. */
+  readonly to: readonly PrincipalId[]
+  readonly from: MemberRef
+  readonly title: string
+  readonly body: string
+  readonly basis: InboxBasis
+  /** Inbox section the item is listed under. */
+  readonly section: string
+  readonly state: InboxItemState
+  /** Epoch milliseconds. */
+  readonly createdAt: number
+  /** Epoch milliseconds after which an open item becomes `expired`. */
+  readonly expiresAt?: number | undefined
+}
+
+/** Fields the poster supplies; the inbox assigns `id`, `state`, and `createdAt`. */
+export interface NewInboxItem {
+  readonly kind: InboxItemKind
+  /** Recipients; at least one human. */
+  readonly to: readonly PrincipalId[]
+  readonly from: MemberRef
+  readonly title: string
+  readonly body: string
+  readonly basis?: InboxBasis | undefined
+  /** Defaults to the item kind. */
+  readonly section?: string | undefined
+  /** Epoch milliseconds; must lie after the posting time. */
+  readonly expiresAt?: number | undefined
+}
+
+/** Who performed an audited action: a member, or the inbox itself for expiry and cancelled approval requests. */
+export type InboxAuditActor = MemberRef | { readonly kind: 'system' }
+
+/** Every audited action. */
+export const INBOX_AUDIT_ACTIONS = ['posted', 'approved', 'rejected', 'done', 'expired'] as const
+
+/** What happened to an item. */
+export type InboxAuditAction = (typeof INBOX_AUDIT_ACTIONS)[number]
+
+/** One append-only audit record. */
+export interface InboxAuditEntry {
+  /** Position in the audit log, starting at 1. */
+  readonly seq: number
+  readonly itemId: InboxItemId
+  readonly action: InboxAuditAction
+  readonly actor: InboxAuditActor
+  /** Epoch milliseconds. */
+  readonly at: number
+  /** The decider's note, or the reason the inbox expired the item. */
+  readonly note?: string | undefined
+}
+
+/** Page selection for {@link HumanInboxService.list}. */
+export interface InboxPage {
+  /** Items to skip; defaults to 0. */
+  readonly offset?: number | undefined
+  /** Most items to return. */
+  readonly limit: number
+  /** Restrict to these states; all states when absent. */
+  readonly states?: readonly InboxItemState[] | undefined
+}
+
+/** One page of items, newest first. */
+export interface InboxPageResult {
+  readonly items: readonly InboxItem[]
+  /** Items matching the principal, section, and states before paging. */
+  readonly total: number
+}
+
+/** A change that {@link HumanInboxService.onChange} listeners observe. */
+export interface InboxChange {
+  readonly type: 'posted' | 'decided' | 'expired'
+  /** The item after the change. */
+  readonly item: InboxItem
+}
+
+/** Receives each committed inbox change. */
+export type InboxChangeListener = (change: InboxChange) => void
+
+/**
+ * Human inbox Service Definition. Providers store items and the audit log; consumers post items
+ * on behalf of agents and read or decide them on behalf of humans.
+ */
+export interface HumanInboxService {
+  /**
+   * Queue an item for its recipients and append a `posted` audit entry.
+   * @param item - the item to queue.
+   * @returns the stored open item.
+   * @throws InboxItemInvalid when there is no recipient, the title is empty, or `expiresAt` is not in the future.
+   * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
+   */
+  post(item: NewInboxItem): Promise<InboxItem>
+
+  /**
+   * Settle an open item and append the decision to the audit log before the item changes.
+   * Agents can never decide; the actor must be a human the item is addressed to.
+   * @param id - item to settle.
+   * @param decision - `approved` or `rejected` for decision kinds, `done` for the others.
+   * @param actor - the deciding member.
+   * @param note - optional explanation recorded in the audit entry.
+   * @returns the settled item.
+   * @throws InboxItemNotFound when no item has that id.
+   * @throws InboxDecisionForbidden when the actor is an agent or not a recipient.
+   * @throws InboxDecisionInvalid when the decision does not apply to the item kind.
+   * @throws InboxItemNotOpen when the item is already final, including by expiry.
+   */
+  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<InboxItem>
+
+  /**
+   * Read one item for trusted Host code. A caller serving a human must verify they are a recipient before disclosure.
+   * @param id - item to read.
+   * @returns the item, or `undefined` when none has that id.
+   */
+  get(id: InboxItemId): InboxItem | undefined
+
+  /**
+   * List the items addressed to a human, newest first.
+   * @param principal - verified recipient identity when serving a human.
+   * @param section - section to list, or `undefined` for all sections.
+   * @param page - paging and state selection.
+   * @returns the requested page and the unpaged total.
+   */
+  list(principal: PrincipalId, section: string | undefined, page: InboxPage): InboxPageResult
+
+  /**
+   * Read the audit entries of one item in append order for trusted Host code. Verify recipient access before disclosure.
+   * @param id - item whose entries to read.
+   * @returns every entry for the item; empty when it has none.
+   */
+  audit(id: InboxItemId): readonly InboxAuditEntry[]
+
+  /**
+   * Observe all committed changes for trusted Host code. Verify recipient access before forwarding a change.
+   * A listener that throws is logged and skipped.
+   * @param listener - receives each change after it is stored.
+   * @returns disposer that removes the listener.
+   */
+  onChange(listener: InboxChangeListener): () => void
+}
