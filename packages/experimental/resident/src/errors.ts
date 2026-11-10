@@ -6,6 +6,7 @@
 
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { CharterProposalId } from './charter-proposal.ts'
+import type { CommitmentCandidateRef } from './commitments-types.ts'
 import type { ResidentId } from './types.ts'
 
 /** Base of every failure the resident registry raises on purpose. */
@@ -191,5 +192,15 @@ export class ResidentChartersClosed extends ResidentError {
 
   constructor() {
     super('The resident charter service is shutting down.')
+  }
+}
+
+/** The selected candidate already produced a different obligation. Nothing was written. */
+export class CommitmentPromotionConflict extends ResidentError {
+  readonly code = 'commitment-promotion-conflict'
+
+  /** @param candidate - candidate already consumed by a different obligation. */
+  constructor(readonly candidate: CommitmentCandidateRef) {
+    super(`Candidate ${candidate.ordinal} of extraction '${candidate.extraction}' already produced a different commitment.`)
   }
 }
