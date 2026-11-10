@@ -84,18 +84,24 @@
   "U1-1-page-preview-coverage",
   "U1-1-agent-form-coverage",
   "U1-4",
-  "board-typefix"
+  "board-typefix",
+  "resident-profile-host"
  ],
  "inProgress": {
-  "resident-profile-host": {
-   "branch": "org/P1/resident-profile-host",
-   "worktree": "../cantilune-org-worktrees/resident-profile-host",
-   "note": "Builder resumed 2026-11-09 by the sole Lead: merge org/integration, review against the binding design, finish tests, report for independent review."
-  },
   "U1-6": {
    "branch": "org/P1/U1-6",
    "worktree": "../cantilune-org-worktrees/U1-6",
    "note": "Builder started 2026-11-09 by the sole Lead (session d89f5c)."
+  },
+  "P1-B10": {
+   "branch": "org/P1/P1-B10",
+   "worktree": "../cantilune-org-worktrees/P1-B10",
+   "note": "Builder started 2026-11-09 by the sole Lead."
+  },
+  "U1-5": {
+   "branch": "org/P1/U1-5",
+   "worktree": "../cantilune-org-worktrees/U1-5",
+   "note": "Builder started 2026-11-09 by the sole Lead."
   }
  },
  "parked": {},
@@ -289,7 +295,8 @@
   "2026-11-09 Started resident-profile-host (Host controller) and U1-4 (Board view) in parallel lanes.",
   "2026-11-09 Merged U1-1-page-preview-coverage and U1-1-agent-form-coverage (test-only). Independent review requested one blocking change (createSpaceActions moved to space-actions.ts after the U1-1 split; both specs failed on the merged tree); Lead merged org/integration into each, fixed the import, and ran both specs on integration 7/7. Reviewer non-blocking nits remain: weak /reference/i assertion, process.cwd-relative fixture paths, one-test teardown in agent-create-surface. Not run: typecheck beyond the pre-push hook, full test:coverage. Builders U1-2, U1-3 and space-peer-auth were cut off by the usage limit and resumed.",
   "2026-11-09 Lead handover confirmed by owner: session d89f5c is the sole Lead; peer session stood down (no running work). Integration doc-sync run: 40/43 gates passed; regenerated stale cordis catalog, client slot catalog and event/graph docs after the U1-2/U1-3/U1-4 merges, and documented four store-types exports. Started U1-6 and resumed resident-profile-host. Unverified on the integrated tip: build:check, full test:coverage with the ratchet verifier, the two binary-rpc.host.spec failures that also fail on a clean checkout, independent review evidence for the merges of space-peer-auth, U1-2, U1-3, U1-4 and removed-ai-comment-reply (review notes exist under state/reviews).",
-  "2026-11-09 board-typefix merged: org/integration client compiler was red after the U1-4 merge (BoardView.tsx and model.ts type errors, plus a client spec importing scripts/coverage-partitions.ts). Fixed behavior-preserving without casts or ignores; typecheck 5/5 gates on integration, board package 102 tests at 100% coverage, verify-client-ui-i18n and build:artifacts pass. The fix was not independently reviewed. build:check on integration and the full test:coverage with the ratchet verifier are still not run."
+  "2026-11-09 board-typefix merged: org/integration client compiler was red after the U1-4 merge (BoardView.tsx and model.ts type errors, plus a client spec importing scripts/coverage-partitions.ts). Fixed behavior-preserving without casts or ignores; typecheck 5/5 gates on integration, board package 102 tests at 100% coverage, verify-client-ui-i18n and build:artifacts pass. The fix was not independently reviewed. build:check on integration and the full test:coverage with the ratchet verifier are still not run.",
+  "2026-11-09 resident-profile-host merged (branch org/P1/resident-profile-host): Typert residentProfile controller with exact per-operation key allowlist, uniform not-found for unknown and foreign-Space residents, listFacts cap of 100, correctFact in a single UPDATE, threads() projection, charter drafts inert until approval. Independent review requested changes (B1 existence oracle, B2 key allowlist and type checks, B3 uncapped limit); all fixed and the Lead checked the authorize order and the allowlist in the code, but no second independent review pass was run. Checks: resident-profile-controller, memory, memory-sqlite and resident specs 406/406 on integration, typecheck 5/5 and build:artifacts, build:check by the builder, doc-sync 43/43 by the builder. Known limitation: a grant revocation racing a draftCharter write is not caught. Started P1-B10 and U1-5."
  ],
  "extra": {
   "clock-port-1": {
