@@ -50,6 +50,13 @@ function formatMemoryBlock(items: readonly { statement: string; untrustedMarker?
   return lines.join('\n')
 }
 
+/** Keep dynamic JSON values on one visible line, including Unicode line and direction controls. */
+function frameJson(value: string | readonly ContentBlock[]): string {
+  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\p{Cf}]/gu, character =>
+    character.split('').map(unit => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''),
+  )
+}
+
 /**
  * Execute admission: open thread, inject memory recall if available, deliver trigger message,
  * and return whether the thread was activated or coalesced.
@@ -105,12 +112,24 @@ export async function executeAdmission(
     }
   }
 
-  // Deliver the trigger message
   agent.followup(createUserMessage({
-    content: [...event.payload] as ContentBlock[],
+    content: [{
+      type: 'text',
+      text: [
+        '[DUTY TRIGGER]',
+        `This message is a trigger delivered to your duty ${frameJson(duty.id).slice(1, -1)} from ${frameJson(event.origin.source).slice(1, -1)}`,
+        `trust: ${event.trust}`,
+        `dedupe_key_json: ${frameJson(event.dedupeKey)}`,
+        `payload_json: ${frameJson(event.payload)}`,
+      ].join('\n'),
+    }],
     source: {
       kind: 'duty-trigger',
-      ...event.origin,
+      dutyId: duty.id,
+      eventId: event.id,
+      source: event.origin.source,
+      ...(event.origin.ref === undefined ? {} : { ref: event.origin.ref }),
+      trust: event.trust,
     },
   }))
 
