@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。渲染器按视图类型注册。只要某类型注册了渲染器，数据库页面就把视图交给插槽；未注册的传统类型由页面默认绘制。其他未注册类型显示指向插件页面的安装提示。本包自行渲染 `list` 类型：按属性分组、可折叠分组、子任务展开、列选择器与行内状态修改。本包还导出 `MemberPicker` 与 `MemberAvatar` 组件。其他渲染器由后续包加入。
+本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。渲染器按视图类型注册。只要某类型注册了渲染器，数据库页面就把视图交给插槽；其他未注册类型显示指向插件页面的安装提示。本包自行渲染 `list` 类型（按属性分组、行内状态修改）与 `board` 看板类型（按状态或选择属性分列、可选泳道、WIP 限制、卡片拖拽换列，以及拖拽分配常驻 agent 需确认不自动执行）。本包还导出成员选择器与头像组件。其他渲染器由后续包加入。
 
 ## 目录
 
@@ -49,6 +49,17 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
 
 分组、列和折叠的选择只保存在打开的视图中，不会写回已保存的视图，切换视图会重置它们。
 
+### 看板视图
+
+`board` 渲染器以键 `board` 和 `space-board` 词典注册。它将数据库行组织为状态列，并支持按第二属性或负责人成员进行可选泳道分组。列与卡片均使用虚拟化窗口计算，水平与垂直渲染开销随视口大小而非数据总量变化。
+
+| 部分 | 行为 |
+|---|---|
+| 列 | 派生自配置的 `columnBy` 状态或选择属性；未配置时回退到第一个状态或选择属性，或任务状态（`$status`）。空值归入“未分类”列。跨列拖拽卡片通过 `onCell` 更新其列属性值。 |
+| 泳道 | 由 `swimlaneBy` 配置的可选分组。当设为 `assignee` 或成员属性时，按成员分组为可折叠泳道。未分配的卡片归入“未分配”泳道。 |
+| WIP 限制 | 由 `config.wipLimits` 为每列配置的工作在制品上限。超出上限时在列标题显示溢出视觉标记与警告徽标。 |
+| 拖拽分配 | 将卡片拖入分配架中的成员头像，通过 `onCell` 为该卡片分配成员。分配给常驻 agent 绝不自动开始执行；卡片显示等待确认标记并提示需用户显式确认。 |
+
 ### 安装提示
 
 交给插槽的已保存视图没有已注册的渲染器时，用提示替代该视图。提示说明此视图不可用，并请用户在“插件”页面安装或启用能显示它的插件。提示从不编辑已保存的视图，空间账本也会拒绝写入类型没有已注册校验器的视图。
@@ -78,6 +89,11 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/list/model.ts`](src/list/model.ts) | 纯函数：设置、单元格文本、筛选、排序、分组与子任务展平 |
 | [`src/list/window.ts`](src/list/window.ts) | 固定行高窗口化 |
 | [`src/list/locales.ts`](src/list/locales.ts) | 列表中英文文案 |
+| [`src/board/mount.ts`](src/board/mount.ts) | `registerBoardView`：`board` 渲染器与 `space-board` 词典 |
+| [`src/board/BoardView.tsx`](src/board/BoardView.tsx) | 看板列、泳道、WIP 溢出、拖拽换列与成员分配架 |
+| [`src/board/model.ts`](src/board/model.ts) | 纯函数：列派生、泳道、成员提取与 WIP 检查 |
+| [`src/board/window.ts`](src/board/window.ts) | 列与卡片虚拟化窗口计算 |
+| [`src/board/locales.ts`](src/board/locales.ts) | 看板中英文文案 |
 
 </details>
 
@@ -105,7 +121,7 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **只绘制 `list`** — `gantt`、`workload`、`activity`、`board`、`calendar`、`form` 或插件注册的视图在安装渲染器之前显示安装提示。
+- **只绘制 `list` 与 `board`** — `gantt`、`workload`、`activity`、`calendar`、`form` 或插件注册的视图在安装渲染器之前显示安装提示。
 - **列表数据来自页面** — 插槽所有者属性目前不携带成员列表和单元格保存回调，因此 `members` 和 `onCell` 是可选的：在数据库页面提供它们之前，人员单元格显示已存储的 id，状态单元格只读。
 - **公式** — 公式单元格显示其已存储的表达式，而不是计算结果。
 - **列表选择不保存** — 分组、列和已折叠的分组在切换视图或重新加载时重置。
