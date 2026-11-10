@@ -225,18 +225,19 @@ export class CommandPaletteService extends Service {
     this.store.set({ ...state, rows, selectedIndex, searchResults: state.searchResults.filter(item => item.available?.() !== false) })
   }
 
-  private refreshSearch(): void {
+  /** Withdraw old results and search again with the current query and section. */
+  refreshSearch(): void {
     const state = this.store.getSnapshot()
-    if (state.open) this.updateSearch({ ...state, selectedIndex: 0 })
+    if (state.open) this.updateSearch(state, state.rows[state.selectedIndex]?.id)
   }
 
-  private updateSearch(state: CommandPaletteState): void {
+  private updateSearch(state: CommandPaletteState, selectedId?: string): void {
     this.search.abort()
     const controller = new AbortController()
     this.search = controller
     const { filter, text } = parseQuery(state.query, state.filter)
     const searching = state.open && text !== '' && (filter === 'all' || filter === 'search') && this.sources.size > 0
-    this.publish({ ...state, searchResults: [], searching, failedSources: 0 })
+    this.publish({ ...state, searchResults: [], searching, failedSources: 0 }, selectedId)
     if (searching) void this.runSearch(text, controller)
   }
 

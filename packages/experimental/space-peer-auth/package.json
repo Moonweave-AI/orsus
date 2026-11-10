@@ -26,13 +26,28 @@
       "default": "./lib/client.browser.js"
     },
     "./src/*": "./src/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts"
+    }
   },
   "files": [
     "lib/index.js",
     "lib/client.node.js",
     "lib/client.browser.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts"
   ],
   "license": "MIT",
   "dependencies": {
@@ -49,6 +64,7 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-api-remote-access": "workspace:*",
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-client-connection": "workspace:*",
     "@moonweaveai/dsh-client-ui-space": "workspace:*",
     "@moonweaveai/dsh-experimental-inspector": "workspace:*",
@@ -63,6 +79,7 @@
   "dsh": {
     "client": {
       "inject": [
+        "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-connection"
       ],
       "platform": "web"

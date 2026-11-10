@@ -4,6 +4,9 @@ import { installConnection, type ClientTransportHooks, type ConnectionHandle, ty
 import { apply, bindSpacePeer, inject } from '../src/client/index.ts'
 import { spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
 
+const contribution = vi.hoisted(() => ({ package: 'fixture-space-peer', descriptors: [] }))
+vi.mock('@moonweaveai/dsh-experimental-space-peer-auth/remote', () => ({ default: contribution }))
+
 const profileEndpoint = 'residentProfile/getProfile'
 const clientConnectionKey: string = 'connection'
 const roots: Context[] = []
@@ -55,7 +58,14 @@ describe('Space peer Client authentication', () => {
   it('provides the optional sign-in exchange and withdraws its exact route on Connection loss', async () => {
     const { transport, released } = fixture()
     const { ctx, connection } = clientRoot({ fetch: transport })
-    await ctx.plugin({ inject, apply }).await()
+    const search = vi.fn(async () => ({ ok: false as const, error: new Error('member search refused') }))
+    const unmount = vi.fn(async () => {})
+    ctx.provide('remote', {
+      $mount: async (value: typeof contribution) => { expect(value).toBe(contribution); return unmount },
+      spaceMemberSearch: { search },
+    })
+    const plugin = ctx.plugin({ inject, apply })
+    await plugin.await()
     const binding = ctx.get('spaceMemberPeerBinding')
     if (binding === undefined) throw new Error('Space sign-in provider was not installed')
     const active = new AbortController()
@@ -77,11 +87,13 @@ describe('Space peer Client authentication', () => {
     expect(new Headers(request?.[1].headers).get('authorization')).toBeNull()
     expect(new Headers(request?.[1].headers).get(spacePeerProofHeader)).toBe(firstProof)
     expect(JSON.stringify(request?.[1].body)).not.toContain(firstToken)
-    await expect(bound.search('body match', active.signal)).rejects.toThrow('Invalid Space member search result')
+    await expect(bound.search('body match', active.signal)).rejects.toThrow('member search refused')
     loop.stop()
     expect(bound.signal.aborted).toBe(true)
     await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
     await vi.waitFor(() => { expect(released).toContain(firstProof) })
+    await plugin.dispose()
+    expect(unmount).toHaveBeenCalledOnce()
   })
 
   it('releases an obsolete login response without replacing the new Client identity', async () => {

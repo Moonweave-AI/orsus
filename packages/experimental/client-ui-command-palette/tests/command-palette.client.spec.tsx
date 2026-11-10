@@ -430,7 +430,7 @@ describe('Browser entry', () => {
     const runPaletteCommand = vi.fn(() => true)
     const updateCommands = (rows: PaletteCommand[]): void => { paletteCommands = rows; refreshCommands() }
     type SpacePage = ReturnType<SlotTestRuntime['ctx']['uiSpaceSearch']['pages']>[number]
-    const searchSpace = vi.fn(async (): Promise<readonly SpacePage[]> => [])
+    const searchSpace = vi.fn(async (_query: string, _signal: AbortSignal): Promise<readonly SpacePage[]> => [])
     let spacePages: SpacePage[] = []
     let refreshSpace = (): void => {}
     const updatePages = (pages: SpacePage[]): void => { spacePages = pages; refreshSpace() }
@@ -656,6 +656,12 @@ describe('Browser entry', () => {
     const service = runtime.ctx.commandPalette
     service.open({ query: '?body phrase' })
     await vi.waitFor(() => { expect(service.getSnapshot().rows.map(row => row.id)).toEqual(['search:space:page']) })
+    const renamed = { ...page, title: 'Project notes refreshed' }
+    searchSpace.mockResolvedValue([renamed])
+    updatePages([renamed])
+    expect(service.getSnapshot().rows).toEqual([])
+    await vi.waitFor(() => { expect(service.getSnapshot().rows.map(row => row.title)).toEqual(['Project notes refreshed']) })
+    expect(searchSpace.mock.calls.filter(([query]) => query === 'body phrase')).toHaveLength(2)
     service.setQuery('?Project notes')
     await vi.waitFor(() => { expect(service.getSnapshot().searching).toBe(false) })
     expect(service.getSnapshot().rows.map(row => row.id)).toEqual(['search:space:page'])

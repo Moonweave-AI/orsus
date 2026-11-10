@@ -126,7 +126,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.inject(['uiSpaceSearch'], (scope: ClientContext) => {
     const spaceSearch = scope.uiSpaceSearch
-    scope.effect(() => spaceSearch.subscribe(refresh), 'command-palette: Space access')
+    scope.effect(() => spaceSearch.subscribe(() => { service.refreshSearch() }), 'command-palette: Space access')
     const item = (page: ReturnType<typeof spaceSearch.pages>[number]): PaletteItem => ({
       id: `search:${page.key}`,
       title: page.title,

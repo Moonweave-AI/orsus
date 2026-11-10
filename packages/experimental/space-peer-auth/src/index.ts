@@ -59,7 +59,9 @@ export function verifiedSpaceMember(peer: PeerScope): VerifiedSpaceMember | unde
   return binding?.isCurrent() === true ? binding.identity : undefined
 }
 
-class SpaceMemberSearchController extends TypertRemoteService {
+/** Expose ordinary Space page search to a verified human member peer. */
+export class SpaceMemberSearchController extends TypertRemoteService {
+  /** @param ctx - Host context with the Space registry. */
   constructor(ctx: Context) {
     super(ctx, 'spaceMemberSearch')
   }
@@ -67,19 +69,17 @@ class SpaceMemberSearchController extends TypertRemoteService {
   /**
    * Find authorized ordinary pages in the Space bound to the caller.
    * @param request - query only.
+   * @param signal - cancellation for a superseded request.
    * @returns current authorized page identities.
    */
   @Remote
-  async search(request: SpaceMemberSearchRequest): Promise<SpaceMemberSearchResult> {
+  search(request: SpaceMemberSearchRequest, signal: AbortSignal): SpaceMemberSearchResult {
     const invocation = this.ctx.invocation
     const member = invocation === undefined ? undefined : verifiedSpaceMember(invocation.peer)
     if (invocation === undefined || member === undefined) throw searchUnauthenticated()
-    invocation.signal.throwIfAborted()
+    signal.throwIfAborted()
     const query = searchQuery(request)
     const registry = this.ctx.spaceRegistry
-    await registry.rebuildIndex(member.spaceId)
-    invocation.signal.throwIfAborted()
-    if (verifiedSpaceMember(invocation.peer) !== member) throw searchUnauthenticated()
     const ordinary = new Set(registry.ordinaryNavigationPageIds(member.spaceId, member.principalId))
     return {
       pageIds: registry.search(member.spaceId, query, member.principalId)
@@ -87,6 +87,13 @@ class SpaceMemberSearchController extends TypertRemoteService {
         .slice(0, spaceMemberSearchResultLimit)
         .map(hit => brandString<SpaceMemberSearchPageId>(hit.pageId)),
     }
+  }
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Search scoped to the authenticated member connection. */
+    spaceMemberSearch: SpaceMemberSearchController
   }
 }
 

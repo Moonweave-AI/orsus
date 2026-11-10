@@ -18,7 +18,7 @@ import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
-import { apply as applyClient, inject as injectClient } from '../src/client/index.ts'
+import { inject as injectClient, mountSpacePeerAuth } from '../src/client/mount.ts'
 import { spaceMemberSearchEndpoint, spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
 
 // Exercise the Worker's proof and hash primitives while native scrypt provisions the fixtures.
@@ -239,13 +239,22 @@ describe('Space peer authentication', () => {
     const loop = connection.start({ onConnected: () => { connected.resolve(undefined) } })
     try {
       await connected.promise
-      await browser.plugin({ apply: applyClient, inject: injectClient }).await()
+      browser.provide('remote', {
+        $mount: async () => async () => {},
+        spaceMemberSearch: {
+          search: async (request: { query: string }, signal: AbortSignal) => {
+            const result = await connection.rpc.call('/api', spaceMemberSearchEndpoint, { args: { request } }, signal)
+            if (!result.ok) return { ok: false, error: new Error(result.error.message) }
+            return result
+          },
+        },
+      })
+      await browser.plugin({ apply: scope => mountSpacePeerAuth(scope, { package: 'fixture-space-peer', descriptors: [] }), inject: injectClient }).await()
       const binding = browser.get('spaceMemberPeerBinding')
       if (binding === undefined) throw new Error('Space member provider was not installed')
       const invokeSearch = (request: unknown) => connection.rpc.call('/api', spaceMemberSearchEndpoint, { args: { request } })
       await expect(invokeSearch({ query: 'indexed phrase' })).rejects.toThrow('HTTP 401')
-      const controller = ctx.get('spaceMemberSearch') as { search(request: { query: string }): Promise<unknown> }
-      await expect(controller.search({ query: 'indexed phrase' })).rejects.toMatchObject({ code: 'space-member-search/unauthenticated' })
+      expect(() => ctx.spaceMemberSearch.search({ query: 'indexed phrase' }, new AbortController().signal)).toThrow('An active Space member connection is required')
       const { token } = await signIn()
       const signInScope = new AbortController()
       const bound = await binding.bind(token, signInScope.signal)
@@ -254,7 +263,15 @@ describe('Space peer authentication', () => {
       })
       await expect(bound.search('indexed phrase', signInScope.signal)).resolves.toEqual(new Set([`space:${visible.page.id}`]))
       await expect(bound.search('large result set', signInScope.signal).then(results => results.size)).resolves.toBe(8)
-      await expect(bound.search(' ', signInScope.signal)).rejects.toThrow('Space member search failed')
+      await expect(bound.search(' ', signInScope.signal)).rejects.toThrow('Space search query')
+      await ctx.spaceRegistry.rebuildIndex(member.spaceId)
+      const derived = vi.spyOn(ctx.spaceRegistry, 'rebuildIndex').mockResolvedValue(undefined)
+      await ctx.spaceRegistry.appendRevision(visible.page.id, visible.revision.id, { text: 'current revised body phrase' })
+      const callsBeforeSearch = derived.mock.calls.length
+      await expect(bound.search('current revised body phrase', signInScope.signal)).resolves.toEqual(new Set([`space:${visible.page.id}`]))
+      await expect(bound.search('indexed phrase', signInScope.signal)).resolves.toEqual(new Set())
+      expect(derived.mock.calls).toHaveLength(callsBeforeSearch)
+      derived.mockRestore()
       for (const request of [
         { query: 'indexed phrase', actorId: 'owner' }, { query: 'indexed phrase', spaceId: foreign.id },
         { query: ' ' }, { query: 'x'.repeat(501) }, { query: 'x\0y' }, { query: 42 }, null,
@@ -272,39 +289,6 @@ describe('Space peer authentication', () => {
       foreignScope.abort()
     } finally {
       loop.stop()
-    }
-  })
-
-  it.each(['member removal', 'login expiry'])('rechecks %s after a held body index rebuild', async (reason) => {
-    const { ctx, login, member } = await boot(true)
-    const original = ctx.spaceRegistry[resolvePeerLogin](login.token)
-    if (original === undefined) throw new Error('expected a live Space login')
-    const fetch = await webFetch(ctx)
-    const proof = await exchange(fetch, login.token)
-    const index = vi.spyOn(ctx.spaceRegistry, 'rebuildIndex')
-    const entered = Promise.withResolvers<undefined>()
-    const resume = Promise.withResolvers<undefined>()
-    index.mockImplementationOnce(async () => {
-      entered.resolve(undefined)
-      await resume.promise
-    })
-    const lookup = vi.spyOn(ctx.spaceRegistry, 'search')
-    const pending = fetch(`/api/${spaceMemberSearchEndpoint}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', [spacePeerProofHeader]: proof },
-      body: JSON.stringify({ type: 'client-request', rpcId: 'search', method: spaceMemberSearchEndpoint,
-        payload: { args: { request: { query: 'held query' } } } }),
-    })
-    try {
-      await entered.promise
-      if (reason === 'member removal') await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
-      else vi.setSystemTime(original.expiresAt)
-      resume.resolve(undefined)
-      expect(await (await pending).json()).toMatchObject({ result: { ok: false } })
-      expect(lookup).not.toHaveBeenCalled()
-    } finally {
-      resume.resolve(undefined)
-      await pending
     }
   })
 
