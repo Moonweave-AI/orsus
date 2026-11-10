@@ -2,10 +2,16 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { registerSpaceViews } from './mount.ts'
+import { registerListView } from '../list/mount.ts'
 
 export { inject } from './mount.ts'
 export type { SpaceViewOwnerProps, SpaceViewRow } from './slots.ts'
 export type { SpaceViewsKey } from './locales.ts'
+export { MemberPicker } from '../member/MemberPicker.tsx'
+export type { MemberOption, MemberPickerProps } from '../member/MemberPicker.tsx'
+export { MemberAvatar } from '../member/MemberAvatar.tsx'
+export type { MemberAvatarProps } from '../member/MemberAvatar.tsx'
+export { registerListView } from '../list/mount.ts'
 
 /**
  * Register the Space views dictionaries and the saved-view dispatch slot on the Client Context.
@@ -13,4 +19,5 @@ export type { SpaceViewsKey } from './locales.ts'
  */
 export function apply(ctx: ClientContext): void {
   registerSpaceViews(ctx)
+  registerListView(ctx)
 }

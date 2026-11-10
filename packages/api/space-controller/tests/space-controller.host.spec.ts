@@ -1074,6 +1074,28 @@ it('updates a named database view without creating another view', async () => {
   expect(space.snapshot(created.space.id).views[0]).toMatchObject({ id: database.view.id, name: 'Results', kind: 'board' })
 })
 
+it('creates a member property over the controller and refuses invalid member text', async () => {
+  const { controller, space } = await boot()
+  const created = await controller.createSpace({ title: 'People' })
+  const page = await controller.createPage({ spaceId: created.space.id, title: 'Tasks', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' })
+  await controller.defineDatabase({ actorId: 'owner', pageId: page.page.id, properties: [{ name: 'Task', type: 'text' }] })
+  const added = await controller.addProperty({ actorId: 'owner', pageId: page.page.id, expectedRevision: 0, name: 'Owner', type: 'member' })
+  expect(added.count).toBe(2)
+  const row = await controller.createPage({ spaceId: created.space.id, title: 'Row', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  const saved = await controller.savePropertyDefinition({ pageId: row.page.id, scope: 'page', actorId: 'owner', expectedRevision: 0,
+    name: 'Reviewers', type: 'member', multiple: true })
+  if (saved.propertyId === null) throw new Error('definition was not stored')
+  const members = JSON.stringify([{ kind: 'human', principal: 'owner' }, { kind: 'agent', resident: 'resident-1' }])
+  await expect(controller.setProperty({ pageId: row.page.id, propertyId: saved.propertyId, text: 'oops', actorId: 'owner', expectedText: null }))
+    .rejects.toMatchObject({ code: 'property/invalid-value' })
+  await controller.setProperty({ pageId: row.page.id, propertyId: saved.propertyId, text: members, actorId: 'owner', expectedText: null })
+  const snapshot = space.snapshot(created.space.id)
+  expect(snapshot.propertyValues.find(value => value.propertyId === saved.propertyId)?.text).toBe(members)
+  expect(snapshot.pageMeta.find(meta => meta.pageId === row.page.id)?.properties).toContainEqual(
+    expect.objectContaining({ id: saved.propertyId, type: 'member', multiple: true }))
+  expect(page.page.id).not.toBe(row.page.id)
+})
+
 it('stores a typed view configuration through saveView and refuses a kind without a registered validator', async () => {
   const { controller, space } = await boot()
   const created = await controller.createSpace({ title: 'Data' })

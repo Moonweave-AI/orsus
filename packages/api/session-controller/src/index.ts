@@ -2,7 +2,7 @@
 
 import { hostname } from 'node:os'
 import { resolve } from 'node:path'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent, AgentHandle } from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-fs'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
@@ -320,6 +320,16 @@ export class SessionController extends TypertRemoteService {
   @Remote('create')
   create(request: SessionCreateRequest): Promise<SessionCreateValue> {
     return this.commands.create(request)
+  }
+
+  /**
+   * Create a fresh Session with the ordinary defaults for a Host caller that manages its Agent's lifetime.
+   * @param owner - Host Context that owns the Agent.
+   * @param signal - cancellation during creation.
+   * @returns the caller-owned Agent and disposer.
+   */
+  createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle> {
+    return this.commands.createOwnedSession(owner, signal)
   }
 
   /**

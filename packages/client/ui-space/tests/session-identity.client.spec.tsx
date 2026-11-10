@@ -17,8 +17,10 @@ import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts
 import { zh as workspaceZh } from '@moonweaveai/dsh-client-ui-workspace/src/client/locales.ts'
 import { SessionNodeItem } from '@moonweaveai/dsh-client-ui-workspace/src/client/rows/Rows.tsx'
 import { api } from './space-api.ts'
-import { SpaceScreenStore, createSpaceActions } from '../src/client/store.ts'
-import { SidebarAgentIdentity, TurnIdentity, type SpaceTranslate } from '../src/client/SpacePage.tsx'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
+import type { SpaceTranslate } from '../src/client/SpacePage.tsx'
+import { SidebarAgentIdentity, TurnIdentity } from '../src/client/SpaceConversationIdentity.tsx'
 import { SpaceAgentWorkspace } from '../src/client/SpaceAgentWorkspace.tsx'
 import { zh } from '../src/client/locales.ts'
 

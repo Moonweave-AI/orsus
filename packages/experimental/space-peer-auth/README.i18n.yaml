@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/space-peer-auth/README.md
+/:
+  en: c0f2a7ccfe3acca6
+  zh: 9e2e84813cf5aef2
+/moonweaveai-dsh-experimental-space-peer-auth:
+  en: 43bed9d371c7fccd
+  zh: 040c7759afbbd7af
+/moonweaveai-dsh-experimental-space-peer-auth/summary:
+  en: c175f16c1139608f
+  zh: 5ebda1c7c26e71f1
+/moonweaveai-dsh-experimental-space-peer-auth/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 71f91fdbc8b50adf
+/moonweaveai-dsh-experimental-space-peer-auth/use-this-package:
+  en: 11a1d195889997d8
+  zh: 3ce8278a572acefc
+/moonweaveai-dsh-experimental-space-peer-auth/use-this-package/minimal-configuration:
+  en: 76f54a070db2a95c
+  zh: 11eaa68de1f7c339
+/moonweaveai-dsh-experimental-space-peer-auth/understand-the-implementation:
+  en: d0b68e5b6b566148
+  zh: 31e6aad003c460fb
+/moonweaveai-dsh-experimental-space-peer-auth/further-exploration:
+  en: 8ddb9a46ce183862
+  zh: 7c96bb0c483a98b6
+/moonweaveai-dsh-experimental-space-peer-auth/model-experience:
+  en: 2d76aaf9c9bc66ba
+  zh: 08a9d6abdb2537c6
+/moonweaveai-dsh-experimental-space-peer-auth/model-experience/kv-cache-effect:
+  en: ba9c3f96976eb39b
+  zh: ff681181367afe8d
+/moonweaveai-dsh-experimental-space-peer-auth/known-limitations-and-deferred-work:
+  en: 0b98715bb60cf519
+  zh: 87a9ed614ac22477
+/moonweaveai-dsh-experimental-space-peer-auth/known-limitations-and-deferred-work/dev-note:
+  en: b836f01bd0bceb4a
+  zh: 8b999d990ef7ce29

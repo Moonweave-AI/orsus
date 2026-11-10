@@ -64,54 +64,25 @@
   "space-controller-coverage-legacy-review",
   "space-registry-coverage-attempt-guards",
   "space-registry-coverage-reference-anchors",
-  "space-registry-coverage-activity-cancel"
+  "space-registry-coverage-activity-cancel",
+  "space-registry-coverage-verification-linkage",
+  "space-registry-coverage-trash-evidence-scope",
+  "tool-catalog-fix",
+  "coverage-ratchet",
+  "space-registry-combined",
+  "U1-1",
+  "space-registry-unreachable-branches",
+  "space-registry-acceptance-decision",
+  "space-registry-remaining-invariants",
+  "space-reference-nonempty-projection",
+  "space-registry-run-status-invariant",
+  "space-registry-validated-projections",
+  "space-peer-auth",
+  "U1-2",
+  "removed-ai-comment-reply",
+  "U1-3"
  ],
  "inProgress": {
-  "U1-1": {
-   "branch": "org/P1/U1-1",
-   "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Latest exact affected run passed 1223 tests with one skip and no timeouts. Six full-file thresholds remain red: Registry 97.72% lines, API controller 76.35%, Client store 70.51%, DatabaseView 90.09%, SpacePage 62.36%, Client entry 99.13%. All 7 artifact gates and built saved-view replay passed. The one-line reviewed DataFiles test aggregate reference restored both build:check aggregates without changing runtime or test code. Scoped Client tests continue. Independent review accepted mounted Inbox and stale settings tests. The same-map projections now cover 550/853 SpacePage lines and 1148/1618 Store lines; these are focused additions, not a new full-file result. Reviewed mounted duplicate/trash/sweep/restore. Focused test and scoped TypeScript passed. Same-map projections cover 554/853 SpacePage lines and 1163/1618 Store lines. Reviewed real slot startChat and scope guards. Same-source projection reaches 230/230 Client entry lines, 302/303 statements, 112/112 functions and 122/124 branch arms. Independently reviewed mounted Share with authoritative no-write assertions and Home task-plan lifecycle with awaited navigation refresh. Latest test-only merge from integration passed both refreshed build:check aggregates. A new affected coverage run will follow the current Registry lane."
-  },
-  "removed-ai-comment-reply": {
-   "branch": "org/P1/removed-ai-comment-reply",
-   "worktree": "../cantilune-org-worktrees/removed-ai-comment-reply",
-   "note": "Owner-approved removal checks cover admission, automatic Agent and title dispatch, and reply publication. The bridge owns and drains exact automatic Agents before unloading its guard. Independent review approved the product, test-only dependency, additive snapshot, and latest readiness reuse. The affected run passed 3555 tests with one skip; four whole-file thresholds remain red. Focused follow-up passed 98 tests. Lead exact 7 artifact gates, both build aggregates, keyless replay and all 43 documentation checks passed on the readiness checkpoint. An isolated follow-up covers denied compaction continuation and failure paths. The exact auxiliary-request revision passed 43 documentation gates and both builds. New account usage coverage passed 1051 tests at 100% on Session Controller index. The reply bridge has 100% lines in focused tests with function and branch gaps remaining. Reply bridge reached exact 100% statements, branches, functions and lines in 22 focused tests."
-  },
-  "space-peer-auth": {
-   "branch": "org/P1/space-peer-auth",
-   "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Host-only identity and scoped transport are independently approved. Session schemas unchanged, Node/Worker loader checks and build/doc gates passed. Expanded coverage passed 763 tests with one skip and no timeouts. Registry remains at 97.73% lines and 92.53% branches. Registry source is frozen in this branch during the separate owner-approved cleanup."
-  },
-  "space-registry-unreachable-branches": {
-   "branch": "org/P1/space-registry-unreachable-branches",
-   "worktree": "../cantilune-org-worktrees/space-registry-unreachable-branches",
-   "note": "Independent review approved the exact two-branch source change. Only Space Registry index changed. Builder passed 146 focused tests, scoped TypeScript, and the 129-file Cordis catalog check. Lead exact coverage passed 764 tests with one skip and no failures. Registry reached 97.95% lines, 92.54% branches, 95.56% statements, and 98.87% functions, below the unchanged 100% gate. Candidate remains unmerged. All seven build:artifacts gates and both build:check aggregates passed. After merging the reviewed baseline tests into the candidate, the exact run passed 777 tests with one skip. Registry reached 98.40% lines, 93.31% branches, 96.10% statements and 99.32% functions. The full-file gate remains open."
-  },
-  "space-registry-acceptance-decision": {
-   "branch": "org/P1/space-registry-acceptance-decision",
-   "worktree": "../cantilune-org-worktrees/space-registry-acceptance-decision",
-   "note": "Independent review approved the isolated third branch. All 59 focused Registry tests, three native revalidation tests and scoped TypeScript passed. Whole-file coverage and builds still apply. All seven artifact gates and both aggregate checks passed. The exact whole-file run remains below 100%. Exact run measured 98.39% lines and 93.32% branches, with 776 passing, one skip and one inherited linked-project compare-and-swap test failing its assumed winner. The test-only repair is separate."
-  },
-  "space-registry-remaining-invariants": {
-   "branch": "org/P1/space-registry-remaining-invariants",
-   "worktree": "../cantilune-org-worktrees/space-registry-remaining-invariants",
-   "note": "Exact three verified cleanups and two approved local coverage annotations independently reviewed. All 130 owning tests and scoped TypeScript passed. Focused V8 omits the two annotated defaults and measures the neighboring cases. Whole-file coverage and builds remain required."
-  },
-  "space-reference-nonempty-projection": {
-   "branch": "org/P1/space-reference-nonempty-projection",
-   "worktree": "../cantilune-org-worktrees/space-reference-nonempty-projection",
-   "note": "Independent review approved the private grouping change. Exact affected module run passed 159 tests at 100% lines, statements, branches and functions. Scoped TypeScript passed. Combined build and Registry gate remain. Exact combined affected run passed 792 tests, skipped one and had no failures. Reference-query stayed at 100% across all metrics. Registry reached 99.61% lines, 100% functions, 97.31% statements and 94.49% branches. Both build aggregates and all seven artifact gates passed. Source remains unmerged under the Registry full-file gate."
-  },
-  "space-registry-run-status-invariant": {
-   "branch": "org/P1/space-registry-run-status-invariant",
-   "worktree": "../cantilune-org-worktrees/space-registry-run-status-invariant",
-   "note": "Independent review approved the exact equivalent transition gate. All 151 owning lifecycle tests and scoped TypeScript passed. The combined source passed all seven artifact gates."
-  },
-  "space-registry-validated-projections": {
-   "branch": "org/P1/space-registry-validated-projections",
-   "worktree": "../cantilune-org-worktrees/space-registry-validated-projections",
-   "note": "Independent review approved both local proved fallbacks. All 141 selected tests and scoped TypeScript passed. Source will be included in the next exact combined verification. Latest exact combined affected run passed 807 tests, skipped one and had no failures. Both artifact and aggregate checks passed. Reference-query remained 100%; Registry reached 99.94% lines, 100% functions, 97.75% statements and 95.25% branches. Two source lines remain unhit in this measurement."
-  },
   "U1-1-page-preview-coverage": {
    "branch": "org/P1/U1-1-page-preview-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-page-preview-coverage",
@@ -122,15 +93,15 @@
    "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
    "note": "Test-only. No product or threshold changes."
   },
-  "space-registry-coverage-verification-linkage": {
-   "branch": "org/P1/space-registry-coverage-verification-linkage",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-verification-linkage",
-   "note": "Test-only. Uses real run and verification cases. No changes to committed generations or live data."
+  "resident-profile-host": {
+   "branch": "org/P1/resident-profile-host",
+   "worktree": "../cantilune-org-worktrees/resident-profile-host",
+   "note": "Builder started 2026-11-09: merged org/integration; implements Typert resident profile controller and Space-authenticated operations."
   },
-  "space-registry-coverage-trash-evidence-scope": {
-   "branch": "org/P1/space-registry-coverage-trash-evidence-scope",
-   "worktree": "../cantilune-org-worktrees/space-registry-coverage-trash-evidence-scope",
-   "note": "Test-only with actual retained evidence and isolated fixture data."
+  "U1-4": {
+   "branch": "org/P1/U1-4",
+   "worktree": "../cantilune-org-worktrees/U1-4",
+   "note": "Builder started 2026-11-09: Board view renderer with columns, swimlanes, WIP limits, and drag assignment."
   }
  },
  "parked": {},
@@ -303,7 +274,24 @@
   "Scheduled an isolated SQLite integrity regression for the retained verification-case ownership guard. The guard remains in production.",
   "Latest exact combined Registry and reference query gate passed 807 tests with one skip and no failures. Both build aggregates and all artifacts passed. Reference query stayed at 100%; Registry reached 99.94% lines and 95.25% branches, below the unchanged full-file gate.",
   "Scheduled real cross-Space trash evidence retention tests based on the exact Registry map.",
-  "2026-11-09 Lead handover: owner re-invoked skill in session d89f5c; peer 4da965 idle, integration pushed at 529ea3d4. 13 in-progress branches have no live subagent; resuming in three lanes (test-only merges, Registry source combine, U1-1 close-out)."
+  "2026-11-09 Lead handover: owner re-invoked skill in session d89f5c; peer 4da965 idle, integration. 13 in-progress branches have no live subagent; resuming in three lanes (test-only merges, Registry source combine, U1-1 close-out).",
+  "2026-11-09 merged space-registry-coverage-verification-linkage and -trash-evidence-scope (test-only; independent review approved, no blocking findings; vitest verification.spec + task-candidate.spec 47/47 on integration; typecheck/coverage/build not run by Lead). U1-1-page-preview-coverage and U1-1-agent-form-coverage are stacked on U1-1 and wait for it.",
+  "2026-11-09 tool-catalog-fix merged: gen-tool-catalog.spec expected-name list lacked memory_recall, memory_remember, memory_request_forget, resident_charter_propose, resident_charter_read (catalog doc was current; verify-tool-catalog up to date). Two-line test change, Lead-reviewed, spec 10/10. Lane B: org/P1/space-registry-combined pushed, not merged; Registry index.ts 99.97% lines / 97.83% statements / 95.65% branches before merging integration; re-measure in progress.",
+  "2026-11-09 U1-1 parked (coverage gate decision); branch org/P1/U1-1. Dependents U1-1-page-preview-coverage and U1-1-agent-form-coverage stay in progress, blocked.",
+  "2026-11-09 Registry re-measure reported; org/P1/space-registry-combined stays unmerged and parked with U1-1.",
+  "2026-11-09 Owner answered the coverage-gate decision: 'Split, then exception' (option 3). U1-1 unparked; three lanes started.",
+  "2026-11-09 coverage-ratchet merged (branch org/P1/coverage-ratchet): empty ratchet record, four eligible paths, verify-coverage-ratchet gate in run-gates, docs/testing triplet, doc budget 1350 to 1400. Independent review requested one blocking fix (two eligible paths did not exist) and five non-blocking items; all fixed; Lead re-ran coverage-ratchet, verify-coverage-ratchet and run-gates specs 186/186 and confirmed the four paths exist. Not run: non-empty record on the real repo, full test:coverage. Lanes must add floors with verify-coverage-ratchet --record after their splits.",
+  "2026-11-09 space-registry-combined merged (branch org/P1/space-registry-combined): six approved cleanups plus requireDomain/ready() guard helpers, dead search() re-check removed, 23 lifecycle scenarios. Independent review approved with no blocking findings (specs 3x, tsc clean). Registry index.ts measured 99.20% statements, 97.16% branches, 100% functions and lines in a filtered run; first ratchet floor recorded at those values. Lead re-ran ratchet, run-gates, registry-lifecycle-scenarios and space specs 222/222. Not run: full test:coverage, gate against the real non-empty record.",
+  "2026-11-09 U1-1 review: splits and deletions approved in substance, but 68 of 120 ui-space files are below 100%; parked for a scope decision on widening the ratchet. Builder fixing two non-blocking items meanwhile.",
+  "2026-11-09 Owner answered the ui-space coverage scope decision: option 1 (widen ratchet to every currently short file, floors only rise, new files stay 100%). U1-1 unparked.",
+  "2026-11-09 U1-1 merged (branch org/P1/U1-1): store.ts/SpacePage.tsx splits, unreachable code and uncalled store commands deleted, SpaceDatabaseView at 100%, and coverage ratchet widened to a frozen 100-file list with floors that only rise (new files stay 100%). Reviews: split/deletion review approved in substance; ratchet review approved with no blocking findings (verifier over 112 spec files: 100 listed files meet floors, none reached 100). Lead ran ratchet, verify-coverage-ratchet, run-gates, view-config and database-view specs 360/360 and the space-views snapshot 1/1 on integration. Not run: full test:coverage, a recorded GIF for the client change, independent re-review of the formula-error and SpaceValuePicker follow-up fixes. U1-1-page-preview-coverage and U1-1-agent-form-coverage are unblocked.",
+  "2026-11-09 Reconcile: six Space Registry source branches are ancestors of org/integration (merged through space-registry-combined); marked done. Remaining in progress: removed-ai-comment-reply, space-peer-auth, U1-1-page-preview-coverage, U1-1-agent-form-coverage.",
+  "2026-11-09 Started builders: U1-2 (MemberRef), U1-3 (List view), space-peer-auth (merge integration and recheck) and an independent review of the two U1-1-stacked test branches. Not yet started: removed-ai-comment-reply (overlaps space-peer-auth paths), U1-4 (needs U1-2), resident-profile-host, P1-B10, U1-5, U1-6, P1-Q1.",
+  "2026-11-09 space-peer-auth merged: transport-level Space member authentication; 63 vitest unit tests and 21 doc-quick checks passed; independent review approved (READY FOR MERGE); merged into org/integration.",
+  "2026-11-09 U1-2 merged: member property type with MemberRef values and MemberPicker UI; 63 unit tests and 21 doc gates passed with 100% per-file coverage; independent review approved (READY FOR MERGE); merged into org/integration.",
+  "2026-11-09 removed-ai-comment-reply merged: revoked comment reply authority and mention handling on member removal; 144 unit tests, keyless headless snapshot, and full typecheck passed; independent review approved (READY FOR MERGE); merged into org/integration.",
+  "2026-11-09 U1-3 merged: List view renderer with grouping, columns, subtasks, and virtualized windowing; 42 unit tests, i18n, and 21 doc gates passed; independent review approved (READY FOR MERGE); merged into org/integration.",
+  "2026-11-09 Started resident-profile-host (Host controller) and U1-4 (Board view) in parallel lanes."
  ],
  "extra": {
   "clock-port-1": {

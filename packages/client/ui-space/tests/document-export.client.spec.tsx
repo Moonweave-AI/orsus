@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { api } from './space-api.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
-import { SpaceScreenStore, createSpaceActions } from '../src/client/store.ts'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
 import { en } from '../src/client/locales.ts'
 
 it('downloads the selected saved page as structured Markdown through the normal page action', async () => {

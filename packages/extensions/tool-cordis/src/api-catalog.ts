@@ -946,9 +946,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the credential\'s Peer, or the rejection status.',
       },
       {
-        signature: 'createPeer(options: { readonly principal: Principal; readonly interactions?: \'answer\' | \'none\' }): PeerScope',
+        signature: 'createPeer(options: PeerOptions): PeerScope',
         description: 'Create an independent in-process Peer, disposed with the Context that read `ctx.connection`.',
-        parameters: [{ name: 'options', description: 'fixed principal and optional interaction participation (default `answer`).' }],
+        parameters: [{ name: 'options', description: 'fixed principal, interaction participation, and optional unary restriction.' }],
         returns: 'a new Peer distinct from every other Peer.',
       },
       {
@@ -3180,6 +3180,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the created or reused Session identity and its preset when configured.',
       },
       {
+        signature: 'createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle>',
+        description: 'Create a fresh Session with the ordinary defaults for a Host caller that manages its Agent\'s lifetime.',
+        parameters: [{ name: 'owner', description: 'Host Context that owns the Agent.' }, { name: 'signal', description: 'cancellation during creation.' }],
+        returns: 'the caller-owned Agent and disposer.',
+      },
+      {
         signature: '@Remote(\'selectModel\') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>',
         description: 'Select one Session-local model after explicitly resuming the Session; save the default in the background.',
         parameters: [{ name: 'request', description: 'Session identity and requested model selection.' }],
@@ -4849,13 +4855,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }>',
-        description: 'Store text or attachments on an authorized page revision, optionally within a discussion. Explicit directory mentions take precedence over legacy `@name` matching.',
+        description: 'Store text or attachments on an authorized page revision, optionally within a discussion. Explicit directory mentions take precedence over legacy `@name` matching. A removed AI member cannot be selected or trigger a reply through text matching.',
         parameters: [{ name: 'input', description: 'comment, fixed attachment revisions, and optional parent/selection.' }],
         returns: 'the stored comment and whether an AI reply was requested.',
       },
       {
+        signature: 'assertCommentReplyAgent(spaceId: string, agentId: string, authorId: string): void',
+        description: 'Require an active, nonremoved AI member and the author\'s current right to address it. Legacy Agent records without a membership row remain eligible.',
+        parameters: [{ name: 'spaceId', description: 'space containing the discussion.' }, { name: 'agentId', description: 'selected reply author.' }, { name: 'authorId', description: 'person who requested the reply.' }],
+        throws: ['SpaceStateError when the member cannot reply or the author cannot address it.'],
+      },
+      {
         signature: 'async addReply(parentId: string, body: string, sessionId: string): Promise<Stored<CommentRecord>>',
-        description: 'Store a nonblank model reply as a child comment without scanning it for a further @-mention.',
+        description: 'Store a nonblank model reply and mark its parent answered in one transaction. Recheck the discussion, the author, and the AI member while staging the write.',
         parameters: [{ name: 'parentId', description: 'comment that was mentioned.' }, { name: 'body', description: 'assistant text from the session.' }, { name: 'sessionId', description: 'session that produced it.' }],
         returns: 'the reply comment.',
       },
@@ -7835,6 +7847,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: 'the stored comment, agent, and page.' }],
   },
   {
+    name: 'space/member-removed',
+    mode: 'emit',
+    signature: '\'space/member-removed\'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>',
+    summary: 'Membership was durably removed.',
+    description: 'Membership was durably removed. Listeners start immediately and cannot block removal.',
+    parameters: [{ name: 'payload', description: 'the removed membership identity.' }],
+  },
+  {
     name: 'subagent/end',
     mode: 'emit',
     signature: '\'subagent/end\'(this: Scoped<SubagentRuntime>, info: SubagentRunEndInfo): void',
@@ -8660,7 +8680,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConnectionRpcHandler',
-    declaration: 'export type ConnectionRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal, peer: PeerScope) => Promise<ConnectionRpcHandlerResult>;',
+    declaration: 'export type ConnectionRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal, peer: PeerScope, isCurrent?: () => boolean) => Promise<ConnectionRpcHandlerResult>;',
   },
   {
     name: 'ConnectionRpcHandlerResult',
@@ -8673,6 +8693,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ConnectionTrustRequest',
     declaration: 'export interface ConnectionTrustRequest {\n    readonly headers: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;\n}',
+  },
+  {
+    name: 'ConnectionUnaryPeer',
+    declaration: 'export interface ConnectionUnaryPeer {\n    readonly peer: PeerScope;\n    readonly isCurrent: () => boolean;\n}',
+  },
+  {
+    name: 'ConnectionUnaryPeerResolver',
+    declaration: 'export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => ConnectionUnaryPeer | undefined;',
   },
   {
     name: 'ConsolidationReport',
@@ -9488,7 +9516,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HostConnectionRpc',
-    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n}',
+    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n}',
   },
   {
     name: 'ImageAttachmentLimits',
@@ -10435,6 +10463,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PeerId = Branded<\'PeerId\'>;',
   },
   {
+    name: 'PeerOptions',
+    declaration: 'export interface PeerOptions {\n    readonly principal: Principal;\n    readonly interactions?: \'answer\' | \'none\';\n    readonly restrictedUnary?: readonly string[];\n}',
+  },
+  {
     name: 'PeerScope',
     declaration: 'export interface PeerScope {\n    readonly id: PeerId;\n    readonly ctx: Context;\n    readonly principal: Principal;\n    readonly signal: AbortSignal;\n    readonly interactions: \'answer\' | \'none\';\n    dispose(): Promise<void>;\n}',
   },
@@ -10812,7 +10844,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PropertyDefinitionRequest',
-    declaration: 'export interface PropertyDefinitionRequest {\n    readonly icon?: string | null;\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId?: string;\n    readonly name: string;\n    readonly type: DatabaseRecord[\'properties\'][number][\'type\'];\n}',
+    declaration: 'export interface PropertyDefinitionRequest {\n    readonly icon?: string | null;\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId?: string;\n    readonly name: string;\n    readonly type: DatabaseRecord[\'properties\'][number][\'type\'];\n    readonly multiple?: boolean;\n}',
   },
   {
     name: 'PropertyDefinitionResult',
