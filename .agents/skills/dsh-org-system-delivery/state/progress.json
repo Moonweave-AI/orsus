@@ -92,6 +92,16 @@
    "branch": "org/P1/U1-1-agent-form-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
    "note": "Test-only. No product or threshold changes."
+  },
+  "resident-profile-host": {
+   "branch": "org/P1/resident-profile-host",
+   "worktree": "../cantilune-org-worktrees/resident-profile-host",
+   "note": "Builder started 2026-11-09: merged org/integration; implements Typert resident profile controller and Space-authenticated operations."
+  },
+  "U1-4": {
+   "branch": "org/P1/U1-4",
+   "worktree": "../cantilune-org-worktrees/U1-4",
+   "note": "Builder started 2026-11-09: Board view renderer with columns, swimlanes, WIP limits, and drag assignment."
   }
  },
  "parked": {},
@@ -280,7 +290,8 @@
   "2026-11-09 space-peer-auth merged: transport-level Space member authentication; 63 vitest unit tests and 21 doc-quick checks passed; independent review approved (READY FOR MERGE); merged into org/integration.",
   "2026-11-09 U1-2 merged: member property type with MemberRef values and MemberPicker UI; 63 unit tests and 21 doc gates passed with 100% per-file coverage; independent review approved (READY FOR MERGE); merged into org/integration.",
   "2026-11-09 removed-ai-comment-reply merged: revoked comment reply authority and mention handling on member removal; 144 unit tests, keyless headless snapshot, and full typecheck passed; independent review approved (READY FOR MERGE); merged into org/integration.",
-  "2026-11-09 U1-3 merged: List view renderer with grouping, columns, subtasks, and virtualized windowing; 42 unit tests, i18n, and 21 doc gates passed; independent review approved (READY FOR MERGE); merged into org/integration."
+  "2026-11-09 U1-3 merged: List view renderer with grouping, columns, subtasks, and virtualized windowing; 42 unit tests, i18n, and 21 doc gates passed; independent review approved (READY FOR MERGE); merged into org/integration.",
+  "2026-11-09 Started resident-profile-host (Host controller) and U1-4 (Board view) in parallel lanes."
  ],
  "extra": {
   "clock-port-1": {
