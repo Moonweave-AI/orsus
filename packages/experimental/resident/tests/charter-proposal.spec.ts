@@ -168,6 +168,27 @@ describe('resident charter proposals', () => {
     expect(() => charters.charterForSession(session)).toThrow('does not belong')
     await expect(charters.proposeCharter(session, request)).rejects.toMatchObject({ code: 'session-unbound' })
   })
+
+  it('stores a human-authored draft charter without advancing active revision', async () => {
+    const host = await bootHost(await makeDisk())
+    const { residents, residentCharters: charters } = host.ctx
+    const resident = await residents.provision(provisionRequest('Ada'), approval)
+    const proposalId = await charters.draftCharter(
+      resident.id,
+      { baseRevision: 1, patch: { purpose: 'New purpose' }, reason: 'Human edit' },
+      { kind: 'human', principal: 'human-user' },
+    )
+    expect(proposalId).toBeDefined()
+    const current = residents.get(resident.id)!
+    expect(current.charterRevision).toBe(1)
+    expect(current.charter.purpose).toBe(resident.charter.purpose)
+
+    await expect(charters.draftCharter(
+      resident.id,
+      { baseRevision: 99, patch: {}, reason: 'Stale' },
+      { kind: 'human', principal: 'human-user' },
+    )).rejects.toMatchObject({ code: 'revision-conflict' })
+  })
 })
 
 describe('stored charter draft proposer', () => {

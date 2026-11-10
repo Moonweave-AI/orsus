@@ -58,6 +58,18 @@ export class InMemoryMemory extends MemoryService {
     this.rows.set(id, { ...row, fact: { ...row.fact, invalidAt: at }, invalidatedBy: formatActor(actor), reason })
   }
 
+  async correctFact(resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void> {
+    const row = this.rows.get(fact)
+    if (row === undefined || row.resident !== resident) {
+      throw new MemoryError(`memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`, 'MEMORY_FACT_NOT_FOUND', { fact })
+    }
+    const now = at.getTime()
+    if (now < row.fact.validFrom.getTime() || (row.fact.invalidAt !== undefined && row.fact.invalidAt.getTime() <= now)) {
+      throw new MemoryError(`memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`, 'MEMORY_FACT_NOT_FOUND', { fact })
+    }
+    this.rows.set(fact, { ...row, fact: { ...row.fact, invalidAt: at }, invalidatedBy: formatActor(actor), reason })
+  }
+
   async consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport> {
     return { resident, window, merged: 0, invalidated: [], decayed: 0 }
   }

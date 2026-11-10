@@ -241,6 +241,20 @@ export class ResidentThreads {
     this.handles.clear()
   }
 
+  /**
+   * Read every stored thread record of one resident without opening or resuming an Agent.
+   * @param residentId - resident whose threads to read.
+   * @returns stored thread records, ordered by activity descending, then topic key.
+   */
+  threads(residentId: ResidentId): readonly ResidentThreadRecord[] {
+    this.assertOpen()
+    const records: ResidentThreadRecord[] = []
+    for (const [, record] of this.options.domain.table('resident_thread').entries()) {
+      if (record.residentId === residentId) records.push(record)
+    }
+    return records.sort((a, b) => b.lastActivityAt - a.lastActivityAt || a.topicKey.localeCompare(b.topicKey))
+  }
+
   private assertOpen(): void {
     if (this.disposed) throw new ResidentThreadsClosed()
   }

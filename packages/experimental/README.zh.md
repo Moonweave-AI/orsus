@@ -65,6 +65,7 @@ kind: "package-group"
 | [`agent-team`](agent-team/README.zh.md) | 具名 teammate，成员之间直接消息与持久共享任务板 | `ctx.agentTeams` |
 | [`resident`](resident/README.zh.md) | 带版本化章程的持久常驻 agent 身份 | `ctx.residents` |
 | [`space-peer-auth`](space-peer-auth/README.zh.md) | 为常驻成员档案 RPC 绑定 Space 登录 | — |
+| [`resident-profile-controller`](resident-profile-controller/README.zh.md) | 基于 Space 认证的常驻成员档案、记忆更正与章程草案 Host 控制器 | `ctx.residentProfile` |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 空间已保存视图类型的渲染器插槽与安装提示 | — |
 | [`memory`](memory/README.zh.md) | resident 记忆的 Service Definition：有效时间事实、可信等级与 as-of 召回 | `ctx.memory` |

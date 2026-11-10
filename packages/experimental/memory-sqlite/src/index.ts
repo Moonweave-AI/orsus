@@ -10,7 +10,7 @@ import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
 import {
-  FactId, MemoryError, MemoryService, TRUST_LEVELS, isTrustAtLeast, resolveRecallQuery, scoreFact, selectRecall,
+  FactId, MemoryError, MemoryService, TRUST_LEVELS, formatActor, isTrustAtLeast, resolveRecallQuery, scoreFact, selectRecall,
   type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryEpisode,
   type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryItem,
   type MemoryPage, type MemoryPageRequest, type MemoryWrite, type RecallQuery, type RecallSpec, type ResidentId,
@@ -235,10 +235,15 @@ export class SqliteMemory extends MemoryService {
   }
 
   /** @inheritDoc */
-  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void> {
     assertDate(at, 'invalidation instant')
     this.store.invalidate(id, at.getTime(), reason, actor)
+  }
+
+  /** @inheritDoc */
+  async correctFact(resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void> {
+    assertDate(at, 'invalidation instant')
+    this.store.correctFact(resident, fact, at.getTime(), reason, formatActor(actor))
   }
 
   /**
@@ -249,7 +254,6 @@ export class SqliteMemory extends MemoryService {
    * `supersedes` at write time and `invalidated` is empty, and no self-summary is written.
    * @inheritDoc
    */
-  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport> {
     const from = window.from.getTime()
     const to = window.to.getTime()
@@ -259,7 +263,6 @@ export class SqliteMemory extends MemoryService {
   }
 
   /** @inheritDoc */
-  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>> {
     if (!Number.isSafeInteger(page.limit) || page.limit < 1) {
       throw new MemoryError(`memory: page limit must be a positive safe integer, got ${page.limit}`, 'MEMORY_INVALID_REQUEST')
@@ -269,13 +272,11 @@ export class SqliteMemory extends MemoryService {
   }
 
   /** @inheritDoc */
-  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   override async hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean> {
     return this.store.hasCurrentFact(resident, fact, this.clock.now().getTime())
   }
 
   /** @inheritDoc */
-  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async recordEpisode(episode: MemoryEpisode): Promise<void> {
     this.store.insertEpisode(randomUUID(), episode, this.clock.now().getTime())
   }

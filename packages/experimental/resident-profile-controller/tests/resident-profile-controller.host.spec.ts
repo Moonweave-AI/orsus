@@ -1,0 +1,762 @@
+/**
+ * Host tests for ResidentProfileController.
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import Gateway from '@moonweaveai/dsh-api-gateway'
+import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
+import * as Connection from '@moonweaveai/dsh-client-connection'
+import { FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
+import SqliteMemory from '@moonweaveai/dsh-experimental-memory-sqlite'
+import * as residentPlugin from '@moonweaveai/dsh-experimental-resident'
+import { DutyId, ResidentId, TopicKey, type ApprovalRef, type CharterDraft } from '@moonweaveai/dsh-experimental-resident'
+import * as SpacePeerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
+import { spacePeerBindRoute, spacePeerProofHeader } from '@moonweaveai/dsh-experimental-space-peer-auth/src/protocol.ts'
+import Space, { spaceDomainSpec } from '@moonweaveai/dsh-space'
+import Storage from '@moonweaveai/dsh-storage'
+import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import TypertRegistry from '@moonweaveai/dsh-typert-registry'
+import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import ResidentProfileController from '../src/index.ts'
+
+const roots: Context[] = []
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
+  vi.restoreAllMocks()
+})
+
+const testApproval: ApprovalRef = {
+  kind: 'human',
+  principal: 'principal-owner',
+  at: new Date('2026-11-08T08:00:00.000Z'),
+  requestId: 'req-1',
+}
+
+function validCharter(spaceId: string, pageId: string): CharterDraft {
+  return {
+    role: { title: 'Analyst' },
+    purpose: 'Analyze data',
+    domains: [{ kind: 'space-page', id: pageId }],
+    accountabilities: ['Run summaries'],
+    duties: [{
+      id: DutyId('duty-daily'),
+      kind: 'routine',
+      triggers: [{ kind: 'schedule', config: { cron: '0 9 * * *' } }],
+      procedure: 'Daily analysis',
+      output: 'report-page',
+      autonomy: 1,
+      topicKey: { template: 'daily' },
+      cooldownMs: 0,
+      maxActivationsPerDay: 1,
+    }],
+    autonomy: {
+      'read': 3, 'write-domain': 2, 'task': 2, 'message-agent': 2, 'message-human': 1,
+      'external-send': 1, 'merge-deploy': 0, 'spend': 0, 'workforce': 0,
+    },
+    budget: { dailyTokenLimit: 100_000 },
+    scopes: [{ scope: { kind: 'space-page', id: pageId }, access: 'write' }],
+    escalation: [{ kind: 'human', principal: 'principal-owner' }],
+    quietHours: [{ cron: '0 22 * * *', durationMinutes: 480, timeZone: 'UTC' }],
+    presetId: 'default',
+    personaPage: { spaceId, pageId },
+    kpis: [{ metric: 'reports', target: 5 }],
+  }
+}
+
+async function bootHarness() {
+  const ctx = new Context()
+  roots.push(ctx)
+
+  await ctx.plugin(Storage)
+  ctx.storage.backend.register('memory', new MemoryStorageBackend(new MemoryMediaPool()))
+  const storageDomain = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+  ctx.storage.mount('domain', storageDomain)
+  ctx.provide('storageDomain', storageDomain)
+
+  await ctx.plugin(Space)
+  provideBrowserCredentials(ctx)
+  await ctx.plugin(Connection)
+  await ctx.plugin(TypertRegistry)
+  await ctx.plugin(RemoteAccess)
+  await ctx.plugin(Gateway)
+  await ctx.plugin(SpacePeerAuth)
+
+  await ctx.plugin(SqliteMemory, { path: ':memory:' })
+  await ctx.plugin(residentPlugin, residentPlugin.Config({}))
+  ctx.residents.registerCharterResolver({
+    hasPreset: () => true,
+    hasSkill: () => true,
+    hasScope: () => true,
+    hasHuman: () => true,
+    verifyApproval: () => 'accepted',
+  })
+
+  await ctx.plugin(ResidentProfileController)
+
+  // Create Space A
+  const { id: spaceA } = await ctx.spaceRegistry.createSpace('Space A')
+  const { page: pageA } = await ctx.spaceRegistry.createPage({
+    spaceId: spaceA,
+    title: 'Persona Page Ada',
+    kind: 'content',
+    bodyKind: 'prose',
+    mediaType: 'text/plain',
+  })
+  const alice = await ctx.spaceRegistry.inviteMember(spaceA, null, 'Alice', 'alice', 'pw-alice')
+  const loginAlice = await ctx.spaceRegistry.login(spaceA, alice.name, 'pw-alice')
+
+  // Grant Alice write & read on pageA
+  const spaceDomain = ctx.storageDomain.get(spaceDomainSpec.name)!
+  await spaceDomain.table('grants').put(`${pageA.id}\0${alice.principalId}`, {
+    pageId: pageA.id,
+    spaceId: spaceA,
+    agentId: alice.principalId,
+    granteePrincipalId: alice.principalId,
+    level: 'edit',
+    actions: ['read', 'write'],
+    pinRevisionId: null,
+    expiresAt: null,
+    revokedAt: null,
+  })
+
+  // Provision resident Ada linked to pageA in Space A
+  const ada = await ctx.residents.provision({
+    name: 'Ada',
+    charter: validCharter(spaceA, pageA.id),
+  }, testApproval)
+
+  const shared = ctx.connection.createSharedFetchHandler('/api')
+  const rpcFetch = async (path: string, init: RequestInit) => {
+    const url = new URL(path, 'http://worker.test')
+    return shared.fetch(new Request(url, init), ctx.connection.browserPeer)
+  }
+
+  // Token exchange for Alice
+  const bindAlice = async () => {
+    const res = await rpcFetch(spacePeerBindRoute, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${loginAlice.token}` },
+    })
+    const data = await res.json() as { proof: string }
+    return data.proof
+  }
+
+  const invokeRpc = async (proof: string | undefined, method: string, args: Record<string, unknown>) => {
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (proof !== undefined) headers[spacePeerProofHeader] = proof
+    const res = await rpcFetch(`/api/residentProfile/${method}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        type: 'client-request',
+        rpcId: 'rpc-1',
+        method: `residentProfile/${method}`,
+        payload: { args: { request: args } },
+      }),
+    })
+    const text = await res.text()
+    let parsed: unknown = undefined
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      parsed = undefined
+    }
+    const body = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as {
+      readonly type?: string
+      readonly rpcId?: string
+      readonly result:
+        | { readonly ok: true; readonly value: unknown }
+        | { readonly ok: false; readonly error: { readonly code: string; readonly message: string; readonly details?: unknown } }
+    }
+    return { status: res.status, body, text }
+  }
+
+  return {
+    ctx,
+    spaceA,
+    pageA,
+    alice,
+    loginAlice,
+    ada,
+    bindAlice,
+    invokeRpc,
+  }
+}
+
+describe('ResidentProfileController', () => {
+  describe('authentication & peer binding', () => {
+    it('rejects an unauthenticated call without proof', async () => {
+      const { invokeRpc, ada } = await bootHarness()
+      const { status } = await invokeRpc(undefined, 'getProfile', { residentId: ada.id })
+      expect(status).toBe(401)
+    })
+
+    it('rejects a call with an invalid proof', async () => {
+      const { invokeRpc, ada } = await bootHarness()
+      const { status } = await invokeRpc('f'.repeat(64), 'getProfile', { residentId: ada.id })
+      expect(status).toBe(401)
+    })
+
+    it('rejects when member has been removed from the space', async () => {
+      const { ctx, spaceA, alice, ada, bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      // Remove alice
+      await ctx.spaceRegistry.removeMember(spaceA, 'owner', alice.principalId)
+      const { status } = await invokeRpc(proof, 'getProfile', { residentId: ada.id })
+      expect(status).toBe(401)
+    })
+
+    it('rejects direct invocation without invocation context', async () => {
+      const { ctx, ada } = await bootHarness()
+      const controller = ctx.get('residentProfile') as ResidentProfileController
+      await expect(controller.getProfile({ residentId: ada.id }))
+        .rejects.toMatchObject({ code: 'resident-profile/unauthenticated' })
+    })
+
+    it('rejects direct invocation when peer is not Space member bound', async () => {
+      const { ctx, ada } = await bootHarness()
+      const callCtx = ctx.extend({
+        invocation: {
+          peer: ctx.connection.browserPeer,
+          signal: new AbortController().signal,
+          request: { namespace: 'residentProfile', method: 'getProfile', args: {} },
+        } as never,
+      })
+      const service = callCtx.get('residentProfile') as ResidentProfileController
+      await expect(service.getProfile({ residentId: ada.id }))
+        .rejects.toMatchObject({ code: 'resident-profile/unauthenticated' })
+    })
+  })
+
+  describe('forged actor input rejection', () => {
+    it('rejects forged actor string in getProfile', async () => {
+      const { bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: ada.id, actor: 'forged-actor' })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/forbidden')
+      }
+    })
+
+    it('rejects forged principal object in correctFact', async () => {
+      const { bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'correctFact', {
+        residentId: ada.id,
+        factId: 'fact-1',
+        reason: 'correction',
+        proposer: { principal: 'forged-proposer' },
+      })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/forbidden')
+      }
+    })
+
+    it('accepts matching actor identifier', async () => {
+      const { bindAlice, invokeRpc, ada, alice } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'getProfile', {
+        residentId: ada.id,
+        actor: alice.principalId,
+      })
+      expect(body.result.ok).toBe(true)
+    })
+  })
+
+  describe('foreign persona space & missing grants', () => {
+    it('rejects a resident belonging to a foreign space', async () => {
+      const { ctx, bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+
+      // Create Space B and Bob
+      const { id: spaceB } = await ctx.spaceRegistry.createSpace('Space B')
+      const { page: pageB } = await ctx.spaceRegistry.createPage({
+        spaceId: spaceB,
+        title: 'Persona Page Bob',
+        kind: 'content',
+        bodyKind: 'prose',
+        mediaType: 'text/plain',
+      })
+      const foreignResident = await ctx.residents.provision({
+        name: 'Foreign',
+        charter: validCharter(spaceB, pageB.id),
+      }, testApproval)
+
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: foreignResident.id })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/forbidden')
+      }
+    })
+
+    it('rejects when persona page grant is missing or revoked', async () => {
+      const { ctx, pageA, alice, ada, bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+
+      // Revoke grant and set page aclMode to restrict
+      const domain = ctx.storageDomain.get(spaceDomainSpec.name)!
+      await domain.table('pages').update(pageA.id, p => ({ ...p, aclMode: 'restrict' }))
+      await domain.table('grants').delete(`${pageA.id}\0${alice.principalId}`)
+
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: ada.id })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/forbidden')
+      }
+    })
+
+    it('rejects write operations when caller only has read grant', async () => {
+      const { ctx, spaceA, pageA, alice, ada, bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+
+      // Set grant to read-only
+      const domain = ctx.storageDomain.get(spaceDomainSpec.name)!
+      await domain.table('grants').put(`${pageA.id}\0${alice.principalId}`, {
+        pageId: pageA.id,
+        spaceId: spaceA,
+        agentId: alice.principalId,
+        granteePrincipalId: alice.principalId,
+        level: 'view',
+        actions: ['read'],
+        pinRevisionId: null,
+        expiresAt: null,
+        revokedAt: null,
+      })
+
+      const { body } = await invokeRpc(proof, 'draftCharter', {
+        residentId: ada.id,
+        baseRevision: 1,
+        patch: { purpose: 'New purpose' },
+        reason: 'Update',
+      })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/forbidden')
+      }
+    })
+
+    it('rejects when member is no longer active in the space', async () => {
+      const { ctx, ada, bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      ctx.spaceRegistry.listMembers = () => []
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: ada.id })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/forbidden')
+      }
+    })
+
+    it('rejects when caller principal record is deleted or non-human', async () => {
+      const { ctx, ada, bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      ctx.spaceRegistry.getPrincipal = () => undefined
+      const { body: body1 } = await invokeRpc(proof, 'getProfile', { residentId: ada.id })
+      expect(body1.result.ok).toBe(false)
+      if (!body1.result.ok) {
+        expect(body1.result.error.code).toBe('resident-profile/forbidden')
+      }
+
+      const { ctx: ctx2, ada: ada2, bindAlice: bind2, invokeRpc: rpc2 } = await bootHarness()
+      const proof2 = await bind2()
+      ctx2.spaceRegistry.getPrincipal = () => ({ id: 'p1', spaceId: 's1', name: 'bot', kind: 'agent' } as never)
+      const { body: body2 } = await rpc2(proof2, 'getProfile', { residentId: ada2.id })
+      expect(body2.result.ok).toBe(false)
+      if (!body2.result.ok) {
+        expect(body2.result.error.code).toBe('resident-profile/forbidden')
+      }
+    })
+
+    it('handles non-Error thrown by assertPageAction', async () => {
+      const { ctx, ada, bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      ctx.spaceRegistry.assertPageAction = () => {
+        throw 'non-error string'
+      }
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: ada.id })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/forbidden')
+        expect(body.result.error.message).toContain('persona page access denied')
+      }
+    })
+  })
+
+  describe('resident not found and bad request', () => {
+    it('rejects an unknown resident id', async () => {
+      const { bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      const ghost = ResidentId('ghost-resident')
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: ghost })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/not-found')
+      }
+    })
+
+    it('rejects missing residentId with gateway/bad-request', async () => {
+      const { bindAlice, invokeRpc } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'getProfile', {})
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('gateway/bad-request')
+      }
+    })
+
+    it('rejects missing factId or reason in correctFact', async () => {
+      const { bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'correctFact', { residentId: ada.id })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('gateway/bad-request')
+      }
+    })
+
+    it('rejects invalid draftCharter parameters', async () => {
+      const { bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'draftCharter', {
+        residentId: ada.id,
+        baseRevision: 'one',
+      })
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('gateway/bad-request')
+      }
+    })
+  })
+
+  describe('successful getProfile and listFacts', () => {
+    it('returns charter, duties, autonomy, and open threads', async () => {
+      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+
+      // Add a thread row in resident_thread table
+      const residentDomain = ctx.storageDomain.get('resident')!
+      await residentDomain.table('resident_thread').put(`${ada.id}\0feature/research`, {
+        residentId: ada.id,
+        topicKey: TopicKey('feature/research'),
+        sessionId: 'session-1' as never,
+        kind: 'work',
+        state: 'open',
+        lastActivityAt: Date.now(),
+      })
+
+      const { body } = await invokeRpc(proof, 'getProfile', { residentId: ada.id })
+      expect(body.result.ok).toBe(true)
+      if (body.result.ok) {
+        const val = body.result.value as {
+          residentId: string
+          name: string
+          state: string
+          revision: number
+          charter: object
+          duties: unknown[]
+          autonomy: object
+          threads: { topicKey: string }[]
+        }
+        expect(val.residentId).toBe(ada.id)
+        expect(val.name).toBe('Ada')
+        expect(val.state).toBe('active')
+        expect(val.revision).toBe(1)
+        expect(val.duties).toHaveLength(1)
+        expect(val.threads).toHaveLength(1)
+        expect(val.threads[0]?.topicKey).toBe('feature/research')
+      }
+    })
+
+    it('lists current facts for the resident', async () => {
+      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+
+      // Insert fact
+      const factId = await ctx.memory.remember({
+        resident: ada.id,
+        statement: 'Ada completed quantum computing literature review',
+        entities: ['quantum'],
+        validFrom: new Date('2026-11-01'),
+        source: { session: 's1' as never, seq: 1 },
+        trust: 'internal',
+      })
+
+      const { body } = await invokeRpc(proof, 'listFacts', { residentId: ada.id, limit: 10 })
+      expect(body.result.ok).toBe(true)
+      if (body.result.ok) {
+        const page = body.result.value as { items: { id: string; statement: string }[] }
+        expect(page.items).toHaveLength(1)
+        expect(page.items[0]?.id).toBe(factId)
+      }
+    })
+
+    it('lists current facts with default limit', async () => {
+      const { bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+      const { body } = await invokeRpc(proof, 'listFacts', { residentId: ada.id })
+      expect(body.result.ok).toBe(true)
+    })
+
+    it('throws when cancellation signal is aborted', async () => {
+      const { ctx, ada, alice, spaceA } = await bootHarness()
+      const callCtx = ctx.extend({
+        invocation: {
+          peer: {
+            kind: 'space-member',
+            spaceId: spaceA,
+            principalId: alice.principalId,
+          },
+          signal: new AbortController().signal,
+          request: { namespace: 'residentProfile', method: 'getProfile', args: {} },
+        } as never,
+      })
+      const controller = callCtx.get('residentProfile') as ResidentProfileController
+      const ac = new AbortController()
+      ac.abort()
+      await expect(controller.getProfile({ residentId: ada.id }, ac.signal)).rejects.toThrow()
+      await expect(controller.listFacts({ residentId: ada.id }, ac.signal)).rejects.toThrow()
+      await expect(controller.correctFact({ residentId: ada.id, factId: 'f1', reason: 'r' }, ac.signal)).rejects.toThrow()
+      await expect(controller.draftCharter({ residentId: ada.id, baseRevision: 1, patch: {}, reason: 'r' }, ac.signal)).rejects.toThrow()
+    })
+  })
+
+  describe('fact correction', () => {
+    it('successfully corrects a resident fact', async () => {
+      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+
+      const factId = await ctx.memory.remember({
+        resident: ada.id,
+        statement: 'Ada lives in London',
+        entities: ['Ada', 'London'],
+        validFrom: new Date('2026-11-01'),
+        source: { session: 's1' as never, seq: 1 },
+        trust: 'internal',
+      })
+
+      expect(await ctx.memory.hasCurrentFact(ada.id, factId)).toBe(true)
+
+      const { body } = await invokeRpc(proof, 'correctFact', {
+        residentId: ada.id,
+        factId,
+        reason: 'Ada moved to Paris',
+      })
+      expect(body.result.ok).toBe(true)
+      expect(await ctx.memory.hasCurrentFact(ada.id, factId)).toBe(false)
+    })
+
+    it('uniformly rejects absent, foreign, and inactive facts with resident-profile/fact-not-found', async () => {
+      const { ctx, spaceA, pageA, bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+
+      // 1. Absent fact
+      const absentFact = FactId('absent-fact')
+      const absentRes = await invokeRpc(proof, 'correctFact', {
+        residentId: ada.id,
+        factId: absentFact,
+        reason: 'absent test',
+      })
+      expect(absentRes.body.result.ok).toBe(false)
+      if (!absentRes.body.result.ok) {
+        expect(absentRes.body.result.error.code).toBe('resident-profile/fact-not-found')
+      }
+
+      // 2. Foreign fact (belongs to Bob)
+      const bob = await ctx.residents.provision({
+        name: 'Bob',
+        charter: validCharter(spaceA, pageA.id),
+      }, testApproval)
+      const foreignFact = await ctx.memory.remember({
+        resident: bob.id,
+        statement: 'Bob knows Rust',
+        entities: ['Bob', 'Rust'],
+        validFrom: new Date('2026-11-01'),
+        source: { session: 's2' as never, seq: 1 },
+        trust: 'internal',
+      })
+
+      const foreignRes = await invokeRpc(proof, 'correctFact', {
+        residentId: ada.id,
+        factId: foreignFact,
+        reason: 'trying to correct foreign fact',
+      })
+      expect(foreignRes.body.result.ok).toBe(false)
+      if (!foreignRes.body.result.ok) {
+        expect(foreignRes.body.result.error.code).toBe('resident-profile/fact-not-found')
+      }
+
+      // 3. Inactive fact (already invalidated)
+      const inactiveFact = await ctx.memory.remember({
+        resident: ada.id,
+        statement: 'Temporary fact',
+        entities: ['Ada'],
+        validFrom: new Date('2026-11-01'),
+        source: { session: 's1' as never, seq: 2 },
+        trust: 'internal',
+      })
+      await ctx.memory.invalidate(inactiveFact, new Date('2026-11-05'), 'initial', { kind: 'human', principal: 'owner' })
+
+      const inactiveRes = await invokeRpc(proof, 'correctFact', {
+        residentId: ada.id,
+        factId: inactiveFact,
+        reason: 'already inactive fact',
+      })
+      expect(inactiveRes.body.result.ok).toBe(false)
+      if (!inactiveRes.body.result.ok) {
+        expect(inactiveRes.body.result.error.code).toBe('resident-profile/fact-not-found')
+      }
+    })
+  })
+
+  describe('charter drafting', () => {
+    it('creates draft charter revision without changing active revision or applied charter', async () => {
+      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+
+      const patch = { purpose: 'Expanded research purpose' }
+      const { body } = await invokeRpc(proof, 'draftCharter', {
+        residentId: ada.id,
+        baseRevision: 1,
+        patch,
+        reason: 'Human proposal for expanded scope',
+      })
+
+      expect(body.result.ok).toBe(true)
+      if (body.result.ok) {
+        const val = body.result.value as { proposalId: string; state: string }
+        expect(val.state).toBe('draft')
+        expect(val.proposalId).toBeDefined()
+      }
+
+      // Verify active resident charter and revision are UNCHANGED
+      const current = ctx.residents.get(ada.id)
+      expect(current?.charterRevision).toBe(1)
+      expect(current?.charter.purpose).toBe('Analyze data')
+    })
+
+    it('rejects stale baseRevision with resident-profile/revision-conflict', async () => {
+      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+
+      // Amend charter to revision 2
+      await ctx.residents.amendCharter(ada.id, { purpose: 'Revision 2 purpose' }, 1, testApproval)
+
+      // Submit draft with stale baseRevision 1
+      const { body } = await invokeRpc(proof, 'draftCharter', {
+        residentId: ada.id,
+        baseRevision: 1,
+        patch: { purpose: 'Attempted draft on stale base' },
+        reason: 'Stale base test',
+      })
+
+      expect(body.result.ok).toBe(false)
+      if (!body.result.ok) {
+        expect(body.result.error.code).toBe('resident-profile/revision-conflict')
+        expect(body.result.error.details).toMatchObject({
+          residentId: ada.id,
+          expectedRevision: 1,
+          currentRevision: 2,
+        })
+      }
+    })
+  })
+
+  describe('cancellation signal and error handling branches', () => {
+    it('aborts when signal is aborted', async () => {
+      const { ctx, ada } = await bootHarness()
+      const controllerCtx = ctx.extend({
+        invocation: {
+          peer: ctx.connection.browserPeer,
+          signal: AbortSignal.abort(new Error('cancelled')),
+          request: { namespace: 'residentProfile', method: 'getProfile', args: {} },
+        } as never,
+      })
+      const service = controllerCtx.get('residentProfile') as ResidentProfileController
+      await expect(service.getProfile({ residentId: ada.id }, AbortSignal.abort()))
+        .rejects.toThrow()
+    })
+
+    it('rejects non-human principal kind', async () => {
+      const { ctx, ada } = await bootHarness()
+      // Mock principal kind to 'agent'
+      vi.spyOn(ctx.spaceRegistry, 'getPrincipal').mockReturnValue({
+        id: 'agent-principal',
+        kind: 'agent',
+        accountId: null,
+      } as never)
+      vi.spyOn(ctx.spaceRegistry, 'listMembers').mockReturnValue([{
+        spaceId: ada.charter.personaPage.spaceId,
+        principalId: 'agent-principal' as never,
+        status: 'active',
+        role: 'member',
+      }] as never)
+
+      const fakePeer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
+      const boundPeer = {
+        kind: 'space-member' as const,
+        spaceId: ada.charter.personaPage.spaceId,
+        principalId: 'agent-principal' as never,
+      }
+      vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue(boundPeer)
+
+      const callCtx = ctx.extend({
+        invocation: {
+          peer: fakePeer,
+          signal: new AbortController().signal,
+          request: { namespace: 'residentProfile', method: 'getProfile', args: {} },
+        } as never,
+      })
+      const service = callCtx.get('residentProfile') as ResidentProfileController
+      await expect(service.getProfile({ residentId: ada.id }))
+        .rejects.toMatchObject({ code: 'resident-profile/forbidden' })
+    })
+
+    it('propagates unexpected memory error', async () => {
+      const { ctx, ada, alice } = await bootHarness()
+      vi.spyOn(ctx.memory, 'correctFact').mockRejectedValueOnce(new MemoryError('disk full', 'MEMORY_CORRUPT' as never))
+
+      const fakePeer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
+      vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue({
+        kind: 'space-member',
+        spaceId: ada.charter.personaPage.spaceId,
+        principalId: alice.principalId,
+      })
+      const callCtx = ctx.extend({
+        invocation: {
+          peer: fakePeer,
+          signal: new AbortController().signal,
+          request: { namespace: 'residentProfile', method: 'correctFact', args: {} },
+        } as never,
+      })
+      const service = callCtx.get('residentProfile') as ResidentProfileController
+      await expect(service.correctFact({ residentId: ada.id, factId: FactId('f1'), reason: 'fix' }))
+        .rejects.toThrow('disk full')
+    })
+
+    it('propagates unexpected draft error', async () => {
+      const { ctx, ada, alice } = await bootHarness()
+      vi.spyOn(ctx.residentCharters, 'draftCharter').mockRejectedValueOnce(new Error('custom draft error'))
+
+      const fakePeer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
+      vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue({
+        kind: 'space-member',
+        spaceId: ada.charter.personaPage.spaceId,
+        principalId: alice.principalId,
+      })
+      const callCtx = ctx.extend({
+        invocation: {
+          peer: fakePeer,
+          signal: new AbortController().signal,
+          request: { namespace: 'residentProfile', method: 'draftCharter', args: {} },
+        } as never,
+      })
+      const service = callCtx.get('residentProfile') as ResidentProfileController
+      await expect(service.draftCharter({ residentId: ada.id, baseRevision: 1, patch: {}, reason: 'r' }))
+        .rejects.toThrow('custom draft error')
+    })
+  })
+})

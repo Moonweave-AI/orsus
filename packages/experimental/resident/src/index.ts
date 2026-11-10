@@ -169,6 +169,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   validateResidentStore(domain.table('residents'), domain.table('charter_revisions'), domain.table('resident_thread'))
   const registry: ResidentRegistry = new ResidentRegistry(domain, config.maxResidents, ctx.logger, {
     openThread: (id, topic) => threads.openThread(id, topic),
+    threads: id => threads.threads(id),
   })
   const threads: ResidentThreads = new ResidentThreads({
     ctx,

@@ -62,6 +62,8 @@ declare module '@moonweaveai/cordis' {
  *   the new fact's `validFrom` in the same atomic step.
  * - {@link invalidate} never deletes. It rejects with a {@link MemoryError} and changes nothing when the fact is
  *   unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
+ * - {@link correctFact} withdraws a currently valid fact of the addressed resident, rejecting missing, foreign,
+ *   and inactive facts uniformly.
  * - {@link listCurrent} lists facts that hold now in the order of {@link compareListedFacts}.
  */
 export abstract class MemoryService extends Service {
@@ -98,6 +100,24 @@ export abstract class MemoryService extends Service {
    * `MEMORY_FORBIDDEN`; no fact changes.
    */
   abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void>
+
+  /**
+   * Withdraw one resident's currently valid fact from recall, enforcing resident fact ownership.
+   * @param resident - resident that owns the fact.
+   * @param fact - fact id to invalidate.
+   * @param at - first instant at which the fact no longer holds.
+   * @param reason - why the fact is withdrawn, recorded with the invalidation.
+   * @param actor - who withdraws it, recorded with the invalidation.
+   * @returns after the invalidation is durable.
+   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is inactive.
+   */
+  abstract correctFact(
+    resident: ResidentId,
+    fact: FactId,
+    at: Date,
+    reason: string,
+    actor: MemoryActor,
+  ): Promise<void>
 
   /**
    * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.

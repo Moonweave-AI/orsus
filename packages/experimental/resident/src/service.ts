@@ -8,6 +8,7 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type { CharterProposalId } from './charter-proposal.ts'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { CharterResolver } from './charter-resolvers.ts'
+import type { ResidentThreadRecord } from './threads-types.ts'
 import type {
   ApprovalRef, Charter, CharterDraft, CharterPatch, ResidentId, ResidentState, ResidentView, TopicKey,
 } from './types.ts'
@@ -127,6 +128,13 @@ export interface ResidentService {
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 
   /**
+   * Read every stored thread record of one resident without opening or resuming an Agent.
+   * @param id - resident whose threads to read.
+   * @returns stored thread records, ordered by activity descending, then topic key.
+   */
+  threads(id: ResidentId): readonly ResidentThreadRecord[]
+
+  /**
    * Retire a resident. Its charter and revisions stay readable.
    * @param id - resident to retire.
    * @param approval - the human approval for retiring the resident, recorded as `archivedBy`.
@@ -178,6 +186,26 @@ export interface ResidentCharterService {
    * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
    */
   proposeCharter(session: SessionId, request: CharterProposalRequest, signal?: AbortSignal): Promise<CharterProposalId>
+
+  /**
+   * Store a human candidate for review without advancing the active charter revision.
+   * @param residentId - resident whose charter is drafted.
+   * @param request - expected base revision, replacement fields, and reason.
+   * @param proposer - the verified human author.
+   * @param signal - optional cancellation checked before staging the durable write.
+   * @returns the proposal id.
+   * @throws ResidentChartersClosed when the charter service is shutting down.
+   * @throws ResidentNotFound when no resident has that id.
+   * @throws ResidentArchived when the resident is archived.
+   * @throws CharterRevisionConflict when the base revision is stale.
+   * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
+   */
+  draftCharter(
+    residentId: ResidentId,
+    request: CharterProposalRequest,
+    proposer: { readonly kind: 'human'; readonly principal: string },
+    signal?: AbortSignal,
+  ): Promise<CharterProposalId>
 
   /**
    * Apply a stored proposal against its original base through the normal approval checks.
