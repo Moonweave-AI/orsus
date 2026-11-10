@@ -179,7 +179,7 @@ interface ToolRestriction {
 
 ## Execution: extensible waterfalls plus monotonic policy
 
-`ctx.tools.execute()` accepts a caller-owned `ToolExecutionInput` with a required readonly `signal`, materializes its parsed JSON arguments once into a pipeline-owned `ToolExecution`, and runs that call through `tools/pre-execute` (the reorderable allow/deny/ask waterfall) → registered monotonic guards → `tools/execute` (around-dispatch wrappers) → `projectContent` → `tools/post-execute` (inspect/replace the result) → optional definition-owned `finalizeContent` → `tools/result` (the immutable authoritative outcome). Only the `tools/execute` view may replace the required signal. The outcome is a `ToolExecutionResult`.
+`ctx.tools.execute()` materializes the caller’s JSON arguments into a registry-owned `ToolExecution`. The call passes through `tools/pre-execute`, pre-dispatch guards, `tools/execute` wrappers, body guards, the tool body, `projectContent`, `tools/post-execute`, optional `finalizeContent`, and `tools/result`. A wrapper that returns its own result skips the body and its guards. The outcome is a `ToolExecutionResult`.
 
 ```ts type-equiv
 /** Opaque call identity that permits correlation without exposing mutable execution state. */
@@ -296,9 +296,9 @@ interface PtcDispatchLog {
 /**
  * One pending tool call inside the registry pipeline. Parsed arguments cross
  * one lossless-JSON materialization boundary before policy and are deep-frozen;
- * call identity, the caller signal, and the registry-assigned {@link token} are
- * readonly. The registry freezes the complete object before `tools/result`
- * observers run.
+ * call identity and the registry-assigned {@link token} cannot be replaced.
+ * Around-dispatch wrappers may replace the signal until the complete object
+ * is frozen for `tools/result`.
  */
 interface ToolExecution extends ToolExecutionInput {
   /** Root model-requested call, resolved for every root and nested execution. */
@@ -320,9 +320,9 @@ interface ToolDispatchExecution extends Omit<ToolExecution, 'signal'> {
 }
 ```
 
-`ToolExecutionToken` is an opaque runtime `Symbol` used only for identity comparison. Before policy, `execute()` materializes and freezes arguments, rejects non-JSON input, and assigns the token. Identity fields, the required caller signal, and the optional parent token remain readonly. A `ToolDispatchExecution` wrapper may replace but not remove the signal; the registry re-fuses the caller signal before invoking the body. Final observers receive the frozen execution identity.
+`ToolExecutionToken` is an opaque runtime `Symbol` used for identity comparison. The registry pins the call fields and deep-freezes arguments before policy. A wrapper may replace only `signal`, which the registry fuses with caller cancellation before checking body guards. Result observers receive the same execution object, with every property frozen, including the signal property.
 
-A `ToolGuard` is scope-aware final pre-dispatch policy. Its return type deliberately has no allow result: `undefined` preserves the waterfall decision, while a returned reason can only reduce permission, so a later listener cannot undo it.
+A pre-dispatch guard registered through `ctx.tools.guard()` runs after `tools/pre-execute` and any approval, before dispatch wrappers. A reason denies the call. Returning `undefined` preserves the decision.
 
 ```ts type-equiv
 /**
@@ -335,6 +335,10 @@ A `ToolGuard` is scope-aware final pre-dispatch policy. Its return type delibera
  */
 type ToolGuard = (execution: Readonly<ToolExecution>) => string | undefined
 ```
+
+`ctx.tools.guardBody()` registers a synchronous check at the Host or Agent scope. After a wrapper delegates, the registry checks cancellation, resolves the actual tool, and runs the guard immediately before invoking the body. Direct calls and nested PTC calls share this path. The registry checks each sequential retry separately. The guard receives the same execution object and frozen arguments, along with the current resolved definition. A reason prevents that body attempt. The wrapper can still transform the result it returns to its caller.
+
+Body guards authorize entry into the tool function. When a tool waits or resolves fresh state before committing an external effect, the provider must enforce authorization at that effect.
 
 ```ts type-equiv
 /** Canonical failure detail; internal routing information remains optional. */
