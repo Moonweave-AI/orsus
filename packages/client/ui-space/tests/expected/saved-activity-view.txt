@@ -1,0 +1,11 @@
+{
+  "view": "活动",
+  "config": {
+    "actions": [],
+    "actors": {
+      "kind": "all"
+    }
+  },
+  "action": "创建了页面",
+  "target": "First row"
+}

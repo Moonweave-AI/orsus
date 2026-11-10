@@ -1,5 +1,5 @@
 ---
-description: "Show Space saved views through per-kind renderers registered in a slot, draw the list kind, and show an install notice for kinds no plugin renders."
+description: "Show Space saved views through per-kind renderers registered in a slot, draw list, board, and activity views, and show an install notice for kinds no plugin renders."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when registered; other kinds show an install notice pointing to the Plugins page. The package renders the `list` kind with grouping and inline status editing, and the `board` kind with status columns, optional swimlanes, WIP limits, card drag-and-drop, and agent member assignment requiring manual confirmation. It also exports member picker and avatar components. Other renderers come in follow-on packages.
+This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when registered; other kinds show an install notice pointing to the Plugins page. The package renders the `list` kind with grouping and inline status editing, and the `board` kind with status columns, optional swimlanes, WIP limits, card drag-and-drop, and agent member assignment requiring manual confirmation. The `activity` kind draws the current viewer’s Space activity. The package also exports member picker and avatar components. Other renderers come in follow-on packages.
 
 ## Table of Contents
 
@@ -59,6 +59,10 @@ The `board` renderer registers under the key `board` with the `space-board` dict
 | Swimlanes | Optional grouping configured by `swimlaneBy`. When set to `assignee` or a member property, rows group into collapsible swimlanes per member. An "Unassigned" swimlane collects unassigned cards. |
 | WIP limits | Per-column limits configured in `config.wipLimits`. Exceeding a WIP limit displays an overflow visual indicator and warning badge on the column header. |
 | Drag-and-drop assignment | Dragging a card onto a member avatar in the assignment shelf assigns that member to the card via `onCell`. Assigning a resident agent never starts execution automatically; the card displays an execution notice awaiting explicit user confirmation. |
+
+### Activity view
+
+Choose **Activity** when adding a database view. The timeline lists Space activity the current viewer can read, newest first. Open an affected page from its row or choose **More** to load older entries. Saved `config.actions` limits the audit actions, and `config.actors` selects all actors, humans, agents, or member IDs. The new view starts with all actions and actors.
 
 ### Install notice
 
@@ -121,7 +125,7 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Only `list` and `board` are drawn** — a `gantt`, `workload`, `activity`, `calendar`, `form`, or plugin-registered view shows the install notice until a renderer is installed.
+- **Other view kinds** — a `gantt`, `workload`, `calendar`, `form`, or plugin-registered view shows the install notice until a renderer is installed.
 - **List data from the page** — the slot owner props carry no member list or cell-saving callback yet, so `members` and `onCell` are optional: until the database page supplies them, people cells show stored ids and status cells are read-only.
 - **Formulas** — a formula cell shows its stored expression, not its evaluated result.
 - **List choices are not saved** — grouping, columns, and collapsed groups reset when the view changes or reloads.

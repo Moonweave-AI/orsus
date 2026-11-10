@@ -10,7 +10,7 @@ import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { DataObject } from '@moonweaveai/dsh-data-tree/types'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest } from '@moonweaveai/dsh-space/types'
+import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/dsh-space/types'
 import { contentReferenceAccessChanged } from './reference-access.ts'
 import { slashBlock, unitForMedia } from './store-helpers.ts'
 
@@ -2981,6 +2981,7 @@ export class SpaceScreenStore {
   async saveDatabaseView(patch: {
     name?: string
     kind?: string
+    config?: ViewConfig | null
     filterPropertyId: string | null
     filterEquals: string | null
     sortPropertyId: string | null
@@ -3004,6 +3005,7 @@ export class SpaceScreenStore {
       ...(current === undefined ? {} : { viewId: current.id }),
       name: patch.name ?? current?.name ?? page.title,
       kind: patch.kind ?? current?.kind ?? 'table',
+      ...(patch.config === undefined ? {} : { config: patch.config }),
       filterPropertyId: patch.filterPropertyId,
       filterEquals: patch.filterEquals,
       sortPropertyId: patch.sortPropertyId,

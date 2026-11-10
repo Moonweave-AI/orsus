@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /** The database page hands a saved view of a kind it cannot draw to the `space.database.view` slot. */
 import { useSyncExternalStore, type ReactNode } from 'react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { SlotCore, type HostObservable, type PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from './space-api.ts'
 import { zh, type SpaceKey } from '../src/client/locales.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
-import { SpacePage } from '../src/client/SpacePage.tsx'
+import { SpacePage, type SpacePageProps } from '../src/client/SpacePage.tsx'
 import type { SpaceViewOwnerProps } from '../src/client/SpaceViewSlot.ts'
 import { viewRendererKindsSource } from '../src/client/view-renderer-kinds.ts'
 
@@ -31,7 +31,8 @@ function declareViewSlot(slots: SlotCore): void {
 }
 
 async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactNode) => ReactNode, kind = 'mind-map',
-  renderers: HostObservable<readonly string[]> = viewRendererKindsSource(new SlotCore())) {
+  renderers: HostObservable<readonly string[]> = viewRendererKindsSource(new SlotCore()),
+  resource?: (host: Awaited<ReturnType<typeof api>>) => SpacePageProps['useResource']) {
   const host = await api()
   host.space.registerViewKind('mind-map', { validate: () => null })
   const store = new SpaceScreenStore(host.api)
@@ -44,7 +45,7 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
   const missing = (what: string) => async () => { throw new Error(`No ${what} expected in this scenario`) }
   render(
     <SpacePage
-      useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
+      useResource={resource?.(host) ?? (() => ({ status: 'loading', value: undefined, failure: undefined }))}
       requestNativeReview={missing('independent review')}
       controlNativeProject={missing('project execution')}
       openTeamCollaboration={missing('Teams conversation')}
@@ -144,6 +145,49 @@ it('switches an open board to an installed renderer and restores the built-in vi
     await act(async () => { remove() })
     expect(screen.getByLabelText(zh['db.search'])).toBeTruthy()
     expect(screen.queryByText('drawn board')).toBeNull()
+  } finally {
+    await host.dispose()
+  }
+})
+
+it('creates an Activity view and opens an authorized page from its timeline', async () => {
+  const slots = new SlotCore()
+  declareViewSlot(slots)
+  slots.register({ name: 'space.view', key: 'activity' }, () => null)
+  const addresses: string[] = []
+  const { host, store } = await mounted((owner, fallback) => owner.view.kind === 'activity'
+    ? owner.renderActivity?.({ actions: ['create-page'], actors: { kind: 'all' } })
+    : fallback, 'table', viewRendererKindsSource(slots), host => vi.fn().mockImplementation((address: string) => {
+    const url = new URL(address)
+    addresses.push(url.pathname)
+    if (url.host !== 'team' || url.pathname !== '/activity') return { status: 'loading', failure: undefined, value: undefined }
+    return { status: 'live', failure: undefined, value: { kind: 'activity', value: host.space.teamActivity({
+      spaceId: url.searchParams.get('spaceId')!,
+      actorId: url.searchParams.get('actorId')!,
+      cursor: url.searchParams.get('cursor'), limit: 20,
+    }) } }
+  }))
+  try {
+    const snapshot = store.getSnapshot().snapshot!
+    const row = snapshot.pages.find(page => page.title === 'First row')!
+    await host.space.recordTeamActivity(snapshot.space.id, 'owner', 'set-property', row.id, 'Excluded action')
+    fireEvent.click(screen.getByRole('button', { name: zh['database.saveView'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['view.activity'] }))
+    fireEvent.click(screen.getAllByRole('button', { name: zh['database.saveView'] }).at(-1)!)
+    const tab = await screen.findByRole('tab', { name: zh['view.activity'], selected: true })
+    const saved = store.getSnapshot()
+    const config = saved.snapshot?.views.find(view => view.id === saved.selectedViewId)?.config
+    expect(addresses).toContain('/activity')
+    expect(screen.queryByText(zh['teams.action.property'])).toBeNull()
+    const target = await screen.findByRole('button', { name: 'First row' })
+    const article = target.closest('article')!
+    await expect(JSON.stringify({ view: tab.textContent, config,
+      action: within(article).getByText(zh['teams.action.createPage']).textContent, target: target.textContent }, null, 2) + '\n')
+      .toMatchFileSnapshot('./expected/saved-activity-view.txt')
+    fireEvent.click(target)
+    await waitFor(() => {
+      expect(store.getSnapshot().pageId).toBe(saved.snapshot?.pages.find(page => page.title === 'First row')?.id)
+    })
   } finally {
     await host.dispose()
   }

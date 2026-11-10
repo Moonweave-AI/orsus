@@ -2,7 +2,7 @@ import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/ds
 import { SpaceBacklinks } from './SpaceBacklinks.tsx'
 import { CopyContentReference, SpaceContentReference } from './SpaceContentReference.tsx'
 import { SpaceTaskLocation } from './SpaceTaskLocation.tsx'
-import { SpacePageActivity } from './SpaceTeamActivity.tsx'
+import { SpacePageActivity, SpaceTeamActivity } from './SpaceTeamActivity.tsx'
 import { contentReferenceAccessKey } from './reference-access.ts'
 import type { ResolveLinkedContent } from './SpaceLinkedContent.tsx'
 import { spacePagePath } from './page-location.ts'
@@ -44,7 +44,7 @@ import {
 import type { PropsRuntime, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type { AgentRecord, PageRecord, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
-import { TASK_STATUSES, transitionTask } from '@moonweaveai/dsh-space/types'
+import { TASK_STATUSES, teamMembers, transitionTask } from '@moonweaveai/dsh-space/types'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceActions, SpaceDocumentDraft, SpaceScreen } from './store.ts'
 import { diffLines } from 'diff'
@@ -658,6 +658,10 @@ export function SpacePage({
                       rows: viewRows,
                       values: rowValues(propertyValues, viewRows),
                       onOpen: openPage,
+                      renderActivity: filters => <SpaceTeamActivity key={view.id} spaceId={page.spaceId}
+                        actorId={screen.actorId ?? 'owner'} memberId={undefined} useResource={useResource}
+                        filters={filters} members={snapshot === null ? [] : teamMembers(snapshot)}
+                        avatars={screen.avatars} openPage={openPage} t={t} onRetry={() => { void store.refresh() }} />,
                     }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })
                   }}
                   selectedViewId={screen.selectedViewId}
@@ -668,6 +672,7 @@ export function SpacePage({
                   onCreateView={(view) => {
                     return store.saveDatabaseView({
                       ...view,
+                      ...(view.kind === 'activity' ? { config: { actions: [], actors: { kind: 'all' } } } : {}),
                       filterPropertyId: null,
                       filterEquals: null,
                       sortPropertyId: null,

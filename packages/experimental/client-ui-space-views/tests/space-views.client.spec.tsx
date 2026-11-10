@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Saved-view dispatch through the production slot renderer. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
@@ -71,6 +71,16 @@ describe('Space views browser plugin', () => {
     dispose()
     slot.update(gantt)
     expect(slot.view.getByRole('status')).toBeTruthy()
+  })
+
+  it('forwards saved activity filters to the database page’s activity renderer', async () => {
+    const { runtime } = await setup()
+    const saved = owner('activity')
+    const config = { actions: ['write-page'], actors: { kind: 'agents' } }
+    const renderActivity = vi.fn(() => <p>Authorized activity</p>)
+    const slot = runtime.renderSlot('space.database.view', { ...saved, view: { ...saved.view, config }, renderActivity })
+    expect(slot.view.getByText('Authorized activity')).toBeTruthy()
+    expect(renderActivity).toHaveBeenCalledWith(config)
   })
 
   it('registers one disposable occupant and its dictionary', async () => {

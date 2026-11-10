@@ -6,7 +6,7 @@ import { Button, StateDot, IconCheckOutlineRegular, IconClockOutlineRegular, Ico
   IconWarningOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { teamMembers } from '@moonweaveai/dsh-space/types'
 import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
-import type { TeamActivity, TeamMember } from '@moonweaveai/dsh-space/types'
+import type { ActivityViewConfig, TeamActivity, TeamMember } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
 import { teamActivityText } from './team-presentation.ts'
@@ -21,24 +21,39 @@ type ActivityProps = Pick<PropsRuntime<'main'>, 'useResource'> & Pick<SpaceInjec
 
 /**
  * Render authorized activity with member identities and on-demand older pages.
- * @param props - current actor, optional member filter, shared resource reader, and navigation callbacks.
+ * @param props - current actor, optional member and saved-view filters, shared resource reader, and navigation callbacks.
  * @returns the dated activity timeline with retained transport failures and retry.
  */
-export function SpaceTeamActivity({ spaceId, actorId, memberId, ...props }: ActivityProps & {
+export function SpaceTeamActivity({ spaceId, actorId, memberId, filters, ...props }: ActivityProps & {
   readonly spaceId: string
   readonly actorId: string
   readonly memberId: string | undefined
+  readonly filters?: ActivityViewConfig
 }) {
   const options = memberId === undefined ? {} : { memberId }
   const nextAddress = (cursor: string): string => teamAddress(spaceId, actorId, 'activity', { ...options, cursor })
-  return <div className={css.feed}><ActivityPage {...props} address={teamAddress(spaceId, actorId, 'activity', options)}
+  const address = teamAddress(spaceId, actorId, 'activity', options)
+  const matches = filters === undefined ? undefined : (item: TeamActivity) => matchesActivity(item, filters, props.members)
+  return <div className={css.feed}><ActivityPage key={address} {...props} address={address} matches={matches}
     seen={[]} precedingDay={null} nextAddress={nextAddress} /></div>
 }
 
-function ActivityPage({ useResource, address, t, openPage, onRetry, seen, precedingDay, nextAddress, members, avatars }:
+function matchesActivity(item: TeamActivity, { actions, actors }: ActivityViewConfig, members: readonly TeamMember[]): boolean {
+  if (actions.length > 0 && !actions.includes(item.action)) return false
+  if (actors.kind === 'all') return true
+  const kind = members.find(member => member.id === item.actorId)?.kind
+  if (actors.kind === 'humans') return kind === 'human'
+  if (actors.kind === 'agents') return kind === 'ai'
+  if (actors.memberIds.includes(item.actorId)) return true
+  if (kind === undefined) return false
+  return actors.memberIds.includes(`${kind === 'ai' ? 'agent' : 'human'}:${item.actorId}`)
+}
+
+function ActivityPage({ useResource, address, t, openPage, onRetry, seen, precedingDay, nextAddress, matches, members, avatars }:
 ActivityProps & { readonly address: string
   readonly seen: readonly string[]
   readonly precedingDay: string | null
+  readonly matches: ((item: TeamActivity) => boolean) | undefined
   readonly nextAddress: (cursor: string) => string }) {
   const resource = useResource<'team'>(address)
   const page = !teamResourceDenied(resource) && resource.value?.kind === 'activity' ? resource.value.value : undefined
@@ -47,18 +62,20 @@ ActivityProps & { readonly address: string
   const failure = resource.status === 'failed' ? <p className={css.notice} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
     <Button size="sm" variant="ghost" onClick={onRetry}>{t('editor.retry')}</Button></p> : null
   if (page === undefined) return failure ?? <div className={css.loading} role="status" aria-label={t('teams.loading')}><StateDot state="ongoing" /></div>
-  const items = page.items.slice(0, visible).filter(item => !seen.includes(item.id))
+  const available = matches === undefined ? page.items : page.items.filter(matches)
+  const items = available.slice(0, visible).filter(item => !seen.includes(item.id))
   const lastItem = items.at(-1)
   return <>
     {failure}
-    {page.items.length === 0 && seen.length === 0 ? <p className={css.empty}>{t('teams.noActivity')}</p> : null}
+    {available.length === 0 && seen.length === 0 && (matches === undefined || page.nextCursor === null)
+      ? <p className={css.empty}>{t('teams.noActivity')}</p> : null}
     <ActivityRows items={items} precedingDay={precedingDay} members={members} avatars={avatars} t={t} openPage={openPage} />
-    {expanded || (visible >= page.items.length && page.nextCursor === null) ? null : <div className={css.more}><Button size="sm" variant="ghost"
-      onClick={() => { if (visible < page.items.length) setVisible(value => value + 5)
+    {expanded || (visible >= available.length && page.nextCursor === null) ? null : <div className={css.more}><Button size="sm" variant="ghost"
+      onClick={() => { if (visible < available.length) setVisible(value => value + 5)
       else setExpanded(true)
       }}>{t('teams.more')}</Button></div>}
     {!expanded || page.nextCursor === null ? null : <ActivityPage key={page.nextCursor} useResource={useResource}
-      address={nextAddress(page.nextCursor)} nextAddress={nextAddress} seen={[...seen, ...page.items.map(item => item.id)]}
+      address={nextAddress(page.nextCursor)} nextAddress={nextAddress} matches={matches} seen={[...seen, ...available.map(item => item.id)]}
       precedingDay={lastItem === undefined ? precedingDay : new Date(lastItem.at).toLocaleDateString()}
       members={members} avatars={avatars} t={t} openPage={openPage} onRetry={onRetry} />}
   </>

@@ -4,8 +4,9 @@
  * The page owns the slot and passes the selected view with the database data.
  */
 
+import type { ReactNode } from 'react'
 import type {} from '@moonweaveai/dsh-client-ui-slots'
-import type { DatabaseRecord, PageRecord, SpaceSnapshot, ViewRecord } from '@moonweaveai/dsh-space/types'
+import type { ActivityViewConfig, DatabaseRecord, PageRecord, SpaceSnapshot, ViewRecord } from '@moonweaveai/dsh-space/types'
 
 /** A page below the database: a row, or a descendant of a row. */
 export type SpaceViewRow = PageRecord & { readonly id: string }
@@ -28,6 +29,8 @@ export interface SpaceViewOwnerProps {
   readonly values: SpaceSnapshot['propertyValues']
   /** Open a row page. */
   readonly onOpen: (pageId: string) => void
+  /** Open the Space activity timeline authorized for the current viewer, using the selected view's filters. */
+  readonly renderActivity?: ((filters: ActivityViewConfig) => ReactNode) | undefined
 }
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
