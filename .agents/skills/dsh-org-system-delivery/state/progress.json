@@ -99,21 +99,6 @@
    "worktree": "../cantilune-org-worktrees/P2-B5",
    "note": "Owner transferred the Lead role to the current delivery chat on 2026-11-10. Resume the existing uncommitted implementation. Shared generated changes are serialized at integration."
   },
-  "P2-B6": {
-   "branch": "org/P2/P2-B6",
-   "worktree": "../cantilune-org-worktrees/P2-B6",
-   "note": "Owner transferred the Lead role to the current delivery chat on 2026-11-10. Resume the existing uncommitted implementation. Shared generated changes are serialized at integration."
-  },
-  "P2-B9": {
-   "branch": "org/P2/P2-B9",
-   "worktree": "../cantilune-org-worktrees/P2-B9",
-   "note": "Owner transferred the Lead role to the current delivery chat on 2026-11-10. Resume the existing uncommitted implementation. Shared generated changes are serialized at integration."
-  },
-  "U2-4": {
-   "branch": "org/P2/U2-4",
-   "worktree": "../cantilune-org-worktrees/U2-4",
-   "note": "Owner transferred the Lead role to the current delivery chat on 2026-11-10. Resume the existing uncommitted implementation. Shared generated changes are serialized at integration."
-  },
   "duty-docs-fix": {
    "branch": "org/P2/duty-docs-fix",
    "worktree": "../cantilune-org-worktrees/duty-docs-fix",
@@ -125,7 +110,48 @@
    "note": "Activity renderer owns the saved-view wiring in ui-space SpaceViewSlot, SpacePage, SpaceTeamActivity, SpaceDatabaseView, view creation and locales, plus client-ui-space-views renderer registration, package docs and owning tests. Use existing authorized Teams resource. Ledger and Session targets require verified producer data."
   }
  },
- "parked": {},
+ "parked": {
+  "P2-B6": {
+   "condition": 6,
+   "evidence": "A transaction cannot span inbox_item and inbox_audit. The inherited audit-first write can survive a failed item write, leaving a false audit trail. No released inbox records or committed consumers exist.",
+   "decision": "Inbox state and audit atomicity",
+   "recommendation": "Place item state and append-only inbox_audit in one physical inbox_item domain. Retain both logical tables and commit each action atomically, with recipient checks, concurrent decision tests and retry coverage.",
+   "branch": "org/P2/P2-B6",
+   "worktree": "../cantilune-org-worktrees/P2-B6",
+   "draft": "reviews/P2-B6-resume-decision.md",
+   "blocks": [
+    "P2-B7",
+    "U2-1",
+    "U2-2",
+    "U2-3",
+    "P2-Q1"
+   ]
+  },
+  "P2-B9": {
+   "condition": 6,
+   "evidence": "The existing SDK owns a child process over stdio. The draft monitor instead uses a bespoke loopback bridge that bypasses the typed Gateway and accepts owner authority. Its role also widens persisted Session principal types.",
+   "decision": "Watchdog SDK transport and authority",
+   "recommendation": "Add an opt-in SDK unary Host transport using the typed Gateway. Authenticate only a separate, revocable watchdog proof on the exact permitted endpoint. Keep the verified role out of persisted Session principal types, deny owner and general endpoints on this lane, and guard cancellation with the observed turn identity.",
+   "branch": "org/P2/P2-B9",
+   "worktree": "../cantilune-org-worktrees/P2-B9",
+   "draft": "reviews/P2-B9-resume-decision.md",
+   "blocks": [
+    "P2-Q1"
+   ]
+  },
+  "U2-4": {
+   "condition": 6,
+   "evidence": "The workspace already owns the session.search shortcut and the registry rejects duplicate defaults. Web reserves bare primary plus K, and the current Linux Web allowlist also rejects the draft default.",
+   "decision": "Command palette shortcut and authorized sources",
+   "recommendation": "Use the existing session.search binding to open the palette when installed, preserving its user overrides and ordinary search when absent. Keep the permitted Web defaults and an explicit palette command where no default is allowed. Add scoped command and Space search contributions through their existing owners.",
+   "branch": "org/P2/U2-4",
+   "worktree": "../cantilune-org-worktrees/U2-4",
+   "draft": "reviews/U2-4-resume-decision.md",
+   "blocks": [
+    "P2-Q1"
+   ]
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)",
   "G1": "passed (all criteria verified 2026-11-10)"
@@ -330,7 +356,8 @@
   "2026-11-10 Started P2 builders: P2-B5 autonomy, P2-B6 human-inbox, P2-B9 watchdog and U2-4 command palette (each in an existing worktree that held an unfinished earlier attempt), plus duty-docs-fix. Held back until duty-docs-fix merges: P2-B2, P2-B3, P2-B4 (all inside packages/experimental/duty) and P2-B8 (resident commitments); P2-B2 already has a commit on its own branch from an earlier worker. U2-5 (activity view) is ready but not started. Integration doc-sync after the U1-5 merge: 37/43 (doc graphs, cordis catalog, export jsdoc, persistence type history, persistence catalog from P2-B1, plus one commit hash in this log, now removed).",
   "2026-11-10 Owner transferred sole Lead responsibility to the current delivery chat. Resumed the four unfinished worktrees without discarding their edits. The Duty documentation candidate enters independent review.",
   "2026-11-10 Scheduled the independent U2-5 activity renderer while the Duty documentation candidate runs review and verification.",
-  "2026-11-10 Extended U2-5 only to the non-overlapping saved-view owner, registration, localization and owning tests. Existing authorized Teams activity is the data source. Exact resident ledger and Session links remain a separate producer requirement."
+  "2026-11-10 Extended U2-5 only to the non-overlapping saved-view owner, registration, localization and owning tests. Existing authorized Teams activity is the data source. Exact resident ledger and Session links remain a separate producer requirement.",
+  "2026-11-10 Parked separate scope decisions for inbox atomicity, a restricted Watchdog SDK lane, and the command palette binding. Isolated package work and Duty verification continue."
  ],
  "extra": {
   "clock-port-1": {
