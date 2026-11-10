@@ -93,18 +93,14 @@
   "P1-Q1",
   "P2-B1",
   "duty-docs-fix",
-  "P2-B3"
+  "P2-B3",
+  "P2-B6"
  ],
  "inProgress": {
   "U2-5": {
    "branch": "org/P2/U2-5",
    "worktree": "../cantilune-org-worktrees/U2-5",
    "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains."
-  },
-  "P2-B6": {
-   "branch": "org/P2/P2-B6",
-   "worktree": "../cantilune-org-worktrees/P2-B6",
-   "note": "Independent source review passed. The Lead measured 252 affected tests and 100% scoped coverage, and build:artifacts passed. The final candidate fixes a branded test call and the Chinese capability graph pairing. Aggregate checks, real keyless Loader, snapshots and doc-sync are running."
   },
   "P2-B9": {
    "branch": "org/P2/P2-B9",
@@ -125,6 +121,11 @@
    "branch": "org/P2/P2-B2",
    "worktree": "../cantilune-org-worktrees/P2-B2",
    "note": "One Resident-owned route covers existing and new triage. The same-home SDK profile lacks Resident, so unresolved managed resident IDs fail closed for mutable access across profiles. Read-only inspection remains supported. Core policy and async API checks have local checkpoints. Owner wiring and startup tests are in progress."
+  },
+  "P2-B8": {
+   "branch": "org/P2/P2-B8",
+   "worktree": "../cantilune-org-worktrees/P2-B8",
+   "note": "Begin the independent read-only committed extraction verification in Memory and Memory SQLite. Resident promotion and authenticated Space integration follow after serialized ownership checks."
   }
  },
  "parked": {},
@@ -133,6 +134,7 @@
   "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
+  "2026-11-10 P2-B6 merged after independent review: 252 affected tests at 100% scoped V8, build:artifacts 7/7, build:check 2/2, one shipped keyless Loader test, four focused keyless replays including prior resident inspection, and doc-sync 43/43. Exact ownership lookup is on ctx.residentBindings and existing residents introspection is unchanged. All new Session generations are additive.",
   "2026-11-10 Reconciled active P2 worktrees after B3. Policy review found the stock SDK can share organization Session storage without loading Resident, so unified triage enforcement includes this entrypoint. Watchdog transport review verified credential inheritance is blocked.",
   "2026-11-10 P2-B3 merged after exact independent review and Lead checks: build:artifacts 7/7, build:check 2/2, doc-sync 43/43, 28 Duty tests at 100% per-file V8, one keyless Session replay, and one projection test each for TypeScript and Python SDK. New Session generations only.",
   "2026-11-10 Owner directed one Resident-owned triage policy for existing and new Sessions, including refusal at ordinary resume and fork before seeding. P2-B2 is unparked and queued behind serialized Resident changes. Existing Session data stays in place.",
