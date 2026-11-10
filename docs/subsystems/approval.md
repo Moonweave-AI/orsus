@@ -87,6 +87,10 @@ interface ApprovalRequest extends ApprovalRequestEvent {
 
 The audit events are log-only and do not enter the model transcript. Model-visible behavior is the caller's derived tool result plus the current runtime-context snapshot. Service disposal removes its context contribution; answerer listeners are independently effect-bound to their owning plugins.
 
+## Resident approvals
+
+The experimental [human inbox](../../packages/experimental/human-inbox/README.md) answers requests from durably bound resident Sessions. It sends the request to human recipients and checks the resident's binding and status again before returning approval. The approval service continues to own the Session audit events.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -142,6 +146,73 @@ overrideOf(session: Session): ApprovalPolicy | undefined
 Types: [Agent](core.md) · [Session](session.md)
 
 Source: [`packages/interaction/user-approval/src/index.ts`](../../packages/interaction/user-approval/src/index.ts)
+
+<a id="ctxhumaninbox--humaninboxservice"></a>
+
+### `ctx.humanInbox` — `HumanInboxService`
+
+Human inbox Service Definition. Providers store items and the audit log; consumers post items on behalf of agents and read or decide them on behalf of humans.
+
+```ts cordis-catalog
+/**
+ * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
+ * @param item - the item to queue.
+ * @returns the stored open item.
+ * @throws InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.
+ * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
+ */
+post(item: NewInboxItem): Promise<HumanInboxItem>
+
+/**
+ * Settle an open item and append its audit entry in the same transaction.
+ * Agents can never decide; the actor must be a human the item is addressed to.
+ * @param id - item to settle.
+ * @param decision - `approved` or `rejected` for decision kinds, `done` for the others.
+ * @param actor - the deciding member.
+ * @param note - optional explanation recorded in the audit entry.
+ * @returns the settled item.
+ * @throws InboxItemNotFound when no item has that id.
+ * @throws InboxDecisionForbidden when the actor is an agent or not a recipient.
+ * @throws InboxDecisionInvalid when the decision does not apply to the item kind.
+ * @throws InboxItemNotOpen when the item is already final, including by expiry.
+ */
+decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem>
+
+/**
+ * Read one item for trusted Host code. A caller serving a human must verify they are a recipient before disclosure.
+ * @param id - item to read.
+ * @returns the item, or `undefined` when none has that id.
+ */
+get(id: InboxItemId): HumanInboxItem | undefined
+
+/**
+ * List the items addressed to a human, newest first.
+ * @param principal - verified recipient identity when serving a human.
+ * @param section - section to list, or `undefined` for all sections.
+ * @param page - paging and state selection.
+ * @returns the requested page and the unpaged total.
+ */
+list(principal: PrincipalId, section: string | undefined, page: InboxPage): InboxPageResult
+
+/**
+ * Read the audit entries of one item in append order for trusted Host code. Verify recipient access before disclosure.
+ * @param id - item whose entries to read.
+ * @returns every entry for the item; empty when it has none.
+ */
+audit(id: InboxItemId): readonly InboxAuditEntry[]
+
+/**
+ * Observe all committed changes for trusted Host code. Verify recipient access before forwarding a change.
+ * A listener that throws is logged and skipped.
+ * @param listener - receives each change after it is stored.
+ * @returns disposer that removes the listener.
+ */
+onChange(listener: InboxChangeListener): () => void
+```
+
+Types: [MemberRef](resident.md) · [PrincipalId](resident.md)
+
+Source: [`packages/experimental/human-inbox/src/types.ts`](../../packages/experimental/human-inbox/src/types.ts)
 
 <a id="approval-events"></a>
 

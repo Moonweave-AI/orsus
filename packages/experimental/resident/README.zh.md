@@ -60,6 +60,8 @@ kind: "package-reference"
 | `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended` 与 `archived`，并返回移除订阅的函数。 |
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。 |
 
+`ctx.residentBindings.boundResidentId(session)` 读取指定 Session 的已存储线程绑定。即使常驻 agent 已归档，它也会返回绑定中的 ID，供 Host 调用方另行核验当前权限。
+
 `ctx.residentCharters` 是注册表提供的 `ResidentCharterService`。
 
 | 调用 | 结果 |

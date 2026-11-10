@@ -1236,6 +1236,29 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-duty -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
+<a id="moonweaveaidsh-experimental-human-inbox"></a>
+
+## `@moonweaveai/dsh-experimental-human-inbox`
+
+- `inject`: `storageDomain` · `residents` · `residentBindings`
+- `source`: [`packages/experimental/human-inbox/src/index.ts:41`](../packages/experimental/human-inbox/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the human inbox plugin. */
+export interface Config {
+  /** Phrases (case-insensitive) that make an `approval` item be rejected at post. */
+  urgencyPhrases: string[]
+  /** Minutes after which an unanswered approval from the answerer expires and is rejected. */
+  approvalTtlMinutes: number
+  /** Seconds between expiry sweeps of open items. */
+  expirySweepSeconds: number
+  /** Principals that receive approvals of a resident whose charter escalation names no human. */
+  fallbackApprovers: string[]
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-inspector -->
 <a id="moonweaveaidsh-experimental-inspector"></a>
 
@@ -1619,7 +1642,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:47`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:49`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */

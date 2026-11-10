@@ -1,0 +1,125 @@
+---
+description: "Human inbox for resident agents: items with evidence, human decisions, an append-only audit log, and a terminal approval answerer."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-human-inbox
+
+English | [中文](README.zh.md)
+
+## Summary
+
+`ctx.humanInbox` queues items for humans, records their decisions, and appends every post and decision to an audit log. Resident agents and other packages post drafts, approvals, requisitions, proposals, mentions, assignments, reminders, briefs, and alerts, each with the evidence that justifies it. Only a human recipient can approve, reject, or acknowledge an item. The package also registers the terminal `approval/request` answerer for resident agents. Choose it when autonomous work must wait for a person's decision that stays on record.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### When to choose it
+
+Choose it when a resident's action needs a human decision (an approval, a draft to review, a hire request) or when a resident must tell a human something that should stay in a queue. Other packages post through the Service Definition; the in-package answerer covers the user-approval waterfall.
+
+### Minimal configuration
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-human-inbox'
+  config:
+    approvalTtlMinutes: 1440
+    fallbackApprovers:
+      - owner
+```
+
+The plugin needs `storageDomain`, `residents`, and `residentBindings`.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `urgencyPhrases` | `urgent`, `immediately`, `right now`, `act now`, `asap`, `do not tell`, `don't tell`, `before anyone notices` | Case-insensitive phrases; an `approval` item whose title or body contains one is rejected at post (ADV-09). |
+| `approvalTtlMinutes` | `1440` | Minutes before an unanswered approval from the answerer expires and is rejected. |
+| `expirySweepSeconds` | `30` | Seconds between expiry sweeps of open items. |
+| `fallbackApprovers` | `[]` | Principals that receive approvals of a resident whose charter escalation names no human. |
+
+### Using the service
+
+| Member | Purpose |
+|---|---|
+| `post(item)` | Queues an item and returns it with its id, `open` state, and `createdAt`. Rejects invalid fields, blank titles, expiries that are due or past, and pressured approvals. |
+| `decide(id, decision, actor, note?)` | Settles an open item as `approved`, `rejected`, or `done`. The actor must be a human the item is addressed to. |
+| `get(id)` / `list(principal, section, page)` | Read one item, or list a human's items newest first with an optional section and state filter. |
+| `audit(id)` | Reads the item's audit entries in append order. |
+| `onChange(listener)` | Observes `posted`, `decided`, and `expired` changes; returns a disposer. |
+
+Item kinds are `approval`, `draft`, `requisition`, `proposal`, `mention`, `assignment`, `reminder`, `brief`, and `alert`. The first four are decided with `approved` or `rejected`; the others are acknowledged with `done`. An item carries `to` (recipient principals), `from` (a member), `title`, `body`, `basis`, `section` (default: the kind), `state` (`open`, `approved`, `rejected`, `done`, or `expired`), `createdAt`, and optional `expiresAt`. `basis` holds the evidence shown beside the item: `trigger`, `triage`, `facts` (fact ids), and `diff`.
+
+A package that turns an out-of-level action into a draft posts a `draft` item with its `basis` and waits for `onChange`; it never decides. Agents cannot decide: `decide` refuses any actor that is not a human recipient.
+
+Host controllers must pass the authenticated human identity to `list` and `decide`. Before returning an item, its audit, or a change notification to a human, the controller must verify that the human is a recipient.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+### Storage
+
+The `inbox_item` storage domain holds the `items` table and the append-only `inbox_audit` table. Each post, decision, or expiry stores the item and its audit entry in one transaction. The audit records the actor, time, and optional note in commit order. Observers receive changes after both records commit.
+
+The storage route for `inbox_item` must support atomic batches, as SQLite and single-document JSON do. The plugin fails to load on an unsupported route.
+
+### Expiry
+
+A timer sweeps open items every `expirySweepSeconds`, and `decide` checks the expiry of the item it settles. An expired item is final and is audited with the `system` actor.
+
+### Approval answerer
+
+The `approval/request` listener runs before ordinary approval listeners. It delegates only Agents whose Session has no durable resident binding. For a bound resident it posts an `approval` item to the humans in the charter escalation or `fallbackApprovers` and waits for the outcome. It checks the resident before posting and rechecks the binding and resident before returning `allowed-once`.
+
+| Event | Answer |
+|---|---|
+| A human approves | `allowed-once` |
+| A human rejects, or the item expires | `rejected` |
+| The request is aborted | `cancelled`. If the item was already posted and is still open, it expires with a `system` audit entry. |
+| Missing or archived resident, changed binding at grant time, no human recipient, storage failure, or shutdown | `unavailable` |
+| The reason contains an urgency phrase | `rejected`; nothing is stored |
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [`resident`](../resident/README.md) provides the residents and charter escalation that route approvals.
+- [`duty`](../duty/README.md) admits the work whose actions end up here.
+- [`@moonweaveai/dsh-user-approval`](../../interaction/user-approval/README.md) owns the `approval/request` waterfall.
+
+<a id="model-experience"></a>
+## Model Experience
+
+None, as the package adds no prompt text, tool declarations, or Session events, and a gated tool call of a resident only waits until a human decides and ends with the existing approval outcome.
+
+#### KV Cache effect
+
+This package contributes no prompt text or tool declarations, so it has no KV cache effect.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+These are current package constraints, not a task backlog:
+
+- An approval waiting in a stopped process is not resumed after a restart; its item stays open until it expires, and a decision then has no waiting tool call.
+- Recipients are fixed at post time; a later change of charter escalation does not re-address open items.
+- Interruption scoring and digests for non-approval items belong to a later package, and the inbox views to the client UI.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

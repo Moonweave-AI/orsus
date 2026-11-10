@@ -9,6 +9,9 @@
         maxResidents: 24
         threadIdleCloseMinutes: 120
 
+    - id: human-inbox
+      name: '@moonweaveai/dsh-experimental-human-inbox'
+
     - id: memory-sqlite
       name: '@moonweaveai/dsh-experimental-memory-sqlite'
       config:
