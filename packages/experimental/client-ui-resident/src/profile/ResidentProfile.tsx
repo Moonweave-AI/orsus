@@ -21,9 +21,9 @@ export interface ResidentProfileProps extends ResidentProfileOwnerProps, Residen
 }
 
 type Load =
-  | { readonly status: 'loading' }
-  | { readonly status: 'failed'; readonly message: FailureMessage }
-  | { readonly status: 'ready'; readonly profile: ResidentProfileView }
+  | { readonly status: 'loading'; readonly residentId: string }
+  | { readonly status: 'failed'; readonly residentId: string; readonly message: FailureMessage }
+  | { readonly status: 'ready'; readonly residentId: string; readonly profile: ResidentProfileView }
 
 /**
  * Show the charter, duties, autonomy matrix, threads, and current facts of one resident, and send fact corrections
@@ -32,19 +32,22 @@ type Load =
  * @returns the profile page, or an in-place loading or failure notice.
  */
 export function ResidentProfile({ residentId, port, t }: ResidentProfileProps): ReactNode {
-  const [load, setLoad] = useState<Load>({ status: 'loading' })
+  const [load, setLoad] = useState<Load>({ status: 'loading', residentId })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
-    setLoad({ status: 'loading' })
+    setLoad({ status: 'loading', residentId })
     void port.getProfile({ residentId }, controller.signal).then((result) => {
       if (controller.signal.aborted) return
-      setLoad(result.ok ? { status: 'ready', profile: result.value } : { status: 'failed', message: failureMessage(result.error) })
+      setLoad(result.ok
+        ? { status: 'ready', residentId, profile: result.value }
+        : { status: 'failed', residentId, message: failureMessage(result.error) })
     })
     return () => { controller.abort() }
   }, [port, residentId, attempt])
   const retry = useCallback(() => { setAttempt(value => value + 1) }, [])
-  if (load.status === 'loading') return <p className={css.status} role="status">{t('profile.loading')}</p>
+  // A result for the previous resident is never drawn under the new prop, not even for the commit before the effect runs.
+  if (load.residentId !== residentId || load.status === 'loading') return <p className={css.status} role="status">{t('profile.loading')}</p>
   if (load.status === 'failed') {
     return (
       <div className={css.status}>
@@ -86,7 +89,7 @@ function Loaded({ profile, port, t }: LoadedProps): ReactNode {
           <dd>
             {charter.accountabilities.length === 0
               ? t('charter.none')
-              : <ul className={css.list}>{charter.accountabilities.map(line => <li key={line}>{line}</li>)}</ul>}
+              : <ul className={css.list}>{charter.accountabilities.map((line, index) => <li key={`${index}:${line}`}>{line}</li>)}</ul>}
           </dd>
         </dl>
       </section>
@@ -110,27 +113,29 @@ function Loaded({ profile, port, t }: LoadedProps): ReactNode {
       </section>
       <section className={css.section} aria-labelledby="resident-autonomy">
         <h3 id="resident-autonomy" className={css.heading}>{t('autonomy.title')}</h3>
-        <table className={css.matrix}>
-          <thead>
-            <tr>
-              <th scope="col">{t('autonomy.action')}</th>
-              <th scope="col">{t('autonomy.level')}</th>
-              <th scope="col">{t('autonomy.cap')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {matrixRows(profile.autonomy).map(row => (
-              <tr key={row.action}>
-                <th scope="row">{t(`autonomy.class.${row.action}`)}</th>
-                <td>{t(`level.${row.level}`)}</td>
-                <td>
-                  {row.cap === undefined ? t('autonomy.noCap') : t(`level.${row.cap}`)}
-                  {row.level === row.cap ? <span className={css.badge}>{t('autonomy.atCap')}</span> : null}
-                </td>
+        <div className={css.scroll} role="group" tabIndex={0} aria-labelledby="resident-autonomy">
+          <table className={css.matrix}>
+            <thead>
+              <tr>
+                <th scope="col">{t('autonomy.action')}</th>
+                <th scope="col">{t('autonomy.level')}</th>
+                <th scope="col">{t('autonomy.cap')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {matrixRows(profile.autonomy).map(row => (
+                <tr key={row.action}>
+                  <th scope="row">{t(`autonomy.class.${row.action}`)}</th>
+                  <td>{t(`level.${row.level}`)}</td>
+                  <td>
+                    {row.cap === undefined ? t('autonomy.noCap') : t(`level.${row.cap}`)}
+                    {row.level === row.cap ? <span className={css.badge}>{t('autonomy.atCap')}</span> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
       <section className={css.section} aria-labelledby="resident-threads">
         <h3 id="resident-threads" className={css.heading}>{t('threads.title')}</h3>

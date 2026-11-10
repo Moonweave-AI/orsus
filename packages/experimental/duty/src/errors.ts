@@ -35,11 +35,11 @@ export interface DutyErrorOptions extends ErrorOptions {
 /** Typed failure raised across duty operations. */
 export class DutyError extends HarnessError {
   declare readonly code: DutyErrorCode
-  /** Target resident if the failure concerns one. */
+  /** Resident the failure concerns; `undefined` when the failure names none. */
   readonly resident: ResidentId | undefined
-  /** Target duty if the failure concerns one. */
+  /** Duty the failure concerns; `undefined` when the failure names none. */
   readonly duty: DutyId | undefined
-  /** Trigger event id if the failure concerns one. */
+  /** Trigger event the failure concerns; `undefined` when the failure names none. */
   readonly event: TriggerEventId | undefined
 
   /**

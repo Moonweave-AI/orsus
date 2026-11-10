@@ -31,7 +31,9 @@ const pauseTargetSchema: z.ZodType<PauseTarget> = z.union([
   z.object({ kind: z.literal('circle'), id: z.string().min(1) }),
 ])
 
-/** Stored pause record validator. */
+/**
+ * Durable-row schema of one `paused_targets` record. `target` is a {@link PauseTarget} and `actor` a member reference.
+ */
 export const storedPauseRecordSchema: z.ZodType<StoredPauseRecord> = z.object({
   targetKey: z.string().min(1),
   target: pauseTargetSchema,
@@ -92,7 +94,10 @@ const stageRecordSchema: z.ZodType<StageRecord> = z.object({
   detail: z.string().optional(),
 })
 
-/** Stored duty ledger record validator. */
+/**
+ * Durable-row schema of one `ledger` record. `stageOutcomes` is keyed by stage name and `decision`
+ * is one of the four admission outcomes; timestamps are epoch milliseconds.
+ */
 export const dutyLedgerRecordSchema: z.ZodType<DutyLedgerRecord> = z.object({
   id: z.string().min(1),
   eventId: triggerEventId,

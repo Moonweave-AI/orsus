@@ -109,6 +109,32 @@ describe('profile reading', () => {
     expect(getProfile.mock.calls[0]?.[1]?.aborted).toBe(true)
   })
 
+  it('never draws the previous resident under the new prop, even in the first commit', async () => {
+    let seen: string | null = null
+    const getProfile = vi.fn<ResidentProfilePort['getProfile']>()
+      .mockResolvedValueOnce(ok(profile()))
+      .mockImplementationOnce(() => {
+        seen = document.body.textContent
+        return new Promise(() => {})
+      })
+    const scripted = port({ getProfile })
+    const view = await open(scripted)
+    view.rerender(<ResidentProfile residentId="res-2" port={scripted} t={makeTranslate(en)} />)
+    expect(seen).toBe(en['profile.loading'])
+  })
+
+  it('keeps duplicate accountabilities and offers the matrix as a focusable scroll region', async () => {
+    const base = profile()
+    await open(port({
+      getProfile: () => Promise.resolve(ok(profile({ charter: { ...base.charter, accountabilities: ['Same', 'Same'] } }))),
+    }))
+    const charter = screen.getByRole('region', { name: en['charter.title'] })
+    expect(within(charter).getAllByText('Same')).toHaveLength(2)
+    const scroll = screen.getByRole('group', { name: en['autonomy.title'] })
+    expect(scroll.tabIndex).toBe(0)
+    expect(within(scroll).getByRole('table')).toBeTruthy()
+  })
+
   it('does not carry facts or a draft over to another resident', async () => {
     const listFacts = vi.fn(facts([fact('f1')]))
     const getProfile = vi.fn<ResidentProfilePort['getProfile']>()
@@ -185,6 +211,39 @@ describe('current facts', () => {
     await open(port({ listFacts: () => Promise.resolve(internal()) }))
     await screen.findByText(en['error.generic'])
     expect(screen.queryByText(en['facts.empty'])).toBeNull()
+  })
+
+  it('retries a failed first page', async () => {
+    const listFacts = vi.fn<ResidentProfilePort['listFacts']>()
+      .mockResolvedValueOnce(internal())
+      .mockResolvedValueOnce(ok({ items: [fact('f1')] }))
+    await open(port({ listFacts }))
+    await screen.findByText(en['error.generic'])
+    fireEvent.click(screen.getByRole('button', { name: en['facts.retry'] }))
+    await screen.findByText('Statement f1')
+    expect(listFacts).toHaveBeenCalledTimes(2)
+    expect(listFacts.mock.calls[1]?.[0]).toEqual({ residentId: RESIDENT, limit: FACT_PAGE_SIZE })
+    expect(screen.queryByRole('button', { name: en['facts.retry'] })).toBeNull()
+    expect(screen.queryByText(en['error.generic'])).toBeNull()
+  })
+
+  it('retries a failed second page with the same cursor, repeatedly', async () => {
+    const listFacts = vi.fn<ResidentProfilePort['listFacts']>()
+      .mockResolvedValueOnce(ok({ items: [fact('f1')], next: 'f1' }))
+      .mockResolvedValueOnce(internal())
+      .mockResolvedValueOnce(internal())
+      .mockResolvedValueOnce(ok({ items: [fact('f2')] }))
+    await open(port({ listFacts }))
+    await screen.findByText('Statement f1')
+    fireEvent.click(screen.getByRole('button', { name: en['facts.more'] }))
+    await screen.findByText(en['error.generic'])
+    fireEvent.click(screen.getByRole('button', { name: en['facts.retry'] }))
+    await waitFor(() => { expect(listFacts).toHaveBeenCalledTimes(3) })
+    await screen.findByText(en['error.generic'])
+    fireEvent.click(screen.getByRole('button', { name: en['facts.retry'] }))
+    await screen.findByText('Statement f2')
+    expect(listFacts.mock.calls.slice(1).map(call => call[0].after)).toEqual(['f1', 'f1', 'f1'])
+    expect(screen.getByText('Statement f1')).toBeTruthy()
   })
 
   it('ignores a page that arrives after unmount', async () => {
@@ -288,6 +347,46 @@ describe('fact correction', () => {
     expect(scripted.correctFact).toHaveBeenCalledTimes(1)
   })
 
+  it('moves focus to the reason field, then to the next fact or the notice, and clears the old notice', async () => {
+    const scripted = port({ listFacts: facts([fact('f1'), fact('f2')]) })
+    const reason = await startCorrection(scripted)
+    expect(document.activeElement).toBe(reason)
+    fireEvent.change(reason, { target: { value: 'Wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: en['facts.confirm'] }))
+    await screen.findByText(en['facts.corrected'])
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: en['facts.markWrongFor'].replace('{statement}', 'Statement f2') }))
+    })
+    fireEvent.click(document.activeElement!)
+    expect(screen.queryByText(en['facts.corrected'])).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: en['facts.reason'] }), { target: { value: 'Wrong too' } })
+    fireEvent.click(screen.getByRole('button', { name: en['facts.confirm'] }))
+    const notice = await screen.findByRole('status')
+    await waitFor(() => { expect(document.activeElement).toBe(notice) })
+  })
+
+  it('cancels with Escape and returns focus to the fact button, but not while the correction is pending', async () => {
+    let finish: (value: ReturnType<typeof ok<{ ok: true }>>) => void = () => {}
+    const scripted = port({
+      listFacts: facts([fact('f1')]),
+      correctFact: () => new Promise((resolve) => { finish = resolve }),
+    })
+    const reason = await startCorrection(scripted)
+    const markWrong = en['facts.markWrongFor'].replace('{statement}', 'Statement f1')
+    fireEvent.keyDown(reason, { key: 'a' })
+    expect(screen.getByRole('textbox', { name: en['facts.reason'] })).toBeTruthy()
+    fireEvent.keyDown(reason, { key: 'Escape' })
+    await waitFor(() => { expect(document.activeElement).toBe(screen.getByRole('button', { name: markWrong })) })
+    expect(screen.queryByRole('textbox', { name: en['facts.reason'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: markWrong }))
+    fireEvent.change(screen.getByRole('textbox', { name: en['facts.reason'] }), { target: { value: 'Wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: en['facts.confirm'] }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: en['facts.cancel'] })).toHaveProperty('disabled', true) })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: en['facts.reason'] }), { key: 'Escape' })
+    expect(screen.getByRole('textbox', { name: en['facts.reason'] })).toBeTruthy()
+    await act(async () => { finish(ok({ ok: true })); await Promise.resolve() })
+  })
+
   it('submits from the keyboard through the form', async () => {
     const scripted = port({ listFacts: facts([fact('f1')]) })
     const reason = await startCorrection(scripted)
@@ -317,7 +416,7 @@ describe('charter draft', () => {
     expect(submit()).toHaveProperty('disabled', true)
     fireEvent.change(reason(), { target: { value: ' Faster cadence ' } })
     fireEvent.click(submit())
-    const saved = await screen.findByText('Draft saved, awaiting approval. Charter revision 3 stays in effect.')
+    const saved = await screen.findByText('Draft saved (prop-1), awaiting approval. Charter revision 3 stays in effect.')
     expect(saved.getAttribute('role')).toBe('status')
     expect(scripted.draftCharter).toHaveBeenCalledWith({
       residentId: RESIDENT,
@@ -329,6 +428,22 @@ describe('charter draft', () => {
     expect(reason()).toHaveProperty('value', '')
     fireEvent.change(screen.getByRole('textbox', { name: en['draft.accountabilities'] }), { target: { value: 'One' } })
     expect(screen.queryByText(/Draft saved/)).toBeNull()
+  })
+
+  it('blocks a duplicate submit until a charter field changes again', async () => {
+    const scripted = port()
+    await open(scripted)
+    fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: 'Changed' } })
+    fireEvent.change(reason(), { target: { value: 'Because' } })
+    fireEvent.click(submit())
+    await screen.findByText(/Draft saved/)
+    fireEvent.change(reason(), { target: { value: 'Again' } })
+    expect(screen.getByText(/Draft saved/)).toBeTruthy()
+    expect(submit()).toHaveProperty('disabled', true)
+    fireEvent.submit(reason().closest('form')!)
+    expect(scripted.draftCharter).toHaveBeenCalledTimes(1)
+    fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: 'Changed again' } })
+    expect(submit()).toHaveProperty('disabled', false)
   })
 
   it('offers only levels up to each category cap', async () => {
