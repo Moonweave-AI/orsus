@@ -281,6 +281,7 @@ flowchart TD
     pkg_experimental_memory_sqlite["experimental-memory-sqlite"]
     pkg_experimental_messages["experimental-messages"]
     pkg_experimental_messages_profile["experimental-messages-profile"]
+    pkg_experimental_org_profile["experimental-org-profile"]
     pkg_experimental_plugin_market_bundle["experimental-plugin-market-bundle"]
     pkg_experimental_ptc_runtime_python["experimental-ptc-runtime-python"]
     pkg_experimental_ralph_bundle["experimental-ralph-bundle"]
@@ -1673,6 +1674,7 @@ flowchart TD
 | [`experimental-inspector`](../packages/experimental/inspector) | `experimental` | — |
 | [`experimental-inspector-profile`](../packages/experimental/inspector-profile) | `experimental` | — |
 | [`experimental-messages-profile`](../packages/experimental/messages-profile) | `experimental` | — |
+| [`experimental-org-profile`](../packages/experimental/org-profile) | `experimental` | — |
 | [`experimental-plugin-market-bundle`](../packages/experimental/plugin-market-bundle) | `experimental` | — |
 | [`experimental-ralph-bundle`](../packages/experimental/ralph-bundle) | `experimental` | — |
 | [`experimental-session-inspector`](../packages/experimental/session-inspector) | `experimental` | — |

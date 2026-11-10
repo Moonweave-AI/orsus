@@ -1,0 +1,59 @@
+{
+  "name": "@moonweaveai/dsh-experimental-org-profile",
+  "description": "Resident agents with durable memory, charter tools, and the profile controller in one experimental bundle",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/org-profile"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "cordis.patch.yml",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-experimental-tool-memory": "workspace:*",
+    "@moonweaveai/dsh-experimental-tool-resident": "workspace:*"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/cordis-plugin-include": "workspace:~",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-loader-smoke": "workspace:*",
+    "@moonweaveai/dsh-session-snapshot": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-storage-json": "workspace:*",
+    "js-yaml": "^4.3.2"
+  }
+}
