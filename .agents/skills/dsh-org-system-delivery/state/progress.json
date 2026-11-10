@@ -128,21 +128,13 @@
    "note": "Begin isolated trigger adapters under duty/src/sources, with fake-clock and real provider fixtures. Shared Duty service and generated docs remain with B2 until handoff."
   }
  },
- "parked": {
-  "P2-B9": {
-   "condition": 6,
-   "branch": "org/P2/P2-B9",
-   "worktree": "../cantilune-org-worktrees/P2-B9",
-   "evidence": "Watchdog can read and cancel, but the freeze and cap tables have no enforcing owner and incident notification has no idempotent attributed Inbox delivery.",
-   "decision": "Use Resident and Autonomy as the durable owners, and an idempotent Human Inbox system alert with explicitly authorized recipients.",
-   "recommendation": "reviews/P2-B9-enforced-controls.md"
-  }
- },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)",
   "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
+  "2026-11-10 Owner approved persistent Resident freeze, Autonomy L1 cap and idempotent attributed Human Inbox alerts with authorized recipients. P2-B9 is unparked and queued for owner-path handoff.",
   "2026-11-10 P2-B9 Stage 3 parked for enforced control ownership and alert attribution after the scoped transport/read checkpoints. P2-B4 starts in an isolated source-adapter lane.",
   "2026-11-10 P2-B6 merged after independent review: 252 affected tests at 100% scoped V8, build:artifacts 7/7, build:check 2/2, one shipped keyless Loader test, four focused keyless replays including prior resident inspection, and doc-sync 43/43. Exact ownership lookup is on ctx.residentBindings and existing residents introspection is unchanged. All new Session generations are additive.",
   "2026-11-10 Reconciled active P2 worktrees after B3. Policy review found the stock SDK can share organization Session storage without loading Resident, so unified triage enforcement includes this entrypoint. Watchdog transport review verified credential inheritance is blocked.",
@@ -1360,6 +1352,7 @@
   "P2-B5": "reviews/P2-B5-effect-boundary.md",
   "P2-B8": "reviews/P2-B8-authorized-promotion.md",
   "U2-keyless-recording": "reviews/U2-keyless-recording.md",
-  "P2-B2": "reviews/P2-B2-triage-ownership.md"
+  "P2-B2": "reviews/P2-B2-triage-ownership.md",
+  "P2-B9-controls": "reviews/P2-B9-enforced-controls.md"
  }
 }
