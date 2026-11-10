@@ -15,6 +15,7 @@ kind: "package-reference"
 
 - [访问权限与持久化写入](#access-and-durable-writes)
 - [已保存视图类型](#saved-view-kinds)
+- [成员属性](#member-properties)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -22,11 +23,13 @@ kind: "package-reference"
 <a id="access-and-durable-writes"></a>
 ## 访问权限与持久化写入
 
+Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期时间及有效人类成员资格的校验器。校验器仅保留登录令牌的哈希值和已验证的身份。`space/member-removed` 事件允许适配器立即关闭已移除成员的连接。
+
 核验执行者变更在同一领域事务中更新稳定任务页面的负责人和任务约定的所有者。历史执行尝试与验收决定继续保留原始产出者身份。
 
 `sessionExecutionOrigins(actorId)` 返回每个已授权会话最早保留的执行起始位置。消费者将这一台账事实与执行前的会话日志结合，区分自动执行记录和后来被复用的用户会话；标题不作为身份依据。
 
-评论保留精确源修订、结构化文本选区、固定附件修订和父线程。作者必须具有当前评论及源修订读取权限；附件上传使用该权限，不授予通用页面写入权限。作者和空间管理员可通过预期正文检查编辑评论或将其标记删除；已解决线程在重新打开前不能回复。历史空评论仍可读取；新评论和编辑至少需要正文或附件，模型回复必须有正文。明确提及人员会产生仅该接收人可见的产品内通知；明确提及 AI 成员会发出 `space/comment-mentioned`，编辑评论不会启动新回复。未传明确提及列表的旧调用方保留正文提及匹配。回复尝试记录本地写入进程身份；确认原写入进程已停止后重新打开，会将未完成回复标为失败，不再次请求模型；已保存子回复的记录恢复为已回答。仍运行、其他主机及旧记录中未知的写入方不会被自动接管。
+评论保留精确源修订、结构化文本选区、固定附件修订和父线程。作者必须具有当前评论及源修订读取权限；附件上传使用该权限，不授予通用页面写入权限。作者和空间管理员可通过预期正文检查编辑评论或将其标记删除；已解决线程在重新打开前不能回复。历史空评论仍可读取；新评论和编辑至少需要正文或附件，模型回复必须有正文。明确提及人员会产生仅该接收人可见的产品内通知；明确提及有回复权限的 AI 会发出 `space/comment-mentioned`。编辑评论不会启动新回复。未传明确提及列表的旧调用方保留正文提及匹配。已移除的 AI 无法被选为新提及对象。正文提及该 AI 时，评论仍会作为普通评论保存。没有成员记录的旧版活跃 AI 仍可回复。回复尝试记录本地写入进程身份；确认原写入进程已停止后重新打开，会将未完成回复标为失败，不再次请求模型；已保存子回复的记录恢复为已回答。仍运行、其他主机及旧记录中未知的写入方不会被自动接管。
 
 创建页面（含表单提交）在写入前和发布前检查操作者对目标位置的写入权限。未指定操作者的受信任内部调用保留所有者身份。
 
@@ -133,6 +136,13 @@ kind: "package-reference"
 `saveView` 在存储前校验写入。没有已注册校验器的类型会以 `view/unknown-kind` 拒绝。`config` 与其类型不符、引用视图所在数据库未定义的属性（`$status` 等系统字段可以）或序列化后超过 65,536 个字符时，以 `view/invalid-config` 拒绝。已注册的校验器抛出异常时，以 `view/validator-failed` 拒绝写入，抛出的值作为错误的 `cause`。省略 `config` 的重写在类型不变时保留已存储的 `config`，类型改变时将其清除。移除属性不会修改 `config`，因此在客户端或调用方重写之前，配置可能仍引用已移除的属性。把数据库复制到另一个页面时，会重命名每个被复制 `config` 中的属性引用。
 
 `registerViewKind(kind, spec)` 添加一种类型并返回其注销函数。`spec.validate` 校验已存储的 `config`，`spec.propertyRefPaths` 列出 `config` 中保存属性引用的位置（`field`、`field.field`、`field[]`、`field[].field`），供 Host 检查和重命名。注册内置类型或已注册的类型会失败。类型没有校验器的已存储视图会原样读回（含其 `config`）并原样复制，但在重新注册校验器之前，任何写入都会被拒绝。
+
+<a id="member-properties"></a>
+## 成员属性
+
+`member` 类型的属性定义指向人类或常驻 agent。可选的 `multiple` 标志允许多个成员，缺省按 false 读取；`savePropertyDefinition` 仅为 `member` 保存它。值以 `SpaceMemberRef`（`{ kind: 'human', principal }` 或 `{ kind: 'agent', resident }`）的 JSON 列表文本保存，空字符串表示空值。`SpaceMemberRef` 与 resident 包的 `MemberRef` 字段相同，本包不能导入后者。`setProperty` 与表单提交会拒绝不是合法 JSON、成员类型未知、成员重复，或在单成员属性中列出多个成员的文本，错误码为 `property/invalid-value`。
+
+`/types` 导出提供 `SpaceMemberRef`、`parseMemberValue`、`formatMemberValue`、`memberRefKey`、`memberGroupKeys`、`matchesMemberFilter` 和 `legacyAssigneeMembers`。筛选、分组和负载代码基于 `SpaceMemberRef` 与这些函数工作，没有针对 agent 的特例。页面字段 `$assigneeAgentId` 仍被保存且可读；`legacyAssigneeMembers` 把它呈现为 agent 成员，已存储的记录不会迁移。新的负责人写入使用成员属性。
 
 <a id="model-experience"></a>
 ## 模型体验

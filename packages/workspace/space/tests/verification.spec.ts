@@ -2,6 +2,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
@@ -44,7 +45,7 @@ async function fixture() {
     expectedRevision: 0, plan: structuredPlan.parse({ goal: 'Checked delivery', acceptanceRules: [], phases: [],
       milestones: [{ id: 'm1', title: 'Checked stage', taskIds: [business.page.id], acceptance: ['The result is checked'] }] }) })
   await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', requestId: 'activate', action: 'activate', expectedRevision: draft.revision })
-  const produce = async (taskId: string, text: string) => {
+  const submit = async (taskId: string, text: string) => {
     const page = registry.getPage(taskId)
     if (page === undefined) throw new Error('The test task is available')
     if (page.status === 'draft' || page.status === 'rework') await registry.transitionTask(taskId, 'queued', 'owner')
@@ -58,9 +59,12 @@ async function fixture() {
     const revision = await registry.appendRevision(taskId, registry.getPage(taskId)?.headRevisionId ?? '', { text }, { authorPrincipalId: 'owner' })
     await registry.registerRunArtifacts(started.run.id, 'owner', [{ kind: 'page', pageId: taskId, revisionId: revision.id,
       version: revision.id, evidence: 'The exact result was checked.' }])
-    await registry.submitRun(started.run.id)
-    const decision = await registry.acceptRun(started.run.id, 'owner', 'Checked exact report')
-    return { run: registry.getRun(started.run.id), decision, revision }
+    return { run: await registry.submitRun(started.run.id), revision }
+  }
+  const produce = async (taskId: string, text: string) => {
+    const { run, revision } = await submit(taskId, text)
+    const decision = await registry.acceptRun(run.id, 'owner', 'Checked exact report')
+    return { run: registry.getRun(run.id), decision, revision }
   }
   const source = await produce(business.page.id, 'Independently accepted result')
   const meta = registry.snapshot(space.id).taskMeta.find(item => item.pageId === business.page.id)
@@ -78,7 +82,7 @@ async function fixture() {
           revisionId: item.revisionId, digest: item.digest, mediaType: item.mediaType })),
         reviewedInputs: (source.decision.reviewedInputs ?? source.run.inputPins)
           .map(pin => ({ pageId: pin.pageId, revisionId: pin.revisionId })) }] } }
-  return { root, ctx, registry, space, project, agent, business, input, produce }
+  return { root, ctx, registry, space, project, agent, business, input, produce, submit }
 }
 
 it('coalesces concurrent project executions into one target page and exact case', async () => {
@@ -195,6 +199,59 @@ it('pins historical case results when a newer case changes the same canonical re
     reportRefs: [{ pageId: first.taskId, revisionId: report.revision.id }] })
   expect(history.items.find(item => item.id !== first.caseId)?.reportRefs).toEqual([])
   expect(registry.verificationTargets(input.projectId, 'owner')[0]?.currentCase?.state).toBe('unverified')
+})
+
+it('rolls back acceptance when a retained verification case belongs to another task', async () => {
+  const { root, ctx, registry, space, input, submit } = await fixture()
+  const original = await registry.ensureVerificationCase(input, () => {})
+  const other = await registry.ensureVerificationCase({ ...input, milestoneId: null, requestId: 'delivery-case',
+    title: 'Separate delivery verification' }, () => {})
+  expect(other.taskId).not.toBe(original.taskId)
+  expect(other.caseId).not.toBe(original.caseId)
+  const { run, revision } = await submit(original.taskId, 'Milestone verification report')
+  const candidate = registry.getTaskEvidenceCandidate(original.taskId, 'owner')
+  if (candidate === undefined) throw new Error('Expected submitted milestone evidence')
+
+  await ctx.fiber.dispose()
+  {
+    using database = new DatabaseSync(join(root, 'space.sqlite'))
+    const update = database.prepare(`UPDATE u_space_task_meta SET value = json_set(value, '$.verificationCaseId', ?)
+      WHERE key = ? AND json_extract(value, '$.verificationCaseId') = ?`)
+    expect(update.run(other.caseId, original.taskId, original.caseId).changes).toBe(1)
+  }
+
+  const reopened = await boot(root), restored = reopened.spaceRegistry
+  restored.assertVerificationTaskCase(original.taskId, 'owner', other.caseId)
+  const selection = await restored.selectTaskEvidenceCandidate(run.id, 'owner', { expectedCandidateId: candidate.id })
+  expect(selection).toMatchObject({ artifacts: candidate.artifacts, inputPins: candidate.inputPins })
+  expect(selection.requirementDigest).not.toBe(candidate.requirementDigest)
+  expect(selection.artifacts).toMatchObject([{ pageId: original.taskId, revisionId: revision.id }])
+  const readAcceptanceState = () => {
+    using database = new DatabaseSync(join(root, 'space.sqlite'), { readOnly: true })
+    const tables = ['acceptances', 'acceptance_events', 'verification_results', 'pages', 'runs', 'task_meta',
+      'reference_claims', 'receipts', 'audits']
+    return tables.map(table => database.prepare(`SELECT key, value FROM u_space_${table} ORDER BY key`).all())
+  }
+  const before = readAcceptanceState()
+  await expect(restored.acceptRun(run.id, 'owner', 'Independently reviewed the exact milestone report', null,
+    { candidateId: selection.id, reviewInputPins: selection.inputPins }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'The reviewed verification case is no longer current.' })
+  expect(readAcceptanceState()).toEqual(before)
+
+  await reopened.fiber.dispose()
+  const persisted = (await boot(root)).spaceRegistry
+  expect(persisted.getAcceptanceDecision(run.id)).toBeUndefined()
+  expect(persisted.getRun(run.id)).toEqual(run)
+  expect(persisted.getPage(original.taskId)?.status).toBe('review')
+  expect(persisted.getTaskEvidenceCandidate(original.taskId, 'owner')).toEqual(selection)
+  const taskMeta = persisted.snapshot(space.id).taskMeta.find(meta => meta.pageId === original.taskId)
+  expect(taskMeta).toMatchObject({ verificationCaseId: other.caseId, acceptedRunId: null })
+  expect(taskMeta?.acceptedDecisionId).toBeUndefined()
+  for (const item of [original, other]) {
+    const history = persisted.verificationHistory(item.targetId, 'owner', { limit: 10 })
+    expect(history.items.find(entry => entry.id === item.caseId)).toMatchObject({ decisionId: null, reportRefs: [] })
+  }
+  expect(readAcceptanceState()).toEqual(before)
 })
 
 it('filters historical verification input and report pins by Space and current page access', async () => {

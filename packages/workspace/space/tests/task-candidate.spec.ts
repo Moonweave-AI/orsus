@@ -583,6 +583,84 @@ it('sweeps expired unretained trash by Space while keeping accepted run output r
   expect(restored.getAcceptanceDecision(run.id)?.id).toBe(receipt.id)
 })
 
+it('sweeps each Space independently while retaining reviewed and observed evidence in both', async () => {
+  const { registry, ctx, pool } = await boot()
+  const local = await registry.createSpace('Local evidence')
+  const foreign = await registry.createSpace('Other Space evidence')
+  const submitted = async (spaceId: string, name: string, ruleId: string | null) => {
+    const content = { spaceId, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const folder = await registry.createPage({ ...content, title: 'Evidence folder' })
+    const observedText = `${name}: exact observed bytes`
+    const observed = await registry.createPage({ ...content, title: 'Observed source', parentId: folder.page.id, text: observedText })
+    const input = await registry.createPage({ ...content, title: 'Declared source', text: `${name}: exact declared bytes` })
+    const output = await registry.createPage({ ...content, title: 'Reviewed output', text: `${name}: exact output bytes` })
+    const disposable = await registry.createPage({ ...content, title: 'Unreferenced draft', text: `${name}: temporary bytes` })
+    const pin = { pageId: input.page.id, revisionId: input.revision.id }
+    const sessionId = `${name}-producer`
+    const attempt = await task(registry, spaceId, 'Produce evidence', output.page.id, [pin], undefined, sessionId)
+    if (ruleId !== null) {
+      const agreement = registry.snapshot(spaceId).taskMeta.find(item => item.pageId === attempt.taskId)
+      if (agreement === undefined) throw new Error('The producer agreement is required')
+      await registry.saveTask(attempt.taskId, agreement.revision, { acceptanceRuleId: ruleId })
+    }
+    const reference = { target: { sourceKind: 'space', scopeId: spaceId, objectId: observed.page.id },
+      selection: { mode: 'pinned' as const, versionId: observed.revision.id } }
+    const readId = await registry.recordTaskEvidenceRead({ runId: attempt.runId, sessionId, toolCallId: 'read-source',
+      toolName: 'contentRead', readIndex: 0, reference, digest: createHash('sha256').update(observedText).digest('hex'),
+      range: null, truncated: false, availability: 'readable', retention: 'source' })
+    await register(registry, attempt.runId, output.page.id, output.revision.id)
+    await registry.submitRun(attempt.runId)
+    const candidate = selected(registry, attempt.taskId)
+    const receipt = await registry.acceptRun(attempt.runId, 'owner', 'Independently checked the exact input and output',
+      ruleId, { candidateId: candidate.id, reviewInputPins: [pin] })
+    expect(receipt).toMatchObject({ reviewedInputs: [pin],
+      artifacts: [expect.objectContaining({ pageId: output.page.id, revisionId: output.revision.id })] })
+    expect(candidate.observedReadIds).toEqual([readId])
+    const reads = registry.getTaskEvidenceReads(attempt.runId, 'owner')
+    expect(reads).toMatchObject([{ id: readId, reference }])
+    for (const { page } of [observed, input, output, folder, disposable]) await registry.trashPage(page.id)
+    return { attempt, candidate, receipt, reads, folder, observed, input, output, disposable, run: registry.getRun(attempt.runId) }
+  }
+  const first = await submitted(local.id, 'local', null)
+  const second = await submitted(foreign.id, 'foreign', 'legacy-review')
+  const assertRetained = (reader: SpaceRegistry, evidence: Awaited<ReturnType<typeof submitted>>) => {
+    for (const { page, revision } of [evidence.folder, evidence.observed, evidence.input, evidence.output]) {
+      expect(reader.getPage(page.id)?.lifecycle).toBe('trashed')
+      expect(reader.listRevisions(page.id)).toContainEqual(revision)
+    }
+    expect(selected(reader, evidence.attempt.taskId)).toEqual(evidence.candidate)
+    expect(reader.getTaskEvidenceReads(evidence.attempt.runId, 'owner')).toEqual(evidence.reads)
+    expect(reader.getRun(evidence.attempt.runId)).toEqual(evidence.run)
+  }
+  const expiry = '2099-01-01T00:00:00.000Z'
+  expect(await registry.sweepTrash(local.id, expiry)).toBe(1)
+  expect(registry.getPage(first.disposable.page.id)?.lifecycle).toBe('purged')
+  expect(registry.getPage(second.disposable.page.id)?.lifecycle).toBe('trashed')
+  expect(registry.listRevisions(second.disposable.page.id)).toContainEqual(second.disposable.revision)
+  assertRetained(registry, first)
+  assertRetained(registry, second)
+  expect(registry.getAcceptanceDecision(first.attempt.runId)).toEqual(first.receipt)
+  expect(registry.getAcceptanceDecision(second.attempt.runId)).toEqual(second.receipt)
+
+  await ctx.fiber.dispose()
+  const acceptances = pool.media.get('space')?.tables.get('acceptances')
+  if (acceptances === undefined) throw new Error('Both acceptance receipts must be retained')
+  const { id, runId, acceptedBy, acceptedAt, basis, ruleId } = second.receipt
+  const sparse = acceptanceRecord.parse({ runId, acceptedBy, acceptedAt, basis, ruleId })
+  acceptances.set(id, sparse)
+  const { registry: restored } = await boot(pool)
+  expect(await restored.sweepTrash(foreign.id, expiry)).toBe(1)
+  for (const evidence of [first, second]) {
+    expect(restored.getPage(evidence.disposable.page.id)?.lifecycle).toBe('purged')
+    expect(restored.listRevisions(evidence.disposable.page.id)).toContainEqual(expect.objectContaining({
+      id: evidence.disposable.revision.id, text: null,
+    }))
+    assertRetained(restored, evidence)
+  }
+  expect(restored.getAcceptanceDecision(first.attempt.runId)).toEqual(first.receipt)
+  expect(restored.getAcceptanceDecision(second.attempt.runId)).toEqual({ id, ...sparse })
+})
+
 it('withholds observed evidence pins after the reader loses access to the source or task', async () => {
   const { registry } = await boot(), space = await registry.createSpace('Retention access')
   const source = await registry.createPage({ spaceId: space.id, title: 'Observed input',

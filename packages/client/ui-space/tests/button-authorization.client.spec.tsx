@@ -5,7 +5,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { zh, type SpaceKey } from '../src/client/locales.ts'
 import { SpacePageAttributes } from '../src/client/SpacePageAttributes.tsx'
-import { SpaceScreenStore, createSpaceActions } from '../src/client/store.ts'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
 import { api } from './space-api.ts'
 
 function translate(key: SpaceKey, values?: Record<string, string | number>): string {

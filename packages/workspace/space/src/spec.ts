@@ -476,6 +476,8 @@ export const databaseProperty = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(80),
   type: z.enum(databasePropertyTypes),
+  /** Only meaningful for `member`; absent reads as single-member. */
+  multiple: z.boolean().optional(),
 })
 
 /** Database organization page and its column definitions. */

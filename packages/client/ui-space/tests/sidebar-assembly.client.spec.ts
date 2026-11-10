@@ -1377,6 +1377,10 @@ test('adds context once and reopens the retained assistant from Teams', async ({
   if (typeof addContext !== 'function') throw new Error('The team dock did not inject draft insertion')
   const stale: TeamCollaborationContext = { spaceId: space.id, actorId: 'owner', pageId: project.projectId,
     title: 'Measurement audit', type: 'project', mode: 'follow' }
+  const released = vi.spyOn(client.ctx.sessions, 'binding').mockReturnValueOnce(undefined)
+  expect(addContext(stale)).toBe(false)
+  expect(released).toHaveBeenCalledExactlyOnceWith(sessionId)
+  expect(input.state.getSnapshot()).toEqual(draft)
   const workspaceActions = within(sidebar).getByRole('button', { name: en['page.new'] }).parentElement
   if (workspaceActions === null) throw new Error('The sidebar did not render Workspace actions')
   fireEvent.click(within(workspaceActions).getByRole('button', { name: en['page.menu'] }))

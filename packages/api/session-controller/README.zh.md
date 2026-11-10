@@ -76,6 +76,8 @@ Client 的首次 `follow`、重连首屏与 `loadOlder()` 至少请求 50 条以
 
 仅主机使用的 `openAuthorizedWorkspacePath` 方法还可接收异步领域校验函数，该函数返回最终同步授权检查。方法先验证相同的文件系统映射，等待领域校验，再检查取消、执行最终检查并立即调用现有原生适配器。项目控制器通过此方法在异步路径验证后重新检查操作人、挂载写入者、规范文件及已加载摘要。该回调不是 Remote 参数；普通 `openWorkspacePath` 的签名和行为保持不变。
 
+管理自身 Agent 生命周期的 Host 插件可调用 `createOwnedSession(owner, signal)`。它使用控制器的默认工作目录及 Agent 设置创建新的 Session。返回的句柄释放该 Agent，信号可取消创建。
+
 <a id="client-references"></a>
 ## Client 引用
 

@@ -15,6 +15,7 @@ English | [中文](README.zh.md)
 
 - [Access and durable writes](#access-and-durable-writes)
 - [Saved view kinds](#saved-view-kinds)
+- [Member properties](#member-properties)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -22,11 +23,13 @@ English | [中文](README.zh.md)
 <a id="access-and-durable-writes"></a>
 ## Access and durable writes
 
+Host adapters use the `resolvePeerLogin` symbol to exchange an existing sign-in for its original expiry and a verifier for the active human membership. The verifier retains only the login hash and verified identity. The `space/member-removed` event lets adapters immediately end connections for a removed membership.
+
 Verification executor changes update the stable task page and its agreement owner in the same domain transaction. Historical attempts and acceptance decisions retain their original producer identities.
 
 `sessionExecutionOrigins(actorId)` exposes the earliest retained execution offset for each authorized Session. Consumers use this ledger fact with the pre-execution Session prefix to distinguish automatic execution records from user conversations that were later reused; titles are not identity evidence.
 
-Comments retain their exact source revision, structured text selection, fixed attachment revisions, and parent thread. Authors need current comment and source-read access; attachment upload uses that permission without granting general page writes. Authors and space administrators may edit with an expected-body check or tombstone a comment; resolving a thread prevents further replies until reopened. Historical empty comments remain readable. New comments and edits require text or an attachment; model replies require text. Explicit member mentions create recipient-scoped in-product notices. An explicit AI mention emits `space/comment-mentioned`; editing a comment never starts another reply. Legacy callers without an explicit mention list retain body mention matching. Reply attempts record their local writer identity. Reopening after that writer has stopped marks an unfinished reply failed without issuing another model request; a reply already stored as a child restores the answered state. Live, foreign-host, and legacy unknown writers are not reclaimed automatically.
+Comments retain their exact source revision, structured text selection, fixed attachment revisions, and parent thread. Authors need current comment and source-read access; attachment upload uses that permission without granting general page writes. Authors and space administrators may edit with an expected-body check or tombstone a comment; resolving a thread prevents further replies until reopened. Historical empty comments remain readable. New comments and edits require text or an attachment; model replies require text. Explicit member mentions create recipient-scoped in-product notices. An explicit mention of an eligible AI emits `space/comment-mentioned`. Editing a comment never starts another reply. Legacy callers without an explicit mention list retain body mention matching. A removed AI cannot be selected for a new mention. Text naming that AI is stored as an ordinary comment. Active legacy AI records without a membership row can still answer. Reply attempts record their local writer identity. Reopening after that writer has stopped marks an unfinished reply failed without issuing another model request; a reply already stored as a child restores the answered state. Live, foreign-host, and legacy unknown writers are not reclaimed automatically.
 
 Page creation, including form submission, checks the actor’s destination write permission before writing and again before publication. Trusted internal callers that omit the actor retain the owner identity.
 
@@ -134,6 +137,13 @@ A property reference in `config` is a property definition id of the view's datab
 `saveView` validates a write before storing it. A kind without a registered validator is refused with `view/unknown-kind`. A `config` that does not match its kind, names a property that the view's database does not define (system fields such as `$status` are accepted), or exceeds 65,536 serialized characters is refused with `view/invalid-config`. A registered validator that throws refuses the write with `view/validator-failed`, and the thrown value is the error's `cause`. A rewrite that omits `config` keeps the stored one while the kind is unchanged, and clears it when the kind changes. Property removal does not edit `config`, so a configuration may name a removed property until a client or caller rewrites it. Copying a database to another page renames the property references in each copied `config`.
 
 `registerViewKind(kind, spec)` adds a kind and returns its disposer. `spec.validate` checks the stored `config`, and `spec.propertyRefPaths` lists where the `config` holds property references (`field`, `field.field`, `field[]`, `field[].field`) so the Host can check and rename them. Registration of a built-in or already registered kind fails. A stored view whose kind has no validator is read back unchanged, including its `config`, and is copied unchanged, but any write to it is refused until a validator is registered again.
+
+<a id="member-properties"></a>
+## Member properties
+
+A property definition of type `member` points at humans or resident agents. Its optional `multiple` flag admits several members and reads as false when absent; `savePropertyDefinition` stores it only for `member`. A value is stored as the text of a JSON list of `SpaceMemberRef` (`{ kind: 'human', principal }` or `{ kind: 'agent', resident }`), and an empty string is an empty value. `SpaceMemberRef` has the same fields as the resident package's `MemberRef`, which this package cannot import. `setProperty` and form submission refuse text that is not valid JSON, has an unknown member kind, repeats a member, or lists several members for a single-member property, with `property/invalid-value`.
+
+The `/types` export supplies `SpaceMemberRef`, `parseMemberValue`, `formatMemberValue`, `memberRefKey`, `memberGroupKeys`, `matchesMemberFilter`, and `legacyAssigneeMembers`. Filtering, grouping, and workload code works on `SpaceMemberRef` and these helpers and has no case for agents. The page field `$assigneeAgentId` stays stored and readable; `legacyAssigneeMembers` presents it as an agent member, and stored records are not migrated. New assignee writes use a member property.
 
 <a id="model-experience"></a>
 ## Model Experience

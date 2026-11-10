@@ -4975,7 +4975,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'space.database.view\' (experimental-client-ui-space-views), so it exists while that entry is mounted',
-    occupants: [],
+    occupants: [
+      'experimental-client-ui-space-views ListView',
+    ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'space.view\', () => ctx.slots.register(\n      { name: \'space.view\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
     source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:44',

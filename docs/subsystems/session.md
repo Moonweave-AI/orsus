@@ -882,6 +882,14 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
 @Remote('create') create(request: SessionCreateRequest): Promise<SessionCreateValue>
 
 /**
+ * Create a fresh Session with the ordinary defaults for a Host caller that manages its Agent's lifetime.
+ * @param owner - Host Context that owns the Agent.
+ * @param signal - cancellation during creation.
+ * @returns the caller-owned Agent and disposer.
+ */
+createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle>
+
+/**
  * Select one Session-local model after explicitly resuming the Session; save the default in the background.
  * @param request - Session identity and requested model selection.
  * @returns the normalized selection installed for the Session, without waiting for default persistence.
@@ -1017,7 +1025,7 @@ async openAuthorizedWorkspacePath( request: SessionOpenWorkspacePathRequest, sig
 @Remote({ mode: 'stream' }) async *control(signal: AbortSignal): AsyncIterable<SessionControlFrame>
 ```
 
-Types: [SessionId](core.md) · [SessionInspection](persistence.md) · [SessionSearchRequest](session-query.md)
+Types: [AgentHandle](core.md) · [SessionId](core.md) · [SessionInspection](persistence.md) · [SessionSearchRequest](session-query.md)
 
 Source: [`packages/api/session-controller/src/index.ts`](../../packages/api/session-controller/src/index.ts)
 
