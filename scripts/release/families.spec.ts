@@ -64,6 +64,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-client-ui-claude-code-mods',
       '@moonweaveai/dsh-experimental-client-ui-cot-translation',
       '@moonweaveai/dsh-experimental-client-ui-messages',
+      '@moonweaveai/dsh-experimental-client-ui-space-views',
       '@moonweaveai/dsh-experimental-client-ui-voice-input',
       '@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp',
       '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',

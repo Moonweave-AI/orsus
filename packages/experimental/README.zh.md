@@ -64,7 +64,9 @@ kind: "package-group"
 | [`agent-team-profile`](agent-team-profile/README.zh.md) | Agent Teams 协作、工具与 Web UI 组合包 | — |
 | [`agent-team`](agent-team/README.zh.md) | 具名 teammate，成员之间直接消息与持久共享任务板 | `ctx.agentTeams` |
 | [`resident`](resident/README.zh.md) | 带版本化章程的持久常驻 agent 身份 | `ctx.residents` |
+| [`space-peer-auth`](space-peer-auth/README.zh.md) | 为常驻成员档案 RPC 绑定 Space 登录 | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
+| [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 空间已保存视图类型的渲染器插槽与安装提示 | — |
 | [`memory`](memory/README.zh.md) | resident 记忆的 Service Definition：有效时间事实、可信等级与 as-of 召回 | `ctx.memory` |
 | [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |

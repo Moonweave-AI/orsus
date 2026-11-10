@@ -1998,10 +1998,12 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
 
 /**
  * Create or update a named view without replacing other views.
+ * A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config`
+ * keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.
  * @param request - view fields.
  * @returns the stored view.
  */
-@Remote('saveView') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: 'bar' | 'line' | 'donut' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: 'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'timeline' | 'chart' | 'form' | 'dashboard' readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>
+@Remote('saveView') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: 'bar' | 'line' | 'donut' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>
 
 /**
  * Create a database row from submitted form values.
@@ -3284,12 +3286,23 @@ async defineDatabase( pageId: string, properties: readonly { name: string; type:
 
 /**
  * Save one database view. Filtering and sorting do not change page status.
+ * A kind needs a registered validator and a valid `config`. A `config` equal to the stored one of an unchanged kind
+ * skips the property-reference check, so removing a property never blocks rewriting the view.
  * @param input - view fields.
  * @param viewId - existing view to update; omitted creates a view.
  * @param actorId - explicit remote writer; omitted only by already-authorized compound operations.
  * @returns the stored view.
  */
-async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>
+async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>
+
+/**
+ * Add a saved-view kind that the Host accepts on write.
+ * Saved views of a kind without a registered validator stay stored unchanged and cannot be rewritten.
+ * @param kind - lowercase kebab-case kind name; built-in and already registered kinds are refused.
+ * @param spec - configuration validator and property-reference locations.
+ * @returns disposer that removes the kind; its saved views stay stored.
+ */
+registerViewKind(kind: string, spec: ViewKindSpec): () => void
 
 /**
  * Set a page property after checking current authorization and the displayed value.
@@ -4894,6 +4907,23 @@ A comment @-mentioned an agent. The ledger writes no reply text.
  * @mode emit
  */
 'space/comment-mentioned'(payload: CommentMentioned): void
+```
+
+Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
+
+<a id="spacemember-removed--emit"></a>
+
+#### `space/member-removed` — emit
+
+Membership was durably removed. Listeners start immediately and cannot block removal.
+
+```ts cordis-catalog
+/**
+ * Membership was durably removed. Listeners start immediately and cannot block removal.
+ * @param payload - the removed membership identity.
+ * @mode emit
+ */
+'space/member-removed'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>
 ```
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)

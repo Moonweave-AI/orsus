@@ -2,6 +2,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
@@ -44,7 +45,7 @@ async function fixture() {
     expectedRevision: 0, plan: structuredPlan.parse({ goal: 'Checked delivery', acceptanceRules: [], phases: [],
       milestones: [{ id: 'm1', title: 'Checked stage', taskIds: [business.page.id], acceptance: ['The result is checked'] }] }) })
   await registry.applyPlan({ ownerPageId: project.projectId, actorId: 'owner', requestId: 'activate', action: 'activate', expectedRevision: draft.revision })
-  const produce = async (taskId: string, text: string) => {
+  const submit = async (taskId: string, text: string) => {
     const page = registry.getPage(taskId)
     if (page === undefined) throw new Error('The test task is available')
     if (page.status === 'draft' || page.status === 'rework') await registry.transitionTask(taskId, 'queued', 'owner')
@@ -58,9 +59,12 @@ async function fixture() {
     const revision = await registry.appendRevision(taskId, registry.getPage(taskId)?.headRevisionId ?? '', { text }, { authorPrincipalId: 'owner' })
     await registry.registerRunArtifacts(started.run.id, 'owner', [{ kind: 'page', pageId: taskId, revisionId: revision.id,
       version: revision.id, evidence: 'The exact result was checked.' }])
-    await registry.submitRun(started.run.id)
-    const decision = await registry.acceptRun(started.run.id, 'owner', 'Checked exact report')
-    return { run: registry.getRun(started.run.id), decision, revision }
+    return { run: await registry.submitRun(started.run.id), revision }
+  }
+  const produce = async (taskId: string, text: string) => {
+    const { run, revision } = await submit(taskId, text)
+    const decision = await registry.acceptRun(run.id, 'owner', 'Checked exact report')
+    return { run: registry.getRun(run.id), decision, revision }
   }
   const source = await produce(business.page.id, 'Independently accepted result')
   const meta = registry.snapshot(space.id).taskMeta.find(item => item.pageId === business.page.id)
@@ -78,7 +82,7 @@ async function fixture() {
           revisionId: item.revisionId, digest: item.digest, mediaType: item.mediaType })),
         reviewedInputs: (source.decision.reviewedInputs ?? source.run.inputPins)
           .map(pin => ({ pageId: pin.pageId, revisionId: pin.revisionId })) }] } }
-  return { root, ctx, registry, space, project, agent, business, input, produce }
+  return { root, ctx, registry, space, project, agent, business, input, produce, submit }
 }
 
 it('coalesces concurrent project executions into one target page and exact case', async () => {
@@ -91,6 +95,36 @@ it('coalesces concurrent project executions into one target page and exact case'
   expect(registry.snapshot(space.id).pages.filter(page => page.kind === 'task')).toHaveLength(2)
   expect(registry.snapshot(space.id).navigationPageIds).not.toContain(first.taskId)
   expect(await registry.ensureVerificationCase(input, () => {})).toEqual(first)
+})
+
+it('restores ordered reader visits without exposing verification descendants in ordinary navigation', async () => {
+  const { registry, input, ctx, root, space, project, business } = await fixture()
+  const reader = await registry.inviteMember(space.id, 'owner', 'Reader', 'member', 'fixture-password')
+  const actorId = reader.principalId
+  const verification = await registry.ensureVerificationCase(input, () => {})
+  const pageInput = { spaceId: space.id, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' } as const
+  const appendix = await registry.createPage({ ...pageInput, title: 'Verification appendix', parentId: verification.taskId })
+  const attachment = await registry.createPage({ ...pageInput, title: 'Appendix note', parentId: appendix.page.id })
+  const privateNote = await registry.createPage({ ...pageInput, title: 'Later private note' })
+  const visited = [project.projectId, business.page.id, privateNote.page.id]
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    for (const [index, pageId] of visited.entries()) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 0, 1, 0, index)))
+      await registry.recordVisit(space.id, pageId, actorId)
+    }
+  } finally { vi.useRealTimers() }
+  await registry.setAudience(privateNote.page.id, 'private', 'owner')
+
+  await ctx.fiber.dispose()
+  const restored = (await boot(root)).spaceRegistry
+  expect(restored.snapshot(space.id, actorId).recentVisits.map(visit => visit.pageId)).toEqual([business.page.id, project.projectId])
+  expect(restored.resolveReadableRevision(attachment.page.id, actorId)?.id).toBe(attachment.revision.id)
+  const navigation = restored.ordinaryNavigationPageIds(space.id, actorId)
+  expect(navigation).toEqual(expect.arrayContaining([business.page.id, project.projectId]))
+  for (const pageId of [verification.taskId, appendix.page.id, attachment.page.id, privateNote.page.id]) {
+    expect(navigation).not.toContain(pageId)
+  }
 })
 
 it('preserves canonical identities through JSON/schema reload and ignores incidental source ordering', async () => {
@@ -167,6 +201,59 @@ it('pins historical case results when a newer case changes the same canonical re
   expect(registry.verificationTargets(input.projectId, 'owner')[0]?.currentCase?.state).toBe('unverified')
 })
 
+it('rolls back acceptance when a retained verification case belongs to another task', async () => {
+  const { root, ctx, registry, space, input, submit } = await fixture()
+  const original = await registry.ensureVerificationCase(input, () => {})
+  const other = await registry.ensureVerificationCase({ ...input, milestoneId: null, requestId: 'delivery-case',
+    title: 'Separate delivery verification' }, () => {})
+  expect(other.taskId).not.toBe(original.taskId)
+  expect(other.caseId).not.toBe(original.caseId)
+  const { run, revision } = await submit(original.taskId, 'Milestone verification report')
+  const candidate = registry.getTaskEvidenceCandidate(original.taskId, 'owner')
+  if (candidate === undefined) throw new Error('Expected submitted milestone evidence')
+
+  await ctx.fiber.dispose()
+  {
+    using database = new DatabaseSync(join(root, 'space.sqlite'))
+    const update = database.prepare(`UPDATE u_space_task_meta SET value = json_set(value, '$.verificationCaseId', ?)
+      WHERE key = ? AND json_extract(value, '$.verificationCaseId') = ?`)
+    expect(update.run(other.caseId, original.taskId, original.caseId).changes).toBe(1)
+  }
+
+  const reopened = await boot(root), restored = reopened.spaceRegistry
+  restored.assertVerificationTaskCase(original.taskId, 'owner', other.caseId)
+  const selection = await restored.selectTaskEvidenceCandidate(run.id, 'owner', { expectedCandidateId: candidate.id })
+  expect(selection).toMatchObject({ artifacts: candidate.artifacts, inputPins: candidate.inputPins })
+  expect(selection.requirementDigest).not.toBe(candidate.requirementDigest)
+  expect(selection.artifacts).toMatchObject([{ pageId: original.taskId, revisionId: revision.id }])
+  const readAcceptanceState = () => {
+    using database = new DatabaseSync(join(root, 'space.sqlite'), { readOnly: true })
+    const tables = ['acceptances', 'acceptance_events', 'verification_results', 'pages', 'runs', 'task_meta',
+      'reference_claims', 'receipts', 'audits']
+    return tables.map(table => database.prepare(`SELECT key, value FROM u_space_${table} ORDER BY key`).all())
+  }
+  const before = readAcceptanceState()
+  await expect(restored.acceptRun(run.id, 'owner', 'Independently reviewed the exact milestone report', null,
+    { candidateId: selection.id, reviewInputPins: selection.inputPins }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'The reviewed verification case is no longer current.' })
+  expect(readAcceptanceState()).toEqual(before)
+
+  await reopened.fiber.dispose()
+  const persisted = (await boot(root)).spaceRegistry
+  expect(persisted.getAcceptanceDecision(run.id)).toBeUndefined()
+  expect(persisted.getRun(run.id)).toEqual(run)
+  expect(persisted.getPage(original.taskId)?.status).toBe('review')
+  expect(persisted.getTaskEvidenceCandidate(original.taskId, 'owner')).toEqual(selection)
+  const taskMeta = persisted.snapshot(space.id).taskMeta.find(meta => meta.pageId === original.taskId)
+  expect(taskMeta).toMatchObject({ verificationCaseId: other.caseId, acceptedRunId: null })
+  expect(taskMeta?.acceptedDecisionId).toBeUndefined()
+  for (const item of [original, other]) {
+    const history = persisted.verificationHistory(item.targetId, 'owner', { limit: 10 })
+    expect(history.items.find(entry => entry.id === item.caseId)).toMatchObject({ decisionId: null, reportRefs: [] })
+  }
+  expect(readAcceptanceState()).toEqual(before)
+})
+
 it('filters historical verification input and report pins by Space and current page access', async () => {
   const { registry, space, business, input, produce } = await fixture()
   const reader = await registry.inviteMember(space.id, null, 'Reader', 'member', 'test-password')
@@ -215,6 +302,52 @@ it('requires a real producer admission and rechecks changed business requirement
   await expect(registry.reserveVerificationAttempt({ projectRunId: input.projectRunId, taskId: first.taskId,
     actorId: 'owner', requestId: 'stale-source' }, () => {})).rejects.toMatchObject({ code: 'page/revision-conflict' })
   expect(registry.verificationAttemptCount(input.projectRunId, first.taskId, 'owner')).toBe(0)
+})
+
+it('classifies a linked task once and rejects an unlinked task or a different retained execution', async () => {
+  const { ctx, registry, root, space, input, business } = await fixture()
+  const first = await registry.ensureVerificationCase(input, () => {})
+  const second = await registry.ensureVerificationCase({ ...input, projectRunId: 'execution-b' }, () => {})
+  const unlinked = await registry.createPage({ spaceId: space.id, title: 'Unlinked task', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain' })
+  const classification = { projectRunId: first.projectRunId, projectId: first.projectId, milestoneId: input.milestoneId,
+    kind: 'milestone' as const }
+  const taskId = business.page.id
+  const changes: string[] = []
+  ctx.on('space/changed', (event) => {
+    if (event.spaceId === space.id && event.reason === 'verification-classified') changes.push(event.reason)
+  })
+  const activity = { spaceId: space.id, actorId: 'owner', limit: 100, cursor: null }
+  const audits = (target: SpaceRegistry) => target.teamActivity(activity).items
+    .filter(item => item.action === 'verification-classified' && item.target?.pageId === taskId)
+  const agreement = registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === taskId)
+  if (agreement === undefined) throw new Error('The existing task agreement is required')
+
+  await registry.markVerificationTask(taskId, classification)
+  const classified = registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === taskId)
+  expect(classified).toMatchObject({ revision: agreement.revision + 1, verificationFor: classification })
+  const [audit] = audits(registry)
+  expect(audits(registry)).toMatchObject([{ actorId: 'owner', detail: JSON.stringify(classification) }])
+  await registry.markVerificationTask(taskId, { ...classification })
+  await expect(registry.markVerificationTask(taskId, { ...classification, projectRunId: second.projectRunId }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'This verification task already belongs to another retained execution.' })
+  await expect(registry.markVerificationTask(unlinked.page.id, classification))
+    .rejects.toMatchObject({ code: 'page/revision-conflict',
+      message: 'Generated verification ownership does not match this project task.' })
+  expect(changes).toEqual(['verification-classified'])
+  expect(audits(registry)).toEqual([audit])
+  expect(registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === unlinked.page.id)?.verificationFor).toBeUndefined()
+  expect(registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === taskId)).toEqual(classified)
+
+  await ctx.fiber.dispose()
+  const reopened = await boot(root)
+  const replayChange = vi.fn()
+  reopened.on('space/changed', replayChange)
+  await reopened.spaceRegistry.markVerificationTask(taskId, classification)
+  expect(replayChange).not.toHaveBeenCalled()
+  expect(audits(reopened.spaceRegistry)).toEqual([audit])
+  expect(reopened.spaceRegistry.snapshot(space.id).taskMeta.find(meta => meta.pageId === taskId)).toEqual(classified)
 })
 
 it('associates legacy verification history twice and after restart without rewriting task or acceptance data', async () => {

@@ -2,7 +2,7 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import type { WebRoute } from '@moonweaveai/dsh-host-webserver'
-import type { PeerId, PeerScope, Principal } from '@moonweaveai/dsh-typert-protocol'
+import { peerUnaryRestriction, type PeerId, type PeerScope } from '@moonweaveai/dsh-typert-protocol'
 import type { ConnectionInteractions } from './connect-protocol.ts'
 import {
   RpcId,
@@ -17,6 +17,7 @@ import type { BrowserAuth } from './browser-auth.ts'
 import { Peer } from './peer.ts'
 import type {
   PeerAdmission,
+  PeerOptions,
   ConnectionAdmission,
   ConnectionIndexRequest,
   ConnectionIndexResponse,
@@ -29,6 +30,8 @@ import type {
   ConnectionRpcResult,
   ConnectionRequestRejection,
   ConnectionTrustRequest,
+  ConnectionUnaryPeer,
+  ConnectionUnaryPeerResolver,
   HostConnectionHandle,
   HostConnectionRpc,
 } from './rpc.ts'
@@ -44,7 +47,11 @@ interface PeerRecord {
 
 interface ConnectionRpcInterceptor {
   readonly matches: ConnectionRpcEndpointMatcher
-  readonly fetchHandler: ConnectionFetchHandler
+  readonly fetchHandler: UnaryFetchHandler
+}
+
+interface UnaryFetchHandler extends ConnectionFetchHandler {
+  fetch(request: Request, peer: PeerScope, scope?: ConnectionUnaryPeer): Promise<Response>
 }
 
 interface RegisteredFetchRoute {
@@ -75,6 +82,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   private disposed = false
   private readonly interceptors = new Map<string, ConnectionRpcInterceptor>()
   private readonly fetchRoutes = new Map<string, RegisteredFetchRoute>()
+  private readonly unaryPeerResolvers = new Map<string, ConnectionUnaryPeerResolver>()
 
   readonly allowsRemoteAuthorities: boolean
 
@@ -108,6 +116,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
       handle: (channel, handler) => this.register(owner, channel, handler),
       intercept: (channel, matches, handler) =>
         this.registerInterceptor(owner, channel, matches, handler),
+      scopeUnaryPeer: (endpoints, resolve) => this.registerUnaryPeerResolver(owner, endpoints, resolve),
     }
   }
 
@@ -137,7 +146,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   }
 
   /** Create one in-process Peer owned by the Context that read this service. */
-  createPeer(options: { readonly principal: Principal; readonly interactions?: ConnectionInteractions }): PeerScope {
+  createPeer(options: PeerOptions): PeerScope {
     return new Peer(this.ctx, options)
   }
 
@@ -213,6 +222,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
         return route?.methods.has(method) === true ? route.requestBody : 'buffered'
       },
       fetch: (request, peer) => {
+        if (peerUnaryRestriction(peer) !== undefined) return Promise.resolve(new Response('forbidden', { status: 403 }))
         const pathname = new URL(request.url).pathname
         const route = this.fetchRoutes.get(pathname)
         if (route?.methods.has(request.method) === true) {
@@ -226,9 +236,34 @@ export class HostConnectionService extends Service implements HostConnectionHand
         if (endpoint === undefined || interceptor === undefined || !interceptor.matches(endpoint)) {
           return Promise.resolve(new Response('not found', { status: 404 }))
         }
-        return interceptor.fetchHandler.fetch(request, peer)
+        const resolve = this.unaryPeerResolvers.get(endpoint)
+        if (resolve === undefined || request.method !== 'POST') return interceptor.fetchHandler.fetch(request, peer)
+        const scoped = resolve(request.headers, peer)
+        if (scoped === undefined || scoped.peer.signal.aborted) {
+          return Promise.resolve(new Response('unauthorized', { status: 401 }))
+        }
+        return interceptor.fetchHandler.fetch(request, scoped.peer, scoped)
       },
     }
+  }
+
+  private registerUnaryPeerResolver(
+    owner: Context,
+    endpoints: readonly string[],
+    resolve: ConnectionUnaryPeerResolver,
+  ): () => Promise<void> {
+    const owned = new Set(endpoints)
+    return owner.effect(() => {
+      for (const endpoint of owned) {
+        if (endpointFromPath(API_PATH, `${API_PATH}/${endpoint}`) === undefined || this.unaryPeerResolvers.has(endpoint)) {
+          throw new Error(`connection: invalid or already scoped endpoint ${JSON.stringify(endpoint)}`)
+        }
+      }
+      for (const endpoint of owned) this.unaryPeerResolvers.set(endpoint, resolve)
+      return () => {
+        for (const endpoint of owned) this.unaryPeerResolvers.delete(endpoint)
+      }
+    }, 'client-connection: shared unary Peer resolver')
   }
 
   private registerFetchRoute(
@@ -304,10 +339,10 @@ export class HostConnectionService extends Service implements HostConnectionHand
 function rpcFetchHandler(
   channel: string,
   handler: ConnectionRpcHandler,
-): ConnectionFetchHandler {
+): UnaryFetchHandler {
   return {
     requestBodyMode: () => 'buffered',
-    async fetch(request: Request, peer: PeerScope): Promise<Response> {
+    async fetch(request: Request, peer: PeerScope, scope?: ConnectionUnaryPeer): Promise<Response> {
       const endpoint = endpointFromPath(channel, new URL(request.url).pathname)
       if (request.method !== 'POST' || endpoint === undefined) {
         return new Response('not found', { status: 404 })
@@ -339,7 +374,8 @@ function rpcFetchHandler(
       }
 
       try {
-        const result = await handler(endpoint, message.payload, request.signal, peer)
+        const signal = scope === undefined ? request.signal : AbortSignal.any([request.signal, scope.peer.signal])
+        const result = await handler(endpoint, message.payload, signal, peer, scope?.isCurrent)
         return fullResponse(message.rpcId, result)
       } catch (error) {
         return new Response(`handler failure: ${String(error)}`, { status: 500 })

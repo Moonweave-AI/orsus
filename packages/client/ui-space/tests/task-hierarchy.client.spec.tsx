@@ -9,7 +9,8 @@ import { SpacePage } from '../src/client/SpacePage.tsx'
 import { SpaceAgentWorkspace } from '../src/client/SpaceAgentWorkspace.tsx'
 import { SpaceTaskComposer } from '../src/client/SpaceTaskComposer.tsx'
 import { SpaceTaskLocation } from '../src/client/SpaceTaskLocation.tsx'
-import { SpaceScreenStore, createSpaceActions } from '../src/client/store.ts'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
 import { spacePagePath } from '../src/client/page-location.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
@@ -33,6 +34,7 @@ function Workspace({ host, store }: { host: Awaited<ReturnType<typeof api>>; sto
     loadContentReferences={async () => { throw new Error('No content references requested') }}
     openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
     openContentReference={async () => { throw new Error('No content reference navigation requested') }} actions={createSpaceActions(store)} t={t}
+    useViewRendererKinds={selector => selector([])}
     useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
     loadDirectories={async () => { throw new Error('No directory catalog requested') }}
     pickDirectory={async () => { throw new Error('No folder picker requested') }} loadPermissionPresets={host.loadPermissionPresets}

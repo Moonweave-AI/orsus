@@ -6,7 +6,7 @@ import { teamTasks } from '@moonweaveai/dsh-space/types'
 import { taskComposerFixture } from './space-api.ts'
 import { SpaceTaskExecution } from '../src/client/SpaceTaskExecution.tsx'
 import { SpaceTaskPeek } from '../src/client/SpaceTaskPeek.tsx'
-import { createSpaceActions } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
 const resources: Awaited<ReturnType<typeof taskComposerFixture>>[] = []

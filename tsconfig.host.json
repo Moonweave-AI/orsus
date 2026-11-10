@@ -10,6 +10,9 @@
   // SQLite/controller regressions exercise these Cordis-free client state modules.
   "files": [
     "packages/client/ui-space/src/client/store.ts",
+    "packages/client/ui-space/src/client/store-types.ts",
+    "packages/client/ui-space/src/client/store-helpers.ts",
+    "packages/client/ui-space/src/client/space-actions.ts",
     "packages/client/ui-space/src/client/project.ts",
     "packages/client/ui-space/src/client/navigation.ts",
     "packages/client/ui-space/src/client/reference-access.ts"
@@ -526,6 +529,7 @@
     { "path": "./packages/experimental/agent-team" },
     { "path": "./packages/experimental/agent-team-profile" },
     { "path": "./packages/experimental/resident" },
+    { "path": "./packages/experimental/space-peer-auth/tsconfig.host.json" },
     { "path": "./packages/experimental/inspector-profile" },
     { "path": "./packages/experimental/tool-agent-team" },
     { "path": "./packages/workflow/workflow" },

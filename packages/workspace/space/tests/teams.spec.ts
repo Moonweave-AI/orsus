@@ -1,5 +1,5 @@
 /** Current Teams task state stays independent of retained execution history. */
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
@@ -91,6 +91,83 @@ it('omits the prior execution stage from cancelled history and from work reopene
   expect(row()).toMatchObject({ status: 'cancelled', group: 'history', stage: null, attentionAt: null })
   await registry.reopenTask(taskId, 'Input recovered')
   expect(row()).toMatchObject({ status: 'queued', group: 'notStarted', stage: null, attentionAt: null })
+})
+
+it('filters private activity before paging over mounted-file and page targets', async () => {
+  const pool = new MemoryMediaPool()
+  const { ctx, registry } = await open(pool)
+  const space = await registry.createSpace('Project activity')
+  const reader = await registry.inviteMember(space.id, 'owner', 'Reader', 'member', 'reader-fixture-password')
+  const author = await registry.inviteMember(space.id, 'owner', 'Maintainer', 'admin', 'author-fixture-password')
+  const mount = await registry.attachMount(space.id, 'activity-project', 'Linked project', null, 'fixture-host')
+  const ordinary = await registry.createPage({ spaceId: space.id, title: 'Review notes', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Public notes' })
+  const hidden = await registry.createPage({ spaceId: space.id, title: 'Private review notes', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Private notes' })
+  await registry.setAudience(hidden.page.id, 'private', 'owner')
+  const mounted = await registry.createPage({ spaceId: space.id, title: 'Input source', kind: 'content',
+    bodyKind: 'mount-file', mediaType: 'text/plain', mountId: mount.id, mountRelativePath: 'src/input.txt', text: 'Linked input' })
+  expect(registry.snapshot(space.id, reader.principalId).pages.map(page => page.id)).toEqual(
+    expect.arrayContaining([ordinary.page.id, mounted.page.id]),
+  )
+  const now = Date.now()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(now)
+    await registry.recordTeamActivity(space.id, author.principalId, 'review-page', ordinary.page.id, 'Reviewed the notes')
+    vi.setSystemTime(now + 1)
+    await registry.recordTeamActivity(space.id, author.principalId, 'review-private', hidden.page.id, 'Reviewed private notes')
+    vi.setSystemTime(now + 2)
+    await registry.recordTeamActivity(space.id, author.principalId, 'review-file', mounted.page.id, 'Reviewed the input')
+    vi.setSystemTime(now + 3)
+    await registry.recordTeamActivity(space.id, 'owner', 'review-page', ordinary.page.id, 'Another member reviewed the notes')
+  } finally { vi.useRealTimers() }
+
+  const request = { spaceId: space.id, actorId: reader.principalId, memberId: author.principalId, limit: 1, cursor: null }
+  const owner = registry.teamActivity({ ...request, actorId: 'owner', limit: 3 })
+  expect(owner.items.map(item => item.action)).toEqual(['review-file', 'review-private', 'review-page'])
+  const first = registry.teamActivity(request)
+  expect(first.items).toMatchObject([{ actorId: author.principalId, action: 'review-file', detail: 'Reviewed the input',
+    target: { pageId: mounted.page.id, title: 'Input source', kind: 'project-file', relativePath: 'src/input.txt' } }])
+  expect(first.nextCursor).toBe(owner.items[0]?.id)
+  if (first.nextCursor === null) throw new Error('The readable activity did not include a continuation')
+
+  await ctx.fiber.dispose()
+  const { registry: restored } = await open(pool)
+  expect(restored.teamActivity(request)).toEqual(first)
+  const second = restored.teamActivity({ ...request, cursor: first.nextCursor })
+  expect(second.items).toMatchObject([{ id: owner.items[2]?.id, actorId: author.principalId, action: 'review-page',
+    detail: 'Reviewed the notes', target: { pageId: ordinary.page.id, title: 'Review notes', kind: 'page', relativePath: null } }])
+  expect(second.nextCursor).toBeNull()
+})
+
+it('cancels an authorized draft with no saved agreement and retains its reason after reopening storage', async () => {
+  const pool = new MemoryMediaPool()
+  const { ctx, registry } = await open(pool)
+  const space = await registry.createSpace('Draft tasks')
+  const author = await registry.inviteMember(space.id, 'owner', 'Author', 'member', 'author-fixture-password')
+  const reader = await registry.inviteMember(space.id, 'owner', 'Reader', 'guest', 'reader-fixture-password')
+  const { page } = await registry.createPage({ spaceId: space.id, actorId: author.principalId, title: 'Review the draft',
+    kind: 'task', bodyKind: 'prose', mediaType: 'text/plain', text: 'Unscheduled draft' })
+  const meta = () => registry.snapshot(space.id).taskMeta.find(item => item.pageId === page.id)
+  expect(meta()).toBeUndefined()
+  const authorize = () => registry.assertPageAction(page.id, author.principalId, 'write')
+  await expect(registry.cancelTask(page.id, '  ', author.principalId, authorize)).rejects.toThrow('cancel needs a reason')
+  const reason = 'The draft duplicates existing work.'
+  await expect(registry.cancelTask(page.id, reason, reader.principalId,
+    () => { registry.assertPageAction(page.id, reader.principalId, 'write') })).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(registry.getPage(page.id)).toEqual(page)
+  expect(meta()).toBeUndefined()
+
+  const cancelled = await registry.cancelTask(page.id, reason, author.principalId, authorize)
+  expect(cancelled).toMatchObject({ id: page.id, headRevisionId: page.headRevisionId, status: 'cancelled' })
+  const agreement = meta()
+  expect(agreement).toMatchObject({ revision: 2, objective: '', acceptanceCriteria: '', cancelReason: reason })
+  expect(registry.snapshot(space.id).runs).toEqual([])
+  await ctx.fiber.dispose()
+  const { registry: restored } = await open(pool)
+  expect(restored.getPage(page.id)).toEqual(cancelled)
+  expect(restored.snapshot(space.id).taskMeta.find(item => item.pageId === page.id)).toEqual(agreement)
 })
 
 it('shows a manual submission only while review is pending and clears it from the accepted task row', async () => {

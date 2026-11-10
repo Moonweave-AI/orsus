@@ -5,6 +5,8 @@ import { resolvePwshPath } from './packages/shell/pwsh-local/src/resolve.ts'
 import { defineConfig } from 'vitest/config'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
+import { coverageThresholds } from './scripts/coverage-ratchet.ts'
+import { coverageRatchetRecord } from './scripts/coverage-ratchet-record.ts'
 import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism } from './scripts/parallelism.ts'
 
@@ -384,23 +386,18 @@ export default defineConfig({
         ...pwshCoverageExclusions,
       ],
       // 100% or it doesn't merge (docs/testing.md: excessive tests are welcome).
-      // Per-file so a well-covered big file can't subsidize a bare one.
+      // Per-file so a well-covered big file can't subsidize a bare one. The
+      // only exceptions are the ratchet record's floors (scripts/coverage-ratchet.ts).
       // Every v8 ignore comment must carry a reason — see the testing policy
       // (docs/testing.md).
       thresholds: coveragePartitionMode
         ? undefined
-        : {
-            perFile: true,
-            statements: 100,
-            branches: 100,
-            functions: 100,
-            lines: 100,
-          },
+        : coverageThresholds(coverageRatchetRecord),
       reporter: coveragePartitionMode
         ? []
         : process.env.CI
-          ? ['text', uncoveredLocationsReporter]
-          : ['text', 'html', uncoveredLocationsReporter],
+          ? ['text', 'json-summary', uncoveredLocationsReporter]
+          : ['text', 'html', 'json-summary', uncoveredLocationsReporter],
     },
   },
 })

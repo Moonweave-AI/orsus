@@ -590,6 +590,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   TaskStatus: 'workspace.md',
   UpdatePageInput: 'workspace.md',
   UpsertAgentInput: 'workspace.md',
+  ViewConfig: 'workspace.md',
+  ViewKindSpec: 'workspace.md',
   ViewRecord: 'workspace.md',
   WorkSetRecord: 'workspace.md',
 
@@ -1215,6 +1217,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ConnectionTrustRequest: 'transport authentication input is owned by packages/client/connection/src/rpc.ts',
   PeerAdmission: 'Peer admission outcome is owned by packages/client/connection/src/rpc.ts',
   ConnectionAdmission: 'physical socket admission and release are owned by packages/client/connection/src/rpc.ts',
+  PeerOptions: 'Connection Peer creation options are documented in packages/client/connection/README.md',
   PeerScope: 'Peer scope contract is owned by packages/typert/protocol/src/types.ts',
   RemoteAccessPolicy: 'access policy contract is owned by packages/api/remote-access/README.md',
   RemoteAccessRequest: 'Gateway decision requests are owned by packages/api/remote-access/README.md',

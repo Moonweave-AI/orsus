@@ -38,6 +38,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
@@ -59,7 +60,6 @@
     "@moonweaveai/dsh-host-webserver": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/dsh-session": "workspace:*"
   }
 }

@@ -124,10 +124,10 @@ admit(request: ConnectionTrustRequest): PeerAdmission
 
 /**
  * Create an independent in-process Peer, disposed with the Context that read `ctx.connection`.
- * @param options - fixed principal and optional interaction participation (default `answer`).
+ * @param options - fixed principal, interaction participation, and optional unary restriction.
  * @returns a new Peer distinct from every other Peer.
  */
-createPeer(options: { readonly principal: Principal; readonly interactions?: 'answer' | 'none' }): PeerScope
+createPeer(options: PeerOptions): PeerScope
 
 /**
  * Claim a physical socket for an API Peer; browser sockets share their owner Peer.
@@ -155,8 +155,6 @@ authorizeIndex(request: ConnectionIndexRequest, response: ConnectionIndexRespons
  */
 authenticatedUrl(baseUrl: string): string
 ```
-
-Types: [Principal](typert.md)
 
 Source: [`packages/client/connection/src/rpc.ts`](../../packages/client/connection/src/rpc.ts)
 

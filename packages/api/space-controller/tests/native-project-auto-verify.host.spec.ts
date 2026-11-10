@@ -30,6 +30,7 @@ import { nativeReadObserver } from '../src/native-read-observation.ts'
 import { coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 
 const laneTestTimeout = coverageTestTimeoutOptions(process.env.DSH_COVERAGE_TEST_TIMEOUT_MS).testTimeout ?? 0
+const verificationTimeout = Math.max(15_000, laneTestTimeout)
 // This full closure includes serial durable stage/review/delivery commits (37s in isolation); preserve larger CI budgets.
 const closureTimeout = Math.max(60_000, laneTestTimeout)
 const resources: { ctx: Context; root: string }[] = []
@@ -265,7 +266,7 @@ it('associates actual tool reads with the producer and freezes their immutable i
   await expect(content.contentRead(args, new AbortController().signal, { ...call,
     callId: brandString<CantiluneCallContext['callId']>('ended-producer-cannot-read') })).rejects.toThrow('not running')
   expect(registry.getTaskEvidenceReads(run.id, 'owner')).toEqual(reads)
-}, 15000)
+}, verificationTimeout)
 
 it('inherits exact original source revisions for automatic verification without source writes or unrelated reads', async () => {
   const { ctx, registry, project, rawSource, space, launches, actorId, source } = await fixture(true, true, true, false, 0, true)
@@ -285,7 +286,7 @@ it('inherits exact original source revisions for automatic verification without 
   const unrelated = await registry.createPage({ spaceId: space.id, kind: 'content', title: 'Unrelated source',
     bodyKind: 'prose', mediaType: 'text/plain', text: 'Unrelated', actorId })
   expect(() => { registry.assertWorkSetPage(work.id, unrelated.page.id, 'read') }).toThrow('scope')
-}, 15000)
+}, verificationTimeout)
 
 it('leaves automatic verification pending when the retained authorizer loses an original source revision', async () => {
   const { ctx, registry, project, rawSource, actorId, launches, limits, plugin } = await fixture(true, false, true, false, 0, true)
@@ -297,7 +298,7 @@ it('leaves automatic verification pending when the retained authorizer loses an 
   expect(ctx.nativeProjectRuns.list(project.projectId, actorId)).toEqual([])
   expect(launches).toEqual([])
   expect(() => { registry.assertPageAction(rawSource.page.id, actorId, 'read', rawSource.revision.id) }).toThrow('page grant')
-}, 15000)
+}, verificationTimeout)
 
 it('automatically verifies an already accepted legacy project and independently accepts its milestone and delivery without GUI reads', async () => {
   const test = await fixture()
@@ -327,7 +328,7 @@ it('automatically verifies an already accepted legacy project and independently 
   await vi.waitFor(() => { expect(ctx.nativeProjectRuns.autoState(project.projectId)?.phase).toBe('completed') })
   expect(ctx.nativeProjectRuns.list(project.projectId, 'owner')).toHaveLength(1)
   expect(launches, JSON.stringify(ctx.nativeProjectRuns.get(record.id))).toHaveLength(2)
-}, 15000)
+}, verificationTimeout)
 
 it.each([true, false])('projects archived delivery completion=%s before automatic admission and never starts archived work', async (delivered) => {
   const test = await fixture(true, delivered)
@@ -361,7 +362,7 @@ it.each([true, false])('projects archived delivery completion=%s before automati
   }
   expect(registry.deliveryBaselineState(project.projectId, 'owner').acceptances).toEqual(receipts)
   expect(launches).toHaveLength(delivered ? 2 : 0)
-}, 15000)
+}, verificationTimeout)
 
 it('waits for real business acceptance and never dispatches a submitted original task', async () => {
   const { ctx, registry, project, source, launches } = await fixture(false)
@@ -536,7 +537,7 @@ it('verifies accepted mapped stages while awaiting other business acceptance wit
   expect(registry.structuredPlan(project.projectId, 'owner').milestoneAcceptances).toHaveLength(2)
   expect(launches).not.toContain(pending.page.id)
   expect(Object.keys(ctx.nativeProjectRuns.get(record.id).verificationSources ?? {})).toHaveLength(2)
-}, Math.max(15_000, laneTestTimeout))
+}, verificationTimeout)
 
 it('does not restart cancelled project verification from the same accepted source cohort', async () => {
   const { ctx, project, launches, plugin, limits } = await fixture()
@@ -631,7 +632,7 @@ it('lets an admitted sibling review finish after another business task exhausts 
   expect(ctx.nativeProjectRuns.get(record.id).phase).not.toBe('blocked')
   expect(() => { registry.assertWorkSetPage(ctx.nativeProjectRuns.get(record.id).workSetId, business.page.id, 'write') }).toThrow()
   expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === pending.page.id)).toHaveLength(2)
-}, 15000)
+}, verificationTimeout)
 
 it('retries a failed project reviewer only with the other authorized independent member and stops after both fail', async () => {
   const { ctx, registry, project, business, output, producer, verifier, space, prompts } = await fixture(false, false)
@@ -782,7 +783,7 @@ it('excludes historical accepted, invalidated, and cancelled verification tasks 
   expect(runs.filter(run => run.taskPageId === cancelledDeliveryId)).toHaveLength(2)
   expect(runs.filter(run => run.taskPageId === cancelledDeliveryId)[0]?.phase).toBe('cancelled')
   expect(ctx.nativeProjectRuns.get(first.id).phase).toBe('cancelled')
-}, 15000)
+}, verificationTimeout)
 
 it.each([false, true])('reconciles a retained polluted cohort on reload while preserving unknown effects=%s', async (unresolved) => {
   const test = await fixture()
@@ -831,7 +832,7 @@ it.each([false, true])('reconciles a retained polluted cohort on reload while pr
   expect(launches).toHaveLength(2)
   expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === business.page.id)).toHaveLength(1)
   expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === historicalId)).toHaveLength(1)
-}, 15000)
+}, verificationTimeout)
 
 it('recovers a committed atomic verifier allocation after response loss without another page or producer', async () => {
   const test = await fixture(true, false)
@@ -865,7 +866,7 @@ it('recovers a committed atomic verifier allocation after response loss without 
   if (orphanId === undefined) throw new Error('The committed verifier task is required')
   await test.completeVerification(orphanId)
   await vi.waitFor(() => { expect(ctx.nativeProjectRuns.get(first.id).phase).toBe('completed') })
-}, 15000)
+}, verificationTimeout)
 
 it.each(['unreserved', 'pending'] as const)('distinguishes %s generated task outcomes before a fresh cohort', async (state) => {
   const test = await fixture(true, false)
@@ -941,7 +942,7 @@ it('starts a fresh bounded project budget after four historical attempts and ret
   expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === business.page.id)).toHaveLength(6)
   expect(ctx.nativeProjectRuns.get(record.id).phase).toBe('cancelled')
   expect(ctx.nativeProjectRuns.list(project.projectId, 'owner')).toHaveLength(2)
-}, 15000)
+}, verificationTimeout)
 
 it('does not reset an interrupted project budget or resume its unknown review effect', async () => {
   const test = await fixture(false, false, false, false, 3)
@@ -1028,7 +1029,7 @@ it('independently revalidates changed business acceptance without dispatching or
   expect(launches).not.toContain(business.page.id)
   expect(ctx.nativeReviews.list(business.page.id).map(item => item.id)).toEqual([review?.id])
   expect(ctx.nativeProjectRuns.get(record.id).pending).toBeNull()
-}, 15000)
+}, verificationTimeout)
 
 async function approveRevalidation(test: Awaited<ReturnType<typeof fixture>>, taskId: string) {
   const { ctx, registry, space } = test
@@ -1155,7 +1156,7 @@ it.each(['write', 'scope'] as const)('rejects revoked source %s authority inside
     expect(launches).toEqual([delivery])
     expect(ctx.nativeProjectRuns.get(record.id).sourceRepairReceipts ?? []).toEqual([])
   } finally { queuedWrite.mockRestore(); pageCheck.mockRestore(); scopeCheck.mockRestore() }
-}, 15000)
+}, verificationTimeout)
 
 it.each(['completed', 'cancelled', 'blocked'] as const)('admits one successor verifier after %s verification receives a newly accepted business version', async (phase) => {
   const test = await fixture()
@@ -1211,7 +1212,7 @@ it.each(['completed', 'cancelled', 'blocked'] as const)('admits one successor ve
   expect(launches).toHaveLength(before + (phase === 'completed' ? 0 : 1))
   expect(launches).not.toContain(business.page.id)
   expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === business.page.id)).toHaveLength(1)
-}, 15000)
+}, verificationTimeout)
 
 it('retains a cancelled required business task as a visible block instead of excluding or redispatching it', async () => {
   const test = await fixture(false, false)
@@ -1254,7 +1255,7 @@ it('opens correction work only after revalidation identifies a concrete business
   expect(ctx.nativeProjectRuns.get(record.id).taskAttemptBaselines).toEqual({ [business.page.id]: 4 })
   expect(ctx.nativeProjectRuns.get(record.id).limits.maxAttemptsPerTask).toBe(3)
   expect(registry.getRunWorkSet(correction.id).instruction).toContain('CURRENT_RESULT_MISSING_TERM')
-}, 15000)
+}, verificationTimeout)
 
 it('acknowledges committed acceptance only after automatic project advancement is durably settled', async () => {
   const test = await fixture(false)
@@ -1279,7 +1280,7 @@ it('acknowledges committed acceptance only after automatic project advancement i
     await vi.waitFor(() => { expect(acknowledged()).toBe(true) })
     expect(ctx.nativeProjectRuns.list(project.projectId, 'owner')[0]).toMatchObject({ taskIds: [business.page.id], pending: null })
   } finally { release(); hold.mockRestore(); database.close() }
-}, 15000)
+}, verificationTimeout)
 
 it('revalidates an already cleaned legacy blocked cohort despite obsolete cancellation reasons without restarting business work', async () => {
   const test = await fixture(true, false)
@@ -1308,7 +1309,7 @@ it('revalidates an already cleaned legacy blocked cohort despite obsolete cancel
   expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === business.page.id).map(run => run.id)).toEqual([source.run.id])
   expect(launches).toEqual([delivery.taskPageId])
   expect(ctx.nativeProjectRuns.get(record.id).phase).not.toBe('completed')
-}, 15000)
+}, verificationTimeout)
 
 it('reconciles a committed review before resuming a blocked explicit project when automatic verification is disabled', async () => {
   const test = await fixture(false, false)
@@ -1348,7 +1349,7 @@ it('reconciles a committed review before resuming a blocked explicit project whe
     expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === business.page.id).map(run => run.id)).toEqual([source.run.id])
     expect(ctx.nativeProjectRuns.get(record.id)).toMatchObject({ phase: 'running', pending: null })
   } finally { release(); held.mockRestore(); lostReply.mockRestore() }
-}, 15000)
+}, verificationTimeout)
 
 it.each(['absent', 'admitted', 'approved'] as const)('recovers an %s review reservation only after the project service is publicly active', async (admission) => {
   const test = await fixture(admission === 'absent', false)
@@ -1419,7 +1420,7 @@ it.each(['absent', 'admitted', 'approved'] as const)('recovers an %s review rese
     expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === business.page.id)).toHaveLength(attempts)
     expect(launches).not.toContain(business.page.id)
   } finally { release(); requests.mockRestore(); await restored }
-}, 15000)
+}, verificationTimeout)
 
 it.each(['read', 'unknown-write'] as const)('restores a project reviewer %s only after project service publication', async (kind) => {
   const test = await fixture(false, false, false, false, 0, false, 1)
@@ -1478,7 +1479,7 @@ it.each(['read', 'unknown-write'] as const)('restores a project reviewer %s only
     expect(registry.snapshot(space.id).runs).toHaveLength(attempts)
     expect(launches).toEqual([])
   } finally { release(); await restored }
-}, 15000)
+}, verificationTimeout)
 
 it('resumes the exact rejected reviewer once and spends project repair budget only after its concrete verdict', async () => {
   const test = await fixture(true, false, false, false, 3, false, 1)
@@ -1545,7 +1546,7 @@ it('resumes the exact rejected reviewer once and spends project repair budget on
   expect(ctx.nativeProjectRuns.get(record.id).taskAttemptBaselines).toEqual({ [business.page.id]: 4 })
   expect(ctx.nativeProjectRuns.get(record.id).limits.maxAttemptsPerTask).toBe(3)
   expect(ctx.nativeProjectRuns.get(record.id).sourceRepairReceipts).toEqual([review.id])
-}, 15000)
+}, verificationTimeout)
 
 it.each(['accepted', 'submitted', 'phase', 'phase-milestone'] as const)('gates downstream %s revalidation', async (state) => {
   const test = await fixture(true, false, false, true)
@@ -1623,7 +1624,7 @@ it.each(['accepted', 'submitted', 'phase', 'phase-milestone'] as const)('gates d
   expect(registry.snapshot(space.id).runs.filter(run => run.taskPageId === pending.page.id)).toHaveLength(1)
   expect(launches).not.toContain(business.page.id)
   expect(launches).not.toContain(pending.page.id)
-}, 15000)
+}, verificationTimeout)
 
 it('converges shared-report closure while preserving upstream feedback and independently accepted earlier report versions', async () => {
   const test = await fixture(true, false, false, true, 0, false, 0, true)
@@ -1780,7 +1781,7 @@ it.each(['committed', 'absent'] as const)('reconciles completion only with an ex
     expect(launches).toHaveLength(1)
     expect(launches).not.toContain(business.page.id)
   } finally { activity.mockRestore() }
-}, 15000)
+}, verificationTimeout)
 
 it.each(['committed', 'absent', 'different'] as const)('reconciles milestone acceptance only from its exact %s retained command', async (receiptState) => {
   const test = await fixture(true, false)
@@ -1825,4 +1826,4 @@ it.each(['committed', 'absent', 'different'] as const)('reconciles milestone acc
   }
   expect(launches).not.toContain(business.page.id)
   expect(ctx.nativeProjectRuns.get(record.id).taskAttemptBaselines).toEqual(blocked.taskAttemptBaselines)
-}, 15000)
+}, verificationTimeout)

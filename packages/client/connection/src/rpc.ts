@@ -3,6 +3,16 @@
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { PeerScope, Principal } from '@moonweaveai/dsh-typert-protocol'
 
+/** Construction options for an in-process Peer. */
+export interface PeerOptions {
+  /** Caller identity every call through this Peer speaks for. */
+  readonly principal: Principal
+  /** Event participation, defaulting to `answer` for an unrestricted Peer. */
+  readonly interactions?: 'answer' | 'none'
+  /** Exact unary endpoints for a restricted Peer. A restriction disables event participation. */
+  readonly restrictedUnary?: readonly string[]
+}
+
 /** Correlation id minted by a caller and echoed by the Connection response. */
 export type RpcId = Branded<'rpc-id'>
 
@@ -131,17 +141,39 @@ export type ConnectionAdmission =
 
 /**
  * Handler invoked after Connection has decoded the transport envelope.
- * `peer` is the Peer the carrier admitted or the in-process caller supplied.
+ * @param endpoint - channel-relative endpoint.
+ * @param payload - decoded request payload.
+ * @param signal - request cancellation, joined with any scoped Peer's lifetime.
+ * @param peer - admitted or in-process caller identity.
+ * @param isCurrent - scoped authentication check. Recheck immediately before entering the business method.
+ * @returns the result to encode in the response envelope.
  */
 export type ConnectionRpcHandler = (
   endpoint: string,
   payload: unknown,
   signal: AbortSignal,
   peer: PeerScope,
+  isCurrent?: () => boolean,
 ) => Promise<ConnectionRpcHandlerResult>
 
 /** Synchronous ownership test for one endpoint on a shared RPC channel. */
 export type ConnectionRpcEndpointMatcher = (endpoint: string) => boolean
+
+/** Authenticated identity and credential-free liveness check for one scoped unary call. */
+export interface ConnectionUnaryPeer {
+  /** Peer to dispatch as. */
+  readonly peer: PeerScope
+  /** Whether the binding still authorizes this Peer to enter the method. */
+  readonly isCurrent: () => boolean
+}
+
+/**
+ * Resolve an admitted transport's scoped identity for one shared unary endpoint.
+ * @param headers - request headers from the admitted carrier.
+ * @param transportPeer - the original transport Peer.
+ * @returns a live scoped Peer, or undefined to reject the request.
+ */
+export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => ConnectionUnaryPeer | undefined
 
 /** HTTP methods supported by exact Fetch routes on the shared API channel. */
 export type ConnectionFetchMethod = 'GET' | 'HEAD' | 'POST'
@@ -200,6 +232,14 @@ export interface HostConnectionRpc {
     matches: ConnectionRpcEndpointMatcher,
     handler: ConnectionRpcHandler,
   ): () => Promise<void>
+
+  /**
+   * Require a scoped Peer on exact POST endpoints of the shared `/api` channel.
+   * @param endpoints - channel-relative endpoint names.
+   * @param resolve - synchronous identity resolver. Refusal returns HTTP 401.
+   * @returns disposer withdrawing these endpoint registrations.
+   */
+  scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>
 }
 
 /** Host `ctx.connection` members consumed by transport-independent adapters. */
@@ -241,10 +281,10 @@ export interface HostConnectionHandle {
 
   /**
    * Create an independent in-process Peer, disposed with the Context that read `ctx.connection`.
-   * @param options - fixed principal and optional interaction participation (default `answer`).
+   * @param options - fixed principal, interaction participation, and optional unary restriction.
    * @returns a new Peer distinct from every other Peer.
    */
-  createPeer(options: { readonly principal: Principal; readonly interactions?: 'answer' | 'none' }): PeerScope
+  createPeer(options: PeerOptions): PeerScope
 
   /**
    * Claim a physical socket for an API Peer; browser sockets share their owner Peer.

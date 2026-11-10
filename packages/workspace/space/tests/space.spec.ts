@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import SpaceRegistry, { SpaceRevisionConflictError, SpaceStateError, mentionedAgent } from '../src/index.ts'
-import { agentRecord, blobRecord, commentRecord, credentialRecord, grantRecord, memberRecord, memberRole, pageRecord, receiptRecord, referenceRecord, revisionRecord, runRecord, spaceRecord, taskMetaRecord, workSetRecord } from '../src/spec.ts'
+import SpaceRegistry, { SpaceRevisionConflictError, SpaceStateError, mentionedAgent, resolvePeerLogin } from '../src/index.ts'
+import { agentRecord, blobRecord, commentRecord, credentialRecord, grantRecord, loginRecord, memberRecord, memberRole, pageRecord, principalRecord, receiptRecord, referenceRecord, revisionRecord, runRecord, spaceDomainSpec, spaceRecord, taskMetaRecord, workSetRecord } from '../src/spec.ts'
+import { AcceptanceConsumerId } from '../src/acceptance-outbox-records.ts'
 import { pageReferences } from '../src/references.ts'
 import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTask } from '../src/tasks.ts'
 
@@ -132,6 +134,15 @@ describe('space ledger', () => {
     expect(() => registry.listMembers('x')).toThrow(/not ready/)
     expect(() => registry.getBlob('x')).toThrow(/not ready/)
     expect(() => registry.listReceipts('x')).toThrow(/not ready/)
+  })
+
+  it('refuses domain, delivery and acceptance-event work before the Registry starts', async () => {
+    const registry = new SpaceRegistry(new Context())
+    await expect(registry.rebuildIndex('x')).rejects.toThrow('the space domain is unavailable')
+    expect(() => registry.deliveryBaselineState('p', 'a')).toThrow('the delivery service is unavailable')
+    expect(() => registry.listProjects('s', 'a')).toThrow('space registry is not ready')
+    expect(() => registry.activeVerificationCaseId('t')).toThrow('the verification service is unavailable')
+    expect(() => registry.registerAcceptanceConsumer(AcceptanceConsumerId('c'), async () => {})).toThrow('the acceptance event service is unavailable')
   })
 
   it('opens the Registry only after storage is ready and refuses early work', async () => {
@@ -463,6 +474,103 @@ describe('space ledger', () => {
     expect(favored.page.favorite).toBe(true)
     expect((await space.setArchived(created.id, true)).archived).toBe(true)
     expect((await space.setArchived(created.id, false)).archived).toBe(false)
+  })
+
+  it('resolves a sign-in for an active human member until its original expiry', async () => {
+    const { ctx, space } = await boot()
+    const start = new Date('2026-11-09T00:00:00Z')
+    vi.setSystemTime(start)
+    try {
+      const { id } = await space.createSpace('Peer login')
+      const member = await space.inviteMember(id, null, 'Member', 'member', 'test-password')
+      const { token } = await space.login(id, member.name, 'test-password')
+      const expiresAt = start.getTime() + 12 * 60 * 60 * 1000
+      const peerLogin = space[resolvePeerLogin](token)
+      const uncheckedLogin = space[resolvePeerLogin](token)
+      expect(peerLogin).toMatchObject({ spaceId: id, principalId: member.principalId, expiresAt })
+      expect(space[resolvePeerLogin]('forged-login')).toBeUndefined()
+      const removed = vi.fn()
+      const held = Promise.withResolvers<undefined>()
+      const changed = vi.fn()
+      const failure = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
+      ctx.on('space/member-removed', () => { throw new Error('test listener failed') })
+      ctx.on('space/member-removed', () => held.promise)
+      ctx.on('space/member-removed', removed)
+      ctx.on('space/changed', changed)
+      try {
+        await expect(space.removeMember(id, 'owner', member.principalId)).resolves.toMatchObject({ status: 'removed' })
+        expect(space.snapshot(id).receipts).toContainEqual(expect.objectContaining({ operation: 'remove-member' }))
+        expect(changed).toHaveBeenCalledWith({ spaceId: id, reason: 'member' })
+      } finally {
+        held.resolve(undefined)
+      }
+      await vi.waitFor(() => { expect(failure).toHaveBeenCalledOnce() })
+      failure.mockRestore()
+      expect(removed).toHaveBeenCalledWith({ spaceId: id, principalId: member.principalId })
+      expect(peerLogin?.isCurrent()).toBe(false)
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+      await space.setMember(id, member.principalId, 'member')
+      expect(peerLogin?.isCurrent()).toBe(false)
+      expect(uncheckedLogin?.isCurrent()).toBe(false)
+      vi.setSystemTime(expiresAt - 1)
+      const rejoined = space[resolvePeerLogin](token)
+      expect(rejoined?.isCurrent()).toBe(true)
+      vi.setSystemTime(expiresAt)
+      expect(rejoined?.isCurrent()).toBe(false)
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('rechecks stored Space login expiry, human identity, and roster association', async () => {
+    const { ctx, space } = await boot()
+    try {
+      const { id } = await space.createSpace('Peer login records')
+      const member = await space.inviteMember(id, null, 'Member', 'member', 'test-password')
+      const { token } = await space.login(id, member.name, 'test-password')
+      const hash = createHash('sha256').update(token).digest('hex')
+      const domain = ctx.storageDomain.get(spaceDomainSpec.name)
+      if (domain === undefined) throw new Error('fixture requires an open Space domain')
+      const logins = domain.table('logins')
+      const credentials = domain.table('credentials')
+      const principals = domain.table('principals')
+      const members = domain.table('members')
+      const key = `${id}\0${member.principalId}`
+      const login = loginRecord.parse(logins.get(hash))
+      const credential = credentialRecord.parse(credentials.get(member.principalId))
+      const principal = principalRecord.parse(principals.get(member.principalId))
+      const membership = memberRecord.parse(members.get(key))
+      const original = space[resolvePeerLogin](token)
+      expect(original?.isCurrent()).toBe(true)
+      await logins.put(hash, { ...login, expiresAt: '' })
+      expect(space[resolvePeerLogin](token)?.expiresAt).toBe(Date.parse(login.createdAt) + 12 * 60 * 60 * 1000)
+      await logins.put(hash, { ...login, expiresAt: new Date(Date.parse(login.expiresAt) + 1000).toISOString() })
+      expect(original?.isCurrent()).toBe(false)
+      await logins.put(hash, { ...login, expiresAt: 'invalid' })
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+      await logins.put(hash, { ...login, tokenHash: 'another-hash' })
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+      await logins.put(hash, login)
+      await credentials.put(member.principalId, { ...credential, spaceId: 'another-space' })
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+      await credentials.put(member.principalId, { ...credential, principalId: 'another-member' })
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+      await credentials.put(member.principalId, credential)
+      await principals.put(member.principalId, { ...principal, kind: 'agent' })
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+      await principals.put(member.principalId, principal)
+      await members.put(key, { ...membership, spaceId: 'another-space' })
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+      await members.put(key, { ...membership, principalId: 'another-member' })
+      expect(space[resolvePeerLogin](token)).toBeUndefined()
+      await members.put(key, membership)
+      await logins.delete(hash)
+      expect(original?.isCurrent()).toBe(false)
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it('records receipts, sign-in, work sets, acceptance, and database views', async () => {

@@ -45,7 +45,7 @@ import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, Property
   RemovePropertyDefinitionRequest, AcceptanceRecord, CitationRecord, CredentialRecord,
   PageRevisionsPage, AgentRecord, DatabaseRecord, PageRecord, ProseBlock, RevisionRecord, RunRecord,
   ViewRecord, WorkSetRecord, ProjectApplyRequest, ProjectOverview, PlanApplyRequest, StructuredPlanState,
-  TaskRelationsRequest, TaskRelations, RunWritePreconditions } from '@moonweaveai/dsh-space/types'
+  TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig } from '@moonweaveai/dsh-space/types'
 import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile, resolveInside, writeProjectText } from './mount.ts'
 import { intersectPreset } from './gates.ts'
 import { installSpaceTools } from './execution.ts'
@@ -2350,6 +2350,8 @@ export class SpaceController extends TypertRemoteService {
 
   /**
    * Create or update a named view without replacing other views.
+   * A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config`
+   * keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.
    * @param request - view fields.
    * @returns the stored view.
    */
@@ -2364,7 +2366,8 @@ export class SpaceController extends TypertRemoteService {
     readonly databasePageId: string
     readonly viewId?: string
     readonly name: string
-    readonly kind: 'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'timeline' | 'chart' | 'form' | 'dashboard'
+    readonly kind: string
+    readonly config?: ViewConfig | null
     readonly filterPropertyId: string | null
     readonly filterEquals: string | null
     readonly sortPropertyId: string | null
