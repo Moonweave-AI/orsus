@@ -478,20 +478,20 @@ function EquationBlock({
  * @param props - visible values, selection, and the owning operation.
  * @returns an inline value or its anchored selection menu.
  */
-export function SpaceValuePicker({ value, label, options, locked, embedded = false, t, onSelect }: {
+export function SpaceValuePicker<Id extends string = string>({ value, label, options, locked, embedded = false, t, onSelect }: {
   readonly value: string
   readonly label: string
-  readonly options: readonly { id: string; label: string; icon: React.ReactNode }[]
+  readonly options: readonly { id: Id; label: string; icon: React.ReactNode }[]
   readonly locked: boolean
   readonly embedded?: boolean
   readonly t: SpaceTranslate
-  readonly onSelect: (id: string) => void
+  readonly onSelect: (id: Id) => void
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const selected = options.find(option => option.id === value)
   const matching = options.filter(option => option.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-  const choose = (id: string): void => {
+  const choose = (id: Id): void => {
     onSelect(id)
     setOpen(false)
     setQuery('')

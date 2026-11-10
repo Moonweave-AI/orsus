@@ -4427,8 +4427,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the database and its first view.',
       },
       {
-        signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: \'table\' | \'board\' | \'calendar\' | \'list\' | \'gallery\' | \'timeline\' | \'chart\' | \'form\' | \'dashboard\' readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
-        description: 'Create or update a named view without replacing other views.',
+        signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
+        description: 'Create or update a named view without replacing other views. A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config` keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.',
         parameters: [{ name: 'request', description: 'view fields.' }],
         returns: 'the stored view.',
       },
@@ -5368,10 +5368,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the database and view.',
       },
       {
-        signature: 'async saveView(input: Omit<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\'> & Partial<Pick<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>',
-        description: 'Save one database view. Filtering and sorting do not change page status.',
+        signature: 'async saveView(input: Omit<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'> & Partial<Pick<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>',
+        description: 'Save one database view. Filtering and sorting do not change page status. A kind needs a registered validator and a valid `config`. A `config` equal to the stored one of an unchanged kind skips the property-reference check, so removing a property never blocks rewriting the view.',
         parameters: [{ name: 'input', description: 'view fields.' }, { name: 'viewId', description: 'existing view to update; omitted creates a view.' }, { name: 'actorId', description: 'explicit remote writer; omitted only by already-authorized compound operations.' }],
         returns: 'the stored view.',
+      },
+      {
+        signature: 'registerViewKind(kind: string, spec: ViewKindSpec): () => void',
+        description: 'Add a saved-view kind that the Host accepts on write. Saved views of a kind without a registered validator stay stored unchanged and cannot be rewritten.',
+        parameters: [{ name: 'kind', description: 'lowercase kebab-case kind name; built-in and already registered kinds are refused.' }, { name: 'spec', description: 'configuration validator and property-reference locations.' }],
+        returns: 'disposer that removes the kind; its saved views stay stored.',
       },
       {
         signature: 'async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null, previewId: string | null = null): Promise<PropertyValueResult>',
@@ -13427,6 +13433,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'ViewConfig',
+    declaration: 'export type ViewConfig = {\n    [key: string]: ViewJson;\n};',
+  },
+  {
+    name: 'ViewJson',
+    declaration: 'export type ViewJson = JsonValue;',
+  },
+  {
+    name: 'ViewKindSpec',
+    declaration: 'export interface ViewKindSpec {\n    readonly validate: (config: ViewConfig | null) => string | null;\n    readonly propertyRefPaths?: readonly string[];\n    readonly literalRefs?: readonly string[];\n}',
   },
   {
     name: 'ViewRecord',

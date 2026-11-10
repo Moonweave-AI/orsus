@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
 import { afterEach, expect, it } from 'vitest'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import * as DataFiles from '@moonweaveai/dsh-data-files'
@@ -72,6 +73,110 @@ it('opens authorized source, document, media and unknown files without a narrowe
     if (tab?.body.kind === 'bytes') expect(Buffer.from(tab.body.data, 'base64')).toEqual(bytes)
     else if (tab?.body.kind === 'text') expect(tab.body.text).toBe(bytes.toString('utf8'))
   }
+})
+
+it.each([
+  { name: 'text', original: Buffer.from('Exact earlier text'),
+    body: { kind: 'text', text: 'Exact earlier text' }, writable: true },
+  { name: 'binary', original: Buffer.from([0xff, 0x80, 0x01]),
+    body: { kind: 'bytes', data: '/4AB' }, writable: false },
+  { name: 'truncated', original: Buffer.alloc(1024 * 1024 + 1, 0x61),
+    body: { kind: 'unavailable', reason: 'too-large' }, writable: false },
+])('keeps $name tied to the observed version when disk changes between project reads', async ({ original, body, writable }) => {
+  const { host, store, directory, mountId, first, state } = await dataFixture()
+  const path = join(directory, 'first.txt')
+  const replacement = 'Externally updated source'
+  await writeFile(path, original)
+  await store.browseProject(mountId)
+  const read = host.api.dataRead
+  if (read === undefined) throw new Error('The Data Tree reader was not registered')
+  host.api.dataRead = async (request) => {
+    const result = await read(request)
+    if (!result.ok || result.value.status !== 'resolved') throw new Error('The original version was not read')
+    await writeFile(path, replacement)
+    return result
+  }
+  try { await store.openProjectFile(mountId, 'first.txt') }
+  finally { host.api.dataRead = read }
+  const digest = createHash('sha256').update(original).digest('hex')
+  expect(state()?.tabs[first]).toMatchObject({ body, digest, dataObject: { version: { digest } }, writable })
+  expect(await readFile(path, 'utf8')).toBe(replacement)
+  if (writable) {
+    store.editProjectFile(first, 'Local draft from the earlier version')
+    expect(await store.saveProjectFile(first)).toBe(false)
+    expect(state()?.tabs[first]).toMatchObject({ draft: 'Local draft from the earlier version', saving: false,
+      error: expect.stringContaining('current project object version') })
+    expect(await readFile(path, 'utf8')).toBe(replacement)
+  }
+  await store.discardProjectFile(first)
+  const refreshedDigest = createHash('sha256').update(replacement).digest('hex')
+  expect(state()?.tabs[first]).toMatchObject({ body: { kind: 'text', text: replacement }, draft: null, error: null,
+    digest: refreshedDigest, dataObject: { version: { digest: refreshedDigest } }, writable: true })
+})
+
+it('does not open an observed source if the linked mount is detached before presentation', async () => {
+  const { host, store, directory, spaceId, mountId, first, state } = await dataFixture()
+  await store.browseProject(mountId)
+  const read = host.api.dataRead
+  if (read === undefined) throw new Error('The Data Tree reader was not registered')
+  host.api.dataRead = async (request) => {
+    const result = await read(request)
+    if (!result.ok || result.value.status !== 'resolved') throw new Error('The authorized version was not read')
+    const detached = await host.api.detachMount({ mountId })
+    if (!detached.ok) throw new Error(detached.error.message)
+    return result
+  }
+  try { await store.openProjectFile(mountId, 'first.txt') }
+  finally { host.api.dataRead = read }
+  expect(state()).toMatchObject({ selected: null, tabs: {}, error: 'The linked project is not authorized on this host.' })
+  expect(state()?.tabs[first]).toBeUndefined()
+  expect(host.space.snapshot(spaceId).mounts.find(mount => mount.id === mountId)?.status).toBe('detached')
+  expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('First source')
+})
+
+it('requires project access to adopt a file and confirmation to write it', async () => {
+  const { host, store, directory, spaceId } = await fixture()
+  const path = join(directory, 'first.txt')
+  const member = await host.space.inviteMember(spaceId, 'owner', 'Project reader', 'member', 'reader-fixture-password')
+  const reader = new SpaceScreenStore(host.api)
+  await reader.selectSpace(spaceId)
+  await reader.login('Project reader', 'reader-fixture-password')
+  expect(reader.getSnapshot().actorId).toBe(member.principalId)
+  await reader.adopt('first.txt')
+  expect(reader.getSnapshot()).toMatchObject({ pageId: null, error: 'The linked project is not authorized on this host.' })
+  expect(host.space.snapshot(spaceId).pages).toEqual([])
+
+  await store.adopt('first.txt')
+  const pageId = store.getSnapshot().pageId
+  if (pageId === null) throw new Error('The adopted page was not opened')
+  const firstRevision = host.space.resolveReadableRevision(pageId, 'owner')
+  if (firstRevision === undefined) throw new Error('The adopted revision was not saved')
+  expect(host.space.getPage(pageId)).toMatchObject({ title: 'first.txt', bodyKind: 'mount-file', mountRelativePath: 'first.txt' })
+  expect(firstRevision).toMatchObject({ text: 'First source', digest: createHash('sha256').update('First source').digest('hex') })
+
+  const space = host.space.getSpace(spaceId)
+  if (space === undefined) throw new Error('The project space was not saved')
+  const settings = await host.api.updateSettings({ spaceId, expectedRevision: space.settings.revision,
+    confirm: { ...space.settings.confirm, edit: 'confirm' } })
+  expect(settings.ok).toBe(true)
+  await store.refresh()
+  const changed = 'Reviewed mounted edit'
+  expect(await store.saveDocument(pageId, changed, [], firstRevision.id)).toBe(false)
+  const confirmation = store.getSnapshot().confirmation
+  if (confirmation === null) throw new Error('The mounted edit did not offer confirmation')
+  expect(confirmation.kind).toBe('edit')
+  expect(host.space.snapshot(spaceId).previews).toContainEqual(expect.objectContaining({ id: confirmation.previewId, status: 'open' }))
+  expect(await readFile(path, 'utf8')).toBe('First source')
+  expect(host.space.getPage(pageId)?.headRevisionId).toBe(firstRevision.id)
+
+  await store.confirmOperation()
+  expect(store.getSnapshot()).toMatchObject({ confirmation: null, documentDrafts: {} })
+  expect(await readFile(path, 'utf8')).toBe(changed)
+  expect(host.space.listRevisions(pageId)).toMatchObject([
+    { id: firstRevision.id, text: 'First source' },
+    { text: changed, digest: createHash('sha256').update(changed).digest('hex') },
+  ])
+  expect(host.space.snapshot(spaceId).previews).toContainEqual(expect.objectContaining({ id: confirmation.previewId, status: 'consumed' }))
 })
 
 it('downloads original bytes beyond the inline preview budget and rejects a changed source', async () => {

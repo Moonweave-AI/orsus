@@ -5,6 +5,7 @@ import { spaceAdapter } from '@moonweaveai/dsh-data-sources/src/space.ts'
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
@@ -16,6 +17,8 @@ import SpaceRegistry from '@moonweaveai/dsh-space'
 import { contentReferenceLink, parseContentReferenceLink, pageReferences } from '@moonweaveai/dsh-space/references'
 import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
 import AgentRegistry from '@moonweaveai/dsh-agent'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
@@ -28,13 +31,16 @@ import { ApprovalRequestId } from '@moonweaveai/dsh-user-approval/types'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import * as SessionTurnOutline from '@moonweaveai/dsh-session-turn-outline'
 import { titleProjectionDefinition } from '@moonweaveai/dsh-session-title'
-import { createAssistantMessage, createToolResultMessage, freezeMessage, MessageId, ToolCallId } from '@moonweaveai/dsh-llm'
+import { createAssistantMessage, createToolResultMessage, freezeMessage, MessageId, ToolCallId, type GenerateOptions } from '@moonweaveai/dsh-llm'
+import PermissionPresets from '@moonweaveai/dsh-permission-presets'
+import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
 import type { PeerId, RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import { assistantReplyText, BODY_WITHHELD, commentPrompt, REPLY_CLOSING } from '../src/prompt.ts'
 import { embeddedInputResources } from '../src/input.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface PrincipalMap {
@@ -51,7 +57,7 @@ afterEach(async () => {
   }
 })
 
-async function boot(config: Config = {}) {
+async function boot(config: Config = {}, withAgentLoop = false) {
   const root = await mkdtemp(join(tmpdir(), 'cantilune-space-host-'))
   const ctx = new Context()
   resources.push({ ctx, root })
@@ -64,8 +70,11 @@ async function boot(config: Config = {}) {
   await ctx.plugin(DataTree)
   await ctx.plugin(ProjectGraph)
   ctx.effect(() => ctx.dataTree.register(spaceAdapter(ctx)))
-  await ctx.plugin(SystemPrompt, {})
-  await ctx.plugin(ToolRuntime)
+  if (withAgentLoop) await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
+  else {
+    await ctx.plugin(SystemPrompt, {})
+    await ctx.plugin(ToolRuntime)
+  }
   await ctx.plugin(CantiluneToolRegistry)
   for (const provider of [CantiluneSpace, CantiluneContent, CantiluneWork, CantiluneAgency]) await ctx.plugin(provider)
   await ctx.plugin(SpaceController, config)
@@ -506,6 +515,50 @@ describe('space file commands', () => {
     expect(space.listRevisions(adopted.page.id)).toHaveLength(2)
   })
 
+  it('restores retained mounted text only while the current file still matches its head', async () => {
+    const { ctx, root, controller, space } = await boot()
+    const folder = join(root, 'restore-project')
+    await mkdir(folder)
+    const path = join(folder, 'notes.txt')
+    const binaryPath = join(folder, 'measurement.bin')
+    await writeFile(path, 'Original measurement')
+    await writeFile(binaryPath, Buffer.from([0, 7, 128, 255]))
+    const workspace = await ctx.workspaceRegistry.create(folder, 'Measurements')
+    const created = await controller.createSpace({ title: 'Restoration', mountWorkspaceId: workspace.id })
+    const adopted = await controller.adopt({ actorId: 'owner', spaceId: created.space.id, relativePath: 'notes.txt', title: 'Notes' })
+    const binary = await controller.adopt({ actorId: 'owner', spaceId: created.space.id, relativePath: 'measurement.bin', title: 'Binary measurement' })
+    const pageId = adopted.page.id
+    const saved = await controller.saveMount({ pageId, actorId: 'owner', expectedHeadId: adopted.revision.id, text: 'New measurement' })
+    if (saved.revision === null) throw new Error('The mounted edit was not stored')
+    const restore = { pageId, actorId: 'owner', revisionId: adopted.revision.id, expectedHeadId: saved.revision.id }
+    expect(await controller.readBody({ pageId, revisionId: adopted.revision.id }))
+      .toMatchObject({ kind: 'text', text: 'Original measurement' })
+    await expect(controller.readBody({ pageId, revisionId: binary.revision.id }))
+      .rejects.toThrow('the requested revision does not belong to this page')
+    await expect(controller.restore({ ...restore, revisionId: binary.revision.id }))
+      .rejects.toThrow('this mounted revision has no retained text to restore')
+    await expect(controller.restore({
+      ...restore, pageId: binary.page.id, expectedHeadId: binary.revision.id, revisionId: binary.revision.id,
+    }))
+      .rejects.toThrow('this mounted revision has no retained text to restore')
+    await writeFile(binaryPath, Buffer.from([0, 7, 128, 254]))
+    await expect(controller.readBody({ pageId: binary.page.id, revisionId: binary.revision.id }))
+      .rejects.toThrow('the mounted file no longer matches this revision')
+
+    await writeFile(path, 'External measurement')
+    await expect(controller.restore(restore)).rejects.toMatchObject({ name: 'SpaceRevisionConflictError' })
+    expect(await readFile(path, 'utf8')).toBe('External measurement')
+    expect(space.listRevisions(pageId).map(revision => revision.id)).toEqual([adopted.revision.id, saved.revision.id])
+
+    await writeFile(path, 'New measurement')
+    const restored = await controller.restore(restore)
+    expect(restored).toMatchObject({ previewId: null, revision: { id: expect.any(String), text: 'Original measurement' } })
+    expect(await readFile(path, 'utf8')).toBe('Original measurement')
+    expect(space.getPage(pageId)?.headRevisionId).toBe(restored.revision?.id)
+    expect(space.listRevisions(pageId).map(revision => revision.id))
+      .toEqual([adopted.revision.id, saved.revision.id, restored.revision?.id])
+  })
+
   it('returns uploaded bytes and text, keeps revision history, and refuses stale edits', async () => {
     const { controller, space } = await boot()
     const created = await controller.createSpace({ title: 'Files' })
@@ -525,6 +578,101 @@ describe('space file commands', () => {
     await controller.untrashPage({ pageId: page.page.id })
     expect(space.getPage(page.page.id)?.lifecycle).toBe('active')
   })
+})
+
+it('paginates retained revision metadata and enforces a pinned reader grant', async () => {
+  const { controller, space } = await boot({ revisionPageLimit: 1 })
+  const created = await controller.createSpace({ title: 'Retained revisions' })
+  const first = await controller.createPage({ spaceId: created.space.id, title: 'Measurements',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'First measurement' })
+  const pageId = first.page.id
+  const edited = await controller.saveText({ pageId, actorId: 'owner', expectedHeadId: first.revision.id, text: 'Second measurement' })
+  if (edited.revision === null) throw new Error('The edit was not stored')
+  const second = edited.revision
+  const head = controller.pageRevisions({ pageId, actorId: 'owner' })
+  expect(head).toMatchObject({ items: [{ id: second.id, sequence: second.sequence }], nextBeforeSequence: second.sequence })
+  const history = controller.pageRevisions({ pageId, actorId: 'owner', beforeSequence: head.nextBeforeSequence })
+  expect(history).toMatchObject({ items: [{ id: first.revision.id }], nextBeforeSequence: null })
+  expect(history.items[0]).not.toHaveProperty('text')
+  expect(history.items[0]).not.toHaveProperty('blocks')
+
+  await space.setMember(created.space.id, 'pinned-reader', 'guest')
+  await space.updatePage(pageId, { aclMode: 'restrict' })
+  const grant = { pageId, actorId: 'owner', granteePrincipalId: 'pinned-reader', actions: ['read'] as const,
+    pinRevisionId: first.revision.id, expiresAt: null, previewId: null }
+  const previewId = await space.share(grant)
+  if (previewId !== null) await space.share({ ...grant, previewId })
+  const reader = { pageId, actorId: 'pinned-reader' }
+  expect(controller.pageRevisions(reader)).toEqual(history)
+  expect(controller.pageRevision({ ...reader, revisionId: first.revision.id }).revision.text).toBe('First measurement')
+  const unavailable = { code: 'page/forbidden', message: 'the requested page revision is unavailable' }
+  expect(() => controller.pageRevision({ ...reader, revisionId: second.id })).toThrow(expect.objectContaining(unavailable))
+  expect(() => controller.pageRevision({ ...reader, revisionId: 'missing-revision' })).toThrow(expect.objectContaining(unavailable))
+  await space.removeMember(created.space.id, 'owner', reader.actorId)
+  expect(() => controller.pageRevision({ ...reader, revisionId: first.revision.id })).toThrow(expect.objectContaining(unavailable))
+  expect(() => controller.pageRevisions(reader)).toThrow(expect.objectContaining({ code: 'page/forbidden' }))
+})
+
+it('pages retained task outputs and distinguishes stale history from revoked access', async () => {
+  const { controller, space } = await boot({ revisionPageLimit: 1, autoReview: false })
+  const created = await controller.createSpace({ title: 'Output versions' })
+  const task = await controller.createPage({ spaceId: created.space.id, title: 'Compare measurements',
+    kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  const output = await controller.createPage({ spaceId: created.space.id, title: 'Output report',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'First report' })
+  const taskId = task.page.id
+  const pageId = output.page.id
+  await controller.saveTask({ pageId: taskId, expectedRevision: 1, objective: 'Submit the checked report', outputPageId: pageId })
+  await controller.transitionTask({ pageId: taskId, status: 'queued', actorId: 'owner' })
+  const { run } = await space.startRun({ taskPageId: taskId, ownerPrincipalId: 'owner',
+    readablePageIds: [pageId], toolPreset: 'read-only' })
+  const register = (revisionId: string) => space.registerRunArtifacts(run.id, 'owner',
+    [{ kind: 'page', pageId, revisionId, version: revisionId, evidence: 'Retain the exact report' }])
+  await register(output.revision.id)
+  const save = async (expectedHeadId: string, text: string) => {
+    const next = await controller.saveText({ pageId, actorId: 'owner', expectedHeadId, text })
+    if (next.revision === null) throw new Error('The report revision was not stored')
+    await register(next.revision.id)
+    return next.revision.id
+  }
+  const second = await save(output.revision.id, 'Second report')
+  const selected = await save(second, 'Selected report')
+  await controller.submitRun({ runId: run.id })
+  expect(space.getTaskEvidenceCandidate(taskId, 'owner')?.artifacts).toMatchObject([{ pageId, revisionId: selected }])
+
+  const actorId = 'history-reader'
+  await space.setMember(created.space.id, actorId, 'member')
+  const request = { taskId, actorId }
+  const firstPage = controller.taskOutputHistory(request)
+  expect(firstPage.items).toHaveLength(1)
+  const cursor = firstPage.nextCursor
+  if (cursor === null) throw new Error('The historical report requires a continuation cursor')
+  const secondPage = controller.taskOutputHistory({ ...request, cursor })
+  expect(secondPage.items).toHaveLength(1)
+  expect(secondPage.nextCursor).toBeNull()
+  const history = [...firstPage.items, ...secondPage.items]
+  expect(history.map(item => item.revisionId).toSorted()).toEqual([output.revision.id, second].toSorted())
+  for (const item of history) expect(item).toMatchObject({ pageId, selected: false, workingCopyChanged: true })
+  expect(controller.pageRevision({ pageId, revisionId: output.revision.id, actorId }).revision.text).toBe('First report')
+  expect(() => controller.taskOutputHistory({ ...request, cursor: 'unrecognized-history-cursor' }))
+    .toThrow(expect.objectContaining({ code: 'page/revision-conflict' }))
+
+  await space.removeMember(created.space.id, 'owner', actorId)
+  const unavailable = { code: 'space/forbidden', message: 'This history is no longer available to the current reader.' }
+  expect(() => controller.taskOutputHistory({ ...request, cursor })).toThrow(expect.objectContaining(unavailable))
+
+  const disposable = await controller.createPage({ spaceId: created.space.id, title: 'Unrelated draft',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Disposable text' })
+  await controller.trashPage({ pageId })
+  const draftTrash = await controller.trashPage({ pageId: disposable.page.id })
+  const lastTrashed = draftTrash.page.trashedAt
+  if (lastTrashed === null) throw new Error('The draft did not enter the trash')
+  const afterRetention = new Date(Date.parse(lastTrashed) + 31 * 24 * 60 * 60 * 1000).toISOString()
+  expect(await controller.sweepTrash({ spaceId: created.space.id, now: afterRetention })).toEqual({ purged: 1 })
+  expect(space.getPage(pageId)?.lifecycle).toBe('trashed')
+  expect(await controller.readBody({ pageId, revisionId: output.revision.id })).toMatchObject({ kind: 'text', text: 'First report' })
+  expect(await controller.readBody({ pageId: disposable.page.id, revisionId: disposable.revision.id }))
+    .toEqual({ kind: 'unavailable', reason: 'purged' })
 })
 
 it('acknowledges persisted task revisions and broadcasts only accepted agreement edits', async () => {
@@ -552,6 +700,312 @@ it('acknowledges persisted task revisions and broadcasts only accepted agreement
   expect(published.at(-1)).toEqual({ spaceId: created.space.id, revision: 3,
     objective: 'Compare sources', acceptanceCriteria: 'Cite each source' })
   expect(published).toHaveLength(2)
+})
+
+it('stores a nested task plan and recalculates progress after accepting and dropping items', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Measurement plan' })
+  const createTask = (title: string) => controller.createPage({ spaceId: created.id, title,
+    kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  const task = await createTask('Validate the result')
+  const prerequisite = await createTask('Collect the raw measurements')
+  const request = {
+    taskPageId: task.page.id,
+    items: [
+      { title: 'Review', weight: 0, countable: false, parentIndex: null, orderKey: '1' },
+      { title: 'Compare measurements', weight: 2, countable: true, parentIndex: 0, orderKey: '2' },
+      { title: 'Check the optional source', weight: 3, countable: true, parentIndex: 0, orderKey: '3' },
+    ],
+    dependsOn: [prerequisite.page.id],
+  }
+  expect(await controller.savePlan(request)).toEqual({ planRevision: 1 })
+  const items = () => space.snapshot(created.id).planItems.filter(item => item.taskPageId === task.page.id)
+  const [parent, accepted, dropped] = items().toSorted((a, b) => a.orderKey.localeCompare(b.orderKey))
+  if (parent === undefined || accepted === undefined || dropped === undefined) throw new Error('The plan items were not stored')
+  expect(accepted.parentItemId).toBe(parent.id)
+  expect(dropped.parentItemId).toBe(parent.id)
+  expect(await controller.acceptPlanItem({ itemId: accepted.id, acceptedBy: 'owner' })).toEqual({ itemId: accepted.id })
+  expect(space.snapshot(created.id).planProgress).toMatchObject({ accepted: 2, planned: 5, ratio: 0.4 })
+  expect(await controller.dropPlanItem({ itemId: dropped.id })).toEqual({ itemId: dropped.id })
+  await expect(controller.acceptPlanItem({ itemId: dropped.id, acceptedBy: 'owner' })).rejects.toThrow('a dropped plan item cannot be accepted')
+  await expect(controller.savePlan({ taskPageId: prerequisite.page.id, items: [], dependsOn: [task.page.id] }))
+    .rejects.toThrow('dependency cycle')
+  expect(items()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: accepted.id, state: 'accepted', acceptedBy: 'owner', acceptedAt: expect.any(String) }),
+    expect.objectContaining({ id: dropped.id, state: 'dropped', countable: false }),
+  ]))
+  const saved = space.snapshot(created.id)
+  expect(saved.planProgress).toMatchObject({ accepted: 2, planned: 2, ratio: 1 })
+  expect(saved.taskMeta.find(item => item.pageId === task.page.id)).toMatchObject({ planRevision: 1 })
+})
+
+it('pauses, resumes, and retries a task in the same retained Session', async () => {
+  const { ctx, root, controller, space } = await boot({ autoReview: false }, true)
+  const adapter = new class extends MockAdapter {
+    override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'fixture', name: 'Fixture model' }]) }
+  }(['hang', 'hang', 'hang', 'hang', 'hang'])
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } } })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const { sessionId } = await sessions.create({})
+  const agent = ctx.agents.get(sessionId)
+  if (agent === undefined) throw new Error('The task Session was not published')
+  const { space: created } = await controller.createSpace({ title: 'Execution lifecycle' })
+  const member = await space.upsertAgent({ spaceId: created.id, name: 'Analyst', duty: 'Measure', instructions: 'Use the fixed source.',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const task = await controller.createPage({ spaceId: created.id, title: 'Check measurements', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Measure the reference twice.' })
+  await controller.saveTask({ pageId: task.page.id, expectedRevision: 1,
+    objective: 'Verify the reading', acceptanceCriteria: 'Include the replacement measurement' })
+  const transition = (status: Parameters<typeof controller.transitionTask>[0]['status']) =>
+    controller.transitionTask({ pageId: task.page.id, status, actorId: 'owner' })
+  await transition('queued')
+  await expect(transition('done')).rejects.toThrow('accept the submitted run')
+  await expect(transition('review')).rejects.toThrow('submit the current run')
+  await expect(transition('cancelled')).rejects.toThrow('cancel the task with an explicit reason')
+  await expect(transition('running')).rejects.toThrow('start a task run before changing its execution stage')
+  const start = () => controller.startRun({ taskPageId: task.page.id, ownerPrincipalId: member.id, actorId: 'owner',
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId })
+  const first = await start()
+  expect(first.run).toMatchObject({ sessionId, phase: 'running', attempt: 1 })
+
+  const halt = async (status: 'paused' | 'waiting' | 'failed', calls: number) => {
+    await expect.poll(() => adapter.requests.length).toBe(calls)
+    expect((await transition(status)).page.status).toBe(status)
+    expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+    await agent.whenIdle()
+    expect(space.getRun(first.run.id).phase).toBe(status)
+  }
+  await halt('paused', 1)
+  expect((await transition('running')).page.status).toBe('running')
+  await halt('waiting', 2)
+  expect((await transition('running')).page.status).toBe('running')
+  await halt('failed', 3)
+  await expect.poll(() => space.getRun(first.run.id)).toMatchObject({ sessionId, endedAt: expect.any(String),
+    sessionSeqTo: expect.any(Number),
+    failure: { code: 'manual', message: 'The task was marked failed by owner.' } })
+  expect(agent.session.deriveMessages().filter(message => message.role === 'user'
+    && message.content.some(part => part.type === 'text' && part.text.startsWith('Resume the task from its saved work set'))))
+    .toHaveLength(2)
+
+  await transition('rework')
+  await transition('queued')
+  const second = await start()
+  expect(second.run).toMatchObject({ sessionId, attempt: 2 })
+  await expect.poll(() => adapter.requests.length).toBe(4)
+  const evidence = await controller.createPage({ spaceId: created.id, title: 'Replacement measurement',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'The replacement measurement is 3 ms.' })
+  await space.appendOutput(second.run.id, evidence.revision.id)
+  expect((await controller.submitRun({ runId: second.run.id })).run).toMatchObject({
+    sessionId, phase: 'submitted', outputRevisionIds: [evidence.revision.id],
+  })
+  expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+  await agent.whenIdle()
+  const accepted = await controller.acceptRun({ runId: second.run.id, acceptedBy: 'owner', basis: 'Verified the replacement measurement.' })
+  expect(accepted.acceptance).toMatchObject({ runId: second.run.id, acceptedBy: 'owner', basis: 'Verified the replacement measurement.' })
+  expect(space.getPage(task.page.id)?.status).toBe('done')
+  expect(await controller.reopenTask({ pageId: task.page.id, reason: 'Check a later reference.' })).toEqual({ pageId: task.page.id })
+  expect(space.getPage(task.page.id)?.status).toBe('queued')
+  expect(space.snapshot(created.id).taskMeta.find(meta => meta.pageId === task.page.id)).toMatchObject({
+    reopenReason: 'Check a later reference.', acceptedRunId: null,
+  })
+  const third = await start()
+  await expect.poll(() => adapter.requests.length).toBe(5)
+  expect(await controller.cancelTask({ pageId: task.page.id, actorId: 'owner', reason: 'Use the accepted measurement.' }))
+    .toEqual({ pageId: task.page.id })
+  expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
+  await agent.whenIdle()
+  await expect.poll(() => space.getRun(third.run.id)).toMatchObject({
+    attempt: 3, sessionId, phase: 'cancelled', endedAt: expect.any(String), sessionSeqTo: expect.any(Number),
+  })
+  expect(space.getPage(task.page.id)?.status).toBe('cancelled')
+  expect(adapter.requests.map(request => request.sessionId)).toEqual([sessionId, sessionId, sessionId, sessionId, sessionId])
+})
+
+async function runScriptedTaskTools(
+  ctx: Context, root: string, adapter: MockAdapter, taskPageId: string, ownerPrincipalId: string,
+  readablePageIds: readonly string[] = [], actorId = 'owner',
+) {
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } } })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const { sessionId } = await sessions.create({})
+  const { run } = await ctx.spaceController.startRun({ taskPageId, ownerPrincipalId, actorId,
+    readablePageIds, toolPreset: 'workspace-write', sessionId })
+  const agent = ctx.agents.get(sessionId)
+  if (agent === undefined) throw new Error('The task Session was not published')
+  await expect.poll(() => agent.status, { timeout: 3_000 }).toBe('idle')
+  await agent.whenIdle()
+  await ctx.sessionPersistence.flush()
+  await using stored = await ctx.sessionPersistence.open(sessionId, 'read')
+  const { events } = await stored.read()
+  const results = events.filter(event => event.type === 'tool/result').map(event => event.data.message)
+  return { sessionId, run, results }
+}
+
+it('reads a pinned task input and writes only delegated outputs during the active attempt', async () => {
+  const { ctx, root, controller, space } = await boot({ autoReview: false }, true)
+  const { space: created } = await controller.createSpace({ title: 'Delegated measurements' })
+  const editor = await space.inviteMember(created.id, 'owner', 'Task editor', 'member', 'editor-fixture-password')
+  const member = await space.upsertAgent({ spaceId: created.id, name: 'Analyst', duty: 'Measure', instructions: 'Use the fixed source.',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', readableScope: 'selected', writableScope: 'selected',
+    mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const page = (title: string, text: string, kind: 'content' | 'task' = 'content') =>
+    controller.createPage({ spaceId: created.id, title, kind, bodyKind: 'prose', mediaType: 'text/plain', text })
+  const input = await page('Read-only source', 'Original measurement')
+  const unrelated = await page('Undelegated page', 'Other measurements')
+  const output = await page('Output destination', 'Draft output')
+  const task = await page('Check measurements', 'Measure the fixed source.', 'task')
+  await controller.saveTask({ pageId: task.page.id, expectedRevision: 1, outputPageId: output.page.id,
+    objective: 'Verify the reading', acceptanceCriteria: 'Store the checked measurement' })
+  await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: 'owner' })
+  for (const pageId of [output.page.id, task.page.id]) {
+    const grant = { pageId, actorId: 'owner', granteePrincipalId: editor.principalId, actions: ['read', 'write'] as const,
+      expiresAt: null, previewId: null }
+    const previewId = await space.share(grant)
+    if (previewId !== null) await space.share({ ...grant, previewId })
+  }
+
+  using database = new DatabaseSync(join(root, 'space.sqlite'), { readOnly: true })
+  const writeAudits = database.prepare(`SELECT key, json_extract(value, '$.action') AS action,
+    json_extract(value, '$.pageId') AS pageId, json_extract(value, '$.detail') AS detail, json_extract(value, '$.actorId') AS actorId
+    FROM u_space_audits WHERE json_extract(value, '$.spaceId') = ?
+      AND json_extract(value, '$.action') IN ('write-page', 'create-page') ORDER BY action, detail`)
+  const initialAuditKeys = new Set(writeAudits.all(created.id).map(row => row.key))
+
+  const write = (pageId: string, revisionId: string, text: string) => ({ page_id: pageId, expected_head_id: revisionId, text })
+  const adapter = new class extends MockAdapter {
+    override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'fixture', name: 'Fixture model' }]) }
+    override async * stream(options: GenerateOptions) {
+      if (this.requests.length === 0) {
+        await controller.saveText({ pageId: input.page.id, expectedHeadId: input.revision.id,
+          text: 'New measurement outside this attempt', actorId: 'owner' })
+      }
+      if (this.requests.length === 6) {
+        expect(await space.revoke(output.page.id, editor.principalId)).toBe(true)
+      }
+      yield* super.stream(options)
+    }
+  }([
+    toolCallResponse('read-pinned', 'space_read', { page_id: input.page.id }),
+    toolCallResponse('read-outside', 'space_read', { page_id: unrelated.page.id }),
+    toolCallResponse('write-input', 'space_write', write(input.page.id, input.revision.id, 'Do not change the source')),
+    toolCallResponse('write-output', 'space_write', write(output.page.id, output.revision.id, 'Checked measurement')),
+    toolCallResponse('blank-title', 'space_create', { parent_page_id: output.page.id, title: ' ', text: 'Discard this' }),
+    toolCallResponse('create-output', 'space_create', { parent_page_id: output.page.id, title: 'Supporting detail', text: 'Checked twice' }),
+    toolCallResponse('create-after-revocation', 'space_create', {
+      parent_page_id: output.page.id, title: 'Detail after revocation', text: 'Do not create this',
+    }),
+    toolCallResponse('wait-attempt', 'space_run_status', { phase: 'waiting', message: 'Wait for a follow-up measurement.' }),
+    toolCallResponse('write-while-waiting', 'space_write', write(output.page.id, output.revision.id, 'Do not overwrite')),
+    textResponse('The result and supporting detail are recorded.'),
+  ])
+  const { sessionId, run, results } = await runScriptedTaskTools(ctx, root, adapter, task.page.id, member.id,
+    [input.page.id], editor.principalId)
+
+  expect(results.map(result => [result.source.callId, result.isError === true])).toEqual([
+    ['read-pinned', false], ['read-outside', true], ['write-input', true], ['write-output', false],
+    ['blank-title', true], ['create-output', false], ['create-after-revocation', true],
+    ['wait-attempt', false], ['write-while-waiting', true],
+  ])
+  const resultText = (callId: string) => results.find(result => result.source.callId === callId)?.content
+  expect(resultText('read-pinned')).toEqual([{ type: 'text', text: JSON.stringify({
+    pageId: input.page.id, revisionId: input.revision.id,
+    body: { kind: 'text', text: 'Original measurement', mediaType: 'text/plain' },
+  }) }])
+  expect(resultText('read-outside')).toContainEqual({ type: 'text', text: expect.stringContaining('outside the current authorized execution scope') })
+  expect(resultText('write-input')).toContainEqual({ type: 'text', text: expect.stringContaining('outside the current authorized execution scope') })
+  expect(resultText('blank-title')).toContainEqual({ type: 'text', text: expect.stringContaining('an output page needs a title') })
+  expect(resultText('create-after-revocation')).toContainEqual({
+    type: 'text', text: expect.stringContaining('outside the current authorized execution scope'),
+  })
+  expect(resultText('write-while-waiting')).toContainEqual({ type: 'text', text: expect.stringContaining('no longer accepts model operations') })
+  expect(space.getTaskEvidenceReads(run.id, 'owner')).toMatchObject([{
+    reference: { target: { sourceKind: 'space', scopeId: created.id, objectId: input.page.id },
+      selection: { mode: 'pinned', versionId: input.revision.id } },
+    sessionId, toolCallId: 'read-pinned',
+  }])
+  expect(await controller.readBody({ pageId: input.page.id }))
+    .toMatchObject({ kind: 'text', text: 'New measurement outside this attempt' })
+  expect(await controller.readBody({ pageId: unrelated.page.id }))
+    .toMatchObject({ kind: 'text', text: 'Other measurements' })
+  const updated = space.resolveReadableRevision(output.page.id, 'owner')
+  expect(updated).toMatchObject({ text: 'Checked measurement', authorPrincipalId: editor.principalId })
+  if (updated === undefined) throw new Error('The delegated output revision was not saved')
+  const children = space.listPages(created.id).filter(item => item.parentId === output.page.id)
+  expect(children).toMatchObject([{ title: 'Supporting detail' }])
+  const [child] = children
+  if (child === undefined) throw new Error('The delegated output child was not created')
+  expect(space.resolveReadableRevision(child.id, 'owner')).toMatchObject({ text: 'Checked twice' })
+  expect(space.getRun(run.id)).toMatchObject({ sessionId, phase: 'waiting',
+    outputRevisionIds: [updated.id, child.headRevisionId], artifacts: [] })
+
+  const persisted = writeAudits.all(created.id).filter(row => !initialAuditKeys.has(row.key))
+  expect(persisted).toMatchObject([
+    { action: 'create-page', actorId: member.id, pageId: child.id, detail: 'Supporting detail' },
+    { action: 'create-page', actorId: editor.principalId, pageId: child.id, detail: 'succeeded: page created' },
+    { action: 'write-page', actorId: member.id, pageId: output.page.id, detail: `Saved revision ${updated.id}` },
+  ])
+  const activity = space.teamActivity({ spaceId: created.id, actorId: 'owner', memberId: member.id, limit: 20, cursor: null })
+    .items.filter(item => item.action === 'write-page' || item.action === 'create-page')
+  expect(activity).toHaveLength(2)
+  expect(activity).toEqual(expect.arrayContaining([
+    expect.objectContaining({ action: 'create-page', actorId: member.id, target: expect.objectContaining({ pageId: child.id }) }),
+    expect.objectContaining({ action: 'write-page', actorId: member.id, target: expect.objectContaining({ pageId: output.page.id }) }),
+  ]))
+  expect(adapter.requests).toHaveLength(10)
+  expect(adapter.requests.every(request => request.sessionId === sessionId)).toBe(true)
+})
+
+it('delivers a task tool message only to the selected human collaborator', async () => {
+  const { ctx, root, controller, space } = await boot({ autoReview: false }, true)
+  const { space: created } = await controller.createSpace({ title: 'Measurement review' })
+  const reviewer = await space.inviteMember(created.id, 'owner', 'Reviewer', 'admin', 'reviewer-fixture-password')
+  const other = await space.inviteMember(created.id, 'owner', 'Another reviewer', 'admin', 'other-fixture-password')
+  const member = await space.upsertAgent({ spaceId: created.id, name: 'Analyst', duty: 'Measure', instructions: 'Report progress.',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', collaboratorIds: [reviewer.principalId],
+    mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const task = await controller.createPage({ spaceId: created.id, title: 'Check measurements', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Report the latest measurement.' })
+  await controller.saveTask({ pageId: task.page.id, expectedRevision: 1, objective: 'Request a human check' })
+  await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: 'owner' })
+
+  const message = 'The measurement is ready to check.'
+  const adapter = new class extends MockAdapter {
+    override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'fixture', name: 'Fixture model' }]) }
+  }([
+    toolCallResponse('list-peers', 'space_collaborators', {}),
+    toolCallResponse('outside-peer', 'space_collaborate', { member_id: other.principalId, message }),
+    toolCallResponse('blank-message', 'space_collaborate', { member_id: reviewer.principalId, message: ' ' }),
+    toolCallResponse('notify-peer', 'space_collaborate', { member_id: reviewer.principalId, message }),
+    toolCallResponse('delegate-disabled', 'space_delegate', { member_id: reviewer.principalId, instruction: 'Start a new task.' }),
+    textResponse('I asked the selected reviewer for feedback.'),
+  ])
+  const { results } = await runScriptedTaskTools(ctx, root, adapter, task.page.id, member.id)
+  expect(results.map(result => [result.source.callId, result.isError === true])).toEqual([
+    ['list-peers', false], ['outside-peer', true], ['blank-message', true], ['notify-peer', false], ['delegate-disabled', true],
+  ])
+  const resultText = (callId: string) => results.find(result => result.source.callId === callId)?.content
+  const roster = resultText('list-peers')?.[0]
+  if (roster?.type !== 'text') throw new Error('The collaborator list was not returned as text')
+  expect(JSON.parse(roster.text)).toMatchObject([{ id: reviewer.principalId, kind: 'human', name: 'Reviewer' }])
+  expect(resultText('outside-peer')).toContainEqual({ type: 'text', text: expect.stringContaining('select an active collaborator') })
+  expect(resultText('blank-message')).toContainEqual({ type: 'text', text: expect.stringContaining('a collaborator message needs text') })
+  expect(resultText('notify-peer')).toEqual([{ type: 'text', text: JSON.stringify({ delivered: true, sessionId: null }) }])
+  expect(resultText('delegate-disabled')).toContainEqual({ type: 'text', text: expect.stringContaining('does not allow agent-started tasks') })
+  expect(space.snapshot(created.id, reviewer.principalId).notices).toMatchObject([
+    { kind: 'mention', pageId: task.page.id, recipientPrincipalId: reviewer.principalId, summary: message },
+  ])
+  expect(space.snapshot(created.id, other.principalId).notices).toEqual([])
+  expect(space.listPages(created.id).filter(page => page.kind === 'task').map(page => page.id)).toEqual([task.page.id])
 })
 
 it('refuses a task start without an executable session before creating a run', async () => {
@@ -618,6 +1072,25 @@ it('updates a named database view without creating another view', async () => {
   await expect(controller.saveView({ actorId: 'uninvited', spaceId: created.space.id, databasePageId: page.page.id, viewId: database.view.id, name: 'Unauthorized', kind: 'table', filterPropertyId: null, filterEquals: null, sortPropertyId: null })).rejects.toMatchObject({ code: 'page/forbidden' })
   expect(space.snapshot(created.space.id).views).toHaveLength(1)
   expect(space.snapshot(created.space.id).views[0]).toMatchObject({ id: database.view.id, name: 'Results', kind: 'board' })
+})
+
+it('stores a typed view configuration through saveView and refuses a kind without a registered validator', async () => {
+  const { controller, space } = await boot()
+  const created = await controller.createSpace({ title: 'Data' })
+  const page = await controller.createPage({ spaceId: created.space.id, title: 'Plan', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' })
+  const database = await controller.defineDatabase({ actorId: 'owner', pageId: page.page.id, properties: [{ name: 'Stage', type: 'text' }] })
+  const stage = space.snapshot(created.space.id).databases[0]!.properties[0]!.id
+  const flat = { filterPropertyId: null, filterEquals: null, sortPropertyId: null }
+  const fields = { actorId: 'owner', spaceId: created.space.id, databasePageId: page.page.id, ...flat }
+  const saved = await controller.saveView({ ...fields, name: 'Columns', kind: 'board',
+    config: { columnBy: stage, wipLimits: { Doing: 3 }, filter: [] } })
+  expect(saved.view).toMatchObject({ kind: 'board', config: { columnBy: stage, wipLimits: { Doing: 3 }, filter: [] } })
+  expect(space.snapshot(created.space.id).views.find(view => view.id === saved.view.id)?.config).toEqual(saved.view.config)
+  await expect(controller.saveView({ ...fields, name: 'Columns', viewId: saved.view.id, kind: 'board',
+    config: { columnBy: 'missing', wipLimits: {}, filter: [] } })).rejects.toMatchObject({ code: 'view/invalid-config' })
+  await expect(controller.saveView({ ...fields, name: 'Map', kind: 'mind-map' })).rejects.toMatchObject({ code: 'view/unknown-kind' })
+  expect(database.view.kind).toBe('table')
+  expect(space.snapshot(created.space.id).views).toHaveLength(2)
 })
 
 
@@ -851,6 +1324,93 @@ it('creates database columns and the first view in the same visible page request
 })
 
 
+it('keeps a member identity across credential changes and enforces its current membership role', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Membership administration' })
+  const spaceId = created.id
+  const password = 'original-fixture-password'
+  const replacement = 'replacement-fixture-password'
+  const { member: owner } = await controller.inviteMember({ spaceId, actorId: null, name: 'Workspace owner', role: 'owner', password })
+  const { member } = await controller.inviteMember({ spaceId, actorId: owner.principalId, name: 'Reviewer', role: 'member', password })
+  const { member: guest } = await controller.inviteMember({ spaceId, actorId: owner.principalId, name: 'Observer', role: 'guest', password })
+  const signedIn = await controller.login({ spaceId, name: member.name, password })
+  expect(controller.whoami({ token: signedIn.token })).toEqual({ member: { spaceId, principalId: member.principalId,
+    role: 'member', name: 'Reviewer' } })
+  expect(controller.whoami({ token: 'unused-fixture-token' })).toEqual({ member: null })
+
+  await expect(controller.inviteMember({ spaceId, actorId: signedIn.principalId, name: 'Uninvited', role: 'guest', password }))
+    .rejects.toMatchObject({ code: 'forbidden' })
+  await expect(controller.login({ spaceId, name: 'Uninvited', password })).rejects.toMatchObject({ code: 'not-member' })
+  const rename = { spaceId, principalId: member.principalId }
+  await expect(controller.setDisplayName({ ...rename, displayName: '  ' })).rejects.toThrow('a member needs a name')
+  expect(space.getPrincipal(member.principalId)?.displayName).toBe('Reviewer')
+  expect(await controller.setDisplayName({ ...rename, displayName: '  Review lead  ' })).toEqual({ stored: true })
+  expect(space.getPrincipal(member.principalId)?.displayName).toBe('Review lead')
+  expect(controller.whoami({ token: signedIn.token }).member).toMatchObject({ principalId: member.principalId, name: 'Review lead' })
+  await expect(controller.login({ spaceId, name: 'Reviewer', password })).rejects.toMatchObject({ code: 'not-member' })
+
+  await expect(controller.resetPassword({ ...rename, actorId: guest.principalId, password: replacement }))
+    .rejects.toMatchObject({ code: 'forbidden' })
+  await expect(controller.login({ spaceId, name: 'Review lead', password: replacement })).rejects.toThrow('password does not match')
+  expect(await controller.resetPassword({ ...rename, actorId: owner.principalId, password: replacement })).toEqual({ stored: true })
+  await expect(controller.login({ spaceId, name: 'Review lead', password })).rejects.toThrow('password does not match')
+  const renewed = await controller.login({ spaceId, name: 'Review lead', password: replacement })
+  expect(renewed).toMatchObject({ principalId: member.principalId, name: 'Review lead' })
+
+  const removeGuest = { spaceId, actorId: renewed.principalId, principalId: guest.principalId }
+  await expect(controller.removeMember(removeGuest)).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(space.listMembers(spaceId)).toContainEqual(expect.objectContaining({ principalId: guest.principalId, status: 'active' }))
+  expect(await controller.setRole({ spaceId, actorId: owner.principalId, principalId: member.principalId, role: 'admin' }))
+    .toEqual({ principalId: member.principalId })
+  await expect(controller.setRole({ ...removeGuest, role: 'admin' })).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(await controller.removeMember(removeGuest)).toEqual({ principalId: guest.principalId })
+  await expect(controller.removeMember({ ...removeGuest, principalId: owner.principalId }))
+    .rejects.toMatchObject({ code: 'forbidden', message: 'a space keeps one owner' })
+  await expect(controller.removeMember({ spaceId, actorId: guest.principalId, principalId: member.principalId }))
+    .rejects.toMatchObject({ code: 'space/not-member' })
+  expect(Object.fromEntries(space.listMembers(spaceId).map(({ principalId, role }) => [principalId, role])))
+    .toEqual({ [owner.principalId]: 'owner', [member.principalId]: 'admin' })
+})
+
+it('keeps a newer settings policy intact after a stale save and applies it to organization moves', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Organization policy' })
+  const spaceId = created.id
+  const { member: admin } = await controller.inviteMember({ spaceId, actorId: null, name: 'Administrator', role: 'admin',
+    password: 'administrator-fixture-password' })
+  const organization = (title: string) => controller.createPage({ spaceId, title, kind: 'organization', bodyKind: 'prose',
+    mediaType: 'text/plain' })
+  const page = await organization('Research')
+  const parent = await organization('Departments')
+  const before = created.settings
+  const settings = {
+    orgStructureMinRole: 'owner' as const, memberCanReadInherited: false, memberCanWriteOwn: false, agentMayStartRuns: true,
+    confirm: { ...before.confirm, move: 'confirm' as const },
+    residency: 'EU', inputUsdPerMillion: 2.5, outputUsdPerMillion: 7.5, auditEnabled: false,
+    samlMetadataUrl: 'https://identity.example.test/metadata', scimEndpoint: 'https://identity.example.test/scim',
+    directoryUrl: 'https://identity.example.test/directory',
+  }
+  const saved = await controller.updateSettings({ spaceId, expectedRevision: before.revision, ...settings })
+  expect(saved.revision).toBe(before.revision + 1)
+  await expect(controller.updateSettings({ spaceId, expectedRevision: before.revision, orgStructureMinRole: 'admin',
+    inputUsdPerMillion: 0 })).rejects.toMatchObject({ code: 'page/revision-conflict' })
+  expect(space.getSpace(spaceId)?.settings).toEqual({ ...before, ...settings, revision: saved.revision })
+
+  const move = { pageId: page.page.id, parentId: parent.page.id, expectedHeadId: page.revision.id, actorId: admin.principalId }
+  await expect(controller.updatePage(move)).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(space.getPage(page.page.id)?.parentId).toBeNull()
+  expect(space.snapshot(spaceId).previews).toEqual([])
+
+  const relaxed = await controller.updateSettings({ spaceId, expectedRevision: saved.revision, orgStructureMinRole: 'admin' })
+  expect(relaxed.revision).toBe(saved.revision + 1)
+  expect(space.getSpace(spaceId)?.settings).toEqual({ ...before, ...settings, orgStructureMinRole: 'admin', revision: relaxed.revision })
+  const pending = await controller.updatePage(move)
+  expect(pending).toMatchObject({ page: null, previewId: expect.any(String) })
+  expect(space.getPage(page.page.id)?.parentId).toBeNull()
+  await controller.updatePage({ ...move, previewId: pending.previewId })
+  expect(space.getPage(page.page.id)?.parentId).toBe(parent.page.id)
+})
+
 it('authorizes ordinary page creation without a retry id against the actor and destination', async () => {
   const { controller, space } = await boot()
   const created = await controller.createSpace({ title: 'Create permissions' })
@@ -951,14 +1511,17 @@ it('browses and edits linked sources without materializing pages and rejects sta
   const source = { ...request, relativePath: 'notes.md' }
   const loaded = await controller.readProject(source)
   expect(loaded).toMatchObject({ writable: true, body: { kind: 'text', text: 'Initial source' } })
-  const saves = await Promise.allSettled([
-    controller.saveProject({ ...source, expectedDigest: loaded.digest, text: 'First edit' }),
-    controller.saveProject({ ...source, expectedDigest: loaded.digest, text: 'Second edit' }),
-  ])
-  expect(saves.filter(save => save.status === 'fulfilled')).toHaveLength(1)
-  expect(saves.filter(save => save.status === 'rejected')).toHaveLength(1)
-  expect(await readFile(join(folder, 'notes.md'), 'utf8')).toBe('First edit')
+  const edits = ['First edit', 'Second edit']
+  const saves = await Promise.allSettled(edits.map(text =>
+    controller.saveProject({ ...source, expectedDigest: loaded.digest, text }),
+  ))
+  const rejected = saves.filter(save => save.status === 'rejected')
+  expect(rejected).toHaveLength(1)
+  expect(rejected[0]).toMatchObject({ reason: { code: 'space-project/conflict' } })
+  const winningIndex = saves.findIndex(save => save.status === 'fulfilled')
+  expect(await readFile(join(folder, 'notes.md'), 'utf8')).toBe(edits[winningIndex])
   const fresh = await controller.readProject(source)
+  expect(saves[winningIndex]).toMatchObject({ value: { digest: fresh.digest } })
   await writeFile(join(folder, 'notes.md'), 'External editor change')
   await expect(controller.saveProject({ ...source, expectedDigest: fresh.digest, text: 'Overwrite external' }))
     .rejects.toMatchObject({ code: 'space-project/conflict' })
@@ -1250,6 +1813,8 @@ it('rejects external project callers before resolving their requested page', asy
     requestId: 'denied-relations', projectIds: [] })).rejects.toMatchObject({ code: 'space/forbidden' })
   await expect(external.graphOverview({ spaceId: workspace.id, projectId: 'unavailable-project' }))
     .rejects.toMatchObject({ code: 'data/forbidden' })
+  expect(() => external.taskOutputHistory({ taskId: 'unavailable-task', actorId: 'owner' }))
+    .toThrow(expect.objectContaining({ code: 'space/forbidden', message: 'History browsing requires the local product session.' }))
   expect(space.listProjects(workspace.id, 'owner')).toEqual([])
 })
 

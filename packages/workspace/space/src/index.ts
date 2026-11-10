@@ -98,6 +98,7 @@ import {
 } from './spec.ts'
 import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTask, type TaskStatus } from './tasks.ts'
 import { databaseSystemFields } from './public-types.ts'
+import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
   PageRevisionsPage, TeamMessageRequest, TeamActivityPage, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
 
@@ -128,6 +129,8 @@ export { acceptanceRequirementDigest } from './task-acceptance.ts'
 export { NativeCommandError } from './native-commands.ts'
 export type { NativeCommandRequest } from './native-commands.ts'
 export { spaceDomainSpec } from './spec.ts'
+export { ViewKindRegistry, MAX_VIEW_CONFIG_CHARS } from './view-config.ts'
+export type { ViewKindSpec, ViewKindCheck } from './view-config.ts'
 export type { NamedAgent } from './mention.ts'
 export { mentionedAgent } from './mention.ts'
 export type { TaskBuckets, TaskProgress, TaskStatus } from './tasks.ts'
@@ -327,13 +330,19 @@ export class SpaceStateError extends Error {
   /**
    * @param code - refusal.
    * @param message - what the caller can change.
+   * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken', message: string) {
-    super(message)
+  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed', message: string, options?: ErrorOptions) {
+    super(message, options)
   }
 }
 
 type Stored<T> = T & { readonly id: string }
+type AuthorizedWorkSet = WorkSetRecord & { authorizedBy: string }
+
+function hasWorkSetAuthorizer(set: WorkSetRecord): set is AuthorizedWorkSet {
+  return set.authorizedBy !== null
+}
 
 interface OperationWrites {
   items: ReceiptRecord['items']
@@ -389,6 +398,7 @@ export default class SpaceRegistry extends Service {
   private runs?: KvTable<string, RunRecord>
   private acceptances?: KvTable<string, AcceptanceRecord>
   private readonly acceptanceBaselines = new Set<TaskAcceptanceBaselineResolver>()
+  private readonly viewKinds = new ViewKindRegistry()
   private planItems?: KvTable<string, PlanItemRecord>
   private dependencies?: KvTable<string, DependencyRecord>
   private citations?: KvTable<string, CitationRecord>
@@ -1476,6 +1486,7 @@ export default class SpaceRegistry extends Service {
         case 'start': next = { ...humanTask, startedAt: now }; status = 'running'; break
         case 'submit': next = { ...humanTask, submission: { submittedBy: input.actorId, submittedAt: now, note } }; status = 'review'; break
         case 'accept': next = { ...humanTask, acceptance: { acceptedBy: input.actorId, acceptedAt: now, note } }; status = 'done'; break
+        /* v8 ignore next -- closed-union exhaustiveness guard */
         default: return assertNever(input.action)
       }
       await this.putTaskMeta(input.pageId, { humanTask: next, revision: meta.revision + 1,
@@ -1979,17 +1990,22 @@ export default class SpaceRegistry extends Service {
   private async syncCollaborators(
     spaceId: string, principalId: string, previous: readonly string[], current: readonly string[],
   ): Promise<void> {
-    for (const peerId of new Set([...previous, ...current])) {
-      const ai = this.requireAgents().get(peerId)
-      const membershipKey = `${spaceId}\0${peerId}`
-      const human = this.requireMembers().get(membershipKey)
-      const peer = ai ?? human
-      if (peer === undefined) continue
-      const peers = new Set(peer.collaboratorIds)
+    const updatedCollaborators = (peerId: string, collaboratorIds: readonly string[]): string[] => {
+      const peers = new Set(collaboratorIds)
       if (current.includes(peerId)) peers.add(principalId)
       else peers.delete(principalId)
-      if (ai !== undefined) await this.requireAgents().put(peerId, { ...ai, collaboratorIds: [...peers] })
-      else if (human !== undefined) await this.requireMembers().put(membershipKey, { ...human, collaboratorIds: [...peers] })
+      return [...peers]
+    }
+    for (const peerId of new Set([...previous, ...current])) {
+      const ai = this.requireAgents().get(peerId)
+      if (ai !== undefined) {
+        await this.requireAgents().put(peerId, { ...ai, collaboratorIds: updatedCollaborators(peerId, ai.collaboratorIds) })
+        continue
+      }
+      const membershipKey = `${spaceId}\0${peerId}`
+      const human = this.requireMembers().get(membershipKey)
+      if (human === undefined) continue
+      await this.requireMembers().put(membershipKey, { ...human, collaboratorIds: updatedCollaborators(peerId, human.collaboratorIds) })
     }
   }
 
@@ -2340,13 +2356,11 @@ export default class SpaceRegistry extends Service {
   }
 
   private projectReferenceViews(actorId: string, query: ReferenceQuery): ReferenceView[] {
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     return projectReferences({ relations: domain.table('reference_relations'), claims: domain.table('reference_claims') }, {
       readable: (id, actor, revision) => this.resolveReadableRevision(id, actor, revision) !== undefined,
       current: (claim, relation) => this.referenceClaimCurrent(claim, relation),
       canRetract: (claim, relation, actor) => this.canRetractReference(claim, relation, actor),
-      title: id => this.requirePage(id).title,
     }, actorId, query)
   }
 
@@ -2383,6 +2397,7 @@ export default class SpaceRegistry extends Service {
           pin.pageId === relation.toPageId && pin.revisionId === relation.pin) : candidate.artifacts.some(artifact =>
           artifact.pageId === relation.toPageId && artifact.revisionId === relation.pin))
       }
+      /* v8 ignore next -- closed-union exhaustiveness guard */
       default: return assertNever(owner)
     }
   }
@@ -2422,20 +2437,13 @@ export default class SpaceRegistry extends Service {
     const indexedIds = new Set(indexed.map(row => row.pageId))
     const complete = pages.length > 0 && pages.every(item => indexedIds.has(item.pageId)) && indexedIds.size === pages.length
     const source = complete
-      ? indexed.flatMap((row) => {
-        const page = this.requirePages().get(row.pageId)
-        return page === undefined ? [] : [{ pageId: row.pageId, page, text: row.body }]
-      })
+      ? indexed.map(row => ({ pageId: row.pageId, page: this.requirePage(row.pageId), text: row.body }))
       : pages
     for (const { pageId, page, text } of source) {
       if (!this.pageVisible(pageId, page, actorId ?? 'owner')) continue
       if (filter.createdBy != null && page.createdBy !== filter.createdBy) continue
       if (filter.parentId != null && page.parentId !== filter.parentId) continue
       if (filter.since != null && page.updatedAt < filter.since) continue
-      if (actorId !== null && actorId !== 'owner') {
-        const status = this.readFor(pageId, actorId, null).status
-        if (status !== 'full' && status !== 'partial') continue
-      }
       const inTitle = page.title.toLowerCase().includes(needle)
       if (inTitle) titles.push({ pageId, title: page.title, inTitle: true })
       else if ((actorId === null || actorId === 'owner' ? text : this.readFor(pageId, actorId,
@@ -3063,8 +3071,7 @@ export default class SpaceRegistry extends Service {
       }
       if (input.verificationAttemptId === undefined) await this.requireRuns().put(runId, run)
       else {
-        const domain = this.domain
-        if (domain === undefined) throw new Error('the Space domain is unavailable')
+        const domain = this.requireDomain()
         await domain.transaction((tx) => {
           this.requireVerifications().assertTask(taskPageId, actorId)
           this.requireVerifications().assertAdmission(input.verificationAttemptId, taskPageId, actorId)
@@ -3186,8 +3193,7 @@ export default class SpaceRegistry extends Service {
   async submitRun(runId: string, seqTo: number | null = null, note: string | null = null,
     preconditions: RunWritePreconditions = {}): Promise<Stored<RunRecord>> {
     return this.exclusive('run-state', async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const domain = this.requireDomain()
       const submitted = await domain.transaction((tx) => {
         const run = this.requireRun(runId)
         this.assertRunWrite(run, preconditions)
@@ -3332,8 +3338,7 @@ export default class SpaceRegistry extends Service {
    */
   recordTaskEvidenceRead(input: TaskEvidenceReadRequest): Promise<TaskEvidenceReadId> {
     return this.exclusive('run-state', async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const domain = this.requireDomain()
       return domain.transaction((tx) => {
         const reference = input.reference
         if (reference.selection.mode !== 'pinned') {
@@ -3388,8 +3393,7 @@ export default class SpaceRegistry extends Service {
   getTaskEvidenceReads(runId: string, actorId: string): readonly TaskEvidenceRead[] {
     const run = this.requireRun(runId)
     this.assertPageAction(run.taskPageId, actorId, 'read')
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     return [...domain.table('task_evidence_reads').entries()].flatMap(([id, record]) => record.runId === runId
       && this.evidenceReadVisible(record, actorId) ? [{ id, ...structuredClone(record) }] : [])
   }
@@ -3401,8 +3405,7 @@ export default class SpaceRegistry extends Service {
   }
 
   private runEvidenceReadIds(runId: string): TaskEvidenceReadId[] {
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     return [...domain.table('task_evidence_reads').entries()].flatMap(([id, record]) => record.runId === runId ? [id] : []).sort()
   }
 
@@ -3480,8 +3483,7 @@ export default class SpaceRegistry extends Service {
   async selectTaskEvidenceCandidate(runId: string, actorId: string, selection: TaskEvidenceCandidateSelection,
     preconditions: RunWritePreconditions = {}): Promise<TaskEvidenceCandidate> {
     return this.exclusive('run-state', async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const domain = this.requireDomain()
       const result = await domain.transaction((tx) => {
         const run = this.requireRun(runId)
         this.assertRunWrite(run, preconditions)
@@ -3512,8 +3514,7 @@ export default class SpaceRegistry extends Service {
   async adoptAcceptedTaskEvidenceCandidate(runId: string, actorId: string, selection: TaskEvidenceCandidateAdoption,
     preconditions: RunWritePreconditions = {}): Promise<TaskEvidenceCandidate | undefined> {
     return this.exclusive('run-state', async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const domain = this.requireDomain()
       const result = await domain.transaction((tx) => {
         const run = this.requireRun(runId)
         this.assertRunWrite(run, preconditions)
@@ -3662,7 +3663,7 @@ export default class SpaceRegistry extends Service {
    */
   async acceptRun(runId: string, acceptedBy: string, basis: string,
     ruleId: string | null = null, preconditions: RunWritePreconditions = {}): Promise<AcceptanceRecord & { id: string }> {
-    return this.commitAcceptance(runId, acceptedBy, basis, ruleId, preconditions)
+    return this.commitAcceptance(runId, runId, acceptedBy, basis, ruleId, preconditions)
   }
 
   /**
@@ -3689,7 +3690,7 @@ export default class SpaceRegistry extends Service {
    */
   async revalidateRunAcceptance(runId: string, acceptedBy: string, basis: string, ruleId: string,
     preconditions: RunRevalidationPreconditions): Promise<Stored<AcceptanceRecord>> {
-    return this.commitAcceptance(runId, acceptedBy, basis, ruleId, preconditions, preconditions)
+    return this.commitAcceptance(runId, ruleId, acceptedBy, basis, ruleId, preconditions, preconditions)
   }
 
   /**
@@ -3700,8 +3701,7 @@ export default class SpaceRegistry extends Service {
    */
   async restoreAcceptanceAssociation(runId: string, preconditions: RunWritePreconditions): Promise<boolean> {
     return this.exclusive('run-state', async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const domain = this.requireDomain()
       const restored = await domain.transaction((tx) => {
         const run = this.requireRun(runId)
         this.assertRunWrite(run, preconditions)
@@ -3735,15 +3735,13 @@ export default class SpaceRegistry extends Service {
    * @returns disposer that stops admission and waits for the current delivery and acknowledgment.
    */
   registerAcceptanceConsumer(consumerId: AcceptanceConsumerId, handler: (event: AcceptanceEvent) => Promise<void>): () => Promise<void> {
-    if (this.acceptanceOutbox === undefined) throw new Error('the acceptance event service is unavailable')
-    return this.acceptanceOutbox.register(consumerId, handler)
+    return this.requireAcceptanceOutbox().register(consumerId, handler)
   }
 
-  private async commitAcceptance(runId: string, acceptedBy: string, basis: string, ruleId: string | null,
+  private async commitAcceptance(runId: string, decisionId: string, acceptedBy: string, basis: string, ruleId: string | null,
     preconditions: RunWritePreconditions, revalidation?: RunRevalidationPreconditions): Promise<Stored<AcceptanceRecord>> {
     return this.exclusive('run-state', async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const domain = this.requireDomain()
       const result = await domain.transaction((tx) => {
         const run = this.requireRun(runId)
         preconditions.authorize?.()
@@ -3755,8 +3753,6 @@ export default class SpaceRegistry extends Service {
         }
         this.assertPageAction(run.taskPageId, acceptedBy, 'write')
         const acceptor = ruleId === null ? acceptedBy : `automation:${ruleId}`
-        const decisionId = revalidation === undefined ? runId : ruleId
-        if (decisionId === null) throw new SpaceStateError('forbidden', 'Revalidation requires an independent review identity.')
         const existing = tx.table('acceptances').get(decisionId)
         if (existing !== undefined) {
           if (existing.runId !== runId || existing.acceptedBy !== acceptor || existing.basis !== basis
@@ -3772,11 +3768,15 @@ export default class SpaceRegistry extends Service {
         if (run.phase !== 'submitted') throw new SpaceStateError('illegal-transition', 'the run is not waiting for acceptance')
         if (basis.trim() === '') throw new Error('acceptance needs a basis')
         const previous = this.getAcceptanceDecision(runId)
+        let previousAcceptanceId: string | null = null
         if (revalidation === undefined) {
           if (run.endedAt !== null || task.status !== 'review') throw new SpaceStateError('illegal-transition', 'the run is no longer waiting for acceptance')
-        } else if (run.endedAt === null || task.status !== 'done' || previous === undefined
-          || (meta.acceptedDecisionId ?? meta.acceptedRunId) !== revalidation.expectedAcceptanceDecisionId) {
-          throw new SpaceStateError('page/revision-conflict', 'The previously accepted execution or decision changed.')
+        } else {
+          if (run.endedAt === null || task.status !== 'done' || previous === undefined
+            || (meta.acceptedDecisionId ?? meta.acceptedRunId) !== revalidation.expectedAcceptanceDecisionId) {
+            throw new SpaceStateError('page/revision-conflict', 'The previously accepted execution or decision changed.')
+          }
+          previousAcceptanceId = previous.id
         }
         if (ruleId !== null && meta.acceptanceRuleId !== ruleId) {
           throw new SpaceStateError('forbidden', 'the acceptance rule is not authorized by this task')
@@ -3817,7 +3817,7 @@ export default class SpaceRegistry extends Service {
         const acceptedAt = new Date().toISOString()
         const record: AcceptanceRecord = { runId, candidateId, acceptedBy: acceptor, acceptedAt, basis, ruleId, artifacts,
           reviewedInputs: [...pins].map(pin => ({ pageId: pin.pageId, revisionId: pin.revisionId })),
-          previousAcceptanceId: revalidation === undefined ? null : previous?.id ?? null,
+          previousAcceptanceId,
           requirementDigest: acceptanceRequirementDigest(meta) }
         if (ruleId !== null && tx.table('principals').get(acceptor) === undefined) {
           tx.table('principals').put(acceptor, { kind: 'automation', displayName: ruleId.slice(0, 80), accountId: null, createdAt: acceptedAt })
@@ -4067,7 +4067,6 @@ export default class SpaceRegistry extends Service {
   createWorkSetPage(workSetId: string, parentId: string, title: string, text: string, authorize?: () => void):
   Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }> {
     const set = this.requireExecutionWorkSet(workSetId)
-    if (set.authorizedBy === null) throw new SpaceStateError('page/forbidden', 'the work set has no authorizer')
     return this.createPageRecord({ spaceId: set.spaceId, parentId, title, text, kind: 'content', bodyKind: 'prose',
       mediaType: 'text/markdown', actorId: set.authorizedBy }, undefined, undefined, workSetId, authorize)
   }
@@ -4086,9 +4085,9 @@ export default class SpaceRegistry extends Service {
     return this.uploadFileRecord({ spaceId: set.spaceId, parentId, ...file, authorId: set.authorizedBy }, undefined, workSetId)
   }
 
-  private requireExecutionWorkSet(workSetId: string): WorkSetRecord {
+  private requireExecutionWorkSet(workSetId: string): AuthorizedWorkSet {
     const set = this.requireWorkSets().get(workSetId)
-    if (set === undefined || set.authorizedBy === null) throw new SpaceStateError('page/forbidden', 'the work set is unavailable')
+    if (set === undefined || !hasWorkSetAuthorizer(set)) throw new SpaceStateError('page/forbidden', 'the work set is unavailable')
     if (set.runId !== null) {
       const run = this.requireRun(set.runId)
       if (run.phase !== 'running' || run.endedAt !== null) throw new SpaceStateError('page/forbidden', 'the run is not running')
@@ -4374,12 +4373,14 @@ export default class SpaceRegistry extends Service {
 
   /**
    * Save one database view. Filtering and sorting do not change page status.
+   * A kind needs a registered validator and a valid `config`. A `config` equal to the stored one of an unchanged kind
+   * skips the property-reference check, so removing a property never blocks rewriting the view.
    * @param input - view fields.
    * @param viewId - existing view to update; omitted creates a view.
    * @param actorId - explicit remote writer; omitted only by already-authorized compound operations.
    * @returns the stored view.
    */
-  async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>> {
+  async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>> {
     if (actorId !== undefined) this.assertPageAction(input.databasePageId, actorId, 'write')
     const existing = viewId === undefined ? undefined : this.requireView(viewId)
     if (existing !== undefined && (existing.spaceId !== input.spaceId
@@ -4388,9 +4389,32 @@ export default class SpaceRegistry extends Service {
     if (database === undefined || database.spaceId !== input.spaceId) throw new SpaceStateError('page/not-found',
       'database does not exist in this space')
     const id = viewId ?? randomUUID()
-    const value = viewRecord.parse({ ...existing, ...input })
+    const kept = existing?.kind === input.kind ? existing.config : null
+    const config = input.config !== undefined ? input.config : kept
+    const carried = isDeepStrictEqual(config, kept)
+    const properties = new Set(database.properties.map(property => property.id))
+    const systemFields = new Set<string>(Object.values(databaseSystemFields))
+    const check = this.viewKinds.check(input.kind, config,
+      ref => carried || properties.has(ref) || systemFields.has(ref))
+    if (!check.ok) {
+      throw check.code === 'view/validator-failed'
+        ? new SpaceStateError(check.code, check.message, { cause: check.cause })
+        : new SpaceStateError(check.code, check.message)
+    }
+    const value = viewRecord.parse({ ...existing, ...input, config })
     await this.requireViews().put(id, value)
     return { id, ...value }
+  }
+
+  /**
+   * Add a saved-view kind that the Host accepts on write.
+   * Saved views of a kind without a registered validator stay stored unchanged and cannot be rewritten.
+   * @param kind - lowercase kebab-case kind name; built-in and already registered kinds are refused.
+   * @param spec - configuration validator and property-reference locations.
+   * @returns disposer that removes the kind; its saved views stay stored.
+   */
+  registerViewKind(kind: string, spec: ViewKindSpec): () => void {
+    return this.viewKinds.register(kind, spec)
   }
 
   /**
@@ -4603,7 +4627,8 @@ export default class SpaceRegistry extends Service {
           properties: mappedColumns.map(column => column.property) })
         for (const [, view] of this.requireViews().entries()) {
           if (view.databasePageId !== sourcePageId) continue
-          await this.saveView({ ...view, spaceId: target.spaceId, databasePageId: targetPageId,
+          await this.requireViews().put(randomUUID(), { ...view, spaceId: target.spaceId, databasePageId: targetPageId,
+            config: this.viewKinds.rename(view.kind, view.config, ref => columns.get(ref) ?? ref),
             filterPropertyId: view.filterPropertyId === null ? null : columns.get(view.filterPropertyId) ?? null,
             sortPropertyId: view.sortPropertyId === null ? null : columns.get(view.sortPropertyId) ?? null,
             groupPropertyId: view.groupPropertyId === null ? null : columns.get(view.groupPropertyId) ?? null,
@@ -4794,10 +4819,7 @@ export default class SpaceRegistry extends Service {
   }
 
   /** @returns initialized project and plan operations. */
-  private requireWorkstreams(): WorkstreamLedger {
-    if (this.workstreams === undefined) throw new Error('space registry is not ready')
-    return this.workstreams
-  }
+  private requireWorkstreams(): WorkstreamLedger { return this.ready(this.workstreams) }
 
   /**
    * Apply one logical project mutation; request retries do not repeat the mutation.
@@ -4818,8 +4840,7 @@ export default class SpaceRegistry extends Service {
    */
   projectOverview(projectId: string, actorId: string, scope?: (pageId: string) => boolean): ProjectOverview {
     const overview = this.requireWorkstreams().projectOverview(projectId, actorId, scope)
-    if (this.deliveryBaselines === undefined) return overview
-    return { ...overview, delivery: this.deliveryBaselines.summary(projectId, actorId) }
+    return { ...overview, delivery: this.ready(this.deliveryBaselines).summary(projectId, actorId) }
   }
 
   /**
@@ -4938,8 +4959,7 @@ export default class SpaceRegistry extends Service {
    * @returns when the immutable classification is durable; conflicting ownership is rejected.
    */
   async markVerificationTask(taskId: string, classification: NonNullable<TaskMetaRecord['verificationFor']>): Promise<void> {
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     const registered = await domain.transaction((tx) => {
       const task = this.requirePage(taskId), project = this.requirePage(classification.projectId)
       const relations = tx.table('task_relations').get(taskId)
@@ -5236,6 +5256,21 @@ export default class SpaceRegistry extends Service {
     return pages.filter(page => !hidden.has(page.id) && this.resolveReadableRevision(page.id, actorId) !== undefined).map(page => page.id)
   }
 
+  private requireDomain(): Domain<typeof spaceDomainSpec> {
+    if (this.domain === undefined) throw new Error('the space domain is unavailable')
+    return this.domain
+  }
+
+  private requireDeliveryBaselines(): DeliveryBaselines {
+    if (this.deliveryBaselines === undefined) throw new Error('the delivery service is unavailable')
+    return this.deliveryBaselines
+  }
+
+  private requireAcceptanceOutbox(): AcceptanceOutbox {
+    if (this.acceptanceOutbox === undefined) throw new Error('the acceptance event service is unavailable')
+    return this.acceptanceOutbox
+  }
+
   private requireVerifications(): Verifications {
     if (this.verifications === undefined) throw new Error('the verification service is unavailable')
     return this.verifications
@@ -5251,8 +5286,7 @@ export default class SpaceRegistry extends Service {
    */
   captureDeliveryBaseline(projectId: string, actorId: string, businessTaskIds: readonly string[], authorize?: () => void):
   Promise<DeliveryBaselineRecord & { readonly id: DeliveryBaselineId }> {
-    if (this.deliveryBaselines === undefined) throw new Error('the delivery service is unavailable')
-    return this.deliveryBaselines.capture(projectId, actorId, businessTaskIds, authorize)
+    return this.requireDeliveryBaselines().capture(projectId, actorId, businessTaskIds, authorize)
   }
 
   /**
@@ -5265,8 +5299,7 @@ export default class SpaceRegistry extends Service {
    */
   bindDeliveryVerification(baselineId: DeliveryBaselineId, deliveryTaskId: string, actorId: string,
     authorize?: () => void): Promise<void> {
-    if (this.deliveryBaselines === undefined) throw new Error('the delivery service is unavailable')
-    return this.deliveryBaselines.bind(baselineId, deliveryTaskId, actorId, authorize)
+    return this.requireDeliveryBaselines().bind(baselineId, deliveryTaskId, actorId, authorize)
   }
 
   /**
@@ -5279,8 +5312,7 @@ export default class SpaceRegistry extends Service {
    */
   acceptDeliveryBaseline(baselineId: DeliveryBaselineId, deliveryTaskId: string, actorId: string, authorize?: () => void):
   Promise<DeliveryAcceptanceRecord & { readonly id: DeliveryAcceptanceId }> {
-    if (this.deliveryBaselines === undefined) throw new Error('the delivery service is unavailable')
-    return this.deliveryBaselines.accept(baselineId, deliveryTaskId, actorId, authorize)
+    return this.requireDeliveryBaselines().accept(baselineId, deliveryTaskId, actorId, authorize)
   }
 
   /**
@@ -5290,8 +5322,7 @@ export default class SpaceRegistry extends Service {
    * @returns selected candidate and accepted delivery summaries.
    */
   deliveryBaselineState(projectId: string, actorId: string): ProjectDeliveryState {
-    if (this.deliveryBaselines === undefined) throw new Error('the delivery service is unavailable')
-    return this.deliveryBaselines.state(projectId, actorId)
+    return this.requireDeliveryBaselines().state(projectId, actorId)
   }
 
   /**
@@ -5301,8 +5332,7 @@ export default class SpaceRegistry extends Service {
    * @returns current completion proof, or null when evidence changed; never admits execution.
    */
   currentDeliveryAcceptance(projectId: string, actorId: string): (DeliveryAcceptanceRecord & { readonly id: DeliveryAcceptanceId }) | null {
-    if (this.deliveryBaselines === undefined) throw new Error('the delivery service is unavailable')
-    return this.deliveryBaselines.currentAcceptance(projectId, actorId)
+    return this.requireDeliveryBaselines().currentAcceptance(projectId, actorId)
   }
 
   /**
@@ -5313,8 +5343,7 @@ export default class SpaceRegistry extends Service {
    */
   deliveryRetentionPins(spaceId: string, actorId: string): readonly { readonly pageId: string; readonly revisionId: string }[] {
     this.requireSpace(spaceId)
-    if (this.deliveryBaselines === undefined) throw new Error('the delivery service is unavailable')
-    return this.deliveryBaselines.retentionPins(spaceId,
+    return this.requireDeliveryBaselines().retentionPins(spaceId,
       (pageId, revisionId) => this.resolveReadableRevision(pageId, actorId, revisionId) !== undefined)
   }
 
@@ -5326,8 +5355,7 @@ export default class SpaceRegistry extends Service {
    */
   taskEvidenceRetentionPins(spaceId: string, actorId: string): readonly { readonly pageId: string; readonly revisionId: string }[] {
     this.requireSpace(spaceId)
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     const pins = new Map<string, { pageId: string; revisionId: string }>()
     for (const [, item] of domain.table('verification_cases').entries()) {
       const target = domain.table('verification_targets').get(item.targetId)
@@ -5370,8 +5398,7 @@ export default class SpaceRegistry extends Service {
    */
   taskEvidenceReadReferences(spaceId: string, actorId: string): readonly DataReference[] {
     this.requireSpace(spaceId)
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     const references = new Map<string, DataReference>()
     for (const [, read] of domain.table('task_evidence_reads').entries()) {
       const run = this.requireRuns().get(read.runId)
@@ -5758,8 +5785,7 @@ export default class SpaceRegistry extends Service {
 
   private async replaceReferences(pageId: string, spaceId: string, text: string | null, sourceRevisionId: string): Promise<void> {
     if (text === null) return
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     await domain.transaction((tx) => {
       const revision = this.requireRevision(sourceRevisionId), store = this.referenceStore(tx)
       for (const occurrence of pageReferenceOccurrences(text)) {
@@ -5788,33 +5814,18 @@ export default class SpaceRegistry extends Service {
     }
   }
 
-  private requireSpaces(): KvTable<string, SpaceRecord> {
-    if (this.spaces === undefined) throw new Error('space registry is not ready')
-    return this.spaces
-  }
+  private requireSpaces(): KvTable<string, SpaceRecord> { return this.ready(this.spaces) }
 
-  private requirePages(): KvTable<string, PageRecord> {
-    if (this.pages === undefined) throw new Error('space registry is not ready')
-    return this.pages
-  }
+  private requirePages(): KvTable<string, PageRecord> { return this.ready(this.pages) }
 
-  private requireRevisions(): KvTable<string, RevisionRecord> {
-    if (this.revisions === undefined) throw new Error('space registry is not ready')
-    return this.revisions
-  }
+  private requireRevisions(): KvTable<string, RevisionRecord> { return this.ready(this.revisions) }
 
-  private requireAgents(): KvTable<string, AgentRecord> {
-    if (this.agents === undefined) throw new Error('space registry is not ready')
-    return this.agents
-  }
+  private requireAgents(): KvTable<string, AgentRecord> { return this.ready(this.agents) }
 
-  private requireComments(): KvTable<string, CommentRecord> {
-    if (this.comments === undefined) throw new Error('space registry is not ready')
-    return this.comments
-  }
+  private requireComments(): KvTable<string, CommentRecord> { return this.ready(this.comments) }
 
   private requireReferences(): Pick<KvTable<string, ReferenceRecord>, 'get' | 'entries'> {
-    if (this.references === undefined) throw new Error('space registry is not ready')
+    this.ready(this.references)
     return { entries: () => new Map(this.projectReferenceViews('owner', {}).map(row => [String(row.id), row])).entries(),
       get: (id) => {
         const alias = this.domain?.table('reference_aliases').get(id), claimId = alias?.claimId ?? ReferenceClaimId(id)
@@ -5825,24 +5836,15 @@ export default class SpaceRegistry extends Service {
       } }
   }
 
-  private requireGrants(): KvTable<string, GrantRecord> {
-    if (this.grants === undefined) throw new Error('space registry is not ready')
-    return this.grants
-  }
+  private requireGrants(): KvTable<string, GrantRecord> { return this.ready(this.grants) }
 
-  private requireMembers(): KvTable<string, MemberRecord> {
-    if (this.members === undefined) throw new Error('space registry is not ready')
-    return this.members
-  }
+  private requireMembers(): KvTable<string, MemberRecord> { return this.ready(this.members) }
 
-  private requireBlobs(): KvTable<string, BlobRecord> {
-    if (this.blobs === undefined) throw new Error('space registry is not ready')
-    return this.blobs
-  }
+  private requireBlobs(): KvTable<string, BlobRecord> { return this.ready(this.blobs) }
 
-  private ready<T>(table: KvTable<string, T> | undefined): KvTable<string, T> {
-    if (table === undefined) throw new Error('space registry is not ready')
-    return table
+  private ready<T>(value: T | undefined): T {
+    if (value === undefined) throw new Error('space registry is not ready')
+    return value
   }
 
   private requireReceipts(): KvTable<string, ReceiptRecord> { return this.ready(this.receipts) }
@@ -5864,10 +5866,7 @@ export default class SpaceRegistry extends Service {
   private requireConflicts(): KvTable<string, ConflictRecord> { return this.ready(this.conflicts) }
   private requireProjections(): KvTable<string, ProjectionRecord> { return this.ready(this.projections) }
   private requireStageEvents(): KvTable<string, StageEventRecord> { return this.ready(this.stageEvents) }
-  private requirePageVisits(): KvTable<string, PageVisitRecord> {
-    if (this.pageVisits === undefined) throw new Error('space ledger has not initialized')
-    return this.pageVisits
-  }
+  private requirePageVisits(): KvTable<string, PageVisitRecord> { return this.ready(this.pageVisits) }
 
   private requireCursors(): KvTable<string, CursorRecord> { return this.ready(this.cursors) }
   private requireTriggers(): KvTable<string, TriggerRecord> { return this.ready(this.triggers) }
@@ -6035,8 +6034,7 @@ export default class SpaceRegistry extends Service {
    * @param spaceId - space id.
    */
   async rebuildIndex(spaceId: string): Promise<void> {
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     await domain.transaction((tx) => {
       const search = tx.table('search_index'), keys = tx.table('key_index')
       const desiredSearch = new Map<string, SearchIndexRecord>(), desiredKeys = new Map<string, KeyIndexRecord>()
@@ -6225,8 +6223,7 @@ export default class SpaceRegistry extends Service {
   private async exclusive<T>(key: string, operation: () => Promise<T>): Promise<T> {
     if (this.stopping) throw new SpaceStateError('forbidden', 'space registry is closing')
     const predecessor = this.writes.get(key) ?? Promise.resolve()
-    let release = () => {}
-    const settled = new Promise<void>((resolve) => { release = resolve })
+    const { promise: settled, resolve: release } = Promise.withResolvers<void>()
     this.writes.set(key, settled)
     await predecessor
     try {
@@ -6654,8 +6651,7 @@ export default class SpaceRegistry extends Service {
     }[]
   }, preconditions: PageWritePreconditions = {}): Promise<readonly ReferenceView[]> {
     return this.exclusive(`page:${input.fromPageId}`, async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const domain = this.requireDomain()
       const result = await domain.transaction((tx) => {
         const page = this.requirePage(input.fromPageId)
         this.assertPageWrite(page, preconditions)
@@ -6760,8 +6756,7 @@ export default class SpaceRegistry extends Service {
   }
 
   private async unciteReference(referenceId: string, actorId: string, parentWrites?: OperationWrites): Promise<boolean> {
-    const domain = this.domain
-    if (domain === undefined) throw new Error('the space domain is unavailable')
+    const domain = this.requireDomain()
     const result = await domain.transaction((tx) => {
       const store = this.referenceStore(tx), alias = store.aliases.get(referenceId), id = alias?.claimId ?? ReferenceClaimId(referenceId)
       const claim = store.claims.get(id)
@@ -7184,10 +7179,8 @@ export default class SpaceRegistry extends Service {
   async sweepTrash(spaceId: string, now: string): Promise<number> {
     return this.exclusive('run-state', async () => {
       const limit = new Date(new Date(now).getTime() - 30 * 24 * 60 * 60 * 1000).toISOString()
-      if (this.deliveryBaselines === undefined) throw new Error('the delivery service is unavailable')
-      const protectedPages = new Set(this.deliveryBaselines.retentionPins(spaceId, () => true).map(pin => pin.pageId))
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const protectedPages = new Set(this.requireDeliveryBaselines().retentionPins(spaceId, () => true).map(pin => pin.pageId))
+      const domain = this.requireDomain()
       for (const [, read] of domain.table('task_evidence_reads').entries()) {
         if (this.requireRuns().get(read.runId)?.spaceId === spaceId && read.reference.target.sourceKind === 'space'
           && read.reference.target.scopeId === spaceId) protectedPages.add(read.reference.target.objectId)
@@ -7296,8 +7289,7 @@ export default class SpaceRegistry extends Service {
   async registerRunArtifacts(runId: string, actorId: string, items: readonly RunArtifactInput[],
     preconditions: RunWritePreconditions = {}): Promise<Stored<RunRecord>> {
     return this.exclusive('run-state', async () => {
-      const domain = this.domain
-      if (domain === undefined) throw new Error('the space domain is unavailable')
+      const domain = this.requireDomain()
       const result = await domain.transaction((tx) => {
         const run = this.requireRun(runId)
         this.assertRunWrite(run, preconditions)
@@ -7413,11 +7405,10 @@ export default class SpaceRegistry extends Service {
         return { id, ...next }
       }
       if (run.endedAt !== null || (run.phase === 'submitted' && phase !== 'cancelled')) throw new SpaceStateError('illegal-transition', 'this run has ended')
-      const allowed = run.phase === 'starting'
-        ? phase === 'running' || phase === 'failed' || phase === 'cancelled'
-        : phase === 'failed' || phase === 'cancelled' || (run.phase === 'running' ? phase === 'waiting'
-          || phase === 'paused' : phase === 'running')
-      if (!allowed) throw new SpaceStateError('illegal-transition', `cannot move a run from ${run.phase} to ${phase}`)
+      if (phase !== 'running' && phase !== 'failed' && phase !== 'cancelled'
+        && !(run.phase === 'running' && (phase === 'waiting' || phase === 'paused'))) {
+        throw new SpaceStateError('illegal-transition', `cannot move a run from ${run.phase} to ${phase}`)
+      }
       if (phase === 'failed' && failure === null) throw new SpaceStateError('forbidden', 'a failed run needs a failure')
       const now = new Date().toISOString()
       const { id, ...body } = run
@@ -7425,9 +7416,8 @@ export default class SpaceRegistry extends Service {
       await this.requireRuns().put(id, next)
       await this.requireStageEvents().put(randomUUID(), { runId, phase, at: now })
       const page = this.requirePage(run.taskPageId)
-      const status = phase === 'starting' || phase === 'submitted' ? page.status : phase
-      if (status !== page.status) {
-        await this.requirePages().put(run.taskPageId, { ...page, status, updatedAt: now })
+      if (phase !== page.status) {
+        await this.requirePages().put(run.taskPageId, { ...page, status: phase, updatedAt: now })
         await this.putTaskMeta(run.taskPageId, { revision: (this.requireTaskMeta().get(run.taskPageId)?.revision ?? 1) + 1 })
       }
       if (phase === 'failed' && failure !== null) {

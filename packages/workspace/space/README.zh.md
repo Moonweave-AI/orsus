@@ -14,6 +14,7 @@ kind: "package-reference"
 ## 目录
 
 - [访问权限与持久化写入](#access-and-durable-writes)
+- [已保存视图类型](#saved-view-kinds)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -123,6 +124,17 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 验证目标（Verification target）跨项目执行保留唯一的规范任务及报告页。不可变的验证版本（Case）固定计划、要求、策略和精确的已验收源版本；累计生产尝试额度归属该版本。分配在同一事务中提交页面、版本和执行关联；版本结果在验收事务中保留精确决定及报告引用。旧数据关联保留任务要求、决定和已交付基线。普通导航排除生成任务及其后代，按权限过滤的目标历史仍保留直接链接。名称不代表归属或验收。
 
 验收发件箱保留事件和每个稳定消费者各自的确认记录。投递至少一次：处理器使用事件身份保证幂等，并在自身持久更新完成后确认。处理或确认失败保持待处理，后续通知或重启才重试，不忙循环。卸载时先等待进行中的投递，再关闭存储。事件和确认记录尚无自动清理策略。
+
+<a id="saved-view-kinds"></a>
+## 已保存视图类型
+
+已保存视图保存 `kind`、已发布表格使用的平铺筛选、排序和分组字段，以及可选的 `config` 对象。内置类型有 `table`、`board`、`calendar`、`list`、`form`、`gallery`、`timeline`、`chart`、`dashboard`、`gantt`、`workload` 和 `activity`。`gallery`、`timeline`、`chart` 和 `dashboard` 不接受 `config`。`table`、`board`、`calendar`、`list` 和 `form` 接受空 `config`（保留平铺字段，行为与以前相同）或带类型的 `config`。`gantt`、`workload` 和 `activity` 必须带类型的 `config`。`/types` 导出的 `SavedViewConfig` 类型以 `kind` 标签描述每个内置 `config`；已发布的表格渲染器只读取平铺字段。
+
+`config` 中的属性引用是视图所在数据库的属性定义 id 或系统字段。负载视图的 `capacity` 是每周固定小时数（大于 0 且不超过 168）或某个属性；负载和活动视图的成员筛选选择全部成员、仅人类、仅 agent 或列出的成员 id。表单的 `onSubmit` 列出自动化 id，活动视图的 `actions` 列出审计动作名称，空列表包含所有动作。甘特视图的 `dependencies` 字段是字面值 `project-graph` 或某个关系属性。日历视图的 `date` 是一个属性或 `[start, end]` 属性对。看板 `wipLimits` 的值是正整数。
+
+`saveView` 在存储前校验写入。没有已注册校验器的类型会以 `view/unknown-kind` 拒绝。`config` 与其类型不符、引用视图所在数据库未定义的属性（`$status` 等系统字段可以）或序列化后超过 65,536 个字符时，以 `view/invalid-config` 拒绝。已注册的校验器抛出异常时，以 `view/validator-failed` 拒绝写入，抛出的值作为错误的 `cause`。省略 `config` 的重写在类型不变时保留已存储的 `config`，类型改变时将其清除。移除属性不会修改 `config`，因此在客户端或调用方重写之前，配置可能仍引用已移除的属性。把数据库复制到另一个页面时，会重命名每个被复制 `config` 中的属性引用。
+
+`registerViewKind(kind, spec)` 添加一种类型并返回其注销函数。`spec.validate` 校验已存储的 `config`，`spec.propertyRefPaths` 列出 `config` 中保存属性引用的位置（`field`、`field.field`、`field[]`、`field[].field`），供 Host 检查和重命名。注册内置类型或已注册的类型会失败。类型没有校验器的已存储视图会原样读回（含其 `config`）并原样复制，但在重新注册校验器之前，任何写入都会被拒绝。
 
 <a id="model-experience"></a>
 ## 模型体验

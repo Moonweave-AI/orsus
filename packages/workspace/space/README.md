@@ -14,6 +14,7 @@ English | [中文](README.zh.md)
 ## Table of Contents
 
 - [Access and durable writes](#access-and-durable-writes)
+- [Saved view kinds](#saved-view-kinds)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -124,6 +125,17 @@ Historical acceptance remains separate from selected-candidate applicability. An
 Verification targets retain one canonical task/report page across project executions. Immutable cases fix plan, requirements, policy and exact accepted source versions; cumulative producer admissions belong to the case. Allocation commits the page, case and execution attachment together; case results retain exact decision and report references in the acceptance transaction. Legacy associations preserve task requirements, decisions and delivered baselines. Ordinary navigation excludes generated task ancestry while permission-filtered target history retains direct links. Names establish neither ownership nor approval.
 
 The acceptance outbox retains events and separate acknowledgments for each stable consumer. Delivery is at least once: handlers use the event identity for idempotency and acknowledge only after their own durable update. Failed handlers or acknowledgments stay pending; later notifications or restart retry them without a busy loop. Disposal drains active delivery before storage closes. Event and acknowledgment retention has no automatic pruning policy.
+
+<a id="saved-view-kinds"></a>
+## Saved view kinds
+
+A saved view stores a `kind`, the flat filter, sort, and group fields of the shipped table, and an optional `config` object. The built-in kinds are `table`, `board`, `calendar`, `list`, `form`, `gallery`, `timeline`, `chart`, `dashboard`, `gantt`, `workload`, and `activity`. `gallery`, `timeline`, `chart`, and `dashboard` accept no `config`. `table`, `board`, `calendar`, `list`, and `form` accept a null `config`, which keeps the flat fields and behaves as before, or a typed `config`. `gantt`, `workload`, and `activity` require a typed `config`. The `SavedViewConfig` type from the `/types` export describes each built-in `config` with the `kind` tag; the shipped table renderer reads only the flat fields.
+
+A property reference in `config` is a property definition id of the view's database or a system field. A workload `capacity` is a fixed number of hours per week, greater than 0 and at most 168, or a property; workload and activity member filters select all members, only humans, only agents, or listed member ids. A form's `onSubmit` lists automation ids, and an activity's `actions` lists audit action names, where an empty list includes every action. A Gantt `dependencies` field is the literal `project-graph` or a relation property. A calendar `date` is one property or a `[start, end]` pair. Board `wipLimits` values are positive integers.
+
+`saveView` validates a write before storing it. A kind without a registered validator is refused with `view/unknown-kind`. A `config` that does not match its kind, names a property that the view's database does not define (system fields such as `$status` are accepted), or exceeds 65,536 serialized characters is refused with `view/invalid-config`. A registered validator that throws refuses the write with `view/validator-failed`, and the thrown value is the error's `cause`. A rewrite that omits `config` keeps the stored one while the kind is unchanged, and clears it when the kind changes. Property removal does not edit `config`, so a configuration may name a removed property until a client or caller rewrites it. Copying a database to another page renames the property references in each copied `config`.
+
+`registerViewKind(kind, spec)` adds a kind and returns its disposer. `spec.validate` checks the stored `config`, and `spec.propertyRefPaths` lists where the `config` holds property references (`field`, `field.field`, `field[]`, `field[].field`) so the Host can check and rename them. Registration of a built-in or already registered kind fails. A stored view whose kind has no validator is read back unchanged, including its `config`, and is copied unchanged, but any write to it is refused until a validator is registered again.
 
 <a id="model-experience"></a>
 ## Model Experience

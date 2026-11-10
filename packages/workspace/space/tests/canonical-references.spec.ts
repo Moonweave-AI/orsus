@@ -76,7 +76,7 @@ it('keeps head, exact revisions, roles and opaque anchors distinct across canoni
 })
 
 it('retains exact revision and block pins and rejects a replacement batch with an invalid target', async () => {
-  const { registry, space, source, output, request } = await fixture()
+  const { ctx, registry, pool, space, source, output, request } = await fixture()
   const revision = await registry.appendRevision(output.page.id, output.revision.id, {}, {
     blocks: [{ id: 'excerpt', type: 'paragraph', text: 'Exact evidence' }],
   })
@@ -91,10 +91,14 @@ it('retains exact revision and block pins and rejects a replacement batch with a
   ]))
 
   const replacement = { ...request, mode: 'replace' as const }
+  const before = registry.getPage(source.page.id)
+  const history = () => registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })
+  const original = history()
   for (const [target, code, message] of [
     [{ ...block, anchor: 'absent' }, 'page/not-found', 'The reference block is unavailable in the selected revision.'],
     [{ ...block, anchor: null }, 'page/not-found', 'The reference block is unavailable in the selected revision.'],
     [{ ...range, anchor: '{' }, 'page/forbidden', 'The exact content anchor is malformed.'],
+    [{ ...range, anchor: null }, 'page/forbidden', 'The exact content anchor is malformed.'],
     [{ ...range, anchor: '{}' }, 'page/forbidden', 'A content anchor requires a valid exact revision selection.'],
     [{ ...range, pin: 'head' }, 'page/forbidden', 'A content anchor requires a valid exact revision selection.'],
     [{ ...range, toSpaceId: 'other-space' }, 'page/forbidden',
@@ -105,9 +109,19 @@ it('retains exact revision and block pins and rejects a replacement batch with a
   }
   await expect(registry.writeReferences({ ...replacement, fromSpaceId: 'other-space', references: [range] }))
     .rejects.toMatchObject({ code: 'page/forbidden', message: 'The reference source belongs to another space.' })
-  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true }))
-    .toEqual(expect.arrayContaining([...selected]))
+  expect(registry.getPage(source.page.id)).toEqual(before)
+  expect(history()).toEqual(original)
   expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toHaveLength(2)
+
+  const explicit = await registry.addReference({ ...block, fromPageId: source.page.id, fromSpaceId: space.id,
+    kind: 'cite', createdBy: 'owner' })
+  expect(explicit).toMatchObject({ anchorKind: 'block', anchor: 'excerpt', pin: revision.id,
+    claims: [{ owner: { kind: 'declaration', group: 'manual', scopeId: 'owner', principalId: 'owner' }, retractedAt: null }] })
+  await ctx.fiber.dispose()
+  const { registry: restored } = await boot(pool)
+  const restoredHistory = restored.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })
+  expect(restoredHistory).toHaveLength(3)
+  expect(restoredHistory).toEqual(expect.arrayContaining([...original, explicit]))
 })
 
 it('limits execution declarations to their authorized source and selected input revision', async () => {
@@ -136,30 +150,54 @@ it('limits execution declarations to their authorized source and selected input 
     .toMatchObject([{ pin: selection.id, claims: [{ owner, retractedAt: null }] }])
 })
 
-it('leaves an inaccessible declaration intact until its author can read the target again', async () => {
-  const { registry, space, source, output, request } = await fixture()
+it('retains a head declaration during replacement until its author can read the old target again', async () => {
+  const { ctx, registry, pool, space, source, output, request } = await fixture()
   const member = await registry.inviteMember(space.id, null, 'Declaration author', 'member', 'test-password')
   const share = { pageId: source.page.id, actorId: 'owner', granteePrincipalId: member.principalId,
     actions: ['read', 'write'] as const, expiresAt: null, previewId: null }
   await registry.share({ ...share, previewId: await registry.share(share) })
-  const declaration = { ...request, actorId: member.principalId, kind: 'cite' as const }
-  const [saved] = await registry.writeReferences(declaration)
-  if (saved === undefined) throw new Error('The declaration must be retained before access is revoked')
+  const declaration = { ...request, actorId: member.principalId, kind: 'cite' as const,
+    references: ['head', output.revision.id].map(pin => ({ toPageId: output.page.id, toSpaceId: space.id, pin, anchor: null })) }
+  const saved = await registry.writeReferences(declaration)
+  expect(saved.map(view => view.pin)).toEqual(['head', output.revision.id])
   await registry.setAudience(output.page.id, 'private', 'owner')
 
-  const replace = { ...declaration, mode: 'replace' as const, references: [] }
+  const destination = await registry.createPage({ spaceId: space.id, title: 'Visible substitute', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Newly referenced result' })
+  const replace = { ...declaration, mode: 'replace' as const,
+    references: [{ toPageId: destination.page.id, toSpaceId: space.id, pin: destination.revision.id, anchor: null }] }
+  const [substitute] = await registry.writeReferences(replace)
+  if (substitute === undefined) throw new Error('The replacement declaration must be retained')
+  expect(registry.listReferences(space.id, member.principalId, { fromPageId: source.page.id })).toEqual([substitute])
+  const ownerView = registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })
+  expect(ownerView).toHaveLength(3)
+  for (const { id, pin } of saved) {
+    expect(ownerView.find(view => view.id === id)).toMatchObject({
+      pin, claims: [{ id, owner: { principalId: member.principalId }, retractedAt: null }],
+    })
+  }
+
   const before = registry.getPage(source.page.id)
-  expect(await registry.writeReferences(replace)).toEqual([])
+  const receipts = registry.listReceipts(space.id)
+  for (let retry = 0; retry < 2; retry += 1) {
+    expect(await registry.uncite('missing-claim-id', member.principalId)).toBe(false)
+  }
   expect(registry.getPage(source.page.id)).toEqual(before)
-  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toMatchObject([
-    { claims: [{ id: saved.id, retractedAt: null }] },
-  ])
+  expect(registry.listReceipts(space.id)).toEqual(receipts)
+  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toEqual(ownerView)
+
   await registry.setAudience(output.page.id, 'space', 'owner')
-  await registry.writeReferences(replace)
-  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toEqual([])
-  expect(registry.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })).toMatchObject([
-    { claims: [{ id: saved.id, retractedBy: member.principalId, retractedAt: expect.any(String) }] },
-  ])
+  expect(await registry.writeReferences(replace)).toEqual([substitute])
+  await ctx.fiber.dispose()
+  const { registry: restored } = await boot(pool)
+  expect(restored.listReferences(space.id, 'owner', { fromPageId: source.page.id })).toEqual([substitute])
+  const history = restored.listReferences(space.id, 'owner', { fromPageId: source.page.id, history: true })
+  expect(history).toHaveLength(3)
+  for (const { id, pin } of saved) {
+    expect(history.find(view => view.id === id)).toMatchObject({
+      pin, claims: [{ id, retractedBy: member.principalId, retractedAt: expect.any(String) }],
+    })
+  }
 })
 
 it('requires page read access for nested content links and page buttons and write access for task buttons', async () => {

@@ -1,6 +1,7 @@
 /** Store preparation uses real SQLite, permission services, and uploaded file bytes. */
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createServer } from 'node:http'
+import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
 import SessionStore from '../../../core/session/src/index.ts'
 import SubprocessLocal from '../../../subprocess/subprocess-local/src/index.ts'
@@ -10,6 +11,9 @@ import BashSandbox from '../../../shell/bash-sandbox/src/index.ts'
 import Approval from '../../../interaction/user-approval/src/index.ts'
 import PermissionPresets from '../../../interaction/permission-presets/src/index.ts'
 import { api, taskComposerFixture } from './space-api.ts'
+
+// Leave time to release and drain pending operations after two 5s checkpoints.
+const heldResponseTimeout = Math.max(20_000, coverageTestTimeoutOptions(process.env[COVERAGE_TEST_TIMEOUT_ENV]).testTimeout ?? 0)
 
 const resources: Awaited<ReturnType<typeof taskComposerFixture>>[] = []
 afterEach(async () => { for (const resource of resources.splice(0)) await resource.host.dispose() })
@@ -57,10 +61,15 @@ it('reuses the prepared selection task after a real runtime failure and preserve
   expect(first).toHaveLength(1)
   expect(store.getSnapshot().executionPageId).toBe(sourceId)
   await mountPermissions(host)
-  await store.prepareRecordRun(sourceId, { instruction: 'Rewrite the selection in plain language.', inputPageIds: [sourceId], sessionId: null, agentId: agent.id })
+  const replacement = await host.space.upsertAgent({ spaceId, name: 'Second reviewer', duty: '', instructions: '',
+    modelId: agent.modelId, toolPreset: agent.toolPreset, mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  await store.refresh()
+  await store.prepareRecordRun(sourceId, { instruction: 'Rewrite the selection in plain language.', inputPageIds: [sourceId],
+    sessionId: null, agentId: replacement.id })
   expect(store.getSnapshot().confirmation?.kind).toBe('run')
   const snapshot = host.space.snapshot(spaceId)
   expect(snapshot.pages.filter(page => page.kind === 'task').map(page => page.id)).toEqual([first[0]!.id])
+  expect(snapshot.pages.find(page => page.id === first[0]!.id)?.assigneeAgentId).toBe(replacement.id)
   expect(snapshot.taskMeta.find(meta => meta.pageId === first[0]!.id)).toMatchObject({
     objective: 'Rewrite the selection in plain language.', outputPageId: sourceId,
   })
@@ -68,6 +77,120 @@ it('reuses the prepared selection task after a real runtime failure and preserve
   expect(host.space.getPage(sourceId)).toEqual(before)
   expect(await host.api.readBody({ pageId: sourceId })).toEqual(body)
   expect(snapshot.runs).toHaveLength(0)
+})
+
+it('keeps a read-only multi-block task preview unconsumed while its source has a pending edit', { timeout: heldResponseTimeout }, async () => {
+  const { host, store, sourceId, spaceId, agent } = await fixture()
+  await mountPermissions(host)
+  const blocks = [
+    { id: 'first-measurement', type: 'paragraph', text: 'Alpha measurement' },
+    { id: 'second-measurement', type: 'paragraph', text: 'Beta conclusion' },
+  ] as const
+  expect(await store.saveDocument(sourceId, 'Alpha measurement\nBeta conclusion', blocks)).toBe(true)
+  const sourceHead = host.space.getPage(sourceId)?.headRevisionId
+  if (sourceHead === undefined) throw new Error('The selection source was not stored')
+  const ranges = [{ blockId: blocks[0].id, start: 0, end: 5 }, { blockId: blocks[1].id, start: 0, end: 4 }]
+  store.requestRevision(sourceId, { text: 'Alpha\nBeta', start: 0, end: 4, unit: 'block', allowWrite: false, ranges })
+  const prepare = vi.spyOn(host.api, 'prepareRecordRun')
+  const input = { instruction: 'Compare the selected measurements.', inputPageIds: [sourceId], sessionId: null, agentId: agent.id }
+  expect(await store.prepareRecordRun(sourceId, input)).toBe(true)
+  const confirmation = store.getSnapshot().confirmation
+  if (confirmation?.kind !== 'run') throw new Error('The run preview was not opened')
+  const taskId = confirmation.targetId
+  const previewId = confirmation.previewId
+  expect(host.space.snapshot(spaceId).taskMeta.find(item => item.pageId === taskId)).toMatchObject({ outputPageId: null })
+  expect(host.space.snapshot(spaceId).previews.find(item => item.id === previewId)).toMatchObject({ status: 'open' })
+  expect(confirmation.review?.inputs).toMatchObject([{ pageId: sourceId, revisionId: sourceHead }])
+  expect(prepare).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    pinRanges: ranges.map(range => ({ ...range, pageId: sourceId, expectedRevisionId: sourceHead, unit: 'block' })),
+  }))
+  expect(await store.prepareRecordRun(taskId, input)).toBe(true)
+  expect(prepare).toHaveBeenCalledOnce()
+
+  const release = Promise.withResolvers<undefined>()
+  const edit = host.api.editBlocks.bind(host.api)
+  const saving = vi.spyOn(host.api, 'editBlocks').mockImplementationOnce(async (request) => {
+    await release.promise
+    return edit(request)
+  })
+  const documentWrite = store.saveDocument(sourceId, 'Edited before confirmation', [
+    { id: 'edited-measurement', type: 'paragraph', text: 'Edited before confirmation' },
+  ], sourceHead)
+  const pending: Promise<unknown>[] = [documentWrite]
+  try {
+    await expect.poll(() => saving, { timeout: 5000 }).toHaveBeenCalledOnce()
+    const confirming = store.confirmOperation()
+    pending.push(confirming)
+    const settled = vi.fn()
+    void confirming.then(settled, settled)
+    await expect.poll(() => settled, { timeout: 5000 }).toHaveBeenCalledOnce()
+    await confirming
+    expect(store.getSnapshot().confirmation).toMatchObject({ previewId, kind: 'run', pending: false, issue: 'unsaved' })
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(host.space.snapshot(spaceId).previews.find(item => item.id === previewId)?.status).toBe('open')
+    expect(host.space.snapshot(spaceId).runs).toEqual([])
+    release.resolve(undefined)
+    await expect(documentWrite).resolves.toBe(true)
+    await store.dismissConfirmation()
+    expect(store.getSnapshot().confirmation).toBeNull()
+    expect(host.space.snapshot(spaceId).previews.find(item => item.id === previewId)?.status).toBe('rejected')
+    expect(host.space.snapshot(spaceId).runs).toEqual([])
+    expect(await host.api.readBody({ pageId: sourceId })).toMatchObject({
+      ok: true, value: { kind: 'text', text: 'Edited before confirmation' },
+    })
+  } finally {
+    release.resolve(undefined)
+    await Promise.allSettled(pending)
+    saving.mockRestore()
+    prepare.mockRestore()
+  }
+})
+
+it('keeps a newer composer open when an older selection task creation returns', { timeout: heldResponseTimeout }, async () => {
+  const { host, store, sourceId, spaceId, agent } = await fixture()
+  await store.createPage('content', 'New selection')
+  const nextId = store.getSnapshot().pageId
+  if (nextId === null) throw new Error('The second source was not opened')
+  const release = Promise.withResolvers<undefined>()
+  const create = host.api.createPage.bind(host.api)
+  let storedTaskId: string | undefined
+  const creating = vi.spyOn(host.api, 'createPage').mockImplementationOnce(async (request) => {
+    const saved = await create(request)
+    if (saved.ok) storedTaskId = saved.value.page.id
+    await release.promise
+    return saved
+  })
+  const prepare = vi.spyOn(host.api, 'prepareRecordRun')
+  store.requestRevision(sourceId, { text: 'this body', start: 18, end: 27, unit: 'char' })
+  const older = store.prepareRecordRun(sourceId, {
+    instruction: 'Check the old selection.', inputPageIds: [sourceId], sessionId: null, agentId: agent.id,
+  })
+  const pending: Promise<unknown>[] = [older]
+  try {
+    await expect.poll(() => storedTaskId, { timeout: 5000 }).toBeDefined()
+    store.dismissExecution()
+    const newer = store.prepareRecordRun(nextId)
+    pending.push(newer)
+    const settled = vi.fn()
+    void newer.then(settled, settled)
+    await expect.poll(() => settled, { timeout: 5000 }).toHaveBeenCalledOnce()
+    await expect(newer).resolves.toBe(true)
+    release.resolve(undefined)
+    await expect(older).resolves.toBe(false)
+    expect(store.getSnapshot()).toMatchObject({ executionPageId: nextId, executionCreatedPageId: null, confirmation: null })
+    expect(prepare).not.toHaveBeenCalled()
+    const snapshot = host.space.snapshot(spaceId)
+    expect(snapshot.pages.filter(page => page.kind === 'task')).toEqual([
+      expect.objectContaining({ id: storedTaskId, parentId: sourceId, assigneeAgentId: agent.id }),
+    ])
+    expect(snapshot.previews).toEqual([])
+    expect(snapshot.runs).toEqual([])
+  } finally {
+    release.resolve(undefined)
+    await Promise.allSettled(pending)
+    creating.mockRestore()
+    prepare.mockRestore()
+  }
 })
 
 it('previews only explicit requirements and selected inputs without defaulting to the page body', async () => {

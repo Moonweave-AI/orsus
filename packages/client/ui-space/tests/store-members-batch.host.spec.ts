@@ -1,0 +1,142 @@
+/** Store member, directory, batch and form actions run through the production SQLite controller. */
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, expect, it } from 'vitest'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { api } from './space-api.ts'
+
+const hosts: Awaited<ReturnType<typeof api>>[] = []
+const servers: Server[] = []
+afterEach(async () => {
+  for (const server of servers.splice(0)) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+  for (const host of hosts.splice(0)) await host.dispose()
+})
+
+async function fixture() {
+  const host = await api()
+  hosts.push(host)
+  const store = new SpaceScreenStore(host.api)
+  await store.refresh()
+  return { host, store }
+}
+
+async function serve(body: string, status = 200): Promise<string> {
+  const server = createServer((_request, response) => {
+    response.writeHead(status, { 'content-type': 'application/json' })
+    response.end(body)
+  })
+  servers.push(server)
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
+}
+
+it('ignores space-scoped actions before a space is selected', async () => {
+  const { host, store } = await fixture()
+  const calls = { batch: 0, saml: 0, directory: 0 }
+  const original = { batch: host.api.batch, loginSaml: host.api.loginSaml, syncDirectory: host.api.syncDirectory }
+  const counted = new SpaceScreenStore({ ...host.api,
+    batch: (request) => { calls.batch += 1; return original.batch(request) },
+    loginSaml: (request) => { calls.saml += 1; return original.loginSaml(request) },
+    syncDirectory: (request) => { calls.directory += 1; return original.syncDirectory(request) } })
+  await counted.refresh()
+  await counted.batchTrash(['page-1'])
+  await counted.loginSaml('assertion')
+  await counted.syncDirectory()
+  await counted.submitRow('Row', [])
+  expect(calls).toEqual({ batch: 0, saml: 0, directory: 0 })
+  expect(counted.getSnapshot().error).toBeNull()
+  expect(store.getSnapshot().spaceId).toBeNull()
+})
+
+it('trashes selected pages together and reports each refused page', async () => {
+  const { store } = await fixture()
+  expect(await store.createSpace('Batch space')).toBe(true)
+  await store.createPage('content', 'First page')
+  const first = store.getSnapshot().pageId!
+  await store.createPage('content', 'Second page')
+  const second = store.getSnapshot().pageId!
+  await store.batchTrash([first, second])
+  const pages = store.getSnapshot().snapshot!.pages
+  expect(pages.find(page => page.id === first)?.trashedAt).not.toBeNull()
+  expect(pages.find(page => page.id === second)?.trashedAt).not.toBeNull()
+  expect(store.getSnapshot().error).toBeNull()
+
+  await store.createPage('content', 'Third page')
+  const third = store.getSnapshot().pageId!
+  await store.batchTrash([third, 'missing-page'])
+  const error = store.getSnapshot().error
+  expect(error).toMatch(/failed/)
+  expect(store.getSnapshot().snapshot!.pages.find(page => page.id === third)?.trashedAt).not.toBeNull()
+})
+
+it('submits a database row and keeps the form when the title is blank or the property is unknown', async () => {
+  const { host, store } = await fixture()
+  await store.createSpace('Form space')
+  await store.createPage('organization', 'Readings')
+  const databaseId = store.getSnapshot().pageId!
+  const defined = await host.api.defineDatabase({ actorId: 'owner', pageId: databaseId, properties: [{ name: 'Reading', type: 'number' }] })
+  if (!defined.ok) throw new Error(defined.error.message)
+  const propertyId = defined.value.database.properties[0]!.id
+  await store.refresh()
+  const rows = () => store.getSnapshot().snapshot!.pages.filter(page => page.parentId === databaseId)
+
+  await store.submitRow('   ', [{ propertyId, text: '1' }])
+  expect(rows()).toHaveLength(0)
+  await store.submitRow('Recorded', [{ propertyId, text: '12' }])
+  expect(rows().map(page => page.title)).toEqual(['Recorded'])
+  expect(store.getSnapshot().snapshot!.propertyValues).toContainEqual(expect.objectContaining({ propertyId, text: '12' }))
+
+  await store.submitRow('Rejected', [{ propertyId: 'unknown-property', text: '3' }])
+  expect(store.getSnapshot().error).not.toBeNull()
+  expect(rows().map(page => page.title)).toEqual(['Recorded'])
+})
+
+it('creates a subordinate agent and refuses messages from members without an authorized conversation', async () => {
+  const { host, store } = await fixture()
+  await store.createSpace('Agent space')
+  const spaceId = store.getSnapshot().spaceId!
+  const parent = await host.space.upsertAgent({ spaceId, name: 'Lead analyst', duty: 'Review', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  await store.refresh()
+  await store.spawnAgent(parent.id, 'Assistant analyst')
+  expect(store.getSnapshot().error).toBeNull()
+  const child = host.space.snapshot(spaceId).agents.find(agent => agent.name === 'Assistant analyst')
+  expect(child).toBeDefined()
+
+  await store.sendAgent(parent.id, child!.id, 'Check the second reading')
+  expect(store.getSnapshot().error).toBe('the sending AI member has no authorized conversation')
+  await store.spawnAgent('missing-agent', 'Orphan')
+  expect(store.getSnapshot().error).not.toBeNull()
+  expect(host.space.snapshot(spaceId).agents.map(agent => agent.name)).not.toContain('Orphan')
+})
+
+it('applies a configured directory and rejects unreadable directories and assertions', async () => {
+  const { host, store } = await fixture()
+  await store.createSpace('Directory space')
+  const spaceId = store.getSnapshot().spaceId!
+  await store.syncDirectory()
+  expect(store.getSnapshot().error).toBe('directory URL is empty')
+  await store.loginSaml('not-an-assertion')
+  expect(store.getSnapshot().error).toBe('SAML metadata URL is empty')
+
+  const revision = () => host.space.getSpace(spaceId)!.settings.revision
+  const set = async (directoryUrl: string, samlMetadataUrl = ''): Promise<void> => {
+    await host.space.updateSettings(spaceId, revision(), { directoryUrl, samlMetadataUrl })
+  }
+  await set(await serve(JSON.stringify({ users: [] })))
+  await store.syncDirectory()
+  expect(store.getSnapshot().error).toBe('directory payload is not a list')
+
+  await set(await serve('[]', 500))
+  await store.syncDirectory()
+  expect(store.getSnapshot().error).toBe('directory could not be read')
+
+  await set(await serve(JSON.stringify([{ externalId: 'ada@example.test', displayName: 'Ada' }, { displayName: 'No identity' }])))
+  await store.syncDirectory()
+  expect(host.space.snapshot(spaceId).principals.map(principal => principal.displayName)).toContain('Ada')
+  expect(host.space.snapshot(spaceId).principals.map(principal => principal.displayName)).not.toContain('No identity')
+
+  await set(await serve('[]'), await serve('unavailable', 503))
+  await store.loginSaml(Buffer.from('<Response/>').toString('base64'))
+  expect(store.getSnapshot().error).toBe('SAML metadata could not be read')
+})
