@@ -72,14 +72,28 @@ function make(patch: Partial<BoardViewProps> = {}): BoardViewProps {
   }
 }
 
+const EMPTY_FILE_LIST: FileList = {
+  length: 0,
+  item: () => null,
+  [Symbol.iterator]: () => [][Symbol.iterator](),
+}
+
+const EMPTY_ITEM_LIST: DataTransferItemList = {
+  length: 0,
+  add: () => null,
+  clear: () => {},
+  remove: () => {},
+  [Symbol.iterator]: () => [][Symbol.iterator](),
+}
+
 function createDataTransfer(data: Record<string, string> = {}): DataTransfer {
   const store = new Map(Object.entries(data))
   return {
     dropEffect: 'none',
     effectAllowed: 'all',
-    items: [] as unknown as DataTransferItemList,
+    items: EMPTY_ITEM_LIST,
     types: [...store.keys()],
-    files: [] as unknown as FileList,
+    files: EMPTY_FILE_LIST,
     clearData: vi.fn(),
     getData: vi.fn((format: string) => store.get(format) ?? ''),
     setData: vi.fn((format: string, dataStr: string) => { store.set(format, dataStr) }),
