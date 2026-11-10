@@ -1,0 +1,33 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../memory-sqlite"
+    },
+    {
+      "path": "../resident"
+    },
+    {
+      "path": "../resident-profile-controller"
+    },
+    {
+      "path": "../space-peer-auth/tsconfig.host.json"
+    },
+    {
+      "path": "../tool-memory"
+    },
+    {
+      "path": "../tool-resident"
+    }
+  ]
+}
