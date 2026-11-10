@@ -69,7 +69,8 @@
   "space-registry-coverage-trash-evidence-scope",
   "tool-catalog-fix",
   "coverage-ratchet",
-  "space-registry-combined"
+  "space-registry-combined",
+  "U1-1"
  ],
  "inProgress": {
   "removed-ai-comment-reply": {
@@ -121,11 +122,6 @@
    "branch": "org/P1/U1-1-agent-form-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
    "note": "Test-only. No product or threshold changes."
-  },
-  "U1-1": {
-   "branch": "org/P1/U1-1",
-   "worktree": "../cantilune-org-worktrees/U1-1",
-   "note": "Unparked 2026-11-09: owner chose option 1 for the ui-space coverage scope: widen the ratchet to every file that is short today (frozen list, floors from a full coverage run, floors only rise), new files stay at 100%. Next: builder widens the ratchet on the U1-1 branch and records floors for store.ts, SpacePage.tsx, controller and the short ui-space files; then independent review of the ratchet change and merge."
   }
  },
  "parked": {},
@@ -307,7 +303,8 @@
   "2026-11-09 coverage-ratchet merged (branch org/P1/coverage-ratchet): empty ratchet record, four eligible paths, verify-coverage-ratchet gate in run-gates, docs/testing triplet, doc budget 1350 to 1400. Independent review requested one blocking fix (two eligible paths did not exist) and five non-blocking items; all fixed; Lead re-ran coverage-ratchet, verify-coverage-ratchet and run-gates specs 186/186 and confirmed the four paths exist. Not run: non-empty record on the real repo, full test:coverage. Lanes must add floors with verify-coverage-ratchet --record after their splits.",
   "2026-11-09 space-registry-combined merged (branch org/P1/space-registry-combined): six approved cleanups plus requireDomain/ready() guard helpers, dead search() re-check removed, 23 lifecycle scenarios. Independent review approved with no blocking findings (specs 3x, tsc clean). Registry index.ts measured 99.20% statements, 97.16% branches, 100% functions and lines in a filtered run; first ratchet floor recorded at those values. Lead re-ran ratchet, run-gates, registry-lifecycle-scenarios and space specs 222/222. Not run: full test:coverage, gate against the real non-empty record.",
   "2026-11-09 U1-1 review: splits and deletions approved in substance, but 68 of 120 ui-space files are below 100%; parked for a scope decision on widening the ratchet. Builder fixing two non-blocking items meanwhile.",
-  "2026-11-09 Owner answered the ui-space coverage scope decision: option 1 (widen ratchet to every currently short file, floors only rise, new files stay 100%). U1-1 unparked."
+  "2026-11-09 Owner answered the ui-space coverage scope decision: option 1 (widen ratchet to every currently short file, floors only rise, new files stay 100%). U1-1 unparked.",
+  "2026-11-09 U1-1 merged (branch org/P1/U1-1): store.ts/SpacePage.tsx splits, unreachable code and uncalled store commands deleted, SpaceDatabaseView at 100%, and coverage ratchet widened to a frozen 100-file list with floors that only rise (new files stay 100%). Reviews: split/deletion review approved in substance; ratchet review approved with no blocking findings (verifier over 112 spec files: 100 listed files meet floors, none reached 100). Lead ran ratchet, verify-coverage-ratchet, run-gates, view-config and database-view specs 360/360 and the space-views snapshot 1/1 on integration. Not run: full test:coverage, a recorded GIF for the client change, independent re-review of the formula-error and SpaceValuePicker follow-up fixes. U1-1-page-preview-coverage and U1-1-agent-form-coverage are unblocked."
  ],
  "extra": {
   "clock-port-1": {
