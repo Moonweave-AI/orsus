@@ -1,0 +1,256 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.select,
+.button {
+  min-height: 28px;
+  max-width: 100%;
+  padding: 0 8px;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 6px;
+}
+
+.button {
+  cursor: pointer;
+}
+
+.select:focus-visible,
+.button:focus-visible,
+.title:focus-visible,
+.disclosure:focus-visible,
+.groupToggle:focus-visible,
+.choice input:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 1px;
+}
+
+.chooser {
+  position: relative;
+}
+
+.panel {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  max-width: min(320px, 90vw);
+  max-height: 50vh;
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+}
+
+.panel legend {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.choice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  margin-inline-start: auto;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--dsw-alias-label-primary);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 6px;
+}
+
+.empty {
+  margin: 0;
+  padding: 32px 16px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
+}
+
+.scroller {
+  max-height: min(70vh, 720px);
+  overflow: auto;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+}
+
+.grid {
+  min-width: var(--list-min);
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: var(--list-columns);
+  align-items: center;
+}
+
+.head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  height: var(--list-row);
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+  background: var(--dsw-alias-bg-layer-1);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.body {
+  position: relative;
+}
+
+.row,
+.group {
+  position: absolute;
+  inset-inline: 0;
+  height: var(--list-row);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.group > [role="gridcell"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.text,
+.title,
+.groupName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.title:hover {
+  text-decoration: underline;
+}
+
+.disclosure,
+.groupToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+}
+
+.disclosure {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+
+span.disclosure {
+  cursor: default;
+}
+
+.groupToggle {
+  gap: 8px;
+  width: 100%;
+  height: var(--list-row);
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.groupName {
+  font-weight: 500;
+}
+
+.groupCount {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.chevron {
+  width: 6px;
+  height: 6px;
+  border-inline-end: 1.5px solid currentcolor;
+  border-block-end: 1.5px solid currentcolor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.chevron[data-open="true"] {
+  transform: rotate(45deg);
+}
+
+[dir="rtl"] .chevron:not([data-open="true"]) {
+  transform: rotate(135deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

@@ -10,6 +10,8 @@ import type {
   ConsolidationWindow,
   MemoryActor,
   MemoryEpisode,
+  MemoryExtraction,
+  MemoryExtractionReceipt,
   MemoryFact,
   MemoryItem,
   MemoryPage,
@@ -137,4 +139,21 @@ export abstract class MemoryService extends Service {
    * @returns after the episode is durable.
    */
   abstract recordEpisode(episode: MemoryEpisode): Promise<void>
+  /** Whether this provider can commit atomic, replay-safe extraction bundles. */
+  readonly supportsExtraction: boolean = false
+
+  /**
+   * Commit an episode and its facts together under a stable extraction key.
+   * Repeating the key with the same input returns its original receipt. A different input is refused.
+   * @param extraction - the validated source range, episode and facts.
+   * @returns the original or newly committed receipt.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.
+   */
+  commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider cannot commit extraction "${extraction.id}"`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
 }

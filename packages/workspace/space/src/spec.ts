@@ -24,6 +24,7 @@ import { referenceRecord, referenceRelationRecord, referenceClaimRecord, referen
   ReferenceRelationId, ReferenceClaimId, type ReferenceRelationRecord, type ReferenceClaimRecord } from './reference-spec.ts'
 export { referenceRecord } from './reference-spec.ts'
 import { proseBlock, databasePropertyTypes } from './public-types.ts'
+import type { ViewConfig } from './view-config.ts'
 
 export { proseBlock } from './public-types.ts'
 
@@ -475,6 +476,8 @@ export const databaseProperty = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(80),
   type: z.enum(databasePropertyTypes),
+  /** Only meaningful for `member`; absent reads as single-member. */
+  multiple: z.boolean().optional(),
 })
 
 /** Database organization page and its column definitions. */
@@ -484,6 +487,8 @@ export const databaseRecord = z.object({
   properties: z.array(databaseProperty),
   revision: z.number().int().nonnegative().default(0),
 })
+
+const viewConfigJson: z.ZodType<ViewConfig> = z.record(z.string(), z.json())
 
 /** Saved database presentation, filter, sort, and grouping. */
 export const viewRecord = z.object({
@@ -495,7 +500,10 @@ export const viewRecord = z.object({
   spaceId: id,
   databasePageId: id,
   name: z.string().min(1).max(80),
-  kind: z.enum(['table', 'board', 'calendar', 'list', 'gallery', 'timeline', 'chart', 'form', 'dashboard']),
+  /** Built-in or plugin-registered kind; a stored kind without a registered validator is read back unchanged. */
+  kind: z.string().min(1),
+  /** Typed configuration selected by `kind`; null keeps only the flat fields of this record. */
+  config: viewConfigJson.nullable().default(null),
   filterPropertyId: z.string().nullable(),
   filterEquals: z.string().nullable(),
   sortPropertyId: z.string().nullable(),

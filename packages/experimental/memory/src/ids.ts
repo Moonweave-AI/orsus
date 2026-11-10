@@ -30,3 +30,15 @@ export type ResidentId = Branded<'ResidentId'>
 export function ResidentId(id: string): ResidentId {
   return brandString<ResidentId>(id)
 }
+
+/** Identity of one resident extraction and its durable memory receipt. */
+export type ExtractionId = Branded<'ExtractionId'>
+
+/**
+ * Brand an extraction key derived from the resident and original Session range.
+ * @param id - stable extraction key.
+ * @returns the branded key.
+ */
+export function ExtractionId(id: string): ExtractionId {
+  return brandString<ExtractionId>(id)
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: removed-mention-fixture
+      name: './removed-mention.fixture.ts'

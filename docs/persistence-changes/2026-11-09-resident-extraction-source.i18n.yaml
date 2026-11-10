@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-11-09-resident-extraction-source.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-11-09-resident-extraction-source.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-11-09-resident-extraction-source:
+  en: ef05a197f679bc1c
+  zh: 3b733164cbca3f14
+/2026-11-09-resident-extraction-source/summary:
+  en: 1e6e310cc6f6b6e7
+  zh: e4abecf154313625
+/2026-11-09-resident-extraction-source/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-11-09-resident-extraction-source/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-11-09-resident-extraction-source/compatibility:
+  en: b7c31d0fd25b143b
+  zh: 71c8c5004ab6cd37
+/2026-11-09-resident-extraction-source/verification:
+  en: c757aa7b77042b5c
+  zh: ffe79c13f7c72146
+/2026-11-09-resident-extraction-source/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

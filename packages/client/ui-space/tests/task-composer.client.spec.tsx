@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { taskComposerFixture } from './space-api.ts'
-import { createSpaceActions } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
 import { SpaceTaskComposer } from '../src/client/SpaceTaskComposer.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
@@ -89,6 +89,7 @@ it('opens existing submitted work in the same dialog and retains instructions wh
     loadContentReferences={async () => { throw new Error('No content references requested') }}
     openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
     openContentReference={async () => { throw new Error('No content reference navigation requested') }} actions={createSpaceActions(store)} t={translate}
+    useViewRendererKinds={selector => selector([])}
     useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
     loadDirectories={async () => { throw new Error('No directory requested') }}
     pickDirectory={async () => { throw new Error('No directory picker requested') }}

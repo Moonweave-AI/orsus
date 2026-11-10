@@ -73,6 +73,38 @@ async function mount(): Promise<ConnectionHandle> {
 }
 
 describe('connection client apply', () => {
+  it('adds exact unary headers with caller cancellation and releases only the current registration', async () => {
+    const transport = vi.fn<RpcFetch>(async (_path, init) => {
+      const request = JSON.parse(String(init.body)) as { rpcId: string }
+      return Response.json({ type: 'server-response', rpcId: request.rpcId, result: { ok: true } })
+    })
+    vi.stubGlobal('__DSH_TRANSPORT__', { fetch: transport } satisfies ClientTransportHooks)
+    const { http, rpc } = await mount()
+    if (http === undefined) throw new Error('fixture requires Fetch-backed Connection')
+    const actor = new AbortController()
+    const caller = new AbortController()
+    const authorization = { headers: { 'x-fixture-proof': 'synthetic' }, signal: actor.signal }
+    const release = http.authorizeUnary(['fixture/get'], authorization)
+    expect(() => http.authorizeUnary(['fixture/get'], authorization)).toThrow('already has authorization')
+    await rpc.call('/api', 'fixture/get', {}, caller.signal)
+    const init = transport.mock.calls[0]![1]
+    expect(new Headers(init.headers).get('x-fixture-proof')).toBe('synthetic')
+    expect(init.signal).not.toBe(actor.signal)
+    expect(init.signal).not.toBe(caller.signal)
+    caller.abort()
+    expect(init.signal?.aborted).toBe(true)
+    await rpc.call('/other', 'fixture/get', {})
+    expect(new Headers(transport.mock.calls[1]![1].headers).has('x-fixture-proof')).toBe(false)
+    release()
+    const second = http.authorizeUnary(['fixture/get'], authorization)
+    release()
+    await rpc.call('/api', 'fixture/get', {})
+    expect(new Headers(transport.mock.calls[2]![1].headers).get('x-fixture-proof')).toBe('synthetic')
+    second()
+    await rpc.call('/api', 'fixture/get', {})
+    expect(new Headers(transport.mock.calls[3]![1].headers).has('x-fixture-proof')).toBe(false)
+  })
+
   it('uses Host bootstrap timing when Gateway starts without overrides', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('__DSH_CONNECTION_RECOVERY__', {

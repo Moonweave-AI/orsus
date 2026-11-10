@@ -114,6 +114,16 @@ export class ResidentThreadsUnavailable extends ResidentError {
   }
 }
 
+/** The daily maintenance Session is live under another Agent owner. */
+export class ResidentMaintenanceOccupied extends ResidentError {
+  readonly code = 'maintenance-occupied'
+
+  /** @param sessionId - maintenance Session whose live Agent has a different owner. */
+  constructor(readonly sessionId: SessionId) {
+    super(`The resident maintenance Session '${sessionId}' already has a different Agent owner.`)
+  }
+}
+
 /** Thread requests stop when the resident plugin unloads. */
 export class ResidentThreadsClosed extends ResidentError {
   readonly code = 'threads-closed'

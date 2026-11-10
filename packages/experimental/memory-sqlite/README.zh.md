@@ -93,7 +93,7 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 
 ### Schema
 
-所有表均为 `STRICT`。Schema 版本 1 创建：
+所有表均为 `STRICT`。
 
 | 表 | 内容 |
 |---|---|
@@ -104,6 +104,7 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 | `episodes` | resident、Session 区间、摘要、`created_at`，以及 JSON 形式的承诺 |
 | `facts_fts`、`episodes_fts` | 语句与 episode 摘要上的 FTS5 `trigram` 索引 |
 | `fact_vectors` | 按事实与模型路由存储的单位 float32 向量；仅在配置 `embedding` 时创建 |
+| `extraction_receipts` | Schema 版本 2 为每个提取标识增加输入摘要和已提交事实标识。回执、片段、事实与替换一起提交。 提取替换要求事实归属同一常驻 Agent，且目标记录的可信等级不高于候选事实。 |
 
 时间为 epoch 毫秒。`facts` 中的记录从不删除，语句从不改写；CHECK 约束保证 `invalid_at` 不早于 `valid_from`。
 

@@ -8,15 +8,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { createScope, type Scope } from '@moonweaveai/dsh-scope'
-import type { PeerId, PeerScope, Principal } from '@moonweaveai/dsh-typert-protocol'
+import { restrictPeerToUnary, type PeerId, type PeerScope, type Principal } from '@moonweaveai/dsh-typert-protocol'
+import type { PeerOptions } from './rpc.ts'
 
-/** Construction options for one {@link Peer}. */
-export interface PeerOptions {
-  /** Caller identity every call through this Peer speaks for. */
-  readonly principal: Principal
-  /** Omission permits an event stream; non-owner Peers still cannot answer waterfalls. */
-  readonly interactions?: 'answer' | 'none'
-}
+export type { PeerOptions } from './rpc.ts'
 
 /**
  * One Peer's scope. The instance is its own scope key, so `scopeOf(peer.ctx)`
@@ -37,11 +32,12 @@ export class Peer implements PeerScope {
    */
   constructor(owner: Context, options: PeerOptions) {
     this.principal = options.principal
-    this.interactions = options.interactions ?? 'answer'
+    this.interactions = options.restrictedUnary === undefined ? options.interactions ?? 'answer' : 'none'
     this.scope = createScope(owner, this)
     this.ctx = this.scope.ctx
     const lifetime = new AbortController()
     this.signal = lifetime.signal
+    if (options.restrictedUnary !== undefined) restrictPeerToUnary(this, options.restrictedUnary)
     // Runs however the scope ends: dispose() or the owner Context unloading.
     this.ctx.effect(() => () => { lifetime.abort(new Error(`Peer ${this.id} was disposed`)) }, 'client-connection: Peer lifetime')
   }

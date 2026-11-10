@@ -1,9 +1,9 @@
 import { Context } from '@moonweaveai/cordis'
 import AgentRegistry from '@moonweaveai/dsh-agent'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage, MessageId } from '@moonweaveai/dsh-llm'
 import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/dsh-session'
+import type { Session, SessionEvent, SessionHeader } from '@moonweaveai/dsh-session'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import SessionController from '../src/index.ts'
@@ -137,6 +137,66 @@ describe('SessionController facade', () => {
     })
     abort.abort()
     await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
+  })
+
+  it('publishes a new Session after account ownership settles and reports usage only for visible logs', async () => {
+    const ctx = new Context()
+    const releaseOwnership = Promise.withResolvers<undefined>()
+    const ownershipWrites: Promise<void>[] = []
+    try {
+      await ctx.plugin(SessionStore)
+      await ctx.plugin(AgentRegistry)
+      const controller = createSessionTestController(ctx, defaults)
+      const published: SessionId[] = []
+      ctx.on('api-session/added', (summary) => { published.push(summary.sessionId) })
+      const appendUsage = (session: Session, model: string, outputTokens: number) => session.append('assistant/message', {
+        turn: 1, step: 1, stream: [],
+        message: { id: MessageId(`${session.id}-reply`), role: 'assistant', content: [],
+          source: { kind: 'model', provider: 'fixture', model } },
+        usage: { inputTokens: 2, outputTokens, reasoningTokens: 1, cacheReadTokens: 3 },
+      }, { surfaceOp: 'append' })
+      const signal = new AbortController().signal
+      const unowned = ctx.sessions.create(SessionId('account-unowned'))
+      const unownedUsage = appendUsage(unowned, 'unowned-model', 93)
+      expect(published).toEqual([unowned.id])
+      const baseline = await controller.usageReport({ now: unownedUsage.time }, signal)
+      expect(baseline.points).toMatchObject([{ sessionId: unowned.id, model: 'unowned-model', output: 93 }])
+
+      const owned = new Set<string>()
+      const noteSession = vi.fn((id: string): Promise<void> => {
+        const write = releaseOwnership.promise.then(() => { owned.add(id) })
+        ownershipWrites.push(write)
+        return write
+      })
+      const sessionVisibleIds = vi.fn(async (ids: readonly string[]): Promise<ReadonlySet<string>> =>
+        new Set(ids.filter(id => owned.has(id))))
+      ctx.provide('cantiluneAccount', { noteSession, sessionVisibleIds })
+      const visible = ctx.sessions.create(SessionId('account-visible'))
+      expect(noteSession).toHaveBeenCalledExactlyOnceWith(visible.id)
+      expect((await controller.list({}, signal)).items).toEqual([])
+      expect(published).toEqual([unowned.id])
+
+      releaseOwnership.resolve(undefined)
+      await Promise.all(ownershipWrites)
+      expect(published).toEqual([unowned.id, visible.id])
+      expect((await controller.list({}, signal)).items.map(item => item.sessionId)).toEqual([visible.id])
+
+      const visibleUsage = appendUsage(visible, 'owned-model', 7)
+      const readSession = vi.spyOn(ctx.sessionQuery, 'readSession')
+      const report = await controller.usageReport({ now: Math.max(unownedUsage.time, visibleUsage.time) }, signal)
+      expect(sessionVisibleIds).toHaveBeenLastCalledWith(expect.arrayContaining([unowned.id, visible.id]))
+      expect(readSession).toHaveBeenCalledExactlyOnceWith(visible.id)
+      expect(report.points).toEqual([{
+        time: visibleUsage.time, sessionId: visible.id, parentId: '', title: visible.id,
+        model: 'owned-model', output: 7, reasoning: 1, cacheRead: 3, cacheMiss: 2, plugin: 0, skill: 0,
+      }])
+      expect(report.messages).toEqual([{ time: visibleUsage.time, model: 'owned-model', cache: 'hit', role: 'assistant' }])
+      expect(report.days).toEqual([{ time: expect.any(Number), tokens: 13 }])
+    } finally {
+      releaseOwnership.resolve(undefined)
+      await Promise.allSettled(ownershipWrites)
+      await ctx.fiber.dispose()
+    }
   })
 
   it.each(['success', 'domain-error', 'throw'] as const)(

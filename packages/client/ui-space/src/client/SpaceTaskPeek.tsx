@@ -6,7 +6,7 @@ import { Button, Input, SegmentedTabs, StateDot, Tooltip, IconCloseOutlineRegula
 import type { TaskStatus } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
-import { Avatar } from './SpacePage.tsx'
+import { Avatar } from './SpaceConversationIdentity.tsx'
 import { teamAddress, teamResourceDenied } from './team-resource.ts'
 import { spaceRunLabel } from './run-outcome.ts'
 import { teamTaskLabel } from './team-presentation.ts'

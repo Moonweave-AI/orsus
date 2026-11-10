@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { api } from './space-api.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
-import { SpaceScreenStore, createSpaceActions } from '../src/client/store.ts'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
 import { en } from '../src/client/locales.ts'
 
 it('downloads the selected saved page as structured Markdown through the normal page action', async () => {
@@ -45,6 +46,7 @@ it('downloads the selected saved page as structured Markdown through the normal 
       loadPermissionPresets={host.loadPermissionPresets} renderSlot={() => null} renderFactorySlot={() => null}
       loadModels={async () => { throw new Error('No model catalog requested') }}
       actions={createSpaceActions(store)} t={key => en[key]}
+      useViewRendererKinds={selector => selector([])}
       useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
       openPage={(id) => { void store.selectPage(id) }} openSession={() => {}} startChat={() => {}} />)
     const menu = screen.getAllByRole('button', { name: en['page.menu'] }).at(-1)

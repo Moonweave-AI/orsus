@@ -4,7 +4,7 @@ import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { Agent, ModelSelection as AgentModelSelection } from '@moonweaveai/dsh-agent'
+import type { Agent, AgentHandle, ModelSelection as AgentModelSelection } from '@moonweaveai/dsh-agent'
 import { AttachmentError } from '@moonweaveai/dsh-attachment'
 import type {
   AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef,
@@ -101,6 +101,16 @@ export class SessionCommandController {
     private readonly agents: ApiSessionAgentController,
     private readonly defaultCwd: string,
   ) {}
+
+  /**
+   * Create a fresh caller-owned Session in the default Host directory.
+   * @param owner - Host Context that owns the Agent.
+   * @param signal - cancellation during creation.
+   * @returns the caller-owned Agent and disposer.
+   */
+  createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle> {
+    return this.agents.createOwnedSession(owner, this.defaultCwd, signal)
+  }
 
   /**
    * Create one ordinary Session for a new conversation, reusing the named

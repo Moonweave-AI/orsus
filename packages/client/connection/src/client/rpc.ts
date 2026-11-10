@@ -17,6 +17,29 @@ const ENDPOINT_SEGMENT_PATTERN = /^[A-Za-z0-9_$.-]+$/
  */
 export type RpcFetch = (input: string | URL, init: RequestInit) => Promise<Response>
 
+/** Request metadata carried outside the RPC envelope for exact unary endpoints. */
+export interface UnaryAuthorization {
+  /** Headers supplied by the endpoint owner. */
+  readonly headers: HeadersInit
+  /** Ends in-flight calls when this authorization is withdrawn. */
+  readonly signal: AbortSignal
+}
+
+/**
+ * Supply request-only authorization metadata for one unary call.
+ * @param endpoint - channel-relative endpoint on the shared API channel.
+ * @returns active metadata, or undefined when the endpoint has no active authorization.
+ */
+export type UnaryAuthorizer = (endpoint: string) => UnaryAuthorization | undefined
+
+/**
+ * Fetch used by the served Client's own authenticated carrier.
+ * @param input - document-relative route or URL.
+ * @param init - request options.
+ * @returns the carrier response.
+ */
+export const pageRpcFetch: RpcFetch = (input, init) => globalThis.fetch(input, init)
+
 /** Worker-local opener for decoded Gateway Remote streams; `uplink` carries the Client's items for the stream. */
 export type RpcStreamOpen = (
   endpoint: string,
@@ -27,12 +50,16 @@ export type RpcStreamOpen = (
 
 /**
  * Create the browser-backed generic RPC caller.
- * @param doFetch - transport override; defaults to the page's global fetch.
+ * @param send - transport override; defaults to the page's global fetch.
  * @param openStream - optional worker-local Gateway stream carrier.
+ * @param authorize - optional request metadata for shared unary endpoints.
  * @returns caller that owns request correlation and response-envelope validation.
  */
-export function createWebConnectionRpc(doFetch?: RpcFetch, openStream?: RpcStreamOpen): ClientConnectionRpc {
-  const send: RpcFetch = doFetch ?? ((input, init) => globalThis.fetch(input, init))
+export function createWebConnectionRpc(
+  send: RpcFetch = pageRpcFetch,
+  openStream?: RpcStreamOpen,
+  authorize?: UnaryAuthorizer,
+): ClientConnectionRpc {
   return {
     async call(channel, endpoint, payload, signal) {
       assertTarget(channel, endpoint)
@@ -46,13 +73,21 @@ export function createWebConnectionRpc(doFetch?: RpcFetch, openStream?: RpcStrea
       // The channel key is absolute; a page posts the document-relative form, and
       // a carrier that resolves against the Host root accepts the same form.
       const route = `${channel}/${endpoint}`.slice(1)
+      const authorization = channel === '/api' ? authorize?.(endpoint) : undefined
+      const headers = authorization === undefined
+        ? { 'content-type': 'application/json' }
+        : new Headers(authorization.headers)
+      if (headers instanceof Headers) headers.set('content-type', 'application/json')
+      const requestSignal = authorization === undefined ? signal
+        : signal === undefined ? authorization.signal : AbortSignal.any([signal, authorization.signal])
       const response = await send(
         route,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers,
           body: JSON.stringify(message),
-          ...signal === undefined ? {} : { signal },
+          ...requestSignal === undefined ? {} : { signal: requestSignal },
+          ...authorization === undefined ? {} : { cache: 'no-store', redirect: 'error' },
         },
       )
       if (!response.ok) {
@@ -62,7 +97,7 @@ export function createWebConnectionRpc(doFetch?: RpcFetch, openStream?: RpcStrea
       const full = mediaType === 'multipart/form-data'
         ? await parseBinaryResponse(response)
         : parseConnectionResponse(await response.json())
-      signal?.throwIfAborted()
+      requestSignal?.throwIfAborted()
       if (full.rpcId !== rpcId) {
         throw new Error(`rpcId mismatch for ${endpoint}: sent ${rpcId}, got ${full.rpcId}`)
       }

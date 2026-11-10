@@ -118,6 +118,7 @@
     "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-session-turn-outline": "workspace:*",
     "@moonweaveai/dsh-session-title": "workspace:*",
+    "@moonweaveai/dsh-session-title-first-prompt-llm": "workspace:*",
     "@moonweaveai/dsh-user-approval": "workspace:*",
     "@moonweaveai/dsh-user-questions": "workspace:*",
     "@moonweaveai/dsh-attachment": "workspace:*",

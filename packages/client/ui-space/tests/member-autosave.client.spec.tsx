@@ -8,7 +8,8 @@ import { teamMembers } from '@moonweaveai/dsh-space/types'
 import { buildModelCatalog } from '../../../api/session-controller/src/catalog.ts'
 import { MemberRole } from '../src/client/SpaceTeams.tsx'
 import { zh, type SpaceKey } from '../src/client/locales.ts'
-import { createSpaceActions, SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
+import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
 import { api } from './space-api.ts'
 
 afterEach(cleanup)

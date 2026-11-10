@@ -946,9 +946,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the credential\'s Peer, or the rejection status.',
       },
       {
-        signature: 'createPeer(options: { readonly principal: Principal; readonly interactions?: \'answer\' | \'none\' }): PeerScope',
+        signature: 'createPeer(options: PeerOptions): PeerScope',
         description: 'Create an independent in-process Peer, disposed with the Context that read `ctx.connection`.',
-        parameters: [{ name: 'options', description: 'fixed principal and optional interaction participation (default `answer`).' }],
+        parameters: [{ name: 'options', description: 'fixed principal, interaction participation, and optional unary restriction.' }],
         returns: 'a new Peer distinct from every other Peer.',
       },
       {
@@ -2221,6 +2221,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'episode', description: 'the resident, the Session range, the summary, and the extracted commitments.' }],
         returns: 'after the episode is durable.',
       },
+      {
+        signature: 'readonly supportsExtraction: boolean = false',
+        description: 'Whether this provider can commit atomic, replay-safe extraction bundles.',
+        parameters: [],
+      },
+      {
+        signature: 'commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt>',
+        description: 'Commit an episode and its facts together under a stable extraction key. Repeating the key with the same input returns its original receipt. A different input is refused.',
+        parameters: [{ name: 'extraction', description: 'the validated source range, episode and facts.' }],
+        returns: 'the original or newly committed receipt.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.'],
+      },
     ],
   },
   {
@@ -3166,6 +3178,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create one ordinary Session for a new conversation, reusing the named blank Session while it is reusable.',
         parameters: [{ name: 'request', description: 'optional blank Session to reuse, location, and Agent preset.' }],
         returns: 'the created or reused Session identity and its preset when configured.',
+      },
+      {
+        signature: 'createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle>',
+        description: 'Create a fresh Session with the ordinary defaults for a Host caller that manages its Agent\'s lifetime.',
+        parameters: [{ name: 'owner', description: 'Host Context that owns the Agent.' }, { name: 'signal', description: 'cancellation during creation.' }],
+        returns: 'the caller-owned Agent and disposer.',
       },
       {
         signature: '@Remote(\'selectModel\') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>',
@@ -4415,8 +4433,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the database and its first view.',
       },
       {
-        signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: \'table\' | \'board\' | \'calendar\' | \'list\' | \'gallery\' | \'timeline\' | \'chart\' | \'form\' | \'dashboard\' readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
-        description: 'Create or update a named view without replacing other views.',
+        signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
+        description: 'Create or update a named view without replacing other views. A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config` keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.',
         parameters: [{ name: 'request', description: 'view fields.' }],
         returns: 'the stored view.',
       },
@@ -4837,13 +4855,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }>',
-        description: 'Store text or attachments on an authorized page revision, optionally within a discussion. Explicit directory mentions take precedence over legacy `@name` matching.',
+        description: 'Store text or attachments on an authorized page revision, optionally within a discussion. Explicit directory mentions take precedence over legacy `@name` matching. A removed AI member cannot be selected or trigger a reply through text matching.',
         parameters: [{ name: 'input', description: 'comment, fixed attachment revisions, and optional parent/selection.' }],
         returns: 'the stored comment and whether an AI reply was requested.',
       },
       {
+        signature: 'assertCommentReplyAgent(spaceId: string, agentId: string, authorId: string): void',
+        description: 'Require an active, nonremoved AI member and the author\'s current right to address it. Legacy Agent records without a membership row remain eligible.',
+        parameters: [{ name: 'spaceId', description: 'space containing the discussion.' }, { name: 'agentId', description: 'selected reply author.' }, { name: 'authorId', description: 'person who requested the reply.' }],
+        throws: ['SpaceStateError when the member cannot reply or the author cannot address it.'],
+      },
+      {
         signature: 'async addReply(parentId: string, body: string, sessionId: string): Promise<Stored<CommentRecord>>',
-        description: 'Store a nonblank model reply as a child comment without scanning it for a further @-mention.',
+        description: 'Store a nonblank model reply and mark its parent answered in one transaction. Recheck the discussion, the author, and the AI member while staging the write.',
         parameters: [{ name: 'parentId', description: 'comment that was mentioned.' }, { name: 'body', description: 'assistant text from the session.' }, { name: 'sessionId', description: 'session that produced it.' }],
         returns: 'the reply comment.',
       },
@@ -5356,10 +5380,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the database and view.',
       },
       {
-        signature: 'async saveView(input: Omit<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\'> & Partial<Pick<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>',
-        description: 'Save one database view. Filtering and sorting do not change page status.',
+        signature: 'async saveView(input: Omit<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'> & Partial<Pick<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>',
+        description: 'Save one database view. Filtering and sorting do not change page status. A kind needs a registered validator and a valid `config`. A `config` equal to the stored one of an unchanged kind skips the property-reference check, so removing a property never blocks rewriting the view.',
         parameters: [{ name: 'input', description: 'view fields.' }, { name: 'viewId', description: 'existing view to update; omitted creates a view.' }, { name: 'actorId', description: 'explicit remote writer; omitted only by already-authorized compound operations.' }],
         returns: 'the stored view.',
+      },
+      {
+        signature: 'registerViewKind(kind: string, spec: ViewKindSpec): () => void',
+        description: 'Add a saved-view kind that the Host accepts on write. Saved views of a kind without a registered validator stay stored unchanged and cannot be rewritten.',
+        parameters: [{ name: 'kind', description: 'lowercase kebab-case kind name; built-in and already registered kinds are refused.' }, { name: 'spec', description: 'configuration validator and property-reference locations.' }],
+        returns: 'disposer that removes the kind; its saved views stay stored.',
       },
       {
         signature: 'async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null, previewId: string | null = null): Promise<PropertyValueResult>',
@@ -7817,6 +7847,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: 'the stored comment, agent, and page.' }],
   },
   {
+    name: 'space/member-removed',
+    mode: 'emit',
+    signature: '\'space/member-removed\'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>',
+    summary: 'Membership was durably removed.',
+    description: 'Membership was durably removed. Listeners start immediately and cannot block removal.',
+    parameters: [{ name: 'payload', description: 'the removed membership identity.' }],
+  },
+  {
     name: 'subagent/end',
     mode: 'emit',
     signature: '\'subagent/end\'(this: Scoped<SubagentRuntime>, info: SubagentRunEndInfo): void',
@@ -8642,7 +8680,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConnectionRpcHandler',
-    declaration: 'export type ConnectionRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal, peer: PeerScope) => Promise<ConnectionRpcHandlerResult>;',
+    declaration: 'export type ConnectionRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal, peer: PeerScope, isCurrent?: () => boolean) => Promise<ConnectionRpcHandlerResult>;',
   },
   {
     name: 'ConnectionRpcHandlerResult',
@@ -8655,6 +8693,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ConnectionTrustRequest',
     declaration: 'export interface ConnectionTrustRequest {\n    readonly headers: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;\n}',
+  },
+  {
+    name: 'ConnectionUnaryPeer',
+    declaration: 'export interface ConnectionUnaryPeer {\n    readonly peer: PeerScope;\n    readonly isCurrent: () => boolean;\n}',
+  },
+  {
+    name: 'ConnectionUnaryPeerResolver',
+    declaration: 'export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => ConnectionUnaryPeer | undefined;',
   },
   {
     name: 'ConsolidationReport',
@@ -9197,6 +9243,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
   },
   {
+    name: 'ExtractionId',
+    declaration: 'export type ExtractionId = Branded<\'ExtractionId\'>;',
+  },
+  {
     name: 'FactId',
     declaration: 'export type FactId = Branded<\'FactId\'>;',
   },
@@ -9466,7 +9516,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HostConnectionRpc',
-    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n}',
+    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n}',
   },
   {
     name: 'ImageAttachmentLimits',
@@ -10041,6 +10091,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n}',
   },
   {
+    name: 'MemoryExtraction',
+    declaration: 'export interface MemoryExtraction {\n    readonly id: ExtractionId;\n    readonly episode: MemoryEpisode;\n    readonly facts: readonly (Omit<MemoryWrite, \'resident\' | \'source\' | \'trust\'> & {\n        readonly trust: Exclude<Trust, \'verified\'>;\n    })[];\n}',
+  },
+  {
+    name: 'MemoryExtractionReceipt',
+    declaration: 'export interface MemoryExtractionReceipt {\n    readonly facts: readonly FactId[];\n}',
+  },
+  {
     name: 'MemoryFact',
     declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly invalidAt?: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
   },
@@ -10403,6 +10461,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PeerId',
     declaration: 'export type PeerId = Branded<\'PeerId\'>;',
+  },
+  {
+    name: 'PeerOptions',
+    declaration: 'export interface PeerOptions {\n    readonly principal: Principal;\n    readonly interactions?: \'answer\' | \'none\';\n    readonly restrictedUnary?: readonly string[];\n}',
   },
   {
     name: 'PeerScope',
@@ -10782,7 +10844,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PropertyDefinitionRequest',
-    declaration: 'export interface PropertyDefinitionRequest {\n    readonly icon?: string | null;\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId?: string;\n    readonly name: string;\n    readonly type: DatabaseRecord[\'properties\'][number][\'type\'];\n}',
+    declaration: 'export interface PropertyDefinitionRequest {\n    readonly icon?: string | null;\n    readonly pageId: string;\n    readonly scope: \'page\' | \'database\';\n    readonly previewId?: string | null;\n    readonly actorId: string;\n    readonly expectedRevision: number;\n    readonly propertyId?: string;\n    readonly name: string;\n    readonly type: DatabaseRecord[\'properties\'][number][\'type\'];\n    readonly multiple?: boolean;\n}',
   },
   {
     name: 'PropertyDefinitionResult',
@@ -13383,6 +13445,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'ViewConfig',
+    declaration: 'export type ViewConfig = {\n    [key: string]: ViewJson;\n};',
+  },
+  {
+    name: 'ViewJson',
+    declaration: 'export type ViewJson = JsonValue;',
+  },
+  {
+    name: 'ViewKindSpec',
+    declaration: 'export interface ViewKindSpec {\n    readonly validate: (config: ViewConfig | null) => string | null;\n    readonly propertyRefPaths?: readonly string[];\n    readonly literalRefs?: readonly string[];\n}',
   },
   {
     name: 'ViewRecord',

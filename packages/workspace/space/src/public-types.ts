@@ -41,6 +41,19 @@ export { TASK_STATUSES, transitionTask } from './tasks.ts'
 export { contentReferenceLink, parseContentReferenceLink, spaceContentAnchor, spaceContentReference } from './references.ts'
 export type { SpaceContentReference, SpaceContentAnchor } from './references.ts'
 
+export type {
+  SavedViewConfig, PropertyRef, SortSpec, FilterSpec, CapacitySource, MemberFilter, AutomationRef, ActivityKind,
+  TableViewConfig, ListViewConfig, BoardViewConfig, GanttViewConfig, CalendarViewConfig, WorkloadViewConfig, FormViewConfig,
+  ActivityViewConfig, ViewConfig, ViewJson,
+} from './view-config.ts'
+export type { LegacyViewKind } from './view-config.ts'
+export { LEGACY_VIEW_KINDS, isLegacyViewKind } from './view-config.ts'
+export type { SpaceMemberRef, SpaceResidentId } from './properties.ts'
+export {
+  UNASSIGNED_MEMBER_KEY, memberRefKey, memberValueProblem, parseMemberValue, formatMemberValue, legacyAssigneeMembers,
+  memberGroupKeys, matchesMemberFilter,
+} from './properties.ts'
+
 /** Reserved view field identifiers backed by page state, never user property values. */
 export const databaseSystemFields = { assignee: '$assigneeAgentId', status: '$status' } as const
 
@@ -124,6 +137,8 @@ export interface PropertyDefinitionRequest {
   readonly propertyId?: string
   readonly name: string
   readonly type: DatabaseRecord['properties'][number]['type']
+  /** Whether a `member` property admits several members; ignored for other types and false when absent. */
+  readonly multiple?: boolean
 }
 
 /** Remove a definition and its stored values using the displayed schema revision. */
@@ -263,7 +278,7 @@ export interface SessionBinding {
 
 /** Supported property types shared by durable definitions and their editors. */
 export const databasePropertyTypes = ['text', 'number', 'select', 'multi-select', 'status', 'date', 'person', 'file', 'checkbox', 'url', 'email',
-  'phone', 'formula', 'relation', 'rollup', 'created-time', 'created-by', 'last-edited', 'unique-id', 'button'] as const
+  'phone', 'member', 'formula', 'relation', 'rollup', 'created-time', 'created-by', 'last-edited', 'unique-id', 'button'] as const
 
 export type { TeamDispatchRecord, TeamMessageAttachment } from './spec.ts'
 export type { TeamMember, TeamTask, TeamTaskGroup, TeamTaskPage } from './teams.ts'

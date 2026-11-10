@@ -12,7 +12,7 @@ type Scope = 'page' | 'database'
 type Edit = { pageId: string; scope: Scope; property: Definition | null; expectedRevision: number }
 const TYPES: readonly Definition['type'][] = [
   'text', 'number', 'select', 'multi-select', 'status', 'date', 'person', 'file', 'checkbox', 'url', 'email',
-  'phone', 'formula', 'relation', 'rollup', 'created-time', 'created-by', 'last-edited', 'unique-id', 'button',
+  'phone', 'member', 'formula', 'relation', 'rollup', 'created-time', 'created-by', 'last-edited', 'unique-id', 'button',
 ]
 
 /**
