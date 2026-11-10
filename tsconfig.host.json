@@ -529,6 +529,7 @@
     { "path": "./packages/experimental/agent-team" },
     { "path": "./packages/experimental/agent-team-profile" },
     { "path": "./packages/experimental/resident" },
+    { "path": "./packages/experimental/space-peer-auth/tsconfig.host.json" },
     { "path": "./packages/experimental/inspector-profile" },
     { "path": "./packages/experimental/tool-agent-team" },
     { "path": "./packages/workflow/workflow" },

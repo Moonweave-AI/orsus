@@ -264,6 +264,25 @@ export interface CommentMentioned {
 
 export type { SessionBinding, SpaceSnapshot } from './public-types.ts'
 
+/** Host adapter entry point for authenticating a Connection Peer. */
+export const resolvePeerLogin = Symbol('space.resolvePeerLogin')
+
+/** Host-only identity and verifier for one existing Space login. */
+export interface SpacePeerLogin {
+  /** Space that issued the login. */
+  readonly spaceId: string
+  /** Active human member that signed in. */
+  readonly principalId: string
+  /** Original absolute expiry, in Unix milliseconds. */
+  readonly expiresAt: number
+  /** Check that this same login and membership are still current. */
+  readonly isCurrent: () => boolean
+}
+
+function loginExpiry(login: LoginRecord): number {
+  return login.expiresAt === '' ? Date.parse(login.createdAt) + 12 * 60 * 60 * 1000 : Date.parse(login.expiresAt)
+}
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Product space ledger. */
@@ -283,6 +302,12 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'space/changed'(payload: { readonly spaceId: string; readonly reason: string }): void
+    /**
+     * Membership was durably removed. Listeners start immediately and cannot block removal.
+     * @param payload - the removed membership identity.
+     * @mode emit
+     */
+    'space/member-removed'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>
   }
 }
 
@@ -364,6 +389,7 @@ export default class SpaceRegistry extends Service {
   private references?: KvTable<string, ReferenceRecord>
   private grants?: KvTable<string, GrantRecord>
   private members?: KvTable<string, MemberRecord>
+  private readonly memberRevocations = new Map<string, object>()
   private blobs?: KvTable<string, BlobRecord>
   private receipts?: KvTable<string, ReceiptRecord>
   private credentials?: KvTable<string, CredentialRecord>
@@ -2601,12 +2627,52 @@ export default class SpaceRegistry extends Service {
   whoami(token: string): { spaceId: string; principalId: string; role: CredentialRecord['role']; name: string } | undefined {
     const login = this.requireLogins().get(this.tokenHash(token))
     if (login === undefined) return undefined
-    const expiry = login.expiresAt === '' ? Date.parse(login.createdAt) + 12 * 60 * 60 * 1000 : Date.parse(login.expiresAt)
+    const expiry = loginExpiry(login)
     if (Number.isFinite(expiry) && expiry <= Date.now()) return undefined
     const credential = this.requireCredentials().get(login.principalId)
     /* v8 ignore next -- deleting a credential also removes its login */
     if (credential === undefined) return undefined
     return { spaceId: credential.spaceId, principalId: credential.principalId, role: credential.role, name: credential.name }
+  }
+
+  /**
+   * Resolve an existing sign-in for a Host-managed peer without retaining the raw token.
+   * @param token - token returned by {@link login}.
+   * @returns the original expiry and a verifier, or undefined for an invalid login or inactive human membership.
+   */
+  [resolvePeerLogin](token: string): SpacePeerLogin | undefined {
+    return this.peerLoginFromHash(this.tokenHash(token))
+  }
+
+  private peerLoginFromHash(hash: string): SpacePeerLogin | undefined {
+    const identity = this.readPeerLogin(hash)
+    if (identity === undefined) return undefined
+    const memberKey = `${identity.spaceId}\0${identity.principalId}`
+    const revocation = this.memberRevocations.get(memberKey)
+    return {
+      ...identity,
+      isCurrent: () => {
+        if (this.memberRevocations.get(memberKey) !== revocation) return false
+        const current = this.readPeerLogin(hash)
+        return current?.spaceId === identity.spaceId && current.principalId === identity.principalId
+          && current.expiresAt === identity.expiresAt
+      },
+    }
+  }
+
+  private readPeerLogin(hash: string): Omit<SpacePeerLogin, 'isCurrent'> | undefined {
+    const login = this.requireLogins().get(hash)
+    if (login === undefined || login.tokenHash !== hash) return undefined
+    const { spaceId, principalId } = login
+    const expiresAt = loginExpiry(login)
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return undefined
+    const credential = this.requireCredentials().get(principalId)
+    if (credential?.spaceId !== spaceId || credential.principalId !== principalId) return undefined
+    const principal = this.requirePrincipals().get(principalId)
+    if (principal?.kind !== 'local-user' && principal?.kind !== 'account') return undefined
+    const membership = this.requireMembers().get(`${spaceId}\0${principalId}`)
+    if (membership?.status !== 'active' || membership.spaceId !== spaceId || membership.principalId !== principalId) return undefined
+    return { spaceId, principalId, expiresAt }
   }
 
   /**
@@ -6410,6 +6476,10 @@ export default class SpaceRegistry extends Service {
       if (member.role === 'owner') this.assertOwnerRemains(spaceId, principalId)
       const next = { ...member, status: 'removed' as const, removedAt: new Date().toISOString() }
       await this.requireMembers().put(key, next)
+      this.memberRevocations.set(key, {})
+      void this.ctx.parallel('space/member-removed', { spaceId, principalId }).catch((error: unknown) => {
+        this.ctx.logger.error('Space membership was removed, but a revocation listener failed.', error)
+      })
       await this.note(spaceId, 'remove-member', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: 'removed' }])
       this.changed(spaceId, 'member')
       return next

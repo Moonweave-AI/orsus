@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. A renderer for a kind registers there with the kind as its key. The database page routes a selected view to the slot whenever a renderer is registered for its kind, including `list`, `board`, `calendar`, and `form`; a kind in `LEGACY_VIEW_KINDS` without a renderer keeps the page's own drawing from the flat view fields. Any other kind without a renderer shows a notice that the view is unavailable, points to the Plugins page, and says the saved view is unchanged. The package renders no kind itself yet: list, board, Gantt, calendar, workload, form, and activity renderers come later.
+This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. A renderer for a kind registers there with the kind as its key. The database page routes a selected view to the slot whenever a renderer is registered for its kind. A kind in `LEGACY_VIEW_KINDS` without a renderer keeps the page's own drawing from flat view fields. Any other unrendered kind shows an install notice pointing to the Plugins page. The package renders no kind itself yet; specific view renderers come in follow-on packages.
 
 ## Table of Contents
 

@@ -946,9 +946,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the credential\'s Peer, or the rejection status.',
       },
       {
-        signature: 'createPeer(options: { readonly principal: Principal; readonly interactions?: \'answer\' | \'none\' }): PeerScope',
+        signature: 'createPeer(options: PeerOptions): PeerScope',
         description: 'Create an independent in-process Peer, disposed with the Context that read `ctx.connection`.',
-        parameters: [{ name: 'options', description: 'fixed principal and optional interaction participation (default `answer`).' }],
+        parameters: [{ name: 'options', description: 'fixed principal, interaction participation, and optional unary restriction.' }],
         returns: 'a new Peer distinct from every other Peer.',
       },
       {
@@ -7835,6 +7835,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: 'the stored comment, agent, and page.' }],
   },
   {
+    name: 'space/member-removed',
+    mode: 'emit',
+    signature: '\'space/member-removed\'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>',
+    summary: 'Membership was durably removed.',
+    description: 'Membership was durably removed. Listeners start immediately and cannot block removal.',
+    parameters: [{ name: 'payload', description: 'the removed membership identity.' }],
+  },
+  {
     name: 'subagent/end',
     mode: 'emit',
     signature: '\'subagent/end\'(this: Scoped<SubagentRuntime>, info: SubagentRunEndInfo): void',
@@ -8660,7 +8668,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConnectionRpcHandler',
-    declaration: 'export type ConnectionRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal, peer: PeerScope) => Promise<ConnectionRpcHandlerResult>;',
+    declaration: 'export type ConnectionRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal, peer: PeerScope, isCurrent?: () => boolean) => Promise<ConnectionRpcHandlerResult>;',
   },
   {
     name: 'ConnectionRpcHandlerResult',
@@ -8673,6 +8681,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ConnectionTrustRequest',
     declaration: 'export interface ConnectionTrustRequest {\n    readonly headers: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;\n}',
+  },
+  {
+    name: 'ConnectionUnaryPeer',
+    declaration: 'export interface ConnectionUnaryPeer {\n    readonly peer: PeerScope;\n    readonly isCurrent: () => boolean;\n}',
+  },
+  {
+    name: 'ConnectionUnaryPeerResolver',
+    declaration: 'export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => ConnectionUnaryPeer | undefined;',
   },
   {
     name: 'ConsolidationReport',
@@ -9488,7 +9504,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HostConnectionRpc',
-    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n}',
+    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n}',
   },
   {
     name: 'ImageAttachmentLimits',
@@ -10433,6 +10449,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PeerId',
     declaration: 'export type PeerId = Branded<\'PeerId\'>;',
+  },
+  {
+    name: 'PeerOptions',
+    declaration: 'export interface PeerOptions {\n    readonly principal: Principal;\n    readonly interactions?: \'answer\' | \'none\';\n    readonly restrictedUnary?: readonly string[];\n}',
   },
   {
     name: 'PeerScope',
