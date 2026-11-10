@@ -10,7 +10,8 @@ import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { SpacePage, type SpacePageProps, type SpaceTranslate } from '../src/client/SpacePage.tsx'
 import { en } from '../src/client/locales.ts'
-import { createSpaceActions, SpaceScreenStore } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
+import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
 
 const cleanups: (() => Promise<void>)[] = []
