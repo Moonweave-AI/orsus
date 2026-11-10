@@ -1,5 +1,5 @@
 ---
-description: "Show Space saved views through per-kind renderers registered in a slot, with an install notice for kinds no plugin renders."
+description: "Show Space saved views through per-kind renderers registered in a slot, draw the list kind, and show an install notice for kinds no plugin renders."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. A renderer for a kind registers there with the kind as its key. The database page routes a selected view to the slot whenever a renderer is registered for its kind. A kind in `LEGACY_VIEW_KINDS` without a renderer keeps the page's own drawing from flat view fields. Any other unrendered kind shows an install notice pointing to the Plugins page. The package renders no kind itself yet; specific view renderers come in follow-on packages.
+This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when its kind is registered; unrendered legacy kinds keep default drawing. Any other unrendered kind shows an install notice pointing to the Plugins page. The package renders the `list` kind: rows grouped by property, collapsible groups, subtask expansion, a column chooser, and inline status changes. It also exports the `MemberPicker` and `MemberAvatar` components. Other renderers come in follow-on packages.
 
 ## Table of Contents
 
@@ -35,6 +35,20 @@ A plugin renders one kind with `ctx.slots.register({ name: 'space.view', key: '<
 
 `MemberPicker` and `MemberAvatar` are exported from the Client entry. The picker takes the selectable humans and resident agents as `{ ref: SpaceMemberRef, name }` options, the current `SpaceMemberRef[]`, `multiple`, and `onChange`, and lists both kinds in one searchable `listbox`. Humans draw a circular avatar and agents a rounded-square avatar; selection and the emitted value follow one path for both kinds. The picker does not write the property: the caller serializes the value with `formatMemberValue` from `@moonweaveai/dsh-space/types`.
 
+### List view
+
+The `list` renderer registers under the key `list` with the `space-list` dictionary. Its lines are the database's rows, the same rows the table view shows, filtered by the view's `config.filter` (or the flat filter fields when the view has no `config`) and ordered by the flat sort field. Only lines near the viewport are rendered, in a fixed 40 px grid, so scrolling cost follows the viewport rather than the row count.
+
+| Part | Behavior |
+|---|---|
+| Group by | Starts from `config.groupBy` (the flat group field without a `config`) and can be changed to the page status, the assignee, or any property from the toolbar. A reference to a removed property starts ungrouped. A group is a button that collapses its rows; the empty value forms the "No value" group. |
+| Subtasks | A row with descendants has a disclosure button. `config.expandSubtasks` sets whether rows start expanded. Subtasks are indented and are not filtered or grouped. |
+| Columns | `config.columns` sets the starting columns; without it the list shows the page status, every property, and the assignee when the view shows it, as the table does. References to removed properties are dropped. The Columns button opens a checklist of the status, the assignee, and all properties. |
+| Inline status change | A `status` or `select` cell is a drop-down of the values already stored in that column, and a change calls the `onCell(pageId, propertyId, text, expectedText)` prop. While the call runs the control is disabled; a `false` result or a rejection keeps the stored value and shows an in-place notice. Without `onCell` the cells are read-only. The page status (`$status`) is derived from task execution and is never edited here. |
+| Cell text | Computed as in the table: created time, last edited, short id, relations (row title), and `count` and `sum` rollups. People show the name from the optional `members` prop, or the stored id. |
+
+Grouping, column, and collapse choices are kept in the open view only. They are not written back to the saved view, and switching views resets them.
+
 ### Install notice
 
 A saved view routed to the slot whose kind has no registered renderer shows a notice in place of the view. The notice says that the view is unavailable and asks the user to install or enable a plugin that shows it from the Plugins page. The notice never edits the saved view, and the Space ledger refuses writes to a view whose kind has no registered validator.
@@ -59,6 +73,11 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | [`src/member/MemberPicker.tsx`](src/member/MemberPicker.tsx) | Searchable picker of humans and resident agents |
 | [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | Circle (human) or rounded-square (agent) avatar |
 | [`src/index.ts`](src/index.ts) | Inert Host entry |
+| [`src/list/mount.ts`](src/list/mount.ts) | `registerListView`: `list` renderer and `space-list` dictionary |
+| [`src/list/ListView.tsx`](src/list/ListView.tsx) | List grid, toolbar, windowing, and inline status editor |
+| [`src/list/model.ts`](src/list/model.ts) | Pure settings, cell text, filter, sort, group, and subtask flattening |
+| [`src/list/window.ts`](src/list/window.ts) | Fixed-height row windowing |
+| [`src/list/locales.ts`](src/list/locales.ts) | English and Chinese list copy |
 
 </details>
 
@@ -86,7 +105,10 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **No renderer yet** — no view kind has a renderer in this package, so a `gantt`, `workload`, `activity`, or plugin-registered view shows the install notice until a renderer is installed.
+- **Only `list` is drawn** — a `gantt`, `workload`, `activity`, `board`, `calendar`, `form`, or plugin-registered view shows the install notice until a renderer is installed.
+- **List data from the page** — the slot owner props carry no member list or cell-saving callback yet, so `members` and `onCell` are optional: until the database page supplies them, people cells show stored ids and status cells are read-only.
+- **Formulas** — a formula cell shows its stored expression, not its evaluated result.
+- **List choices are not saved** — grouping, columns, and collapsed groups reset when the view changes or reloads.
 - **Without this package** — the database page shows a generic notice for a view of a kind it cannot draw, and the saved view stays unchanged.
 - **No provider names** — the notice does not name the plugin that renders a view; the user finds it on the Plugins page.
 

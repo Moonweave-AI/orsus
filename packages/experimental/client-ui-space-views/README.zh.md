@@ -1,5 +1,5 @@
 ---
-description: "通过注册在插槽中的各视图类型渲染器显示空间已保存视图；没有插件渲染的类型显示安装提示。"
+description: "通过注册在插槽中的各视图类型渲染器显示空间已保存视图，自行绘制列表类型，没有插件渲染的类型显示安装提示。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。某个类型的渲染器以该类型作为键注册到其中。只要某个类型注册了渲染器，数据库页面就把该类型的当前视图交给插槽。`LEGACY_VIEW_KINDS` 中没有渲染器的类型仍由页面根据扁平视图字段自行绘制。其他没有渲染器的类型显示一条指向插件页面的安装提示。本包本身暂不渲染具体类型；各视图类型渲染器由后续包加入。
+本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。渲染器按视图类型注册。只要某类型注册了渲染器，数据库页面就把视图交给插槽；未注册的传统类型由页面默认绘制。其他未注册类型显示指向插件页面的安装提示。本包自行渲染 `list` 类型：按属性分组、可折叠分组、子任务展开、列选择器与行内状态修改。本包还导出 `MemberPicker` 与 `MemberAvatar` 组件。其他渲染器由后续包加入。
 
 ## 目录
 
@@ -35,6 +35,20 @@ kind: "package-reference"
 
 Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的人类和常驻 agent（`{ ref: SpaceMemberRef, name }` 选项）、当前的 `SpaceMemberRef[]`、`multiple` 与 `onChange`，在同一个可搜索的 `listbox` 中列出两类成员。人类使用圆形头像，agent 使用圆角方形头像；两类成员的选择与输出值走同一条路径。选择器不写入属性，由调用方用 `@moonweaveai/dsh-space/types` 的 `formatMemberValue` 序列化。
 
+### 列表视图
+
+`list` 渲染器以键 `list` 和 `space-list` 词典注册。它的各行就是数据库的行，即表格视图显示的那些行，按视图的 `config.filter`（视图没有 `config` 时用扁平筛选字段）筛选，并按扁平排序字段排序。只渲染视口附近的行，行高固定为 40 px，因此滚动开销随视口而不是行数变化。
+
+| 部分 | 行为 |
+|---|---|
+| 分组 | 起始值为 `config.groupBy`（没有 `config` 时为扁平分组字段），可在工具栏改为页面状态、负责人或任一属性。引用已移除属性时不分组。分组是一个可折叠其行的按钮；空值归入“无值”分组。 |
+| 子任务 | 有后代的行带展开按钮。`config.expandSubtasks` 决定各行初始是否展开。子任务缩进显示，不参与筛选和分组。 |
+| 列 | `config.columns` 决定初始列；没有时与表格一样显示页面状态、全部属性，以及视图显示负责人时的负责人。已移除属性的引用被丢弃。“列”按钮打开包含状态、负责人和全部属性的勾选列表。 |
+| 行内状态修改 | `status` 或 `select` 单元格是一个下拉框，选项为该列已存储的值，修改会调用 `onCell(pageId, propertyId, text, expectedText)` 属性。调用期间控件禁用；结果为 `false` 或被拒绝时保留已存储的值，并在原位显示提示。没有 `onCell` 时单元格只读。页面状态（`$status`）由任务执行派生，不在此处编辑。 |
+| 单元格文本 | 与表格一致地计算：创建时间、最后编辑、短 id、关联（行标题）以及 `count` 和 `sum` 汇总。人员显示可选属性 `members` 中的名称，否则显示已存储的 id。 |
+
+分组、列和折叠的选择只保存在打开的视图中，不会写回已保存的视图，切换视图会重置它们。
+
 ### 安装提示
 
 交给插槽的已保存视图没有已注册的渲染器时，用提示替代该视图。提示说明此视图不可用，并请用户在“插件”页面安装或启用能显示它的插件。提示从不编辑已保存的视图，空间账本也会拒绝写入类型没有已注册校验器的视图。
@@ -59,6 +73,11 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/member/MemberPicker.tsx`](src/member/MemberPicker.tsx) | 可搜索的人类与常驻 agent 选择器 |
 | [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | 圆形（人类）或圆角方形（agent）头像 |
 | [`src/index.ts`](src/index.ts) | 不做任何事的 Host 入口 |
+| [`src/list/mount.ts`](src/list/mount.ts) | `registerListView`：`list` 渲染器与 `space-list` 词典 |
+| [`src/list/ListView.tsx`](src/list/ListView.tsx) | 列表网格、工具栏、窗口化与行内状态编辑 |
+| [`src/list/model.ts`](src/list/model.ts) | 纯函数：设置、单元格文本、筛选、排序、分组与子任务展平 |
+| [`src/list/window.ts`](src/list/window.ts) | 固定行高窗口化 |
+| [`src/list/locales.ts`](src/list/locales.ts) | 列表中英文文案 |
 
 </details>
 
@@ -86,7 +105,10 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **尚无渲染器** — 本包目前没有任何视图类型的渲染器，因此 `gantt`、`workload`、`activity` 或插件注册的视图在安装渲染器之前显示安装提示。
+- **只绘制 `list`** — `gantt`、`workload`、`activity`、`board`、`calendar`、`form` 或插件注册的视图在安装渲染器之前显示安装提示。
+- **列表数据来自页面** — 插槽所有者属性目前不携带成员列表和单元格保存回调，因此 `members` 和 `onCell` 是可选的：在数据库页面提供它们之前，人员单元格显示已存储的 id，状态单元格只读。
+- **公式** — 公式单元格显示其已存储的表达式，而不是计算结果。
+- **列表选择不保存** — 分组、列和已折叠的分组在切换视图或重新加载时重置。
 - **没有本包时** — 数据库页面对无法绘制的类型的视图显示通用提示，已保存的视图保持不变。
 - **不显示提供者名称** — 提示不指出渲染该视图的插件；用户在“插件”页面查找。
 
