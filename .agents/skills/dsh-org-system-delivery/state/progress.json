@@ -129,7 +129,7 @@
  "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)",
-  "G1": "passed (all criteria verified 2026-11-10)"
+  "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
   "2026-11-10 Owner approved actual-effect autonomy checks, scoped authorized commitment promotion, and U2 recordings with a real local Web Host, isolated test data and zero model calls. B5 and B8 are unparked. The Lead serializes B5 behind verified Duty trust and inbox authority, and B8 behind the shared resident binding repair.",
