@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-profile` 通过一个组合包挂载常驻 agent 全套组件：带章程和工作线程的持久[常驻 agent](../resident/README.zh.md) 身份、[SQLite 长期记忆](../memory-sqlite/README.zh.md)、记忆与章程工具，以及[经 Space 认证的档案控制器](../resident-profile-controller/README.zh.md)。将它应用到 Web profile，即可让 agent 拥有持久身份、记忆召回和面向成员的档案。本包随安装提供，默认关闭；请将其添加到已初始化的 profile。
+`dsh-experimental-org-profile` 通过一个组合包挂载常驻 agent 全套组件：带章程和工作线程的持久[常驻 agent](../resident/README.zh.md) 身份、[SQLite 长期记忆](../memory-sqlite/README.zh.md)、记忆与章程工具，以及[经 Space 认证的档案控制器](../resident-profile-controller/README.zh.md)。将它应用到 Web profile，即可让 agent 拥有持久身份、记忆召回和面向成员的档案。随附的 profile 都不会启用它；请将其添加到已初始化的 profile。
 
 ## 目录
 
@@ -101,7 +101,7 @@ bundle 会带来所挂载各包的工具 schema 和上下文块，自身不增�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **仅显式启用**——本包随安装提供但默认关闭；随附 CLI、Web、SDK、ACP 与 Python profile 都不会启用它。
+- **仅显式启用**——本包尚未纳入安装随附的组合包，随附 CLI、Web、SDK、ACP 与 Python profile 也都不会启用它。
 - **档案页需要 Web profile**——Space 和 Connection 来自 Web 应用 bundle；`headless` 运行常驻组件但没有控制器。
 - **需要预设**——打开常驻线程需要 agent 预设注册表和章程指定的预设，`headless` 不提供它们。
 

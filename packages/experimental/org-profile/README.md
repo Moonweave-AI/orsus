@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-profile` mounts the resident stack with one bundle: durable [resident](../resident/README.md) identities with charters and work threads, [SQLite long-term memory](../memory-sqlite/README.md), the memory and charter tools, and the [Space-authenticated profile controller](../resident-profile-controller/README.md). Apply it to a Web profile to give agents a durable identity, recall, and a human-facing profile. It ships with the installation switched off; add it to an initialized profile.
+`dsh-experimental-org-profile` mounts the resident stack with one bundle: durable [resident](../resident/README.md) identities with charters and work threads, [SQLite long-term memory](../memory-sqlite/README.md), the memory and charter tools, and the [Space-authenticated profile controller](../resident-profile-controller/README.md). Apply it to a Web profile to give agents a durable identity, recall, and a human-facing profile. No shipped profile enables it; add it to an initialized profile.
 
 ## Table of Contents
 
@@ -101,7 +101,7 @@ The shared system prompt and tool schemas stay prefix-stable while the patch and
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Opt-in only** — the package ships with the installation switched off; no shipped CLI, Web, SDK, ACP, or Python profile enables it.
+- **Opt-in only** — the package is not part of the installation's bundled set yet and no shipped CLI, Web, SDK, ACP, or Python profile enables it.
 - **Web profile required for the profile page** — Space and Connection come from the Web application bundle; `headless` runs the resident stack without the controller.
 - **Preset required** — opening a resident thread needs the agent preset registry and the charter's preset, which `headless` does not provide.
 

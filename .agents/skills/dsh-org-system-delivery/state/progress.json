@@ -87,18 +87,14 @@
   "board-typefix",
   "resident-profile-host",
   "board-casts-fix",
-  "U1-6"
+  "U1-6",
+  "P1-B10"
  ],
  "inProgress": {
   "U1-5": {
    "branch": "org/P1/U1-5",
    "worktree": "../cantilune-org-worktrees/U1-5",
    "note": "Builder started 2026-11-09 by the sole Lead."
-  },
-  "P1-B10": {
-   "branch": "org/P1/P1-B10",
-   "worktree": "../cantilune-org-worktrees/P1-B10",
-   "note": "Built and pushed (org-profile bundle, six rows after dsh-base incl. space-peer-auth); independent review running 2026-11-09."
   }
  },
  "parked": {},
@@ -296,7 +292,8 @@
   "2026-11-09 resident-profile-host merged (branch org/P1/resident-profile-host): Typert residentProfile controller with exact per-operation key allowlist, uniform not-found for unknown and foreign-Space residents, listFacts cap of 100, correctFact in a single UPDATE, threads() projection, charter drafts inert until approval. Independent review requested changes (B1 existence oracle, B2 key allowlist and type checks, B3 uncapped limit); all fixed and the Lead checked the authorize order and the allowlist in the code, but no second independent review pass was run. Checks: resident-profile-controller, memory, memory-sqlite and resident specs 406/406 on integration, typecheck 5/5 and build:artifacts, build:check by the builder, doc-sync 43/43 by the builder. Known limitation: a grant revocation racing a draftCharter write is not caught. Started P1-B10 and U1-5.",
   "2026-11-09 board-casts-fix merged: replaced two `as unknown` casts in the U1-4 board spec with typed empty FileList and DataTransferItemList fakes; verify-no-unknown-casts passes, typecheck 5/5, board package 102 tests at 100% coverage, verify-client-ui-i18n passes. Not independently reviewed (test-only).",
   "2026-11-09 U1-6 merged (branch org/P1/U1-6): benchmarks/space-views with 2,000 seeded rows, list scroll and board drag frame-time and task-time budgets (list/board frame p95 45 ms, max 88 ms, list task 15 ms, board task 4 ms, board drop commit 88 ms). Independent review approved with no blocking findings; reviewer ran the bench 3/3. Non-blocking notes kept: it bundles src with its own Vite build instead of the shared Web scaffold (README justifies it), vite/react are not declared in benchmarks/package.json (watch the hygiene job), the budgets were calibrated on one loaded arm64 laptop so the list task-time budget may flake on slower CI runners, board regression sensitivity is weak and the README says so, temp directories can leak if the run is killed, and cpuMs endpoints include a constant frame wait. Not run by the Lead: the benchmark on integration, hygiene after the merge.",
-  "2026-11-09 resident-profile-controller package layout fixed on integration: `pnpm run constraints` failed because package.json files listed lib/types.js; the ./types subpath (required by the Typert generator) now points at the tsc-emitted tree lib/types/types.js, files are lib/index.js plus lib/types/**/*.js and *.d.ts, and the tsdown entry is index only. constraints and typecheck 5/5 pass. P1-B10 reported 18/21 hygiene gates passing: constraints (now fixed), verify-no-unknown-casts (fixed by board-casts-fix), rescope-vendor:check (spawnSync git ENOBUFS, a known environment failure)."
+  "2026-11-09 resident-profile-controller package layout fixed on integration: `pnpm run constraints` failed because package.json files listed lib/types.js; the ./types subpath (required by the Typert generator) now points at the tsc-emitted tree lib/types/types.js, files are lib/index.js plus lib/types/**/*.js and *.d.ts, and the tsdown entry is index only. constraints and typecheck 5/5 pass. P1-B10 reported 18/21 hygiene gates passing: constraints (now fixed), verify-no-unknown-casts (fixed by board-casts-fix), rescope-vendor:check (spawnSync git ENOBUFS, a known environment failure).",
+  "2026-11-09 P1-B10 merged (branch org/P1/P1-B10): org-profile bundle inserting resident, memory-sqlite, tool-memory, tool-resident, space-peer-auth and resident-profile-controller after dsh-base. Independent review approved with no blocking findings; keeping space-peer-auth in the profile is correct (the controller rejects every call without a bound Space member peer). Reviewer ran profile spec 1/1, keyless loader-smoke e2e 1/1, verify-cordis-config 301 files, verify-application-entrypoints, verify-tsconfig-paths, config-catalog and module-graph checks, test:docs 21/21. Lead corrected README wording that said the package ships with the installation (it is not in OPTIONAL_BUNDLES or apps/cli yet). Deferred to the P6 promotion review: apps/cli dependency, OPTIONAL_BUNDLES entry, PluginManagerPage entry, scripts/release/families.spec.ts entry, icon.svg (needs designer approval) and a possible upgrade guide. Follow-ups noted: a Web-profile smoke where the controller and space-peer-auth actually activate, one negative test for an out-of-range override, and the cross-package test import from resident/tests/harness.ts. P1-B10 covers space-peer-auth although the manifest row does not list it."
  ],
  "extra": {
   "clock-port-1": {
