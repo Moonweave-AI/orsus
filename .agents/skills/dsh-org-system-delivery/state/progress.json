@@ -80,19 +80,11 @@
   "space-peer-auth",
   "U1-2",
   "removed-ai-comment-reply",
-  "U1-3"
+  "U1-3",
+  "U1-1-page-preview-coverage",
+  "U1-1-agent-form-coverage"
  ],
  "inProgress": {
-  "U1-1-page-preview-coverage": {
-   "branch": "org/P1/U1-1-page-preview-coverage",
-   "worktree": "../cantilune-org-worktrees/U1-1-page-preview-coverage",
-   "note": "Test-only. No production or coverage configuration changes."
-  },
-  "U1-1-agent-form-coverage": {
-   "branch": "org/P1/U1-1-agent-form-coverage",
-   "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
-   "note": "Test-only. No product or threshold changes."
-  },
   "resident-profile-host": {
    "branch": "org/P1/resident-profile-host",
    "worktree": "../cantilune-org-worktrees/resident-profile-host",
@@ -291,7 +283,8 @@
   "2026-11-09 U1-2 merged: member property type with MemberRef values and MemberPicker UI; 63 unit tests and 21 doc gates passed with 100% per-file coverage; independent review approved (READY FOR MERGE); merged into org/integration.",
   "2026-11-09 removed-ai-comment-reply merged: revoked comment reply authority and mention handling on member removal; 144 unit tests, keyless headless snapshot, and full typecheck passed; independent review approved (READY FOR MERGE); merged into org/integration.",
   "2026-11-09 U1-3 merged: List view renderer with grouping, columns, subtasks, and virtualized windowing; 42 unit tests, i18n, and 21 doc gates passed; independent review approved (READY FOR MERGE); merged into org/integration.",
-  "2026-11-09 Started resident-profile-host (Host controller) and U1-4 (Board view) in parallel lanes."
+  "2026-11-09 Started resident-profile-host (Host controller) and U1-4 (Board view) in parallel lanes.",
+  "2026-11-09 Merged U1-1-page-preview-coverage and U1-1-agent-form-coverage (test-only). Independent review requested one blocking change (createSpaceActions moved to space-actions.ts after the U1-1 split; both specs failed on the merged tree); Lead merged org/integration into each, fixed the import, and ran both specs on integration 7/7. Reviewer non-blocking nits remain: weak /reference/i assertion, process.cwd-relative fixture paths, one-test teardown in agent-create-surface. Not run: typecheck beyond the pre-push hook, full test:coverage. Builders U1-2, U1-3 and space-peer-auth were cut off by the usage limit and resumed."
  ],
  "extra": {
   "clock-port-1": {
