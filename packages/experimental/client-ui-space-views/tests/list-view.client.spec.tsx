@@ -274,8 +274,11 @@ describe('list view registration', () => {
     await runtime.declare({ 'space.database.view': { kind: 'single', scope: 'root' } })
     const handle = await runtime.mount({ inject: ['slots', 'locale'], apply: applyHost })
     const entries = () => runtime.slots.entries('space.view')
-    expect(entries()).toHaveLength(1)
-    expect(entries()[0]).toMatchObject({ component: ListView, locale: 'space-list', options: { key: LIST_VIEW_KIND } })
+    expect(entries().find(entry => entry.options?.key === LIST_VIEW_KIND)).toMatchObject({
+      component: ListView,
+      locale: 'space-list',
+      options: { key: LIST_VIEW_KIND },
+    })
     expect(runtime.ctx.locale.bind('space-list')('list.title')).toBe(en['list.title'])
     const { t: _t, ...owner } = make()
     const slot = runtime.renderSlot('space.database.view', owner)

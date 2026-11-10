@@ -9,6 +9,7 @@ import type { DataChangeReceipt, DataChangeRequest, DataContent, DataObject, Dat
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, StructuredPlanState, TaskRelationsRequest, TaskRelations } from '@moonweaveai/dsh-space/types'
 import type { ProjectWorkbenchState, ProjectEntry } from './project.ts'
 
+/** Database property type names accepted by the Space snapshot. */
 export type SpacePropertyType = SpaceSnapshot['databases'][number]['properties'][number]['type']
 
 /** Immutable page context and explicit recipients retained by a comment composer. */
@@ -24,7 +25,9 @@ export interface SpaceCommentSubmission {
   } | null
 }
 
+/** Editable Agent fields a settings form can change. */
 export type AgentSettings = Pick<AgentRecord, 'name' | 'duty' | 'instructions' | 'modelId' | 'avatar' | 'toolPreset' | 'mayOwnTasks' | 'shareLevel' | 'readableScope' | 'writableScope' | 'collaboratorIds'>
+/** A new Agent (no id) or a patch to an existing Agent guarded by its expected name. */
 export type AgentSave = (Pick<AgentSettings, 'name' | 'duty' | 'instructions' | 'modelId' | 'avatar'>
   & Partial<Pick<AgentSettings, 'toolPreset' | 'mayOwnTasks' | 'shareLevel' | 'readableScope' | 'writableScope' | 'collaboratorIds'>> & { agentId?: never; expectedName?: never })
   | (Partial<AgentSettings> & { agentId: string; expectedName?: string })
@@ -620,6 +623,7 @@ export interface SpaceTitleDraft {
   readonly error: string | null
 }
 
+/** Task agreement fields a draft can submit, excluding page identity and revision guard. */
 export type AgreementPatch = Omit<Parameters<SpaceApi['saveTask']>[0], 'pageId' | 'expectedRevision'>
 
 /** Unsaved fields retain their original values so unrelated saves can advance the revision safely. */

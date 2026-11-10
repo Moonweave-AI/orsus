@@ -9,8 +9,8 @@
   en: 32f191e30eb8b59b
   zh: af0bff4eb32f97aa
 /moonweaveai-dsh-experimental-client-ui-space-views/summary:
-  en: 92ad1b83ec3eda4c
-  zh: 9eec0e37665d0b07
+  en: 343560161bf126aa
+  zh: 7b36ce41dbf82be1
 /moonweaveai-dsh-experimental-client-ui-space-views/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -26,12 +26,15 @@
 /moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/list-view:
   en: b43b17d6e2dfa803
   zh: efdb54f5290035ed
+/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/board-view:
+  en: 3e0aadaeec7da0c7
+  zh: eb42726e332370b5
 /moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/install-notice:
   en: 51487d1cb97c91e7
   zh: 87d9488c27349a6a
 /moonweaveai-dsh-experimental-client-ui-space-views/understand-the-implementation:
-  en: bbc7d5ab2ff9de52
-  zh: 7cdb00e0cdef1236
+  en: 87674c7bc961c27c
+  zh: 39477bd7d8d33fb7
 /moonweaveai-dsh-experimental-client-ui-space-views/further-exploration:
   en: 7e6914065d1c7a47
   zh: 06a42d70686cf000
@@ -42,8 +45,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-space-views/known-limitations-and-deferred-work:
-  en: 06ddcdf30c53d073
-  zh: f6f9bfb1faa117ea
+  en: fa43a84cf6e8a2a2
+  zh: f2abdb078b1b254a
 /moonweaveai-dsh-experimental-client-ui-space-views/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

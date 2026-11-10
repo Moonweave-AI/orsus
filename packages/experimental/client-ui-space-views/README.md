@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when its kind is registered; unrendered legacy kinds keep default drawing. Any other unrendered kind shows an install notice pointing to the Plugins page. The package renders the `list` kind: rows grouped by property, collapsible groups, subtask expansion, a column chooser, and inline status changes. It also exports the `MemberPicker` and `MemberAvatar` components. Other renderers come in follow-on packages.
+This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when registered; other kinds show an install notice pointing to the Plugins page. The package renders the `list` kind with grouping and inline status editing, and the `board` kind with status columns, optional swimlanes, WIP limits, card drag-and-drop, and agent member assignment requiring manual confirmation. It also exports member picker and avatar components. Other renderers come in follow-on packages.
 
 ## Table of Contents
 
@@ -49,6 +49,17 @@ The `list` renderer registers under the key `list` with the `space-list` diction
 
 Grouping, column, and collapse choices are kept in the open view only. They are not written back to the saved view, and switching views resets them.
 
+### Board view
+
+The `board` renderer registers under the key `board` with the `space-board` dictionary. It arranges database rows into status columns, with optional swimlane grouping by a secondary property or assignee member. Columns and cards use virtualization windowing so horizontal and vertical rendering costs follow viewport size rather than record volume.
+
+| Part | Behavior |
+|---|---|
+| Columns | Derived from the configured `columnBy` status or select property, falling back to the first status or select property, or task status (`$status`). Empty values form an "Uncategorized" column. Dragging a card across columns updates its column property via `onCell`. |
+| Swimlanes | Optional grouping configured by `swimlaneBy`. When set to `assignee` or a member property, rows group into collapsible swimlanes per member. An "Unassigned" swimlane collects unassigned cards. |
+| WIP limits | Per-column limits configured in `config.wipLimits`. Exceeding a WIP limit displays an overflow visual indicator and warning badge on the column header. |
+| Drag-and-drop assignment | Dragging a card onto a member avatar in the assignment shelf assigns that member to the card via `onCell`. Assigning a resident agent never starts execution automatically; the card displays an execution notice awaiting explicit user confirmation. |
+
 ### Install notice
 
 A saved view routed to the slot whose kind has no registered renderer shows a notice in place of the view. The notice says that the view is unavailable and asks the user to install or enable a plugin that shows it from the Plugins page. The notice never edits the saved view, and the Space ledger refuses writes to a view whose kind has no registered validator.
@@ -78,6 +89,11 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | [`src/list/model.ts`](src/list/model.ts) | Pure settings, cell text, filter, sort, group, and subtask flattening |
 | [`src/list/window.ts`](src/list/window.ts) | Fixed-height row windowing |
 | [`src/list/locales.ts`](src/list/locales.ts) | English and Chinese list copy |
+| [`src/board/mount.ts`](src/board/mount.ts) | `registerBoardView`: `board` renderer and `space-board` dictionary |
+| [`src/board/BoardView.tsx`](src/board/BoardView.tsx) | Board columns, swimlanes, WIP overflow, drag-drop column change, member assign shelf |
+| [`src/board/model.ts`](src/board/model.ts) | Pure board model: column derivation, swimlanes, member extraction, WIP check |
+| [`src/board/window.ts`](src/board/window.ts) | Column and card virtualization windowing |
+| [`src/board/locales.ts`](src/board/locales.ts) | English and Chinese board copy |
 
 </details>
 
@@ -105,7 +121,7 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Only `list` is drawn** — a `gantt`, `workload`, `activity`, `board`, `calendar`, `form`, or plugin-registered view shows the install notice until a renderer is installed.
+- **Only `list` and `board` are drawn** — a `gantt`, `workload`, `activity`, `calendar`, `form`, or plugin-registered view shows the install notice until a renderer is installed.
 - **List data from the page** — the slot owner props carry no member list or cell-saving callback yet, so `members` and `onCell` are optional: until the database page supplies them, people cells show stored ids and status cells are read-only.
 - **Formulas** — a formula cell shows its stored expression, not its evaluated result.
 - **List choices are not saved** — grouping, columns, and collapsed groups reset when the view changes or reloads.

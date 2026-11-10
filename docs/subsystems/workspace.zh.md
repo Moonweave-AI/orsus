@@ -2178,7 +2178,7 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
  * @param request - property to add.
  * @returns the property count or pending edit preview.
  */
-@Remote('addProperty') async addProperty(request: { readonly pageId: string readonly actorId: string readonly expectedRevision: number readonly previewId?: string | null readonly name: string readonly type: 'text' | 'number' | 'select' | 'multi-select' | 'status' | 'date' | 'person' | 'file' | 'checkbox' | 'url' | 'email' | 'phone' | 'formula' | 'relation' | 'rollup' | 'created-time' | 'created-by' | 'last-edited' | 'unique-id' | 'button' }): Promise<{ count: number | null; previewId: string | null }>
+@Remote('addProperty') async addProperty(request: { readonly pageId: string readonly actorId: string readonly expectedRevision: number readonly previewId?: string | null readonly name: string readonly type: 'text' | 'number' | 'select' | 'multi-select' | 'status' | 'date' | 'person' | 'file' | 'checkbox' | 'url' | 'email' | 'phone' | 'member' | 'formula' | 'relation' | 'rollup' | 'created-time' | 'created-by' | 'last-edited' | 'unique-id' | 'button' }): Promise<{ count: number | null; previewId: string | null }>
 
 /**
  * Save a page-owned property or a database column without replacing other definitions.
