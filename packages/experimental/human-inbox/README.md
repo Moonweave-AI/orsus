@@ -51,7 +51,7 @@ The plugin needs `storageDomain`, `residents`, and `residentMemory`.
 
 | Member | Purpose |
 |---|---|
-| `post(item)` | Queues an item and returns it with its id, `open` state, and `createdAt`. Rejects missing recipients, an empty title, a past `expiresAt`, and pressured approvals. |
+| `post(item)` | Queues an item and returns it with its id, `open` state, and `createdAt`. Rejects invalid fields, blank titles, expiries that are due or past, and pressured approvals. |
 | `decide(id, decision, actor, note?)` | Settles an open item as `approved`, `rejected`, or `done`. The actor must be a human the item is addressed to. |
 | `get(id)` / `list(principal, section, page)` | Read one item, or list a human's items newest first with an optional section and state filter. |
 | `audit(id)` | Reads the item's audit entries in append order. |
@@ -68,12 +68,9 @@ Host controllers must pass the authenticated human identity to `list` and `decid
 
 ### Storage
 
-The plugin opens two storage domains, because a storage transaction never spans domains.
+The `inbox_item` storage domain holds the `items` table and the append-only `inbox_audit` table. Each post, decision, or expiry stores the item and its audit entry in one transaction. The audit records the actor, time, and optional note in commit order. Observers receive changes after both records commit.
 
-- `inbox_item` (table `items`) holds items keyed by id.
-- `inbox_audit` (table `entries`) is append-only. Each entry has a `seq`, the item id, the action (`posted`, `approved`, `rejected`, `done`, `expired`), the actor (a member, or `system` for expiry and cancelled approvals), a timestamp, and an optional note.
-
-Every change appends its audit entry first and then updates the item, so a stored decision always has its audit entry. A failure between the two writes can leave an audit entry whose item is unchanged. Both domains are storage-domain records, not Session events; they add no Session format version.
+The storage route for `inbox_item` must support atomic batches, as SQLite and single-document JSON do. The plugin fails to load on an unsupported route.
 
 ### Expiry
 
@@ -113,7 +110,6 @@ This package contributes no prompt text or tool declarations, so it has no KV ca
 
 These are current package constraints, not a task backlog:
 
-- Item and audit writes are not atomic across the two domains; the audit entry is written first.
 - An approval waiting in a stopped process is not resumed after a restart; its item stays open until it expires, and a decision then has no waiting tool call.
 - Recipients are fixed at post time; a later change of charter escalation does not re-address open items.
 - Interruption scoring and digests for non-approval items belong to a later package, and the inbox views to the client UI.

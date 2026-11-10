@@ -150,16 +150,16 @@ export type InboxChangeListener = (change: InboxChange) => void
  */
 export interface HumanInboxService {
   /**
-   * Queue an item for its recipients and append a `posted` audit entry.
+   * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
    * @param item - the item to queue.
    * @returns the stored open item.
-   * @throws InboxItemInvalid when there is no recipient, the title is empty, or `expiresAt` is not in the future.
+   * @throws InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.
    * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
    */
   post(item: NewInboxItem): Promise<InboxItem>
 
   /**
-   * Settle an open item and append the decision to the audit log before the item changes.
+   * Settle an open item and append its audit entry in the same transaction.
    * Agents can never decide; the actor must be a human the item is addressed to.
    * @param id - item to settle.
    * @param decision - `approved` or `rejected` for decision kinds, `done` for the others.

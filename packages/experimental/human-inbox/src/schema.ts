@@ -1,5 +1,5 @@
 /**
- * Stored-record schemas and the two storage domains of the human inbox.
+ * Stored-record schemas for the human inbox and its append-only audit.
  * @module @moonweaveai/dsh-experimental-human-inbox/schema
  */
 
@@ -50,21 +50,14 @@ export const inboxAuditEntrySchema: z.ZodType<InboxAuditEntry> = z.object({
   note: z.string().optional(),
 })
 
-/** Storage domain holding inbox items, keyed by item id. */
+/** Atomic storage domain for items keyed by id and audit entries keyed by zero-padded sequence. */
 export const inboxItemDomainSpec = defineDomain({
   name: 'inbox_item',
   version: 1,
+  layout: 'single',
   tables: {
     items: domainTable<InboxItemId, InboxItem>(inboxItemSchema),
-  },
-})
-
-/** Append-only storage domain holding audit entries, keyed by zero-padded `seq`. */
-export const inboxAuditDomainSpec = defineDomain({
-  name: 'inbox_audit',
-  version: 1,
-  tables: {
-    entries: domainTable<string, InboxAuditEntry>(inboxAuditEntrySchema),
+    inbox_audit: domainTable<string, InboxAuditEntry>(inboxAuditEntrySchema),
   },
 })
 

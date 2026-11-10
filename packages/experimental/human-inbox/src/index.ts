@@ -9,7 +9,7 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { registerApprovalAnswerer } from './approval-answerer.ts'
-import { inboxAuditDomainSpec, inboxItemDomainSpec } from './schema.ts'
+import { inboxItemDomainSpec } from './schema.ts'
 import { HumanInboxProvider } from './service.ts'
 import type { HumanInboxService } from './types.ts'
 
@@ -100,15 +100,15 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 
 async function start(ctx: Context, config: Config, options: HumanInboxPluginOptions): Promise<void> {
-  const itemDomain = await ctx.storageDomain.open(inboxItemDomainSpec)
-  let auditDomain
+  const domain = await ctx.storageDomain.open(inboxItemDomainSpec)
   try {
-    auditDomain = await ctx.storageDomain.open(inboxAuditDomainSpec)
+    // The domain rejects unsupported layouts before invoking the callback, even with no writes.
+    await domain.transaction(() => undefined)
   } catch (error) {
-    await itemDomain.close()
+    await domain.close()
     throw error
   }
-  const provider = new HumanInboxProvider(ctx, itemDomain, auditDomain, {
+  const provider = new HumanInboxProvider(ctx, domain, {
     clock: options.clock,
     urgencyPhrases: config.urgencyPhrases,
     expirySweepSeconds: config.expirySweepSeconds,
@@ -117,7 +117,7 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
     try {
       await provider.close()
     } finally {
-      await Promise.all([itemDomain.close(), auditDomain.close()])
+      await domain.close()
     }
   }, 'human-inbox.storage')
 

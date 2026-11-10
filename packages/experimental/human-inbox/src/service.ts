@@ -5,18 +5,18 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
 import {
   InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid, InboxItemInvalid, InboxItemNotFound,
   InboxItemNotOpen, InboxUrgencyRejected,
 } from './errors.ts'
-import { auditKey } from './schema.ts'
-import type { inboxAuditDomainSpec, inboxItemDomainSpec } from './schema.ts'
+import { auditKey, inboxItemSchema } from './schema.ts'
+import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId } from './types.ts'
 import type {
-  HumanInboxService, InboxAuditActor, InboxAuditAction, InboxAuditEntry, InboxChange, InboxChangeListener,
+  HumanInboxService, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
   InboxDecision, InboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, PrincipalId,
 } from './types.ts'
 
@@ -39,28 +39,24 @@ const OUTCOME_OF_STATE: Readonly<Record<InboxItemState, ApprovalOutcome>> = {
   expired: 'rejected',
 }
 
-/** Stores inbox items and audit entries in two storage domains, applying one change at a time. */
+/** Stores inbox items and audit entries atomically, publishing changes after commit. */
 export class HumanInboxProvider implements HumanInboxService {
   private readonly listeners = new Set<InboxChangeListener>()
   private readonly waiters = new Set<{ readonly id: InboxItemId; readonly resolve: (outcome: ApprovalOutcome) => void }>()
   private readonly sweepTimer: TimerHandle
   private tail: Promise<unknown> = Promise.resolve()
-  private lastSeq: number
   private closed = false
 
   /**
    * @param ctx - context used for logging listener failures.
-   * @param itemDomain - open `inbox_item` domain, owned by the caller.
-   * @param auditDomain - open `inbox_audit` domain, owned by the caller.
+   * @param domain - open `inbox_item` domain on an atomic backend, owned by the caller.
    * @param options - clock, urgency phrases, and sweep interval.
    */
   constructor(
     private readonly ctx: Context,
-    private readonly itemDomain: Domain<typeof inboxItemDomainSpec>,
-    private readonly auditDomain: Domain<typeof inboxAuditDomainSpec>,
+    private readonly domain: Domain<typeof inboxItemDomainSpec>,
     private readonly options: HumanInboxProviderOptions,
   ) {
-    this.lastSeq = auditDomain.table('entries').size
     this.sweepTimer = options.clock.setInterval(
       () => this.expireDue().catch((error: unknown) => {
         this.ctx.logger.warn(`human-inbox: expiry sweep failed: ${String(error)}`)
@@ -75,7 +71,7 @@ export class HumanInboxProvider implements HumanInboxService {
     return this.serial(async () => {
       const now = this.options.clock.now().getTime()
       this.validate(input, now)
-      const stored: InboxItem = {
+      const parsed = inboxItemSchema.safeParse({
         id: InboxItemId(randomUUID()),
         kind: input.kind,
         to: input.to,
@@ -87,9 +83,13 @@ export class HumanInboxProvider implements HumanInboxService {
         state: 'open',
         createdAt: now,
         ...input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt },
+      })
+      if (!parsed.success) {
+        const fields = parsed.error.issues.map(issue => issue.path.join('.')).join(', ')
+        throw new InboxItemInvalid(`invalid fields (${fields})`)
       }
-      await this.appendAudit(stored.id, 'posted', input.from, now)
-      await this.itemDomain.table('items').put(stored.id, stored)
+      const stored = parsed.data
+      await this.domain.transaction(tx => this.store(tx, stored, stored.from, now))
       this.notify({ type: 'posted', item: stored })
       return structuredClone(stored)
     })
@@ -99,28 +99,32 @@ export class HumanInboxProvider implements HumanInboxService {
   decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<InboxItem> {
     const decider = structuredClone(actor)
     return this.serial(async () => {
-      const item = this.itemDomain.table('items').get(id)
-      if (item === undefined) throw new InboxItemNotFound(id)
-      if (decider.kind !== 'human' || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)
-      const now = this.options.clock.now().getTime()
-      if (item.state === 'open' && item.expiresAt !== undefined && item.expiresAt <= now) {
-        await this.settle(item, 'expired', { kind: 'system' }, now, 'expired before it was decided')
-        throw new InboxItemNotOpen(id, 'expired')
-      }
-      if (item.state !== 'open') throw new InboxItemNotOpen(id, item.state)
-      if (DECISION_KINDS.includes(item.kind) === (decision === 'done')) throw new InboxDecisionInvalid(id, decision)
-      return structuredClone(await this.settle(item, decision, decider, now, note))
+      const settled = await this.domain.transaction((tx) => {
+        const item = tx.table('items').get(id)
+        if (item === undefined) throw new InboxItemNotFound(id)
+        if (decider.kind !== 'human' || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)
+        if (item.state !== 'open') throw new InboxItemNotOpen(id, item.state)
+        const now = this.options.clock.now().getTime()
+        if (item.expiresAt !== undefined && item.expiresAt <= now) {
+          return this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, 'expired before it was decided')
+        }
+        if (DECISION_KINDS.includes(item.kind) === (decision === 'done')) throw new InboxDecisionInvalid(id, decision)
+        return this.store(tx, { ...item, state: decision }, decider, now, note)
+      })
+      this.publishSettlement(settled)
+      if (settled.state === 'expired') throw new InboxItemNotOpen(id, 'expired')
+      return structuredClone(settled)
     })
   }
 
   /** @inheritDoc */
   get(id: InboxItemId): InboxItem | undefined {
-    return structuredClone(this.itemDomain.table('items').get(id))
+    return structuredClone(this.domain.table('items').get(id))
   }
 
   /** @inheritDoc */
   list(principal: PrincipalId, section: string | undefined, page: InboxPage): InboxPageResult {
-    const matching = [...this.itemDomain.table('items').entries()]
+    const matching = [...this.domain.table('items').entries()]
       .map(([, item]) => item)
       .filter(item => item.to.includes(principal)
         && (section === undefined || item.section === section)
@@ -132,7 +136,7 @@ export class HumanInboxProvider implements HumanInboxService {
 
   /** @inheritDoc */
   audit(id: InboxItemId): readonly InboxAuditEntry[] {
-    return structuredClone([...this.auditDomain.table('entries').entries()]
+    return structuredClone([...this.domain.table('inbox_audit').entries()]
       .map(([, entry]) => entry).filter(entry => entry.itemId === id))
   }
 
@@ -151,7 +155,7 @@ export class HumanInboxProvider implements HumanInboxService {
   awaitOutcome(id: InboxItemId, signal?: AbortSignal): Promise<ApprovalOutcome> {
     if (this.closed) return Promise.resolve('unavailable')
     if (signal?.aborted) return this.cancelApproval(id).then(() => 'cancelled')
-    const item = this.itemDomain.table('items').get(id)
+    const item = this.domain.table('items').get(id)
     if (item !== undefined && item.state !== 'open') return Promise.resolve(OUTCOME_OF_STATE[item.state])
     return new Promise<ApprovalOutcome>((resolve) => {
       const waiter = {
@@ -182,12 +186,17 @@ export class HumanInboxProvider implements HumanInboxService {
   /** Expire every open item whose `expiresAt` has passed; also runs on the sweep timer. */
   expireDue(): Promise<void> {
     return this.serial(async () => {
-      const now = this.options.clock.now().getTime()
-      for (const [, item] of this.itemDomain.table('items').entries()) {
-        if (item.state === 'open' && item.expiresAt !== undefined && item.expiresAt <= now) {
-          await this.settle(item, 'expired', { kind: 'system' }, now, 'expired')
+      const expired = await this.domain.transaction((tx) => {
+        const now = this.options.clock.now().getTime()
+        const items: InboxItem[] = []
+        for (const [, item] of tx.table('items').entries()) {
+          if (item.state === 'open' && item.expiresAt !== undefined && item.expiresAt <= now) {
+            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, 'expired'))
+          }
         }
-      }
+        return items
+      })
+      for (const item of expired) this.publishSettlement(item)
     })
   }
 
@@ -201,10 +210,12 @@ export class HumanInboxProvider implements HumanInboxService {
 
   private expireOne(id: InboxItemId, note: string): Promise<void> {
     return this.serial(async () => {
-      const item = this.itemDomain.table('items').get(id)
-      if (item?.state === 'open') {
-        await this.settle(item, 'expired', { kind: 'system' }, this.options.clock.now().getTime(), note)
-      }
+      const expired = await this.domain.transaction((tx) => {
+        const item = tx.table('items').get(id)
+        if (item?.state !== 'open') return undefined
+        return this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, this.options.clock.now().getTime(), note)
+      })
+      if (expired !== undefined) this.publishSettlement(expired)
     })
   }
 
@@ -221,35 +232,27 @@ export class HumanInboxProvider implements HumanInboxService {
     }
   }
 
-  /** Append the audit entry first so that a stored decision never lacks its audit entry. */
-  private async settle(
-    item: InboxItem,
-    state: Exclude<InboxItemState, 'open'>,
-    actor: InboxAuditActor,
-    at: number,
-    note: string | undefined,
-  ): Promise<InboxItem> {
-    await this.appendAudit(item.id, state, actor, at, note)
-    const settled: InboxItem = { ...item, state }
-    await this.itemDomain.table('items').put(item.id, settled)
+  private publishSettlement(item: InboxItem): void {
     for (const waiter of [...this.waiters]) {
-      if (waiter.id === item.id) waiter.resolve(OUTCOME_OF_STATE[state])
+      if (waiter.id === item.id) waiter.resolve(OUTCOME_OF_STATE[item.state])
     }
-    this.notify({ type: state === 'expired' ? 'expired' : 'decided', item: settled })
-    return settled
+    this.notify({ type: item.state === 'expired' ? 'expired' : 'decided', item })
   }
 
-  private async appendAudit(
-    itemId: InboxItemId,
-    action: InboxAuditAction,
+  private store(
+    tx: DomainTransaction<typeof inboxItemDomainSpec>,
+    item: InboxItem,
     actor: InboxAuditActor,
     at: number,
     note?: string,
-  ): Promise<void> {
-    const seq = this.lastSeq + 1
-    const entry: InboxAuditEntry = { seq, itemId, action, actor, at, ...note === undefined ? {} : { note } }
-    await this.auditDomain.table('entries').put(auditKey(seq), entry)
-    this.lastSeq = seq
+  ): InboxItem {
+    const audit = tx.table('inbox_audit')
+    const seq = audit.size + 1
+    const action = item.state === 'open' ? 'posted' : item.state
+    const entry: InboxAuditEntry = { seq, itemId: item.id, action, actor, at, ...note === undefined ? {} : { note } }
+    audit.put(auditKey(seq), entry)
+    tx.table('items').put(item.id, item)
+    return item
   }
 
   private notify(change: InboxChange): void {

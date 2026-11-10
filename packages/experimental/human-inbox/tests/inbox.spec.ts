@@ -17,7 +17,7 @@ import * as moduleAsPlugin from '../src/index.ts'
 import {
   Config, DEFAULT_URGENCY_PHRASES, HumanInboxProvider, InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid,
   InboxItemId, InboxItemInvalid, InboxItemNotFound, InboxItemNotOpen, InboxUrgencyRejected,
-  createHumanInboxPlugin, inboxAuditDomainSpec, inboxItemDomainSpec,
+  createHumanInboxPlugin, inboxItemDomainSpec,
   type HumanInboxService, type InboxChange, type InboxItem, type NewInboxItem,
 } from '../src/index.ts'
 
@@ -179,6 +179,8 @@ describe('post', () => {
     ['an empty recipient', { to: [''] }],
     ['a blank title', { title: '  ' }],
     ['an expiry in the past', { expiresAt: 1 }],
+    ['a nonfinite expiry', { expiresAt: Number.POSITIVE_INFINITY }],
+    ['an empty section', { section: '' }],
   ])('rejects %s and stores nothing', async (_label, overrides) => {
     await expect(h.ctx.humanInbox.post(draft(overrides))).rejects.toBeInstanceOf(InboxItemInvalid)
     expect(h.ctx.humanInbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
@@ -194,6 +196,22 @@ describe('post', () => {
     await expect(h.ctx.humanInbox.post(draft({ kind: 'alert', ...pressured }))).resolves.toMatchObject({ kind: 'alert' })
     await expect(h.ctx.humanInbox.post(draft({ kind: 'approval', title: 'Approve payment', body: 'Routine.' })))
       .resolves.toMatchObject({ kind: 'approval' })
+  })
+
+  it('stores no item or audit record after a failed post and starts the sequence at one on retry', async () => {
+    const inbox = h.ctx.humanInbox
+    const listener = vi.fn()
+    inbox.onChange(listener)
+    h.media.failNextWrites(1)
+    await expect(inbox.post(draft())).rejects.toThrow('injected write failure')
+    expect(inbox.list('alice', undefined, { limit: 10 }).items).toEqual([])
+    expect(h.media.records('inbox_item', 'items')).toEqual({})
+    expect(h.media.records('inbox_item', 'inbox_audit')).toEqual({})
+    expect(listener).not.toHaveBeenCalled()
+
+    const item = await inbox.post(draft())
+    expect(inbox.audit(item.id)).toMatchObject([{ action: 'posted', seq: 1 }])
+    expect(listener).toHaveBeenCalledExactlyOnceWith({ type: 'posted', item })
   })
 })
 
@@ -267,7 +285,47 @@ describe('decide', () => {
       inbox.decide(item.id, 'rejected', alice),
     ])
     expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
+    await expect(inbox.decide(item.id, 'approved', alice)).rejects.toMatchObject({ state: 'approved' })
     expect(inbox.audit(item.id).map(entry => entry.action)).toEqual(['posted', 'approved'])
+  })
+
+  it('reopens the original item and audit after a failed decision, then records only the retry', async () => {
+    const item = await inbox.post(draft())
+    const media = h.media
+    const listener = vi.fn()
+    inbox.onChange(listener)
+    media.failNextWrites(1)
+    await expect(inbox.decide(item.id, 'approved', alice)).rejects.toThrow('injected write failure')
+    expect(inbox.get(item.id)?.state).toBe('open')
+    expect(inbox.audit(item.id).map(entry => entry.action)).toEqual(['posted'])
+    expect(listener).not.toHaveBeenCalled()
+
+    await h.ctx.fiber.dispose()
+    h = await boot(media)
+    const reopened = h.ctx.humanInbox
+    expect(reopened.get(item.id)?.state).toBe('open')
+    expect(reopened.audit(item.id)).toMatchObject([{ action: 'posted', seq: 1 }])
+    await reopened.decide(item.id, 'rejected', alice)
+    expect(reopened.get(item.id)?.state).toBe('rejected')
+    expect(reopened.audit(item.id)).toMatchObject([{ action: 'posted', seq: 1 }, { action: 'rejected', seq: 2 }])
+  })
+
+  it('publishes both tables before any durable storage notification for a post or a decision', async () => {
+    const seen: unknown[] = []
+    h.ctx.on('domain/changed', (change) => {
+      if (change.domain !== 'inbox_item') return
+      const [item] = inbox.list('alice', undefined, { limit: 10 }).items
+      seen.push([change.table, item?.state, item && inbox.audit(item.id).map(entry => entry.action)])
+    })
+    const item = await inbox.post(draft())
+    await inbox.decide(item.id, 'approved', alice)
+    expect(seen).toHaveLength(4)
+    expect(seen).toEqual(expect.arrayContaining([
+      ['inbox_audit', 'open', ['posted']],
+      ['items', 'open', ['posted']],
+      ['items', 'approved', ['posted', 'approved']],
+      ['inbox_audit', 'approved', ['posted', 'approved']],
+    ]))
   })
 
   it('expires an item that is decided after its expiry and audits the expiry', async () => {
@@ -506,14 +564,14 @@ describe('shutdown and restart', () => {
 })
 
 describe('plugin wiring', () => {
-  it('declares injected services, config defaults, and the two storage domains', () => {
+  it('declares injected services, config defaults, and the combined storage domain', () => {
     expect(moduleAsPlugin.name).toBe('human-inbox')
     expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents', 'residentMemory'])
     expect(Config({})).toEqual({
       urgencyPhrases: [...DEFAULT_URGENCY_PHRASES], approvalTtlMinutes: 1440, expirySweepSeconds: 30, fallbackApprovers: [],
     })
     expect(inboxItemDomainSpec.name).toBe('inbox_item')
-    expect(inboxAuditDomainSpec.name).toBe('inbox_audit')
+    expect(Object.keys(inboxItemDomainSpec.tables)).toEqual(['items', 'inbox_audit'])
   })
 
   it('starts as a module plugin over the system clock', async () => {
@@ -522,12 +580,22 @@ describe('plugin wiring', () => {
     expect(ctx.humanInbox.get(item.id)?.state).toBe('open')
   })
 
-  it('releases the item domain when opening the audit domain fails', async () => {
-    const startup = boot(new MemoryStorageMedia(), {}, async (ctx) => {
-      const audit = await ctx.storageDomain.open(inboxAuditDomainSpec)
-      ctx.effect(() => () => audit.close())
+  it('rejects a backend without atomic batches and releases the domain', async () => {
+    const startup = boot(new MemoryStorageMedia(), {}, (ctx) => {
+      const facet = ctx.storage.backend.get('memory').kv!
+      const open = facet.open.bind(facet)
+      vi.spyOn(facet, 'open').mockImplementationOnce(async (descriptor) => {
+        const unit = await open(descriptor)
+        return {
+          loadAll: unit.loadAll.bind(unit),
+          putRecord: unit.putRecord.bind(unit),
+          deleteRecord: unit.deleteRecord.bind(unit),
+          setGlobal: unit.setGlobal.bind(unit),
+          close: unit.close.bind(unit),
+        }
+      })
     })
-    await expect(startup).rejects.toMatchObject({ code: 'already-open' })
+    await expect(startup).rejects.toMatchObject({ code: 'atomic-unsupported' })
     const ctx = contexts.at(-1)!
     const items = await ctx.storageDomain.open(inboxItemDomainSpec)
     await items.close()
@@ -537,7 +605,7 @@ describe('plugin wiring', () => {
 describe('stored record schemas', () => {
   it('round-trips every record shape and refuses malformed records', () => {
     const items = inboxItemDomainSpec.tables.items.valueSchema
-    const audit = inboxAuditDomainSpec.tables.entries.valueSchema
+    const audit = inboxItemDomainSpec.tables.inbox_audit.valueSchema
     expect(items.safeParse({ id: 'i', kind: 'mention', to: ['a'], from: { kind: 'human', principal: 'a' }, title: 't', body: '', basis: {}, section: 's', state: 'open', createdAt: 1 }).success).toBe(true)
     expect(items.safeParse({ id: 'i', kind: 'mention', to: [], from: { kind: 'human', principal: 'a' }, title: 't', body: '', basis: {}, section: 's', state: 'open', createdAt: 1 }).success).toBe(false)
     expect(audit.safeParse({ seq: 1, itemId: 'i', action: 'expired', actor: { kind: 'system' }, at: 1, note: 'n' }).success).toBe(true)
