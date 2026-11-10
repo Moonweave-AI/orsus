@@ -7,7 +7,8 @@
 
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Session, SessionId } from '@moonweaveai/dsh-session'
+import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import type {
   ActionClass, AutonomyLevel, Charter, DutyId, ResidentId,
 } from '@moonweaveai/dsh-experimental-resident/types'
@@ -53,7 +54,7 @@ export interface ClassifierCall {
   readonly toolName: string
   /** Parsed, losslessly serializable model arguments. */
   readonly input: unknown
-  /** Absolute directories file writes and shell working directories may touch. */
+  /** Absolute directories used to classify proposed file and shell actions. */
   readonly writeRoots: readonly string[]
 }
 
@@ -66,7 +67,7 @@ export interface ClassifierCall {
 export type ToolClassifier = (call: ClassifierCall) => ActionClassification | undefined
 
 /**
- * Directories a resident may write in addition to the built-in task worktree.
+ * Additional directories for lexical classification of draft actions.
  * @param agent - the calling resident Agent.
  * @param charter - the resident's current charter.
  * @returns absolute directory paths.
@@ -83,6 +84,8 @@ export interface TurnAutonomy {
 
 /** The levels that produced one effective level. */
 export interface AutonomyEvaluation {
+  /** Current producer state. A changed token invalidates pending approval. */
+  readonly authority?: symbol | undefined
   /** Resident the Session belongs to. */
   readonly residentId: ResidentId
   /** Duty of the current turn, when bound. */
@@ -121,12 +124,6 @@ export interface AutonomyActionRecord {
   readonly untrusted: boolean
 }
 
-/** An L3 call and what happened to it. */
-export interface AutonomyActionReport extends AutonomyActionRecord {
-  /** Whether the call failed. */
-  readonly isError: boolean
-}
-
 /**
  * Inbox operations autonomy consumes. The human-inbox package provides them
  * through {@link AutonomyService.registerInbox}.
@@ -138,12 +135,6 @@ export interface AutonomyInboxPort {
    * @returns the draft id the tool result reports to the model.
    */
   postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>
-  /**
-   * Tell the humans about an action that ran at L3.
-   * @param report - the action and its outcome.
-   * @returns after the report is stored.
-   */
-  postReport(report: AutonomyActionReport): Promise<void>
 }
 
 /** Action-class classification, turn context, and the inbox seam for resident Agents. */
@@ -162,11 +153,26 @@ export interface AutonomyService {
    */
   registerClassifier(classifier: ToolClassifier): () => void
   /**
-   * Add directories beyond the task worktree that residents may write.
+   * Add directories beyond the task worktree to draft classification.
    * @param resolver - maps a Session and charter to directories.
    * @returns an idempotent disposer for this registration.
    */
   registerWriteScope(resolver: WriteScopeResolver): () => void
+  /**
+   * Register one exact definition whose body only observes local state. The
+   * provider must perform its own read authorization and must not launch code,
+   * write, or contact an external endpoint through this definition.
+   * @param tool - the same definition registered with the tool runtime.
+   * @returns an idempotent disposer for this registration.
+   * @throws TypeError when the definition lacks an own execution function.
+   */
+  registerReadTool(tool: Readonly<ToolDefinition>): () => void
+  /**
+   * Read the current identity of a registered read tool.
+   * @param tool - the exact definition resolved by the tool runtime.
+   * @returns the process-local registration identity, if present.
+   */
+  readToolLease(tool: Readonly<ToolDefinition>): symbol | undefined
   /**
    * Provide the inbox operations; at most one provider is active.
    * @param port - the inbox operations.
@@ -185,27 +191,28 @@ export interface AutonomyService {
   classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification
   /**
    * Bind the duty and task limits of the Session's current turn.
-   * @param session - the resident Session.
-   * @param turn - limits for the turn, or undefined to clear them.
+   * @param session - the exact live resident Session.
+   * @param turn - limits for the turn, or undefined to clear the limits and trust.
    */
-  bindTurn(session: SessionId, turn: TurnAutonomy | undefined): void
+  bindTurn(session: Session, turn: TurnAutonomy | undefined): void
   /**
-   * Record the trust of an input the Session received. An untrusted input
-   * caps the effective level at 1 until a verified input arrives; an internal
-   * input changes nothing.
-   * @param session - the resident Session.
-   * @param trust - trust of the input.
+   * Record the trust of an input authenticated by the current Host producer.
+   * Unknown and untrusted input cap the effective level at L1. Internal input
+   * preserves the cap and only a verified input lifts it.
+   * @param session - the exact live resident Session that claimed the input.
+   * @param trust - the producer's trust decision.
    */
-  noteInput(session: SessionId, trust: InputTrust): void
+  noteInput(session: Session, trust: InputTrust): void
   /**
    * Compute the effective level of one call.
    * @param agent - calling Agent.
    * @param toolName - registered tool name.
    * @param input - parsed model arguments.
    * @param charter - the calling resident's charter.
+   * @param readTool - whether a live lease attests the exact resolved definition as read-only.
    * @returns every level that went into the result.
    */
-  evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter): AutonomyEvaluation
+  evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean): AutonomyEvaluation
   /**
    * The registered inbox operations.
    * @returns the port, or undefined when no provider is registered.

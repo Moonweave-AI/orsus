@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.autonomy` 将常驻智能体章程中的自治矩阵应用于每次工具调用。有效级别取该动作类别在章程、职责和任务中的最低限制。不可信输入将有效级别限制为 L1。L0 拒绝调用，L1 保存草稿，L2 请求审批，L3 执行并报告，L4 执行。工具执行器在分派前再次检查自治规则。
+`ctx.autonomy` 根据章程、职责、任务及当前输入信任度检查常驻智能体的工具调用。只有明确注册的本地只读工具定义可以执行。其他动作保存为人工草稿或被拒绝。工具运行时会在进入工具主体前复核权限。
 
 ## 目录
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当常驻智能体自主行动，而外部发送、合并、部署、支出和编制变更必须由人掌控时，请选择此包。非存活常驻智能体的 Agent 调用以及无 Agent 的调用原样通过。把级别提高到策略上限之上的章程修订（外部发送、合并部署、支出上限 L2，编制上限 L1）由 resident 包拒绝，不在此处处理。
+此包让常驻智能体的工具调用受当前 Host 权限约束。已归档常驻智能体绑定的 Session 仍受自治策略约束，无法执行工具。没有常驻绑定的普通 Agent 及无 Agent 的调用继续走常规执行流程。
 
 ### 最小配置
 
@@ -43,7 +43,7 @@ kind: "package-reference"
 |---|---|---|
 | `mergeDeployPatterns` | git push/merge、`gh pr merge`/`release`/`workflow run`、包发布、`docker push`、`kubectl apply/rollout/delete`、`terraform apply`、`deploy` | 不区分大小写的正则表达式。匹配其中之一的 shell 命令属于 `merge-deploy`。无效表达式会在加载时以 `AutonomyConfigInvalid` 失败。 |
 
-插件需要 `tools`、`residentCharters` 和 `workingDirectory`。
+插件需要 `tools`、`residentBindings`、`residentCharters` 和 `workingDirectory`。
 
 ### 使用服务
 
@@ -53,10 +53,12 @@ kind: "package-reference"
 |---|---|
 | `declare(toolName, actionClass)` | 为工具指定动作类别；返回的释放函数会移除声明。 |
 | `registerClassifier(classifier)` | 动态分类，例如应用中心里 MCP 服务器声明的类别；先于声明被询问。 |
-| `registerWriteScope(resolver)` | 在 Session 工作树之外追加常驻智能体可写的目录。 |
-| `registerInbox(port)` | 提供 `postDraft` 和 `postReport`；至多一个提供者，否则抛出 `AutonomyInboxConflict`。 |
-| `bindTurn(session, turn)` | 设置 Session 当前轮次的职责（`{ id, autonomy }`）和任务覆盖。 |
-| `noteInput(session, trust)` | 记录输入的信任度；`untrusted` 把上限压到 L1，直到出现 `verified` 输入。 |
+| `registerWriteScope(resolver)` | 为草稿的路径文本分类增加目录。 |
+| `registerReadTool(tool)` | 为一个确切的本地只读工具定义登记资格。工具提供方负责检查读取权限。 |
+| `readToolLease(tool)` | 返回当前注册在进程内的标识（如有）。 |
+| `registerInbox(port)` | 提供 `postDraft`。同一时刻只能有一个提供方。 |
+| `bindTurn(session, turn)` | 为当前实际运行的 Session 设置职责和任务限制，并重置输入信任度。 |
+| `noteInput(session, trust)` | 记录当前 Host 提供方判定的信任度。只有 `verified` 能解除 L1 上限。 |
 | `classify(agent, toolName, input, charter)` | 返回 `{ kind: 'class', actionClass }` 或 `{ kind: 'scope-violation', reason }`。 |
 | `evaluate(agent, toolName, input, charter)` | 返回形成有效级别的各项级别。 |
 | `inbox()` | 返回已注册的收件箱端口（如有）。 |
@@ -66,7 +68,7 @@ kind: "package-reference"
 
 ### 分类
 
-内置工具的路径超出允许范围时，调用一律被拒绝。动作类别优先采用动态分类器的结果（后注册者优先），其次采用声明，最后采用内置映射。
+以下分类用于草稿分流和拒绝。已注册的本地只读定义归为读取。名称、动态分类器、声明和路径检查都不能授予执行权限。
 
 | 调用 | 类别 |
 |---|---|
@@ -79,25 +81,25 @@ kind: "package-reference"
 | `todo_write` | `task` |
 | 其他所有调用，包括未声明类别的 MCP 工具 | `external-send` |
 
-允许目录包括 Session 工作树和 `registerWriteScope` 返回的目录。shell 调用省略 `workdir` 时使用 Session 工作树。路径检查只解析路径文本。符号链接和命令内切换目录需要沙箱限制。合并和部署模式匹配 shell 文本，可能漏掉间接执行的命令，也可能把提到 push 或 merge 的提交信息识别为需要审批。
+草稿分类按路径文本检查当前工作目录和已注册的根目录。shell 模式匹配可能漏掉间接执行。工具和后端必须在真正改变外部状态的位置执行权限限制。
 
 ### 级别
 
-有效级别为 `min(charter.autonomy[class], 职责级别, 任务覆盖)`；轮次带有不可信输入时结果不超过 1。范围违规不使用级别。
+有效级别取章程、职责和任务限制中的最低值。未知或不可信输入将上限设为 L1。路径越界时，在应用级别策略前直接拒绝。
 
 | 级别 | 结果 |
 |---|---|
-| L0 | 工具错误 `AUTONOMY_L0`，不执行。 |
-| L1 | `postDraft` 保存被尝试的动作；工具错误 `AUTONOMY_DRAFTED` 给出草稿 id。没有收件箱或保存失败时，错误为 `AUTONOMY_NO_INBOX` 或 `AUTONOMY_DRAFT_FAILED`。 |
-| L2 | 自治规则通过审批服务发起审批。执行器要求当前章程版本、职责、类别和级别都有对应的 `allowed-once` 授权。 |
-| L3 | 调用进入分派后，`postReport` 会在 `tools/result` 之后收到该动作及其最终错误状态。报告失败会写入日志。没有收件箱时，调用像 L2 一样等待审批。 |
-| L4 | 直接执行。 |
+| L0 | 返回 `AUTONOMY_L0`。 |
+| L1 | 收件箱可用时保存草稿，返回 `AUTONOMY_DRAFTED`。没有收件箱或写入失败时，拒绝执行。 |
+| L2 | 对符合条件的读取发起一次人工审批。 |
+| L3 | 在支持持久报告前，对符合条件的读取发起一次人工审批。 |
+| L4 | 主体检查通过后执行符合条件的读取。 |
 
-`tools/pre-execute` 的前置自治规则处理草稿和审批。即使其他监听器允许调用，执行器的检查仍可拒绝。执行器会单独检查 `run_code` 内的每次工具调用。
+即使达到 L4，不受支持的动作也只会成为草稿或被拒绝。常驻智能体的 `run_code` 会被拒绝。请在常驻智能体作用域使用原生工具模式，以保留符合条件的读取工具。
 
 ### 接缝
 
-收件箱端口是 human-inbox 包的消费方接口，由提供者调用 `registerInbox`。duty 包在开启轮次时调用 `bindTurn` 和 `noteInput`，因为只有它知道职责和事件信任度；没有这些调用时，有效级别就是章程级别，不会检测不可信输入，也不会应用职责级别。工具包为自己的工具调用 `declare`。每次注册返回的清理函数只移除本次注册，即使其他注册使用了同一个值。
+`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限以及实际工具定义的只读注册。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -112,7 +114,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-被拒绝的调用返回一条工具错误，写明工具、动作类别和级别，或越界的路径。转为草稿的调用会说明它已保存为带 id 的收件箱草稿，且没有执行。需要审批的调用会等待人工；被拒绝时，模型看到拒绝文本。参数里声称已获批准不起作用。
+草稿结果会给出收件箱 ID，并说明动作没有执行。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。审批必须来自 Host 审批服务。
 
 #### Token 影响
 
@@ -126,13 +128,13 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-以下是当前包的约束，而不是任务清单：
+此包的执行策略依赖 Host 所加载的提供方。
 
-- **尚无收件箱提供者** — `human-inbox` 包（P2-B6）必须调用 `registerInbox`；在此之前 L1 否决，L3 请求审批。
-- **duty 包尚未绑定轮次上下文** — `duty` 中没有 `bindTurn` 和 `noteInput` 的调用方，因此只有调用方自行绑定时，职责和任务级别以及不可信上限才会生效。
-- **域范围未解析为路径** — 章程 `domains` 指向 Space 页面和项目对象。可写目录只由 Session 工作树和已注册的解析器决定。
-- **工具声明** — 内置名称之外的工具（例如记忆和常驻智能体工具）在其包调用 `declare` 之前都是 `external-send`。
-- **状态在内存中** — 轮次上下文和不可信标记属于 Host 进程，不持久化。
+- **草稿交付**需要 Host 提供方注册收件箱端口。
+- **职责和任务权限**需要当前 Host 提供方。历史来源字段视为不可信。轮次停止或 Agent 销毁时会清除当前权限。
+- **文件、shell 和原始 PTC** 需要能约束实际副作用的后端。路径文本分类本身不能支持这些操作。
+- **读取工具的可用性**取决于提供方是否明确注册确切的工具定义。
+- **L3 报告**需要持久化报告意图和工具实际进入主体的证据，才能启用 L3 自主执行。
 
 <a id="dev-note"></a>
 ### 开发备注

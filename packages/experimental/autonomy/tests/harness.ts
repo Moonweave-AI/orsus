@@ -8,7 +8,7 @@ import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { type Config as ToolConfig, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import {
-  ResidentSessionUnbound, type Charter, type ResidentCharterService,
+  ResidentSessionUnbound, type Charter, type ResidentCharterService, type ResidentBindingService,
 } from '@moonweaveai/dsh-experimental-resident'
 import { DutyId, ResidentId, type ActionClass, type AutonomyLevel } from '@moonweaveai/dsh-experimental-resident/types'
 import * as Autonomy from '../src/index.ts'
@@ -43,8 +43,9 @@ export interface Host {
   readonly plugin: { dispose(): unknown }
   readonly service: Autonomy.AutonomyService
   readonly calls: string[]
-  /** Map a Session id to its charter; unmapped Sessions are not residents. */
   readonly charters: Map<string, Charter>
+  readonly bindings: Map<string, ResidentId>
+  bind(agent: Agent, charter: Charter): void
   run(agent: Agent | undefined, name: string, args?: unknown): Promise<ToolExecutionResult>
 }
 
@@ -53,6 +54,7 @@ export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readon
   const ctx = new Context()
   const calls: string[] = []
   const charters = new Map<string, Charter>()
+  const bindings = new Map<string, ResidentId>()
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime, { mode })
   const service: Pick<ResidentCharterService, 'charterForSession'> = {
@@ -63,6 +65,8 @@ export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readon
     },
   }
   ctx.provide('residentCharters', service as ResidentCharterService)
+  const residentBindings: ResidentBindingService = { boundResidentId: session => bindings.get(session) }
+  ctx.provide('residentBindings', residentBindings)
   const directory: Pick<WorkingDirectoryService, 'get' | 'ensure'> = { get: () => WORKTREE, ensure: () => Promise.resolve(WORKTREE) }
   ctx.provide('workingDirectory', directory as WorkingDirectoryService)
   const plugin = await ctx.plugin(Autonomy, config)
@@ -76,7 +80,11 @@ export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readon
   }
   let n = 0
   return {
-    ctx, plugin, service: ctx.autonomy, calls, charters,
+    ctx, plugin, service: ctx.autonomy, calls, charters, bindings,
+    bind(agent, charter) {
+      bindings.set(agent.id, charter.residentId)
+      charters.set(agent.id, charter)
+    },
     run: (agent, name, args = {}) => ctx.tools.execute({
       signal: new AbortController().signal, callId: ToolCallId(`c${++n}`), name, arguments: args, ...agent ? { agent } : {},
     }),

@@ -42,6 +42,8 @@ export class AutonomyConfigInvalid extends AutonomyError {
 
 /** Why a resident's tool call did not run; carried as the tool error `code`. */
 export type AutonomyDenialCode =
+  | 'AUTONOMY_UNAVAILABLE'
+  | 'AUTONOMY_UNSUPPORTED'
   | 'AUTONOMY_SCOPE_VIOLATION'
   | 'AUTONOMY_L0'
   | 'AUTONOMY_DRAFTED'

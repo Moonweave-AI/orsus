@@ -1,6 +1,5 @@
 /**
- * Autonomy matrix enforcement for resident Agents: action classes, the
- * `tools/pre-execute` gate, and the inbox seam for out-of-level actions.
+ * Resident tool authorization and inbox drafts.
  * @module @moonweaveai/dsh-experimental-autonomy
  */
 
@@ -24,7 +23,7 @@ export * from './types.ts'
 export const name = 'autonomy'
 
 /** Services the gate needs before it starts. */
-export const inject = ['tools', 'residentCharters', 'workingDirectory']
+export const inject = ['tools', 'residentBindings', 'residentCharters', 'workingDirectory']
 
 /** Deployment settings of the autonomy gate. */
 export interface Config {
@@ -41,7 +40,7 @@ export const Config: z<ConfigInput, Config> = z.object({
 })
 
 /**
- * Provide `ctx.autonomy` and install the gate on `tools/pre-execute`.
+ * Provide `ctx.autonomy` and install resident tool policy.
  * @param ctx - host context.
  * @param config - validated settings.
  * @throws AutonomyConfigInvalid when a `mergeDeployPatterns` entry is not a valid regular expression.
@@ -58,6 +57,8 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)]))
   ctx.provide('autonomy', service)
   ctx.effect(() => registerAutonomyEnforcement(ctx, service))
+  ctx.on('agent/turn-stopping', ({ agent }) => { service.bindTurn(agent.session, undefined) })
+  ctx.on('agent/disposed', ({ agent }) => { service.bindTurn(agent.session, undefined) })
 }
 
 declare module '@moonweaveai/cordis' {

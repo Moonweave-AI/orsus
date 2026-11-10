@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.autonomy` applies a resident's charter autonomy matrix to each tool call. The effective level is the lowest of the charter, duty, and task limits for that action class. Untrusted input caps the level at L1. The policy rejects at L0, drafts at L1, requests approval at L2, runs and reports at L3, and runs at L4. The tool executor rechecks the policy before dispatch.
+`ctx.autonomy` checks resident tool calls against the charter, duty, task, and current input trust. It permits execution only for explicitly registered local read definitions. It rejects or drafts unsupported actions for human handling. The tool runtime rechecks authorization at the body entry.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 ### When to choose it
 
-Choose it when residents act on their own and a human must stay in control of external sends, merges, deployments, spending, and workforce changes. Calls from Agents that are not live residents, and agent-less calls, pass through unchanged. Charter amendments that raise a level above the policy caps (external send, merge/deploy, and spend at L2; workforce at L1) are rejected by the resident package, not here.
+Choose it to keep resident tool calls under current Host authorization. An archived resident’s bound Session stays subject to policy and cannot run tools. Ordinary Agents without a resident binding and agent-less calls continue through the tool runtime.
 
 ### Minimal configuration
 
@@ -43,7 +43,7 @@ Choose it when residents act on their own and a human must stay in control of ex
 |---|---|---|
 | `mergeDeployPatterns` | git push/merge, `gh pr merge`/`release`/`workflow run`, package publish, `docker push`, `kubectl apply/rollout/delete`, `terraform apply`, `deploy` | Case-insensitive regular expressions. A shell command matching one is `merge-deploy`. An invalid expression fails at load with `AutonomyConfigInvalid`. |
 
-The plugin requires `tools`, `residentCharters`, and `workingDirectory`.
+The plugin requires `tools`, `residentBindings`, `residentCharters`, and `workingDirectory`.
 
 ### Using the service
 
@@ -53,10 +53,12 @@ The plugin requires `tools`, `residentCharters`, and `workingDirectory`.
 |---|---|
 | `declare(toolName, actionClass)` | Gives a tool its action class; the disposer removes it. |
 | `registerClassifier(classifier)` | Classifies dynamically, for example an MCP server's class from the app center; asked before declarations. |
-| `registerWriteScope(resolver)` | Adds directories beyond the Session worktree that residents may write. |
-| `registerInbox(port)` | Provides `postDraft` and `postReport`; at most one provider, else `AutonomyInboxConflict`. |
-| `bindTurn(session, turn)` | Sets the duty (`{ id, autonomy }`) and task override of the Session's current turn. |
-| `noteInput(session, trust)` | Records the trust of an input; `untrusted` caps at L1 until a `verified` input arrives. |
+| `registerWriteScope(resolver)` | Adds directories to lexical draft classification. |
+| `registerReadTool(tool)` | Attests one exact local read definition whose provider enforces its own read authorization. |
+| `readToolLease(tool)` | Returns the process-local identity of the current registration, if present. |
+| `registerInbox(port)` | Provides `postDraft`. Only one provider can be active. |
+| `bindTurn(session, turn)` | Sets duty and task limits for the exact live Session and resets input trust. |
+| `noteInput(session, trust)` | Records trust supplied by the current Host producer. Only `verified` lifts the L1 cap. |
 | `classify(agent, toolName, input, charter)` | Returns `{ kind: 'class', actionClass }` or `{ kind: 'scope-violation', reason }`. |
 | `evaluate(agent, toolName, input, charter)` | Returns every level that produced the effective level. |
 | `inbox()` | Returns the registered inbox port, if any. |
@@ -66,7 +68,7 @@ The plugin requires `tools`, `residentCharters`, and `workingDirectory`.
 
 ### Classification
 
-An out-of-scope path in a built-in tool always denies the call. For the action class, dynamic classifiers take priority (latest first), followed by declarations and built-ins.
+The following classification guides draft routing and rejection. A registered local read definition uses the read class. Names, dynamic classifiers, declarations, and path checks grant no execution authority.
 
 | Calls | Class |
 |---|---|
@@ -79,25 +81,25 @@ An out-of-scope path in a built-in tool always denies the call. For the action c
 | `todo_write` | `task` |
 | Everything else, including MCP tools without a declared class | `external-send` |
 
-The permitted directories are the Session worktree plus the directories from `registerWriteScope`. A missing shell `workdir` uses the Session worktree. The path check is lexical. Symlinks and directory changes inside a command require sandbox enforcement. The merge/deploy patterns match shell text and can miss indirect commands or flag a commit message that mentions push or merge.
+Draft classification checks path spelling against the current working directory and registered roots. Shell pattern matches can miss indirect commands. Tool and backend authorization must establish confinement at the operation that changes external state.
 
 ### Levels
 
-The effective level is `min(charter.autonomy[class], duty level, task override)`; while a turn carries untrusted input the result is at most 1. A scope violation uses no level.
+The effective level is the lowest of the charter, duty, and task limits. Unknown or untrusted input caps it at L1. A scope violation denies the call before level policy applies.
 
 | Level | Result |
 |---|---|
-| L0 | Tool error `AUTONOMY_L0`; nothing runs. |
-| L1 | `postDraft` stores the attempted action; the tool error `AUTONOMY_DRAFTED` names the draft id. Without an inbox, or when it fails, the error is `AUTONOMY_NO_INBOX` or `AUTONOMY_DRAFT_FAILED`. |
-| L2 | The policy requests approval through the approval service. The executor requires an `allowed-once` grant for the current charter revision, duty, class, and level. |
-| L3 | When a call reaches dispatch, `postReport` receives the action and its final error status after `tools/result`. A report failure is logged. Without an inbox the call waits for approval as at L2. |
-| L4 | The call runs. |
+| L0 | Deny with `AUTONOMY_L0`. |
+| L1 | Save a draft with `AUTONOMY_DRAFTED` when the inbox is available. A missing inbox or write failure denies execution. |
+| L2 | Request one-time human approval for an eligible read. |
+| L3 | Request one-time human approval for an eligible read until durable reporting is available. |
+| L4 | Execute an eligible read after the body check. |
 
-The prepended `tools/pre-execute` policy handles drafts and approvals. The executor guard can deny a call even if another listener allows it. Each nested tool call inside `run_code` is checked separately from the outer transport.
+Unsupported actions remain drafts or denials even at L4. Resident `run_code` is denied. Use native presentation for resident Agents to keep eligible reads available.
 
 ### Seams
 
-The inbox port is the consumer side of the human-inbox package. A provider calls `registerInbox`. The duty package calls `bindTurn` and `noteInput` when it opens a turn, because it knows the duty and the event trust; without those calls the effective level is the charter level, untrusted input is not detected, and a duty is not applied. Tool packages call `declare` for their own tools. Each registration returns a disposer that affects only that registration, even when another registration reuses the same value.
+`tools/pre-execute` handles drafts and approvals. `tools.guardBody()` checks the exact durable resident binding, current charter, live turn authority, and the resolved definition’s read registration. Each grant is spent at most once. A provider must own its registration and dispose it when the definition or its authority changes.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -112,7 +114,7 @@ The inbox port is the consumer side of the human-inbox package. A provider calls
 
 #### What the model sees
 
-A rejected call returns a tool error that names the tool, its action class, and the level, or the out-of-scope path. A drafted call says it was saved as an inbox draft with its id and that it did not run. An approval-gated call waits for the human; if refused, the model sees the refusal text. Arguments that claim approval have no effect.
+A draft names its inbox id and says the action did not run. A tool error reports a refusal, scope violation, unavailable resident authority, or unsupported execution capability. Approval must come through the Host approval service.
 
 #### Token effect
 
@@ -126,13 +128,13 @@ No prompt text is added, so the cached prefix is unaffected.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-These are current package constraints, not a task backlog:
+This package’s execution policy depends on the mounted Host providers.
 
-- **No inbox provider yet** — The `human-inbox` package (P2-B6) must call `registerInbox`; until then L1 denies and L3 asks for approval.
-- **Turn context is not bound by the duty package yet** — `bindTurn` and `noteInput` have no caller in `duty`, so duty and task levels and the untrusted cap apply only when a caller binds them.
-- **Domain scopes are not resolved to paths** — Charter `domains` name Space pages and project objects. Only the Session worktree and registered resolvers define writable directories.
-- **Tool declarations** — Tools other than the built-in names (for example memory and resident tools) are `external-send` until their packages call `declare`.
-- **State is in memory** — Turn context and untrusted flags are per Host process and are not persisted.
+- **Draft delivery** requires a Host provider to register an inbox port.
+- **Duty and task authority** require a live Host producer. The package treats historical source fields as untrusted and clears live authority when a turn stops or its Agent is disposed.
+- **File, shell, and raw PTC** require providers that can enforce their actual effects. Lexical classification alone leaves these operations unsupported.
+- **Read availability** depends on providers explicitly registering their exact read definitions.
+- **L3 reporting** requires durable intent and invocation evidence before autonomous L3 execution can be enabled.
 
 <a id="dev-note"></a>
 ### Dev Note

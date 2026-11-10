@@ -24,13 +24,16 @@ describe('AutonomyServiceImpl', () => {
     const agent = agentOf('s1')
     service.registerWriteScope(() => [WORKTREE])
     const duty = { id: DutyId('d1'), autonomy: 3 as const }
-    service.bindTurn(agent.id, { duty, taskOverride: 2 })
+    service.bindTurn(agent.session, { duty, taskOverride: 2 })
+    service.noteInput(agent.session, 'verified')
     const evaluation = service.evaluate(agent, 'write', { file_path: 'a' }, charter({ 'write-domain': 4 }))
     expect(evaluation).toMatchObject({
       residentId: 'ada', dutyId: 'd1', charterLevel: 4, dutyLevel: 3, taskLevel: 2, untrusted: false, effectiveLevel: 2,
     })
-    service.bindTurn(agent.id, undefined)
-    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter()).dutyLevel).toBeUndefined()
+    service.bindTurn(agent.session, { taskOverride: 0 })
+    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter())).toMatchObject({ dutyLevel: undefined, effectiveLevel: 0 })
+    service.bindTurn(agent.session, undefined)
+    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter()).effectiveLevel).toBe(1)
   })
 
   it('uses the charter level of the resolved class, which for a scope violation is write-domain', () => {
@@ -78,20 +81,43 @@ describe('AutonomyServiceImpl', () => {
     const service = make()
     const agent = agentOf('s1')
     const level = () => service.evaluate(agent, 'read', {}, charter()).effectiveLevel
-    expect(level()).toBe(4)
-    service.noteInput(agent.id, 'untrusted')
     expect(level()).toBe(1)
-    service.noteInput(agent.id, 'internal')
+    service.noteInput(agent.session, 'untrusted')
     expect(level()).toBe(1)
-    service.noteInput(agent.id, 'verified')
+    service.noteInput(agent.session, 'internal')
+    expect(level()).toBe(1)
+    service.noteInput(agent.session, 'verified')
     expect(level()).toBe(4)
-    service.noteInput(agent.id, 'internal')
+    service.noteInput(agent.session, 'internal')
     expect(level()).toBe(4)
+  })
+
+  it('keeps read leases tied to exact registrations and their original execution function', () => {
+    const service = make()
+    const definition = {
+      name: 'inspect', description: 'Inspect local state', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => Promise.resolve('original'),
+    }
+    const first = service.registerReadTool(definition)
+    const firstLease = service.readToolLease(definition)
+    const replacement = service.registerReadTool(definition)
+    const nextLease = service.readToolLease(definition)
+    expect(nextLease).toBeDefined()
+    expect(nextLease).not.toBe(firstLease)
+    first()
+    expect(service.readToolLease(definition)).toBe(nextLease)
+    expect(service.readToolLease({ ...definition })).toBeUndefined()
+    definition.execute = () => Promise.resolve('changed')
+    expect(service.readToolLease(definition)).toBeUndefined()
+    replacement()
+    expect(service.readToolLease(definition)).toBeUndefined()
+    expect(() => service.registerReadTool({ ...definition, get execute() { return definition.execute } })).toThrow(TypeError)
   })
 
   it('keeps one inbox provider and frees the slot on dispose', () => {
     const service = make()
-    const port = { postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.resolve() }
+    const port = { postDraft: () => Promise.resolve(AutonomyDraftId('d')) }
     expect(service.inbox()).toBeUndefined()
     const dispose = service.registerInbox(port)
     expect(service.inbox()).toBe(port)
