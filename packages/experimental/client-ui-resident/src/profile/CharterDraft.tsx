@@ -1,0 +1,95 @@
+import { useState, type ReactNode } from 'react'
+import type { ActionClass } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ResidentProfileView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
+import type { ResidentProfilePort } from '../client/port.ts'
+import { Failure } from './Failure.tsx'
+import {
+  ACTION_CLASSES, draftPatch, failureMessage, initialDraft, levelChoices, levelOf, MAX_REASON_LENGTH, validReason,
+  type DraftForm, type FailureMessage, type ProfileTranslate,
+} from './model.ts'
+import css from './ResidentProfile.module.css'
+
+/** Props of the charter draft section. */
+export interface CharterDraftProps {
+  /** Profile the draft starts from; its revision is the draft's base revision. */
+  readonly profile: ResidentProfileView
+  /** Remote port. */
+  readonly port: ResidentProfilePort
+  /** Translator. */
+  readonly t: ProfileTranslate
+}
+
+/**
+ * Edit charter fields and store the change as a draft. The applied revision stays in effect until a human approves.
+ * @param props - the profile, the Remote port, and the translator.
+ * @returns the draft form with its outcome message.
+ */
+export function CharterDraft({ profile, port, t }: CharterDraftProps): ReactNode {
+  const [form, setForm] = useState<DraftForm>(() => initialDraft(profile))
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [failure, setFailure] = useState<FailureMessage | null>(null)
+  const patch = draftPatch(profile, form)
+  const edit = (change: Partial<DraftForm>): void => { setForm(previous => ({ ...previous, ...change })); setSaved(false) }
+  const chooseLevel = (action: ActionClass, value: string): void => {
+    edit({ autonomy: { ...form.autonomy, [action]: levelOf(value) } })
+  }
+  const submit = async (): Promise<void> => {
+    if (patch === null) return
+    setBusy(true); setFailure(null); setSaved(false)
+    const result = await port.draftCharter({
+      residentId: profile.residentId, baseRevision: profile.revision, patch, reason: form.reason.trim(),
+    })
+    setBusy(false)
+    if (result.ok) { setSaved(true); setForm(previous => ({ ...previous, reason: '' })) } else setFailure(failureMessage(result.error))
+  }
+  return (
+    <section className={css.section} aria-labelledby="resident-draft">
+      <h3 id="resident-draft" className={css.heading}>{t('draft.title')}</h3>
+      <form className={css.form} onSubmit={(event) => { event.preventDefault(); void submit() }}>
+        <label className={css.field}>
+          <span>{t('draft.purpose')}</span>
+          <textarea className={css.input} value={form.purpose} onChange={(event) => { edit({ purpose: event.target.value }) }} />
+        </label>
+        <label className={css.field}>
+          <span>{t('draft.accountabilities')}</span>
+          <textarea
+            className={css.input}
+            value={form.accountabilities}
+            onChange={(event) => { edit({ accountabilities: event.target.value }) }}
+          />
+        </label>
+        <fieldset className={css.levels}>
+          <legend>{t('draft.autonomy')}</legend>
+          {ACTION_CLASSES.map(action => (
+            <label key={action} className={css.field}>
+              <span>{t(`autonomy.class.${action}`)}</span>
+              <select
+                className={css.input}
+                value={form.autonomy[action]}
+                onChange={(event) => { chooseLevel(action, event.target.value) }}
+              >
+                {levelChoices(action).map(level => <option key={level} value={level}>{t(`level.${level}`)}</option>)}
+              </select>
+            </label>
+          ))}
+        </fieldset>
+        <label className={css.field}>
+          <span>{t('draft.reason')}</span>
+          <textarea
+            className={css.input}
+            value={form.reason}
+            maxLength={MAX_REASON_LENGTH}
+            onChange={(event) => { edit({ reason: event.target.value }) }}
+          />
+        </label>
+        {patch === null ? <p className={css.empty}>{t('draft.unchanged')}</p> : null}
+        {failure === null ? null : <Failure t={t} message={failure} />}
+        {saved ? <p className={css.notice} role="status">{t('draft.saved', { revision: profile.revision })}</p> : null}
+        <div className={css.actions}>
+          <button type="submit" className={css.button} disabled={busy || patch === null || !validReason(form.reason)}>{t('draft.submit')}</button>
+        </div>
+      </form>
+    </section>
+  )
+}

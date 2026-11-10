@@ -67,6 +67,7 @@ kind: "package-group"
 | [`space-peer-auth`](space-peer-auth/README.zh.md) | 为常驻成员档案 RPC 绑定 Space 登录 | — |
 | [`resident-profile-controller`](resident-profile-controller/README.zh.md) | 基于 Space 认证的常驻成员档案、记忆更正与章程草案 Host 控制器 | `ctx.residentProfile` |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
+| [`client-ui-resident`](client-ui-resident/README.zh.md) | 常驻智能体的档案与记忆页：章程、职责、自主权矩阵、线程、事实、更正和章程草稿 | — |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 空间已保存视图类型的渲染器插槽与安装提示 | — |
 | [`memory`](memory/README.zh.md) | resident 记忆的 Service Definition：有效时间事实、可信等级与 as-of 召回 | `ctx.memory` |
 | [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |

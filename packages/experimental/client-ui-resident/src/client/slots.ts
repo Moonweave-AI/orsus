@@ -1,0 +1,17 @@
+/** Slot declaration for the resident profile page. */
+
+/** Owner props of the resident profile slot. */
+export interface ResidentProfileOwnerProps {
+  /** The resident whose profile the page shows. */
+  readonly residentId: string
+}
+
+declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface SlotMap {
+    /**
+     * Profile and memory page of one resident agent. A page that knows a member is a resident renders this slot
+     * with the resident id; without an occupant the slot renders nothing.
+     */
+    'resident.profile': { kind: 'single'; scope: 'root'; owner: ResidentProfileOwnerProps }
+  }
+}
