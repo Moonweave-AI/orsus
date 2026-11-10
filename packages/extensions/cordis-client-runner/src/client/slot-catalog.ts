@@ -4976,6 +4976,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'space.database.view\' (experimental-client-ui-space-views), so it exists while that entry is mounted',
     occupants: [
+      'experimental-client-ui-space-views BoardView',
       'experimental-client-ui-space-views ListView',
     ],
     replaceRisk: 'none',

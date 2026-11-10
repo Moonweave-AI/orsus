@@ -4583,7 +4583,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the trigger id.',
       },
       {
-        signature: '@Remote(\'addProperty\') async addProperty(request: { readonly pageId: string readonly actorId: string readonly expectedRevision: number readonly previewId?: string | null readonly name: string readonly type: \'text\' | \'number\' | \'select\' | \'multi-select\' | \'status\' | \'date\' | \'person\' | \'file\' | \'checkbox\' | \'url\' | \'email\' | \'phone\' | \'formula\' | \'relation\' | \'rollup\' | \'created-time\' | \'created-by\' | \'last-edited\' | \'unique-id\' | \'button\' }): Promise<{ count: number | null; previewId: string | null }>',
+        signature: '@Remote(\'addProperty\') async addProperty(request: { readonly pageId: string readonly actorId: string readonly expectedRevision: number readonly previewId?: string | null readonly name: string readonly type: \'text\' | \'number\' | \'select\' | \'multi-select\' | \'status\' | \'date\' | \'person\' | \'file\' | \'checkbox\' | \'url\' | \'email\' | \'phone\' | \'member\' | \'formula\' | \'relation\' | \'rollup\' | \'created-time\' | \'created-by\' | \'last-edited\' | \'unique-id\' | \'button\' }): Promise<{ count: number | null; previewId: string | null }>',
         description: 'Append a database property definition.',
         parameters: [{ name: 'request', description: 'property to add.' }],
         returns: 'the property count or pending edit preview.',
