@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当 `ctx.residents` 中定义的常驻智能体必须在无需人工干预的情况下自主响应传入事件或定时职责时，请选择此包。它提供了结构化的 6 阶段准入管线（`route` -> `rule-filter` -> `quiet-hours` -> `triage` -> `admission-check` -> `execute`），可防止失控的 token 消耗，遵循静默时段，合并重复事件，并在可查询账本中保持完全审计追踪。
+当 `ctx.residents` 中定义的常驻智能体必须在无需人工干预的情况下自主响应传入事件或定时职责时，请选择此包。它提供了结构化的 6 阶段准入管线（`normalize` -> `route` -> `rule-filter` -> `triage` -> `admission` -> `execute`），可防止失控的 token 消耗，遵循静默时段，合并重复事件，并在可查询账本中保持完全审计追踪。
 
 ### 最小配置
 
@@ -35,21 +35,21 @@ kind: "package-reference"
 - name: '@moonweaveai/dsh-experimental-duty'
   config:
     triageModel: 'anthropic/claude-3-5-haiku-20241022'
-    globalDailyActivationCap: 500
-    maxConcurrentThreads: 3
-    ledgerRetentionDays: 30
+    globalDailyActivationCap: 400
+    maxConcurrentThreads: 2
+    ledgerRetentionDays: 90
 ```
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `triageModel` | *必填* | 用于第 4 阶段分流评估的低成本模型标识符。 |
-| `heartbeatMinutes` | `60` | 常驻智能体心跳评估之间的默认间隔分钟数。 |
+| `heartbeatMinutes` | `30` | 常驻智能体心跳评估之间的默认间隔分钟数。 |
 | `heartbeatJitterMinutes` | `5` | 应用于心跳的随机抖动，避免惊群效应峰值。 |
-| `globalDailyActivationCap` | `500` | 所有常驻智能体在一天内允许准入的 duty 激活总量硬顶。 |
-| `digestOnlyDays` | `7` | 常驻智能体创建后的天数，在此期间外部通信被摘要投递取代。 |
-| `maxConcurrentThreads` | `3` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
-| `ledgerRetentionDays` | `30` | 准入账本条目在清理前保留的天数。 |
-| `memoryRecallLimit` | `5` | 激活时检索并注入到线程上下文中的最大相关记忆事实数。 |
+| `globalDailyActivationCap` | `400` | 所有常驻智能体在一天内允许准入的 duty 激活总量硬顶。 |
+| `digestOnlyDays` | `14` | 常驻智能体创建后的天数，在此期间外部通信被摘要投递取代。 |
+| `maxConcurrentThreads` | `2` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
+| `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |
+| `memoryRecallLimit` | `10` | 激活时检索并注入到线程上下文中的最大相关记忆事实数。 |
 
 ### 使用服务
 
@@ -59,23 +59,23 @@ kind: "package-reference"
 |---|---|
 | `registerSource(source)` | 注册外部或基于定时器的 `TriggerSource`，返回用于停止它的清理函数。 |
 | `deliver(event)` | 将 `TriggerEvent` 摄入 6 阶段准入管线并返回 `AdmissionDecision`。 |
-| `pause(target, reason, until?)` | 全局、针对某个常驻智能体或针对特定 duty 暂停 duty 处理。 |
-| `resume(target)` | 清除激活的暂停状态。 |
-| `isPaused(target)` | 返回暂停目标当前是否处于暂停挂起状态。 |
-| `ledger(residentId, filter?)` | 查询按 `dutyId`、`decision`、`since`、`until` 或 `limit` 过滤的已记录准入账本条目。 |
-| `setTriageHandler(handler)` | 配置自定义分流处理函数（或替换默认模型分流）。 |
+| `pause(target, reason, actor)` | 代表 `actor` 为 `'all'`、某个常驻智能体或某个 circle 存储暂停记录。 |
+| `resume(target, actor)` | 删除该目标已存储的暂停记录。 |
+| `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
+| `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的账本记录，范围由 `since`、`until` 或 `limit` 限定。 |
+| `setTriageHandler(handler)` | 配置自定义分流处理函数（或清除它）。 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
 ### 准入管线阶段
 
-1. **路由 (Routing):** 将传入的 `TriggerEvent` 与显式目标或 `duty.sourceKind === event.kind` 的常驻智能体章程进行匹配。排除已归档的常驻智能体。
-2. **规则过滤 (Rule Filter):** 校验冷却时间（每 duty 去重间隔和 duty 冷却时间），并检查 duty 及全局每日激活上限。
-3. **静默时段 (Quiet Hours):** 评估配置时区中常驻智能体的静默时段 cron 窗口。如果在静默时段内，事件将被推迟至窗口结束。
-4. **分流 (Triage):** 若配置了分流处理器或分流模型，则评估候选触发以决定是否采取行动并派生自定义主题键。
-5. **准入检查 (Admission Check):** 校验暂停状态、常驻智能体每日 token 限制以及 `maxConcurrentThreads`。
-6. **执行 (Execution):** 通过 `ctx.residents.openThread` 解析或打开常驻工作线程，在冷启动时通过 `ctx.memory.recall` 检索相关记忆，并通过 `agent.followup` 传递消息。
+1. **规范化 (Normalize)：** 字段缺失或无效的事件以 `invalid-event` 丢弃。
+2. **路由 (Route)：** 事件按 duty 触发器 kind 匹配显式目标，或所有未归档的常驻智能体。只评估第一个候选。
+3. **规则过滤 (Rule Filter)：** 应用去重、冷却、静默时段（推迟到窗口结束）以及 duty 与全局每日激活上限。
+4. **分流 (Triage)：** 通过 `setTriageHandler` 设置的处理器决定是否采取行动，并可提供主题键。`triageModel` 已校验但未被读取。
+5. **准入检查 (Admission Check)：** 校验暂停状态、常驻智能体每日 token 限制以及 `maxConcurrentThreads`。
+6. **执行 (Execution)：** 通过 `ctx.residents.openThread` 解析或打开常驻工作线程，在冷启动时通过 `ctx.memory.recall` 检索相关记忆，并通过 `agent.followup` 传递消息。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

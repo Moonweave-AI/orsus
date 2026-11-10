@@ -325,6 +325,8 @@ flowchart LR
   pkg_experimental_tool_resident["experimental-tool-resident"]
   svc_residentMemory["ctx.residentMemory<br/>Resident memory request service"]
   svc_residents["ctx.residents<br/>Resident agent registry"]
+  pkg_experimental_duty["experimental-duty"]
+  svc_duties["ctx.duties<br/>Duty admission service"]
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
   pkg_tool_lsp["tool-lsp"]
@@ -392,6 +394,7 @@ flowchart LR
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
+  pkg_experimental_duty --> svc_duties
   pkg_experimental_memory --> svc_memory
   pkg_experimental_memory_sqlite --> svc_memory
   pkg_experimental_messages --> svc_wechatFeedOnboarding
@@ -803,6 +806,7 @@ flowchart LR
 | `ctx.residentCharters` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-tool-resident`](../packages/experimental/tool-resident) | - | Reads the applied charter of the resident bound to the calling Session and records proposed revisions for human review. |
 | `ctx.residentMemory` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | Resolves durable resident Session ownership and records pending withdrawal requests after a current-fact check. |
 | `ctx.residents` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | - | - | Owns resident identities and append-only charter revisions in the resident storage domain; changes the charter only by compare-and-set on the revision. |
+| `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain. |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result. |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |

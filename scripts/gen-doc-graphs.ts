@@ -1016,6 +1016,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns resident identities and append-only charter revisions in the resident storage domain; changes the charter only by compare-and-set on the revision.',
   },
   {
+    key: 'duties',
+    pkg: 'experimental-duty',
+    title: 'Duty admission service',
+    mode: 'core',
+    note: 'Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain.',
+  },
+  {
     key: 'lsp',
     pkg: 'lsp',
     title: 'Language-server navigation seam',
