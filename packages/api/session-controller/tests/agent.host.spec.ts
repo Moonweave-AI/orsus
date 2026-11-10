@@ -139,6 +139,28 @@ describe('ApiSession identity failures', () => {
 })
 
 describe('ApiSession Agent lookup and recovery', () => {
+  it('refuses protected cold or live identities before ordinary Agent use', async () => {
+    const { ctx, agents } = await harness()
+    const coldId = SessionId('workflow-cold')
+    const live = ctx.sessions.create(SessionId('workflow-live'), { meta: { cwd: '/workspace' } })
+    await ctx.agents.register({ id: live.id, session: live, status: 'idle', ctx } as Agent)
+    ctx.sessions.registerUsePolicy(({ sessionId, operation }) =>
+      (sessionId === coldId || sessionId === live.id) && operation === 'open'
+        ? 'This Session belongs to a Host workflow.' : undefined)
+    const observe = vi.spyOn(ctx.sessionQuery, 'observeSession')
+
+    for (const sessionId of [coldId, live.id]) {
+      await expect(agents.resolveAgent(sessionId)).resolves.toMatchObject({
+        error: { code: 'session/agent-busy', details: { reason: 'This Session belongs to a Host workflow.' } },
+      })
+      await expect(agents.createSession({ sessionId, cwd: '/workspace', reusable: () => true })).rejects.toMatchObject({
+        request: { sessionId, operation: 'open' },
+      })
+    }
+    expect(observe).not.toHaveBeenCalled()
+    expect(ctx.agents.get(live.id)?.session).toBe(live)
+  })
+
   it('resumes directly from a retained observation and rejects an invalid observed header', async () => {
     const { ctx, agents } = await harness()
     const meta = header('observed-resume')

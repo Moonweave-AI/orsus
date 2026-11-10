@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createUserMessage, ToolCallId, createMessage } from '@moonweaveai/dsh-llm'
 import type { MessageSource } from '@moonweaveai/dsh-llm'
@@ -59,6 +59,31 @@ function inherited(session: Session): readonly SessionEvent[] {
 }
 
 describe('SessionStore.fork', () => {
+  it('checks exact source ownership before reading a fork seed and releases a disposed policy', async () => {
+    const { ctx, sessions } = await setup()
+    try {
+      const source = sessions.create(SessionId('restricted-source'))
+      appendClosedTurn(source, 1)
+      const childId = SessionId('requested-child')
+      const policyOwner = await ctx.plugin(Object.assign((inner: Context) => {
+        inner.sessions.registerUsePolicy(({ sessionId, operation }) =>
+          sessionId === source.id && operation === 'fork' ? 'This Session belongs to a Host workflow.' : undefined)
+      }, { inject: ['sessions'] }))
+      const snapshot = vi.spyOn(source, 'snapshotEvents')
+
+      expect(() => sessions.fork(source, SessionSeq(0), childId)).toThrow('This Session belongs to a Host workflow.')
+      expect(snapshot).not.toHaveBeenCalled()
+      expect(sessions.get(childId)).toBeUndefined()
+      expect(sessions.get(source.id)).toBe(source)
+
+      await policyOwner.dispose()
+      const child = sessions.fork(source, SessionSeq(0), childId)
+      expect(child.header.parentSession).toBe(source.id)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('forks an empty live session as an empty child with lineage metadata', async () => {
     const { ctx, sessions } = await setup()
     const source = ctx.sessions.create(SessionId('empty-parent'), { meta: { cwd: '/workspace' } })

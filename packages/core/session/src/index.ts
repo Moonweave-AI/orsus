@@ -1051,6 +1051,35 @@ export class SessionForkError extends Error {
   }
 }
 
+/** Operations that activate a Session or copy its history into another Session. */
+export type SessionUseOperation = 'open' | 'fork'
+
+/** Exact Session identity and caller of a checked operation. */
+export interface SessionUseRequest {
+  readonly sessionId: SessionId
+  readonly operation: SessionUseOperation
+  readonly requester: Context['fiber']
+}
+
+/**
+ * A Host policy that can veto an operation on an exact Session.
+ * @param request - Session id, operation and process-local caller identity.
+ * @returns an actionable rejection message or undefined to leave admission to the other policies.
+ */
+export type SessionUsePolicy = (request: SessionUseRequest) => string | undefined
+
+/** A Host Session use policy denied the requested operation. */
+export class SessionUseDenied extends Error {
+  /**
+   * @param request - attempted operation.
+   * @param message - rejection supplied by the policy.
+   */
+  constructor(readonly request: Pick<SessionUseRequest, 'sessionId' | 'operation'>, message: string) {
+    super(message)
+    this.name = 'SessionUseDenied'
+  }
+}
+
 /**
  * In-memory session store (`ctx.sessions`).
  *
@@ -1062,6 +1091,7 @@ export class SessionStore extends Service {
   private store = new Map<SessionId, SessionEntry>()
   private counter = 0
   private readonly projections: SessionMessageProjection[] = []
+  private readonly usePolicies = new Set<{ readonly policy: SessionUsePolicy }>()
 
   /** Borrowed definitions for detached replay; contributions live until their registering fibers unload. */
   get messageProjections(): readonly SessionMessageProjection[] {
@@ -1083,6 +1113,46 @@ export class SessionStore extends Service {
       this.projections.push(projection)
       return () => { this.projections.splice(this.projections.indexOf(projection), 1) }
     }, 'sessions.registerMessageProjection()')
+  }
+
+  /**
+   * Contribute an independent veto on opening or forking a Session. Read-only
+   * inspection remains available through the Session query service.
+   * @param policy - synchronous Host-owned access policy.
+   * @returns disposer that withdraws only this registration.
+   */
+  registerUsePolicy(policy: SessionUsePolicy): () => Promise<void> {
+    const registration = { policy }
+    return this.ctx.effect(() => {
+      this.usePolicies.add(registration)
+      return () => { this.usePolicies.delete(registration) }
+    }, 'sessions.registerUsePolicy()')
+  }
+
+  /**
+   * Evaluate access for the calling fiber before taking ownership or copying history.
+   * @param sessionId - exact Session identity being opened or forked.
+   * @param operation - requested use of that Session.
+   * @returns the first veto, or undefined when no policy denies access.
+   */
+  checkUse(sessionId: SessionId, operation: SessionUseOperation): SessionUseDenied | undefined {
+    const request = { sessionId, operation, requester: this.ctx.fiber }
+    for (const { policy } of this.usePolicies) {
+      const reason = policy(request)
+      if (reason !== undefined) return new SessionUseDenied({ sessionId, operation }, reason)
+    }
+    return undefined
+  }
+
+  /**
+   * Reject a denied operation before starting its side effects.
+   * @param sessionId - exact Session identity being opened or forked.
+   * @param operation - requested use of that Session.
+   * @throws SessionUseDenied when a policy rejects the operation.
+   */
+  assertUse(sessionId: SessionId, operation: SessionUseOperation): void {
+    const denial = this.checkUse(sessionId, operation)
+    if (denial !== undefined) throw denial
   }
 
   constructor(ctx: Context) {
@@ -1119,8 +1189,10 @@ export class SessionStore extends Service {
    * @throws if a session with `id` already exists, metadata is not a plain
    *   lossless-JSON record with valid scalar fields, or `meta.cwd` is a
    *   non-absolute path (storage backends key directories off it).
+   * @throws SessionUseDenied when a Host policy rejects the explicit identity.
    */
   create(id?: SessionId, options?: CreateSessionOptions): Session {
+    if (id !== undefined) this.assertUse(id, 'open')
     const session = this.prepare(id, options)
     // Single effect owned by the calling fiber. Yield the detach BEFORE
     // announcing so a throwing `session/created` listener rolls the attach back
@@ -1388,11 +1460,13 @@ export class SessionStore extends Service {
    * @param childSessionId - Optional child session id; omitted delegates to
    *   `SessionStore`'s id policy.
    * @returns The created live child session.
+   * @throws SessionUseDenied when a Host policy rejects the source or explicit child identity.
    */
   fork(source: SessionForkSource, boundary?: SessionSeq, childSessionId?: SessionId): Session {
     if (childSessionId !== undefined && this.get(childSessionId) !== undefined) {
       throw new SessionForkError(`session "${childSessionId}" already exists`, 'SESSION_ALREADY_EXISTS')
     }
+    this.assertUse(typeof source === 'string' ? source : source.id, 'fork')
     const liveSource = this._resolveForkSource(source)
     // oxlint-disable-next-line typescript/no-deprecated -- Existing fork snapshot read; migration deferred.
     const events = liveSource.snapshotEvents()

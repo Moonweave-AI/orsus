@@ -16,7 +16,7 @@ import {
 } from '@moonweaveai/dsh-llm'
 import type { MessageSource } from '@moonweaveai/dsh-llm'
 import { buildForkSeed } from '@moonweaveai/dsh-session/fork'
-import { SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
+import { SessionLogOffset, SessionSeq, SessionUseDenied } from '@moonweaveai/dsh-session'
 import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonweaveai/dsh-session'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
 import { SessionTitleInvalidError } from '@moonweaveai/dsh-session-title'
@@ -30,6 +30,7 @@ import {
   ApiSessionPresetConflict,
   ApiSessionSubagentOwnership,
   apiSessionSubagentOwnershipError,
+  apiSessionUseError,
   hasApiSessionSubagentOwner,
   inspectApiSession,
   type ApiSessionCreated,
@@ -235,6 +236,16 @@ export class SessionCommandController {
    * @returns the new Session identity.
    */
   async fork(request: SessionForkRequest): Promise<SessionForkValue> {
+    const denied = this.ctx.sessions.checkUse(request.sessionId, 'fork')
+    if (denied !== undefined) throw apiSessionUseError(denied)
+    if (request.allowMigration === false && this.ctx.sessions.get(request.sessionId) === undefined) {
+      const stored = await this.ctx.get('sessionPersistence')?.stat(request.sessionId)
+      if (stored?.formatStatus === 'migration-required' && this.ctx.sessions.get(request.sessionId) === undefined) {
+        throw new RemoteError('session/migration-required', 'Open the source Session to complete migration before forking', {
+          sessionId: request.sessionId,
+        })
+      }
+    }
     let atSeq: ReturnType<typeof SessionSeq> | undefined
     try {
       atSeq = request.atSeq === undefined ? undefined : SessionSeq(request.atSeq)
@@ -258,6 +269,8 @@ export class SessionCommandController {
       )
     }
     using source = observed
+    const deniedAfterRead = this.ctx.sessions.checkUse(request.sessionId, 'fork')
+    if (deniedAfterRead !== undefined) throw apiSessionUseError(deniedAfterRead)
     const boundary = atSeq ?? latestCompletedPrefixBoundary(source.events)
     if (boundary === undefined || source.events[boundary]?.seq !== boundary) {
       throw new RemoteError(
@@ -443,6 +456,8 @@ export class SessionCommandController {
         )
       }
     }
+    const denied = this.ctx.sessions.checkUse(request.sessionId, 'open')
+    if (denied !== undefined) throw apiSessionUseError(denied)
     let agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       const found = await this.agents.resolveAgent(request.sessionId)
@@ -505,6 +520,8 @@ export class SessionCommandController {
    * @returns acknowledgement that cancellation was requested.
    */
   cancel(request: SessionCancelRequest): SessionCancelValue {
+    const denied = this.ctx.sessions.checkUse(request.sessionId, 'open')
+    if (denied !== undefined) throw apiSessionUseError(denied)
     const agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       throw new RemoteError(
@@ -528,6 +545,7 @@ export class SessionCommandController {
 
   private rejectCreation(error: unknown): never {
     if (remoteErrorOf(error) !== undefined) throw error
+    if (error instanceof SessionUseDenied) throw apiSessionUseError(error)
     if (error instanceof ApiSessionPresetConflict) {
       throw new RemoteError('agent-preset/conflict', error.message, {
         sessionId: error.sessionId,

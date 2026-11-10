@@ -7,7 +7,7 @@ import type { Agent, AgentHandle, CreateAgentOptions } from '@moonweaveai/dsh-ag
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/dsh-agent-loop-testkit'
 import { BasicCompactionEngine } from '@moonweaveai/dsh-compaction-basic'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { ToolCallId, createMessage, createUserMessage, ReasoningEffortId } from '@moonweaveai/dsh-llm'
+import { MessageId, ToolCallId, createMessage, createUserMessage, ReasoningEffortId } from '@moonweaveai/dsh-llm'
 import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
 import SessionStore, { TOOL_OUTCOME_UNKNOWN, SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@moonweaveai/dsh-session'
@@ -96,6 +96,56 @@ const remote = (ctx: Context) => createSessionTestRemote(ctx, {
 })
 
 describe('sessions.fork', () => {
+  it('denies a protected source before migration preflight, observation, or child creation', async () => {
+    const ctx = await composed()
+    try {
+      const sourceId = sid('protected-cold-fork')
+      ctx.provide('sessionPersistence', testSessionPersistence(ctx, {}) as never)
+      ctx.sessions.registerUsePolicy(({ sessionId, operation }) =>
+        sessionId === sourceId && operation === 'fork' ? 'This Session cannot be forked.' : undefined)
+      const stat = vi.spyOn(ctx.sessionPersistence, 'stat')
+      const observe = vi.spyOn(ctx.sessionQuery, 'observeSession')
+      const create = vi.spyOn(ctx.agents, 'create')
+
+      const client = remote(ctx)
+      for (const request of [
+        { sessionId: sourceId },
+        { sessionId: sourceId, allowMigration: false, atSeq: SessionSeq(0) },
+      ]) {
+        await expect(client.fork(request)).resolves.toMatchObject({
+          ok: false, error: { code: 'session/fork-unavailable', details: { sessionId: sourceId } },
+        })
+      }
+      expect(stat).not.toHaveBeenCalled()
+      expect(observe).not.toHaveBeenCalled()
+      expect(create).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('denies ordinary queue and cancel on a protected live Agent', async () => {
+    const ctx = await composed()
+    try {
+      const session = await liveAgent(ctx, 'protected-controls', 1)
+      const agent = ctx.agents.get(session.id)
+      if (agent === undefined) throw new Error('expected live Agent')
+      const cancel = vi.fn()
+      agent.cancel = cancel
+      ctx.sessions.registerUsePolicy(({ sessionId, operation }) =>
+        sessionId === session.id && operation === 'open' ? 'This Session belongs to a Host workflow.' : undefined)
+      const client = remote(ctx)
+      const denied = { ok: false, error: { code: 'session/agent-busy' } }
+      await expect(client.cancel({ sessionId: session.id })).resolves.toMatchObject(denied)
+      await expect(client.updateQueue({
+        sessionId: session.id, itemId: MessageId('queued'), action: { kind: 'remove' },
+      })).resolves.toMatchObject(denied)
+      expect(cancel).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it.each([
     { allowMigration: undefined, status: 'current' },
     { allowMigration: false, status: 'current' },

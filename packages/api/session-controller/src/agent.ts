@@ -11,7 +11,7 @@ import type {} from '@moonweaveai/dsh-agent-default-model'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { Session, SessionId } from '@moonweaveai/dsh-session'
+import { SessionUseDenied, type Session, type SessionId } from '@moonweaveai/dsh-session'
 import type { SessionInspection } from '@moonweaveai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
@@ -133,6 +133,22 @@ export function apiSessionSubagentOwnershipError(sessionId: SessionId): ApiSessi
 }
 
 /**
+ * Preserve the Session RPC's operation-specific denial when a Host policy rejects access.
+ * @param denial - rejected Session operation.
+ * @returns the wire-safe Session error.
+ */
+export function apiSessionUseError(denial: SessionUseDenied): RemoteError<'session/agent-busy' | 'session/fork-unavailable'> {
+  if (denial.request.operation === 'fork') {
+    return new RemoteError('session/fork-unavailable', denial.message, { sessionId: denial.request.sessionId })
+  }
+  return apiSessionOpenDenied(denial)
+}
+
+function apiSessionOpenDenied(denial: SessionUseDenied): RemoteError<'session/agent-busy'> {
+  return new RemoteError('session/agent-busy', denial.message, { reason: denial.message })
+}
+
+/**
  * Inspect one cold Session without repairing, resuming, or publishing it.
  * @param ctx - Host context carrying Session persistence.
  * @param sessionId - durable Session identity.
@@ -233,6 +249,9 @@ export class ApiSessionAgentController {
       const published = this.liveAgent(sessionId)
       return published ?? { agent }
     } catch (error: unknown) {
+      if (error instanceof SessionUseDenied) {
+        return { error: apiSessionOpenDenied(error) }
+      }
       if (error instanceof ApiSessionNotFound) {
         return { error: new RemoteError('session/not-found', error.message, { sessionId }) }
       }
@@ -272,6 +291,7 @@ export class ApiSessionAgentController {
    * @returns the reused or created Session and the preset it ran when this request finished.
    * @throws ApiSessionCwdConflict when the named Session belongs to another directory.
    * @throws ApiSessionSubagentOwnership when subagent routing owns the named Session.
+   * @throws SessionUseDenied when a Host policy rejects ordinary use of the named Session.
    * @throws RemoteError `agent-preset/not-found` or `agent-preset/invalid` for the requested or default preset.
    * @throws ApiSessionPresetConflict when no roster is composed and the request names a preset for a reused Session.
    */
@@ -412,6 +432,8 @@ export class ApiSessionAgentController {
   }
 
   private liveAgent(sessionId: SessionId): ApiSessionAgentResult | undefined {
+    const denied = this.ctx.sessions.checkUse(sessionId, 'open')
+    if (denied !== undefined) return { error: apiSessionOpenDenied(denied) }
     const agent = this.ctx.agents.get(sessionId)
     if (agent === undefined) return undefined
     return hasApiSessionSubagentOwner(this.ctx, agent.session, agent)
@@ -469,6 +491,7 @@ export class ApiSessionAgentController {
 
   /** @returns the reused Session, a new Session under `sessionId` when none is stored, or a new Session under a minted identity. */
   private async claim(sessionId: SessionId, request: ApiSessionCreateRequest): Promise<Agent> {
+    this.ctx.sessions.assertUse(sessionId, 'open')
     const attached = this.ctx.sessions.get(sessionId)
     const live = this.ctx.agents.get(sessionId)
     if (attached !== undefined && hasApiSessionSubagentOwner(this.ctx, attached, live)) {
