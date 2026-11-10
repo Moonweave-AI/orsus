@@ -417,7 +417,8 @@ describe('approval answerer', () => {
     const generic = vi.fn(() => Promise.resolve<ApprovalOutcome>('rejected'))
     h = await boot(new MemoryStorageMedia(), {}, (ctx) => { ctx.on('approval/request', generic) })
     const posted = nextChange(h.ctx.humanInbox, 'posted')
-    const outcome = ask(h, 'sess-scout', { reason: 'Send the quarterly report', callId: brandString('call-7') })
+    const callId = brandString<NonNullable<ApprovalRequestEvent['callId']>>('call-7')
+    const outcome = ask(h, 'sess-scout', { reason: 'Send the quarterly report', callId })
     const item = await posted
     expect(generic).not.toHaveBeenCalled()
     expect(item).toMatchObject({
