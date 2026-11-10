@@ -3,12 +3,14 @@
  * @module @moonweaveai/dsh-experimental-duty/triage
  */
 
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { LlmCallConfig, UserMessage } from '@moonweaveai/dsh-llm'
 import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-session-persistence'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { classifyTopicKey, TopicKey, type ResidentId, type ResidentService, type ResidentTriageService } from '@moonweaveai/dsh-experimental-resident'
 import type { TriageCandidate, TriageDecision, TriageHandler } from './types.ts'
@@ -53,7 +55,7 @@ interface TriageTurn {
   openTurn?: number
   targetTurn?: number | undefined
   assistant?: Extract<SessionEvent, { type: 'assistant/message' }>
-  completed?: boolean
+  end?: Extract<SessionEvent, { type: 'turn/end' }>
 }
 
 interface IsolatedAgent {
@@ -325,7 +327,8 @@ export class DutyTriage {
   }
 
   private async runTurn(isolated: IsolatedAgent, residentId: ResidentId, day: string, text: string) {
-    if (this.closed) return undefined
+    const { signal } = this.abort
+    signal.throwIfAborted()
     const { agent } = isolated
     const message = createUserMessage({
       source: { kind: 'duty-triage', residentId, day },
@@ -336,15 +339,25 @@ export class DutyTriage {
     try {
       agent.followup(message)
       await agent.whenIdle()
-      const assistant = turn.assistant
-      if (assistant === undefined) return undefined
-      if (!await this.ctx.sessions.flush(agent.session)) {
-        throw new Error('Duty triage needs a durable Session checkpoint.')
+      const { assistant, end } = turn
+      if (assistant === undefined || end?.data.reason.kind !== 'completed' || assistant.data.interrupted
+        || assistant.data.message.content.some(block => block.type === 'tool-call')) return undefined
+
+      await this.ctx.sessions.flush(agent.session)
+      await using stored = await this.ctx.sessionPersistence.open(agent.id, 'read', { signal })
+      const { events } = await stored.read(assistant.seq, end.seq - assistant.seq + 1, { signal })
+      const persistedAssistant = events[0]
+      const persistedEnd = events.at(-1)
+      if (persistedAssistant?.type !== 'assistant/message' || persistedAssistant.seq !== assistant.seq
+        || persistedAssistant.data.turn !== assistant.data.turn || persistedAssistant.data.step !== assistant.data.step
+        || persistedAssistant.data.interrupted || !isDeepStrictEqual(persistedAssistant.data.message, assistant.data.message)
+        || persistedEnd?.type !== 'turn/end' || persistedEnd.seq !== end.seq
+        || persistedEnd.data.turn !== end.data.turn || persistedEnd.data.reason.kind !== 'completed') {
+        throw new Error('Duty triage reply and completed turn are missing from durable Session storage.')
       }
-      const ref = JSON.stringify([agent.id, assistant.seq])
-      const content = assistant.data.message.content
-      if (!turn.completed || assistant.data.interrupted || content.some(block => block.type === 'tool-call')) return { ref }
-      return { ref, text: content.filter(block => block.type === 'text').map(block => block.text).join('') }
+      const ref = JSON.stringify([agent.id, persistedAssistant.seq])
+      const responseText = persistedAssistant.data.message.content.filter(block => block.type === 'text').map(block => block.text).join('')
+      return { ref, text: responseText }
     } finally {
       delete isolated.turn
     }
@@ -358,7 +371,7 @@ export class DutyTriage {
     if (turn.targetTurn === undefined) return
     if (event.type === 'assistant/message' && event.data.turn === turn.targetTurn) turn.assistant = event
     if (event.type === 'turn/end' && event.data.turn === turn.targetTurn) {
-      turn.completed = event.data.reason.kind === 'completed'
+      turn.end = event
     }
   }
 }

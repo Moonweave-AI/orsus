@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { UserMessage } from '@moonweaveai/dsh-llm'
@@ -14,6 +15,7 @@ import {
   routeTriggerEvent, evaluateAdmissionCheck,
   type TriggerEvent, type TriggerSource, type TriageCandidate, type TriageDecision,
 } from '../src/index.ts'
+import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import { dutyDomainSpec, pauseTargetKey } from '../src/schema.ts'
 
 describe('Duty Admission Subsystem', () => {
@@ -89,6 +91,7 @@ describe('Duty Admission Subsystem', () => {
     clock = createFakeClock(new Date('2026-11-10T10:00:00.000Z'))
     await mountMemoryStorageDomain(ctx, { media })
     await ctx.plugin(SessionStore)
+    await ctx.plugin(JsonlSessionPersistence, { root: (await makeDisk()).sessions, compression: 'none' })
     ctx.provide('residentTriage', {
       resolveModel: ({ provider = 'fixture', model }) => Promise.resolve({ provider, model }),
       openThread: () => Promise.reject(new Error('Use explicit test triage.')),
@@ -794,6 +797,75 @@ describe('Duty Admission Subsystem', () => {
     expect(ledger.filter(row => row.decision.decision === 'coalesced')).toHaveLength(1)
   })
 
+  it('reserves distinct work topics without charging a shared pending or open topic twice', async () => {
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 10)])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    mockResidents.set(residentB, {
+      ...mockResidents.get(residentA)!, id: residentB, charter: { ...charter, residentId: residentB },
+    })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage', maxConcurrentThreads: 1 }))
+    ctx.duties.setTriageHandler(async candidates => candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: true, topicKey: TopicKey(`work:${event.topicHint}`),
+    })))
+    const entered = Promise.withResolvers<undefined>()
+    const ready = Promise.withResolvers<undefined>()
+    const openThread = ctx.residents.openThread
+    const open = vi.spyOn(ctx.residents, 'openThread').mockImplementationOnce(async (id, topic) => {
+      entered.resolve(undefined)
+      await ready.promise
+      return openThread(id, topic)
+    })
+    const firstEvent: TriggerEvent = {
+      id: TriggerEventId('first'), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+      dedupeKey: 'first', occurredAt: clock.now(), payload: [], targets: [residentA], topicHint: 'shared',
+    }
+    const first = ctx.duties.deliver(firstEvent)
+    try {
+      await entered.promise
+      await expect(ctx.duties.deliver({ ...firstEvent, id: TriggerEventId('different'), topicHint: 'distinct' }))
+        .resolves.toMatchObject({ decision: 'dropped', reason: 'concurrency-limit' })
+      await expect(ctx.duties.deliver({
+        ...firstEvent, id: TriggerEventId('other-resident'), topicHint: 'distinct', targets: [residentB],
+      })).resolves.toMatchObject({ decision: 'activated', topicKey: 'work:distinct' })
+      await expect(ctx.duties.deliver({ ...firstEvent, id: TriggerEventId('pending') }))
+        .resolves.toMatchObject({ decision: 'activated', topicKey: 'work:shared' })
+      mockThreads.set(residentA, [{
+        residentId: residentA, topicKey: TopicKey('work:shared'), sessionId: SessionId('shared'),
+        kind: 'work', state: 'open', lastActivityAt: clock.now().getTime(),
+      }])
+      openThreadStatus = 'running'
+      await expect(ctx.duties.deliver({ ...firstEvent, id: TriggerEventId('open') }))
+        .resolves.toMatchObject({ decision: 'coalesced', topicKey: 'work:shared' })
+      expect(open).toHaveBeenCalledTimes(4)
+    } finally {
+      ready.resolve(undefined)
+      await first
+    }
+  })
+
+  it('declines a held triage decision after its charter changes the trigger filter', async () => {
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const classified = Promise.withResolvers<readonly TriageDecision[]>()
+    ctx.duties.setTriageHandler(() => classified.promise)
+    const event: TriggerEvent = {
+      id: TriggerEventId('stale-route'), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+      dedupeKey: 'stale-route', occurredAt: clock.now(), payload: [], targets: [residentA],
+    }
+    const delivery = ctx.duties.deliver(event)
+    const resident = mockResidents.get(residentA)!
+    const charter = {
+      ...resident.charter, revision: 2,
+      duties: [{
+        ...resident.charter.duties[0]!,
+        triggers: [{ kind: 'feed', config: { source: 'other-feed' } }],
+      }],
+    }
+    mockResidents.set(residentA, { ...resident, charterRevision: 2, charter })
+    classified.resolve([{ eventId: event.id, dutyId: dutyWatch, act: true }])
+    await expect(delivery).resolves.toMatchObject({ decision: 'dropped', reason: 'no-route' })
+    expect(followupMessages).toEqual([])
+  })
+
   it('charges held activations to their admission day across midnight', async () => {
     const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 1)])
     mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
@@ -1425,6 +1497,7 @@ describe('Duty Admission Subsystem', () => {
     await freshCtx.plugin(SessionStore)
     freshCtx.provide('residents', ctx.residents)
     freshCtx.provide('residentTriage', ctx.residentTriage)
+    freshCtx.provide('sessionPersistence', ctx.sessionPersistence)
     await apply(freshCtx, Config({ triageModel: 'default-triage' }))
     expect(freshCtx.duties).toBeDefined()
 

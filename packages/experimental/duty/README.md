@@ -29,7 +29,7 @@ Resident agents can respond to events from registered sources. Duty admission ro
 
 Choose this package to control when resident agents respond to incoming events. Quiet hours defer delivery. The service drops duplicate events within the duty cooldown, and queues admitted triggers on an already running thread.
 
-After triage, the service checks the current rules and reserves an activation before opening a work thread. Concurrent deliveries share daily caps and cooldowns. An activation or coalesced delivery counts when the Agent accepts the trigger. If delivery fails before that point, the service releases the reservation. An already opened thread can remain open.
+Duty verifies the exact triage reply and the completed turn in Session storage before accepting a model decision. Before opening a work thread, it rejects decisions based on a superseded charter, checks the current rules, and reserves an activation. Concurrent deliveries share daily caps and cooldowns. A pending or open work topic occupies one slot regardless of how many triggers target it. An activation or coalesced delivery counts when the Agent accepts the trigger. An earlier delivery failure releases the reservation, and an already opened thread can remain open.
 
 ### Minimal configuration
 
