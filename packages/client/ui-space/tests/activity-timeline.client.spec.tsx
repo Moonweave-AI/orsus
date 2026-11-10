@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** Page activity keeps outcomes scoped to the selected page and expands retained history. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { SpaceActivityFilters } from '../src/client/SpaceActivityFilters.tsx'
 import { SpacePageActivity, SpaceTeamActivity } from '../src/client/SpaceTeamActivity.tsx'
 import { teamActivityText } from '../src/client/team-presentation.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
@@ -100,4 +101,74 @@ it('filters action and actor across older pages and hides retained rows when acc
   expect(screen.getByRole('alert').textContent).toContain('Access removed')
   fireEvent.click(screen.getByRole('button', { name: en['editor.retry'] }))
   expect(onRetry).toHaveBeenCalledOnce()
+})
+
+it('keeps a filter edit after a failed save and saves the selected members and actions on retry', async () => {
+  const person: TeamMember = {
+    id: 'person', kind: 'human', name: 'Space reviewer', avatar: { kind: 'monogram' }, responsibility: '', roleDescription: '',
+    instructions: null, modelId: null, status: 'active', collaboratorIds: [],
+    permissions: { readableScope: 'space', writableScope: 'selected', toolPreset: null, role: null },
+  }
+  const save = vi.fn<(filters: ActivityViewConfig) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const agent: TeamMember = { ...person, id: 'resident', name: 'Resident reviewer', kind: 'ai' }
+  const view = (filters: ActivityViewConfig) => <SpaceActivityFilters filters={filters} members={[person, agent]} save={save}
+    t={key => en[key]} />
+  const initial: ActivityViewConfig = { actions: ['extension-action'], actors: { kind: 'all' } }
+  const rendered = render(view(initial))
+  fireEvent.click(screen.getByText(en['activity.filters.label']))
+  const actor = screen.getByRole('combobox', { name: en['activity.filters.actors'] })
+  fireEvent.change(actor, { target: { value: 'selected' } })
+  const member = screen.getByRole('checkbox', { name: 'Space reviewer' })
+  fireEvent.click(member)
+  fireEvent.click(member)
+  fireEvent.click(member)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Resident reviewer' }))
+  const action = screen.getByRole('checkbox', { name: en['teams.action.createPage'] })
+  fireEvent.click(action)
+  fireEvent.click(action)
+  fireEvent.click(action)
+  const submit = screen.getByRole('button', { name: en['teams.save'] })
+  fireEvent.click(submit)
+  expect((await screen.findByRole('alert')).textContent).toBe(en['activity.filters.saveFailed'])
+  expect(save).toHaveBeenLastCalledWith({
+    actions: ['extension-action', 'create-page'], actors: { kind: 'selected', memberIds: ['human:person', 'agent:resident'] },
+  })
+  fireEvent.click(screen.getByRole('button', { name: en['activity.filters.clearActions'] }))
+  fireEvent.click(submit)
+  await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+  const saved: ActivityViewConfig = { actions: [], actors: { kind: 'selected', memberIds: ['human:person', 'agent:resident'] } }
+  expect(save).toHaveBeenLastCalledWith(saved)
+  rendered.rerender(view(saved))
+  expect(member).toHaveProperty('checked', true)
+  fireEvent.change(actor, { target: { value: 'all' } })
+  expect(screen.queryByRole('checkbox', { name: 'Space reviewer' })).toBeNull()
+})
+
+it('retains an unsaved edit on collapse and discards it explicitly', async () => {
+  const result = Promise.withResolvers<boolean>()
+  const save = vi.fn(() => result.promise)
+  render(<SpaceActivityFilters filters={{ actions: [], actors: { kind: 'all' } }} members={[]} save={save} t={key => en[key]} />)
+  const toggle = screen.getByText(en['activity.filters.label'])
+  const disclosure = toggle.closest('details')!
+  const form = disclosure.querySelector('form')!
+  fireEvent.click(toggle)
+  const actor = screen.getByRole('combobox', { name: en['activity.filters.actors'] })
+  fireEvent.submit(form)
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.change(actor, { target: { value: 'humans' } })
+  fireEvent.click(toggle)
+  fireEvent.click(toggle)
+  expect(actor).toHaveProperty('value', 'humans')
+  fireEvent.click(screen.getByRole('button', { name: en['activity.filters.discard'] }))
+  expect(actor).toHaveProperty('value', 'all')
+  fireEvent.change(actor, { target: { value: 'agents' } })
+  fireEvent.submit(form)
+  expect(screen.getByRole('button', { name: en['editor.saving'] })).toHaveProperty('disabled', true)
+  fireEvent.submit(form)
+  expect(save).toHaveBeenCalledExactlyOnceWith({ actions: [], actors: { kind: 'agents' } })
+  fireEvent.click(toggle)
+  await act(async () => { result.reject(new Error('connection closed')) })
+  fireEvent.click(toggle)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(actor).toHaveProperty('value', 'agents')
 })

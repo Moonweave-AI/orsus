@@ -9,6 +9,7 @@ import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
 import type { ActivityViewConfig, TeamActivity, TeamMember } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
+import { SpaceActivityFilters } from './SpaceActivityFilters.tsx'
 import { teamActivityText } from './team-presentation.ts'
 import { teamAddress, teamResourceDenied } from './team-resource.ts'
 import css from './SpaceTeamActivity.module.css'
@@ -24,18 +25,22 @@ type ActivityProps = Pick<PropsRuntime<'main'>, 'useResource'> & Pick<SpaceInjec
  * @param props - current actor, optional member and saved-view filters, shared resource reader, and navigation callbacks.
  * @returns the dated activity timeline with retained transport failures and retry.
  */
-export function SpaceTeamActivity({ spaceId, actorId, memberId, filters, ...props }: ActivityProps & {
+export function SpaceTeamActivity({ spaceId, actorId, memberId, filters, saveFilters, ...props }: ActivityProps & {
   readonly spaceId: string
   readonly actorId: string
   readonly memberId: string | undefined
   readonly filters?: ActivityViewConfig
+  readonly saveFilters?: (filters: ActivityViewConfig) => Promise<boolean>
 }) {
   const options = memberId === undefined ? {} : { memberId }
   const nextAddress = (cursor: string): string => teamAddress(spaceId, actorId, 'activity', { ...options, cursor })
   const address = teamAddress(spaceId, actorId, 'activity', options)
   const matches = filters === undefined ? undefined : (item: TeamActivity) => matchesActivity(item, filters, props.members)
-  return <div className={css.feed}><ActivityPage key={address} {...props} address={address} matches={matches}
-    seen={[]} precedingDay={null} nextAddress={nextAddress} /></div>
+  return <div className={css.feed}>
+    {filters === undefined || saveFilters === undefined ? null : <SpaceActivityFilters key={address} filters={filters}
+      members={props.members} t={props.t} save={saveFilters} />}
+    <ActivityPage key={address} {...props} address={address} matches={matches} seen={[]} precedingDay={null} nextAddress={nextAddress} />
+  </div>
 }
 
 function matchesActivity(item: TeamActivity, { actions, actors }: ActivityViewConfig, members: readonly TeamMember[]): boolean {

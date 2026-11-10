@@ -661,6 +661,12 @@ export function SpacePage({
                       renderActivity: filters => <SpaceTeamActivity key={view.id} spaceId={page.spaceId}
                         actorId={screen.actorId ?? 'owner'} memberId={undefined} useResource={useResource}
                         filters={filters} members={snapshot === null ? [] : teamMembers(snapshot)}
+                        saveFilters={next => store.saveDatabaseView({ viewId: view.id, config: {
+                          actions: [...next.actions],
+                          actors: next.actors.kind === 'selected'
+                            ? { kind: 'selected', memberIds: [...next.actors.memberIds] }
+                            : { kind: next.actors.kind },
+                        } })}
                         avatars={screen.avatars} openPage={openPage} t={t} onRetry={() => { void store.refresh() }} />,
                     }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })
                   }}

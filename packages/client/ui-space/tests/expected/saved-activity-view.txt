@@ -1,7 +1,9 @@
 {
   "view": "活动",
   "config": {
-    "actions": [],
+    "actions": [
+      "create-page"
+    ],
     "actors": {
       "kind": "all"
     }

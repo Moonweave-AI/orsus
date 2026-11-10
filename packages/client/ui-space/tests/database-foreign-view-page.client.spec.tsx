@@ -155,9 +155,12 @@ it('creates an Activity view and opens an authorized page from its timeline', as
   declareViewSlot(slots)
   slots.register({ name: 'space.view', key: 'activity' }, () => null)
   const addresses: string[] = []
-  const { host, store } = await mounted((owner, fallback) => owner.view.kind === 'activity'
-    ? owner.renderActivity?.({ actions: ['create-page'], actors: { kind: 'all' } })
-    : fallback, 'table', viewRendererKindsSource(slots), host => vi.fn().mockImplementation((address: string) => {
+  const { host, store } = await mounted((owner, fallback) => {
+    if (owner.view.kind !== 'activity') return fallback
+    const actions = owner.view.config?.actions
+    if (!Array.isArray(actions) || !actions.every(action => typeof action === 'string')) throw new Error('Missing saved actions')
+    return owner.renderActivity?.({ actions, actors: { kind: 'all' } })
+  }, 'table', viewRendererKindsSource(slots), host => vi.fn().mockImplementation((address: string) => {
     const url = new URL(address)
     addresses.push(url.pathname)
     if (url.host !== 'team' || url.pathname !== '/activity') return { status: 'loading', failure: undefined, value: undefined }
@@ -175,18 +178,28 @@ it('creates an Activity view and opens an authorized page from its timeline', as
     fireEvent.click(screen.getByRole('button', { name: zh['view.activity'] }))
     fireEvent.click(screen.getAllByRole('button', { name: zh['database.saveView'] }).at(-1)!)
     const tab = await screen.findByRole('tab', { name: zh['view.activity'], selected: true })
-    const saved = store.getSnapshot()
-    const config = saved.snapshot?.views.find(view => view.id === saved.selectedViewId)?.config
+    const initial = store.getSnapshot()
+    const config = () => {
+      const current = store.getSnapshot()
+      return current.snapshot?.views.find(view => view.id === initial.selectedViewId)?.config
+    }
+    expect(config()).toEqual({ actions: [], actors: { kind: 'all' } })
     expect(addresses).toContain('/activity')
-    expect(screen.queryByText(zh['teams.action.property'])).toBeNull()
+    expect(screen.getByText('Excluded action')).toBeTruthy()
+    fireEvent.click(screen.getByText(zh['activity.filters.label']))
+    fireEvent.click(screen.getByRole('checkbox', { name: zh['teams.action.createPage'] }))
+    expect(screen.getByText('Excluded action')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['teams.save'] }))
+    await waitFor(() => { expect(config()).toEqual({ actions: ['create-page'], actors: { kind: 'all' } }) })
+    expect(screen.queryByText('Excluded action')).toBeNull()
     const target = await screen.findByRole('button', { name: 'First row' })
     const article = target.closest('article')!
-    await expect(JSON.stringify({ view: tab.textContent, config,
+    await expect(JSON.stringify({ view: tab.textContent, config: config(),
       action: within(article).getByText(zh['teams.action.createPage']).textContent, target: target.textContent }, null, 2) + '\n')
       .toMatchFileSnapshot('./expected/saved-activity-view.txt')
     fireEvent.click(target)
     await waitFor(() => {
-      expect(store.getSnapshot().pageId).toBe(saved.snapshot?.pages.find(page => page.title === 'First row')?.id)
+      expect(store.getSnapshot().pageId).toBe(row.id)
     })
   } finally {
     await host.dispose()
