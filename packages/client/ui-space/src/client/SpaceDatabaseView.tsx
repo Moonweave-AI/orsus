@@ -88,7 +88,7 @@ type Assignment = {
 type ViewSummary = Omit<View, 'kind'> & { kind: string }
 /** Shared persisted-database or explicit record-query presentation and authorized row operations. */
 export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfiguration & {
-  readonly schemaRevision?: number
+  readonly schemaRevision: number
   readonly onSaveProperty?: (input: {
     propertyId?: string
     name: string
@@ -158,6 +158,7 @@ const KINDS: readonly Kind[] = [
   'form',
   'dashboard',
 ]
+const CHART_TYPES = ['bar', 'line', 'donut'] as const
 const EMPTY_FILTER: Filter = {
   filterPropertyId: null,
   filterEquals: null,
@@ -218,9 +219,8 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   }
   const sortProperty = properties.find(property => property.id === filter.sortPropertyId)
   if (filter.sortPropertyId === databaseSystemFields.assignee || filter.sortPropertyId === databaseSystemFields.status) {
-    rows = [...rows].sort((left, right) =>
-      (systemValue(left, filter.sortPropertyId) ?? '')
-        .localeCompare(systemValue(right, filter.sortPropertyId) ?? ''))
+    const key = (row: Row): string => (filter.sortPropertyId === databaseSystemFields.assignee ? row.assigneeAgentId : row.status) ?? ''
+    rows = [...rows].sort((left, right) => key(left).localeCompare(key(right)))
   }
   if (sortProperty !== undefined) {
     rows = [...rows].sort((left, right) => {
@@ -411,8 +411,10 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
             </label>}
             {kind !== 'chart' && kind !== 'dashboard' ? null : <>
               <SpaceValuePicker locked={false} label={t('db.chartType')} value={filter.chartType ?? 'bar'} t={t}
-                options={(['bar', 'line', 'donut'] as const).map(id => ({ id, label: t(`db.${id}`), icon: <IconDataOutlineRegular /> }))}
-                onSelect={(id) => { if (id === 'bar' || id === 'line' || id === 'donut') onView({ ...filter, chartType: id }) }} />
+                options={CHART_TYPES.map(id => ({ id, label: t(`db.${id}`), icon: <IconDataOutlineRegular /> }))}
+                onSelect={(id) => {
+                  CHART_TYPES.filter(chartType => chartType === id).forEach((chartType) => { onView({ ...filter, chartType }) })
+                }} />
               <SpaceValuePicker locked={false} label={t('db.measure')} value={filter.chartPropertyId ?? ''} t={t}
                 options={[{ id: '', label: t('db.count'), icon: <IconDataOutlineRegular /> },
                   ...properties.filter(property => property.type === 'number').map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
@@ -520,10 +522,7 @@ function ColumnEditor({ property, revision, onSave, onRemove, onFallback, t }: {
         onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} />
       <SpaceValuePicker embedded label={t('property.type')} value={draft.type} locked={saving} t={t}
         options={databasePropertyTypes.map(type => ({ id: type, label: t(`property.type.${type}`), icon: <PropertyIcon type={type} /> }))}
-        onSelect={(id) => {
-          const type = databasePropertyTypes.find(type => type === id)
-          if (type !== undefined) setDraft({ ...draft, type })
-        }} />
+        onSelect={(id) => { databasePropertyTypes.filter(type => type === id).forEach((type) => { setDraft({ ...draft, type }) }) }} />
       <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setIcons(!icons) }}>
         <SpaceIconValue value={draft.icon} size={16} />{t('page.icon')}
       </Button>
@@ -690,14 +689,14 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
               <th><TitleColumn filter={filter} t={t} onView={props.onView} /></th>
               {properties.map(property => (
                 <th key={property.id} aria-label={property.name}>
-                  <ColumnEditor property={property} revision={props.schemaRevision ?? 0} t={t}
+                  <ColumnEditor property={property} revision={props.schemaRevision} t={t}
                     onSave={props.onSaveProperty} onRemove={props.onRemoveProperty} />
                 </th>
               ))}
               <th><IconChecklistOutlineRegular />{t('database.status')}</th>
               {props.assignment === undefined ? null : <th><IconAgentPresetOutlineRegular />{t('task.assignee')}</th>}
               <th>
-                <ColumnEditor property={null} revision={props.schemaRevision ?? 0} t={t}
+                <ColumnEditor property={null} revision={props.schemaRevision} t={t}
                   onSave={props.onSaveProperty} onFallback={props.onProperties} />
               </th>
             </tr>
@@ -883,21 +882,18 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
                 ))}
                 {props.dependencies
                   .filter(edge => edge.fromTaskPageId === row.id)
-                  .map((edge) => {
-                    const target = pages.find(page => page.id === edge.toTaskPageId)
-                    return target === undefined ? null : (
-                      <button
-                        key={edge.toTaskPageId}
-                        type="button"
-                        className={css.dependency}
-                        onClick={() => {
-                          onOpen(target.id)
-                        }}
-                      >
-                        {t('db.dependsOn', { title: target.title })}
-                      </button>
-                    )
-                  })}
+                  .flatMap(edge => pages.filter(page => page.id === edge.toTaskPageId).map(target => (
+                    <button
+                      key={edge.toTaskPageId}
+                      type="button"
+                      className={css.dependency}
+                      onClick={() => {
+                        onOpen(target.id)
+                      }}
+                    >
+                      {t('db.dependsOn', { title: target.title })}
+                    </button>
+                  )))}
               </article>
             ))}
           </div>
@@ -1391,7 +1387,7 @@ function cellText(
         : stored
     } catch (error) {
       // A malformed user formula remains editable as its original expression.
-      return error instanceof Error ? `${stored} — ${error.message}` : stored
+      return `${stored} — ${String(Reflect.get(Object(error), 'message'))}`
     }
   }
   if (property.type === 'person') return members.find(member => member.id === stored)?.name ?? ''
@@ -1458,8 +1454,8 @@ export function PropertyIcon({ type }: { type: string }) {
  * @param props - current row, visible data, and authorized mutation callbacks.
  * @returns a compact property list for the page header.
  */
-export function SpacePageProperties(props: ButtonConfiguration & {
-  readonly assignment?: Assignment | undefined
+export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigureButton'> & {
+  readonly onConfigureButton: NonNullable<ButtonConfiguration['onConfigureButton']>
   readonly cellDrafts?: SpaceScreen['cellDrafts'] | undefined
   readonly pageId: string
   readonly pages: readonly Row[]
@@ -1472,19 +1468,15 @@ export function SpacePageProperties(props: ButtonConfiguration & {
   readonly onOpen: DatabaseProps['onOpen']
   readonly onButton: DatabaseProps['onButton']
   readonly schemaRevision: number
-  readonly onEditProperty?: (propertyId: string, revision: number) => void
-  readonly onRemoveProperty?: (propertyId: string, revision: number) => void
+  readonly onEditProperty: (propertyId: string, revision: number) => void
+  readonly onRemoveProperty: (propertyId: string, revision: number) => void
 }) {
   const { pageId, pages, properties, values, members, t, onCell, onButton, onOpen, onConfigureButton } = props
   const [menuProperty, setMenuProperty] = useState<{ id: string; revision: number } | null>(null)
   const page = pages.find(item => item.id === pageId)
-  if (page === undefined || (properties.length === 0 && props.assignment === undefined)) return null
+  if (page === undefined || properties.length === 0) return null
   return (
     <dl className={css.pageProperties}>
-      {props.assignment === undefined ? null : <div className={css.pageProperty}>
-        <dt><IconAgentPresetOutlineRegular /><span>{t('task.assignee')}</span></dt>
-        <dd><RecordAssignment row={page} assignment={props.assignment} t={t} /></dd>
-      </div>}
       {properties.map((property) => {
         const raw =
           values.find(value => value.pageId === pageId && value.propertyId === property.id)?.text ?? null
@@ -1497,45 +1489,41 @@ export function SpacePageProperties(props: ButtonConfiguration & {
             <dt>
               {property.icon == null ? <PropertyIcon type={property.type} /> : <SpaceIconValue value={property.icon} size={16} />}
               <span>{property.name}</span>
-              {props.onEditProperty === undefined ? null : (
-                <Menu compact dense listClassName={css.popover}
-                  portal
-                  open={menuProperty?.id === property.id}
-                  onClose={() => {
-                    setMenuProperty(null)
-                  }}
-                  anchor={
-                    <button
-                      type="button"
-                      className={css.iconButton}
-                      aria-label={t('property.actions', { name: property.name })}
-                      onClick={() => {
-                        setMenuProperty({ id: property.id, revision: props.schemaRevision })
-                      }}
-                    >
-                      <IconEllipsisOutlineRegular />
-                    </button>
-                  }
-                  items={[
-                    { id: 'edit', label: t('property.edit'), icon: <IconEditOutlineRegular /> },
-                    ...(props.onRemoveProperty === undefined
-                      ? []
-                      : [{ id: 'remove', label: t('property.remove'), icon: <IconTrashOutlineRegular />, danger: true }]),
-                  ]}
-                  onSelect={(id) => {
-                    setMenuProperty(null)
-                    if (id === 'edit' && menuProperty !== null) props.onEditProperty?.(property.id, menuProperty.revision)
-                    if (id === 'remove' && menuProperty !== null) props.onRemoveProperty?.(property.id, menuProperty.revision)
-                  }}
-                />
-              )}
+              <Menu compact dense listClassName={css.popover}
+                portal
+                open={menuProperty?.id === property.id}
+                onClose={() => {
+                  setMenuProperty(null)
+                }}
+                anchor={
+                  <button
+                    type="button"
+                    className={css.iconButton}
+                    aria-label={t('property.actions', { name: property.name })}
+                    onClick={() => {
+                      setMenuProperty({ id: property.id, revision: props.schemaRevision })
+                    }}
+                  >
+                    <IconEllipsisOutlineRegular />
+                  </button>
+                }
+                items={[
+                  { id: 'edit', label: t('property.edit'), icon: <IconEditOutlineRegular /> },
+                  { id: 'remove', label: t('property.remove'), icon: <IconTrashOutlineRegular />, danger: true },
+                ]}
+                onSelect={(id) => {
+                  setMenuProperty(null)
+                  if (id === 'edit' && menuProperty !== null) props.onEditProperty(property.id, menuProperty.revision)
+                  if (id === 'remove' && menuProperty !== null) props.onRemoveProperty(property.id, menuProperty.revision)
+                }}
+              />
             </dt>
             <dd>
               <Cell
                 onOpen={onOpen}
                 buttonAgents={props.buttonAgents}
                 configuredAgents={props.triggers?.filter(trigger => trigger.propertyId === property.id).map(trigger => trigger.agentId)}
-                onConfigure={onConfigureButton === undefined ? undefined : agentId => onConfigureButton(pageId, property.id, agentId)}
+                onConfigure={agentId => onConfigureButton(pageId, property.id, agentId)}
                 property={property}
                 value={cellText(page, property, values, pages, properties, members)}
                 retainedDraft={props.cellDrafts?.[pageId]?.[property.id]}

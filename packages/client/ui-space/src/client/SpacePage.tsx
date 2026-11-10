@@ -2868,7 +2868,7 @@ function HomeTasks({ screen, actions, t, onOpen, onOpenSession, requestNativeRev
       <SpaceTaskLocation snapshot={snapshot} value={parentId} onChange={setParentId} t={t} />
     </div>
     <SpaceDatabaseView key={`home-tasks:${snapshot.space.id}`} databaseId={snapshot.space.id}
-      queryRows={tasks} rowLimit={expanded ? undefined : 5}
+      queryRows={tasks} rowLimit={expanded ? undefined : 5} schemaRevision={0}
       rowPaths={Object.fromEntries(tasks.map(task => [task.id, spacePagePath(snapshot.pages, task.id)]))}
       pages={snapshot.pages} members={members} properties={[]} values={snapshot.propertyValues}
       dependencies={snapshot.dependencies} views={[]} selectedViewId={null} onSelectView={actions.selectDatabaseView}

@@ -29,7 +29,7 @@ const other = { id: 'second', databasePageId: 'db', name: 'Second', kind: 'workl
 
 function props(overrides: Partial<DatabaseProps>): DatabaseProps {
   return {
-    pages: [], members: [], databaseId: 'db', values: [], properties: [], dependencies: [], views: [],
+    pages: [], members: [], databaseId: 'db', values: [], properties: [], dependencies: [], views: [], schemaRevision: 0,
     selectedViewId: null, onSelectView: () => {}, onAddRow: () => {}, onCell: async () => true, onButton: () => {},
     onOpen: () => {}, onRename: async () => true, titleDrafts: {}, onTitleDraft: () => {}, onDiscardTitleDraft: () => {},
     t: translate, ...overrides,

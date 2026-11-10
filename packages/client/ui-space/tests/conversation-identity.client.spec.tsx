@@ -32,9 +32,14 @@ it('shows the bound agent badge with its image and opens its page, and nothing f
     await store.refresh()
     await store.selectSpace(space.id)
     const openPage = vi.fn()
-    function Identity({ session, seq, previousSeq }: { session: string; seq: number; previousSeq?: number }) {
+    function Identity({ session, seq, previousSeq, source = store }: {
+      session: string
+      seq: number
+      previousSeq?: number
+      source?: SpaceScreenStore
+    }) {
       const useSpace: Parameters<typeof AgentBadge>[0]['useSpace'] = selector => selector(useSyncExternalStore(
-        listener => store.subscribe(listener), () => store.getSnapshot()))
+        listener => source.subscribe(listener), () => source.getSnapshot()))
       return <>
         <AgentBadge sessionId={SessionId(session)} useSpace={useSpace} t={t} openPage={openPage} />
         <TurnIdentity sessionId={SessionId(session)} seq={seq} useSpace={useSpace}
@@ -50,6 +55,10 @@ it('shows the bound agent badge with its image and opens its page, and nothing f
     view.rerender(<Identity session="badge-session" seq={2} previousSeq={1} />)
     expect(view.container.querySelector('p')).toBeNull()
     view.rerender(<Identity session="unbound-session" seq={1} />)
+    expect(view.container.textContent).toBe('')
+    const unloaded = new SpaceScreenStore(host.api)
+    expect(unloaded.getSnapshot().snapshot).toBeNull()
+    view.rerender(<Identity session="badge-session" seq={1} source={unloaded} />)
     expect(view.container.textContent).toBe('')
   } finally { await host.dispose() }
 })
