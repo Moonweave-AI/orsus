@@ -8,14 +8,18 @@ import { Context } from '@moonweaveai/cordis'
 import type { AgentHandle } from '@moonweaveai/dsh-agent'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { brandString } from '@moonweaveai/dsh-brand'
-import { MemoryError } from '@moonweaveai/dsh-experimental-memory'
+import { ExtractionId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import SqliteMemory, { type Config as MemoryConfig } from '@moonweaveai/dsh-experimental-memory-sqlite'
 import LlmRuntime, { createUserMessage, type ImageBlock } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, type SessionId } from '@moonweaveai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionSeq, type SessionId } from '@moonweaveai/dsh-session'
+import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
 import { describe, expect, it, vi } from 'vitest'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, createResidentPlugin, TopicKey } from '../src/index.ts'
+import { verifyCommitmentEvidence } from '../src/commitment-evidence.ts'
+import { extractionJobSchema } from '../src/episodes-schema.ts'
+import { residentDomainSpec } from '../src/schema.ts'
 import { ResidentEpisodes, type EpisodeExtractionConfig } from '../src/episodes.ts'
 import { approval, bootStorage, makeRoot, provisionRequest } from './harness.ts'
 import { bootHost, makeDisk, prompt, stopHost, storedEvents, threadsOf } from './threads-fixtures.ts'
@@ -103,6 +107,97 @@ describe('episode extraction', () => {
     expect(await next.ctx.memory.listCurrent(id, { limit: 5 })).toEqual(facts)
     await expect(next.ctx.agents.resume({ resumeSessionId: maintenance!.sessionId }))
       .rejects.toThrow('owns this maintenance Session')
+  })
+
+  it('verifies one completed commitment candidate against retained work, maintenance, and SQLite evidence', async () => {
+    const disk = await makeDisk()
+    const output = JSON.stringify({
+      summary: 'Ada completed the work.', facts: [],
+      commitments: [
+        { to: 'Bea', what: 'Share the result', due: instant },
+        { to: 'Bea', what: 'Review the result' },
+      ],
+    })
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse('I will share the result.'), textResponse(output)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const foreign = await host.ctx.residents.provision(provisionRequest('Bea'), approval)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('work/commitment-proof'))
+    await prompt(host.ctx, agent.id, 'Please finish the work.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', resident: id, session: agent.id }])
+    const [row] = jobs(disk)
+    const job = extractionJobSchema.parse(row)
+    if (job.state !== 'complete') throw new Error('expected a completed extraction')
+    const workEvents = await storedEvents(host.ctx, agent.id)
+    const source = workEvents.find(event => event.type === 'assistant/message')
+    if (source === undefined) throw new Error('expected a work response')
+
+    await host.unloadResident()
+    const domain = await host.ctx.storageDomain.open(residentDomainSpec)
+    const request = { residentId: id, candidate: { extraction: job.id, ordinal: 0 }, sourceSeq: source.seq }
+    const { sessionPersistence, memoryExtractionEvidence } = host.ctx
+    const verify = (input = request, signal?: AbortSignal) =>
+      verifyCommitmentEvidence(domain, sessionPersistence, memoryExtractionEvidence, input, signal)
+    await expect(verify(request, new AbortController().signal)).resolves.toEqual({
+      what: 'Share the result', due: Date.parse(instant), sourceSession: agent.id, sourceSeq: source.seq,
+    })
+    expect(host.ctx.storageDomain.get('commitment')?.table('commitments').size ?? 0).toBe(0)
+    await expect(verify({ ...request, residentId: foreign.id })).resolves.toBeUndefined()
+    await expect(verify({ ...request, candidate: { ...request.candidate, extraction: ExtractionId('missing') } }))
+      .resolves.toBeUndefined()
+    await expect(verify({ ...request, candidate: { ...request.candidate, ordinal: 1 } })).resolves.toBeUndefined()
+    await expect(verify({ ...request, candidate: { ...request.candidate, ordinal: 2 } })).resolves.toBeUndefined()
+    await expect(verify({ ...request, sourceSeq: job.to })).resolves.toBeUndefined()
+    await expect(verify({ ...request, sourceSeq: SessionSeq(job.to + 1) })).resolves.toBeUndefined()
+    await expect(verify({ ...request, sourceSeq: SessionSeq(job.from - 1) })).resolves.toBeUndefined()
+    await expect(verify(request, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' })
+
+    await domain.table('episode_extraction_jobs').put(job.id, { ...job, result: SessionSeq(job.result + 1) })
+    await expect(verify()).resolves.toBeUndefined()
+    await domain.table('episode_extraction_jobs').put(job.id, job)
+    const threads = domain.table('resident_thread')
+    const maintenance = threads.get(job.maintenance)
+    if (maintenance === undefined) throw new Error('expected a maintenance binding')
+    await threads.put(job.maintenance, { ...maintenance, residentId: foreign.id })
+    await expect(verify()).resolves.toBeUndefined()
+    await threads.put(job.maintenance, maintenance)
+    const check = vi.spyOn(memoryExtractionEvidence, 'verifyCommittedExtraction').mockResolvedValueOnce(false)
+    await expect(verify()).resolves.toBeUndefined()
+    expect(check.mock.calls[0]?.[0].id).toBe(job.id)
+    expect(check.mock.calls[0]?.[0].episode.resident).toBe(id)
+
+    const originalOpen = sessionPersistence.open.bind(sessionPersistence)
+    const open = vi.spyOn(sessionPersistence, 'open')
+    open.mockImplementationOnce(async (...args) => {
+      const handle = await originalOpen(...args)
+      Object.defineProperty(handle, 'inheritedEventCount', { value: source.seq + 1 })
+      return handle
+    })
+    await expect(verify()).resolves.toBeUndefined()
+    open.mockImplementationOnce(async (...args) => {
+      const handle = await originalOpen(...args)
+      const read = handle.read.bind(handle)
+      vi.spyOn(handle, 'read')
+        .mockImplementationOnce(read)
+        .mockResolvedValueOnce({ eventState: 'shared-frozen', events: [] })
+      return handle
+    })
+    await expect(verify()).resolves.toBeUndefined()
+    open.mockImplementationOnce(originalOpen).mockImplementationOnce(async (...args) => {
+      const handle = await originalOpen(...args)
+      Object.defineProperty(handle, 'inheritedEventCount', { value: 1 })
+      return handle
+    })
+    await expect(verify()).resolves.toBeUndefined()
+    open.mockRejectedValueOnce(new SessionPersistenceNotFoundError(job.session))
+    await expect(verify()).resolves.toBeUndefined()
+    open.mockRestore()
+
+    const failure = new MemoryError('receipt disagrees with retained input', 'MEMORY_EXTRACTION_INCONSISTENT')
+    check.mockRejectedValueOnce(failure)
+    await expect(verify()).rejects.toBe(failure)
   })
 
   it('rejects incomplete configuration and missing Host services before opening resident storage', async () => {
