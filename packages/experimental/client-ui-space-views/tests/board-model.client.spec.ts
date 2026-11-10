@@ -19,7 +19,7 @@ function makeView(patch: Partial<BoardSourceView> = {}): BoardSourceView {
   }
 }
 
-function makeRow(id: string, patch: Partial<SpaceViewRow> = {}): SpaceViewRow {
+function makeRow(id: string, patch: Partial<Omit<SpaceViewRow, 'status'>> & { readonly status?: string | null } = {}): SpaceViewRow {
   return {
     id, spaceId: 's', parentId: 'db', title: `Task ${id}`, status: null, assigneeAgentId: null, createdBy: null,
     createdAt: '', updatedAt: '', lifecycle: 'active', ...patch,
@@ -283,12 +283,12 @@ describe('filterRows', () => {
       { property: databaseSystemFields.status, equals: 'running' },
       { property: 'priority', equals: 'High' },
     ]
-    const filtered = filterRows(rows, filter, properties, values)
+    const filtered = filterRows(rows, filter, values)
     expect(filtered.map(r => r.id)).toEqual(['1'])
 
     // Filter on unassigned assignee
     const unassignedFilter = [{ property: databaseSystemFields.assignee, equals: '' }]
-    expect(filterRows(rows, unassignedFilter, properties, values).map(r => r.id)).toEqual(['4'])
+    expect(filterRows(rows, unassignedFilter, values).map(r => r.id)).toEqual(['4'])
   })
 })
 
@@ -373,7 +373,7 @@ describe('buildBoard', () => {
       name: 'unknown-agent',
     })
 
-    const unknownMemberRef: SpaceMemberRef = { kind: 'agent', resident: 'other-bot' }
+    const unknownMemberRef: SpaceMemberRef = { kind: 'agent', resident: 'other-bot' as SpaceResidentId }
     const rowMember = makeRow('2')
     const values = new Map([[cellKey('2', 'lead'), JSON.stringify([unknownMemberRef])]])
     expect(rowSwimlane(rowMember, 'lead', properties, values, [])).toEqual({
@@ -391,10 +391,10 @@ describe('buildBoard', () => {
 
   it('filters rows with null status or assignee fields', () => {
     const r1 = makeRow('1', { status: null, assigneeAgentId: null })
-    const filteredStatus = filterRows([r1], [{ property: databaseSystemFields.status, equals: '' }], properties, new Map())
+    const filteredStatus = filterRows([r1], [{ property: databaseSystemFields.status, equals: '' }], new Map())
     expect(filteredStatus).toEqual([r1])
 
-    const filteredAssignee = filterRows([r1], [{ property: databaseSystemFields.assignee, equals: '' }], properties, new Map())
+    const filteredAssignee = filterRows([r1], [{ property: databaseSystemFields.assignee, equals: '' }], new Map())
     expect(filteredAssignee).toEqual([r1])
   })
 

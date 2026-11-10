@@ -65,6 +65,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`agent-team`](agent-team/README.md) | Named teammates with direct messages and a durable shared task board | `ctx.agentTeams` |
 | [`resident`](resident/README.md) | Durable resident agent identities with revisioned charters | `ctx.residents` |
 | [`space-peer-auth`](space-peer-auth/README.md) | Space sign-in binding for resident profile RPCs | — |
+| [`resident-profile-controller`](resident-profile-controller/README.md) | Space-authenticated Host controller for resident profiles, memory corrections, and charter drafts | `ctx.residentProfile` |
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
 | [`client-ui-space-views`](client-ui-space-views/README.md) | Renderer slot and install notice for Space saved view kinds | — |
 | [`memory`](memory/README.md) | Resident memory Service Definition: valid-time facts, trust levels, and as-of recall | `ctx.memory` |

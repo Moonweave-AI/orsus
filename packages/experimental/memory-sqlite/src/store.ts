@@ -138,6 +138,29 @@ export class MemoryStore {
     })
   }
 
+  /**
+   * Withdraw one resident's currently valid fact inside a single SQLite update.
+   * @param resident - resident that owns the fact.
+   * @param fact - fact to invalidate.
+   * @param at - epoch milliseconds from which the fact no longer holds.
+   * @param reason - stored with the invalidation.
+   * @param actor - formatted actor string.
+   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive.
+   */
+  correctFact(resident: ResidentId, fact: FactId, at: number, reason: string, actor: string): void {
+    const result = this.db.prepare(
+      `UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?
+       WHERE id = ? AND resident = ? AND valid_from <= ? AND (invalid_at IS NULL OR invalid_at > ?)`,
+    ).run(at, actor, reason, fact, resident, at, at)
+    if (result.changes === 0) {
+      throw new MemoryError(
+        `memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`,
+        'MEMORY_FACT_NOT_FOUND',
+        { fact },
+      )
+    }
+  }
+
   /** Runs inside the caller's transaction, whose rollback undoes an invalidation made before the throw. */
   private assertSharesEntity(superseded: FactId, entities: readonly string[]): void {
     const shared = this.db.prepare(`SELECT 1 FROM fact_entities WHERE fact_id = ?

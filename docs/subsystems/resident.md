@@ -22,6 +22,8 @@ The `resident` domain has a `residents` table keyed by `ResidentId` and an appen
 
 `proposeCharter` resolves the resident from the calling Session’s durable thread binding and stores a draft under its own `draft:<proposalId>` key. Several drafts can share a base revision. Drafts do not occupy applied revision numbers. Applying a draft requires human approval and a current base revision. A stale draft stays in history.
 
+`draftCharter(residentId, request, proposer)` stores a human candidate the same way under its own `draft:<proposalId>` key, with the verified human as `proposer`. It checks the expected base revision, validates the candidate, and never advances the applied revision. A draft patch may change `personaPage`; the draft stays inert until approval. The profile Host controller is its only caller.
+
 ## Charter validation and approvals
 
 Saving a charter (`provision` and `amendCharter`) validates it after the record schemas accept it:
@@ -42,6 +44,8 @@ The packages that own presets, skills, Space objects, members, and approval requ
 ## Work threads
 
 The `resident_thread` table is keyed by Session id. Each row records the owning resident, topic key, kind, open or closed state, and the time of the last open request or transition to idle. A resident and topic key have one row across idle closure and reopening. The binding lives in this table, so copying Session history does not create a resident thread. See the [package reference](../../packages/experimental/resident/README.md#work-threads) for topic key rules and idle closing.
+
+`threads(id)` reads the stored thread records of one resident, ordered by last activity descending and then topic key, without opening or resuming an Agent. The [profile controller](../../packages/experimental/resident-profile-controller/README.md) exposes this projection to Space members.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -79,6 +83,21 @@ charterForSession(session: SessionId): Charter
  * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
  */
 proposeCharter(session: SessionId, request: CharterProposalRequest, signal?: AbortSignal): Promise<CharterProposalId>
+
+/**
+ * Store a human candidate for review without advancing the active charter revision.
+ * @param residentId - resident whose charter is drafted.
+ * @param request - expected base revision, replacement fields, and reason.
+ * @param proposer - the verified human author.
+ * @param signal - optional cancellation checked before staging the durable write.
+ * @returns the proposal id.
+ * @throws ResidentChartersClosed when the charter service is shutting down.
+ * @throws ResidentNotFound when no resident has that id.
+ * @throws ResidentArchived when the resident is archived.
+ * @throws CharterRevisionConflict when the base revision is stale.
+ * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
+ */
+draftCharter( residentId: ResidentId, request: CharterProposalRequest, proposer: { readonly kind: 'human'; readonly principal: string }, signal?: AbortSignal, ): Promise<CharterProposalId>
 
 /**
  * Apply a stored proposal against its original base through the normal approval checks.
@@ -202,6 +221,13 @@ amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, app
  * @throws ResidentArchived when the resident is archived.
  */
 openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
+
+/**
+ * Read every stored thread record of one resident without opening or resuming an Agent.
+ * @param id - resident whose threads to read.
+ * @returns stored thread records, ordered by activity descending, then topic key.
+ */
+threads(id: ResidentId): readonly ResidentThreadRecord[]
 
 /**
  * Retire a resident. Its charter and revisions stay readable.

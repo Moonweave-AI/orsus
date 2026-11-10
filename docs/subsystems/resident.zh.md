@@ -22,6 +22,8 @@
 
 `proposeCharter` 根据调用 Session 的持久化线程绑定确定常驻 Agent，并用独立的 `draft:<proposalId>` 键保存草案。多个草案可以共享基础版本。草案不占用生效修订号。应用草案需要人工审批，且基础版本必须仍为当前版本。过期草案保留在历史记录中。
 
+`draftCharter(residentId, request, proposer)` 以同样方式用独立的 `draft:<proposalId>` 键保存人工候选草案，并把已验证的人类记为 `proposer`。它检查预期基础版本并校验候选内容，不会推进生效修订号。草案补丁可以修改 `personaPage`，在批准前草案不生效。只有档案 Host 控制器调用它。
+
 ## 章程校验与审批
 
 保存章程（`provision` 与 `amendCharter`）时，在记录 schema 接受之后进行校验：
@@ -42,6 +44,8 @@
 ## 工作线程
 
 `resident_thread` 表以Session ID 为键。每条记录保存所属常驻 agent、主题键、种类、打开或关闭状态，以及最近一次打开请求或进入空闲状态的时间。空闲关闭与重新打开前后，每个常驻 agent 与主题键共用同一条记录。绑定保存在此表中，复制 Session 历史不会创建常驻 agent 的线程。主题键规则和空闲关闭行为见[软件包参考](../../packages/experimental/resident/README.zh.md#work-threads)。
+
+`threads(id)` 读取一个常驻 agent 已保存的线程记录，按最近活动时间降序、再按主题键排序，不会打开或恢复 Agent。[档案控制器](../../packages/experimental/resident-profile-controller/README.zh.md)把这一投影提供给 Space 成员。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -79,6 +83,21 @@ charterForSession(session: SessionId): Charter
  * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
  */
 proposeCharter(session: SessionId, request: CharterProposalRequest, signal?: AbortSignal): Promise<CharterProposalId>
+
+/**
+ * Store a human candidate for review without advancing the active charter revision.
+ * @param residentId - resident whose charter is drafted.
+ * @param request - expected base revision, replacement fields, and reason.
+ * @param proposer - the verified human author.
+ * @param signal - optional cancellation checked before staging the durable write.
+ * @returns the proposal id.
+ * @throws ResidentChartersClosed when the charter service is shutting down.
+ * @throws ResidentNotFound when no resident has that id.
+ * @throws ResidentArchived when the resident is archived.
+ * @throws CharterRevisionConflict when the base revision is stale.
+ * @throws ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.
+ */
+draftCharter( residentId: ResidentId, request: CharterProposalRequest, proposer: { readonly kind: 'human'; readonly principal: string }, signal?: AbortSignal, ): Promise<CharterProposalId>
 
 /**
  * Apply a stored proposal against its original base through the normal approval checks.
@@ -202,6 +221,13 @@ amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, app
  * @throws ResidentArchived when the resident is archived.
  */
 openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
+
+/**
+ * Read every stored thread record of one resident without opening or resuming an Agent.
+ * @param id - resident whose threads to read.
+ * @returns stored thread records, ordered by activity descending, then topic key.
+ */
+threads(id: ResidentId): readonly ResidentThreadRecord[]
 
 /**
  * Retire a resident. Its charter and revisions stay readable.

@@ -5216,6 +5216,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | — | [`packages/experimental/client-ui-space-views/src/index.ts`](../packages/experimental/client-ui-space-views/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
+| `@moonweaveai/dsh-experimental-resident-profile-controller` | `spaceRegistry` · `residents` · `memory` · `residentCharters` | [`packages/experimental/resident-profile-controller/src/index.ts`](../packages/experimental/resident-profile-controller/src/index.ts) |
 | `@moonweaveai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@moonweaveai/dsh-experimental-space-peer-auth` | `connection` · `spaceRegistry` | [`packages/experimental/space-peer-auth/src/index.ts`](../packages/experimental/space-peer-auth/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |

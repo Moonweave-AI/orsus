@@ -168,7 +168,7 @@ export function resolveColumnProperty(settings: BoardSettings, properties: reado
   return databaseSystemFields.status
 }
 
-const DEFAULT_STATUS_COLUMNS: readonly string[] = [
+const DEFAULT_STATUS_COLUMNS: readonly [string, ...string[]] = [
   'draft', 'queued', 'running', 'waiting', 'paused', 'failed', 'rework', 'review', 'done', 'cancelled',
 ]
 
@@ -185,11 +185,17 @@ export function resolveColumns(
   properties: readonly BoardProperty[],
   rows: readonly SpaceViewRow[],
   valueIndex: ReadonlyMap<string, string>,
-): BoardColumn[] {
+): readonly [BoardColumn, ...BoardColumn[]] {
   if (columnPropertyId === databaseSystemFields.status) {
-    const rowStatuses = rows.flatMap(row => (row.status !== null && row.status !== '' ? [row.status] : []))
-    const all = [...new Set([...DEFAULT_STATUS_COLUMNS, ...rowStatuses])]
-    return all.map(status => ({ id: status, key: status, name: status, isSystem: true }))
+    const rowStatuses = rows.flatMap((row) => {
+      // Wire rows may carry an empty status string outside the typed union.
+      const status: string | null = row.status
+      return status !== null && status !== '' ? [status] : []
+    })
+    const [firstDefault, ...otherDefaults] = DEFAULT_STATUS_COLUMNS
+    const others = [...new Set([...otherDefaults, ...rowStatuses])].filter(status => status !== firstDefault)
+    const toColumn = (status: string): BoardColumn => ({ id: status, key: status, name: status, isSystem: true })
+    return [toColumn(firstDefault), ...others.map(toColumn)]
   }
 
   const prop = properties.find(p => p.id === columnPropertyId)
@@ -203,12 +209,13 @@ export function resolveColumns(
     else storedValues.add(val)
   }
 
-  const sorted = [...storedValues].sort((left, right) => left.localeCompare(right))
-  const columns: BoardColumn[] = sorted.map(val => ({ id: val, key: val, name: val, isSystem: false }))
-  if (hasEmpty || columns.length === 0) {
-    columns.unshift({ id: '', key: '', name: propName, isSystem: false })
+  const [firstValue, ...otherValues] = [...storedValues].sort((left, right) => left.localeCompare(right))
+  const toColumn = (val: string): BoardColumn => ({ id: val, key: val, name: val, isSystem: false })
+  if (hasEmpty || firstValue === undefined) {
+    const emptyColumn: BoardColumn = { id: '', key: '', name: propName, isSystem: false }
+    return [emptyColumn, ...[firstValue, ...otherValues].filter(val => val !== undefined).map(toColumn)]
   }
-  return columns
+  return [toColumn(firstValue), ...otherValues.map(toColumn)]
 }
 
 /**
@@ -300,14 +307,12 @@ export function rowSwimlane(
  * Filter rows matching all configured filter clauses.
  * @param rows - rows to filter.
  * @param filter - equality filter clauses.
- * @param properties - database properties.
  * @param valueIndex - indexed cell values.
  * @returns filtered rows.
  */
 export function filterRows(
   rows: readonly SpaceViewRow[],
   filter: readonly BoardFilterClause[],
-  properties: readonly BoardProperty[],
   valueIndex: ReadonlyMap<string, string>,
 ): SpaceViewRow[] {
   if (filter.length === 0) return [...rows]
@@ -336,7 +341,7 @@ export function buildBoard(input: BoardBuildInput): BoardBuild {
 
   const valueIndex = indexValues(values)
   const activeRows = rows.filter(r => r.lifecycle === 'active')
-  const matchedRows = filterRows(activeRows, filter, properties, valueIndex)
+  const matchedRows = filterRows(activeRows, filter, valueIndex)
 
   const columns = resolveColumns(columnBy, properties, matchedRows, valueIndex)
   const colKeys = new Set(columns.map(c => c.key))

@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { SpacePage, type SpacePageProps, type SpaceTranslate } from '../src/client/SpacePage.tsx'
 import { en } from '../src/client/locales.ts'
@@ -15,7 +14,9 @@ import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
 
 const cleanups: (() => Promise<void>)[] = []
-const hookTimeout = Math.max(15_000, coverageTestTimeoutOptions(process.env[COVERAGE_TEST_TIMEOUT_ENV]).hookTimeout ?? 0)
+/** Raised hook budget a coverage lane sets through DSH_COVERAGE_TEST_TIMEOUT_MS; absent outside coverage runs. */
+const laneBudget = Number(process.env.DSH_COVERAGE_TEST_TIMEOUT_MS)
+const hookTimeout = Math.max(15_000, Number.isFinite(laneBudget) ? laneBudget : 0)
 afterEach(async () => {
   const failures: unknown[] = []
   try {

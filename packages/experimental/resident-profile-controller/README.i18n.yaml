@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/resident-profile-controller/README.md
+/:
+  en: 54b23fb6c55abe0d
+  zh: bfe9496a9930a86f
+/moonweaveai-dsh-experimental-resident-profile-controller:
+  en: 27e3c43c9b58d5aa
+  zh: eee18525cdbd7b12
+/moonweaveai-dsh-experimental-resident-profile-controller/summary:
+  en: 97476c405bd637c4
+  zh: 39eccc47ae81f25c
+/moonweaveai-dsh-experimental-resident-profile-controller/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 71f91fdbc8b50adf
+/moonweaveai-dsh-experimental-resident-profile-controller/use-this-package:
+  en: 2ddefac446ffcaa8
+  zh: e0f0a8326354cb91
+/moonweaveai-dsh-experimental-resident-profile-controller/use-this-package/minimal-configuration:
+  en: 866404819a2c514e
+  zh: 1de1d3661de562c8
+/moonweaveai-dsh-experimental-resident-profile-controller/understand-the-implementation:
+  en: ea9adf7fe017d163
+  zh: a3e4a200ce62add7
+/moonweaveai-dsh-experimental-resident-profile-controller/further-exploration:
+  en: b6c78e6ebbc98940
+  zh: 1bffed5c11217d21
+/moonweaveai-dsh-experimental-resident-profile-controller/model-experience:
+  en: 0313124aabd42ab9
+  zh: 603eba65c5d86490
+/moonweaveai-dsh-experimental-resident-profile-controller/model-experience/kv-cache-effect:
+  en: 8f10b499ffa72fc5
+  zh: 39ee7b9d0148e567
+/moonweaveai-dsh-experimental-resident-profile-controller/known-limitations-and-deferred-work:
+  en: 34a9abd4207779e5
+  zh: bb209eafad625f69
+/moonweaveai-dsh-experimental-resident-profile-controller/known-limitations-and-deferred-work/dev-note:
+  en: b836f01bd0bceb4a
+  zh: 8b999d990ef7ce29

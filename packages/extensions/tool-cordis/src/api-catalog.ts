@@ -2171,7 +2171,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'memory',
     summary: 'Abstract resident memory service.',
-    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- listCurrent lists facts that hold now in the order of compareListedFacts.',
+    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.',
     methods: [
       {
         signature: 'abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>',
@@ -2193,6 +2193,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'id', description: 'the fact to invalidate.' }, { name: 'at', description: 'the first instant at which the fact no longer holds; it may be in the past or the future.' }, { name: 'reason', description: 'why the fact is withdrawn, recorded with the invalidation.' }, { name: 'actor', description: 'who withdraws it, recorded with the invalidation.' }],
         returns: 'after the invalidation is durable.',
         throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN`; no fact changes.'],
+      },
+      {
+        signature: 'abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor, ): Promise<void>',
+        description: 'Withdraw one resident\'s currently valid fact from recall, enforcing resident fact ownership.',
+        parameters: [{ name: 'resident', description: 'resident that owns the fact.' }, { name: 'fact', description: 'fact id to invalidate.' }, { name: 'at', description: 'first instant at which the fact no longer holds.' }, { name: 'reason', description: 'why the fact is withdrawn, recorded with the invalidation.' }, { name: 'actor', description: 'who withdraws it, recorded with the invalidation.' }],
+        returns: 'after the invalidation is durable.',
+        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is inactive.'],
       },
       {
         signature: 'abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>',
@@ -2965,6 +2972,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ResidentChartersClosed when the charter service is shutting down.', 'ResidentSessionUnbound when the Session has no durable binding or the resident is archived.', 'CharterRevisionConflict when the base revision is stale.', 'ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.'],
       },
       {
+        signature: 'draftCharter( residentId: ResidentId, request: CharterProposalRequest, proposer: { readonly kind: \'human\'; readonly principal: string }, signal?: AbortSignal, ): Promise<CharterProposalId>',
+        description: 'Store a human candidate for review without advancing the active charter revision.',
+        parameters: [{ name: 'residentId', description: 'resident whose charter is drafted.' }, { name: 'request', description: 'expected base revision, replacement fields, and reason.' }, { name: 'proposer', description: 'the verified human author.' }, { name: 'signal', description: 'optional cancellation checked before staging the durable write.' }],
+        returns: 'the proposal id.',
+        throws: ['ResidentChartersClosed when the charter service is shutting down.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when the base revision is stale.', 'ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.'],
+      },
+      {
         signature: 'applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView>',
         description: 'Apply a stored proposal against its original base through the normal approval checks.',
         parameters: [{ name: 'id', description: 'proposal to apply.' }, { name: 'approval', description: 'the human approval for applying the proposal.' }],
@@ -3030,6 +3044,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic key of the thread.' }],
         returns: 'the thread\'s Agent.',
         throws: ['ThreadTopicInvalid when the topic key names no valid thread.', 'ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.', 'ResidentThreadsClosed when the resident plugin unloads.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.'],
+      },
+      {
+        signature: 'threads(id: ResidentId): readonly ResidentThreadRecord[]',
+        description: 'Read every stored thread record of one resident without opening or resuming an Agent.',
+        parameters: [{ name: 'id', description: 'resident whose threads to read.' }],
+        returns: 'stored thread records, ordered by activity descending, then topic key.',
       },
       {
         signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',
@@ -11163,6 +11183,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ResidentState = \'probation\' | \'active\' | \'dormant\' | \'archived\';',
   },
   {
+    name: 'ResidentThreadRecord',
+    declaration: 'export interface ResidentThreadRecord {\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n    readonly kind: ThreadKind;\n    readonly state: ThreadState;\n    readonly lastActivityAt: number;\n}',
+  },
+  {
     name: 'ResidentView',
     declaration: 'export interface ResidentView {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly state: ResidentState;\n    readonly charterRevision: number;\n    readonly charter: Charter;\n    readonly createdAt: number;\n    readonly archivedAt?: number | undefined;\n    readonly archivedBy?: ApprovalRecord | undefined;\n}',
   },
@@ -12989,6 +13013,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TextProps',
     declaration: 'export interface TextProps {\n    readonly color?: string | undefined;\n    readonly bold?: boolean | undefined;\n    readonly dimColor?: boolean | undefined;\n    readonly italic?: boolean | undefined;\n    readonly underline?: boolean | undefined;\n    readonly children?: UiNode | undefined;\n}',
+  },
+  {
+    name: 'ThreadKind',
+    declaration: 'export type ThreadKind = (typeof THREAD_KINDS)[number];',
+  },
+  {
+    name: 'ThreadState',
+    declaration: 'export type ThreadState = (typeof THREAD_STATES)[number];',
   },
   {
     name: 'TimedUserQuestionResult',

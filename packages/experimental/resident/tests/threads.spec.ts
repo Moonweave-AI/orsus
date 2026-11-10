@@ -516,6 +516,27 @@ describe('idle close', () => {
     await stopHost(host.ctx)
     expect(host.clock.pendingTimers).toBe(0)
   })
+
+  it('reads thread records through the read-only projection', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk)
+    const id = await provisioned(host)
+    expect(host.ctx.residents.threads(id)).toEqual([])
+    await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await host.ctx.residents.openThread(id, TopicKey('main'))
+    const list = host.ctx.residents.threads(id)
+    expect(list).toHaveLength(2)
+    expect(list.map(t => t.topicKey)).toEqual(expect.arrayContaining(['feature/a', 'main']))
+  })
+
+  it('omits thread records of other residents from the projection', async () => {
+    const host = await bootHost(await makeDisk())
+    const ada = await provisioned(host)
+    const other = (await host.ctx.residents.provision(provisionRequest('Bo', { charter: charterDraft() }), approval)).id
+    await host.ctx.residents.openThread(other, TopicKey('main'))
+    expect(host.ctx.residents.threads(ada)).toEqual([])
+    expect(host.ctx.residents.threads(other)).toHaveLength(1)
+  })
 })
 
 async function waitFor(condition: () => boolean): Promise<void> {

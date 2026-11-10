@@ -16,6 +16,7 @@ import type { CharterResolver } from './charter-resolvers.ts'
 import { CharterResolvers } from './charter-resolvers.ts'
 import { CharterProposalId, charterProposalKey } from './charter-proposal.ts'
 import { residentBoundTo } from './memory-link.ts'
+import type { ResidentThreadRecord } from './threads-types.ts'
 import { CharterValidator } from './charter-validation.ts'
 import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevisionKey, charterSchema, draftCharterRevisionSchema, residentRecordSchema } from './schema.ts'
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
@@ -108,7 +109,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     private readonly domain: Domain<typeof residentDomainSpec>,
     private readonly maxResidents: number,
     private readonly logger: ResidentLogger,
-    private readonly threads: Pick<ResidentService, 'openThread'>,
+    private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads'>,
   ) {}
 
   async provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView> {
@@ -236,6 +237,42 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     }))
   }
 
+  async draftCharter(
+    residentId: ResidentId,
+    request: CharterProposalRequest,
+    proposer: { readonly kind: 'human'; readonly principal: string },
+    signal?: AbortSignal,
+  ): Promise<CharterProposalId> {
+    this.assertChartersOpen()
+    const proposal = parseRecord(charterProposalRequestSchema, request)
+    return await this.trackCharterOperation(this.serialized(residentId, async () => {
+      signal?.throwIfAborted()
+      const record = this.domain.table('residents').get(residentId)
+      if (record === undefined) throw new ResidentNotFound(residentId)
+      if (record.state === 'archived') throw new ResidentArchived(residentId, 'draft a charter revision')
+      const base = this.currentCharter(record)
+      if (base.revision !== proposal.baseRevision) {
+        throw new CharterRevisionConflict(residentId, proposal.baseRevision, base.revision)
+      }
+      const draft = parseRecord(draftCharterRevisionSchema, {
+        state: 'draft',
+        id: CharterProposalId(randomUUID()),
+        residentId,
+        baseRevision: base.revision,
+        charter: { ...base, ...proposal.patch, revision: base.revision + 1 },
+        reason: proposal.reason,
+        proposer: { kind: 'human', principal: proposer.principal },
+        createdAt: Date.now(),
+      })
+      await this.validator.checkProposal(base, draft.charter)
+      await this.domain.transaction((tx) => {
+        signal?.throwIfAborted()
+        tx.table('charter_revisions').put(charterProposalKey(draft.id), draft)
+      })
+      return draft.id
+    }))
+  }
+
   async applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView> {
     this.assertChartersOpen()
     const draft = this.domain.table('charter_revisions').get(charterProposalKey(id))
@@ -274,7 +311,11 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   }
 
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent> {
-    return this.threads.openThread(id, topic)
+    return this.threadOps.openThread(id, topic)
+  }
+
+  threads(id: ResidentId): readonly ResidentThreadRecord[] {
+    return this.threadOps.threads(id)
   }
 
 

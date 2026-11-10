@@ -140,6 +140,10 @@ class CatalogMemory extends MemoryService {
     return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
   }
 
+  correctFact(): Promise<never> {
+    return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
+  }
+
   consolidate(): Promise<never> {
     return Promise.reject(new Error('gen-tool-catalog: memory is unavailable during schema harvest'))
   }
@@ -767,7 +771,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     async mount(ctx) {
       const unavailable = (): never => { throw new Error('gen-tool-catalog: resident operations are unavailable during schema harvest') }
       ctx.provide('residentCharters', {
-        charterForSession: unavailable, proposeCharter: unavailable, applyCharterProposal: unavailable,
+        charterForSession: unavailable, proposeCharter: unavailable, draftCharter: unavailable, applyCharterProposal: unavailable,
       } satisfies ResidentCharterService)
       await ctx.plugin(ToolResident)
     },

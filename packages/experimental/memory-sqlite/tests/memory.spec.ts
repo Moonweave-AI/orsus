@@ -163,6 +163,34 @@ describe('invalidation rules', () => {
     await memory.invalidate(id, day(3), 'void', owner)
     expect(await memory.recall({ resident: alice, text: 'never held', limit: 5, asOf: day(3) })).toEqual([])
   })
+
+  it('corrects a resident fact and uniformly rejects absent, foreign, and inactive facts', async () => {
+    const home = await tempHome()
+    const { memory } = await mount({ dshHome: home, path: 'm.sqlite' })
+    const path = join(home, 'm.sqlite')
+    const id = await memory.remember(write('alice lives in paris', { validFrom: day(3) }))
+    const ghost = FactId('ghost')
+
+    // Invalid date argument
+    expect(await failure(() => memory.correctFact(alice, id, new Date(Number.NaN), 'r', owner))).toEqual(['MEMORY_INVALID_REQUEST', undefined])
+
+    // Absent fact
+    expect(await failure(() => memory.correctFact(alice, ghost, day(5), 'r', owner))).toEqual(['MEMORY_FACT_NOT_FOUND', ghost])
+
+    // Foreign resident fact
+    expect(await failure(() => memory.correctFact(bob, id, day(5), 'r', owner))).toEqual(['MEMORY_FACT_NOT_FOUND', id])
+
+    // Future instant (before validFrom)
+    expect(await failure(() => memory.correctFact(alice, id, day(2), 'r', owner))).toEqual(['MEMORY_FACT_NOT_FOUND', id])
+
+    // Successful correction
+    await memory.correctFact(alice, id, day(5), 'human corrected', owner)
+    const row = inspect(path).prepare('SELECT invalid_at, invalidated_by, invalid_reason FROM facts WHERE id = ?').get(id)
+    expect(row).toMatchObject({ invalid_at: day(5).getTime(), invalidated_by: 'human:owner', invalid_reason: 'human corrected' })
+
+    // Inactive fact (already invalidated)
+    expect(await failure(() => memory.correctFact(alice, id, day(6), 'again', owner))).toEqual(['MEMORY_FACT_NOT_FOUND', id])
+  })
 })
 
 describe('supersession', () => {

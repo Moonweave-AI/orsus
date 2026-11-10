@@ -1051,6 +1051,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ForgetRequest: 'resident.md',
   ProvisionRequest: 'resident.md',
   ResidentId: 'resident.md',
+  ResidentThreadRecord: 'resident.md',
   ResidentView: 'resident.md',
   ResidentChangeListener: 'resident.md',
   TopicKey: 'resident.md',
