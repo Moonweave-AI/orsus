@@ -9,13 +9,19 @@ export interface SpacePalettePage {
   /** Stable display key for this result. */
   readonly key: string
   readonly title: string
-  /** Open the page through Space navigation. @returns true if the result was still authorized. */
+  /**
+   * Open the page through Space navigation.
+   * @returns true if the result was still authorized.
+   */
   open(): boolean
 }
 
 /** Read-only search projection owned by the active Space screen. */
 export interface UiSpaceSearch {
-  /** Read searchable page titles. @returns titles in the active authorized Space. */
+  /**
+   * Read searchable page titles.
+   * @returns titles in the active authorized Space.
+   */
   pages(): readonly SpacePalettePage[]
   /**
    * Observe changes in available pages or current Space identity.
