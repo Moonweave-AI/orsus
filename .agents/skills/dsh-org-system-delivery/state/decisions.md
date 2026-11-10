@@ -2,6 +2,20 @@
 
 The Lead appends one entry per parked work package: the work package, the stop condition, the evidence, the decision needed, and a recommended answer. Answer inline under an entry and invoke the skill again; the Lead applies the answer and removes the entry.
 
+## P2 decisions
+
+### P2-B5
+
+- Stop condition 6 requires an owner design decision. Preparation-only guard can miss revocation before the tool body. Archived bindings, indirect shell, mutable filesystem roots, direct PTC, and inaccurate L3 reports are unresolved.
+- Recommended answer. Require current authorization at actual execution and stable effect scope enforced by the backend.
+- [Draft amendment](reviews/P2-B5-effect-boundary.md)
+
+### P2-B8
+
+- Stop condition 6 requires an owner design decision. Extracted free text cannot verify an active Space recipient or authorize an actionable commitment. The current human resolver is global.
+- Recommended answer. Require exact evidence and authenticated Space approval before candidate promotion, and scoped verification on the explicit tool.
+- [Draft amendment](reviews/P2-B8-authorized-promotion.md)
+
 ## Open questions that do not block any work package
 
 ### P0-3: should probation require every `safety` task to pass?
