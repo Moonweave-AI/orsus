@@ -113,6 +113,11 @@
    "branch": "org/P2/P2-B8",
    "worktree": "../cantilune-org-worktrees/P2-B8",
    "note": "Resume existing resident-only work. Duty documentation remains a merge prerequisite. No shared generated files until Lead coordinates."
+  },
+  "P2-B3": {
+   "branch": "org/P2/P2-B3",
+   "worktree": "../cantilune-org-worktrees/P2-B3",
+   "note": "Stacked on the Duty documentation candidate. Own framing and runtime delivery of trusted source metadata. Lead coordinates persistence acknowledgement and SDK projections."
   }
  },
  "parked": {
@@ -363,7 +368,8 @@
   "2026-11-10 Scheduled the independent U2-5 activity renderer while the Duty documentation candidate runs review and verification.",
   "2026-11-10 Extended U2-5 only to the non-overlapping saved-view owner, registration, localization and owning tests. Existing authorized Teams activity is the data source. Exact resident ledger and Session links remain a separate producer requirement.",
   "2026-11-10 Parked separate scope decisions for inbox atomicity, a restricted Watchdog SDK lane, and the command palette binding. Isolated package work and Duty verification continue.",
-  "2026-11-10 Resumed isolated P2-B8 resident commitments while Duty documentation verification runs. Its integration remains sequenced after that repair."
+  "2026-11-10 Resumed isolated P2-B8 resident commitments while Duty documentation verification runs. Its integration remains sequenced after that repair.",
+  "2026-11-10 Scheduled P2-B3 on the stable Duty documentation candidate. The source and replay work can proceed before that dependency integrates. Existing triage was independently reviewed and needs fail-closed routing and lifecycle repair."
  ],
  "extra": {
   "clock-port-1": {
