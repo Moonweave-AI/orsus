@@ -1,0 +1,83 @@
+/** Space board view Web dictionaries. */
+
+/** Locale namespace owned by the Space board view. */
+export const BOARD_NS = 'space-board'
+
+/** Simplified Chinese dictionary and key source. */
+export const zh = {
+  'board.label': '看板视图',
+  'board.title': '标题',
+  'board.untitled': '未命名',
+  'board.empty': '此视图没有记录。',
+  'board.count': '{count} 条记录',
+  'board.columnCount': '{name}，{count} 条记录',
+  'board.columnBy': '列依据',
+  'board.swimlaneBy': '泳道依据',
+  'board.swimlaneNone': '无泳道',
+  'board.noValue': '无值',
+  'board.unassigned': '未指派',
+  'board.wipLimit': 'WIP 上限',
+  'board.wipOverflow': '已超出 WIP 上限 {limit}',
+  'board.wipIndicator': '{count}/{limit}',
+  'board.assignShelf': '指派成员',
+  'board.dragCardToAssign': '拖动卡片至成员头像以指派',
+  'board.assignSuccess': '已指派给 {name}',
+  'board.awaitingConfirmation': '等待确认',
+  'board.executionNotice': '拖给 Agent 后等待确认，不自动执行',
+  'board.saveFailed': '无法保存更改，已保留原值。',
+  'board.saveDismiss': '关闭提示',
+  'board.swimlaneToggle': '{name}，{count} 条记录',
+  'board.system.status': '状态',
+  'board.system.assignee': '负责人',
+  'status.draft': '草稿',
+  'status.queued': '排队中',
+  'status.running': '运行中',
+  'status.waiting': '等待中',
+  'status.paused': '已暂停',
+  'status.failed': '失败',
+  'status.rework': '返工',
+  'status.review': '待评审',
+  'status.done': '已完成',
+  'status.cancelled': '已取消',
+} satisfies Record<string, string>
+
+/** Space board view locale key union. */
+export type SpaceBoardKey = keyof typeof zh
+
+/** English dictionary checked against the Chinese key set. */
+export const en = {
+  'board.label': 'Board view',
+  'board.title': 'Title',
+  'board.untitled': 'Untitled',
+  'board.empty': 'This view has no records.',
+  'board.count': '{count} records',
+  'board.columnCount': '{name}, {count} records',
+  'board.columnBy': 'Column by',
+  'board.swimlaneBy': 'Swimlane by',
+  'board.swimlaneNone': 'No swimlanes',
+  'board.noValue': 'No value',
+  'board.unassigned': 'Unassigned',
+  'board.wipLimit': 'WIP limit',
+  'board.wipOverflow': 'Exceeded WIP limit of {limit}',
+  'board.wipIndicator': '{count}/{limit}',
+  'board.assignShelf': 'Assign member',
+  'board.dragCardToAssign': 'Drag card to member avatar to assign',
+  'board.assignSuccess': 'Assigned to {name}',
+  'board.awaitingConfirmation': 'Awaiting confirmation',
+  'board.executionNotice': 'Assigned to agent. Awaiting confirmation before execution.',
+  'board.saveFailed': 'The change was not saved. The previous value is kept.',
+  'board.saveDismiss': 'Dismiss',
+  'board.swimlaneToggle': '{name}, {count} records',
+  'board.system.status': 'Status',
+  'board.system.assignee': 'Assignee',
+  'status.draft': 'Draft',
+  'status.queued': 'Queued',
+  'status.running': 'Running',
+  'status.waiting': 'Waiting',
+  'status.paused': 'Paused',
+  'status.failed': 'Failed',
+  'status.rework': 'Rework',
+  'status.review': 'In review',
+  'status.done': 'Done',
+  'status.cancelled': 'Cancelled',
+} satisfies Record<SpaceBoardKey, string>
