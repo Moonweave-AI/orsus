@@ -122,7 +122,7 @@
   "U2-5": {
    "branch": "org/P2/U2-5",
    "worktree": "../cantilune-org-worktrees/U2-5",
-   "note": "Implement activity renderer and owning tests. Lead serializes any shared registration, metadata and generated surfaces."
+   "note": "Activity renderer owns the saved-view wiring in ui-space SpaceViewSlot, SpacePage, SpaceTeamActivity, SpaceDatabaseView, view creation and locales, plus client-ui-space-views renderer registration, package docs and owning tests. Use existing authorized Teams resource. Ledger and Session targets require verified producer data."
   }
  },
  "parked": {},
@@ -329,7 +329,8 @@
   "2026-11-10 Lead (session d89f5c) resumed after the owner chose 'Accept, continue P2'. Merged the U1-5 review-fix round: facts load-more retry fixed with an attempt counter and a Retry button on every failed page, focus management, resident-switch loading state, duplicate-draft guard, matrix overflow; independent review had returned NEEDS CHANGES on the first U1-5 version, which another actor had merged earlier with a log entry saying review approved. Package specs 46/46 on integration; the builder reported typecheck 5/5, build:artifacts and build:check green. The same builder reported doc-sync 38/43 on integration with five failures from the duty package merged in P2-B1 (doc graphs, cordis catalog, export jsdoc, persistence catalog, persistence type history). G1 was recorded as passed by another actor and the owner accepted it; the Lead did not re-run the G1 checks (full test:coverage with the ratchet verifier, 43-gate doc-sync) and the 'doc-sync 21 gates' in the G1 entry is test:docs, not doc-sync.",
   "2026-11-10 Started P2 builders: P2-B5 autonomy, P2-B6 human-inbox, P2-B9 watchdog and U2-4 command palette (each in an existing worktree that held an unfinished earlier attempt), plus duty-docs-fix. Held back until duty-docs-fix merges: P2-B2, P2-B3, P2-B4 (all inside packages/experimental/duty) and P2-B8 (resident commitments); P2-B2 already has a commit on its own branch from an earlier worker. U2-5 (activity view) is ready but not started. Integration doc-sync after the U1-5 merge: 37/43 (doc graphs, cordis catalog, export jsdoc, persistence type history, persistence catalog from P2-B1, plus one commit hash in this log, now removed).",
   "2026-11-10 Owner transferred sole Lead responsibility to the current delivery chat. Resumed the four unfinished worktrees without discarding their edits. The Duty documentation candidate enters independent review.",
-  "2026-11-10 Scheduled the independent U2-5 activity renderer while the Duty documentation candidate runs review and verification."
+  "2026-11-10 Scheduled the independent U2-5 activity renderer while the Duty documentation candidate runs review and verification.",
+  "2026-11-10 Extended U2-5 only to the non-overlapping saved-view owner, registration, localization and owning tests. Existing authorized Teams activity is the data source. Exact resident ledger and Session links remain a separate producer requirement."
  ],
  "extra": {
   "clock-port-1": {
