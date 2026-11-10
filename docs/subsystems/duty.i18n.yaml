@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for duty.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/duty.md
+/duty-admission:
+  en: ca91eeeb420e7be5
+  zh: 18f13a8778ed7b6c
+/duty-admission/events-and-sources:
+  en: bec385fe64f2567a
+  zh: 01548f4988022815
+/duty-admission/admission-pipeline:
+  en: dfcf4f9a235a0387
+  zh: b0f6f24431b237fb
+/duty-admission/decisions:
+  en: 9382e26e67a2540e
+  zh: 3429dc1496748ee8
+/duty-admission/ledger:
+  en: babe4431c171de1c
+  zh: f149bae845b746f2
+/duty-admission/pause-and-resume:
+  en: 4e827878e5f93d7a
+  zh: 39f711e2ee93b937
+/duty-admission/failures:
+  en: dc0f6f09888bd9d9
+  zh: fa8024b1d200476a
+/duty-admission/configuration:
+  en: dfd73dbe1b685aef
+  zh: 3ba52899686f4435

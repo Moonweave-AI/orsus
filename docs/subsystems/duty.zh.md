@@ -1,0 +1,135 @@
+# Duty 准入
+
+[English](duty.md) | 中文
+
+Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收来自已注册 `TriggerSource` 或直接调用方的 `TriggerEvent`，让每个事件经过六阶段准入管线，并在返回决定前将其记录到 `duty_ledger`。[常驻 agent Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)记录设计，[包契约](../../packages/experimental/duty/README.zh.md)记录配置与限制。Duty 来自[常驻 agent](resident.zh.md)的章程，激活会打开一个常驻工作线程。
+
+## 事件与触发源
+
+`TriggerEventId` 是字符串 [brand](core.zh.md#branded-ids)。`TriggerEvent` 带有 `kind`、产生它的 `origin`（`source` 与可选的 `ref`）、`trust` 级别（`verified`、`internal` 或 `untrusted`）、`dedupeKey`、`occurredAt` 时刻，以及内容块 `payload`。可选的 `targets` 指明要评估的常驻 agent，`topicHint` 用于生成线程主题键。服务在接收事件时校验 `trust`。
+
+`TriggerSource` 有 `kind`、`describe()` 文本与 `start(emit)`，后者返回停止该触发源的函数。`registerSource` 立即启动触发源，把它发出的每个事件转交给 `deliver` 且不等待决定，并返回一个释放函数。该注册同时是一个 Cordis effect，因此释放插件会停止触发源。重复注册同一个触发源对象会抛出 code 为 `DUTY_SOURCE_EXISTS` 的 `DutyError`。
+
+## 准入管线
+
+`deliver(event)` 按顺序运行各阶段，并在第一次丢弃或推迟时停止。它按阶段名（`normalize`、`route`、`rule-filter`、`triage`、`admission`、`execute`）收集 `StageRecord` 结果（`pass`、`skip`、`drop`、`defer` 或 `coalesce`），并将其与决定一同写入账本。
+
+1. **normalize。** 缺少 id、kind、origin source、有效 trust 级别、字符串 `dedupeKey`、有效 `occurredAt` 日期或数组 payload 的事件，以 `invalid-event` 丢弃。
+2. **route。** `targets` 非空时只考虑这些常驻 agent；否则考虑所有未归档的常驻 agent。当 duty 的某个触发规格的 `kind` 等于事件 kind，且规格 `config` 中的每个 `source`、`ref` 与 `topicHint` 键分别等于事件的 origin source、origin ref 与 topic hint 时，该 duty 成为候选。`config` 的其他键被忽略。没有候选则以 `no-route` 丢弃事件。管线只评估第一个候选；其余候选没有阶段记录，也没有账本条目。
+3. **rule-filter。** 对（常驻 agent，duty）这一对依次检查：同一 `dedupeKey` 在 duty 的 `cooldownMs` 内已被准入，以 `duplicate` 丢弃；任何准入发生在 `cooldownMs` 内，以 `cooldown` 丢弃；时刻落在章程静默时段窗口内，则推迟；`maxActivationsPerDay` 与已配置的 `globalDailyActivationCap` 以 `daily-cap` 丢弃。上限为 0 表示关闭该检查。日期按 UTC 日期计算。
+4. **triage。** 没有通过 `setTriageHandler` 注册处理器时，该阶段为 `skip`。否则处理器收到一个 `TriageCandidate`，服务读取返回的第一个 `TriageDecision`。`act: false`，或处理器抛出异常，以 `triage-noop` 丢弃。返回的 `topicKey` 取代 duty 模板生成的键。
+5. **admission。** 依次检查：`'all'` 或该常驻 agent 存在已存储的暂停记录，以 `paused` 丢弃；章程 `budget.dailyTokenLimit` 已用尽，以 `token-cap` 丢弃；打开的工作线程数已达 `maxConcurrentThreads`，以 `concurrency-limit` 丢弃。服务从不记录 token 用量，因此不会产生 `token-cap`。
+6. **execute。** 主题键是 triage 返回的键，或把 `{dutyId}`、`{kind}`、`{topicHint}` 与 `{dedupeKey}` 代入后的 duty `topicKey.template`。`openThread` 打开或恢复线程。当该 Agent 空闲且 `ctx.memory` 可用时，服务按 payload 中各文本块拼接后的文本召回最多 `memoryRecallLimit` 条事实，并把它们作为一条以 `[resident:memory]` 开头的用户消息注入。召回失败会被忽略，也不会被记录。随后 payload 通过 `followup` 排入队列，消息来源为 `duty-trigger` 并携带事件 origin。Agent 正在运行时得到 `coalesced`，空闲时得到 `activated`。两者都会记录去重时间与第 3 阶段读取的激活计数。
+
+推迟的决定还会设置一个内存中的定时器，在静默时段窗口结束时用同一事件再次调用 `deliver`。定时器、去重时间与激活计数只存在于内存中，重启后清空。
+
+## 决定
+
+`AdmissionDecision` 是以 `decision` 为判别字段的联合类型：
+
+| `decision` | `eventId` 之外的字段 | 含义 |
+|---|---|---|
+| `activated` | `residentId`、`dutyId`、`topicKey`、`sessionId` | 触发消息送入了空闲线程。 |
+| `coalesced` | 与 `activated` 相同 | 触发消息送入了已在运行的线程。 |
+| `deferred` | `residentId`、`dutyId`、`until`、`reason: 'quiet-hours'` | 在 `until` 重新投递。 |
+| `dropped` | `reason: DropReason`，可选 `residentId`、`dutyId`、`message` | 没有触及任何线程。 |
+
+`DropReason` 为 `invalid-event`、`no-route`、`duplicate`、`cooldown`、`daily-cap`、`token-cap`、`concurrency-limit`、`paused` 或 `triage-noop`。
+
+## 账本
+
+`duty_ledger` 领域（版本 1）有以记录 id 为键的 `ledger` 表和以目标为键的 `paused_targets` 表。返回准入决定的调用会追加一条 `DutyLedgerRecord`，其中包含事件 id、已路由时的常驻 agent 与 duty、`occurredAt`、各阶段结果、计时信息和决定。如果打开工作线程或将消息排入队列时抛出异常，`deliver` 会在写入记录前拒绝。消息排入队列后，存储故障也可能导致调用拒绝。可选字段 `triageRef` 和 `cost` 未设置。写入记录时也会按 `createdAt` 清理早于 `ledgerRetentionDays` 的条目。
+
+`ledger(resident, range)` 按从新到旧返回该常驻 agent 的记录，范围由可选的 `since`、`until` 与 `limit`（默认 100）限定。没有常驻 agent 的记录（例如 `invalid-event` 或 `no-route` 丢弃）不会被任何常驻 agent 查询返回。
+
+## 暂停与恢复
+
+`pause(target, reason, actor)` 在目标键下存储一条 `StoredPauseRecord`，`resume(target, actor)` 删除它。`PauseTarget` 为 `'all'`、`ResidentId`、`{ kind: 'resident', id }` 或 `{ kind: 'circle', id }`。当 `'all'` 或该常驻 agent 存在记录时，`isPaused(resident)` 为真。circle 记录会被存储，但从不被查询。`actor` 是 `MemberRef`，由[常驻 agent](resident.zh.md) 类型定义；`pause` 存储它，`resume` 忽略它。
+
+## 失败
+
+`DutyError` 带有 `code`，以及它所涉及的可选 `resident`、`duty` 与 `event`。code 为 `DUTY_INVALID_EVENT`、`DUTY_NOT_FOUND`、`DUTY_RESIDENT_NOT_FOUND`、`DUTY_STORE_INVALID` 与 `DUTY_SOURCE_EXISTS`；目前服务只抛出 `DUTY_SOURCE_EXISTS`。
+
+## 配置
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `triageModel` | 必填 | 低成本模型路由；加载时校验。没有阶段读取它。 |
+| `heartbeatMinutes` | `30` | 已校验；没有阶段读取它。 |
+| `heartbeatJitterMinutes` | `5` | 已校验；没有阶段读取它。 |
+| `globalDailyActivationCap` | `400` | 每个 UTC 日所有 duty 的准入总数。 |
+| `digestOnlyDays` | `14` | 已校验；没有阶段读取它。 |
+| `maxConcurrentThreads` | `2` | 每个常驻 agent 打开的工作线程数。 |
+| `ledgerRetentionDays` | `90` | 账本保留天数。 |
+| `memoryRecallLimit` | `10` | 冷激活时召回的事实数。 |
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxduties--dutyservice"></a>
+
+### `ctx.duties` — `DutyService`
+
+Public service interface provided at `ctx.duties`.
+
+```ts cordis-catalog
+/**
+ * Register a trigger source as an effect.
+ * @param source - source instance to start and observe.
+ * @returns unregister disposer that stops the source.
+ */
+registerSource(source: TriggerSource): () => void
+
+/**
+ * Submit an event to the admission pipeline.
+ * @param event - incoming trigger event.
+ * @returns final admission decision.
+ */
+deliver(event: TriggerEvent): Promise<AdmissionDecision>
+
+/**
+ * Read duty ledger records for a resident within a date range.
+ * @param resident - resident whose ledger to query.
+ * @param range - optional time bounds and result limit.
+ * @returns matching ledger records, ordered newest first.
+ */
+ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>
+
+/**
+ * Pause admissions for a target.
+ * @param target - resident, circle, or 'all'.
+ * @param reason - human-readable pause reason.
+ * @param actor - member who commanded the pause.
+ */
+pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void>
+
+/**
+ * Resume admissions for a paused target.
+ * @param target - resident, circle, or 'all'.
+ * @param actor - member who commanded the resume.
+ */
+resume(target: PauseTarget, actor: MemberRef): Promise<void>
+
+/**
+ * Check whether admissions are paused for a resident.
+ * @param target - resident to check.
+ * @returns true if paused individually or via 'all'.
+ */
+isPaused(target: ResidentId): boolean
+
+/**
+ * Configure an optional triage handler (expanded in P2-B2).
+ * @param handler - custom triage evaluation function, or undefined for default pass-through.
+ */
+setTriageHandler(handler?: TriageHandler): void
+```
+
+Types: [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/duty/src/types.ts`](../../packages/experimental/duty/src/types.ts)
+<!-- END GENERATED cordis-surface -->
