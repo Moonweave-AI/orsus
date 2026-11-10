@@ -2,7 +2,7 @@
  "version": 1,
  "integrationBranch": "org/integration",
  "base": "moonweave/agent-harness",
- "phase": "P1",
+ "phase": "P2",
  "done": [
   "P0-1",
   "P0-2",
@@ -90,7 +90,8 @@
   "U1-6",
   "P1-B10",
   "U1-5",
-  "P1-Q1"
+  "P1-Q1",
+  "P2-B1"
  ],
  "inProgress": {},
  "parked": {},
@@ -99,6 +100,7 @@
   "G1": "passed (all criteria verified 2026-11-10)"
  },
  "log": [
+  "2026-11-10 P2-B1 merged: duty admission pipeline and trigger registry in @moonweaveai/dsh-experimental-duty; 6-stage admission pipeline (route, rule-filter, quiet-hours, triage, admission-check, execute), 5-field cron quiet hours evaluation with timezone support, cooldowns and caps, trigger source registry with scoped effect disposers, memory recall injection, and queryable SQLite/KvTable admission ledger; 100% per-file test coverage (28/28 tests passed), 0 oxlint errors/warnings, build:artifacts, build:check, and 21 test:docs gates passed; independent review approved (APPROVED); merged into org/integration and pushed.",
   "2026-11-09 U1-4 merged: Board view renderer in client-ui-space-views with status columns, swimlanes, WIP overflow alerts, drag-to-column, drag-to-assign avatar with execution confirmation; 100% per-file coverage on all board source files, 102/102 tests passed, 0 oxlint warnings/errors, 21 doc-sync gates passed; independent review approved (READY FOR MERGE).",
   "2026-11-08 bootstrap complete: org/integration pushed; doc checks (note-format, note-classification, translation-pairing, md-links, doc-refs) passed; started P0-3 P0-5 P1-B1 P1-B5 U1-1",
   "2026-11-08 P0-3 merged: reviewer approved after fixes; verify-agent-note-format, -classification, verify-translation-pairing, verify-md-links, verify-doc-refs passed on org/integration after merge. Also: design-note ts blocks marked ignore-check (doc-typecheck), probationPassRate added to identifiers.md, workforce note probation wording aligned. Builders re-spawned twice after rate-limit and connection errors.",
