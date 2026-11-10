@@ -114,11 +114,7 @@ describe('Duty Admission Subsystem', () => {
     })
 
     const residentServiceMock: Partial<ResidentService> = {
-      get: (id: ResidentId) => {
-        const res = mockResidents.get(id)
-        if (!res) throw new Error(`Resident not found: ${id}`)
-        return res
-      },
+      get: (id: ResidentId) => mockResidents.get(id),
       list: () => [...mockResidents.values()],
       threads: (id: ResidentId) => mockThreads.get(id) ?? [],
       openThread: async (id: ResidentId, topic: TopicKey) => {
@@ -734,6 +730,12 @@ describe('Duty Admission Subsystem', () => {
   }) => {
     const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', cooldownMs, dutyCap)])
     mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    const secondResident = releaseByFailure ? residentB : residentA
+    if (releaseByFailure) {
+      mockResidents.set(residentB, {
+        ...mockResidents.get(residentA)!, id: residentB, charter: { ...charter, residentId: residentB },
+      })
+    }
     await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage', globalDailyActivationCap: globalCap }))
     const triage = Promise.withResolvers<undefined>()
     const entered = Promise.withResolvers<undefined>()
@@ -763,6 +765,7 @@ describe('Duty Admission Subsystem', () => {
       ...firstEvent,
       id: TriggerEventId('ev-concurrent-2'),
       dedupeKey: reason === 'duplicate' ? 'shared' : 'different',
+      targets: [secondResident],
     }
     const first = ctx.duties.deliver(firstEvent)
     const firstResult = releaseByFailure
@@ -787,8 +790,38 @@ describe('Duty Admission Subsystem', () => {
     }
     await expect(ctx.duties.deliver(secondEvent)).resolves.toMatchObject({ decision: 'dropped' })
     expect(followupMessages).toHaveLength(1)
-    const ledger = await ctx.duties.ledger(residentA)
+    const ledger = await ctx.duties.ledger(secondResident)
     expect(ledger.filter(row => row.decision.decision === 'coalesced')).toHaveLength(1)
+  })
+
+  it('charges held activations to their admission day across midnight', async () => {
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 1)])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage', globalDailyActivationCap: 1 }))
+    const entered = Promise.withResolvers<undefined>()
+    const threadReady = Promise.withResolvers<undefined>()
+    const openThread = ctx.residents.openThread
+    vi.spyOn(ctx.residents, 'openThread').mockImplementationOnce(async (id, topic) => {
+      entered.resolve(undefined)
+      await threadReady.promise
+      return openThread(id, topic)
+    })
+    const firstEvent: TriggerEvent = {
+      id: TriggerEventId('old-day'), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+      dedupeKey: 'old-day', occurredAt: clock.now(), payload: [], targets: [residentA],
+    }
+    const first = ctx.duties.deliver(firstEvent)
+    try {
+      await entered.promise
+      await clock.advance(14 * 60 * 60 * 1000)
+      await expect(ctx.duties.deliver({ ...firstEvent, id: TriggerEventId('new-day') }))
+        .resolves.toMatchObject({ decision: 'activated' })
+    } finally {
+      threadReady.resolve(undefined)
+      await expect(first).resolves.toMatchObject({ decision: 'activated' })
+    }
+    await expect(ctx.duties.deliver({ ...firstEvent, id: TriggerEventId('new-day-extra') }))
+      .resolves.toMatchObject({ decision: 'dropped', reason: 'daily-cap' })
   })
 
   it('evaluates daily token limits during admission check', () => {
@@ -840,6 +873,34 @@ describe('Duty Admission Subsystem', () => {
     const charterNoLimit = createDummyCharter([], [], 0)
     const check = evaluateAdmissionCheck(residentA, { ...charterNoLimit, budget: {} }, () => false, ctx.residents, 2, 500)
     expect(check.outcome).toBe('pass')
+  })
+
+  it('leaves no redelivery timer if disposal starts during the quiet-hours ledger write', async () => {
+    const charter = createDummyCharter(
+      [createDummyDuty(dutyWatch)],
+      [{ cron: '0 22 * * *', durationMinutes: 480 }],
+    )
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    const nightClock = createFakeClock(new Date('2026-11-10T23:00:00.000Z'))
+    const schedule = vi.spyOn(nightClock, 'setTimeout')
+    const domain = await ctx.storageDomain.open(dutyDomainSpec)
+    const service = new DutyServiceImpl(ctx, domain, ctx.residents, {
+      clock: nightClock, globalDailyActivationCap: 3, maxConcurrentThreads: 2,
+      memoryRecallLimit: 10, ledgerRetentionDays: 0,
+    })
+    ctx.on('domain/changed', (change) => {
+      if (change.domain === 'duty_ledger' && change.table === 'ledger') service.dispose()
+    })
+    try {
+      const event: TriggerEvent = {
+        id: TriggerEventId('ev-deferral-disposed'), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+        dedupeKey: 'deferral', occurredAt: nightClock.now(), payload: [], targets: [residentA],
+      }
+      await expect(service.deliver(event)).resolves.toMatchObject({ decision: 'deferred', reason: 'quiet-hours' })
+      expect(schedule).not.toHaveBeenCalled()
+    } finally {
+      await domain.close()
+    }
   })
 
   it('clears active deferred quiet-hours timers on dispose', async () => {
@@ -1081,6 +1142,38 @@ describe('Duty Admission Subsystem', () => {
     if (decision.decision === 'dropped') {
       expect(decision.reason).toBe('concurrency-limit')
     }
+  })
+
+  it.each([
+    { scenario: 'returns a foreign result', reason: 'triage-noop', message: 'exact event and duty' },
+    { scenario: 'returns a reserved topic', reason: 'triage-noop', message: 'work thread topic' },
+    { scenario: 'removes the resident', reason: 'no-route', message: 'no longer available' },
+    { scenario: 'archives the resident', reason: 'no-route', message: 'no longer available' },
+    { scenario: 'removes the duty', reason: 'no-route', message: 'no longer available' },
+  ])('declines admission when triage $scenario', async ({ scenario, reason, message }) => {
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const event: TriggerEvent = {
+      id: TriggerEventId('triage-recheck'), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+      dedupeKey: 'triage-recheck', occurredAt: clock.now(), payload: [], targets: [residentA],
+    }
+    ctx.duties.setTriageHandler(async () => {
+      const resident = mockResidents.get(residentA)!
+      if (scenario === 'removes the resident') mockResidents.delete(residentA)
+      if (scenario === 'archives the resident') mockResidents.set(residentA, { ...resident, state: 'archived' })
+      if (scenario === 'removes the duty') {
+        mockResidents.set(residentA, { ...resident, charter: { ...resident.charter, duties: [] } })
+      }
+      return [{
+        eventId: scenario === 'returns a foreign result' ? TriggerEventId('foreign') : event.id,
+        dutyId: dutyWatch,
+        act: true,
+        ...(scenario === 'returns a reserved topic' ? { topicKey: TopicKey('triage:2026-11-10') } : {}),
+      }]
+    })
+    await expect(ctx.duties.deliver(event)).resolves.toMatchObject({
+      decision: 'dropped', reason, message: expect.stringContaining(message),
+    })
+    expect(followupMessages).toEqual([])
   })
 
   it('integrates triage handler decisions', async () => {
