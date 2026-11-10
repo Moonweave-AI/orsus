@@ -35,7 +35,6 @@ export const zh = {
   'item.command.sidebar': '切换侧边栏',
   'item.command.sidebar.desc': '展开或收起左侧导航',
   'item.search.session.desc': '会话',
-  'shortcut.open': '打开命令面板',
   'command.palette.label': '命令面板',
   'command.palette.description': '跳转、新建、运行命令或搜索',
 }
@@ -72,7 +71,6 @@ export const en: Record<keyof typeof zh, string> = {
   'item.command.sidebar': 'Toggle sidebar',
   'item.command.sidebar.desc': 'Show or hide the left navigation',
   'item.search.session.desc': 'Session',
-  'shortcut.open': 'Open command palette',
   'command.palette.label': 'Command palette',
   'command.palette.description': 'Jump, create, run a command, or search',
 }

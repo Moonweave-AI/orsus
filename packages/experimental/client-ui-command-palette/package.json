@@ -61,6 +61,7 @@
     "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
     "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-client-ui-space": "workspace:*",
     "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "clsx": "^2.1.1",

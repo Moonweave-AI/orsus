@@ -104,7 +104,7 @@ export class CommandPaletteService extends Service {
     if (this.store.getSnapshot().open) this.store.set(CLOSED)
   }
 
-  /** @returns whether the palette is open. */
+  /** Read the current presentation state. @returns whether the palette is open. */
   isOpen(): boolean {
     return this.store.getSnapshot().open
   }
@@ -133,7 +133,7 @@ export class CommandPaletteService extends Service {
     this.store.set({ ...this.store.getSnapshot(), selectedIndex: Math.max(0, index) })
   }
 
-  /** @returns rows matching the current filter and query, with shortcut keys resolved. */
+  /** Resolve current rows from the latest catalogs. @returns matches with effective shortcut keys. */
   getRows(): readonly PaletteRow[] {
     return this.buildRows(this.store.getSnapshot())
   }
@@ -203,7 +203,7 @@ export class CommandPaletteService extends Service {
     return this.store.subscribe(listener)
   }
 
-  /** @returns the current immutable state. */
+  /** Read the current presentation. @returns the current immutable state. */
   getSnapshot(): CommandPaletteView {
     return this.store.getSnapshot()
   }

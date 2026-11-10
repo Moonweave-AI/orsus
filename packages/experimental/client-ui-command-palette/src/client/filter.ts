@@ -55,7 +55,7 @@ export function filterItems(
 ): readonly PaletteItem[] {
   const parsed = parseQuery(query, filter)
   const inFilter = (item: PaletteItem): boolean => parsed.filter === 'all' || item.section === parsed.filter
-  const local = items.filter(item => item.section !== 'search' && inFilter(item))
+  const local = items.filter(item => (item.section !== 'search' || parsed.text !== '') && inFilter(item))
   const candidates: Candidate[] = local.flatMap(item => [
     { name: item.title, label: item.description ?? '', item },
     ...(item.keywords ?? []).map(name => ({ name, label: item.title, item })),

@@ -273,7 +273,7 @@ export class SpaceScreenStore {
       this.fail(created.error.message)
       return false
     }
-    this.screen = { ...this.screen, spaceId: created.value.space.id, pageId: null }
+    this.replace({ ...this.screen, spaceId: created.value.space.id, pageId: null })
     await this.refresh()
     return true
   }
@@ -288,7 +288,7 @@ export class SpaceScreenStore {
   }
 
   private async loadReferenceSelectSpace(spaceId: string): Promise<void> {
-    this.screen = { ...this.screen, spaceId, pageId: null, hits: null, resources: {} }
+    this.replace({ ...this.screen, spaceId, pageId: null, hits: null, resources: {} })
     await this.refresh()
   }
 

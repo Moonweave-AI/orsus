@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The command palette opens over the Web app from the keyboard and groups its rows into four sections: Navigate, Create, Commands, and Search. Navigate jumps to the Conversation or to any page listed in the sidebar, Create starts a new Session, Commands runs actions such as toggling the sidebar, and Search finds Sessions by title and matching message content. Other plugins add rows and asynchronous search sources through `ctx.commandPalette`. The palette registers a `/palette` action in the composer menu and shows each row's keys from the shortcut reference.
+The command palette opens over the Web app from the keyboard and groups its rows into four sections: Navigate, Create, Commands, and Search. Navigate jumps to the Conversation or to any page listed in the sidebar, Create starts a new Session, Commands runs actions available to the current Session, and Search finds authorized Space page titles and Session titles and messages. Other plugins add rows and asynchronous search sources through `ctx.commandPalette`. The palette registers a `/palette` action in the composer menu and shows each row's keys from the shortcut reference.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ The command palette opens over the Web app from the keyboard and groups its rows
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the package as a Web Client plugin. It has no configuration fields. Open the palette with Mod+Shift+P on Desktop, Mod+Alt+P on macOS or Windows Web, or `/palette` in the composer. The shortcut closes the palette while it is open. The keyboard shortcut reference lists the binding and lets you change it. Linux Web has no default palette binding.
+Enable the package as a Web Client plugin. It has no configuration fields. Open or close the palette with the existing Search sessions binding. Its defaults are Mod+K on Desktop and Mod+Alt+K on macOS and Windows Web. Linux Web leaves it unbound until configured. The keyboard reference lets you change the binding. You can also type `/palette` in the composer. The workspace Search button opens the sidebar search.
 
 The search field takes focus on open and focus returns to the previous control on close. Arrow Up and Arrow Down move the highlight and wrap, Enter runs the highlighted row, Tab and Shift+Tab switch the section pill, and Escape closes. Enter during IME composition does nothing. A leading `#`, `+`, `>`, or `?` limits the query to Navigate, Create, Commands, or Search. Typing ranks rows by title, description, and keywords. A row shows the effective keys of its shortcut command, so a rebound or removed key appears correctly. The dialog hides key hints in narrow or short windows.
 
@@ -54,7 +54,7 @@ ctx.inject(['commandPalette'], scope => {
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The built-in rows come from `PaletteHost`, built in `apply` from live services: `sidebar.panellist` entries and `ctx.layout` for navigation and the sidebar toggle, `ctx.uiWorkspace` for new and opened Sessions, `ctx.sessions` for Session search, and the `ctx.shortcuts` catalog for keys. A row exists only when its host operation does. Title matches come from the current Session list. Content matches use the Host Session search and include the matching excerpt. Both exclude blank and subagent Sessions and use the workspace hierarchy’s authorized view.
+The built-in rows come from `PaletteHost`, built in `apply` from live services: `sidebar.panellist` entries and `ctx.layout` for navigation and the sidebar toggle, `ctx.uiWorkspace` for new and opened Sessions, `ctx.sessions` for Session search, and the `ctx.shortcuts` catalog for keys. A row exists only when its host operation does. Title matches come from the current Session list. Content matches use the Host Session search and include the matching excerpt. Both exclude blank and subagent Sessions and use the workspace hierarchy’s authorized view. The Space plugin contributes titles from its currently authorized navigation view and withdraws them when access changes.
 
 | File | Role |
 |---|---|
@@ -94,9 +94,8 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Workspace search** — The `session.search` shortcut still opens the workspace search.
-- **No Space search** — the Space search and Space page jumps need a source from `ui-space`, which exposes no search service yet. The palette lists only Sessions and the sidebar pages.
-- **Composer commands are not listed** — `ui-commands` exposes registration but no enumeration, so the Commands section lists palette rows only; `/palette` is the reverse link.
+- **Space search** — Search matches page titles in the active Space. Searching page bodies requires a Host endpoint bound to the verified Space member.
+- **Commands** — The palette lists eligible client contributions. The composer handles Host commands and their argument inputs.
 
 <a id="dev-note"></a>
 ### Dev Note

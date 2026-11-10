@@ -17,6 +17,7 @@
     { "path": "../../client/ui-renderer" },
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-slots" },
+    { "path": "../../client/ui-space" },
     { "path": "../../client/ui-workspace" }
   ]
 }

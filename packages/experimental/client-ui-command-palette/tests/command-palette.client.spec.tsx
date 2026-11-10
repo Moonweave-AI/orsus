@@ -5,14 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import type { ShortcutCommand } from '@moonweaveai/dsh-client-shortcuts/client'
 import { apply as nodeApply } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { CommandPalette } from '../src/client/CommandPalette.tsx'
 import { CommandPaletteService, paletteOverlay } from '../src/client/service.ts'
 import { en, NS, zh } from '../src/client/locales.ts'
 import type { PaletteHost, PaletteItem } from '../src/client/types.ts'
-import { ShortcutRegistry } from '@moonweaveai/dsh-client-shortcuts/src/client/registry.ts'
 
 type SessionList = ReturnType<SlotTestRuntime['sessions']['list']['getSnapshot']>
 type SessionId = SessionList['ids'][number]
@@ -417,7 +415,7 @@ describe('Browser entry', () => {
   async function setup() {
     const { runtime } = await runtimeWithLocale('en', false)
     await runtime.declare({ 'shell.overlay': { kind: 'list', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' } })
-    const shortcuts: ShortcutCommand[] = []
+    let launcher: (() => void) | undefined
     interface RecordedCommand {
       name: string
       label?: () => string
@@ -426,11 +424,24 @@ describe('Browser entry', () => {
       ui: { kind: string; run?: () => void }
     }
     const commands: RecordedCommand[] = []
+    type PaletteCommand = ReturnType<SlotTestRuntime['ctx']['commandUi']['paletteCommands']>[number]
+    let paletteCommands: PaletteCommand[] = []
+    let refreshCommands = (): void => {}
+    const runPaletteCommand = vi.fn(() => true)
+    const updateCommands = (rows: PaletteCommand[]): void => { paletteCommands = rows; refreshCommands() }
+    type SpacePage = ReturnType<SlotTestRuntime['ctx']['uiSpaceSearch']['pages']>[number]
+    let spacePages: SpacePage[] = []
+    let refreshSpace = (): void => {}
+    const updatePages = (pages: SpacePage[]): void => { spacePages = pages; refreshSpace() }
     const layout = { selectPanel: vi.fn(), toggleSidebar: vi.fn() }
     const hidden = new Set<SessionId>()
     let refreshHierarchy = (): void => {}
     const uiWorkspace = {
       startSession: vi.fn(), openSession: vi.fn(),
+      registerSearchLauncher: (launch: () => void) => {
+        launcher = launch
+        return () => { launcher = undefined }
+      },
       sessionHierarchy: {
         getSnapshot: () => ({ hidden }),
         subscribe: (listener: () => void) => {
@@ -453,16 +464,33 @@ describe('Browser entry', () => {
     const ids = Object.values(byId).map(row => row.id)
     addSession('retained', { title: 'Retained fallback' })
     runtime.ctx.provide('shortcuts', {
-      register: (command: ShortcutCommand) => { shortcuts.push(command); return () => { shortcuts.splice(shortcuts.indexOf(command), 1) } },
       catalog: { getSnapshot: () => [{ id: 'session.new', keys: ['⌘', 'N'] }], subscribe: () => () => {} },
     })
     runtime.ctx.provide('layout', layout)
     vi.spyOn(runtime.sessions.list, 'getSnapshot').mockReturnValue({ ...runtime.sessions.list.getSnapshot(), byId, ids })
     const search = vi.spyOn(runtime.sessions, 'search').mockResolvedValue({ ok: true, value: { items: [], hasMore: false } })
     runtime.ctx.provide('uiWorkspace', uiWorkspace)
-    runtime.ctx.provide('commandUi', { register: (command: RecordedCommand) => { commands.push(command); return () => {} } })
+    runtime.ctx.provide('commandUi', {
+      register: (command: RecordedCommand) => { commands.push(command); return () => {} },
+      subscribeContributions: (listener: () => void) => {
+        refreshCommands = listener
+        return () => { refreshCommands = () => {} }
+      },
+      paletteCommands: () => paletteCommands,
+      runPaletteCommand,
+    })
+    runtime.ctx.provide('uiSpaceSearch', {
+      pages: () => spacePages,
+      subscribe: (listener: () => void) => {
+        refreshSpace = listener
+        return () => { refreshSpace = () => {} }
+      },
+    })
     const handle = await runtime.mount({ inject: [...inject], apply })
-    return { runtime, handle, shortcuts, commands, layout, uiWorkspace, search, hideSession }
+    return {
+      runtime, handle, launcher: () => launcher, commands, layout, uiWorkspace, search, hideSession,
+      updateCommands, runPaletteCommand, updatePages,
+    }
   }
 
   it('provides the service and wires built-in rows to the live host services', async () => {
@@ -571,26 +599,62 @@ describe('Browser entry', () => {
     expect(service.getSnapshot().searchResults).toEqual([])
   })
 
-  it('registers a shortcut that toggles the palette only in its own modal scope', async () => {
-    const { runtime, shortcuts } = await setup()
-    const command = shortcuts[0]
-    expect(command.id).toBe('commandPalette.open')
-    expect(command.label()).toBe('Open command palette')
-    expect(command.modals).toEqual(['command-palette'])
-    expect(Object.keys(command.defaults)).toHaveLength(5)
-    const linuxWeb = new ShortcutRegistry('web', 'linux')
-    const unregister = linuxWeb.register(command)
-    expect(linuxWeb.catalog.getSnapshot()).toEqual([expect.objectContaining({ id: command.id, binding: null })])
-    unregister()
-    const ctxArg = { modal: null } as Parameters<ShortcutCommand['resolve']>[0]
-    const open = command.resolve(ctxArg)
-    if (open.status !== 'handled') throw new Error('expected handled')
-    open.run()
+  it('updates registered commands, excludes its own action and hidden Sessions, and reveals a selected popup', async () => {
+    const { runtime, updateCommands, runPaletteCommand, hideSession, layout } = await setup()
+    const service = runtime.ctx.commandPalette
+    service.open({ filter: 'commands' })
+    hideSession('c' as SessionId)
+    updateCommands([
+      { name: 'theme', label: 'Theme', description: 'Set the theme', kind: 'popupSelect', sessionId: 'a' as SessionId },
+      { name: 'settings', label: 'Open settings', kind: 'action', sessionId: 'a' as SessionId },
+      { name: 'palette', label: 'Command palette', kind: 'action', sessionId: 'a' as SessionId },
+      { name: 'hidden', label: 'Hidden action', kind: 'action', sessionId: 'c' as SessionId },
+    ])
+    expect(service.getSnapshot().rows.map(row => row.title)).toEqual(['Toggle sidebar', 'Theme', 'Open settings'])
+    await service.selectItem('command:client:a:settings')
+    expect(runPaletteCommand).toHaveBeenCalledWith('settings', 'a')
+    expect(layout.selectPanel).not.toHaveBeenCalled()
+    service.open({ query: '>theme' })
+    runPaletteCommand.mockReturnValueOnce(false)
+    await service.executeCurrent()
+    expect(service.getSnapshot().runFailed).toBe(true)
+    await service.executeCurrent()
+    expect(runPaletteCommand).toHaveBeenCalledWith('theme', 'a')
+    expect(layout.selectPanel).toHaveBeenCalledWith(null)
+  })
+
+  it('finds Space titles and updates the visible results when the Space provider withdraws access', async () => {
+    const { runtime, updatePages } = await setup()
+    const open = vi.fn(() => true)
+    const service = runtime.ctx.commandPalette
+    updatePages([{ key: 'space:page', title: 'Project notes', open }])
+    service.open()
+    expect(service.getSnapshot().rows.some(row => row.id === 'search:space:page')).toBe(false)
+    service.setQuery('?Project notes')
+    expect(service.getSnapshot().rows.map(row => row.id)).toEqual(['search:space:page'])
+    open.mockReturnValueOnce(false)
+    await service.executeCurrent()
+    expect(service.getSnapshot().runFailed).toBe(true)
+    updatePages([])
+    expect(service.getSnapshot().rows).toEqual([])
+    await service.selectItem('search:space:page')
+    expect(open).toHaveBeenCalledOnce()
+    updatePages([{ key: 'space:page', title: 'Project notes', open }])
+    await service.executeCurrent()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(service.isOpen()).toBe(false)
+  })
+
+  it('toggles through the Workspace launcher and disposes the handoff', async () => {
+    const { runtime, handle, launcher } = await setup()
+    const launch = launcher()
+    if (launch === undefined) throw new Error('expected a registered search launcher')
+    launch()
     expect(runtime.ctx.commandPalette.isOpen()).toBe(true)
-    const close = command.resolve({ modal: 'command-palette' } as Parameters<ShortcutCommand['resolve']>[0])
-    if (close.status !== 'handled') throw new Error('expected handled')
-    close.run()
+    launch()
     expect(runtime.ctx.commandPalette.isOpen()).toBe(false)
+    await handle.dispose()
+    expect(launcher()).toBeUndefined()
   })
 
   it('registers the /palette action and the shell overlay, and removes the overlay on dispose', async () => {

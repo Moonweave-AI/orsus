@@ -1,7 +1,6 @@
 /** Browser entry point for the command palette plugin. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
@@ -9,6 +8,7 @@ import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type {} from '@moonweaveai/dsh-client-ui-commands/client'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import { CommandPalette } from './CommandPalette.tsx'
 import { en, NS, zh, type CommandPaletteKey } from './locales.ts'
 import { CommandPaletteService, paletteOverlay } from './service.ts'
@@ -41,7 +41,6 @@ const SESSION_CONTENT_RESULT_LIMIT = 8
 
 /**
  * Register dictionaries, the palette service, the open shortcut, the shell overlay and the `/palette` command.
- * The shortcut defaults to Mod+Shift+P because Mod+K already belongs to `session.search` in `ui-workspace`.
  * @param ctx - plugin-owned client context.
  */
 export function apply(ctx: ClientContext): void {
@@ -116,30 +115,45 @@ export function apply(ctx: ClientContext): void {
     },
   }), 'command-palette: Session content search')
 
-  ctx.effect(() => ctx.shortcuts.register({
-    id: 'commandPalette.open' as ShortcutCommandId,
-    label: () => t('shortcut.open'),
-    aliases: ['command palette', 'quick open', 'go to'],
-    defaults: {
-      'desktop:macos': { code: 'KeyP', modifiers: ['primary', 'shift'] },
-      'desktop:windows': { code: 'KeyP', modifiers: ['primary', 'shift'] },
-      'desktop:linux': { code: 'KeyP', modifiers: ['primary', 'shift'] },
-      'web:macos': { code: 'KeyP', modifiers: ['primary', 'alt'] },
-      'web:windows': { code: 'KeyP', modifiers: ['primary', 'alt'] },
-    },
-    regions: ['page', 'editable'],
-    modals: ['command-palette'],
-    resolve: ({ modal }) => ({
-      status: 'handled',
-      run: () => { if (modal === 'command-palette') service.close(); else service.open() },
-    }),
-  }), 'command-palette: shortcut')
+  ctx.effect(() => ctx.uiWorkspace.registerSearchLauncher(() => {
+    if (service.isOpen()) service.close()
+    else service.open()
+  }), 'command-palette: shortcut launcher')
 
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'command-palette', locale: NS, inject: () => overlay,
   }, CommandPalette))
 
+  ctx.inject(['uiSpaceSearch'], (scope: ClientContext) => {
+    const spaceSearch = scope.uiSpaceSearch
+    scope.effect(() => spaceSearch.subscribe(refresh), 'command-palette: Space access')
+    scope.effect(() => service.registerProvider(() => spaceSearch.pages().map(page => ({
+      id: `search:${page.key}`,
+      title: page.title,
+      section: 'search',
+      onSelect: () => {
+        if (!page.open()) throw new Error('Space page is unavailable')
+      },
+    }))), 'command-palette: Space pages')
+  })
+
   ctx.inject(['commandUi'], (scope: ClientContext) => {
+    const commandUi = scope.commandUi
+    scope.effect(() => commandUi.subscribeContributions(refresh), 'command-palette: client command changes')
+    scope.effect(() => service.registerProvider(() => commandUi.paletteCommands().flatMap((command) => {
+      if (command.name === 'palette' || hierarchy.getSnapshot().hidden.has(command.sessionId)) return []
+      return [{
+        id: `command:client:${command.sessionId}:${command.name}`,
+        title: command.label,
+        ...(command.description === undefined ? {} : { description: command.description }),
+        keywords: [`/${command.name}`],
+        section: 'commands',
+        onSelect: () => {
+          if (!commandUi.runPaletteCommand(command.name, command.sessionId)) throw new Error('Client command is unavailable')
+          if (command.kind === 'popupSelect') ctx.layout.selectPanel(null)
+        },
+      }]
+    })), 'command-palette: client commands')
     scope.effect(() => scope.commandUi.register({
       name: 'palette',
       label: () => t('command.palette.label'),
