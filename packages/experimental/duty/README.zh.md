@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.duties` 协调自主常驻智能体的准入管线。它注册触发源（如 Webhook 端点、定时 cron 作业、feed 监控器和电子邮件收件箱），将触发事件路由到常驻智能体的 duty 订阅，强制执行冷却时间、静默时段和每日上限，通过低成本模型评估对候选触发进行分流，将并发激活合并到现有线程中，并记录仅追加的准入账本。当常驻智能体需要基于策略的确定性外部与定时触发激活时，请选择此包。
+常驻 agent（智能体）可以响应已注册触发源发出的事件。Duty 准入将每个事件路由到第一个匹配的 duty，应用冷却时间、静默时段和激活上限，并打开或复用工作线程。账本记录服务返回的决定。
 
 ## 目录
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当 `ctx.residents` 中定义的常驻智能体必须在无需人工干预的情况下自主响应传入事件或定时职责时，请选择此包。它提供了结构化的 6 阶段准入管线（`normalize` -> `route` -> `rule-filter` -> `triage` -> `admission` -> `execute`），可防止失控的 token 消耗，遵循静默时段，合并重复事件，并在可查询账本中保持完全审计追踪。
+使用本包可以控制常驻 agent 何时响应传入事件。静默时段会推迟投递。服务会丢弃 duty 冷却时间内的重复事件，并将已准入的触发消息排入正在运行的线程。
 
 ### 最小配置
 
@@ -42,14 +42,14 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `triageModel` | *必填* | 用于第 4 阶段分流评估的低成本模型标识符。 |
-| `heartbeatMinutes` | `30` | 常驻智能体心跳评估之间的默认间隔分钟数。 |
-| `heartbeatJitterMinutes` | `5` | 应用于心跳的随机抖动，避免惊群效应峰值。 |
-| `globalDailyActivationCap` | `400` | 所有常驻智能体在一天内允许准入的 duty 激活总量硬顶。 |
-| `digestOnlyDays` | `14` | 常驻智能体创建后的天数，在此期间外部通信被摘要投递取代。 |
+| `triageModel` | *必填* | 加载时校验的模型路由。分流由单独注册的处理器执行。 |
+| `heartbeatMinutes` | `30` | 预留的心跳间隔，单位为分钟。 |
+| `heartbeatJitterMinutes` | `5` | 预留的心跳抖动，单位为分钟。 |
+| `globalDailyActivationCap` | `400` | 所有常驻 agent 每个 UTC 日的配置准入上限。并发准入可能在各自记录激活前读到相同的进程内计数。 |
+| `digestOnlyDays` | `14` | 预留的仅摘要投递时长，单位为天。 |
 | `maxConcurrentThreads` | `2` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
 | `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |
-| `memoryRecallLimit` | `10` | 激活时检索并注入到线程上下文中的最大相关记忆事实数。 |
+| `memoryRecallLimit` | `10` | 空闲线程收到触发消息时召回的事实数上限。 |
 
 ### 使用服务
 
@@ -73,9 +73,9 @@ kind: "package-reference"
 1. **规范化 (Normalize)：** 字段缺失或无效的事件以 `invalid-event` 丢弃。
 2. **路由 (Route)：** 事件按 duty 触发器 kind 匹配显式目标，或所有未归档的常驻智能体。只评估第一个候选。
 3. **规则过滤 (Rule Filter)：** 应用去重、冷却、静默时段（推迟到窗口结束）以及 duty 与全局每日激活上限。
-4. **分流 (Triage)：** 通过 `setTriageHandler` 设置的处理器决定是否采取行动，并可提供主题键。`triageModel` 已校验但未被读取。
-5. **准入检查 (Admission Check)：** 校验暂停状态、常驻智能体每日 token 限制以及 `maxConcurrentThreads`。
-6. **执行 (Execution)：** 通过 `ctx.residents.openThread` 解析或打开常驻工作线程，在冷启动时通过 `ctx.memory.recall` 检索相关记忆，并通过 `agent.followup` 传递消息。
+4. **分流。** 通过 `setTriageHandler` 设置的处理器决定是否采取行动，并可提供主题键。没有注册处理器时跳过该阶段。
+5. **准入检查。** 应用暂停规则和打开的工作线程数上限。Token 统计见[已知限制与延期工作](#known-limitations-and-deferred-work)。
+6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将事件 payload 排入队列。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -86,20 +86,20 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-间接通过投递到常驻线程的触发消息以及激活时召回的记忆发挥作用。
+间接通过准入的事件内容以及为常驻空闲线程召回的相关事实发挥作用。
 
 #### KV Cache 影响
 
-本包不贡献其专有的提示文本。使用方拥有准入的消息和召回的记忆上下文。
+Duty 准入按原样将事件 payload 排入队列。召回得到事实时，本包会另加一条以 `[resident:memory]` 开头并写入日志的消息。准入的内容和召回的事实会计入请求 token，并可能影响缓存复用。
 
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-这些是当前包的约束，不是任务积压列表：
+这些限制适用于 Duty 准入插件。
 
-- **独立分流会话运行器延期** —— 分流评估当前为内联执行；批处理分流会话运行器已排期至 `P2-B2`。
-- **外向摘要聚合** —— 处于 `digestOnlyDays` 内的常驻智能体将通过已排期至 `P2-B4` 的摘要聚合器路由外向通知。
+- **Token 统计。** 服务缺少 token 用量统计，因此每日 token 上限未生效。
+- **可选集成。** 分流需要注册处理器。心跳和摘要设置仅参与配置校验。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/duty.md
 /duty-admission:
-  en: c0190f0fa1b07fd7
-  zh: 33666101ec972518
+  en: ca91eeeb420e7be5
+  zh: 18f13a8778ed7b6c
 /duty-admission/events-and-sources:
-  en: a840a036e0ebeca3
-  zh: 8506b63948aca9b9
+  en: bec385fe64f2567a
+  zh: 01548f4988022815
 /duty-admission/admission-pipeline:
-  en: 562acb0fe84aa814
-  zh: be6edb70ba4bfa87
+  en: dfcf4f9a235a0387
+  zh: b0f6f24431b237fb
 /duty-admission/decisions:
   en: 9382e26e67a2540e
   zh: 3429dc1496748ee8
 /duty-admission/ledger:
-  en: 4f9e19b580ff6e34
-  zh: 0a844361feb57463
+  en: babe4431c171de1c
+  zh: f149bae845b746f2
 /duty-admission/pause-and-resume:
   en: 4e827878e5f93d7a
   zh: 39f711e2ee93b937

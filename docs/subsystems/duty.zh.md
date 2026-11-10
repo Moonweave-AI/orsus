@@ -2,17 +2,17 @@
 
 [English](duty.md) | 中文
 
-Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收来自已注册 `TriggerSource` 或直接调用方的 `TriggerEvent`，让每个事件经过六阶段准入管线，并返回 `AdmissionDecision`。每个决定都会追加到 `duty_ledger` 存储领域。[常驻 agent Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)记录设计，[包契约](../../packages/experimental/duty/README.zh.md)记录配置与限制。duty 来自[常驻 agent](resident.zh.md) 的章程，激活会打开一个常驻 agent 工作线程。
+Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收来自已注册 `TriggerSource` 或直接调用方的 `TriggerEvent`，让每个事件经过六阶段准入管线，并在返回决定前将其记录到 `duty_ledger`。[常驻 agent Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)记录设计，[包契约](../../packages/experimental/duty/README.zh.md)记录配置与限制。Duty 来自[常驻 agent](resident.zh.md)的章程，激活会打开一个常驻工作线程。
 
 ## 事件与触发源
 
-`TriggerEventId` 是字符串 [brand](core.zh.md#branded-ids)。`TriggerEvent` 带有 `kind`、产生它的 `origin`（`source` 与可选的 `ref`）、`trust` 级别（`verified`、`internal` 或 `untrusted`）、`dedupeKey`、`occurredAt` 时刻，以及内容块 `payload`。可选的 `targets` 指明要评估的常驻 agent，`topicHint` 用于生成线程主题键。`trust` 是被记录的元数据，没有任何阶段读取它。
+`TriggerEventId` 是字符串 [brand](core.zh.md#branded-ids)。`TriggerEvent` 带有 `kind`、产生它的 `origin`（`source` 与可选的 `ref`）、`trust` 级别（`verified`、`internal` 或 `untrusted`）、`dedupeKey`、`occurredAt` 时刻，以及内容块 `payload`。可选的 `targets` 指明要评估的常驻 agent，`topicHint` 用于生成线程主题键。服务在接收事件时校验 `trust`。
 
 `TriggerSource` 有 `kind`、`describe()` 文本与 `start(emit)`，后者返回停止该触发源的函数。`registerSource` 立即启动触发源，把它发出的每个事件转交给 `deliver` 且不等待决定，并返回一个释放函数。该注册同时是一个 Cordis effect，因此释放插件会停止触发源。重复注册同一个触发源对象会抛出 code 为 `DUTY_SOURCE_EXISTS` 的 `DutyError`。
 
 ## 准入管线
 
-`deliver(event)` 按顺序运行各阶段，并在第一次丢弃或推迟时停止。每个阶段都以自己的名称（`normalize`、`route`、`rule-filter`、`triage`、`admission`、`execute`）把一条 `StageRecord`（`pass`、`skip`、`drop`、`defer` 或 `coalesce`）写入账本记录。
+`deliver(event)` 按顺序运行各阶段，并在第一次丢弃或推迟时停止。它按阶段名（`normalize`、`route`、`rule-filter`、`triage`、`admission`、`execute`）收集 `StageRecord` 结果（`pass`、`skip`、`drop`、`defer` 或 `coalesce`），并将其与决定一同写入账本。
 
 1. **normalize。** 缺少 id、kind、origin source、有效 trust 级别、字符串 `dedupeKey`、有效 `occurredAt` 日期或数组 payload 的事件，以 `invalid-event` 丢弃。
 2. **route。** `targets` 非空时只考虑这些常驻 agent；否则考虑所有未归档的常驻 agent。当 duty 的某个触发规格的 `kind` 等于事件 kind，且规格 `config` 中的每个 `source`、`ref` 与 `topicHint` 键分别等于事件的 origin source、origin ref 与 topic hint 时，该 duty 成为候选。`config` 的其他键被忽略。没有候选则以 `no-route` 丢弃事件。管线只评估第一个候选；其余候选没有阶段记录，也没有账本条目。
@@ -38,7 +38,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 ## 账本
 
-`duty_ledger` 领域（版本 1）有以记录 id 为键的 `ledger` 表和以目标为键的 `paused_targets` 表。每次 `deliver` 调用追加一条 `DutyLedgerRecord`：事件 id、已路由时的常驻 agent 与 duty、`occurredAt`、各阶段结果、接收与完成时间及耗时，以及决定。`triageRef` 与 `cost` 字段可选，且未设置。每次写入记录时，还会删除 `createdAt` 早于 `ledgerRetentionDays` 的记录。
+`duty_ledger` 领域（版本 1）有以记录 id 为键的 `ledger` 表和以目标为键的 `paused_targets` 表。返回准入决定的调用会追加一条 `DutyLedgerRecord`，其中包含事件 id、已路由时的常驻 agent 与 duty、`occurredAt`、各阶段结果、计时信息和决定。如果打开工作线程或将消息排入队列时抛出异常，`deliver` 会在写入记录前拒绝。消息排入队列后，存储故障也可能导致调用拒绝。可选字段 `triageRef` 和 `cost` 未设置。写入记录时也会按 `createdAt` 清理早于 `ledgerRetentionDays` 的条目。
 
 `ledger(resident, range)` 按从新到旧返回该常驻 agent 的记录，范围由可选的 `since`、`until` 与 `limit`（默认 100）限定。没有常驻 agent 的记录（例如 `invalid-event` 或 `no-route` 丢弃）不会被任何常驻 agent 查询返回。
 

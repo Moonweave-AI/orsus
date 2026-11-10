@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.duties` coordinates the admission pipeline for autonomous resident agents. It registers trigger sources (such as webhook endpoints, scheduled cron jobs, feed monitors, and email inboxes), routes trigger events to resident duty subscriptions, enforces cooldowns, quiet hours, and daily limits, optionally triages candidates through low-cost model evaluation, coalesces concurrent activations into existing threads, and records an append-only admission ledger. Choose it when resident agents need deterministic, policy-governed activation from external and scheduled triggers.
+Resident agents can respond to events from registered sources. Duty admission routes each event to the first matching duty, applies cooldowns, quiet hours, and activation caps, and opens or reuses the work thread. The ledger records the decisions that the service returns.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 ### When to choose it
 
-Choose this package when resident agents defined in `ctx.residents` must respond autonomously to incoming events or scheduled duties without manual user intervention. It provides a structured 6-stage admission pipeline (`normalize` -> `route` -> `rule-filter` -> `triage` -> `admission` -> `execute`) that prevents runaway token burn, respects quiet hours, coalesces duplicate events, and maintains full auditability in a queryable ledger.
+Choose this package to control when resident agents respond to incoming events. Quiet hours defer delivery. The service drops duplicate events within the duty cooldown, and queues admitted triggers on an already running thread.
 
 ### Minimal configuration
 
@@ -42,14 +42,14 @@ Choose this package when resident agents defined in `ctx.residents` must respond
 
 | Field | Default | Meaning |
 |---|---|---|
-| `triageModel` | *required* | Low-cost model identifier used for Stage 4 triage evaluation. |
-| `heartbeatMinutes` | `30` | Default interval in minutes between resident heartbeat evaluations. |
-| `heartbeatJitterMinutes` | `5` | Random jitter applied to heartbeats to avoid thundering-herd spikes. |
-| `globalDailyActivationCap` | `400` | Hard cap on total duty activations admitted across all residents in one day. |
-| `digestOnlyDays` | `14` | Days after resident creation during which outbound external communication is replaced by digest delivery. |
+| `triageModel` | *required* | Model route validated at load. A separately registered handler performs triage. |
+| `heartbeatMinutes` | `30` | Reserved heartbeat interval in minutes. |
+| `heartbeatJitterMinutes` | `5` | Reserved heartbeat jitter in minutes. |
+| `globalDailyActivationCap` | `400` | Configured admission cap across residents per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
+| `digestOnlyDays` | `14` | Reserved duration in days for digest-only delivery. |
 | `maxConcurrentThreads` | `2` | Maximum simultaneous open work threads per resident before triggers are dropped. |
 | `ledgerRetentionDays` | `90` | Number of days admission ledger entries are retained before pruning. |
-| `memoryRecallLimit` | `10` | Maximum relevant memory facts recalled and injected into thread context on activation. |
+| `memoryRecallLimit` | `10` | Maximum facts recalled when an idle thread receives a trigger. |
 
 ### Using the service
 
@@ -73,9 +73,9 @@ Choose this package when resident agents defined in `ctx.residents` must respond
 1. **Normalize:** Events with missing or invalid fields drop with `invalid-event`.
 2. **Route:** Events match explicit targets, or all non-archived residents, by duty trigger kind. Only the first candidate is evaluated.
 3. **Rule Filter:** Applies deduplication, cooldown, quiet hours (deferred to the window end), and duty and global daily activation caps.
-4. **Triage:** A handler set through `setTriageHandler` decides whether action is warranted and may supply a topic key. `triageModel` is validated but not read.
-5. **Admission Check:** Verifies pause status, the resident daily token limit, and `maxConcurrentThreads`.
-6. **Execution:** Resolves or opens the resident work thread via `ctx.residents.openThread`, recalls relevant memory via `ctx.memory.recall` on cold start, and delivers the message via `agent.followup`.
+4. **Triage.** A handler set through `setTriageHandler` decides whether action is warranted and may supply a topic key. The stage is skipped when no handler is registered.
+5. **Admission check.** Applies pauses and the open work-thread limit. See [Known Limitations and Deferred Work](#known-limitations-and-deferred-work) for token accounting.
+6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues the event payload through `agent.followup`.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -86,20 +86,20 @@ Choose this package when resident agents defined in `ctx.residents` must respond
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through trigger messages delivered to resident threads and memory recalled on activation.
+Indirectly, through admitted event content and relevant facts recalled for idle resident threads.
 
 #### KV Cache effect
 
-This package contributes no prompt text of its own. Consumers own the admitted messages and recalled memory context.
+Duty admission queues the event payload as supplied. When recall returns facts, the package adds a separate logged message headed `[resident:memory]`. Admitted content and recalled facts contribute to request tokens and can affect cache reuse.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
-These are current package constraints, not a task backlog:
+These limitations apply to the Duty admission plugin.
 
-- **Isolated triage session runner deferred** — Triage evaluation is currently executed inline; the batch triage session runner is scheduled in `P2-B2`.
-- **Outbound digest aggregation** — Residents within `digestOnlyDays` will route outbound notifications through the digest aggregator scheduled in `P2-B4`.
+- **Token accounting.** Daily token limits remain unenforced because the service has no usage accounting.
+- **Optional integrations.** Triage requires a registered handler. The heartbeat and digest settings only affect configuration validation.
 
 <a id="dev-note"></a>
 ### Dev Note

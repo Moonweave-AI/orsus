@@ -2,17 +2,17 @@
 
 English | [中文](duty.zh.md)
 
-The duty subsystem decides whether an event wakes a resident agent. `ctx.duties` accepts `TriggerEvent`s from registered `TriggerSource`s or direct callers, runs each through a six-stage admission pipeline, and returns an `AdmissionDecision`. Every decision is appended to the `duty_ledger` storage domain. The [resident Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) records the design, and the [package contract](../../packages/experimental/duty/README.md) records configuration and limits. The duties come from the [resident](resident.md) charter, and activation opens a resident work thread.
+The duty subsystem decides whether an event wakes a resident agent. `ctx.duties` accepts `TriggerEvent`s from registered `TriggerSource`s or direct callers, runs each through a six-stage admission pipeline, and records its decision in `duty_ledger` before returning it. The [resident Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) records the design, and the [package contract](../../packages/experimental/duty/README.md) records configuration and limits. The duties come from the [resident](resident.md) charter, and activation opens a resident work thread.
 
 ## Events and sources
 
-`TriggerEventId` is a string [brand](core.md#branded-ids). A `TriggerEvent` carries a `kind`, the producing `origin` (`source` and optional `ref`), a `trust` level (`verified`, `internal`, or `untrusted`), a `dedupeKey`, the `occurredAt` instant, and a `payload` of content blocks. Optional `targets` name the residents to evaluate, and `topicHint` feeds the thread topic key. `trust` is recorded metadata; no stage reads it.
+`TriggerEventId` is a string [brand](core.md#branded-ids). A `TriggerEvent` carries a `kind`, the producing `origin` (`source` and optional `ref`), a `trust` level (`verified`, `internal`, or `untrusted`), a `dedupeKey`, the `occurredAt` instant, and a `payload` of content blocks. Optional `targets` name the residents to evaluate, and `topicHint` feeds the thread topic key. Intake validates `trust`.
 
 A `TriggerSource` has a `kind`, a `describe()` text, and `start(emit)`, which returns the function that stops it. `registerSource` starts the source at once, forwards every emitted event to `deliver` without waiting for the decision, and returns a disposer. The registration is also a Cordis effect, so disposing the plugin stops the source. Registering the same source object twice throws `DutyError` with code `DUTY_SOURCE_EXISTS`.
 
 ## Admission pipeline
 
-`deliver(event)` runs the stages in order and stops at the first drop or deferral. Each stage writes a `StageRecord` (`pass`, `skip`, `drop`, `defer`, or `coalesce`) under its name (`normalize`, `route`, `rule-filter`, `triage`, `admission`, `execute`) into the ledger record.
+`deliver(event)` runs the stages in order and stops at the first drop or deferral. It collects `StageRecord` outcomes (`pass`, `skip`, `drop`, `defer`, or `coalesce`) by stage name (`normalize`, `route`, `rule-filter`, `triage`, `admission`, `execute`) and writes them with the decision.
 
 1. **normalize.** An event without an id, kind, origin source, valid trust level, string `dedupeKey`, valid `occurredAt` date, or array payload is dropped with `invalid-event`.
 2. **route.** With non-empty `targets`, only those residents are considered; otherwise every non-archived resident is. A duty is a candidate when one of its trigger specs has `kind` equal to the event kind and every `source`, `ref`, and `topicHint` key in the spec's `config` equals the event's origin source, origin ref, and topic hint. Other `config` keys are ignored. No candidate drops the event with `no-route`. The pipeline evaluates only the first candidate; later candidates get no stage records and no ledger entry.
@@ -38,7 +38,7 @@ A deferred decision also arms an in-memory timer that calls `deliver` again with
 
 ## Ledger
 
-The `duty_ledger` domain (version 1) has a `ledger` table keyed by record id and a `paused_targets` table keyed by target. Each `deliver` call appends one `DutyLedgerRecord`: the event id, the resident and duty when routed, `occurredAt`, the stage outcomes, receive and completion times with the duration, and the decision. The `triageRef` and `cost` fields are optional and unset. Every record write also deletes records whose `createdAt` is older than `ledgerRetentionDays`.
+The `duty_ledger` domain (version 1) has a `ledger` table keyed by record id and a `paused_targets` table keyed by target. A call that returns an admission decision appends one `DutyLedgerRecord` with the event id, the resident and duty when routed, `occurredAt`, stage outcomes, timings, and the decision. If opening the work thread or queuing its message throws, `deliver` rejects before writing a record. A storage failure can reject the call after the message is queued. The optional `triageRef` and `cost` fields are unset. A record write also prunes entries older than `ledgerRetentionDays` by `createdAt`.
 
 `ledger(resident, range)` returns that resident's records newest first, bounded by optional `since`, `until`, and `limit` (default 100). A record without a resident, such as an `invalid-event` or `no-route` drop, is returned by no resident query.
 
