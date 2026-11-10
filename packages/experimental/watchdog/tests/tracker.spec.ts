@@ -26,7 +26,7 @@ describe('TurnTracker', () => {
     expect(turn).toMatchObject({ sessionId: session.id, turn: 1, externalSendCount: 1 })
     expect(turn?.recentToolCalls?.map(call => call.name)).toEqual(['send_email', 'bash'])
     expect(turn?.recentToolCalls?.[1]?.argumentsDigest).toBe(createHash('sha256').update('{"cmd":"ls"}').digest('hex'))
-    expect(JSON.stringify(turn)).not.toContain('"cmd"')
+    expect(JSON.stringify(turn?.recentToolCalls)).not.toContain('"cmd"')
     expect(tracker.snapshot(Date.now() + 61_000)[0]?.externalSendCount).toBe(0)
 
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

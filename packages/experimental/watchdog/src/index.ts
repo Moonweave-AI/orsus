@@ -59,7 +59,7 @@ declare module '@moonweaveai/cordis' {
 export const name = 'watchdog'
 
 /** Cordis injected services. */
-export const inject = ['typert', 'storageDomain', 'connection']
+export const inject = ['typert', 'storageDomain', 'connection', 'sessionQuery', 'sessions']
 
 /** Configuration for the Host-side watchdog plugin. */
 export interface Config {

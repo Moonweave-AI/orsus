@@ -4,7 +4,7 @@
  */
 
 import type { Branded } from '@moonweaveai/dsh-brand'
-import type { PauseTarget } from '@moonweaveai/dsh-experimental-duty/types'
+import type { AdmissionDecision, PauseTarget } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 
 /** Unique identifier for a watchdog incident record. */
@@ -147,8 +147,12 @@ export interface ObservedToolCall {
 export interface ResidentSpendRate {
   /** Resident identifier. */
   readonly residentId: ResidentId
-  /** Recorded cost in USD inside the breaker window. */
-  readonly spendInWindow: number
+  /** Measured USD subtotal. Null when every returned record has unknown cost. */
+  readonly spendInWindow: number | null
+  /** Records with unknown cost in the bounded observation. */
+  readonly unmeasuredRecords: number
+  /** Whether the observation omitted additional ledger records. */
+  readonly truncated: boolean
   /** Daily cost budget configured for this resident in USD. */
   readonly dailyBudget: number
 }
@@ -157,6 +161,34 @@ export interface ResidentSpendRate {
 export interface BudgetRatesParams {
   /** Breaker window length in minutes. */
   readonly windowMinutes: number
+}
+
+/** Maximum Duty ledger records in a single watchdog observation. */
+export const WATCHDOG_LEDGER_LIMIT = 100
+
+/** Bounds for reading a single resident's Duty ledger. */
+export interface DutyLedgerParams {
+  /** Resident whose ledger is requested. */
+  readonly residentId: ResidentId
+  /** Lookback from the current Host time, in whole minutes from 1 to 1440. */
+  readonly windowMinutes: number
+  /** Requested maximum records, from 1 to {@link WATCHDOG_LEDGER_LIMIT}. */
+  readonly limit: number
+}
+
+/** Read-only Duty ledger projection with no Session references or decision text. */
+export interface DutyLedgerObservation {
+  /** Newest-first records within the requested resident and time window. */
+  readonly records: readonly {
+    /** Time the triggering event occurred in Unix milliseconds. */
+    readonly occurredAt: number
+    /** Final Duty admission outcome. */
+    readonly outcome: AdmissionDecision['decision']
+    /** Measured cost in USD, or null when the ledger records no cost. */
+    readonly costUsd: number | null
+  }[]
+  /** Whether the resident's ledger contains more records in the window. */
+  readonly truncated: boolean
 }
 
 /** Parameters for cancelling an active turn. */
@@ -209,13 +241,19 @@ export interface ControlAck {
 
 /**
  * The complete watchdog surface: read-only queries plus the restricted control set.
- * No method reads Session content, credentials, or writes Session events.
+ * The monitor cannot obtain Session content or credentials, or append Session events through these methods.
  */
 export interface WatchdogControlApi {
   /** Probe Host liveness. */
   heartbeat(): Promise<{ alive: boolean; timestamp: number }>
   /** Read active turns with last-event times and tool-call digests. */
   queryActiveTurns(): Promise<readonly ActiveTurnInfo[]>
+  /**
+   * Read a bounded, redacted Duty ledger for one resident.
+   * @param params - resident and lookback bounds.
+   * @returns the ledger observation, or null when Duty is not mounted.
+   */
+  queryDutyLedger(params: DutyLedgerParams): Promise<DutyLedgerObservation | null>
   /** Read per-resident spend inside the window against the daily budget. */
   queryBudgetRates(params: BudgetRatesParams): Promise<readonly ResidentSpendRate[]>
   /** Cancel an active turn. */
@@ -247,6 +285,7 @@ export interface WatchdogHostService extends WatchdogControlApi {
 export const WATCHDOG_METHODS = [
   'heartbeat',
   'queryActiveTurns',
+  'queryDutyLedger',
   'queryBudgetRates',
   'cancelTurn',
   'freezeThread',

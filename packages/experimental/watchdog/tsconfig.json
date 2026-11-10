@@ -55,6 +55,9 @@
     },
     {
       "path": "../../sdk/client"
+    },
+    {
+      "path": "../../session-query/session-query"
     }
   ]
 }

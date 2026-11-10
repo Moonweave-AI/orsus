@@ -106,7 +106,7 @@ describe('Watchdog Rules', () => {
 
     it('ignores residents with zero or negative daily budget', () => {
       const rates: ResidentSpendRate[] = [
-        { residentId: residentZero, spendInWindow: 50, dailyBudget: 0 },
+        { residentId: residentZero, spendInWindow: 50, unmeasuredRecords: 0, truncated: false, dailyBudget: 0 },
       ]
       expect(evaluateSpendingRates(rates, 15)).toHaveLength(0)
     })
@@ -115,7 +115,7 @@ describe('Watchdog Rules', () => {
       // 15min fraction of 1440 min = 15/1440 = 1/96 (~1.04% of daily budget)
       // dailyBudget = $96 -> allowed in 15min = $1.00
       const rates: ResidentSpendRate[] = [
-        { residentId: resident1, spendInWindow: 0.50, dailyBudget: 96 },
+        { residentId: resident1, spendInWindow: 0.50, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 },
       ]
       expect(evaluateSpendingRates(rates, 15)).toHaveLength(0)
     })
@@ -123,8 +123,8 @@ describe('Watchdog Rules', () => {
     it('triggers when spending exceeds breaker fraction', () => {
       // dailyBudget = $96 -> allowed in 15min = $1.00; spendInWindow = $2.50
       const rates: ResidentSpendRate[] = [
-        { residentId: resident1, spendInWindow: 2.50, dailyBudget: 96 },
-        { residentId: resident2, spendInWindow: 0.20, dailyBudget: 96 },
+        { residentId: resident1, spendInWindow: 2.50, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 },
+        { residentId: resident2, spendInWindow: 0.20, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 },
       ]
       const results = evaluateSpendingRates(rates, 15)
       expect(results).toHaveLength(1)

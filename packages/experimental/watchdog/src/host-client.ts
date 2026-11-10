@@ -47,6 +47,7 @@ export function createWatchdogHostClient(options: WatchdogHostClientOptions): Wa
   return {
     heartbeat: () => call('heartbeat'),
     queryActiveTurns: () => call('queryActiveTurns'),
+    queryDutyLedger: request => call('queryDutyLedger', request),
     queryBudgetRates: request => call('queryBudgetRates', request),
     cancelTurn: request => call('cancelTurn', request),
     freezeThread: request => call('freezeThread', request),

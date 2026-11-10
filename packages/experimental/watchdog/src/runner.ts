@@ -163,8 +163,10 @@ export class WatchdogRunner {
     if (rates === undefined) return
     const over = evaluateSpendingRates(rates, this.options.breakerWindowMinutes)
     const overIds = new Set(over.map(result => result.target))
-    for (const id of this.pausedResidents) {
-      if (!overIds.has(id)) this.pausedResidents.delete(id)
+    for (const rate of rates) {
+      if (!rate.truncated && rate.unmeasuredRecords === 0 && !overIds.has(rate.residentId)) {
+        this.pausedResidents.delete(rate.residentId)
+      }
     }
     for (const result of over) {
       const id = result.target

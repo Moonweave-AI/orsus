@@ -17,7 +17,6 @@ interface TurnState {
   session: Session
   turnId: WatchdogTurnId
   turn: number
-  lastEventTime: number
   calls: ObservedToolCall[]
   externalSendTimes: number[]
 }
@@ -45,7 +44,6 @@ export class TurnTracker {
           session,
           turnId: WatchdogTurnId(randomUUID()),
           turn: event.data.turn,
-          lastEventTime: event.time,
           calls: [],
           externalSendTimes: [],
         })
@@ -56,7 +54,6 @@ export class TurnTracker {
       case 'tool/call': {
         const state = this.turns.get(sessionId)
         if (state?.session !== session) return
-        state.lastEventTime = event.time
         state.calls.push({
           name: event.data.name,
           argumentsDigest: createHash('sha256').update(event.data.arguments).digest('hex'),
@@ -66,10 +63,8 @@ export class TurnTracker {
         if (this.externalSendTools.has(event.data.name)) state.externalSendTimes.push(event.time)
         return
       }
-      default: {
-        const state = this.turns.get(sessionId)
-        if (state?.session === session) state.lastEventTime = event.time
-      }
+      default:
+        return
     }
   }
 
@@ -97,12 +92,12 @@ export class TurnTracker {
    * @param now - epoch milliseconds used to window external-send counts.
    * @returns one entry per Session with a running turn.
    */
-  snapshot(now: number): readonly ActiveTurnInfo[] {
+  snapshot(now: number): readonly (Omit<ActiveTurnInfo, 'lastEventTime'> & { readonly session: Session })[] {
     return [...this.turns].map(([sessionId, state]) => ({
       sessionId,
+      session: state.session,
       turnId: state.turnId,
       turn: state.turn,
-      lastEventTime: state.lastEventTime,
       recentToolCalls: [...state.calls],
       externalSendCount: state.externalSendTimes.filter(time => now - time <= EXTERNAL_SEND_WINDOW_MS).length,
     }))

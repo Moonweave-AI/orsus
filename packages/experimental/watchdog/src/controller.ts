@@ -12,6 +12,8 @@ import {
   type BudgetRatesParams,
   type CancelTurnParams,
   type ControlAck,
+  type DutyLedgerObservation,
+  type DutyLedgerParams,
   type FreezeThreadParams,
   type LowerAutonomyParams,
   type NotifyParams,
@@ -23,6 +25,7 @@ import {
 import {
   budgetRatesRequest,
   cancelTurnRequest,
+  dutyLedgerRequest,
   freezeThreadRequest,
   lowerAutonomyRequest,
   notifyRequest,
@@ -63,7 +66,22 @@ export class WatchdogHostController extends TypertRemoteService {
   @Remote('queryActiveTurns')
   async queryActiveTurns(): Promise<readonly ActiveTurnInfo[]> {
     this.requireWatchdog()
-    return this.service.queryActiveTurns()
+    const result = await this.service.queryActiveTurns()
+    this.requireWatchdog()
+    return result
+  }
+
+  /**
+   * Read bounded, redacted Duty ledger records for one resident.
+   * @param request - resident and lookback bounds.
+   * @returns the observation, or null when Duty is unavailable.
+   */
+  @Remote('queryDutyLedger')
+  async queryDutyLedger(request: DutyLedgerParams): Promise<DutyLedgerObservation | null> {
+    this.requireWatchdog()
+    const result = await this.service.queryDutyLedger(parseRequest(dutyLedgerRequest, request))
+    this.requireWatchdog()
+    return result
   }
 
   /**
@@ -74,7 +92,9 @@ export class WatchdogHostController extends TypertRemoteService {
   @Remote('queryBudgetRates')
   async queryBudgetRates(request: BudgetRatesParams): Promise<readonly ResidentSpendRate[]> {
     this.requireWatchdog()
-    return this.service.queryBudgetRates(parseRequest(budgetRatesRequest, request))
+    const result = await this.service.queryBudgetRates(parseRequest(budgetRatesRequest, request))
+    this.requireWatchdog()
+    return result
   }
 
   /**

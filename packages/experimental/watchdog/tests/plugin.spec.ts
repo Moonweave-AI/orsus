@@ -4,6 +4,9 @@ import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { createHostUnaryClient } from '@moonweaveai/dsh-sdk-client'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { DutyServiceImpl, TriggerEventId, dutyDomainSpec } from '@moonweaveai/dsh-experimental-duty'
+import type { DutyLedgerRecord } from '@moonweaveai/dsh-experimental-duty'
 import { Config, apply, createWatchdogPlugin, inject, name } from '../src/index.ts'
 import { createWatchdogHostClient } from '../src/host-client.ts'
 import { START, hostHarness } from './harness.ts'
@@ -35,7 +38,7 @@ function watchdogPlugin(clock: ReturnType<typeof createFakeClock>, expiry = EXPI
 describe('watchdog Host plugin', () => {
   it('declares a private credential and expiry separate from ordinary Host authentication', () => {
     expect(name).toBe('watchdog')
-    expect(inject).toEqual(['typert', 'storageDomain', 'connection'])
+    expect(inject).toEqual(['typert', 'storageDomain', 'connection', 'sessionQuery', 'sessions'])
     expect(Config({})).toEqual({
       externalSendTools: [],
       tokenEnv: 'DSH_WATCHDOG_TOKEN',
@@ -52,8 +55,12 @@ describe('watchdog Host plugin', () => {
     await expect(client.heartbeat()).resolves.toEqual(heartbeat)
     await expect(client.queryActiveTurns()).resolves.toEqual([])
     await expect(client.queryBudgetRates({ windowMinutes: 15 })).resolves.toEqual([])
+    await expect(client.queryDutyLedger({ residentId: ResidentId('absent'), windowMinutes: 15, limit: 10 })).resolves.toBeNull()
     const session = ctx.sessions.create()
     session.append('turn/start', { turn: 1 })
+    const tool = session.append('tool/call', {
+      turn: 1, step: 1, callId: ToolCallId('fixture'), name: 'read', arguments: '{"input":"private text"}',
+    })
     const [turn] = await client.queryActiveTurns()
     if (turn === undefined) throw new Error('missing live turn')
     await expect(client.cancelTurn({ sessionId: session.id, turnId: turn.turnId })).resolves.toEqual({ accepted: false })
@@ -78,6 +85,17 @@ describe('watchdog Host plugin', () => {
     await expect(denied.heartbeat()).rejects.toMatchObject({ code: 'WATCHDOG_TRANSPORT_FAILED' })
 
     const transport = createHostUnaryClient({ url, authorization: `Bearer ${TOKEN}`, timeoutMs: 2000 })
+    await expect(transport.call('watchdog/queryActiveTurns', {})).resolves.toEqual({
+      ok: true,
+      value: [{
+        sessionId: session.id,
+        turnId: turn.turnId,
+        turn: 1,
+        lastEventTime: tool.time,
+        recentToolCalls: [{ name: 'read', argumentsDigest: expect.stringMatching(/^[a-f0-9]{64}$/), timestamp: tool.time }],
+        externalSendCount: 0,
+      }],
+    })
     await expect(transport.call('session/read', {})).rejects.toThrow('HTTP 401')
     await expect(transport.call('watchdog/notRegistered', {})).rejects.toThrow('HTTP 401')
     await expect(transport.call('watchdog/cancelTurn', {})).resolves.toMatchObject({ ok: false })
@@ -116,6 +134,60 @@ describe('watchdog Host plugin', () => {
     await expect(client.heartbeat()).rejects.toMatchObject({ code: 'WATCHDOG_TRANSPORT_FAILED' })
   })
 
+  it('reads only the requested resident’s bounded Duty ledger over the exact watchdog endpoint', async () => {
+    const { ctx, clock, url } = await mount()
+    const domain = await ctx.storageDomain.open(dutyDomainSpec)
+    ctx.effect(() => () => domain.close())
+    ctx.provide('duties', new DutyServiceImpl(ctx, domain, {} as never, {
+      clock, globalDailyActivationCap: 10, maxConcurrentThreads: 1, memoryRecallLimit: 1, ledgerRetentionDays: 1,
+    }))
+    const residentId = ResidentId('ledger-resident')
+    const seed = async (id: string, owner: ResidentId, occurredAt: number, cost?: number): Promise<void> => {
+      const eventId = TriggerEventId(id)
+      const record: DutyLedgerRecord = {
+        id, eventId, residentId: owner, occurredAt, createdAt: occurredAt,
+        stageOutcomes: { route: { status: 'drop', detail: 'private stage text' } },
+        timings: { receivedAt: occurredAt, completedAt: occurredAt, durationMs: 0 },
+        decision: { decision: 'dropped', eventId, reason: 'triage-noop', message: 'private decision text' },
+        triageRef: 'private-session-reference',
+        cost,
+      }
+      await domain.table('ledger').put(id, record)
+    }
+    await seed('latest', residentId, START - 1)
+    await seed('measured', residentId, START - 2, 0)
+    await seed('other-resident', ResidentId('other'), START - 1, 25)
+    await seed('before-window', residentId, START - 60_001, 30)
+    await seed('after-window', residentId, START + 1, 35)
+    await ctx.plugin(watchdogPlugin(clock), Config({}))
+    const client = createWatchdogHostClient({ url, token: TOKEN, timeoutMs: 2000 })
+    const request = { residentId, windowMinutes: 1, limit: 2 }
+    const expectedRecords = [
+      { occurredAt: START - 1, outcome: 'dropped', costUsd: null },
+      { occurredAt: START - 2, outcome: 'dropped', costUsd: 0 },
+    ]
+    await expect(client.queryDutyLedger(request)).resolves.toEqual({ records: expectedRecords, truncated: false })
+    await expect(client.queryDutyLedger({ ...request, limit: 1 }))
+      .resolves.toEqual({ records: expectedRecords.slice(0, 1), truncated: true })
+
+    const transport = createHostUnaryClient({ url, authorization: `Bearer ${TOKEN}`, timeoutMs: 2000 })
+    await expect(transport.call('watchdog/queryDutyLedger', { request })).resolves.toEqual({
+      ok: true, value: { records: expectedRecords, truncated: false },
+    })
+    for (const invalid of [
+      { ...request, residentId: '' }, { ...request, windowMinutes: 0 }, { ...request, windowMinutes: 1441 },
+      { ...request, limit: 0 }, { ...request, limit: 101 }, { ...request, limit: 1.5 },
+      { ...request, query: 'arbitrary-filter' },
+    ]) {
+      await expect(transport.call('watchdog/queryDutyLedger', { request: invalid }))
+        .resolves.toMatchObject({ ok: false, error: { code: 'gateway/bad-request' } })
+    }
+    await expect(transport.call('duty/ledger', { request })).rejects.toThrow('HTTP 401')
+    await expect(ctx.typertGateway.invoke({
+      namespace: 'watchdog', method: 'queryDutyLedger', args: { request }, peer: ctx.connection.browserPeer,
+    })).rejects.toMatchObject({ code: 'remote-access/denied' })
+  })
+
   it('refuses expired credentials without withdrawing ordinary Host access', async () => {
     const { ctx, clock, url } = await mount()
     await ctx.plugin(watchdogPlugin(clock), Config({}))
@@ -124,6 +196,31 @@ describe('watchdog Host plugin', () => {
     await clock.advance(EXPIRY - START)
     await expect(transport.call('watchdog/heartbeat', {})).rejects.toThrow('HTTP 401')
     expect(ctx.connection.browserPeer.signal.aborted).toBe(false)
+  })
+
+  it('withholds a SessionQuery observation if the credential expires during the read', async () => {
+    const { ctx, clock, url } = await mount()
+    await ctx.plugin(watchdogPlugin(clock), Config({}))
+    const session = ctx.sessions.create()
+    session.append('turn/start', { turn: 1 })
+    const read = ctx.sessionQuery.readEvent.bind(ctx.sessionQuery)
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    vi.spyOn(ctx.sessionQuery, 'readEvent').mockImplementationOnce(async (request) => {
+      const observation = await read(request)
+      entered.resolve(undefined)
+      await release.promise
+      return observation
+    })
+    const transport = createHostUnaryClient({ url, authorization: `Bearer ${TOKEN}`, timeoutMs: 2000 })
+    const result = transport.call('watchdog/queryActiveTurns', {})
+    try {
+      await entered.promise
+      await clock.advance(EXPIRY - START)
+    } finally {
+      release.resolve(undefined)
+    }
+    await expect(result).resolves.toMatchObject({ ok: false, error: { code: 'gateway/cancelled' } })
   })
 
   it('rechecks expiry after HTTP admission even when the expiry timer has not run', async () => {

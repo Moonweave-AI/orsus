@@ -10,17 +10,21 @@ import type { Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-resident'
-import { SessionId } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-session-query'
+import { SessionId, SessionSeq, type Session } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { watchdogDomainSpec } from './schema.ts'
 import { TurnTracker } from './tracker.ts'
 import {
+  WATCHDOG_LEDGER_LIMIT,
   WatchdogIncidentId,
   type ActiveTurnInfo,
   type BudgetRatesParams,
   type CancelTurnParams,
   type ControlAck,
+  type DutyLedgerObservation,
+  type DutyLedgerParams,
   type FreezeThreadParams,
   type LowerAutonomyParams,
   type NotifyParams,
@@ -28,6 +32,7 @@ import {
   type ResidentSpendRate,
   type WatchdogHostService,
   type WatchdogIncident,
+  type WatchdogTurnId,
 } from './types.ts'
 
 const MINUTE_MS = 60_000
@@ -70,8 +75,50 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
   }
 
   /** @returns turns in progress with last-event times and tool-call digests. */
-  queryActiveTurns(): Promise<readonly ActiveTurnInfo[]> {
-    return Promise.resolve(this.tracker.snapshot(this.now()))
+  async queryActiveTurns(): Promise<readonly ActiveTurnInfo[]> {
+    const observed: ActiveTurnInfo[] = []
+    for (const turn of this.tracker.snapshot(this.now())) {
+      const { session, turnId } = turn
+      if (!this.isCurrentTurn(session, turnId)) continue
+      let lastEventTime: number
+      try {
+        const tail = await this.ctx.sessionQuery.readEvent({ sessionId: session.id, seq: SessionSeq(session.seq - 1) })
+        lastEventTime = tail.target.time
+      } catch (error) {
+        if (!this.isCurrentTurn(session, turnId)) continue
+        throw error
+      }
+      if (this.isCurrentTurn(session, turnId)) {
+        observed.push({
+          sessionId: session.id,
+          turnId,
+          turn: turn.turn,
+          lastEventTime,
+          recentToolCalls: turn.recentToolCalls,
+          externalSendCount: turn.externalSendCount,
+        })
+      }
+    }
+    return observed
+  }
+
+  /**
+   * Read a redacted window of one resident's Duty ledger.
+   * @param params - resident, lookback, and result limit.
+   * @returns matching records or null when Duty is unavailable.
+   */
+  async queryDutyLedger(params: DutyLedgerParams): Promise<DutyLedgerObservation | null> {
+    const duties = this.ctx.get('duties')
+    if (duties === undefined) return null
+    const records = await duties.ledger(params.residentId, this.ledgerRange(params.windowMinutes, params.limit))
+    return {
+      records: records.slice(0, params.limit).map(record => ({
+        occurredAt: record.occurredAt,
+        outcome: record.decision.decision,
+        costUsd: record.cost ?? null,
+      })),
+      truncated: records.length > params.limit,
+    }
   }
 
   /**
@@ -83,14 +130,25 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     const residents = this.ctx.get('residents')
     const duties = this.ctx.get('duties')
     if (residents === undefined || duties === undefined) return []
-    const since = new Date(this.now() - params.windowMinutes * MINUTE_MS)
+    const range = this.ledgerRange(params.windowMinutes, WATCHDOG_LEDGER_LIMIT)
     const rates: ResidentSpendRate[] = []
     for (const resident of residents.list()) {
       const dailyBudget = resident.charter.budget.dailyCostLimitUsd
       if (dailyBudget === undefined) continue
-      const records = await duties.ledger(resident.id, { since })
-      const spendInWindow = records.reduce((total, record) => total + (record.cost ?? 0), 0)
-      rates.push({ residentId: resident.id, spendInWindow, dailyBudget })
+      const records = await duties.ledger(resident.id, range)
+      let subtotal: number | null = records.length === 0 ? 0 : null
+      let unmeasuredRecords = 0
+      for (const record of records.slice(0, WATCHDOG_LEDGER_LIMIT)) {
+        if (record.cost === undefined) unmeasuredRecords++
+        else subtotal = (subtotal ?? 0) + record.cost
+      }
+      rates.push({
+        residentId: resident.id,
+        spendInWindow: subtotal,
+        unmeasuredRecords,
+        truncated: records.length > WATCHDOG_LEDGER_LIMIT,
+        dailyBudget,
+      })
     }
     return rates
   }
@@ -102,7 +160,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
    */
   cancelTurn(params: CancelTurnParams): Promise<ControlAck> {
     const agent = this.ctx.get('agents')?.get(SessionId(params.sessionId))
-    if (agent?.status !== 'running' || !this.tracker.matches(agent.session, params.turnId)) {
+    if (agent?.status !== 'running' || !this.isCurrentTurn(agent.session, params.turnId)) {
       return Promise.resolve({ accepted: false })
     }
     agent.cancel({ kind: 'user' }, { keepInbox: true })
@@ -199,6 +257,15 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
    */
   loweredAutonomy(residentId: ResidentId): 1 | undefined {
     return this.domain.table('autonomy_caps').get(residentId)?.level
+  }
+
+  private isCurrentTurn(session: Session, turnId: WatchdogTurnId): boolean {
+    return this.ctx.sessions.get(session.id) === session && this.tracker.matches(session, turnId)
+  }
+
+  private ledgerRange(windowMinutes: number, limit: number): { since: Date; until: Date; limit: number } {
+    const until = this.now()
+    return { since: new Date(until - windowMinutes * MINUTE_MS), until: new Date(until), limit: limit + 1 }
   }
 
   private now(): number {

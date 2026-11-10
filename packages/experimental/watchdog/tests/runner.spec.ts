@@ -24,6 +24,7 @@ function setup(overrides: Partial<WatchdogRunnerOptions> = {}) {
       return { alive: true, timestamp: clock.now().getTime() }
     }),
     queryActiveTurns: vi.fn(async () => state.turns),
+    queryDutyLedger: vi.fn(async () => null),
     queryBudgetRates: vi.fn(async () => state.rates),
     cancelTurn: vi.fn(async () => ({ accepted: true })),
     freezeThread: vi.fn(async () => ({ accepted: true })),
@@ -186,22 +187,36 @@ describe('WatchdogRunner spend', () => {
   it('pauses a resident whose window spend exceeds its budget fraction, once until it recovers', async () => {
     const { runner, state, client } = setup()
     state.rates = [
-      { residentId: r1, spendInWindow: 2, dailyBudget: 96 },
-      { residentId: ResidentId('r2'), spendInWindow: 0.5, dailyBudget: 96 },
+      { residentId: r1, spendInWindow: 2, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 },
+      { residentId: ResidentId('r2'), spendInWindow: 0.5, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 },
     ]
     const tripped = await runner.tick()
     expect(tripped.map(result => result.target)).toEqual([r1])
     expect(client.pauseAdmissions).toHaveBeenCalledWith({ target: r1, reason: 'Watchdog: spending-rate-breaker' })
     expect(await runner.tick()).toEqual([])
-    state.rates = [{ residentId: r1, spendInWindow: 0, dailyBudget: 96 }]
+    state.rates = [{ residentId: r1, spendInWindow: 0, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 }]
     await runner.tick()
-    state.rates = [{ residentId: r1, spendInWindow: 2, dailyBudget: 96 }]
+    state.rates = [{ residentId: r1, spendInWindow: 2, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 }]
     expect(await runner.tick()).toHaveLength(1)
+  })
+
+  it('preserves a tripped breaker through unmeasured and truncated observations', async () => {
+    const { runner, state, client } = setup()
+    const high = { residentId: r1, spendInWindow: 2, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 }
+    state.rates = [high]
+    expect(await runner.tick()).toHaveLength(1)
+    state.rates = [{ ...high, spendInWindow: null, unmeasuredRecords: 1 }]
+    expect(await runner.tick()).toEqual([])
+    state.rates = [{ ...high, spendInWindow: 0, truncated: true }]
+    expect(await runner.tick()).toEqual([])
+    state.rates = [high]
+    expect(await runner.tick()).toEqual([])
+    expect(client.pauseAdmissions).toHaveBeenCalledOnce()
   })
 
   it('retries a declined pause without recording it as an intervention', async () => {
     const { runner, state, client, onIncident } = setup()
-    state.rates = [{ residentId: r1, spendInWindow: 2, dailyBudget: 96 }]
+    state.rates = [{ residentId: r1, spendInWindow: 2, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 }]
     client.pauseAdmissions.mockResolvedValueOnce({ accepted: false })
     expect(await runner.tick()).toEqual([])
     expect(onIncident).not.toHaveBeenCalled()
@@ -212,7 +227,7 @@ describe('WatchdogRunner spend', () => {
 
   it('keeps an unpaused resident eligible when the pause fails and survives a failed rate query', async () => {
     const { runner, state, client, onError } = setup()
-    state.rates = [{ residentId: r1, spendInWindow: 2, dailyBudget: 96 }]
+    state.rates = [{ residentId: r1, spendInWindow: 2, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 }]
     client.pauseAdmissions.mockRejectedValueOnce(new Error('pause'))
     expect(await runner.tick()).toEqual([])
     expect(await runner.tick()).toHaveLength(1)

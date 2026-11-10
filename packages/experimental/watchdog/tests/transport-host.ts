@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { Context } from '@moonweaveai/cordis'
 import SessionStore from '@moonweaveai/dsh-session'
+import { WatchdogFixtureSessionQuery } from './harness.ts'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import * as Connection from '@moonweaveai/dsh-client-connection'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
@@ -51,6 +52,7 @@ export async function mountWatchdogTransportHost() {
   const address = server.address()
   if (address === null || typeof address === 'string') throw new Error('missing fixture TCP address')
   await ctx.plugin(SessionStore)
+  await ctx.plugin(WatchdogFixtureSessionQuery)
   await ctx.plugin(Connection)
   await ctx.plugin(TypertRegistry)
   await ctx.plugin(RemoteAccess)

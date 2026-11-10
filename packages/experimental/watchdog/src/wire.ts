@@ -6,11 +6,13 @@
 import { z } from 'zod'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
+  WATCHDOG_LEDGER_LIMIT,
   WATCHDOG_REMEDIATION_ACTIONS,
   WatchdogIncidentId,
   WatchdogTurnId,
   type BudgetRatesParams,
   type CancelTurnParams,
+  type DutyLedgerParams,
   type FreezeThreadParams,
   type LowerAutonomyParams,
   type NotifyParams,
@@ -46,6 +48,12 @@ const notificationItem = z.object({
 
 /** Request schema of `queryBudgetRates`. */
 export const budgetRatesRequest: z.ZodType<BudgetRatesParams> = z.object({ windowMinutes: z.number().positive().max(1440) })
+/** Request schema of `queryDutyLedger`. */
+export const dutyLedgerRequest: z.ZodType<DutyLedgerParams> = z.strictObject({
+  residentId,
+  windowMinutes: z.number().int().min(1).max(1440),
+  limit: z.number().int().min(1).max(WATCHDOG_LEDGER_LIMIT),
+})
 /** Request schema of `cancelTurn`. */
 export const cancelTurnRequest: z.ZodType<CancelTurnParams> = z.object({ sessionId: z.string().min(1), turnId, reason })
 /** Request schema of `freezeThread`. */
@@ -73,7 +81,21 @@ const turn = z.object({
 export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaited<ReturnType<WatchdogControlApi[M]>>> } = {
   heartbeat: z.object({ alive: z.boolean(), timestamp: z.number() }),
   queryActiveTurns: z.array(turn),
-  queryBudgetRates: z.array(z.object({ residentId, spendInWindow: z.number(), dailyBudget: z.number() })),
+  queryDutyLedger: z.object({
+    records: z.array(z.object({
+      occurredAt: z.number().int().nonnegative(),
+      outcome: z.enum(['activated', 'coalesced', 'deferred', 'dropped']),
+      costUsd: z.number().nonnegative().nullable(),
+    })).max(WATCHDOG_LEDGER_LIMIT),
+    truncated: z.boolean(),
+  }).nullable(),
+  queryBudgetRates: z.array(z.object({
+    residentId,
+    spendInWindow: z.number().nonnegative().nullable(),
+    unmeasuredRecords: z.number().int().nonnegative(),
+    truncated: z.boolean(),
+    dailyBudget: z.number(),
+  })),
   cancelTurn: ack,
   freezeThread: ack,
   pauseAdmissions: ack,

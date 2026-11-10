@@ -20,8 +20,11 @@ describe('WatchdogHostServiceImpl', () => {
     const session = ctx.sessions.create()
     session.append('turn/start', { turn: 1 })
     session.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c'), name: 'send_email', arguments: '{}' })
+    const tail = session.append('step/end', { turn: 1, step: 1 })
+    const read = vi.spyOn(ctx.sessionQuery, 'readEvent')
     const [turn] = await service.queryActiveTurns()
-    expect(turn).toMatchObject({ sessionId: session.id, turn: 1, externalSendCount: 1 })
+    expect(turn).toMatchObject({ sessionId: session.id, turn: 1, externalSendCount: 1, lastEventTime: tail.time })
+    expect(read).toHaveBeenCalledWith({ sessionId: session.id, seq: tail.seq })
 
     const prepared = ctx.sessions.prepare(SessionId('gone'))
     const detach = ctx.sessions.enter(prepared)
@@ -35,6 +38,39 @@ describe('WatchdogHostServiceImpl', () => {
     expect(await service.queryActiveTurns()).toEqual([])
   })
 
+  it('drops replaced and ended observations while the SessionQuery read is pending', async () => {
+    const { ctx, service } = await hostHarness()
+    const first = ctx.sessions.create()
+    const second = ctx.sessions.create()
+    first.append('turn/start', { turn: 1 })
+    second.append('turn/start', { turn: 1 })
+    const read = ctx.sessionQuery.readEvent.bind(ctx.sessionQuery)
+    vi.spyOn(ctx.sessionQuery, 'readEvent').mockImplementationOnce(async (request) => {
+      const snapshot = await read(request)
+      first.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+      first.append('turn/start', { turn: 2 })
+      second.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+      return snapshot
+    })
+    expect(await service.queryActiveTurns()).toEqual([])
+    expect(await service.queryActiveTurns()).toMatchObject([{ sessionId: first.id, turn: 2 }])
+  })
+
+  it('contains a lost Session read but reports a query failure for a still-live turn', async () => {
+    const { ctx, service } = await hostHarness()
+    const session = ctx.sessions.prepare(SessionId('detaching'))
+    const detach = ctx.sessions.enter(session)
+    ctx.sessions.announce(session)
+    session.append('turn/start', { turn: 1 })
+    const read = ctx.sessionQuery.readEvent.bind(ctx.sessionQuery)
+    const error = new Error('fixture read failure')
+    vi.spyOn(ctx.sessionQuery, 'readEvent')
+      .mockRejectedValueOnce(error)
+      .mockImplementationOnce((request) => { detach(); return read(request) })
+    await expect(service.queryActiveTurns()).rejects.toBe(error)
+    await expect(service.queryActiveTurns()).resolves.toEqual([])
+  })
+
   it('sums ledger cost in the window for residents with a daily cost budget', async () => {
     const { ctx, service } = await hostHarness()
     expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([])
@@ -43,9 +79,24 @@ describe('WatchdogHostServiceImpl', () => {
     expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([])
     ctx.provide('duties', { ledger } as never)
     expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([
-      { residentId: ResidentId('r1'), spendInWindow: 2, dailyBudget: 96 },
+      { residentId: ResidentId('r1'), spendInWindow: 2, unmeasuredRecords: 1, truncated: false, dailyBudget: 96 },
     ])
-    expect(ledger).toHaveBeenCalledWith(ResidentId('r1'), { since: new Date(START - 15 * 60_000) })
+    expect(ledger).toHaveBeenCalledWith(ResidentId('r1'), { since: new Date(START - 15 * 60_000), until: new Date(START), limit: 101 })
+  })
+
+  it('distinguishes a fully unmeasured window, a complete empty window, and a truncated subtotal', async () => {
+    const { ctx, service } = await hostHarness()
+    ctx.provide('residents', { list: () => [resident('unknown', 96), resident('empty', 96), resident('busy', 96)] } as never)
+    ctx.provide('duties', { ledger: async (id: ResidentId) => {
+      if (id === 'unknown') return [{ cost: undefined }]
+      if (id === 'empty') return []
+      return Array.from({ length: 101 }, () => ({ cost: 1 }))
+    } } as never)
+    expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([
+      { residentId: 'unknown', spendInWindow: null, unmeasuredRecords: 1, truncated: false, dailyBudget: 96 },
+      { residentId: 'empty', spendInWindow: 0, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 },
+      { residentId: 'busy', spendInWindow: 100, unmeasuredRecords: 0, truncated: true, dailyBudget: 96 },
+    ])
   })
 
   it('only cancels the exact observed turn and preserves its inbox', async () => {

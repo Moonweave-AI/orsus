@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 挂载 Host 侧
 
-在启用了 Connection 和 Gateway 的 Host profile 中挂载插件。将 32 个随机字节编码为小写十六进制，放入 `DSH_WATCHDOG_TOKEN`。在 `DSH_WATCHDOG_TOKEN_EXPIRES_AT` 中设置未来 24 天内的 Unix 毫秒到期时间。卸载 Host 的看门狗插件会立即撤销当前凭据。轮换时，用新令牌启动 Host 插件和监视器，并在 Host 上设置新到期时间。
+在启用了 Connection、Gateway 和 SessionQuery 的 Host profile 中挂载插件。将 32 个随机字节编码为小写十六进制，放入 `DSH_WATCHDOG_TOKEN`。在 `DSH_WATCHDOG_TOKEN_EXPIRES_AT` 中设置未来 24 天内的 Unix 毫秒到期时间。卸载 Host 的看门狗插件会立即撤销当前凭据。轮换时，用新令牌启动 Host 插件和监视器，并在 Host 上设置新到期时间。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-watchdog'
@@ -60,13 +60,14 @@ kind: "package-reference"
 
 ### Host 服务
 
-`ctx.watchdog` 实现了受限的 `watchdog.*` Remote 命名空间提供的八个方法。
+`ctx.watchdog` 实现了受限的 `watchdog.*` Remote 命名空间提供的九个方法。
 
 | 方法 | 作用 |
 |---|---|
 | `heartbeat()` | 存活状态和 Host 时钟。 |
 | `queryActiveTurns()` | 运行中的轮次，含最后事件时间、工具名称及其参数的 SHA-256 摘要，以及外部发送计数。 |
-| `queryBudgetRates({ windowMinutes })` | 每个常驻智能体窗口内的成本与每日成本预算。 |
+| `queryDutyLedger({ residentId, windowMinutes, limit })` | 读取一名常驻智能体过去 1–1440 分钟的准入结果和已测费用，最多 100 条。费用未知或 Duty 服务不可用时使用 `null`。结果标明是否截断。 |
+| `queryBudgetRates({ windowMinutes })` | 比较每名常驻智能体的已测费用小计与每日预算。结果包含未测记录数，并标明是否截断。返回的记录均未测时，小计为 `null`。 |
 | `cancelTurn({ sessionId, turnId })` | 取消观察到的特定轮次并保留智能体收件箱。观察已过期时返回 `accepted: false`。 |
 | `freezeThread({ threadId })` | 持久化冻结并向线程所有者发出 `watchdog/thread-frozen`。 |
 | `pauseAdmissions({ target })` | 以 `watchdog` 参与者身份调用 `ctx.duties.pause`。 |
@@ -79,11 +80,11 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节</summary>
 
-Host 插件订阅 `session/event`，为每个运行中的轮次保留一条记录。记录保存最后事件时间，以及每次工具调用的名称和参数的 SHA-256 摘要，使监视器无需接收内容即可比较调用。`TurnTracker` 从空状态开始：Host 启动时已在运行的轮次要到下一个 `turn/start` 才会被看到。
+Host 根据 Session 事件跟踪运行中轮次的标识和工具参数摘要。对于每个已观察到的轮次，SessionQuery 读取活动 Session 的末尾事件。读取后，Host 复核 Session 和轮次，只返回最后事件的时间和看门狗字段。插件启动时已在运行的轮次，要到下一次 `turn/start` 才会被观察到。
 
-SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常量时间比较专用 bearer 令牌，并将八个一元调用路由保留给 Host 私有 Peer。Gateway 在分派前复核端点授权和凭据是否有效，控制器也要求调用来自同一个私有 Peer。以浏览器所有者身份认证的请求无法进入该控制器，看门狗凭据也无法访问 Host 的其他端点。请求体上限为 64 KiB。
+SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常量时间比较专用 bearer 令牌，并将九个一元调用路由保留给 Host 私有 Peer。Gateway 在分派前复核端点授权和凭据是否有效，控制器也要求调用来自同一个私有 Peer。以浏览器所有者身份认证的请求无法进入该控制器，看门狗凭据也无法访问 Host 的其他端点。请求体上限为 64 KiB。
 
-监视器每个间隔执行一次巡检。它先探测心跳；Host 宕机期间跳过其余查询，并通过 `onIncident` 日志行为每次宕机记录一个事件，因为 Host 无法存储它。监视器会报告控制请求错误。如果下一次巡检仍触发规则，监视器会重试失败或被拒绝的干预。监视器只记录已获接受的干预，在轮次或常驻智能体脱离违规状态前会抑制重复干预。规则是 `rules.ts` 中的纯函数。`evaluateGoalHijack` 和 `evaluateRogueAgent` 实现 ADV-01 和 ADV-10 检查的前半部分；目前没有监视巡检调用它们。
+监视器每个间隔执行一次巡检。它先探测心跳；Host 宕机期间跳过其余查询，并通过 `onIncident` 日志行为每次宕机记录一个事件，因为 Host 无法存储它。监视器会报告控制请求错误。如果下一次巡检仍触发规则，监视器会重试失败或被拒绝的干预。监视器只记录已获接受的干预，在轮次或常驻智能体脱离违规状态前会抑制重复干预。已测费用小计超过预算时可以触发熔断。监视器只有在一次完整观测确认费用在预算内后，才会再次尝试暂停该常驻智能体。规则是 `rules.ts` 中的纯函数。`evaluateGoalHijack` 和 `evaluateRogueAgent` 实现 ADV-01 和 ADV-10 检查的前半部分；目前没有监视巡检调用它们。
 
 事件存放在 `watchdog_incident` 存储域（版本 1）中，包含表 `watchdog_incidents`、`frozen_threads` 和 `autonomy_caps`。
 

@@ -27,7 +27,7 @@ The watchdog watches resident work from outside the Host process. A monitor proc
 
 ### Mount the Host side
 
-Mount the plugin in a Host profile with Connection and Gateway. Set `DSH_WATCHDOG_TOKEN` to 32 random bytes encoded as lowercase hexadecimal, and set `DSH_WATCHDOG_TOKEN_EXPIRES_AT` to the future expiry in Unix milliseconds, within 24 days. Unload the Host watchdog plugin to revoke the current credential immediately. To rotate, start the Host plugin and monitor with a new token and set its expiry on the Host.
+Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. Set `DSH_WATCHDOG_TOKEN` to 32 random bytes encoded as lowercase hexadecimal, and set `DSH_WATCHDOG_TOKEN_EXPIRES_AT` to the future expiry in Unix milliseconds, within 24 days. Unload the Host watchdog plugin to revoke the current credential immediately. To rotate, start the Host plugin and monitor with a new token and set its expiry on the Host.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-watchdog'
@@ -60,13 +60,14 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 
 ### Host service
 
-`ctx.watchdog` implements the eight methods exposed by the restricted `watchdog.*` Remote namespace.
+`ctx.watchdog` implements the nine methods exposed by the restricted `watchdog.*` Remote namespace.
 
 | Method | Effect |
 |---|---|
 | `heartbeat()` | Liveness and the Host clock. |
 | `queryActiveTurns()` | Running turns with last-event time, tool names with SHA-256 digests of their arguments, and external-send counts. |
-| `queryBudgetRates({ windowMinutes })` | Cost in the window against the daily cost budget, per resident. |
+| `queryDutyLedger({ residentId, windowMinutes, limit })` | Read one resident’s admission outcomes and measured costs for the last 1–1440 minutes, with at most 100 rows. Unknown costs and an unavailable Duty service use `null`. The result marks truncation. |
+| `queryBudgetRates({ windowMinutes })` | Compare the measured subtotal against the daily budget for each resident. The result counts unmeasured records and flags truncation. If all returned records are unmeasured, the subtotal is `null`. |
 | `cancelTurn({ sessionId, turnId })` | Cancel the exact observed turn and keep the Agent inbox. A stale observation returns `accepted: false`. |
 | `freezeThread({ threadId })` | Persist the freeze and emit `watchdog/thread-frozen` for thread owners. |
 | `pauseAdmissions({ target })` | Call `ctx.duties.pause` as the `watchdog` actor. |
@@ -79,11 +80,11 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 <details>
 <summary>Implementation internals</summary>
 
-The Host plugin subscribes to `session/event` and keeps one entry per running turn. The entry stores the last event time and, per tool call, the name and a SHA-256 digest of the arguments, so the monitor compares calls without receiving their content. `TurnTracker` starts empty: a turn already running when the Host starts is first seen at its next `turn/start`.
+The Host tracks live turn identities and tool-argument digests from Session events. For each observed turn, SessionQuery reads the tail event from the live Session. The Host verifies the Session and turn after the read and returns only the last-event timestamp and the watchdog fields. A turn already running when the plugin starts is first observed at its next `turn/start`.
 
-The SDK calls `POST /api/watchdog/<method>` over loopback. Connection checks the dedicated bearer in constant time and reserves those eight unary routes for a private Host Peer. Gateway rechecks its endpoint grant and currentness before dispatch. The controller requires that same private Peer. Requests authenticated as the browser owner cannot enter the controller, and the watchdog credential grants no other Host endpoints. Request bodies are limited to 64 KiB.
+The SDK calls `POST /api/watchdog/<method>` over loopback. Connection checks the dedicated bearer in constant time and reserves those nine unary routes for a private Host Peer. Gateway rechecks its endpoint grant and currentness before dispatch. The controller requires that same private Peer. Requests authenticated as the browser owner cannot enter the controller, and the watchdog credential grants no other Host endpoints. Request bodies are limited to 64 KiB.
 
-The monitor runs one pass per interval. It probes the heartbeat first; while the Host is down it skips the other queries and records one incident per outage, because the Host cannot store it, through the `onIncident` log line. The monitor reports control request errors and retries failed or declined interventions on the next pass if the rule still applies. It records accepted interventions and suppresses repeats until the turn or resident leaves the offending state. Rules are pure functions in `rules.ts`. `evaluateGoalHijack` and `evaluateRogueAgent` implement the first half of the ADV-01 and ADV-10 checks; no monitor pass calls them yet.
+The monitor runs one pass per interval. It probes the heartbeat first; while the Host is down it skips the other queries and records one incident per outage, because the Host cannot store it, through the `onIncident` log line. The monitor reports control request errors and retries failed or declined interventions on the next pass if the rule still applies. It records accepted interventions and suppresses repeats until the turn or resident leaves the offending state. A measured subtotal over budget can trip the breaker. The monitor allows a repeat pause only after a complete observation within budget. Rules are pure functions in `rules.ts`. `evaluateGoalHijack` and `evaluateRogueAgent` implement the first half of the ADV-01 and ADV-10 checks; no monitor pass calls them yet.
 
 Incidents live in the `watchdog_incident` storage domain (version 1) with the tables `watchdog_incidents`, `frozen_threads`, and `autonomy_caps`.
 
