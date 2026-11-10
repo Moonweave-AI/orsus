@@ -8,6 +8,7 @@ import { api } from './space-api.ts'
 import { zh, type SpaceKey } from '../src/client/locales.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
+import { SpaceTeamActivity } from '../src/client/SpaceTeamActivity.tsx'
 import { SpacePage, type SpacePageProps } from '../src/client/SpacePage.tsx'
 import type { SpaceViewOwnerProps } from '../src/client/SpaceViewSlot.ts'
 import { viewRendererKindsSource } from '../src/client/view-renderer-kinds.ts'
@@ -30,7 +31,8 @@ function declareViewSlot(slots: SlotCore): void {
   }, (_props: PropsRenderSlots<'space.view'>) => null)
 }
 
-async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactNode) => ReactNode, kind = 'mind-map',
+async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactNode, useResource: SpacePageProps['useResource']) => ReactNode,
+  kind = 'mind-map',
   renderers: HostObservable<readonly string[]> = viewRendererKindsSource(new SlotCore()),
   resource?: (host: Awaited<ReturnType<typeof api>>) => SpacePageProps['useResource']) {
   const host = await api()
@@ -42,10 +44,11 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
   await store.saveDatabaseView({
     name: 'Map', kind, filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
   })
+  const useResource: SpacePageProps['useResource'] = resource?.(host) ?? (() => ({ status: 'loading', value: undefined, failure: undefined }))
   const missing = (what: string) => async () => { throw new Error(`No ${what} expected in this scenario`) }
   render(
     <SpacePage
-      useResource={resource?.(host) ?? (() => ({ status: 'loading', value: undefined, failure: undefined }))}
+      useResource={useResource}
       requestNativeReview={missing('independent review')}
       controlNativeProject={missing('project execution')}
       openTeamCollaboration={missing('Teams conversation')}
@@ -59,7 +62,7 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
       useViewRendererKinds={selector => selector(useSyncExternalStore(renderers.subscribe, renderers.getSnapshot))}
       renderSlot={(name: string, owner: unknown, options?: { fallback?: ReactNode }): ReactNode => {
         if (name !== 'space.database.view' || !isOwner(owner)) throw new Error(`Unexpected slot ${name}`)
-        return renderView(owner, options?.fallback)
+        return renderView(owner, options?.fallback, useResource)
       }}
       renderFactorySlot={() => { throw new Error('No document factory expected in this scenario') }}
       loadModels={missing('model catalog')}
@@ -155,11 +158,12 @@ it('creates an Activity view and opens an authorized page from its timeline', as
   declareViewSlot(slots)
   slots.register({ name: 'space.view', key: 'activity' }, () => null)
   const addresses: string[] = []
-  const { host, store } = await mounted((owner, fallback) => {
-    if (owner.view.kind !== 'activity') return fallback
+  const { host, store } = await mounted((owner, fallback, useResource) => {
+    if (owner.view.kind !== 'activity' || owner.activity === undefined) return fallback
     const actions = owner.view.config?.actions
     if (!Array.isArray(actions) || !actions.every(action => typeof action === 'string')) throw new Error('Missing saved actions')
-    return owner.renderActivity?.({ actions, actors: { kind: 'all' } })
+    return <SpaceTeamActivity {...owner.activity} filters={{ actions, actors: { kind: 'all' } }} memberId={undefined}
+      openPage={owner.onOpen} t={translate} useResource={useResource} />
   }, 'table', viewRendererKindsSource(slots), host => vi.fn().mockImplementation((address: string) => {
     const url = new URL(address)
     addresses.push(url.pathname)

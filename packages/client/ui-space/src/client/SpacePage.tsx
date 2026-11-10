@@ -2,7 +2,7 @@ import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/ds
 import { SpaceBacklinks } from './SpaceBacklinks.tsx'
 import { CopyContentReference, SpaceContentReference } from './SpaceContentReference.tsx'
 import { SpaceTaskLocation } from './SpaceTaskLocation.tsx'
-import { SpacePageActivity, SpaceTeamActivity } from './SpaceTeamActivity.tsx'
+import { SpacePageActivity } from './SpaceTeamActivity.tsx'
 import { contentReferenceAccessKey } from './reference-access.ts'
 import type { ResolveLinkedContent } from './SpaceLinkedContent.tsx'
 import { spacePagePath } from './page-location.ts'
@@ -658,16 +658,21 @@ export function SpacePage({
                       rows: viewRows,
                       values: rowValues(propertyValues, viewRows),
                       onOpen: openPage,
-                      renderActivity: filters => <SpaceTeamActivity key={view.id} spaceId={page.spaceId}
-                        actorId={screen.actorId ?? 'owner'} memberId={undefined} useResource={useResource}
-                        filters={filters} members={snapshot === null ? [] : teamMembers(snapshot)}
-                        saveFilters={next => store.saveDatabaseView({ viewId: view.id, config: {
+                      activity: view.kind === 'activity' ? {
+                        spaceId: page.spaceId,
+                        actorId: screen.actorId ?? 'owner',
+                        members: snapshot === null ? [] : teamMembers(snapshot),
+                        actorKinds: new Map(snapshot?.principals.flatMap(principal => principal.kind === 'automation'
+                          ? [] : [[principal.id, principal.kind === 'agent' ? 'agent' : 'human'] as const])),
+                        avatars: screen.avatars,
+                        onRetry: () => { void store.refresh() },
+                        saveFilters: next => store.saveDatabaseView({ viewId: view.id, config: {
                           actions: [...next.actions],
                           actors: next.actors.kind === 'selected'
                             ? { kind: 'selected', memberIds: [...next.actors.memberIds] }
                             : { kind: next.actors.kind },
-                        } })}
-                        avatars={screen.avatars} openPage={openPage} t={t} onRetry={() => { void store.refresh() }} />,
+                        } }),
+                      } : undefined,
                     }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })
                   }}
                   selectedViewId={screen.selectedViewId}

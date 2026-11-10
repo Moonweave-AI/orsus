@@ -4,9 +4,8 @@
  * The page owns the slot and passes the selected view with the database data.
  */
 
-import type { ReactNode } from 'react'
 import type {} from '@moonweaveai/dsh-client-ui-slots'
-import type { ActivityViewConfig, DatabaseRecord, PageRecord, SpaceSnapshot, ViewRecord } from '@moonweaveai/dsh-space/types'
+import type { ActivityViewConfig, DatabaseRecord, PageRecord, SpaceSnapshot, TeamMember, ViewRecord } from '@moonweaveai/dsh-space/types'
 
 /** A page below the database: a row, or a descendant of a row. */
 export type SpaceViewRow = PageRecord & { readonly id: string }
@@ -29,8 +28,27 @@ export interface SpaceViewOwnerProps {
   readonly values: SpaceSnapshot['propertyValues']
   /** Open a row page. */
   readonly onOpen: (pageId: string) => void
-  /** Open the Space activity timeline authorized for the current viewer, using the selected view's filters. */
-  readonly renderActivity?: ((filters: ActivityViewConfig) => ReactNode) | undefined
+  /** Current Space actor and view actions for the saved activity timeline. */
+  readonly activity?: SpaceActivityContext | undefined
+}
+
+/** Data and actions the database page passes to its Activity view. */
+export interface SpaceActivityContext {
+  readonly spaceId: string
+  readonly actorId: string
+  readonly members: readonly TeamMember[]
+  /** Actor categories already available in the viewer's Space directory, including inactive members. */
+  readonly actorKinds: ReadonlyMap<string, 'human' | 'agent'>
+  readonly avatars: Readonly<Record<string, string>>
+  readonly onRetry: () => void
+  readonly saveFilters: (filters: ActivityViewConfig) => Promise<boolean>
+}
+
+/** Saved filters and the current actor passed to the Space timeline. */
+export interface SpaceActivityTimelineOwnerProps extends SpaceActivityContext {
+  readonly viewId: string
+  readonly filters: ActivityViewConfig
+  readonly openPage: (pageId: string) => void
 }
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
@@ -45,5 +63,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * A kind with no renderer shows an install notice.
      */
     'space.view': { kind: 'keyed'; scope: 'root'; owner: SpaceViewOwnerProps }
+    /** Permission-filtered Space activity for the selected saved view. */
+    'space.activity.timeline': { kind: 'single'; scope: 'root'; owner: SpaceActivityTimelineOwnerProps }
   }
 }

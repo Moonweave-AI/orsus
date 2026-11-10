@@ -21,6 +21,11 @@ const view: SpaceViewOwnerProps['view'] = {
   sortPropertyId: null, groupPropertyId: null,
 }
 
+const activity: NonNullable<SpaceViewOwnerProps['activity']> = {
+  spaceId: 'space', actorId: 'viewer', members: [], actorKinds: new Map(), avatars: {}, onRetry: vi.fn(), saveFilters: vi.fn(),
+}
+const onOpen = vi.fn()
+
 it.each<ActivityViewConfig>([
   { actions: [], actors: { kind: 'all' } },
   { actions: ['write-page'], actors: { kind: 'humans' } },
@@ -29,9 +34,10 @@ it.each<ActivityViewConfig>([
 ])('passes the saved filters to the authorized timeline', (filters) => {
   const config: ViewConfig = { actions: [...filters.actions], actors: filters.actors.kind === 'selected'
     ? { kind: filters.actors.kind, memberIds: [...filters.actors.memberIds] } : { kind: filters.actors.kind } }
-  const renderActivity = vi.fn(() => <ol aria-label="Fixture timeline"><li>Saved source</li></ol>)
-  render(<ActivityView view={{ ...view, config }} t={makeTranslate(en)} renderActivity={renderActivity} />)
-  expect(renderActivity).toHaveBeenCalledExactlyOnceWith(filters)
+  const renderSlot = vi.fn(() => <ol aria-label="Fixture timeline"><li>Saved source</li></ol>)
+  render(<ActivityView view={{ ...view, config }} t={makeTranslate(en)} activity={activity} onOpen={onOpen} renderSlot={renderSlot} />)
+  expect(renderSlot).toHaveBeenCalledExactlyOnceWith('space.activity.timeline', { ...activity, filters, viewId: view.id, openPage: onOpen },
+    { fallback: expect.anything() })
   expect(screen.getByRole('list', { name: 'Fixture timeline' }).textContent).toBe('Saved source')
 })
 
@@ -48,14 +54,14 @@ it.each<{ config: ViewConfig | null }>([
   { config: { actions: [], actors: { kind: 'selected', memberIds: [null] } } },
 ])('refuses invalid saved filters without opening a broader feed', ({ config }) => {
   expect(activitySettings(config)).toBeNull()
-  const renderActivity = vi.fn()
-  render(<ActivityView view={{ ...view, config }} t={makeTranslate(en)} renderActivity={renderActivity} />)
-  expect(renderActivity).not.toHaveBeenCalled()
+  const renderSlot = vi.fn()
+  render(<ActivityView view={{ ...view, config }} t={makeTranslate(en)} activity={activity} onOpen={onOpen} renderSlot={renderSlot} />)
+  expect(renderSlot).not.toHaveBeenCalled()
   expect(screen.getByRole('status').textContent).toBe(en['activity.invalidFilters'])
 })
 
 it('explains when the owner has no activity feed', () => {
-  render(<ActivityView view={view} t={makeTranslate(en)} />)
+  render(<ActivityView view={view} t={makeTranslate(en)} onOpen={onOpen} renderSlot={vi.fn()} />)
   expect(screen.getByRole('status').textContent).toBe(en['activity.unavailable'])
 })
 

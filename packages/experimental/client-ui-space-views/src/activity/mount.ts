@@ -20,5 +20,8 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
  */
 export function registerActivityView(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(ACTIVITY_NS, { zh, en }), 'client-ui-space-views: activity dictionaries')
-  ctx.slots.inject('space.view', () => ctx.slots.register({ name: 'space.view', key: 'activity', locale: ACTIVITY_NS }, ActivityView))
+  ctx.slots.inject('space.view', () => ctx.slots.register({
+    name: 'space.view', key: 'activity', locale: ACTIVITY_NS,
+    children: { 'space.activity.timeline': { kind: 'single', scope: 'root' } },
+  }, ActivityView))
 }

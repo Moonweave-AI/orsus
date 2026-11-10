@@ -61,18 +61,21 @@ it('filters action and actor across older pages and hides retained rows when acc
     target: { pageId: id, title: id, kind: 'page', relativePath: null },
   })
   const items = [item('older-agent', 'agent'), item('older-human', 'person'), item('older-unknown', 'unknown')]
+  const newer = [item('newer-update', 'agent', 'update-page'),
+    ...Array.from({ length: 7 }, (_value, index) => item(`newer-human-${index}`, 'person'))]
   const useResource = vi.fn<(address: string) => ResourceSnapshot<{ kind: 'activity'; value: TeamActivityPage }>>((address) => {
     const cursor = new URL(address).searchParams.get('cursor')
     return { status: 'live', failure: undefined, value: { kind: 'activity',
-      value: cursor === null ? { items: [item('newer-update', 'agent', 'update-page')], nextCursor: 'older' }
+      value: cursor === null ? { items: newer, nextCursor: 'older' }
         : { items, nextCursor: null } } }
   })
   const readResource = vi.fn().mockImplementation(useResource)
   const openPage = vi.fn()
   const onRetry = vi.fn()
-  const members = [member('agent', 'ai'), member('person', 'human')]
+  const members = [member('agent', 'ai')]
+  const actorKinds = new Map([['agent', 'agent'], ['person', 'human']] as const)
   const view = (actors: ActivityViewConfig['actors']) => <SpaceTeamActivity spaceId="space" actorId="viewer" memberId={undefined}
-    members={members} avatars={{}} t={key => en[key]} filters={{ actions: ['create-page'], actors }} useResource={readResource}
+    members={members} actorKinds={actorKinds} avatars={{}} t={key => en[key]} filters={{ actions: ['create-page'], actors }} useResource={readResource}
     openPage={openPage} onRetry={onRetry} />
   const rendered = render(view({ kind: 'agents' }))
   expect(screen.queryByText(en['teams.noActivity'])).toBeNull()
@@ -83,15 +86,22 @@ it('filters action and actor across older pages and hides retained rows when acc
   expect(screen.queryByRole('button', { name: 'older-human' })).toBeNull()
 
   rendered.rerender(view({ kind: 'humans' }))
+  expect(screen.getAllByRole('article')).toHaveLength(5)
+  expect(screen.queryByRole('button', { name: 'older-human' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en['teams.more'] }))
+  expect(screen.getAllByRole('article')).toHaveLength(7)
+  fireEvent.click(screen.getByRole('button', { name: en['teams.more'] }))
   expect(screen.getByRole('button', { name: 'older-human' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'older-unknown' })).toBeNull()
 
   rendered.rerender(view({ kind: 'selected', memberIds: ['agent:agent', 'unknown'] }))
+  fireEvent.click(screen.getByRole('button', { name: en['teams.more'] }))
   expect(screen.getByRole('button', { name: 'older-agent' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'older-unknown' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'older-human' })).toBeNull()
 
   rendered.rerender(view({ kind: 'selected', memberIds: ['absent'] }))
+  fireEvent.click(screen.getByRole('button', { name: en['teams.more'] }))
   expect(screen.getByText(en['teams.noActivity'])).toBeTruthy()
 
   useResource.mockReturnValue({ status: 'failed', failure: { code: 'teams/forbidden', message: 'Access removed', details: {} },

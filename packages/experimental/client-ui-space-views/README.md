@@ -62,7 +62,7 @@ The `board` renderer registers under the key `board` with the `space-board` dict
 
 ### Activity view
 
-Choose **Activity** when adding a database view. The timeline lists Space activity the current viewer can read, newest first. Open an affected page from its row or choose **More** to load older entries. The new view starts with all actions and actors. Expand **Activity filters** to select actions and all actors, humans, agents, or specific Space members. **Save** applies the filters to the view. The filters are stored as `config.actions` and `config.actors`.
+Choose **Activity** when adding a database view. The timeline lists Space activity the current viewer can read, newest first. Open an affected page from its row or choose **More** to load older entries. The new view starts with all actions and actors. Expand **Activity filters** to select actions and all actors, humans, agents, or specific Space members. **Save** applies the filters to the view. The filters are stored as `config.actions` and `config.actors`. The renderer passes them to the Space UI through `space.activity.timeline`.
 
 ### Install notice
 

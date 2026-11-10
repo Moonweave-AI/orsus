@@ -1,6 +1,6 @@
 /** Permission-filtered activity timeline shared by Teams and member details. */
 import { useState } from 'react'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, StateDot, IconCheckOutlineRegular, IconClockOutlineRegular, IconCodeOutlineRegular,
   IconDeliverDocRegular, IconEditOutlineRegular, IconNewChatOutlineRegular, IconPlayOutlineRegular,
   IconWarningOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
@@ -25,33 +25,43 @@ type ActivityProps = Pick<PropsRuntime<'main'>, 'useResource'> & Pick<SpaceInjec
  * @param props - current actor, optional member and saved-view filters, shared resource reader, and navigation callbacks.
  * @returns the dated activity timeline with retained transport failures and retry.
  */
-export function SpaceTeamActivity({ spaceId, actorId, memberId, filters, saveFilters, ...props }: ActivityProps & {
+export function SpaceTeamActivity({ spaceId, actorId, memberId, filters, actorKinds, saveFilters, ...props }: ActivityProps & {
   readonly spaceId: string
   readonly actorId: string
   readonly memberId: string | undefined
   readonly filters?: ActivityViewConfig
+  readonly actorKinds?: ReadonlyMap<string, 'human' | 'agent'>
   readonly saveFilters?: (filters: ActivityViewConfig) => Promise<boolean>
 }) {
   const options = memberId === undefined ? {} : { memberId }
   const nextAddress = (cursor: string): string => teamAddress(spaceId, actorId, 'activity', { ...options, cursor })
   const address = teamAddress(spaceId, actorId, 'activity', options)
-  const matches = filters === undefined ? undefined : (item: TeamActivity) => matchesActivity(item, filters, props.members)
+  const matches = filters === undefined ? undefined : (item: TeamActivity) => matchesActivity(item, filters, actorKinds?.get(item.actorId))
   return <div className={css.feed}>
     {filters === undefined || saveFilters === undefined ? null : <SpaceActivityFilters key={address} filters={filters}
       members={props.members} t={props.t} save={saveFilters} />}
-    <ActivityPage key={address} {...props} address={address} matches={matches} seen={[]} precedingDay={null} nextAddress={nextAddress} />
+    <ActivityPage key={JSON.stringify([address, filters])} {...props} address={address} matches={matches}
+      seen={[]} precedingDay={null} nextAddress={nextAddress} />
   </div>
 }
 
-function matchesActivity(item: TeamActivity, { actions, actors }: ActivityViewConfig, members: readonly TeamMember[]): boolean {
+/**
+ * Draw the selected saved view's timeline through the registered Space activity slot.
+ * @param props - current Space actor, saved view identity and filters, resource reader, and actions.
+ * @returns the timeline and its saved filter editor.
+ */
+export function SpaceActivityTimeline({ viewId, ...props }: PropsRuntime<'space.activity.timeline'> & PropsLocale<'space'>) {
+  return <SpaceTeamActivity key={viewId} {...props} memberId={undefined} />
+}
+
+function matchesActivity(item: TeamActivity, { actions, actors }: ActivityViewConfig, kind: 'human' | 'agent' | undefined): boolean {
   if (actions.length > 0 && !actions.includes(item.action)) return false
   if (actors.kind === 'all') return true
-  const kind = members.find(member => member.id === item.actorId)?.kind
   if (actors.kind === 'humans') return kind === 'human'
-  if (actors.kind === 'agents') return kind === 'ai'
+  if (actors.kind === 'agents') return kind === 'agent'
   if (actors.memberIds.includes(item.actorId)) return true
   if (kind === undefined) return false
-  return actors.memberIds.includes(`${kind === 'ai' ? 'agent' : 'human'}:${item.actorId}`)
+  return actors.memberIds.includes(`${kind}:${item.actorId}`)
 }
 
 function ActivityPage({ useResource, address, t, openPage, onRetry, seen, precedingDay, nextAddress, matches, members, avatars }:
