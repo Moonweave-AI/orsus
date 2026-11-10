@@ -157,9 +157,15 @@ it('binds password and signed SAML logins using only their current Host-issued S
       if (identity === undefined) throw new Error('expected a current Host login')
       identities.push(identity.principalId)
       scopes.push(signal)
+      return signal
     }),
   }
-  const store = new SpaceScreenStore(host.api, { binding: () => binding, bindingFailureMessage: () => 'Sign in again' })
+  const listSpaces = vi.fn(host.api.listSpaces)
+  const bindings = vi.fn(host.api.bindings)
+  const snapshot = vi.fn(host.api.snapshot)
+  const store = new SpaceScreenStore({ ...host.api, listSpaces, bindings, snapshot }, {
+    binding: () => binding, bindingFailureMessage: () => 'Sign in again',
+  })
   await store.selectSpace(space.id)
   await store.login('Local member', 'fixture-password')
   expect(store.getSnapshot()).toMatchObject({ actorId: member.principalId, memberName: 'Local member' })
@@ -180,9 +186,16 @@ it('binds password and signed SAML logins using only their current Host-issued S
   expect(identities).toHaveLength(2)
   expect(identities[1]).not.toBe(member.principalId)
   expect(store.getSnapshot()).toMatchObject({ actorId: identities[1], memberName: 'saml-reader@example.test' })
+  listSpaces.mockClear()
+  bindings.mockClear()
+  snapshot.mockClear()
   const switching = store.selectSpace(next.id)
   expect(scopes[1]?.aborted).toBe(true)
+  expect(store.getSnapshot()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
   await switching
+  expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null })
+  expect(bindings).toHaveBeenCalledExactlyOnceWith({ actorId: 'owner' })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: next.id, actorId: null })
   await store.selectSpace(space.id)
   await store.login('Local member', 'fixture-password')
   store.signOut()
@@ -201,6 +214,7 @@ it.each(['resolves', 'rejects'] as const)('ignores a binding that %s after sign-
     bind: vi.fn(async (_token: string, signal: AbortSignal) => {
       arrived.resolve(signal)
       await settlement.promise
+      return signal
     }),
   }
   const store = new SpaceScreenStore(host.api, { binding: () => binding, bindingFailureMessage: () => 'Sign in again' })
@@ -216,4 +230,51 @@ it.each(['resolves', 'rejects'] as const)('ignores a binding that %s after sign-
   binding.bind.mockRejectedValueOnce(new Error('private details of failed exchange'))
   await store.login('Local member', 'fixture-password')
   expect(store.getSnapshot()).toMatchObject({ actorId: null, error: 'Sign in again' })
+})
+
+
+it('withdraws the prior member and proof before an already signed-in member tries to replace the login', async () => {
+  const { host } = await fixture()
+  const space = await host.space.createSpace('Member replacement')
+  const member = await host.space.inviteMember(space.id, 'owner', 'Local member', 'member', 'fixture-password')
+  const listSpaces = vi.fn(host.api.listSpaces)
+  const snapshot = vi.fn(host.api.snapshot)
+  const bind = vi.fn(async (_token: string, signal: AbortSignal) => signal)
+  const store = new SpaceScreenStore({ ...host.api, listSpaces, snapshot }, {
+    binding: () => ({ bind }), bindingFailureMessage: () => 'Sign in again',
+  })
+  await store.selectSpace(space.id)
+  await store.login('Local member', 'fixture-password')
+  const initialProof = bind.mock.calls[0]?.[1]
+  expect(initialProof?.aborted).toBe(false)
+  expect(store.getSnapshot()).toMatchObject({ actorId: member.principalId, memberName: 'Local member' })
+  const observed = vi.fn()
+  const unsubscribe = store.subscribe(() => {
+    observed({ actorId: store.getSnapshot().actorId, proofRevoked: initialProof?.aborted })
+  })
+  try {
+    listSpaces.mockClear()
+    snapshot.mockClear()
+    const replacement = store.login('Local member', 'bad-password')
+    expect(store.getSnapshot()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
+    await replacement
+    expect(store.getSnapshot()).toMatchObject({ actorId: null, memberName: null, status: 'error' })
+    expect(observed.mock.calls.length).toBeGreaterThan(0)
+    expect(observed.mock.calls.every(([state]) => state.actorId === null && state.proofRevoked === true)).toBe(true)
+    expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null })
+    expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
+  } finally {
+    unsubscribe()
+  }
+  expect(bind).toHaveBeenCalledOnce()
+  await store.login('Local member', 'fixture-password')
+  const replacement = bind.mock.calls.at(-1)?.[1]
+  bind.mockRejectedValueOnce(new Error('private exchange error'))
+  listSpaces.mockClear()
+  snapshot.mockClear()
+  await store.login('Local member', 'fixture-password')
+  expect(replacement?.aborted).toBe(true)
+  expect(store.getSnapshot()).toMatchObject({ actorId: null, memberName: null, error: 'Sign in again' })
+  expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
 })

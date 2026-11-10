@@ -32,6 +32,7 @@ export function apply(ctx: Context): void {
       scope.addEventListener('abort', stop, { once: true })
       try {
         await bindSpacePeer(connection, token, scope)
+        return scope
       } catch (error: unknown) {
         binding.abort()
         throw error

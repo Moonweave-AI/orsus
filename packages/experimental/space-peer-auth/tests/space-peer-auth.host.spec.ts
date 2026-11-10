@@ -5,6 +5,7 @@ import { Context } from '@moonweaveai/cordis'
 import Gateway from '@moonweaveai/dsh-api-gateway'
 import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
 import * as Connection from '@moonweaveai/dsh-client-connection'
+import { installConnection, type ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
 import { installFetchObserver, type FetchObserver } from '@moonweaveai/dsh-experimental-inspector/src/host/inspection/network.ts'
 import { WorkerTunnel } from '@moonweaveai/dsh-experimental-webworker-runtime/src/client/client.ts'
 import { TunnelServer } from '@moonweaveai/dsh-experimental-webworker-runtime/src/transport/tunnel.ts'
@@ -17,6 +18,7 @@ import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
+import { apply as applyClient, inject as injectClient } from '../src/client/index.ts'
 import { spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
 
 // Exercise the Worker's proof and hash primitives while native scrypt provisions the fixtures.
@@ -213,6 +215,37 @@ function rawProfile(fetch: RpcFetch, proof?: string, endpoint = profileEndpoint)
 }
 
 describe('Space peer authentication', () => {
+  it('exchanges a real member login through Client Connection and serves a bound native profile RPC', async () => {
+    const { ctx, signIn, member } = await boot(true)
+    const browser = newRoot()
+    const fetch = await webFetch(ctx)
+    installConnection(browser, { transport: { fetch } })
+    const connection = browser.get('connection') as ConnectionHandle
+    connection.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => { resolve() }, { once: true })
+      ready({ home: '/space' })
+    }))
+    const connected = Promise.withResolvers<undefined>()
+    const loop = connection.start({ onConnected: () => { connected.resolve(undefined) } })
+    try {
+      await connected.promise
+      await browser.plugin({ apply: applyClient, inject: injectClient }).await()
+      const binding = browser.get('spaceMemberPeerBinding')
+      if (binding === undefined) throw new Error('Space member provider was not installed')
+      const { token } = await signIn()
+      const signInScope = new AbortController()
+      const bound = await binding.bind(token, signInScope.signal)
+      await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({
+        ok: true, value: { principal: { spaceId: member.spaceId, principalId: member.principalId }, args: {} },
+      })
+      signInScope.abort()
+      expect(bound.aborted).toBe(true)
+      await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
+    } finally {
+      loop.stop()
+    }
+  })
+
   it('requires the owner carrier and an independent proof for each native Web login', async () => {
     const { ctx, login, signIn, member, peers } = await boot(true)
     const fetch = await webFetch(ctx)

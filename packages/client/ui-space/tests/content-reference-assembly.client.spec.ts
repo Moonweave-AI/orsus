@@ -185,10 +185,11 @@ test('uses the composed member connection provider and reports an exchange refus
   const member = await host.space.inviteMember(space.id, 'owner', 'Reader', 'member', 'fixture-reader')
   const loginBarrier: { pending?: Promise<undefined> } = {}
   const loginWaiting = Promise.withResolvers<undefined>()
+  const snapshot = vi.fn(host.api.snapshot)
   mock.load({ unary: {
     'space/listSpaces': host.api.listSpaces,
     'space/watchMount': ok({ changed: 0 }),
-    'space/snapshot': host.api.snapshot,
+    'space/snapshot': snapshot,
     'space/login': async (request: Parameters<typeof host.api.login>[0]) => {
       const result = await host.api.login(request)
       if (loginBarrier.pending !== undefined) {
@@ -205,9 +206,11 @@ test('uses the composed member connection provider and reports an exchange refus
   const actions = panel.actions
   if (typeof actions !== 'object' || actions === null || !('login' in actions) || typeof actions.login !== 'function'
     || !('signOut' in actions) || typeof actions.signOut !== 'function') throw new Error('Space did not expose sign-in actions')
+  const generation = new AbortController()
   const bind = vi.fn(async (token: string, signal: AbortSignal) => {
     expect(host.space.whoami(token)?.principalId).toBe(member.principalId)
     expect(signal.aborted).toBe(false)
+    return AbortSignal.any([signal, generation.signal])
   })
   bind.mockRejectedValueOnce(new Error('private exchange error'))
   client.ctx.provide('spaceMemberPeerBinding', { bind })
@@ -216,9 +219,20 @@ test('uses the composed member connection provider and reports an exchange refus
   await actions.login('Reader', 'fixture-reader')
   expect(screen()).toMatchObject({ actorId: member.principalId, memberName: 'Reader' })
   const active = bind.mock.calls.at(-1)?.[1]
-  actions.signOut()
+  snapshot.mockClear()
+  client.ctx.emit('connection/reset')
   expect(active?.aborted).toBe(true)
+  expect(screen()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
   await expect.poll(screen).toMatchObject({ status: 'ready', actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
+
+  await actions.login('Reader', 'fixture-reader')
+  expect(screen()).toMatchObject({ actorId: member.principalId })
+  snapshot.mockClear()
+  generation.abort()
+  expect(screen()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
+  await expect.poll(screen).toMatchObject({ status: 'ready', actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
 
   const resume = Promise.withResolvers<undefined>()
   loginBarrier.pending = resume.promise
@@ -230,6 +244,6 @@ test('uses the composed member connection provider and reports an exchange refus
     resume.resolve(undefined)
     await pending
   }
-  expect(bind).toHaveBeenCalledTimes(2)
+  expect(bind).toHaveBeenCalledTimes(3)
   expect(screen()).toMatchObject({ actorId: null })
 }, 60_000)

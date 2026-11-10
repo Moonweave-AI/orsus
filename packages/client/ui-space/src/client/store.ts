@@ -94,6 +94,7 @@ interface MemberPeerOptions {
 interface MemberSignIn {
   readonly spaceId: string
   readonly signal: AbortSignal
+  readonly withdrewMember: boolean
 }
 
 /**
@@ -106,6 +107,7 @@ export class SpaceScreenStore {
   private readonly revisionDetails = new Map<string, number>()
   private identityGeneration = 0
   private memberSignIn: AbortController | undefined
+  private memberPeerBound = false
   private projectFileNoticeSerial = 0
   private contentNavigationGeneration = 0
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
@@ -2049,7 +2051,7 @@ export class SpaceScreenStore {
     const saved = await this.api.login({ spaceId: attempt.spaceId, name, password })
     if (attempt.signal.aborted) return
     if (!saved.ok) {
-      this.fail(saved.error.message)
+      await this.failMemberSignIn(attempt, saved.error.message)
       return
     }
     await this.acceptMemberSignIn(attempt, saved.value, saved.value.name)
@@ -2058,9 +2060,16 @@ export class SpaceScreenStore {
   private beginMemberSignIn(): MemberSignIn | undefined {
     const spaceId = this.screen.spaceId
     if (spaceId === null) return
+    const withdrewMember = this.memberPeerBound
     this.clearMemberSignIn()
     this.memberSignIn = new AbortController()
-    return { spaceId, signal: this.memberSignIn.signal }
+    return { spaceId, signal: this.memberSignIn.signal, withdrewMember }
+  }
+
+  private async failMemberSignIn(attempt: MemberSignIn, message: string): Promise<void> {
+    if (attempt.signal.aborted) return
+    if (attempt.withdrewMember) await this.refresh()
+    if (!attempt.signal.aborted) this.fail(message)
   }
 
   private async acceptMemberSignIn(
@@ -2072,9 +2081,17 @@ export class SpaceScreenStore {
     const binding = peer?.binding()
     if (peer !== undefined && binding !== undefined) {
       try {
-        await binding.bind(member.token, attempt.signal)
+        const bound = await binding.bind(member.token, attempt.signal)
+        if (attempt.signal.aborted) return
+        bound.throwIfAborted()
+        bound.addEventListener('abort', () => {
+          if (attempt.signal.aborted) return
+          this.clearMemberSignIn()
+          void this.refresh()
+        }, { once: true })
+        this.memberPeerBound = true
       } catch {
-        if (!attempt.signal.aborted) this.fail(peer.bindingFailureMessage())
+        await this.failMemberSignIn(attempt, peer.bindingFailureMessage())
         return
       }
     }
@@ -2083,10 +2100,16 @@ export class SpaceScreenStore {
     await this.refresh()
   }
 
-  /** End pending and active member authorization for this screen. */
+  /** Withdraw pending sign-in and clear any member selected through a bound connection. */
   clearMemberSignIn(): void {
-    this.memberSignIn?.abort()
+    const previous = this.memberSignIn
     this.memberSignIn = undefined
+    if (!this.memberPeerBound) {
+      previous?.abort()
+      return
+    }
+    this.memberPeerBound = false
+    this.selectActor(null, null, () => { previous?.abort() })
   }
 
   /**
@@ -2393,13 +2416,16 @@ export class SpaceScreenStore {
     void this.refresh()
   }
 
-  private selectActor(actorId: string | null, memberName: string | null): void {
-    if ((actorId ?? 'owner') === (this.screen.actorId ?? 'owner')) return
+  private selectActor(actorId: string | null, memberName: string | null, beforeNotify?: () => void): void {
+    if ((actorId ?? 'owner') === (this.screen.actorId ?? 'owner')) {
+      beforeNotify?.()
+      return
+    }
     ++this.identityGeneration
     ++this.refreshGeneration
-    this.abandonConfirmations()
+    const documentDrafts = this.abandonConfirmations()
     this.actorDrafts.set(this.screen.actorId ?? 'owner', {
-      documentDrafts: Object.fromEntries(Object.entries(this.screen.documentDrafts).map(([id, draft]) =>
+      documentDrafts: Object.fromEntries(Object.entries(documentDrafts).map(([id, draft]) =>
         [id, draft.status === 'saving' ? { ...draft, status: 'error' as const } : draft])),
       titleDrafts: Object.fromEntries(Object.entries(this.screen.titleDrafts).map(([id, draft]) =>
         [id, draft.status === 'saving' ? { ...draft, status: 'error' as const } : draft])),
@@ -2413,7 +2439,7 @@ export class SpaceScreenStore {
     const drafts = this.actorDrafts.get(actorId ?? 'owner')
     this.replace({ ...EMPTY, ...drafts, managedSessionIds: this.screen.managedSessionIds, actorId, memberName, spaceId: this.screen.spaceId,
       memberDrafts: this.screen.memberDrafts, projectWorkspaces: this.screen.projectWorkspaces ?? {},
-      teamWorkbenches: this.screen.teamWorkbenches ?? {}, teamProjectDrafts: this.screen.teamProjectDrafts ?? {}, status: 'loading' })
+      teamWorkbenches: this.screen.teamWorkbenches ?? {}, teamProjectDrafts: this.screen.teamProjectDrafts ?? {}, status: 'loading' }, beforeNotify)
   }
 
   /**
@@ -3142,7 +3168,7 @@ export class SpaceScreenStore {
     await task
   }
 
-  private abandonConfirmations(): void {
+  private abandonConfirmations(): SpaceScreen['documentDrafts'] {
     this.executionGeneration++
     for (const operation of this.confirmations.values()) operation.cancel?.()
     const documentDrafts = { ...this.screen.documentDrafts }
@@ -3152,8 +3178,7 @@ export class SpaceScreenStore {
     this.documentActors.clear()
     this.confirmations.clear()
     this.executionTaskId = null
-    this.replace({ ...this.screen, documentDrafts, confirmation: null, executionPageId: null, executionCreatedPageId: null,
-      executionSelection: null, resources: {} })
+    return documentDrafts
   }
 
   /** Dismiss a pending host confirmation. */
@@ -3403,7 +3428,7 @@ export class SpaceScreenStore {
     const saved = await this.api.loginSaml({ spaceId: attempt.spaceId, samlResponse })
     if (attempt.signal.aborted) return
     if (!saved.ok) {
-      this.fail(saved.error.message)
+      await this.failMemberSignIn(attempt, saved.error.message)
       return
     }
     await this.acceptMemberSignIn(attempt, saved.value, null)
@@ -3644,8 +3669,9 @@ export class SpaceScreenStore {
     this.replace({ ...this.screen, status: 'error', error: message })
   }
 
-  private replace(screen: SpaceScreen): void {
+  private replace(screen: SpaceScreen, beforeNotify?: () => void): void {
     this.screen = screen
+    beforeNotify?.()
     for (const listener of this.listeners) listener()
   }
 }
