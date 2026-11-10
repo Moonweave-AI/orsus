@@ -120,18 +120,28 @@
    "worktree": "../cantilune-org-worktrees/U2-4",
    "note": "Owner approved handing off the existing session.search shortcut when the palette is installed, with user overrides and supported platform defaults retained, plus scoped command and Space search contributions."
   },
-  "P2-B2": {
-   "branch": "org/P2/P2-B2",
-   "worktree": "../cantilune-org-worktrees/P2-B2",
-   "note": "Rebuild the retained draft on Duty documentation. Own triage, index and service wiring and named triage tests. P2-B3 owns execution, framing, and shared replay files."
+  "P2-B5": {
+   "branch": "org/P2/P2-B5",
+   "worktree": "../cantilune-org-worktrees/P2-B5",
+   "note": "Owner approved actual-effect checks. First slice owns an opt-in synchronous body guard and immutable tool identity in core/tools, then effect policy. Lead coordinates producer trust and inbox durability."
   }
  },
- "parked": {},
+ "parked": {
+  "P2-B2": {
+   "condition": 6,
+   "branch": "org/P2/P2-B2",
+   "worktree": "../cantilune-org-worktrees/P2-B2",
+   "evidence": "The worker-only tool denial does not survive ordinary restore after Duty unload. Ordinary fork can persist inherited hostile inputs before an Agent publication guard runs.",
+   "decision": "Reserve new Duty triage Sessions under a durable Resident-owned identity, refuse ordinary restore and fork for those Sessions, and leave existing unowned Sessions intact.",
+   "recommendation": "reviews/P2-B2-triage-ownership.md"
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)",
   "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
+  "2026-11-10 P2-B2 guarded runtime has a local checkpoint and is parked for durable ownership and fork policy. P2-B5 resumes with the opt-in core tool body guard.",
   "2026-11-10 Owner approved actual-effect autonomy checks, scoped authorized commitment promotion, and U2 recordings with a real local Web Host, isolated test data and zero model calls. B5 and B8 are unparked. The Lead serializes B5 behind verified Duty trust and inbox authority, and B8 behind the shared resident binding repair.",
   "2026-11-10 P2-B5 and P2-B8 parked under stop condition 6 with tested local checkpoints. P2-B2 resumes with an exact deny-all-tools triage route and production batching.",
   "2026-11-10 P2-B1 merged: duty admission pipeline and trigger registry in @moonweaveai/dsh-experimental-duty; 6-stage admission pipeline (route, rule-filter, quiet-hours, triage, admission-check, execute), 5-field cron quiet hours evaluation with timezone support, cooldowns and caps, trigger source registry with scoped effect disposers, memory recall injection, and queryable SQLite/KvTable admission ledger; 100% per-file test coverage (28/28 tests passed), 0 oxlint errors/warnings, build:artifacts, build:check, and 21 test:docs gates passed; independent review approved (APPROVED); merged into org/integration and pushed.",

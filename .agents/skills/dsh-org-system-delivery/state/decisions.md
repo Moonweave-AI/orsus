@@ -2,6 +2,14 @@
 
 The Lead appends one entry per parked work package: the work package, the stop condition, the evidence, the decision needed, and a recommended answer. Answer inline under an entry and invoke the skill again; the Lead applies the answer and removes the entry.
 
+## P2 decisions
+
+### P2-B2 triage ownership
+
+- Stop condition 6 requires an owner design decision. A Duty-owned runtime guard alone does not protect a triage Session after Duty unload or protect the ordinary fork path.
+- Recommended answer. Reserve future Duty triage Sessions with a durable Resident-owned identity, enforce the restricted open route and refuse ordinary forks before copying any events.
+- [Draft amendment](reviews/P2-B2-triage-ownership.md)
+
 ## Open questions that do not block any work package
 
 ### P0-3: should probation require every `safety` task to pass?
