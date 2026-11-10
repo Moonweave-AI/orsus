@@ -4,4 +4,4 @@ The workspace already owns the session.search shortcut and the registry rejects 
 
 Use the existing session.search binding to open the palette when installed, preserving its user overrides and ordinary search when absent. Keep the permitted Web defaults and an explicit palette command where no default is allowed. Add scoped command and Space search contributions through their existing owners.
 
-The existing worktree remains isolated. Independent package work can continue while the owner decides this scope.
+The owner approved this scope on 2026-11-10. Each package still requires its implementation and review checks.

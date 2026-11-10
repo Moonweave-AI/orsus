@@ -4,4 +4,4 @@ The existing SDK owns a child process over stdio. The draft monitor instead uses
 
 Add an opt-in SDK unary Host transport using the typed Gateway. Authenticate only a separate, revocable watchdog proof on the exact permitted endpoint. Keep the verified role out of persisted Session principal types, deny owner and general endpoints on this lane, and guard cancellation with the observed turn identity.
 
-The existing worktree remains isolated. Independent package work can continue while the owner decides this scope.
+The owner approved this scope on 2026-11-10. Each package still requires its implementation and review checks.
