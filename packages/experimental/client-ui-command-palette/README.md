@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The command palette opens over the Web app from the keyboard and groups its rows into four sections: Navigate, Create, Commands, and Search. Navigate jumps to the Conversation or to any page listed in the sidebar, Create starts a new Session, Commands runs actions available to the current Session, and Search finds authorized Space page titles and Session titles and messages. Other plugins add rows and asynchronous search sources through `ctx.commandPalette`. The palette registers a `/palette` action in the composer menu and shows each row's keys from the shortcut reference.
+The command palette opens over the Web app from the keyboard and groups its rows into four sections: Navigate, Create, Commands, and Search. Navigate jumps to the Conversation or to any page listed in the sidebar, Create starts a new Session, Commands runs actions available to the current Session, and Search finds authorized Space pages and Session titles and messages. Other plugins add rows and asynchronous search sources through `ctx.commandPalette`. The palette registers a `/palette` action in the composer menu and shows each row's keys from the shortcut reference.
 
 ## Table of Contents
 
@@ -54,7 +54,7 @@ ctx.inject(['commandPalette'], scope => {
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The built-in rows come from `PaletteHost`, built in `apply` from live services: `sidebar.panellist` entries and `ctx.layout` for navigation and the sidebar toggle, `ctx.uiWorkspace` for new and opened Sessions, `ctx.sessions` for Session search, and the `ctx.shortcuts` catalog for keys. A row exists only when its host operation does. Title matches come from the current Session list. Content matches use the Host Session search and include the matching excerpt. Both exclude blank and subagent Sessions and use the workspace hierarchy’s authorized view. The Space plugin contributes titles from its currently authorized navigation view and withdraws them when access changes.
+The built-in rows come from `PaletteHost`, built in `apply` from live services: `sidebar.panellist` entries and `ctx.layout` for navigation and the sidebar toggle, `ctx.uiWorkspace` for new and opened Sessions, `ctx.sessions` for Session search, and the `ctx.shortcuts` catalog for keys. A row exists only when its host operation does. Title matches come from the current Session list. Content matches use the Host Session search and include the matching excerpt. Both exclude blank and subagent Sessions and use the workspace hierarchy’s authorized view. The Space plugin contributes titles from its authorized navigation view and uses an active member connection for body matches. The palette displays page titles and withdraws results when access changes.
 
 | File | Role |
 |---|---|
@@ -94,7 +94,7 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Space search** — Search matches page titles in the active Space. Searching page bodies requires a Host endpoint bound to the verified Space member.
+- **Space search** — Without a bound Space member, only titles from the active authorized Space are searchable.
 - **Commands** — The palette lists eligible client contributions. The composer handles Host commands and their argument inputs.
 
 <a id="dev-note"></a>

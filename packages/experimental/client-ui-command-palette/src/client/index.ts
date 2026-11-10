@@ -127,14 +127,19 @@ export function apply(ctx: ClientContext): void {
   ctx.inject(['uiSpaceSearch'], (scope: ClientContext) => {
     const spaceSearch = scope.uiSpaceSearch
     scope.effect(() => spaceSearch.subscribe(refresh), 'command-palette: Space access')
-    scope.effect(() => service.registerProvider(() => spaceSearch.pages().map(page => ({
+    const item = (page: ReturnType<typeof spaceSearch.pages>[number]): PaletteItem => ({
       id: `search:${page.key}`,
       title: page.title,
       section: 'search',
+      available: () => spaceSearch.pages().includes(page),
       onSelect: () => {
         if (!page.open()) throw new Error('Space page is unavailable')
       },
-    }))), 'command-palette: Space pages')
+    })
+    scope.effect(() => service.registerProvider(() => spaceSearch.pages().map(item)), 'command-palette: Space titles')
+    scope.effect(() => service.registerSearchSource({
+      search: async (query, signal) => (await spaceSearch.search(query, signal)).map(item),
+    }), 'command-palette: Space body matches')
   })
 
   ctx.inject(['commandUi'], (scope: ClientContext) => {

@@ -62,6 +62,9 @@ export function filterItems(
   ])
   const ranked = parsed.text === '' ? local : [...new Set(rankByName(candidates, parsed.text).map(c => c.item))]
   const found = new Map(results.map(item => [item.id, { ...item, section: 'search' as const }]))
-  const all = [...ranked, ...[...found.values()].filter(inFilter)]
+  const all = [
+    ...ranked.filter(item => item.section !== 'search' || !found.has(item.id)),
+    ...[...found.values()].filter(inFilter),
+  ]
   return PALETTE_SECTIONS.flatMap(section => all.filter(item => item.section === section))
 }

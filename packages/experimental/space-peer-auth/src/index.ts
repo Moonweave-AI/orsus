@@ -6,14 +6,19 @@ import type { Branded } from '@moonweaveai/dsh-brand'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { PeerScope } from '@moonweaveai/dsh-client-connection'
 import { resolvePeerLogin } from '@moonweaveai/dsh-space'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/dsh-util-time'
 import {
-  residentProfileEndpoints,
+  spaceMemberSearchQueryLimit,
+  spaceMemberSearchResultLimit,
+  spacePeerUnaryEndpoints,
   spacePeerBindRoute,
   spacePeerProofHeader,
   spacePeerProofPattern,
   spacePeerUnbindRoute,
 } from './protocol.ts'
+
+import type { SpaceMemberSearchPageId, SpaceMemberSearchRequest, SpaceMemberSearchResult } from './protocol.ts'
 
 export { residentProfileEndpoints } from './protocol.ts'
 
@@ -22,6 +27,13 @@ export interface VerifiedSpaceMember {
   readonly kind: 'space-member'
   readonly spaceId: Branded<'SpaceId'>
   readonly principalId: Branded<'SpacePrincipalId'>
+}
+
+declare module '@moonweaveai/dsh-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    /** The current request lacks a live verified member. */
+    'space-member-search/unauthenticated': {}
+  }
 }
 
 /** The Host services used by the Space peer adapter. */
@@ -47,6 +59,52 @@ export function verifiedSpaceMember(peer: PeerScope): VerifiedSpaceMember | unde
   return binding?.isCurrent() === true ? binding.identity : undefined
 }
 
+class SpaceMemberSearchController extends TypertRemoteService {
+  constructor(ctx: Context) {
+    super(ctx, 'spaceMemberSearch')
+  }
+
+  /**
+   * Find authorized ordinary pages in the Space bound to the caller.
+   * @param request - query only.
+   * @returns current authorized page identities.
+   */
+  @Remote
+  async search(request: SpaceMemberSearchRequest): Promise<SpaceMemberSearchResult> {
+    const invocation = this.ctx.invocation
+    const member = invocation === undefined ? undefined : verifiedSpaceMember(invocation.peer)
+    if (invocation === undefined || member === undefined) throw searchUnauthenticated()
+    invocation.signal.throwIfAborted()
+    const query = searchQuery(request)
+    const registry = this.ctx.spaceRegistry
+    await registry.rebuildIndex(member.spaceId)
+    invocation.signal.throwIfAborted()
+    if (verifiedSpaceMember(invocation.peer) !== member) throw searchUnauthenticated()
+    const ordinary = new Set(registry.ordinaryNavigationPageIds(member.spaceId, member.principalId))
+    return {
+      pageIds: registry.search(member.spaceId, query, member.principalId)
+        .filter(hit => ordinary.has(hit.pageId))
+        .slice(0, spaceMemberSearchResultLimit)
+        .map(hit => brandString<SpaceMemberSearchPageId>(hit.pageId)),
+    }
+  }
+}
+
+function searchUnauthenticated(): RemoteError<'space-member-search/unauthenticated'> {
+  return new RemoteError('space-member-search/unauthenticated', 'An active Space member connection is required', {})
+}
+
+function searchQuery(request: SpaceMemberSearchRequest): string {
+  if (request === null || typeof request !== 'object' || Object.keys(request).length !== 1 || typeof request.query !== 'string') {
+    throw new RemoteError('gateway/bad-request', 'Space search requires only a query', {})
+  }
+  const query = request.query.trim()
+  if (query.length === 0 || query.length > spaceMemberSearchQueryLimit || query.includes('\0')) {
+    throw new RemoteError('gateway/bad-request', 'Space search query is empty or exceeds its input limits', {})
+  }
+  return query
+}
+
 function proofHash(headers: Headers): string | undefined {
   const proof = headers.get(spacePeerProofHeader)
   return proof === null || !spacePeerProofPattern.test(proof) ? undefined : hash(proof)
@@ -61,10 +119,11 @@ function unauthorized(): Response {
 }
 
 /**
- * Install exact binding routes and scope the resident profile's unary RPCs.
+ * Install the Space peer exchange and its exact profile and search routes.
  * @param ctx - the opt-in Host plugin context.
  */
 export function apply(ctx: Context): void {
+  ctx.plugin(SpaceMemberSearchController)
   const bindings = new Map<string, Binding>()
   const remove = (key: string): Promise<void> => {
     const binding = bindings.get(key)
@@ -115,7 +174,7 @@ export function apply(ctx: Context): void {
       })
       const proof = randomBytes(32).toString('hex')
       const key = hash(proof)
-      const peer = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: residentProfileEndpoints })
+      const peer = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: spacePeerUnaryEndpoints })
       const binding = { peer, identity, isCurrent: login.isCurrent, cancelExpiry: scheduleExpiry(key, login.expiresAt) }
       bindings.set(key, binding)
       verifiedPeers.set(peer, binding)
@@ -132,7 +191,7 @@ export function apply(ctx: Context): void {
       return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
     },
   })
-  ctx.connection.rpc.scopeUnaryPeer(residentProfileEndpoints, (headers, transportPeer) => {
+  ctx.connection.rpc.scopeUnaryPeer(spacePeerUnaryEndpoints, (headers, transportPeer) => {
     if (transportPeer.principal.kind !== 'owner') return undefined
     const key = proofHash(headers)
     if (key === undefined) return undefined

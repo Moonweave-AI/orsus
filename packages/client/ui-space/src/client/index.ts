@@ -51,7 +51,7 @@ import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
 
-export type { SpaceMemberPeerBinding } from './member-peer.ts'
+export type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 export type { SpacePalettePage, UiSpaceSearch } from './palette-search.ts'
 
 declare module '@moonweaveai/cordis' {

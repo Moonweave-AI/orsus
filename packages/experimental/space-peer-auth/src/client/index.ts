@@ -1,10 +1,12 @@
 /** Client exchange for the active Space sign-in's unary RPC connection. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SpaceMemberPeerBinding } from '@moonweaveai/dsh-client-ui-space/client'
+import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from '@moonweaveai/dsh-client-ui-space/client'
 import type { ConnectionHandle, ConnectionHttp } from '@moonweaveai/dsh-client-connection/client'
 import {
-  residentProfileEndpoints,
+  spaceMemberSearchEndpoint,
+  spaceMemberSearchResultLimit,
+  spacePeerUnaryEndpoints,
   spacePeerBindRoute,
   spacePeerProofHeader,
   spacePeerProofPattern,
@@ -32,7 +34,7 @@ export function apply(ctx: Context): void {
       scope.addEventListener('abort', stop, { once: true })
       try {
         await bindSpacePeer(connection, token, scope)
-        return scope
+        return memberLease(connection, scope)
       } catch (error: unknown) {
         binding.abort()
         throw error
@@ -40,6 +42,25 @@ export function apply(ctx: Context): void {
     },
   }
   ctx.effect(() => ctx.provide('spaceMemberPeerBinding', memberPeer), 'space-peer-auth: Space member sign-in')
+}
+
+function memberLease(connection: ConnectionHandle, scope: AbortSignal): SpaceMemberPeerLease {
+  return {
+    signal: scope,
+    search: (query, signal) => searchPages(connection, query, AbortSignal.any([scope, signal])),
+  }
+}
+
+async function searchPages(connection: ConnectionHandle, query: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
+  signal.throwIfAborted()
+  const response = await connection.rpc.call('/api', spaceMemberSearchEndpoint, { args: { request: { query } } }, signal)
+  if (!response.ok) throw new Error('Space member search failed')
+  const value = response.value
+  const pageIds = typeof value === 'object' && value !== null && 'pageIds' in value ? value.pageIds : undefined
+  if (!Array.isArray(pageIds) || pageIds.length > spaceMemberSearchResultLimit || !pageIds.every((id: unknown) => typeof id === 'string')) {
+    throw new Error('Invalid Space member search result')
+  }
+  return new Set(pageIds.map(id => `space:${id}`))
 }
 
 /** Expected failures opening or releasing a Space-bound connection. */
@@ -116,7 +137,7 @@ async function authorize(http: ConnectionHttp, proof: string, scope: AbortSignal
   const lifetime = new AbortController()
   let release: () => void
   try {
-    release = http.authorizeUnary(residentProfileEndpoints, { headers, signal: lifetime.signal })
+    release = http.authorizeUnary(spacePeerUnaryEndpoints, { headers, signal: lifetime.signal })
   } catch (error) {
     await unbind(http, proof)
     throw error

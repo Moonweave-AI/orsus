@@ -62,7 +62,7 @@ it('rejects a projection for a different Space or an identity without an active 
   const screen = { ...store.getSnapshot(), spaceId: space.id, snapshot, actorId: member.principalId }
   const screenStore = createSnapshotStore({ ...screen, spaceId: otherSpace.id })
   const openPage = vi.fn()
-  const { source, dispose } = createSpacePaletteSearch(screenStore, openPage)
+  const { source, dispose } = createSpacePaletteSearch({ ...screenStore, searchMemberPages: async () => new Set<string>() }, openPage)
   expect(source.pages()).toEqual([])
   screenStore.set({ ...screen, actorId: 'another-member' })
   expect(source.pages()).toEqual([])
@@ -126,4 +126,43 @@ it('clears old results before a Space switch finishes refreshing', async () => {
   }
   expect(source.pages().some(row => row.title === 'Next document')).toBe(true)
   expect(old?.open()).toBe(false)
+})
+
+
+it('merges bound body hits only while the same authorized page projection is current', async () => {
+  const host = await api()
+  onTestFinished(host.dispose)
+  const space = await host.space.createSpace('Body search')
+  const page = await host.space.createPage({ spaceId: space.id, title: 'Authorized page', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  await host.space.inviteMember(space.id, 'owner', 'Reader', 'member', 'palette-fixture-password')
+  const search = vi.fn(async () => new Set([`space:${page.page.id}`, 'space:foreign']))
+  const store = new SpaceScreenStore(host.api, {
+    binding: () => ({ bind: async (_token, signal) => ({ signal, search }) }),
+    bindingFailureMessage: () => 'Sign in again',
+  })
+  const { source, dispose } = createSpacePaletteSearch(store, vi.fn())
+  onTestFinished(dispose)
+  await store.refresh()
+  const signal = new AbortController().signal
+  expect(await source.search('body-only match', signal)).toEqual([])
+  expect(search).not.toHaveBeenCalled()
+  await store.login('Reader', 'palette-fixture-password')
+  expect((await source.search('body-only match', signal)).map(row => row.title)).toEqual(['Authorized page'])
+  expect(search).toHaveBeenCalledWith('body-only match', signal)
+  search.mockRejectedValueOnce(new Error('search failed'))
+  await expect(source.search('body-only match', signal)).rejects.toThrow('search failed')
+
+  const stale = Promise.withResolvers<Set<string>>()
+  search.mockReturnValueOnce(stale.promise)
+  const pending = source.search('old body match', signal)
+  store.invalidateReferenceAccess('member')
+  stale.resolve(new Set([`space:${page.page.id}`]))
+  expect(await pending).toEqual([])
+  await store.refresh()
+  const rejected = Promise.withResolvers<Set<string>>()
+  search.mockReturnValueOnce(rejected.promise)
+  const pendingRejection = source.search('old failure', signal)
+  store.signOut()
+  rejected.reject(new Error('stale'))
+  expect(await pendingRejection).toEqual([])
 })

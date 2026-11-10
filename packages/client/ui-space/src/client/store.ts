@@ -12,7 +12,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest } from '@moonweaveai/dsh-space/types'
 import { contentReferenceAccessChanged } from './reference-access.ts'
-import type { SpaceMemberPeerBinding } from './member-peer.ts'
+import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 import { slashBlock, unitForMedia } from './store-helpers.ts'
 
 export type {
@@ -107,7 +107,7 @@ export class SpaceScreenStore {
   private readonly revisionDetails = new Map<string, number>()
   private identityGeneration = 0
   private memberSignIn: AbortController | undefined
-  private memberPeerBound = false
+  private memberPeerLease: SpaceMemberPeerLease | undefined
   private projectFileNoticeSerial = 0
   private contentNavigationGeneration = 0
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
@@ -2060,7 +2060,7 @@ export class SpaceScreenStore {
   private beginMemberSignIn(): MemberSignIn | undefined {
     const spaceId = this.screen.spaceId
     if (spaceId === null) return
-    const withdrewMember = this.memberPeerBound
+    const withdrewMember = this.memberPeerLease !== undefined
     this.clearMemberSignIn()
     this.memberSignIn = new AbortController()
     return { spaceId, signal: this.memberSignIn.signal, withdrewMember }
@@ -2083,13 +2083,13 @@ export class SpaceScreenStore {
       try {
         const bound = await binding.bind(member.token, attempt.signal)
         if (attempt.signal.aborted) return
-        bound.throwIfAborted()
-        bound.addEventListener('abort', () => {
+        bound.signal.throwIfAborted()
+        bound.signal.addEventListener('abort', () => {
           if (attempt.signal.aborted) return
           this.clearMemberSignIn()
           void this.refresh()
         }, { once: true })
-        this.memberPeerBound = true
+        this.memberPeerLease = bound
       } catch {
         await this.failMemberSignIn(attempt, peer.bindingFailureMessage())
         return
@@ -2100,15 +2100,25 @@ export class SpaceScreenStore {
     await this.refresh()
   }
 
+  /**
+   * Find pages through the active member connection.
+   * @param query - search terms.
+   * @param signal - cancellation for a superseded query.
+   * @returns display keys for matching pages, empty without a bound member.
+   */
+  async searchMemberPages(query: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
+    return await this.memberPeerLease?.search(query, signal) ?? new Set()
+  }
+
   /** Withdraw pending sign-in and clear any member selected through a bound connection. */
   clearMemberSignIn(): void {
     const previous = this.memberSignIn
     this.memberSignIn = undefined
-    if (!this.memberPeerBound) {
+    if (this.memberPeerLease === undefined) {
       previous?.abort()
       return
     }
-    this.memberPeerBound = false
+    this.memberPeerLease = undefined
     this.selectActor(null, null, () => { previous?.abort() })
   }
 
@@ -3677,4 +3687,4 @@ export class SpaceScreenStore {
 }
 
 /** Plain commands injected into the space presentation. */
-export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn'>
+export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'>

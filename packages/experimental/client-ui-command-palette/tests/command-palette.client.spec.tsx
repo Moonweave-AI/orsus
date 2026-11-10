@@ -430,6 +430,7 @@ describe('Browser entry', () => {
     const runPaletteCommand = vi.fn(() => true)
     const updateCommands = (rows: PaletteCommand[]): void => { paletteCommands = rows; refreshCommands() }
     type SpacePage = ReturnType<SlotTestRuntime['ctx']['uiSpaceSearch']['pages']>[number]
+    const searchSpace = vi.fn(async (): Promise<readonly SpacePage[]> => [])
     let spacePages: SpacePage[] = []
     let refreshSpace = (): void => {}
     const updatePages = (pages: SpacePage[]): void => { spacePages = pages; refreshSpace() }
@@ -481,6 +482,7 @@ describe('Browser entry', () => {
     })
     runtime.ctx.provide('uiSpaceSearch', {
       pages: () => spacePages,
+      search: searchSpace,
       subscribe: (listener: () => void) => {
         refreshSpace = listener
         return () => { refreshSpace = () => {} }
@@ -489,7 +491,7 @@ describe('Browser entry', () => {
     const handle = await runtime.mount({ inject: [...inject], apply })
     return {
       runtime, handle, launcher: () => launcher, commands, layout, uiWorkspace, search, hideSession,
-      updateCommands, runPaletteCommand, updatePages,
+      updateCommands, runPaletteCommand, updatePages, searchSpace,
     }
   }
 
@@ -643,6 +645,24 @@ describe('Browser entry', () => {
     await service.executeCurrent()
     expect(open).toHaveBeenCalledTimes(2)
     expect(service.isOpen()).toBe(false)
+  })
+
+  it('shows bound body hits without duplicating titles and withdraws them with Space access', async () => {
+    const { runtime, updatePages, searchSpace } = await setup()
+    const open = vi.fn(() => true)
+    const page = { key: 'space:page', title: 'Project notes', open }
+    updatePages([page])
+    searchSpace.mockResolvedValue([page])
+    const service = runtime.ctx.commandPalette
+    service.open({ query: '?body phrase' })
+    await vi.waitFor(() => { expect(service.getSnapshot().rows.map(row => row.id)).toEqual(['search:space:page']) })
+    service.setQuery('?Project notes')
+    await vi.waitFor(() => { expect(service.getSnapshot().searching).toBe(false) })
+    expect(service.getSnapshot().rows.map(row => row.id)).toEqual(['search:space:page'])
+    updatePages([])
+    expect(service.getSnapshot().rows).toEqual([])
+    await service.selectItem('search:space:page')
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('toggles through the Workspace launcher and disposes the handoff', async () => {

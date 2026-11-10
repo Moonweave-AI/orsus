@@ -157,7 +157,7 @@ it('binds password and signed SAML logins using only their current Host-issued S
       if (identity === undefined) throw new Error('expected a current Host login')
       identities.push(identity.principalId)
       scopes.push(signal)
-      return signal
+      return { signal, search: async () => new Set<string>() }
     }),
   }
   const listSpaces = vi.fn(host.api.listSpaces)
@@ -214,7 +214,7 @@ it.each(['resolves', 'rejects'] as const)('ignores a binding that %s after sign-
     bind: vi.fn(async (_token: string, signal: AbortSignal) => {
       arrived.resolve(signal)
       await settlement.promise
-      return signal
+      return { signal, search: async () => new Set<string>() }
     }),
   }
   const store = new SpaceScreenStore(host.api, { binding: () => binding, bindingFailureMessage: () => 'Sign in again' })
@@ -239,7 +239,7 @@ it('withdraws the prior member and proof before an already signed-in member trie
   const member = await host.space.inviteMember(space.id, 'owner', 'Local member', 'member', 'fixture-password')
   const listSpaces = vi.fn(host.api.listSpaces)
   const snapshot = vi.fn(host.api.snapshot)
-  const bind = vi.fn(async (_token: string, signal: AbortSignal) => signal)
+  const bind = vi.fn(async (_token: string, signal: AbortSignal) => ({ signal, search: async () => new Set<string>() }))
   const store = new SpaceScreenStore({ ...host.api, listSpaces, snapshot }, {
     binding: () => ({ bind }), bindingFailureMessage: () => 'Sign in again',
   })

@@ -24,6 +24,13 @@ export interface UiSpaceSearch {
    */
   pages(): readonly SpacePalettePage[]
   /**
+   * Find body matches through the active member connection.
+   * @param query - search terms.
+   * @param signal - cancellation for a superseded search.
+   * @returns matching pages that still belong to the authorized view.
+   */
+  search(query: string, signal: AbortSignal): Promise<readonly SpacePalettePage[]>
+  /**
    * Observe changes in available pages or current Space identity.
    * @param listener - notified after replacing the projection.
    * @returns observer disposer.
@@ -53,7 +60,7 @@ function sameScope(left: SpaceScreen, right: SpaceScreen): boolean {
  * @returns the search projection and its Store listener disposer.
  */
 export function createSpacePaletteSearch(
-  store: Pick<SpaceScreenStore, 'getSnapshot' | 'subscribe'>,
+  store: Pick<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'searchMemberPages'>,
   openPage: (pageId: string) => void,
 ): { readonly source: UiSpaceSearch; dispose(): void } {
   let previous = store.getSnapshot()
@@ -82,9 +89,20 @@ export function createSpacePaletteSearch(
     previous = next
     if (changed) update(next)
   })
+  const pages = (): readonly SpacePalettePage[] => sameScope(previous, store.getSnapshot()) ? state.getSnapshot() : []
   return {
     source: {
-      pages: () => sameScope(previous, store.getSnapshot()) ? state.getSnapshot() : [],
+      pages,
+      search: async (query, signal) => {
+        const started = generation
+        try {
+          const hits = await store.searchMemberPages(query, signal)
+          return started === generation ? pages().filter(page => hits.has(page.key)) : []
+        } catch (error: unknown) {
+          if (started !== generation) return []
+          throw error
+        }
+      },
       subscribe: listener => state.subscribe(listener),
     },
     dispose: () => {

@@ -210,7 +210,7 @@ test('uses the composed member connection provider and reports an exchange refus
   const bind = vi.fn(async (token: string, signal: AbortSignal) => {
     expect(host.space.whoami(token)?.principalId).toBe(member.principalId)
     expect(signal.aborted).toBe(false)
-    return AbortSignal.any([signal, generation.signal])
+    return { signal: AbortSignal.any([signal, generation.signal]), search: async () => new Set<string>() }
   })
   bind.mockRejectedValueOnce(new Error('private exchange error'))
   client.ctx.provide('spaceMemberPeerBinding', { bind })
