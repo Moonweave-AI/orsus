@@ -7,7 +7,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import { assertWatchdogToken } from './credential.ts'
+import { readWatchdogToken, WatchdogTokenEnv } from './credential.ts'
 import { createWatchdogHostClient } from './host-client.ts'
 import { WatchdogRunner } from './runner.ts'
 
@@ -37,7 +37,7 @@ export interface Config {
   hostUrl: string
   /** Seconds before a Host request times out. */
   requestTimeoutSeconds: number
-  /** Name of the environment variable holding the dedicated bearer token; the token never appears in configuration. */
+  /** Uppercase DSH_WATCHDOG_ variable holding the dedicated bearer token. */
   tokenEnv: string
 }
 
@@ -55,7 +55,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   restartOnHeartbeatTimeout: z.boolean().default(false),
   hostUrl: z.string().default('http://127.0.0.1:3080'),
   requestTimeoutSeconds: z.number().step(1).min(1).default(10),
-  tokenEnv: z.string().default('DSH_WATCHDOG_TOKEN'),
+  tokenEnv: WatchdogTokenEnv,
 })
 
 /** Same-process dependencies of the monitor plugin. */
@@ -96,7 +96,7 @@ export function createWatchdogMonitorPlugin(options: WatchdogMonitorOptions = {}
  * Start the monitor with the system clock and process environment.
  * @param ctx - owning context.
  * @param config - validated plugin config.
- * @throws WatchdogConfigError when the dedicated credential is missing or malformed.
+ * @throws when the credential variable name or value is invalid.
  */
 export function apply(ctx: Context, config: Config): void {
   start(ctx, config, {})
@@ -104,8 +104,7 @@ export function apply(ctx: Context, config: Config): void {
 
 function start(ctx: Context, config: Config, options: WatchdogMonitorOptions): void {
   const clock = options.clock ?? systemClock
-  const token = (options.env ?? process.env)[config.tokenEnv]
-  assertWatchdogToken(token)
+  const token = readWatchdogToken(options.env ?? process.env, config.tokenEnv)
   const terminate = options.terminate ?? (() => { process.kill(process.pid, 'SIGTERM') })
   const report = options.report ?? ((line: string) => { process.stderr.write(`${line}\n`) })
   const runner = new WatchdogRunner(

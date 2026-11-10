@@ -38,7 +38,7 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `externalSendTools` | `[]` | 计为外部发送的工具名称。 |
-| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 存放专用凭据的环境变量。 |
+| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 存放凭据的大写 `DSH_WATCHDOG_` 环境变量。Harness 子进程会从继承的环境中移除它。 |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | 存放凭据到期时间的 Host 环境变量。 |
 
 ### 运行监视器
@@ -56,7 +56,7 @@ kind: "package-reference"
 | `restartOnHeartbeatTimeout` | `false` | 宕机后向监视进程发送 `SIGTERM`，交由其监督者重启。 |
 | `hostUrl` | `http://127.0.0.1:3080` | Host Gateway 的回环源地址。 |
 | `requestTimeoutSeconds` | `10` | 单个 Host 请求的期限。 |
-| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 保存令牌的环境变量。 |
+| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 保存与 Host 相同凭据的大写 `DSH_WATCHDOG_` 环境变量。 |
 
 ### Host 服务
 

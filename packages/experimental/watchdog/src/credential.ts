@@ -1,6 +1,7 @@
 /** Dedicated watchdog authorization for its exact Host unary endpoints. */
 
 import { timingSafeEqual } from 'node:crypto'
+import z from '@moonweaveai/schemastery'
 import type { Context } from '@moonweaveai/cordis'
 import type { ConnectionUnaryPeer } from '@moonweaveai/dsh-client-connection'
 import type { PeerScope } from '@moonweaveai/dsh-typert-protocol'
@@ -11,15 +12,22 @@ import { WATCHDOG_METHODS } from './types.ts'
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/
 const BEARER_PATTERN = /^Bearer ([a-f0-9]{64})$/
 
+/** The watchdog subnamespace of the ambient DSH variables stripped from subprocesses. */
+export const WatchdogTokenEnv = z.string().pattern(/^DSH_WATCHDOG_[A-Z0-9_]+$/).default('DSH_WATCHDOG_TOKEN')
+
 /**
- * Validate the configured credential without including it in errors.
- * @param token - token from the configured environment variable.
- * @throws WatchdogConfigError when the value is missing or malformed.
+ * Read a credential only from the subprocess-scrubbed watchdog namespace.
+ * @param env - process environment or an isolated fixture.
+ * @param tokenEnv - configured credential variable name.
+ * @returns the validated dedicated bearer credential.
+ * @throws when the name is outside the watchdog namespace or the credential is missing or malformed.
  */
-export function assertWatchdogToken(token: string | undefined): asserts token is string {
+export function readWatchdogToken(env: NodeJS.ProcessEnv, tokenEnv: string): string {
+  const token = env[WatchdogTokenEnv(tokenEnv)]
   if (token === undefined || !TOKEN_PATTERN.test(token)) {
     throw new WatchdogConfigError('watchdog token must be 32 random bytes encoded as lowercase hexadecimal')
   }
+  return token
 }
 
 /**

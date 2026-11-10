@@ -185,12 +185,20 @@ describe('watchdog Host plugin', () => {
     }
   })
 
+  it('rejects a credential name that ordinary subprocesses could inherit', async () => {
+    const tokenEnv = 'WATCHDOG_FIXTURE_CREDENTIAL'
+    expect(() => Config({ tokenEnv })).toThrow(/DSH_WATCHDOG_/)
+    const { ctx, clock } = await mount()
+    const plugin = createWatchdogPlugin({ clock, env: { [tokenEnv]: TOKEN } })
+    await expect(plugin.apply(ctx, { ...Config({}), tokenEnv })).rejects.toThrow(/DSH_WATCHDOG_/)
+  })
+
   it('loads through its normal Host entry using the configured environment', async () => {
     const { ctx, url } = await mount()
-    vi.stubEnv('WATCHDOG_FIXTURE_CREDENTIAL', TOKEN)
+    vi.stubEnv('DSH_WATCHDOG_FIXTURE_CREDENTIAL', TOKEN)
     vi.stubEnv('WATCHDOG_FIXTURE_EXPIRY', String(Date.now() + 60_000))
     await ctx.plugin({ inject, apply }, Config({
-      tokenEnv: 'WATCHDOG_FIXTURE_CREDENTIAL', tokenExpiresAtEnv: 'WATCHDOG_FIXTURE_EXPIRY',
+      tokenEnv: 'DSH_WATCHDOG_FIXTURE_CREDENTIAL', tokenExpiresAtEnv: 'WATCHDOG_FIXTURE_EXPIRY',
     }))
     const client = createWatchdogHostClient({ url, token: TOKEN, timeoutMs: 2000 })
     await expect(client.heartbeat()).resolves.toMatchObject({ alive: true })

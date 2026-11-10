@@ -38,7 +38,7 @@ Mount the plugin in a Host profile with Connection and Gateway. Set `DSH_WATCHDO
 | Field | Default | Meaning |
 |---|---|---|
 | `externalSendTools` | `[]` | Tool names counted as external sends. |
-| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Environment variable that holds the dedicated credential. |
+| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the credential. Harness subprocesses strip it from the ambient environment. |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |
 
 ### Run the monitor
@@ -56,7 +56,7 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | `restartOnHeartbeatTimeout` | `false` | Send the monitor process `SIGTERM` after an outage so its supervisor restarts it. |
 | `hostUrl` | `http://127.0.0.1:3080` | Loopback origin of the Host Gateway. |
 | `requestTimeoutSeconds` | `10` | Deadline of one Host request. |
-| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Environment variable that holds the token. |
+| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the same credential as the Host. |
 
 ### Host service
 

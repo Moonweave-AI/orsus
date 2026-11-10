@@ -70,6 +70,13 @@ describe('watchdog monitor plugin', () => {
     write.mockRestore()
   })
 
+  it('rejects a credential name that ordinary subprocesses could inherit', () => {
+    const tokenEnv = 'WATCHDOG_FIXTURE_CREDENTIAL'
+    expect(() => Config({ tokenEnv })).toThrow(/DSH_WATCHDOG_/)
+    const plugin = createWatchdogMonitorPlugin({ env: { [tokenEnv]: TOKEN } })
+    expect(() => plugin.apply(mount(), { ...Config({}), tokenEnv })).toThrow(/DSH_WATCHDOG_/)
+  })
+
   it('refuses to start without a long enough token', () => {
     const ctx = mount()
     expect(() => { createWatchdogMonitorPlugin({ env: {} }).apply(ctx, Config({})) }).toThrow(/32 random bytes/)

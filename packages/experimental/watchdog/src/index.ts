@@ -9,7 +9,7 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-typert-protocol'
-import { assertWatchdogToken, installWatchdogCredential } from './credential.ts'
+import { installWatchdogCredential, readWatchdogToken, WatchdogTokenEnv } from './credential.ts'
 import { WatchdogHostController } from './controller.ts'
 import { watchdogDomainSpec } from './schema.ts'
 import { WatchdogHostServiceImpl } from './service.ts'
@@ -65,7 +65,7 @@ export const inject = ['typert', 'storageDomain', 'connection']
 export interface Config {
   /** Tool names counted as external sends. */
   externalSendTools: string[]
-  /** Environment variable containing the dedicated watchdog credential. */
+  /** Uppercase DSH_WATCHDOG_ variable holding the dedicated watchdog credential. */
   tokenEnv: string
   /** Host environment variable containing the credential's Unix expiry in milliseconds. */
   tokenExpiresAtEnv: string
@@ -77,7 +77,7 @@ export type ConfigInput = Partial<Config>
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
   externalSendTools: z.array(z.string()).default([]),
-  tokenEnv: z.string().default('DSH_WATCHDOG_TOKEN'),
+  tokenEnv: WatchdogTokenEnv,
   tokenExpiresAtEnv: z.string().default('DSH_WATCHDOG_TOKEN_EXPIRES_AT'),
 })
 
@@ -123,8 +123,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 async function start(ctx: Context, config: Config, options: WatchdogPluginOptions): Promise<void> {
   const clock = options.clock ?? systemClock
   const env = options.env ?? process.env
-  const token = env[config.tokenEnv]
-  assertWatchdogToken(token)
+  const token = readWatchdogToken(env, config.tokenEnv)
   const isWatchdogPeer = installWatchdogCredential(ctx, token, env[config.tokenExpiresAtEnv], clock)
   const domain = await ctx.storageDomain.open(watchdogDomainSpec)
   ctx.effect(() => () => domain.close(), 'watchdog: incident storage')
