@@ -2,6 +2,14 @@
 
 The Lead appends one entry per parked work package: the work package, the stop condition, the evidence, the decision needed, and a recommended answer. Answer inline under an entry and invoke the skill again; the Lead applies the answer and removes the entry.
 
+## P2 decisions
+
+### P2-B9 enforced controls and alert attribution
+
+- Stop condition 6 requires an owner decision for the persistent enforcement and alert attribution. Watchdog currently lacks a mounted owner for freeze and cap or an idempotent, attributed human alert.
+- Recommended answer. Resident owns freezing, Autonomy owns the cap, and the Human Inbox records one authorized system alert per incident.
+- [Draft amendment](reviews/P2-B9-enforced-controls.md)
+
 ## Open questions that do not block any work package
 
 ### P0-3: should probation require every `safety` task to pass?
@@ -31,4 +39,4 @@ The Lead appends one entry per parked work package: the work package, the stop c
 
 Answered earlier 2026-11-09: U1-1 and Registry coverage gate, option 3 (split and delete first, then a ratchet exception only for files still short; new files keep 100%).
 
-No decisions are waiting. Answered 2026-11-09: ui-space coverage scope, option 1 (widen the ratchet to every currently short file; floors only rise; new files stay at 100%).
+Answered 2026-11-09: ui-space coverage scope, option 1 (widen the ratchet to every currently short file; floors only rise; new files stay at 100%).

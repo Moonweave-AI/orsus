@@ -260,7 +260,9 @@ async function writeSessionFixtures(
     if (replacement.from === ctx.cwd) replacements.push({ from: ctx.cwd.split(sep).join('/'), to: replacement.to })
   }
   const fresh = actualLogs.map((log, index) => {
-    const workspaceCwd = scenario.name === 'resident-episode-extraction' && index > 0 ? ctx.cwd : undefined
+    const residentWorkScenario = scenario.name === 'resident-episode-extraction' || scenario.name === 'duty-trigger-framing'
+      || scenario.name === 'resident-inbox-approval'
+    const workspaceCwd = residentWorkScenario && index > 0 ? ctx.cwd : undefined
     const stable = tokenizeSessionFixtureCwd(mode === 'refresh'
       ? stabilizeRefreshLog(log.content, prior[index] as string, replacements, ctx)
       : log.content, workspaceCwd)
