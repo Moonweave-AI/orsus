@@ -11,6 +11,7 @@ import type {} from '@moonweaveai/dsh-tools'
 import { ResidentEpisodes, type EpisodeExtractionConfig } from './episodes.ts'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { ResidentBindingService } from './binding.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
 import { residentCharterMigration } from './charter-migration.ts'
 import { validateResidentStore } from './integrity.ts'
@@ -20,6 +21,7 @@ import { residentDomainSpec } from './schema.ts'
 import type {} from './service.ts'
 import { ResidentThreads } from './threads.ts'
 
+export type { ResidentBindingService } from './binding.ts'
 export * from './charter-errors.ts'
 export { CharterProposalId } from './charter-proposal.ts'
 export { charterPatchSchema } from './schema.ts'
@@ -192,6 +194,10 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   lifecycle.threads = threads
   lifecycle.registry = registry
   lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
+  const bindings: ResidentBindingService = {
+    boundResidentId: session => domain.table('resident_thread').get(session)?.residentId,
+  }
+  ctx.provide('residentBindings', bindings)
   ctx.provide('residents', registry)
   ctx.provide('residentTriage', {
     resolveModel: route => threads.resolveTriageModel(route),

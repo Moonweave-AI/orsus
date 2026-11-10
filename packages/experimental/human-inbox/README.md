@@ -38,7 +38,7 @@ Choose it when a resident's action needs a human decision (an approval, a draft 
       - owner
 ```
 
-The plugin needs `storageDomain` and `residents`.
+The plugin needs `storageDomain`, `residents`, and `residentBindings`.
 
 | Field | Default | Meaning |
 |---|---|---|

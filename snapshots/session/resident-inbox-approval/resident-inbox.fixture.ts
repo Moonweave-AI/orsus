@@ -6,7 +6,7 @@ import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
 import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
-import type { InboxDecision, InboxItem } from '../../../packages/experimental/human-inbox/src/index.ts'
+import type { InboxDecision, HumanInboxItem } from '../../../packages/experimental/human-inbox/src/index.ts'
 import * as resident from '../../../packages/experimental/resident/src/index.ts'
 import type { ApprovalRef } from '../../../packages/experimental/resident/src/index.ts'
 import { directoryResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
@@ -24,8 +24,8 @@ async function decide(
   ctx: Context, agent: Agent, toolName: string, decision: InboxDecision, signal: AbortSignal,
 ): Promise<void> {
   const inbox = ctx.get('humanInbox')!
-  const residents = ctx.get('residents')!
-  const posted = Promise.withResolvers<InboxItem>()
+  const bindings = ctx.get('residentBindings')!
+  const posted = Promise.withResolvers<HumanInboxItem>()
   const stop = inbox.onChange((change) => {
     if (change.type === 'posted' && change.item.kind === 'approval') posted.resolve(change.item)
   })
@@ -35,7 +35,7 @@ async function decide(
       posted.promise,
       pending.then((outcome) => { throw new Error(`Approval ended before posting: ${outcome}`) }),
     ])
-    const owner = residents.boundResidentId(agent.id)
+    const owner = bindings.boundResidentId(agent.id)
     if (item.from.kind !== 'agent' || item.from.resident !== owner || item.to.join(',') !== approver.principal) {
       throw new Error(`Approval for '${toolName}' did not use the resident's charter escalation.`)
     }
@@ -85,7 +85,7 @@ export function apply(ctx: Context): void {
       },
     }, approver)
     work = await residents.openThread(id, resident.TopicKey('inbox-fixture'))
-    if (residents.boundResidentId(work.id) !== id) throw new Error('The resident thread has no durable binding.')
+    if (ctx.residentBindings.boundResidentId(work.id) !== id) throw new Error('The resident thread has no durable binding.')
     setApprovalPolicy(work.session, 'ask')
     work.followup(createUserMessage({
       source: { kind: 'user' }, content: [{ type: 'text', text: 'Prepare the report for human approval.' }],

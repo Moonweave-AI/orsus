@@ -30,7 +30,7 @@ function nextApproval(inbox: HumanInboxService): Promise<HumanInboxItem> {
 
 it('uses the terminal inbox answerer for an exact resident binding and delegates ordinary Agents', async () => {
   const { ctx, resident, agent, generic } = await bootApprovalHost()
-  expect(ctx.residents.boundResidentId(agent.id)).toBe(resident.id)
+  expect(ctx.residentBindings.boundResidentId(agent.id)).toBe(resident.id)
   agent.session.append('turn/start', { turn: 1 })
   const posted = nextApproval(ctx.humanInbox)
   const pending = ctx.approval.request({ agent, toolName: 'send_email' })
@@ -41,7 +41,7 @@ it('uses the terminal inbox answerer for an exact resident binding and delegates
   agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 
   const ordinary = await ctx.agentLoop.create(SessionId('ordinary-approval'), { provider: 'mock', model: 'mock' })
-  expect(ctx.residents.boundResidentId(ordinary.id)).toBeUndefined()
+  expect(ctx.residentBindings.boundResidentId(ordinary.id)).toBeUndefined()
   ordinary.session.append('turn/start', { turn: 1 })
   await expect(ctx.approval.request({ agent: ordinary, toolName: 'send_email' })).resolves.toBe('allowed-once')
   ordinary.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
@@ -51,7 +51,7 @@ it('uses the terminal inbox answerer for an exact resident binding and delegates
 it('keeps an archived Session bound and denies its approval without delegating or posting', async () => {
   const { ctx, resident, agent, generic } = await bootApprovalHost()
   await ctx.residents.archive(resident.id, approval)
-  expect(ctx.residents.boundResidentId(agent.id)).toBe(resident.id)
+  expect(ctx.residentBindings.boundResidentId(agent.id)).toBe(resident.id)
   await expect(ctx.residentMemory.residentOf(agent.id)).resolves.toBeUndefined()
 
   agent.session.append('turn/start', { turn: 1 })

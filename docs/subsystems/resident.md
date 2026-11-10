@@ -55,6 +55,25 @@ The `resident_thread` table is keyed by Session id. Each row records the owning 
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxresidentbindings--residentbindingservice"></a>
+
+### `ctx.residentBindings` — `ResidentBindingService`
+
+Read the exact stored resident thread binding.
+
+```ts cordis-catalog
+/**
+ * Read the binding independently of the resident's current state or presence.
+ * @param session - trusted Session id. Forks and parent Sessions are never followed.
+ * @returns the recorded resident id, or undefined when the Session has no thread binding.
+ */
+boundResidentId(session: SessionId): ResidentId | undefined
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/experimental/resident/src/binding.ts`](../../packages/experimental/resident/src/binding.ts)
+
 <a id="ctxresidentcharters--residentcharterservice"></a>
 
 ### `ctx.residentCharters` — `ResidentCharterService`
@@ -230,13 +249,6 @@ openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 threads(id: ResidentId): readonly ResidentThreadRecord[]
 
 /**
- * Read the exact durable thread binding independently of the resident's current state or presence.
- * @param session - the trusted Session id, without following forks or parents.
- * @returns the recorded resident id, or `undefined` when the Session has no thread binding.
- */
-boundResidentId(session: SessionId): ResidentId | undefined
-
-/**
  * Retire a resident. Its charter and revisions stay readable.
  * @param id - resident to retire.
  * @param approval - the human approval for retiring the resident, recorded as `archivedBy`.
@@ -265,7 +277,7 @@ registerCharterResolver(resolver: CharterResolver): () => void
 onChange(listener: ResidentChangeListener): () => void
 ```
 
-Types: [Agent](core.md) · [SessionId](core.md)
+Types: [Agent](core.md)
 
 Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
 <!-- END GENERATED cordis-surface -->

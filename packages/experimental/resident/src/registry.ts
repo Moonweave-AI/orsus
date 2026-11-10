@@ -318,9 +318,6 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     return this.threadOps.threads(id)
   }
 
-  boundResidentId(session: SessionId): ResidentId | undefined {
-    return this.domain.table('resident_thread').get(session)?.residentId
-  }
 
   archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
     return this.serialized(id, () => this.retire(id, approval))

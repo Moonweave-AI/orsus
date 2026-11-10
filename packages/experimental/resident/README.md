@@ -54,12 +54,13 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 |---|---|
 | `provision({ name, charter, state? }, approval)` | Validates the charter and `approval`, creates the resident at charter revision 1, and records `approval` on it. The state is `active` unless `probation` is requested. |
 | `get(id)` / `list()` | Read residents with their current charter; `list` includes archived residents, ordered by creation time and then id. |
-| `boundResidentId(session)` | Reads the exact Session's durable thread binding. An archived or missing resident still has its recorded id, so callers can verify current authority separately. |
 | `amendCharter(id, patch, expectedRevision, approval?)` | Replaces the patched charter fields after validating the result. It succeeds only when `expectedRevision` is the current revision, and then appends revision `expectedRevision + 1`. |
 | `archive(id, approval)` | Validates `approval`, marks the resident `archived`, and records `approval` as `archivedBy` with `archivedAt`; its charter and revisions stay readable. |
 | `registerCharterResolver(resolver)` | Adds a provider's answers about the objects charters name and about who may approve; returns a function that removes it. |
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
+
+`ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately.
 
 `ctx.residentCharters` is the `ResidentCharterService` owned by the registry.
 

@@ -3044,6 +3044,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentBindings',
+    summary: 'Read the exact stored resident thread binding.',
+    description: 'Read the exact stored resident thread binding.',
+    methods: [
+      {
+        signature: 'boundResidentId(session: SessionId): ResidentId | undefined',
+        description: 'Read the binding independently of the resident\'s current state or presence.',
+        parameters: [{ name: 'session', description: 'trusted Session id. Forks and parent Sessions are never followed.' }],
+        returns: 'the recorded resident id, or undefined when the Session has no thread binding.',
+      },
+    ],
+  },
+  {
     key: 'residentCharters',
     summary: 'Session-bound charter reads, durable draft creation, and human-approved application.',
     description: 'Session-bound charter reads, durable draft creation, and human-approved application.',
@@ -3141,12 +3154,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read every stored thread record of one resident without opening or resuming an Agent.',
         parameters: [{ name: 'id', description: 'resident whose threads to read.' }],
         returns: 'stored thread records, ordered by activity descending, then topic key.',
-      },
-      {
-        signature: 'boundResidentId(session: SessionId): ResidentId | undefined',
-        description: 'Read the exact durable thread binding independently of the resident\'s current state or presence.',
-        parameters: [{ name: 'session', description: 'the trusted Session id, without following forks or parents.' }],
-        returns: 'the recorded resident id, or `undefined` when the Session has no thread binding.',
       },
       {
         signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',

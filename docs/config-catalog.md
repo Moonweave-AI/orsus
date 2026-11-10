@@ -1241,7 +1241,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-experimental-human-inbox`
 
-- `inject`: `storageDomain` · `residents`
+- `inject`: `storageDomain` · `residents` · `residentBindings`
 - `source`: [`packages/experimental/human-inbox/src/index.ts:41`](../packages/experimental/human-inbox/src/index.ts)
 
 ```ts config-catalog
@@ -1642,7 +1642,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:47`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:49`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
