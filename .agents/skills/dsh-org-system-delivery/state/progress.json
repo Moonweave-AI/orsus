@@ -82,18 +82,14 @@
   "removed-ai-comment-reply",
   "U1-3",
   "U1-1-page-preview-coverage",
-  "U1-1-agent-form-coverage"
+  "U1-1-agent-form-coverage",
+  "U1-4"
  ],
  "inProgress": {
   "resident-profile-host": {
    "branch": "org/P1/resident-profile-host",
    "worktree": "../cantilune-org-worktrees/resident-profile-host",
    "note": "Builder started 2026-11-09: merged org/integration; implements Typert resident profile controller and Space-authenticated operations."
-  },
-  "U1-4": {
-   "branch": "org/P1/U1-4",
-   "worktree": "../cantilune-org-worktrees/U1-4",
-   "note": "Builder started 2026-11-09: Board view renderer with columns, swimlanes, WIP limits, and drag assignment."
   }
  },
  "parked": {},
@@ -101,6 +97,7 @@
   "G0": "passed (owner instruction 2026-11-08)"
  },
  "log": [
+  "2026-11-09 U1-4 merged: Board view renderer in client-ui-space-views with status columns, swimlanes, WIP overflow alerts, drag-to-column, drag-to-assign avatar with execution confirmation; 100% per-file coverage on all board source files, 102/102 tests passed, 0 oxlint warnings/errors, 21 doc-sync gates passed; independent review approved (READY FOR MERGE).",
   "2026-11-08 bootstrap complete: org/integration pushed; doc checks (note-format, note-classification, translation-pairing, md-links, doc-refs) passed; started P0-3 P0-5 P1-B1 P1-B5 U1-1",
   "2026-11-08 P0-3 merged: reviewer approved after fixes; verify-agent-note-format, -classification, verify-translation-pairing, verify-md-links, verify-doc-refs passed on org/integration after merge. Also: design-note ts blocks marked ignore-check (doc-typecheck), probationPassRate added to identifiers.md, workforce note probation wording aligned. Builders re-spawned twice after rate-limit and connection errors.",
   "2026-11-08 P0-5/P1-B1/P1-B5 reviewed; fix rounds sent. Lead amendments: snake_case storage names, resident one-domain layout, P0-5 clock design. Extra work package clock-port-1 created. Pre-existing on org/integration: gen-module-graph --check stale; vendor rescope check crashes (git ls-files ENOBUFS).",
