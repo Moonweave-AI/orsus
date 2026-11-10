@@ -2724,7 +2724,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     doc: 'Profile and memory page of one resident agent. A page that knows a member is a resident renders this slot\nwith the resident id; without an occupant the slot renders nothing.',
     registerOptions: [],
     ownerProps: [
-      '/** Slot declaration for the resident profile page. */\n\n/** Owner props of the resident profile slot. */\nexport interface ResidentProfileOwnerProps {\n  /** The resident whose profile the page shows. */\n  readonly residentId: string\n}',
+      '/** Slot declaration for the resident profile page. */\n\n/** Owner props of the resident profile slot. */\nexport interface ResidentProfileOwnerProps {\n  /** The resident whose profile the page shows; a plain string because the controller\'s wire types are unbranded. */\n  readonly residentId: string\n}',
     ],
     ownerPropsReferences: [],
     standardProps: [

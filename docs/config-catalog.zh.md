@@ -1207,6 +1207,60 @@ export type Config = CuaConfig
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-cua-macos -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-duty -->
+<a id="moonweaveaidsh-experimental-duty"></a>
+
+## `@moonweaveai/dsh-experimental-duty`
+
+- `inject`: `storageDomain` · `residents`
+- `source`: [`packages/experimental/duty/src/index.ts:40`](../packages/experimental/duty/src/index.ts)
+
+```ts config-catalog
+/** Configuration schema for the duty admission plugin. */
+export interface Config {
+  /** Minutes between automatic resident heartbeat triggers. */
+  heartbeatMinutes: number
+  /** Jitter in minutes applied to heartbeat trigger intervals. */
+  heartbeatJitterMinutes: number
+  /** Low-cost model route for stage 4 triage; required. */
+  triageModel: string
+  /** Maximum activations permitted globally per day across all duties. */
+  globalDailyActivationCap: number
+  /** Days after creation during which a new resident only posts digests. */
+  digestOnlyDays: number
+  /** Maximum concurrent open work threads per resident. */
+  maxConcurrentThreads: number
+  /** Retention days for duty admission ledger records. */
+  ledgerRetentionDays: number
+  /** Maximum relevant memory items to recall and inject on cold activation. */
+  memoryRecallLimit: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-duty -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
+<a id="moonweaveaidsh-experimental-human-inbox"></a>
+
+## `@moonweaveai/dsh-experimental-human-inbox`
+
+- `inject`: `storageDomain` · `residents` · `residentBindings`
+- `source`: [`packages/experimental/human-inbox/src/index.ts:41`](../packages/experimental/human-inbox/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the human inbox plugin. */
+export interface Config {
+  /** Phrases (case-insensitive) that make an `approval` item be rejected at post. */
+  urgencyPhrases: string[]
+  /** Minutes after which an unanswered approval from the answerer expires and is rejected. */
+  approvalTtlMinutes: number
+  /** Seconds between expiry sweeps of open items. */
+  expirySweepSeconds: number
+  /** Principals that receive approvals of a resident whose charter escalation names no human. */
+  fallbackApprovers: string[]
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-inspector -->
 <a id="moonweaveaidsh-experimental-inspector"></a>
 
@@ -1590,7 +1644,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:47`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:49`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */

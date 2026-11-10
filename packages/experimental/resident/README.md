@@ -60,6 +60,8 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
 
+`ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately.
+
 `ctx.residentCharters` is the `ResidentCharterService` owned by the registry.
 
 | Call | Result |

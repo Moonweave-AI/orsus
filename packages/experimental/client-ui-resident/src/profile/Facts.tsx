@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ResidentFactView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import type { ResidentProfilePort } from '../client/port.ts'
 import { Failure } from './Failure.tsx'
@@ -21,6 +21,17 @@ interface FactList {
   readonly failure: FailureMessage | null
 }
 
+/** One page request; a new `nonce` repeats the request for the same cursor, which is how a failed page is retried. */
+interface PageRequest {
+  /** Cursor after which the page starts, absent for the first page. */
+  readonly after: string | undefined
+  /** Increases with every request. */
+  readonly nonce: number
+}
+
+/** Element that takes focus once the next render has drawn it. */
+type FocusTarget = { readonly kind: 'fact'; readonly id: string } | { readonly kind: 'notice' }
+
 const EMPTY: FactList = { items: [], next: undefined, loaded: false, loading: true, failure: null }
 
 /** Props of the facts section. */
@@ -40,17 +51,22 @@ export interface FactsProps {
  */
 export function Facts({ residentId, port, t }: FactsProps): ReactNode {
   const [list, setList] = useState<FactList>(EMPTY)
-  const [cursor, setCursor] = useState<string | undefined>(undefined)
+  const [request, setRequest] = useState<PageRequest>({ after: undefined, nonce: 0 })
   const [correcting, setCorrecting] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<'facts.corrected' | 'facts.gone' | null>(null)
   const [correctionFailure, setCorrectionFailure] = useState<FailureMessage | null>(null)
-  // The cursor is state so that "load more" and the first page share one cancellable request path.
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null)
+  const reasonRef = useRef<HTMLTextAreaElement>(null)
+  const noticeRef = useRef<HTMLParagraphElement>(null)
+  const factButtons = useRef(new Map<string, HTMLButtonElement>())
+  // The request is state so the first page, "load more", and every retry share one cancellable request path.
   useEffect(() => {
     const controller = new AbortController()
     setList(previous => ({ ...previous, loading: true, failure: null }))
-    void port.listFacts({ residentId, limit: FACT_PAGE_SIZE, ...(cursor === undefined ? {} : { after: cursor }) }, controller.signal)
+    const page = { residentId, limit: FACT_PAGE_SIZE, ...(request.after === undefined ? {} : { after: request.after }) }
+    void port.listFacts(page, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
         setList(previous => result.ok
@@ -58,16 +74,40 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
           : { ...previous, loaded: true, loading: false, failure: failureMessage(result.error) })
       })
     return () => { controller.abort() }
-  }, [port, residentId, cursor])
+  }, [port, residentId, request])
+  useEffect(() => {
+    if (correcting !== null) reasonRef.current?.focus()
+  }, [correcting])
+  useEffect(() => {
+    if (focusTarget === null) return
+    if (focusTarget.kind === 'notice') noticeRef.current?.focus()
+    else factButtons.current.get(focusTarget.id)?.focus()
+    setFocusTarget(null)
+  }, [focusTarget])
   const open = (id: string): void => {
     setCorrecting(id); setReason(''); setNotice(null); setCorrectionFailure(null)
   }
-  const close = (): void => { setCorrecting(null) }
+  const close = (fact: ResidentFactView): void => {
+    setCorrecting(null)
+    setFocusTarget({ kind: 'fact', id: fact.id })
+  }
+  const trackButton = (id: string, node: HTMLButtonElement | null): void => {
+    if (node === null) factButtons.current.delete(id)
+    else factButtons.current.set(id, node)
+  }
+  const retry = (): void => { setRequest(previous => ({ after: previous.after, nonce: previous.nonce + 1 })) }
+  const onKeyDown = (event: KeyboardEvent, fact: ResidentFactView): void => {
+    if (event.key === 'Escape' && !busy) close(fact)
+  }
   const confirm = async (fact: ResidentFactView): Promise<void> => {
+    setNotice(null); setCorrectionFailure(null)
     setBusy(true)
     const result = await port.correctFact({ residentId, factId: fact.id, reason: reason.trim() })
     setBusy(false)
     if (result.ok || result.error.code === 'resident-profile/fact-not-found') {
+      const index = list.items.findIndex(item => item.id === fact.id)
+      const following = list.items[index + 1]
+      setFocusTarget(following === undefined ? { kind: 'notice' } : { kind: 'fact', id: following.id })
       setList(previous => ({ ...previous, items: previous.items.filter(item => item.id !== fact.id) }))
       setNotice(result.ok ? 'facts.corrected' : 'facts.gone')
       setCorrecting(null)
@@ -78,8 +118,15 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
   return (
     <section className={css.section} aria-labelledby="resident-facts">
       <h3 id="resident-facts" className={css.heading}>{t('facts.title')}</h3>
-      {notice === null ? null : <p className={css.notice} role="status">{t(notice)}</p>}
-      {list.failure === null ? null : <Failure t={t} message={list.failure} />}
+      {notice === null ? null : <p ref={noticeRef} tabIndex={-1} className={css.notice} role="status">{t(notice)}</p>}
+      {list.failure === null
+        ? null
+        : (
+          <div className={css.failureRow}>
+            <Failure t={t} message={list.failure} />
+            <button type="button" className={css.button} onClick={retry}>{t('facts.retry')}</button>
+          </div>
+        )}
       {list.loaded && list.items.length === 0 && list.failure === null
         ? <p className={css.empty}>{t('facts.empty')}</p>
         : (
@@ -96,10 +143,12 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
                     <form
                       className={css.form}
                       onSubmit={(event) => { event.preventDefault(); void confirm(fact) }}
+                      onKeyDown={(event) => { onKeyDown(event, fact) }}
                     >
                       <label className={css.field}>
                         <span>{t('facts.reason')}</span>
                         <textarea
+                          ref={reasonRef}
                           className={css.input}
                           value={reason}
                           maxLength={MAX_REASON_LENGTH}
@@ -110,13 +159,14 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
                       {correctionFailure === null ? null : <Failure t={t} message={correctionFailure} />}
                       <div className={css.actions}>
                         <button type="submit" className={css.button} disabled={busy || !validReason(reason)}>{t('facts.confirm')}</button>
-                        <button type="button" className={css.button} disabled={busy} onClick={close}>{t('facts.cancel')}</button>
+                        <button type="button" className={css.button} disabled={busy} onClick={() => { close(fact) }}>{t('facts.cancel')}</button>
                       </div>
                     </form>
                   )
                   : (
                     <button
                       type="button"
+                      ref={(node) => { trackButton(fact.id, node) }}
                       className={css.button}
                       aria-label={t('facts.markWrongFor', { statement: fact.statement })}
                       onClick={() => { open(fact.id) }}
@@ -131,7 +181,7 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
       {list.loading ? <p className={css.empty} role="status">{t('facts.loading')}</p> : null}
       {list.next === undefined || list.loading
         ? null
-        : <button type="button" className={css.button} onClick={() => { setCursor(list.next) }}>{t('facts.more')}</button>}
+        : <button type="button" className={css.button} onClick={() => { setRequest(previous => ({ after: list.next, nonce: previous.nonce + 1 })) }}>{t('facts.more')}</button>}
     </section>
   )
 }

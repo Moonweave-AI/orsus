@@ -2,7 +2,7 @@
 
 /** Owner props of the resident profile slot. */
 export interface ResidentProfileOwnerProps {
-  /** The resident whose profile the page shows. */
+  /** The resident whose profile the page shows; a plain string because the controller's wire types are unbranded. */
   readonly residentId: string
 }
 

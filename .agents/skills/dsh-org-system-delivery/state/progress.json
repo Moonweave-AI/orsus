@@ -91,15 +91,56 @@
   "P1-B10",
   "U1-5",
   "P1-Q1",
-  "P2-B1"
+  "P2-B1",
+  "duty-docs-fix",
+  "P2-B3",
+  "P2-B6"
  ],
- "inProgress": {},
+ "inProgress": {
+  "U2-5": {
+   "branch": "org/P2/U2-5",
+   "worktree": "../cantilune-org-worktrees/U2-5",
+   "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains."
+  },
+  "P2-B9": {
+   "branch": "org/P2/P2-B9",
+   "worktree": "../cantilune-org-worktrees/P2-B9",
+   "note": "Independent review approved the restricted transport and credential-name hardening. Actual SessionQuery and Duty ledger reads are in progress. Freeze, autonomy clamp and alert delivery require owning consumers before final acceptance."
+  },
+  "U2-4": {
+   "branch": "org/P2/U2-4",
+   "worktree": "../cantilune-org-worktrees/U2-4",
+   "note": "Shortcut handoff, authorized title navigation and production password/SAML member binding have local checkpoints. Scoped body search, aggregate coverage and the required browser GIF remain."
+  },
+  "P2-B5": {
+   "branch": "org/P2/P2-B5-policy",
+   "worktree": "../cantilune-org-worktrees/P2-B5-policy",
+   "note": "The original worktree remains intact. The isolated policy worktree combines the reviewed tool body guard with the exact resident binding from B6. Current scope is exact definition leases, one-shot approval, and denial or drafts for unsupported effects."
+  },
+  "P2-B2": {
+   "branch": "org/P2/P2-B2",
+   "worktree": "../cantilune-org-worktrees/P2-B2",
+   "note": "One Resident-owned route covers existing and new triage. The same-home SDK profile lacks Resident, so unresolved managed resident IDs fail closed for mutable access across profiles. Read-only inspection remains supported. Core policy and async API checks have local checkpoints. Owner wiring and startup tests are in progress."
+  },
+  "P2-B8": {
+   "branch": "org/P2/P2-B8",
+   "worktree": "../cantilune-org-worktrees/P2-B8",
+   "note": "Begin the independent read-only committed extraction verification in Memory and Memory SQLite. Resident promotion and authenticated Space integration follow after serialized ownership checks."
+  }
+ },
  "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)",
-  "G1": "passed (all criteria verified 2026-11-10)"
+  "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
+  "2026-11-10 P2-B6 merged after independent review: 252 affected tests at 100% scoped V8, build:artifacts 7/7, build:check 2/2, one shipped keyless Loader test, four focused keyless replays including prior resident inspection, and doc-sync 43/43. Exact ownership lookup is on ctx.residentBindings and existing residents introspection is unchanged. All new Session generations are additive.",
+  "2026-11-10 Reconciled active P2 worktrees after B3. Policy review found the stock SDK can share organization Session storage without loading Resident, so unified triage enforcement includes this entrypoint. Watchdog transport review verified credential inheritance is blocked.",
+  "2026-11-10 P2-B3 merged after exact independent review and Lead checks: build:artifacts 7/7, build:check 2/2, doc-sync 43/43, 28 Duty tests at 100% per-file V8, one keyless Session replay, and one projection test each for TypeScript and Python SDK. New Session generations only.",
+  "2026-11-10 Owner directed one Resident-owned triage policy for existing and new Sessions, including refusal at ordinary resume and fork before seeding. P2-B2 is unparked and queued behind serialized Resident changes. Existing Session data stays in place.",
+  "2026-11-10 P2-B2 guarded runtime has a local checkpoint and is parked for durable ownership and fork policy. P2-B5 resumes with the opt-in core tool body guard.",
+  "2026-11-10 Owner approved actual-effect autonomy checks, scoped authorized commitment promotion, and U2 recordings with a real local Web Host, isolated test data and zero model calls. B5 and B8 are unparked. The Lead serializes B5 behind verified Duty trust and inbox authority, and B8 behind the shared resident binding repair.",
+  "2026-11-10 P2-B5 and P2-B8 parked under stop condition 6 with tested local checkpoints. P2-B2 resumes with an exact deny-all-tools triage route and production batching.",
   "2026-11-10 P2-B1 merged: duty admission pipeline and trigger registry in @moonweaveai/dsh-experimental-duty; 6-stage admission pipeline (route, rule-filter, quiet-hours, triage, admission-check, execute), 5-field cron quiet hours evaluation with timezone support, cooldowns and caps, trigger source registry with scoped effect disposers, memory recall injection, and queryable SQLite/KvTable admission ledger; 100% per-file test coverage (28/28 tests passed), 0 oxlint errors/warnings, build:artifacts, build:check, and 21 test:docs gates passed; independent review approved (APPROVED); merged into org/integration and pushed.",
   "2026-11-09 U1-4 merged: Board view renderer in client-ui-space-views with status columns, swimlanes, WIP overflow alerts, drag-to-column, drag-to-assign avatar with execution confirmation; 100% per-file coverage on all board source files, 102/102 tests passed, 0 oxlint warnings/errors, 21 doc-sync gates passed; independent review approved (READY FOR MERGE).",
   "2026-11-08 bootstrap complete: org/integration pushed; doc checks (note-format, note-classification, translation-pairing, md-links, doc-refs) passed; started P0-3 P0-5 P1-B1 P1-B5 U1-1",
@@ -294,7 +335,18 @@
   "2026-11-09 resident-profile-controller package layout fixed on integration: `pnpm run constraints` failed because package.json files listed lib/types.js; the ./types subpath (required by the Typert generator) now points at the tsc-emitted tree lib/types/types.js, files are lib/index.js plus lib/types/**/*.js and *.d.ts, and the tsdown entry is index only. constraints and typecheck 5/5 pass. P1-B10 reported 18/21 hygiene gates passing: constraints (now fixed), verify-no-unknown-casts (fixed by board-casts-fix), rescope-vendor:check (spawnSync git ENOBUFS, a known environment failure).",
   "2026-11-09 P1-B10 merged (branch org/P1/P1-B10): org-profile bundle inserting resident, memory-sqlite, tool-memory, tool-resident, space-peer-auth and resident-profile-controller after dsh-base. Independent review approved with no blocking findings; keeping space-peer-auth in the profile is correct (the controller rejects every call without a bound Space member peer). Reviewer ran profile spec 1/1, keyless loader-smoke e2e 1/1, verify-cordis-config 301 files, verify-application-entrypoints, verify-tsconfig-paths, config-catalog and module-graph checks, test:docs 21/21. Lead corrected README wording that said the package ships with the installation (it is not in OPTIONAL_BUNDLES or apps/cli yet). Deferred to the P6 promotion review: apps/cli dependency, OPTIONAL_BUNDLES entry, PluginManagerPage entry, scripts/release/families.spec.ts entry, icon.svg (needs designer approval) and a possible upgrade guide. Follow-ups noted: a Web-profile smoke where the controller and space-peer-auth actually activate, one negative test for an out-of-range override, and the cross-package test import from resident/tests/harness.ts. P1-B10 covers space-peer-auth although the manifest row does not list it.",
   "2026-11-09 U1-5 merged: resident profile and memory page in client-ui-resident with charter draft proposal, duties, autonomy matrix with caps, paged valid-time facts, inline fact correction via residentProfile controller, and 100% bilingual parity (EN/ZH); 39 client tests passed, 0 oxlint warnings/errors, 21 doc-quick gates passed, pre-push typecheck passed; independent review approved (READY FOR MERGE).",
-  "2026-11-10 P1-Q1 Gate G1 verified: 5-restart cold resume passed (threads.spec.ts/episodes.spec.ts); 200-fact recall audit passed at >=85% with human invalidation bitemporal exclusion (recall-audit.spec.ts); space views benchmark with 2,000 records met all CI budgets (space-views.bench.client.ts); 5 resident snapshots passed; build:check passed; doc-sync 21 gates passed; affected package coverage at 100%. Phase P1 complete."
+  "2026-11-10 P1-Q1 Gate G1 verified: 5-restart cold resume passed (threads.spec.ts/episodes.spec.ts); 200-fact recall audit passed at >=85% with human invalidation bitemporal exclusion (recall-audit.spec.ts); space views benchmark with 2,000 records met all CI budgets (space-views.bench.client.ts); 5 resident snapshots passed; build:check passed; doc-sync 21 gates passed; affected package coverage at 100%. Phase P1 complete.",
+  "2026-11-10 Lead (session d89f5c) resumed after the owner chose 'Accept, continue P2'. Merged the U1-5 review-fix round: facts load-more retry fixed with an attempt counter and a Retry button on every failed page, focus management, resident-switch loading state, duplicate-draft guard, matrix overflow; independent review had returned NEEDS CHANGES on the first U1-5 version, which another actor had merged earlier with a log entry saying review approved. Package specs 46/46 on integration; the builder reported typecheck 5/5, build:artifacts and build:check green. The same builder reported doc-sync 38/43 on integration with five failures from the duty package merged in P2-B1 (doc graphs, cordis catalog, export jsdoc, persistence catalog, persistence type history). G1 was recorded as passed by another actor and the owner accepted it; the Lead did not re-run the G1 checks (full test:coverage with the ratchet verifier, 43-gate doc-sync) and the 'doc-sync 21 gates' in the G1 entry is test:docs, not doc-sync.",
+  "2026-11-10 Started P2 builders: P2-B5 autonomy, P2-B6 human-inbox, P2-B9 watchdog and U2-4 command palette (each in an existing worktree that held an unfinished earlier attempt), plus duty-docs-fix. Held back until duty-docs-fix merges: P2-B2, P2-B3, P2-B4 (all inside packages/experimental/duty) and P2-B8 (resident commitments); P2-B2 already has a commit on its own branch from an earlier worker. U2-5 (activity view) is ready but not started. Integration doc-sync after the U1-5 merge: 37/43 (doc graphs, cordis catalog, export jsdoc, persistence type history, persistence catalog from P2-B1, plus one commit hash in this log, now removed).",
+  "2026-11-10 Owner transferred sole Lead responsibility to the current delivery chat. Resumed the four unfinished worktrees without discarding their edits. The Duty documentation candidate enters independent review.",
+  "2026-11-10 Scheduled the independent U2-5 activity renderer while the Duty documentation candidate runs review and verification.",
+  "2026-11-10 Extended U2-5 only to the non-overlapping saved-view owner, registration, localization and owning tests. Existing authorized Teams activity is the data source. Exact resident ledger and Session links remain a separate producer requirement.",
+  "2026-11-10 Parked separate scope decisions for inbox atomicity, a restricted Watchdog SDK lane, and the command palette binding. Isolated package work and Duty verification continue.",
+  "2026-11-10 Resumed isolated P2-B8 resident commitments while Duty documentation verification runs. Its integration remains sequenced after that repair.",
+  "2026-11-10 Scheduled P2-B3 on the stable Duty documentation candidate. The source and replay work can proceed before that dependency integrates. Existing triage was independently reviewed and needs fail-closed routing and lifecycle repair.",
+  "2026-11-10 Owner approved same-domain Inbox atomicity, a restricted Watchdog SDK lane and the existing shortcut handoff with authorized palette sources. Resumed the three isolated candidates.",
+  "2026-11-10 Merged independently reviewed Duty documentation and additive persistence acknowledgement. Lead verified all 43 doc-sync gates, all 28 Duty tests at 100% per-file coverage and both aggregate checks. Prose-only follow-ups and newer delivery state did not change source after those package checks.",
+  "2026-11-10 Duty prose accurately describes current token accounting, recall injection, ledger failure and the non-atomic daily count. Strict concurrent admission and recall failure auditing remain runtime gaps."
  ],
  "extra": {
   "clock-port-1": {
@@ -1252,6 +1304,28 @@
     "removed-ai-comment-reply"
    ],
    "reason": "The latest exact map leaves reachable trash evidence scoping and retained-approval branches."
+  },
+  "duty-docs-fix": {
+   "title": "Repair Duty documentation and persistence evidence",
+   "deps": [
+    "P2-B1"
+   ],
+   "paths": [
+    "docs",
+    "packages/experimental/duty",
+    "packages/extensions/tool-cordis/src/api-catalog.ts",
+    "scripts/gen-cordis-catalog.ts",
+    "scripts/gen-doc-graphs.ts"
+   ],
+   "out": "Restore the Duty subsystem, generated catalogs and graphs, export JSDoc, and additive acknowledgement of the duty-trigger source.",
+   "verify": "Independent review, doc-sync and required persistence, coverage and aggregate checks.",
+   "mustLandBefore": [
+    "P2-B2",
+    "P2-B3",
+    "P2-B4",
+    "P2-B8"
+   ],
+   "reason": "The P2-B1 merge left failing documentation and persistence checks."
   }
  },
  "approvedDecisions": {
@@ -1269,6 +1343,13 @@
   "space-registry-acceptance-decision": "reviews/space-registry-acceptance-decision-proposed.md",
   "space-registry-remaining-invariants": "reviews/space-registry-remaining-invariants-proposed.md",
   "space-reference-nonempty-projection": "reviews/space-reference-nonempty-projection-proposed.md",
-  "P1-space-private-invariant-policy": "reviews/space-reference-nonempty-projection-proposed.md"
+  "P1-space-private-invariant-policy": "reviews/space-reference-nonempty-projection-proposed.md",
+  "P2-B6": "reviews/P2-B6-resume-decision.md",
+  "P2-B9": "reviews/P2-B9-resume-decision.md",
+  "U2-4": "reviews/U2-4-resume-decision.md",
+  "P2-B5": "reviews/P2-B5-effect-boundary.md",
+  "P2-B8": "reviews/P2-B8-authorized-promotion.md",
+  "U2-keyless-recording": "reviews/U2-keyless-recording.md",
+  "P2-B2": "reviews/P2-B2-triage-ownership.md"
  }
 }

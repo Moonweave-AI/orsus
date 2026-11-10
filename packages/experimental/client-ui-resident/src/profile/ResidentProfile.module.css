@@ -121,8 +121,19 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.scroll:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 1px;
+}
+
 .matrix {
   width: 100%;
+  min-width: 420px;
   border-collapse: collapse;
 }
 
@@ -253,4 +264,18 @@
 .failure {
   margin: 0;
   color: var(--dsw-alias-state-error-primary);
+}
+
+.failureRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (pointer: coarse) {
+  .button,
+  .input {
+    min-height: 44px;
+  }
 }

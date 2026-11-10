@@ -7,6 +7,8 @@
 
 本矩阵展示哪些包会派发各个 harness 自有事件，以及哪些包会监听这些事件。事件之间存在多对多关系，因此密集的关系数据以表格而非一张大型关系图呈现。接收方和事件名称类型还涵盖有意绕过 `ctx.emit` 的内含派发位置，例如 subagent 生命周期封装。
 
+[Duty 包](../packages/experimental/duty/README.zh.md)通过 Agent 收件箱将来源为 `duty-trigger` 的消息排入队列。Session 将每条接收的消息记录为 `user/message`。模型请求组装通过 Session 投影读取消息，SDK 则在原始 `session.event` 通知中保留消息数据。元数据和历史记录的规则见 [Duty 准入](subsystems/duty.zh.md#trigger-message)。
+
 <!-- BEGIN GENERATED event-producer-consumer:events -->
 | Event | Mode | Declared in | Dispatchers | Listeners |
 | --- | --- | --- | --- | --- |
@@ -30,7 +32,7 @@
 | `api-session/removed` | `emit` | [`packages/api/session-controller/src/types.ts:615`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
 | `api-session/status` | `emit` | [`packages/api/session-controller/src/types.ts:622`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
 | `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:54`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`settings`](../packages/settings/settings) |
-| `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes` |
+| `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `human-inbox`, `remotes` |
 | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
 | `cantilune-account/model-sign-in-required` | `emit` | [`packages/credentials/cantilune-account/src/types.ts:101`](../packages/credentials/cantilune-account/src/types.ts) | [`cantilune-account`](../packages/credentials/cantilune-account) (`emit`) | `remotes` |
 | `cantilune-account/session-expired` | `emit` | [`packages/credentials/cantilune-account/src/types.ts:97`](../packages/credentials/cantilune-account/src/types.ts) | [`cantilune-account-platform`](../packages/credentials/cantilune-account-platform) (`emit`) | `account-controller`, `remotes` |
