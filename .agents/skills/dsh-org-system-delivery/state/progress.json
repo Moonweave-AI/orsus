@@ -121,24 +121,14 @@
    "branch": "org/P1/U1-1-agent-form-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
    "note": "Test-only. No product or threshold changes."
-  }
- },
- "parked": {
+  },
   "U1-1": {
-   "condition": "stop condition 6: needs a design decision (scope of the coverage exception beyond the four approved files)",
    "branch": "org/P1/U1-1",
    "worktree": "../cantilune-org-worktrees/U1-1",
-   "evidence": "Independent review of org/P1/U1-1 (round 2 head) found splits and deletions correct and behavior-preserving, all touched or created files at 100% except ratchet-eligible store.ts, SpacePage.tsx and the controller. But 68 of 120 source files in packages/client/ui-space are below 100% (the whole package is below the gate): SpacePageAttributes.tsx 73.23/56.92 statements/branches, SpaceConversationReference.tsx 92.85/60, SpaceTeams.tsx 38.3 lines, SpaceTeamWorkbench.tsx 58.7 lines, SpaceTeamActivity.tsx 54.5 lines, SpaceTaskPeek.tsx 78.7 lines, SpaceAgentWorkspace.tsx 75 lines, SpaceTaskExecution.tsx 92.85/66.7, SpaceCommentAnchors 6, SpaceDiagram 24, SpaceTaskOutputs 0, and others. The ratchet only allows the four approved paths. Floors for store.ts and SpacePage.tsx are still unrecorded until review passes. A builder fix for two non-blocking review items (formula error text for non-Error throws; two filter/forEach spots) is in progress.",
-   "decision": "How to treat the ui-space files that are below 100% but outside the four approved ratchet paths",
-   "recommendation": "Widen the ratchet eligible list to every currently short file in packages/client/ui-space/src (floors generated mechanically with verify-coverage-ratchet --record from the full coverage run), with the rule that floors only rise and new files stay at 100%; then schedule test-writing for the lowest files (SpaceTaskOutputs, SpaceCommentAnchors, SpaceTeams, SpaceDiagram) as a separate lane. Writing real tests for 68 files inside U1-1 would stall P1.",
-   "blocks": [
-    "U1-1",
-    "U1-1-page-preview-coverage",
-    "U1-1-agent-form-coverage",
-    "G1 gate coverage criteria"
-   ]
+   "note": "Unparked 2026-11-09: owner chose option 1 for the ui-space coverage scope: widen the ratchet to every file that is short today (frozen list, floors from a full coverage run, floors only rise), new files stay at 100%. Next: builder widens the ratchet on the U1-1 branch and records floors for store.ts, SpacePage.tsx, controller and the short ui-space files; then independent review of the ratchet change and merge."
   }
  },
+ "parked": {},
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)"
  },
@@ -316,7 +306,8 @@
   "2026-11-09 Owner answered the coverage-gate decision: 'Split, then exception' (option 3). U1-1 unparked; three lanes started.",
   "2026-11-09 coverage-ratchet merged (branch org/P1/coverage-ratchet): empty ratchet record, four eligible paths, verify-coverage-ratchet gate in run-gates, docs/testing triplet, doc budget 1350 to 1400. Independent review requested one blocking fix (two eligible paths did not exist) and five non-blocking items; all fixed; Lead re-ran coverage-ratchet, verify-coverage-ratchet and run-gates specs 186/186 and confirmed the four paths exist. Not run: non-empty record on the real repo, full test:coverage. Lanes must add floors with verify-coverage-ratchet --record after their splits.",
   "2026-11-09 space-registry-combined merged (branch org/P1/space-registry-combined): six approved cleanups plus requireDomain/ready() guard helpers, dead search() re-check removed, 23 lifecycle scenarios. Independent review approved with no blocking findings (specs 3x, tsc clean). Registry index.ts measured 99.20% statements, 97.16% branches, 100% functions and lines in a filtered run; first ratchet floor recorded at those values. Lead re-ran ratchet, run-gates, registry-lifecycle-scenarios and space specs 222/222. Not run: full test:coverage, gate against the real non-empty record.",
-  "2026-11-09 U1-1 review: splits and deletions approved in substance, but 68 of 120 ui-space files are below 100%; parked for a scope decision on widening the ratchet. Builder fixing two non-blocking items meanwhile."
+  "2026-11-09 U1-1 review: splits and deletions approved in substance, but 68 of 120 ui-space files are below 100%; parked for a scope decision on widening the ratchet. Builder fixing two non-blocking items meanwhile.",
+  "2026-11-09 Owner answered the ui-space coverage scope decision: option 1 (widen ratchet to every currently short file, floors only rise, new files stay 100%). U1-1 unparked."
  ],
  "extra": {
   "clock-port-1": {

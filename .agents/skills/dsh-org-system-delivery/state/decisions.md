@@ -29,16 +29,6 @@ The Lead appends one entry per parked work package: the work package, the stop c
 - Evidence: `memory_request_forget` must record a pending invalidation request in the resident domain, which belongs to another package. The P1-B7 builder added a small Service Definition `ctx.residentMemory` (`ResidentMemoryLink` with `residentOf(session)` and `requestForget(request)`) in tool-memory, provided by the resident package.
 - Applied by the Lead (amended after the P1-B7 review): the Service Definition `ctx.residentMemory` and the branded `ForgetRequestId` move into `packages/experimental/resident`, which also provides them (pending requests in the `resident` domain); tool-memory consumes them. `identifiers.md` lists both. Extra work package `resident-memory-link` does the move after P1-B3; P1-B7 merges after it. Veto inline to have tool-memory open the resident domain directly instead.
 
-Answered 2026-11-09: U1-1 and Registry coverage gate, option 3 (split and delete first, then a ratchet exception only for files still short; new files keep 100%).
+Answered earlier 2026-11-09: U1-1 and Registry coverage gate, option 3 (split and delete first, then a ratchet exception only for files still short; new files keep 100%).
 
-## U1-1: coverage of the rest of packages/client/ui-space (parked 2026-11-09)
-
-You chose to split and delete first and then apply a ratchet exception to four named files. The independent review of U1-1 found the splits and deletions correct. It also found that 68 of the 120 source files in `packages/client/ui-space` are below 100%, not only the four files you named. Examples: `SpaceTaskOutputs` 0%, `SpaceCommentAnchors` 6%, `SpaceDiagram` 24%, `SpaceTeams` 38% lines, `SpaceTeamActivity` 55% lines. The ratchet accepts only the four named paths, so the gate fails on all the others.
-
-Decision needed: how to treat the other ui-space files.
-
-1. Widen the ratchet to every file that is short today, with floors generated from a full coverage run. Floors only rise, and new files stay at 100%.
-2. Write real tests for all of them before U1-1 merges.
-3. Treat ui-space as a whole under one documented package-level floor.
-
-Recommended: option 1, then schedule test-writing for the lowest files as its own lane. Option 2 would stall P1 for a long time. Answer inline below and invoke the skill again.
+No decisions are waiting. Answered 2026-11-09: ui-space coverage scope, option 1 (widen the ratchet to every currently short file; floors only rise; new files stay at 100%).
