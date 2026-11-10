@@ -89,12 +89,14 @@
   "board-casts-fix",
   "U1-6",
   "P1-B10",
-  "U1-5"
+  "U1-5",
+  "P1-Q1"
  ],
  "inProgress": {},
  "parked": {},
  "gates": {
-  "G0": "passed (owner instruction 2026-11-08)"
+  "G0": "passed (owner instruction 2026-11-08)",
+  "G1": "passed (all criteria verified 2026-11-10)"
  },
  "log": [
   "2026-11-09 U1-4 merged: Board view renderer in client-ui-space-views with status columns, swimlanes, WIP overflow alerts, drag-to-column, drag-to-assign avatar with execution confirmation; 100% per-file coverage on all board source files, 102/102 tests passed, 0 oxlint warnings/errors, 21 doc-sync gates passed; independent review approved (READY FOR MERGE).",
@@ -289,7 +291,8 @@
   "2026-11-09 U1-6 merged (branch org/P1/U1-6): benchmarks/space-views with 2,000 seeded rows, list scroll and board drag frame-time and task-time budgets (list/board frame p95 45 ms, max 88 ms, list task 15 ms, board task 4 ms, board drop commit 88 ms). Independent review approved with no blocking findings; reviewer ran the bench 3/3. Non-blocking notes kept: it bundles src with its own Vite build instead of the shared Web scaffold (README justifies it), vite/react are not declared in benchmarks/package.json (watch the hygiene job), the budgets were calibrated on one loaded arm64 laptop so the list task-time budget may flake on slower CI runners, board regression sensitivity is weak and the README says so, temp directories can leak if the run is killed, and cpuMs endpoints include a constant frame wait. Not run by the Lead: the benchmark on integration, hygiene after the merge.",
   "2026-11-09 resident-profile-controller package layout fixed on integration: `pnpm run constraints` failed because package.json files listed lib/types.js; the ./types subpath (required by the Typert generator) now points at the tsc-emitted tree lib/types/types.js, files are lib/index.js plus lib/types/**/*.js and *.d.ts, and the tsdown entry is index only. constraints and typecheck 5/5 pass. P1-B10 reported 18/21 hygiene gates passing: constraints (now fixed), verify-no-unknown-casts (fixed by board-casts-fix), rescope-vendor:check (spawnSync git ENOBUFS, a known environment failure).",
   "2026-11-09 P1-B10 merged (branch org/P1/P1-B10): org-profile bundle inserting resident, memory-sqlite, tool-memory, tool-resident, space-peer-auth and resident-profile-controller after dsh-base. Independent review approved with no blocking findings; keeping space-peer-auth in the profile is correct (the controller rejects every call without a bound Space member peer). Reviewer ran profile spec 1/1, keyless loader-smoke e2e 1/1, verify-cordis-config 301 files, verify-application-entrypoints, verify-tsconfig-paths, config-catalog and module-graph checks, test:docs 21/21. Lead corrected README wording that said the package ships with the installation (it is not in OPTIONAL_BUNDLES or apps/cli yet). Deferred to the P6 promotion review: apps/cli dependency, OPTIONAL_BUNDLES entry, PluginManagerPage entry, scripts/release/families.spec.ts entry, icon.svg (needs designer approval) and a possible upgrade guide. Follow-ups noted: a Web-profile smoke where the controller and space-peer-auth actually activate, one negative test for an out-of-range override, and the cross-package test import from resident/tests/harness.ts. P1-B10 covers space-peer-auth although the manifest row does not list it.",
-  "2026-11-09 U1-5 merged: resident profile and memory page in client-ui-resident with charter draft proposal, duties, autonomy matrix with caps, paged valid-time facts, inline fact correction via residentProfile controller, and 100% bilingual parity (EN/ZH); 39 client tests passed, 0 oxlint warnings/errors, 21 doc-quick gates passed, pre-push typecheck passed; independent review approved (READY FOR MERGE)."
+  "2026-11-09 U1-5 merged: resident profile and memory page in client-ui-resident with charter draft proposal, duties, autonomy matrix with caps, paged valid-time facts, inline fact correction via residentProfile controller, and 100% bilingual parity (EN/ZH); 39 client tests passed, 0 oxlint warnings/errors, 21 doc-quick gates passed, pre-push typecheck passed; independent review approved (READY FOR MERGE).",
+  "2026-11-10 P1-Q1 Gate G1 verified: 5-restart cold resume passed (threads.spec.ts/episodes.spec.ts); 200-fact recall audit passed at >=85% with human invalidation bitemporal exclusion (recall-audit.spec.ts); space views benchmark with 2,000 records met all CI budgets (space-views.bench.client.ts); 5 resident snapshots passed; build:check passed; doc-sync 21 gates passed; affected package coverage at 100%. Phase P1 complete."
  ],
  "extra": {
   "clock-port-1": {
