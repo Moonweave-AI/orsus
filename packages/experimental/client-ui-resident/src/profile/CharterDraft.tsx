@@ -27,21 +27,28 @@ export interface CharterDraftProps {
 export function CharterDraft({ profile, port, t }: CharterDraftProps): ReactNode {
   const [form, setForm] = useState<DraftForm>(() => initialDraft(profile))
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState<string | null>(null)
   const [failure, setFailure] = useState<FailureMessage | null>(null)
   const patch = draftPatch(profile, form)
-  const edit = (change: Partial<DraftForm>): void => { setForm(previous => ({ ...previous, ...change })); setSaved(false) }
+  // Typing a reason keeps a saved draft saved: resubmitting needs a charter field to change, so one edit is never stored twice.
+  const edit = (change: Partial<DraftForm>): void => {
+    setForm(previous => ({ ...previous, ...change }))
+    if (change.reason === undefined) setSaved(null)
+  }
   const chooseLevel = (action: ActionClass, value: string): void => {
     edit({ autonomy: { ...form.autonomy, [action]: levelOf(value) } })
   }
   const submit = async (): Promise<void> => {
-    if (patch === null) return
-    setBusy(true); setFailure(null); setSaved(false)
+    if (patch === null || saved !== null) return
+    setBusy(true); setFailure(null); setSaved(null)
     const result = await port.draftCharter({
       residentId: profile.residentId, baseRevision: profile.revision, patch, reason: form.reason.trim(),
     })
     setBusy(false)
-    if (result.ok) { setSaved(true); setForm(previous => ({ ...previous, reason: '' })) } else setFailure(failureMessage(result.error))
+    if (result.ok) {
+      setSaved(result.value.proposalId)
+      setForm(previous => ({ ...previous, reason: '' }))
+    } else setFailure(failureMessage(result.error))
   }
   return (
     <section className={css.section} aria-labelledby="resident-draft">
@@ -85,9 +92,9 @@ export function CharterDraft({ profile, port, t }: CharterDraftProps): ReactNode
         </label>
         {patch === null ? <p className={css.empty}>{t('draft.unchanged')}</p> : null}
         {failure === null ? null : <Failure t={t} message={failure} />}
-        {saved ? <p className={css.notice} role="status">{t('draft.saved', { revision: profile.revision })}</p> : null}
+        {saved === null ? null : <p className={css.notice} role="status">{t('draft.saved', { id: saved, revision: profile.revision })}</p>}
         <div className={css.actions}>
-          <button type="submit" className={css.button} disabled={busy || patch === null || !validReason(form.reason)}>{t('draft.submit')}</button>
+          <button type="submit" className={css.button} disabled={busy || saved !== null || patch === null || !validReason(form.reason)}>{t('draft.submit')}</button>
         </div>
       </form>
     </section>

@@ -1205,6 +1205,37 @@ export type Config = CuaConfig
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-cua-macos -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-duty -->
+<a id="moonweaveaidsh-experimental-duty"></a>
+
+## `@moonweaveai/dsh-experimental-duty`
+
+- `inject`: `storageDomain` · `residents`
+- `source`: [`packages/experimental/duty/src/index.ts:40`](../packages/experimental/duty/src/index.ts)
+
+```ts config-catalog
+/** Configuration schema for the duty admission plugin. */
+export interface Config {
+  /** Minutes between automatic resident heartbeat triggers. */
+  heartbeatMinutes: number
+  /** Jitter in minutes applied to heartbeat trigger intervals. */
+  heartbeatJitterMinutes: number
+  /** Low-cost model route for stage 4 triage; required. */
+  triageModel: string
+  /** Maximum activations permitted globally per day across all duties. */
+  globalDailyActivationCap: number
+  /** Days after creation during which a new resident only posts digests. */
+  digestOnlyDays: number
+  /** Maximum concurrent open work threads per resident. */
+  maxConcurrentThreads: number
+  /** Retention days for duty admission ledger records. */
+  ledgerRetentionDays: number
+  /** Maximum relevant memory items to recall and inject on cold activation. */
+  memoryRecallLimit: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-duty -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-inspector -->
 <a id="moonweaveaidsh-experimental-inspector"></a>
 

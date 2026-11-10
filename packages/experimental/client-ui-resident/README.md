@@ -36,17 +36,17 @@ A page that knows a member is a resident renders `resident.profile` with the own
 | Header | Rounded-square avatar (agents are rounded squares, people are circles), name, lifecycle state, and the applied charter revision. |
 | Charter | Role, purpose, and accountabilities of the applied revision. |
 | Standing duties | Each duty with its kind, output, daily limit, and autonomy level. |
-| Autonomy matrix | One row per action category with the level the charter grants and the cap for that category. A row at its cap is marked. The caps (external send, merge and deploy, and spend L2; workforce L1) are policy constants, not settings. |
+| Autonomy matrix | A horizontally scrollable table with one row per action category with the level the charter grants and the cap for that category. A row at its cap is marked. The caps (external send, merge and deploy, and spend L2; workforce L1) are policy constants, not settings. |
 | Current threads | Topic key, kind, state, and last activity of each thread. |
-| Current facts | Facts in recall order, 20 per page, with validity start, trust, and entities. Load more continues after the last loaded fact. |
+| Current facts | Facts in recall order, 20 per page, with validity start, trust, and entities. Load more continues after the last loaded fact. A failed page shows its error with a Retry button that repeats the same request, on the first page too. |
 
 ### Mark a fact wrong
 
-Mark as wrong opens a form that needs a reason of 1 to 500 characters. Confirming calls `correctFact`. The Host sets the invalidation time to its current time and records the member as the actor, so the fact stops being current at once: the page removes it, and a fresh read no longer lists it. A fact that is already inactive is removed with a notice. A member without write access sees the refusal in place and the fact stays.
+Mark as wrong opens a form that needs a reason of 1 to 500 characters. Confirming calls `correctFact`. The Host sets the invalidation time to its current time and records the member as the actor, so the fact stops being current at once: the page removes it, and a fresh read no longer lists it. Focus moves to the reason field when the form opens, and to the next fact (or the notice, for the last one) after a confirmation; Escape or Cancel returns focus to the fact's button. A fact that is already inactive is removed with a notice. A member without write access sees the refusal in place and the fact stays.
 
 ### Submit a charter draft
 
-The draft form edits purpose, accountabilities, and the autonomy level of each category, and offers only levels up to the category's cap. Submit sends only the changed fields with the applied revision as the base revision. The controller stores the draft; the applied charter stays in effect and the page says "Draft saved, awaiting approval". Routing drafts to the human inbox arrives in a later phase. A draft against an outdated base revision is refused with the current revision.
+The draft form edits purpose, accountabilities, and the autonomy level of each category, and offers only levels up to the category's cap. Submit sends only the changed fields with the applied revision as the base revision. The controller stores the draft; the applied charter stays in effect and the page says "Draft saved" with the draft id and "awaiting approval". Submit stays disabled until a charter field changes again, so the same edit is not stored twice. Routing drafts to the human inbox arrives in a later phase. A draft against an outdated base revision is refused with the current revision.
 
 -----
 
@@ -56,7 +56,7 @@ The draft form edits purpose, accountabilities, and the autonomy level of each c
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Client export registers its dictionary and one occupant of `resident.profile` through Cordis effects. The occupant receives the `residentProfile` Remote namespace as `port` and the page reads and writes only through it. Every Remote call resolves to a result; failures map to localized messages by controller error code. Requests are cancelled when the page unmounts or shows another resident.
+The Client export registers its dictionary and one occupant of `resident.profile` through Cordis effects. The occupant receives the `residentProfile` Remote namespace as `port` and the page reads and writes only through it. Every Remote call resolves to a result; failures map to localized messages by controller error code. Reads are cancelled when the page unmounts or shows another resident; a correction or draft already sent is not cancelled. The page never draws the previous resident's profile under a new resident id.
 
 The action categories and caps copy `ACTION_CLASSES` and `AUTONOMY_CAPS` from [`resident`](../resident/README.md), because a value import from another plugin cannot enter the browser bundle. A test fails when either copy drifts.
 
