@@ -1013,6 +1013,42 @@ describe('the run_code dispatch bridge', () => {
     expect(result.meta).toBeUndefined()
   })
 
+  it('checks current body policy after a nested PTC wrapper delegates', async () => {
+    const { ctx, runtime } = await setup()
+    const calls = registerEcho(ctx)
+    const { agent, events } = fakeAgent()
+    let permitted = true
+    ctx.on('tools/execute', async (exec, next) => {
+      if (exec.parent !== undefined) {
+        await Promise.resolve()
+        permitted = false
+      }
+      return next()
+    })
+    ctx.tools.guardBody((exec, tool) => {
+      if (exec.parent === undefined) return undefined
+      expect(exec.agent).toBe(agent)
+      expect(exec.name).toBe('echo')
+      expect(tool).toBe(ctx.tools.get('echo', agent))
+      expect(Object.isFrozen(exec.schema)).toBe(true)
+      expect(exec.arguments).toEqual({ value: 'nested' })
+      return permitted ? undefined : 'nested body permission revoked'
+    })
+    runtime.behavior = async (request) => {
+      await expect(request.bindings[0]!.functions.echo!({ value: 'nested' })).rejects.toThrow('nested body permission revoked')
+      return { logs: [], value: 'no nested effect' }
+    }
+
+    const result = await runCode(ctx, 'return await tools.echo({ value: "nested" })', { agent })
+    expect(result).toMatchObject({ isError: false, value: { result: 'no nested effect' } })
+    expect(calls).toEqual([])
+    expect(events.filter(event => event.type === 'tool/ptc-dispatch')).toEqual([
+      { type: 'tool/ptc-dispatch', data: expect.objectContaining({
+        name: 'echo', isError: true, content: [{ type: 'text', text: 'Error: nested body permission revoked' }],
+      }) },
+    ])
+  })
+
   it('exposes only an opaque parent token to nested result observers', async () => {
     const { ctx, runtime } = await setup({ mode: 'ptc' })
     registerEcho(ctx)

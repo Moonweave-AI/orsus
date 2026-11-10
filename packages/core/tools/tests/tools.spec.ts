@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import LlmRuntime, { createUserMessage, ToolCallId, HarnessError, type ContentBlock  } from '@moonweaveai/dsh-llm'
 import type { ContextFormed } from '@moonweaveai/dsh-llm'
@@ -1175,6 +1175,53 @@ describe('ToolRuntime', () => {
     expect(order).toEqual(['pre', 'execute:before', 'dispatch', 'execute:after', 'post'])
   })
 
+  it('rechecks body policy when a wrapper delegates again after policy changes', async () => {
+    const ctx = await setup()
+    const execute = vi.fn(() => Promise.resolve('dispatched'))
+    ctx.tools.register({
+      ...echoTool,
+      name: 'guarded',
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute,
+    })
+    const preGuard = vi.fn(() => undefined)
+    ctx.tools.guard(preGuard)
+    let allowed = true
+    const bodyGuard = vi.fn(() => allowed ? undefined : 'policy changed before dispatch')
+    ctx.tools.guardBody(bodyGuard)
+    ctx.on('tools/execute', async (_exec, next) => {
+      expect((await next()).isError).toBe(false)
+      await Promise.resolve()
+      allowed = false
+      return next()
+    })
+
+    const result = await ctx.tools.execute({ signal: testToolSignal, callId: ToolCallId('c1'), name: 'guarded', arguments: {} })
+    expect(result).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: 'Error: policy changed before dispatch' }],
+      error: { message: 'policy changed before dispatch' },
+    })
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(preGuard).toHaveBeenCalledTimes(1)
+    expect(bodyGuard).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not enter a body when cancellation arrives during its final guard', async () => {
+    const ctx = await setup()
+    const controller = new AbortController()
+    const execute = vi.fn(() => Promise.resolve([]))
+    ctx.tools.register({ ...echoTool, execute })
+    ctx.tools.guardBody(() => {
+      controller.abort('cancelled during body policy')
+      return undefined
+    })
+
+    const result = await ctx.tools.execute({ signal: controller.signal, callId: ToolCallId('c1'), name: echoTool.name, arguments: { text: 'x' } })
+    expect(result.error?.info?.code).toBe(TOOL_ABORTED_BEFORE_DISPATCH)
+    expect(execute).not.toHaveBeenCalled()
+  })
+
   it('skips dispatch when caller cancellation arrives while pre-execute awaits', async () => {
     const ctx = await setup()
     let dispatched = 0
@@ -1884,11 +1931,14 @@ describe('ToolRuntime', () => {
       async execute() { dispatched = true; return 'unreachable' },
     })
 
+    const guard = vi.fn(() => 'no body permission')
+    ctx.tools.guardBody(guard)
     ctx.on('tools/execute', async (_exec: ToolDispatchExecution, _next: () => Promise<ToolExecutionResult>): Promise<ToolExecutionResult> =>
       ({ content: [{ type: 'text', text: 'ignored authored content' }], isError: false, value: 'short-circuited' }))
 
     const result = await ctx.tools.execute({ signal: testToolSignal, callId: ToolCallId('c1'), name: 'never-runs', arguments: {} })
-    expect(dispatched).toBe(false) // returning without next() skips core dispatch
+    expect(dispatched).toBe(false)
+    expect(guard).not.toHaveBeenCalled()
     expect(result.content[0]).toMatchObject({ text: 'short-circuited' })
   })
 

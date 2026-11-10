@@ -1,6 +1,5 @@
 /**
- * Tool registry, model presentation modes, and pre/guard/around/post/result
- * execution pipeline.
+ * Tool registry, model presentation modes, and guarded tool execution.
  * @module @moonweaveai/dsh-tools
  */
 
@@ -387,9 +386,9 @@ export interface PtcDispatchLog {
 /**
  * One pending tool call inside the registry pipeline. Parsed arguments cross
  * one lossless-JSON materialization boundary before policy and are deep-frozen;
- * call identity, the caller signal, and the registry-assigned {@link token} are
- * readonly. The registry freezes the complete object before `tools/result`
- * observers run.
+ * call identity and the registry-assigned {@link token} cannot be replaced.
+ * Around-dispatch wrappers may replace the signal until the complete object
+ * is frozen for `tools/result`.
  */
 export interface ToolExecution extends ToolExecutionInput {
   /** Root model-requested call, resolved for every root and nested execution. */
@@ -731,11 +730,20 @@ interface ToolView {
  */
 export type ToolGuard = (execution: Readonly<ToolExecution>) => string | undefined
 
+/**
+ * Synchronous policy checked against the resolved tool after around-dispatch wrappers delegate.
+ * @param execution - the same immutable call identity and arguments used for the invocation.
+ * @param tool - the tool definition resolved for this invocation.
+ * @returns a denial reason, or undefined to leave the invocation allowed.
+ */
+export type ToolBodyGuard = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>) => string | undefined
+
 /** One scope's complete tool-registry contribution. */
 class ToolLayer implements ScopeLayer {
   readonly tools: NamedEntries<ToolDefinition>
   readonly restrictions = new AnonymousEntries<CompiledToolRestriction>()
   readonly guards = new AnonymousEntries<ToolGuard>()
+  readonly bodyGuards = new AnonymousEntries<ToolBodyGuard>()
   /**
    * Presentation this scope's agent declared for itself, shadowing the
    * deployment default. One cell rather than an entry table: two answers to
@@ -752,7 +760,7 @@ class ToolLayer implements ScopeLayer {
   /** Whether every contribution table in this aggregate layer is empty. */
   isEmpty(): boolean {
     return this.tools.isEmpty() && this.restrictions.isEmpty() && this.guards.isEmpty()
-      && this.mode === undefined
+      && this.bodyGuards.isEmpty() && this.mode === undefined
   }
 
   /** Whether every compiled restriction in this layer admits a global tool name. */
@@ -1149,14 +1157,42 @@ export class ToolRuntime extends Service {
     )
   }
 
-  /** First monotonic denial from the global then the scope chain's guard layers, farthest first. */
+  /**
+   * Register a global or agent-scoped guard at the actual tool invocation.
+   * Runs only for a resolved, uncancelled body attempt after wrappers delegate.
+   * @param guard - synchronous policy check that must leave execution and registration state untouched.
+   * @returns the exact disposer for this registration.
+   */
+  guardBody(guard: ToolBodyGuard): () => void {
+    return this.layers.effect(
+      this.ctx,
+      layer => layer.bodyGuards.append(guard),
+      { label: 'tools.guardBody()', notify: false },
+    )
+  }
+
+  /** Global policy first, followed by the calling scope's live layers from farthest to nearest. */
+  private *guardLayers(agent: Agent | undefined): Iterable<ToolLayer> {
+    yield this.layers.global
+    if (agent !== undefined) yield* this.layers.chainLayers(agent)
+  }
+
+  /** First denial after extensible pre-execute policy. */
   private guardReason(exec: ToolExecution): string | undefined {
-    const globalReason = this.layers.global.guardReason(exec)
-    if (globalReason !== undefined) return globalReason
-    if (exec.agent === undefined) return undefined
-    for (const layer of this.layers.chainLayers(exec.agent)) {
+    for (const layer of this.guardLayers(exec.agent)) {
       const reason = layer.guardReason(exec)
       if (reason !== undefined) return reason
+    }
+    return undefined
+  }
+
+  /** First denial of the exact resolved body attempt. */
+  private bodyGuardReason(exec: ToolExecution, tool: ToolDefinition): string | undefined {
+    for (const layer of this.guardLayers(exec.agent)) {
+      for (const guard of layer.bodyGuards.values()) {
+        const reason = guard(exec, tool)
+        if (reason !== undefined) return reason
+      }
     }
     return undefined
   }
@@ -1450,7 +1486,7 @@ export class ToolRuntime extends Service {
       if (detached === undefined) {
         throw new TypeError('tool execution arguments must be losslessly JSON-serializable')
       }
-      const execution: MutableToolRunContext = { ...base, arguments: deepFreeze(detached) }
+      const execution = protectToolExecution({ ...base, arguments: deepFreeze(detached) })
       this.deferredContexts.set(execution, deferredContexts)
       this.contentFinalizers.set(execution, finalizerFor())
       if (!collapsed) this.contentProjectors.set(execution, capturedProjector)
@@ -1482,7 +1518,7 @@ export class ToolRuntime extends Service {
       }
       return { kind: 'ready', exec: execution }
     } catch (error: unknown) {
-      const execution: MutableToolRunContext = { ...base, arguments: undefined }
+      const execution = protectToolExecution({ ...base, arguments: undefined })
       this.contentFinalizers.set(execution, finalizerFor())
       return { kind: 'final-result', exec: execution, result: toolErrorResult(error) }
     }
@@ -1581,12 +1617,16 @@ export class ToolRuntime extends Service {
       fused.dispose()
       return toolAbortedBeforeDispatchResult()
     }
-    exec.signal = signal
     try {
+      if (signal !== wrapperSignal) exec.signal = signal
       const tool = this.resolveExecution(exec.name, exec.agent, exec.parent !== undefined)
       if (!tool) throw new ToolNotFoundError(exec.name)
+      const execute = tool.execute
+      const denialReason = this.bodyGuardReason(exec, tool)
+      if (denialReason !== undefined) return toolErrorResult(denialReason)
+      if (isAborted(signal)) return toolAbortedBeforeDispatchResult()
       state.bodyInvoked = true
-      const returned = await tool.execute(exec.arguments, exec)
+      const returned = await Reflect.apply(execute, tool, [exec.arguments, exec])
       const result = this.createSuccessResult(exec, tool, returned)
       return isAborted(signal)
         ? toolAbortedResult(result)
@@ -1595,7 +1635,7 @@ export class ToolRuntime extends Service {
       return toolErrorResult(error)
     } finally {
       fused.dispose()
-      exec.signal = wrapperSignal
+      if (exec.signal !== wrapperSignal) exec.signal = wrapperSignal
     }
   }
 
@@ -1907,6 +1947,15 @@ export class ToolRuntime extends Service {
     })
     return deepFreeze({ ...detached, value: result.value })
   }
+}
+
+/** Pin the call fields before callbacks run and leave only the signal replaceable until result notification. */
+function protectToolExecution(exec: MutableToolRunContext): MutableToolRunContext {
+  Object.seal(exec)
+  for (const key of Object.keys(exec)) {
+    if (key !== 'signal') Object.defineProperty(exec, key, { writable: false })
+  }
+  return exec
 }
 
 /** Mint a same-process correlation token whose identity is its value. */
