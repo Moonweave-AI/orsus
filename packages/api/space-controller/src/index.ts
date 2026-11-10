@@ -2733,7 +2733,7 @@ export class SpaceController extends TypertRemoteService {
     readonly expectedRevision: number
     readonly previewId?: string | null
     readonly name: string
-    readonly type: 'text' | 'number' | 'select' | 'multi-select' | 'status' | 'date' | 'person' | 'file' | 'checkbox' | 'url' | 'email' | 'phone' | 'formula' | 'relation' | 'rollup' | 'created-time' | 'created-by' | 'last-edited' | 'unique-id' | 'button' }): Promise<{ count: number | null; previewId: string | null }> {
+    readonly type: 'text' | 'number' | 'select' | 'multi-select' | 'status' | 'date' | 'person' | 'file' | 'checkbox' | 'url' | 'email' | 'phone' | 'member' | 'formula' | 'relation' | 'rollup' | 'created-time' | 'created-by' | 'last-edited' | 'unique-id' | 'button' }): Promise<{ count: number | null; previewId: string | null }> {
     const database = await this.registry.addProperty(request.pageId, request.name, request.type, request.actorId, request.expectedRevision,
       request.previewId ?? null)
     return { count: database.database?.properties.length ?? null, previewId: database.previewId }
