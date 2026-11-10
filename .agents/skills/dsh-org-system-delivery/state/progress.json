@@ -91,18 +91,14 @@
   "P1-B10",
   "U1-5",
   "P1-Q1",
-  "P2-B1"
+  "P2-B1",
+  "duty-docs-fix"
  ],
  "inProgress": {
   "P2-B5": {
    "branch": "org/P2/P2-B5",
    "worktree": "../cantilune-org-worktrees/P2-B5",
    "note": "Owner transferred the Lead role to the current delivery chat on 2026-11-10. Resume the existing uncommitted implementation. Shared generated changes are serialized at integration."
-  },
-  "duty-docs-fix": {
-   "branch": "org/P2/duty-docs-fix",
-   "worktree": "../cantilune-org-worktrees/duty-docs-fix",
-   "note": "Existing committed candidate. Independent review and Lead verification pending."
   },
   "U2-5": {
    "branch": "org/P2/U2-5",
@@ -344,7 +340,9 @@
   "2026-11-10 Parked separate scope decisions for inbox atomicity, a restricted Watchdog SDK lane, and the command palette binding. Isolated package work and Duty verification continue.",
   "2026-11-10 Resumed isolated P2-B8 resident commitments while Duty documentation verification runs. Its integration remains sequenced after that repair.",
   "2026-11-10 Scheduled P2-B3 on the stable Duty documentation candidate. The source and replay work can proceed before that dependency integrates. Existing triage was independently reviewed and needs fail-closed routing and lifecycle repair.",
-  "2026-11-10 Owner approved same-domain Inbox atomicity, a restricted Watchdog SDK lane and the existing shortcut handoff with authorized palette sources. Resumed the three isolated candidates."
+  "2026-11-10 Owner approved same-domain Inbox atomicity, a restricted Watchdog SDK lane and the existing shortcut handoff with authorized palette sources. Resumed the three isolated candidates.",
+  "2026-11-10 Merged independently reviewed Duty documentation and additive persistence acknowledgement. Lead verified all 43 doc-sync gates, all 28 Duty tests at 100% per-file coverage and both aggregate checks. Prose-only follow-ups and newer delivery state did not change source after those package checks.",
+  "2026-11-10 Duty prose accurately describes current token accounting, recall injection, ledger failure and the non-atomic daily count. Strict concurrent admission and recall failure auditing remain runtime gaps."
  ],
  "extra": {
   "clock-port-1": {
