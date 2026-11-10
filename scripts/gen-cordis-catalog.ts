@@ -152,6 +152,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   webhookRuntime: 'webhook.md',
   residentCharters: 'resident.md',
   residentMemory: 'resident.md',
+  residentBindings: 'resident.md',
   residents: 'resident.md',
   duties: 'duty.md',
   humanInbox: 'approval.md',

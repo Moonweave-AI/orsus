@@ -75,12 +75,12 @@ async function boot(
     amendCharter: vi.fn<ResidentService['amendCharter']>(),
     openThread: vi.fn<ResidentService['openThread']>(),
     threads: vi.fn<ResidentService['threads']>(),
-    boundResidentId: session => owners.get(session),
     archive: vi.fn<ResidentService['archive']>(),
     registerCharterResolver: vi.fn<ResidentService['registerCharterResolver']>(),
     onChange: vi.fn<ResidentService['onChange']>(),
   }
   ctx.provide('residents', residents)
+  ctx.provide('residentBindings', { boundResidentId: (session: SessionId) => owners.get(session) })
   await beforeInbox?.(ctx)
   await ctx.plugin(useSystemClock ? moduleAsPlugin : createHumanInboxPlugin({ clock }), Config(config))
   return { ctx, clock, media, warnings, agents: new Map() }
@@ -585,7 +585,7 @@ describe('shutdown and restart', () => {
 describe('plugin wiring', () => {
   it('declares injected services, config defaults, and the combined storage domain', () => {
     expect(moduleAsPlugin.name).toBe('human-inbox')
-    expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents'])
+    expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents', 'residentBindings'])
     expect(Config({})).toEqual({
       urgencyPhrases: [...DEFAULT_URGENCY_PHRASES], approvalTtlMinutes: 1440, expirySweepSeconds: 30, fallbackApprovers: [],
     })

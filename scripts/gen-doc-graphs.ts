@@ -1016,6 +1016,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns resident identities and append-only charter revisions in the resident storage domain; changes the charter only by compare-and-set on the revision.',
   },
   {
+    key: 'residentBindings',
+    pkg: 'experimental-resident',
+    title: 'Resident Session ownership',
+    mode: 'core',
+    consumers: ['experimental-human-inbox'],
+    note: 'Reads the exact stored resident binding even when the resident is archived, so Host consumers can check current authority separately.',
+  },
+  {
     key: 'duties',
     pkg: 'experimental-duty',
     title: 'Duty admission service',
