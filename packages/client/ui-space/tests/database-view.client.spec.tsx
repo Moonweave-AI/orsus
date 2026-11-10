@@ -26,6 +26,19 @@ import { api } from './space-api.ts'
 import { SpaceDatabaseView } from '../src/client/SpaceDatabaseView.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
+vi.mock('mathjs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('mathjs')>()
+  return {
+    ...actual,
+    evaluate: (expression: string, scope?: object) => {
+      const failure: unknown = 'evaluator failed with a non-Error value'
+      if (expression === 'thrown-non-error') throw failure
+      const result: unknown = actual.evaluate(expression, scope)
+      return result
+    },
+  }
+})
+
 const resources: { ctx: Context; root: string }[] = []
 afterEach(async () => {
   cleanup()
@@ -425,6 +438,8 @@ it('shows stored record metadata and regroups Table rows after editing a formula
   expect(screen.getByText(/^=children \+ — /u, { selector: 'td' })).toBeDefined()
   expect(registry.snapshot(host.space.id).propertyValues
     .find(value => value.pageId === authored.page.id && value.propertyId === formula.id)?.text).toBe('=children +')
+  await editFormula('=thrown-non-error')
+  expect(screen.getByText('=thrown-non-error', { selector: 'td' })).toBeDefined()
   await editFormula('="verified"')
   expect(screen.getByText('verified', { selector: 'td' })).toBeDefined()
   expect(screen.queryByText(/^=children \+ — /u, { selector: 'td' })).toBeNull()

@@ -412,9 +412,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
             {kind !== 'chart' && kind !== 'dashboard' ? null : <>
               <SpaceValuePicker locked={false} label={t('db.chartType')} value={filter.chartType ?? 'bar'} t={t}
                 options={CHART_TYPES.map(id => ({ id, label: t(`db.${id}`), icon: <IconDataOutlineRegular /> }))}
-                onSelect={(id) => {
-                  CHART_TYPES.filter(chartType => chartType === id).forEach((chartType) => { onView({ ...filter, chartType }) })
-                }} />
+                onSelect={(chartType) => { onView({ ...filter, chartType }) }} />
               <SpaceValuePicker locked={false} label={t('db.measure')} value={filter.chartPropertyId ?? ''} t={t}
                 options={[{ id: '', label: t('db.count'), icon: <IconDataOutlineRegular /> },
                   ...properties.filter(property => property.type === 'number').map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
@@ -522,7 +520,7 @@ function ColumnEditor({ property, revision, onSave, onRemove, onFallback, t }: {
         onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} />
       <SpaceValuePicker embedded label={t('property.type')} value={draft.type} locked={saving} t={t}
         options={databasePropertyTypes.map(type => ({ id: type, label: t(`property.type.${type}`), icon: <PropertyIcon type={type} /> }))}
-        onSelect={(id) => { databasePropertyTypes.filter(type => type === id).forEach((type) => { setDraft({ ...draft, type }) }) }} />
+        onSelect={(type) => { setDraft({ ...draft, type }) }} />
       <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setIcons(!icons) }}>
         <SpaceIconValue value={draft.icon} size={16} />{t('page.icon')}
       </Button>
@@ -1387,7 +1385,7 @@ function cellText(
         : stored
     } catch (error) {
       // A malformed user formula remains editable as its original expression.
-      return `${stored} — ${String(Reflect.get(Object(error), 'message'))}`
+      return error instanceof Error ? `${stored} — ${error.message}` : stored
     }
   }
   if (property.type === 'person') return members.find(member => member.id === stored)?.name ?? ''
