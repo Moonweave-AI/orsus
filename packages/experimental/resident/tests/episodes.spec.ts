@@ -178,10 +178,7 @@ describe('episode extraction', () => {
     await expect(verify()).resolves.toBeUndefined()
     open.mockImplementationOnce(async (...args) => {
       const handle = await originalOpen(...args)
-      const read = handle.read.bind(handle)
-      vi.spyOn(handle, 'read')
-        .mockImplementationOnce(read)
-        .mockResolvedValueOnce({ eventState: 'shared-frozen', events: [] })
+      vi.spyOn(handle, 'read').mockResolvedValueOnce({ eventState: 'shared-frozen', events: [] })
       return handle
     })
     await expect(verify()).resolves.toBeUndefined()
@@ -198,6 +195,57 @@ describe('episode extraction', () => {
     const failure = new MemoryError('receipt disagrees with retained input', 'MEMORY_EXTRACTION_INCONSISTENT')
     check.mockRejectedValueOnce(failure)
     await expect(verify()).rejects.toBe(failure)
+  })
+
+  it.each([
+    { target: 'work', event: 'assistant/message', replacement: 'I withdraw the earlier promise.' },
+    { target: 'maintenance', event: 'user/message', replacement: 'An unrelated promise [sourceOmitted].' },
+    { target: 'truncated', event: undefined, replacement: undefined },
+    { target: 'unchanged', event: undefined, replacement: undefined },
+  ])('verifies $target evidence only when it matches the original bounded prompt', async ({ target, event, replacement }) => {
+    const disk = await makeDisk()
+    const original = 'I will share the result.'
+    const workText = target === 'truncated' ? original.repeat(32) : original
+    const host = await bootHost(disk, {
+      config: { episodeExtraction: limits }, setup: compose(disk),
+      script: [textResponse(workText), textResponse(response)],
+    })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('work/excerpt-proof'))
+    await prompt(host.ctx, agent.id, 'Please finish the work.')
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', resident: id, session: agent.id }])
+    const [row] = jobs(disk)
+    const job = extractionJobSchema.parse(row)
+    if (job.state !== 'complete') throw new Error('expected a completed extraction')
+    const workEvents = await storedEvents(host.ctx, agent.id)
+    const source = workEvents.find(event => event.type === 'assistant/message')
+    if (source === undefined) throw new Error('expected a work response')
+    await stopHost(host.ctx)
+
+    if (event !== undefined && replacement !== undefined) {
+      const session = target === 'work' ? agent.id : job.maintenance
+      const path = join(disk.sessions, '_no-cwd', session, `session.v${SESSION_FORMAT_VERSION}.jsonl`)
+      await rewriteFixtureRow(path, event, (row) => {
+        expect(row).toContain(original)
+        return row.replace(original, replacement)
+      })
+    }
+    const reopened = await bootHost(disk, { setup: compose(disk) })
+    await reopened.unloadResident()
+    const domain = await reopened.ctx.storageDomain.open(residentDomainSpec)
+    const { sessionPersistence, memoryExtractionEvidence } = reopened.ctx
+    const receipt = vi.spyOn(memoryExtractionEvidence, 'verifyCommittedExtraction')
+    const verified = await verifyCommitmentEvidence(domain, sessionPersistence, memoryExtractionEvidence, {
+      residentId: id, candidate: { extraction: job.id, ordinal: 0 }, sourceSeq: source.seq,
+    })
+    if (target === 'unchanged') {
+      expect(verified).toEqual({ what: 'Share the result', due: Date.parse(instant), sourceSession: agent.id, sourceSeq: source.seq })
+      expect(receipt).toHaveBeenCalledOnce()
+    } else {
+      expect(verified).toBeUndefined()
+      expect(receipt).not.toHaveBeenCalled()
+    }
+    expect(reopened.adapter.requests).toHaveLength(0)
   })
 
   it('rejects incomplete configuration and missing Host services before opening resident storage', async () => {

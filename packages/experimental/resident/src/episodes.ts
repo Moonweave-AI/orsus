@@ -116,12 +116,7 @@ function textContent(content: readonly ContentBlock[]): string {
   return content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
 }
 
-/**
- * Read the text an extraction can include from a source event.
- * @param event - event in the original work Session.
- * @returns eligible text or undefined for events outside the extraction input.
- */
-export function extractionSourceText(event: SessionEvent): string | undefined {
+function extractionSourceText(event: SessionEvent): string | undefined {
   switch (event.type) {
     case 'user/message':
       if (excludedSources.has(event.data.source.kind)) return undefined
@@ -143,6 +138,7 @@ function omittedSourceContent(event: SessionEvent): boolean {
 
 function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted = false) {
   const rows: string[] = []
+  const completeText = new Map<SessionSeq, string>()
   let size = 2
   let from: SessionSeq | undefined
   let omitted = earlierOmitted
@@ -154,6 +150,7 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
     const row = JSON.stringify({ seq: event.seq, kind: event.type, text: text.slice(0, limit) })
     if (size + row.length + 1 <= limit - marker.length) {
       rows.unshift(row)
+      completeText.set(event.seq, text)
       from = event.seq
       size += row.length + 1
       continue
@@ -180,7 +177,21 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
     break
   }
   const framed = omitted ? [marker, ...rows] : rows
-  return { from, omitted, json: `[${framed.join(',')}]` }
+  return { from, omitted, json: `[${framed.join(',')}]`, completeText }
+}
+
+/**
+ * Format the maintenance prompt using the original extraction job's excerpt settings.
+ * @param events - retained events in the recorded source range.
+ * @param job - excerpt limit and omission flag persisted at admission.
+ * @returns the exact prompt, its first source sequence, and the text included in full by source sequence.
+ */
+export function formatExtractionPrompt(
+  events: readonly SessionEvent[],
+  job: Pick<ExtractionJob, 'limits' | 'omitted'>,
+): { readonly from: SessionSeq | undefined; readonly text: string; readonly completeText: ReadonlyMap<SessionSeq, string> } {
+  const { from, json, completeText } = excerpt(events, job.limits.excerptMaxChars, job.omitted)
+  return { from, text: `${instruction}\n${json}`, completeText }
 }
 
 interface ExtractionAdmission {
@@ -199,10 +210,11 @@ function admits(messages: readonly UserMessage[], expected: ExtractionAdmission)
  * Find the final response of the completed maintenance turn for a recorded extraction prompt.
  * @param events - retained events from the exact maintenance Session.
  * @param id - recorded extraction prompt message id.
+ * @param expectedPrompt - exact producer-formatted prompt required by evidence verification.
  * @returns the response text and sequence when the turn completed with a non-interrupted response.
  */
 export function settledExtractionOutput(
-  events: readonly SessionEvent[], id: MessageId,
+  events: readonly SessionEvent[], id: MessageId, expectedPrompt?: string,
 ): { readonly event: SessionSeq; readonly text: string } | undefined {
   let openTurn: number | undefined
   let target: number | undefined
@@ -210,6 +222,7 @@ export function settledExtractionOutput(
   for (const event of events) {
     if (event.type === 'turn/start') openTurn = event.data.turn
     if (event.type === 'user/message' && event.data.id === id && event.data.source.kind === 'resident-extraction') {
+      if (expectedPrompt !== undefined && !admits([event.data], { id, text: expectedPrompt })) return undefined
       target = openTurn
     }
     if (target === undefined) continue
@@ -476,8 +489,8 @@ export class ResidentEpisodes {
       await this.finish(job)
       return true
     }
-    const projection = excerpt(source, job.limits.excerptMaxChars, job.omitted)
-    if (projection.from !== job.from) {
+    const prompt = formatExtractionPrompt(source, job)
+    if (prompt.from !== job.from) {
       await this.fail({ ...job, state: 'failed', code: 'source-unavailable' })
       return true
     }
@@ -496,7 +509,7 @@ export class ResidentEpisodes {
     const { agent } = handle
     try {
       this.abort.signal.throwIfAborted()
-      const text = `${instruction}\n${projection.json}`
+      const { text } = prompt
       const message = createUserMessage({
         source: { kind: 'resident-extraction' },
         content: [{ type: 'text', text }],

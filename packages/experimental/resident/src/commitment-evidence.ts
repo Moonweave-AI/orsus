@@ -5,7 +5,7 @@ import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { SessionPersistenceNotFoundError, type SessionPersistence } from '@moonweaveai/dsh-session-persistence'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { CommitmentCandidateRef } from './commitments-types.ts'
-import { extractionSourceText, parseExtractionOutput, settledExtractionOutput } from './episodes.ts'
+import { formatExtractionPrompt, parseExtractionOutput, settledExtractionOutput } from './episodes.ts'
 import type { residentDomainSpec } from './schema.ts'
 import type { ResidentId } from './types.ts'
 
@@ -57,14 +57,16 @@ export async function verifyCommitmentEvidence(
   try {
     await using source = await persistence.open(job.session, 'read', options)
     if (sourceSeq < source.inheritedEventCount) return undefined
-    const [event] = (await source.read(sourceSeq, 1, options)).events
-    if (event?.seq !== sourceSeq || !extractionSourceText(event)?.trim()) return undefined
-    const [end] = (await source.read(job.to, 1, options)).events
-    if (end?.seq !== job.to || end.type !== 'turn/end' || end.data.reason.kind !== 'completed') return undefined
+    const { events } = await source.read(job.from, job.to - job.from + 1, options)
+    const end = events.at(-1)
+    if (events[0]?.seq !== job.from || end?.seq !== job.to
+      || end.type !== 'turn/end' || end.data.reason.kind !== 'completed') return undefined
+    const prompt = formatExtractionPrompt(events, job)
+    if (prompt.from !== job.from || !prompt.completeText.get(sourceSeq)?.trim()) return undefined
 
     await using log = await persistence.open(job.maintenance, 'read', options)
     if (log.inheritedEventCount !== 0) return undefined
-    const output = settledExtractionOutput((await log.read(undefined, undefined, options)).events, job.message)
+    const output = settledExtractionOutput((await log.read(undefined, undefined, options)).events, job.message, prompt.text)
     if (output?.event !== job.result) return undefined
     const extraction = parseExtractionOutput(job, output.text)
     const item = extraction?.episode.commitments[candidate.ordinal]
