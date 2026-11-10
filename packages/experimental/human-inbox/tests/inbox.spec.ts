@@ -18,7 +18,7 @@ import {
   Config, DEFAULT_URGENCY_PHRASES, HumanInboxProvider, InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid,
   InboxItemId, InboxItemInvalid, InboxItemNotFound, InboxItemNotOpen, InboxUrgencyRejected,
   createHumanInboxPlugin, inboxItemDomainSpec,
-  type HumanInboxService, type InboxChange, type InboxItem, type NewInboxItem,
+  type HumanInboxService, type InboxChange, type HumanInboxItem, type NewInboxItem,
 } from '../src/index.ts'
 
 const alice: MemberRef = { kind: 'human', principal: 'alice' }
@@ -105,7 +105,7 @@ async function ask(
   return ctx.waterfall(scopeTarget(agent, agent), 'approval/request', req, () => Promise.resolve<ApprovalOutcome>('unavailable'))
 }
 
-function nextChange(inbox: HumanInboxService, type: InboxChange['type']): Promise<InboxItem> {
+function nextChange(inbox: HumanInboxService, type: InboxChange['type']): Promise<HumanInboxItem> {
   return new Promise((resolve) => {
     const stop = inbox.onChange((change) => {
       if (change.type !== type) return

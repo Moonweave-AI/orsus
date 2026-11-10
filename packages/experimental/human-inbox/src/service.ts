@@ -17,7 +17,7 @@ import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId } from './types.ts'
 import type {
   HumanInboxService, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
-  InboxDecision, InboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, PrincipalId,
+  InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, PrincipalId,
 } from './types.ts'
 
 /** Options of {@link HumanInboxProvider}. */
@@ -66,7 +66,7 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
-  post(item: NewInboxItem): Promise<InboxItem> {
+  post(item: NewInboxItem): Promise<HumanInboxItem> {
     const input = structuredClone(item)
     return this.serial(async () => {
       const now = this.options.clock.now().getTime()
@@ -96,7 +96,7 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
-  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<InboxItem> {
+  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem> {
     const decider = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
     return this.serial(async () => {
       const settled = await this.domain.transaction((tx) => {
@@ -118,7 +118,7 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
-  get(id: InboxItemId): InboxItem | undefined {
+  get(id: InboxItemId): HumanInboxItem | undefined {
     return structuredClone(this.domain.table('items').get(id))
   }
 
@@ -188,7 +188,7 @@ export class HumanInboxProvider implements HumanInboxService {
     return this.serial(async () => {
       const expired = await this.domain.transaction((tx) => {
         const now = this.options.clock.now().getTime()
-        const items: InboxItem[] = []
+        const items: HumanInboxItem[] = []
         for (const [, item] of tx.table('items').entries()) {
           if (item.state === 'open' && item.expiresAt !== undefined && item.expiresAt <= now) {
             items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, 'expired'))
@@ -232,7 +232,7 @@ export class HumanInboxProvider implements HumanInboxService {
     }
   }
 
-  private publishSettlement(item: InboxItem): void {
+  private publishSettlement(item: HumanInboxItem): void {
     for (const waiter of [...this.waiters]) {
       if (waiter.id === item.id) waiter.resolve(OUTCOME_OF_STATE[item.state])
     }
@@ -241,11 +241,11 @@ export class HumanInboxProvider implements HumanInboxService {
 
   private store(
     tx: DomainTransaction<typeof inboxItemDomainSpec>,
-    item: InboxItem,
+    item: HumanInboxItem,
     actor: InboxAuditActor,
     at: number,
     note?: string,
-  ): InboxItem {
+  ): HumanInboxItem {
     const audit = tx.table('inbox_audit')
     const seq = audit.size + 1
     const action = item.state === 'open' ? 'posted' : item.state

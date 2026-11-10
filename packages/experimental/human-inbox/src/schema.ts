@@ -10,7 +10,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   INBOX_AUDIT_ACTIONS, INBOX_ITEM_KINDS, INBOX_ITEM_STATES, InboxItemId,
 } from './types.ts'
-import type { InboxAuditEntry, InboxItem } from './types.ts'
+import type { InboxAuditEntry, HumanInboxItem } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const itemId = z.string().min(1).transform(value => InboxItemId(value))
@@ -20,8 +20,8 @@ const memberRef = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent'), resident: z.string().min(1).transform(value => ResidentId(value)) }),
 ])
 
-/** Schema of a stored {@link InboxItem}. */
-export const inboxItemSchema: z.ZodType<InboxItem> = z.object({
+/** Schema of a stored {@link HumanInboxItem}. */
+export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
   id: itemId,
   kind: z.enum(INBOX_ITEM_KINDS),
   to: z.array(z.string().min(1)).min(1),
@@ -56,7 +56,7 @@ export const inboxItemDomainSpec = defineDomain({
   version: 1,
   layout: 'single',
   tables: {
-    items: domainTable<InboxItemId, InboxItem>(inboxItemSchema),
+    items: domainTable<InboxItemId, HumanInboxItem>(inboxItemSchema),
     inbox_audit: domainTable<string, InboxAuditEntry>(inboxAuditEntrySchema),
   },
 })

@@ -87,6 +87,10 @@ interface ApprovalRequest extends ApprovalRequestEvent {
 
 审计事件仅写入日志，不进入模型 transcript（文本记录）。模型可见的行为是调用方派生的工具结果与当前运行时上下文快照。服务 dispose（资源释放）时会移除其上下文贡献；应答者监听器独立地通过 effect 绑定到其所属插件。
 
+## 常驻 Agent 审批
+
+实验性的[人类收件箱](../../packages/experimental/human-inbox/README.zh.md)负责处理已有持久化常驻绑定的 Session 发出的请求。它将请求交给人类收件人，并在返回批准结果前再次检查常驻绑定与状态。Session 审计事件仍由审批服务负责。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -142,6 +146,73 @@ overrideOf(session: Session): ApprovalPolicy | undefined
 Types: [Agent](core.zh.md) · [Session](session.zh.md)
 
 Source: [`packages/interaction/user-approval/src/index.ts`](../../packages/interaction/user-approval/src/index.ts)
+
+<a id="ctxhumaninbox--humaninboxservice"></a>
+
+### `ctx.humanInbox` — `HumanInboxService`
+
+Human inbox Service Definition. Providers store items and the audit log; consumers post items on behalf of agents and read or decide them on behalf of humans.
+
+```ts cordis-catalog
+/**
+ * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
+ * @param item - the item to queue.
+ * @returns the stored open item.
+ * @throws InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.
+ * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
+ */
+post(item: NewInboxItem): Promise<HumanInboxItem>
+
+/**
+ * Settle an open item and append its audit entry in the same transaction.
+ * Agents can never decide; the actor must be a human the item is addressed to.
+ * @param id - item to settle.
+ * @param decision - `approved` or `rejected` for decision kinds, `done` for the others.
+ * @param actor - the deciding member.
+ * @param note - optional explanation recorded in the audit entry.
+ * @returns the settled item.
+ * @throws InboxItemNotFound when no item has that id.
+ * @throws InboxDecisionForbidden when the actor is an agent or not a recipient.
+ * @throws InboxDecisionInvalid when the decision does not apply to the item kind.
+ * @throws InboxItemNotOpen when the item is already final, including by expiry.
+ */
+decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem>
+
+/**
+ * Read one item for trusted Host code. A caller serving a human must verify they are a recipient before disclosure.
+ * @param id - item to read.
+ * @returns the item, or `undefined` when none has that id.
+ */
+get(id: InboxItemId): HumanInboxItem | undefined
+
+/**
+ * List the items addressed to a human, newest first.
+ * @param principal - verified recipient identity when serving a human.
+ * @param section - section to list, or `undefined` for all sections.
+ * @param page - paging and state selection.
+ * @returns the requested page and the unpaged total.
+ */
+list(principal: PrincipalId, section: string | undefined, page: InboxPage): InboxPageResult
+
+/**
+ * Read the audit entries of one item in append order for trusted Host code. Verify recipient access before disclosure.
+ * @param id - item whose entries to read.
+ * @returns every entry for the item; empty when it has none.
+ */
+audit(id: InboxItemId): readonly InboxAuditEntry[]
+
+/**
+ * Observe all committed changes for trusted Host code. Verify recipient access before forwarding a change.
+ * A listener that throws is logged and skipped.
+ * @param listener - receives each change after it is stored.
+ * @returns disposer that removes the listener.
+ */
+onChange(listener: InboxChangeListener): () => void
+```
+
+Types: [MemberRef](resident.zh.md) · [PrincipalId](resident.zh.md)
+
+Source: [`packages/experimental/human-inbox/src/types.ts`](../../packages/experimental/human-inbox/src/types.ts)
 
 <a id="approval-events"></a>
 

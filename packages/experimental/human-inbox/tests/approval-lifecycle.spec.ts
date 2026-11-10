@@ -5,7 +5,7 @@ import ApprovalService from '@moonweaveai/dsh-user-approval'
 import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
 import { approval, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
-import { Config, createHumanInboxPlugin, type HumanInboxService, type InboxItem } from '../src/index.ts'
+import { Config, createHumanInboxPlugin, type HumanInboxService, type HumanInboxItem } from '../src/index.ts'
 
 async function bootApprovalHost() {
   const { ctx, clock } = await bootHost(await makeDisk())
@@ -18,7 +18,7 @@ async function bootApprovalHost() {
   return { ctx, resident, agent, generic }
 }
 
-function nextApproval(inbox: HumanInboxService): Promise<InboxItem> {
+function nextApproval(inbox: HumanInboxService): Promise<HumanInboxItem> {
   return new Promise((resolve) => {
     const stop = inbox.onChange((change) => {
       if (change.type !== 'posted' || change.item.kind !== 'approval') return

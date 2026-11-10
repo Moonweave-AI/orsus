@@ -62,7 +62,7 @@ export interface InboxBasis {
 }
 
 /** One stored inbox item. */
-export interface InboxItem {
+export interface HumanInboxItem {
   readonly id: InboxItemId
   readonly kind: InboxItemKind
   /** Humans who see the item and may decide it. */
@@ -129,7 +129,7 @@ export interface InboxPage {
 
 /** One page of items, newest first. */
 export interface InboxPageResult {
-  readonly items: readonly InboxItem[]
+  readonly items: readonly HumanInboxItem[]
   /** Items matching the principal, section, and states before paging. */
   readonly total: number
 }
@@ -138,7 +138,7 @@ export interface InboxPageResult {
 export interface InboxChange {
   readonly type: 'posted' | 'decided' | 'expired'
   /** The item after the change. */
-  readonly item: InboxItem
+  readonly item: HumanInboxItem
 }
 
 /** Receives each committed inbox change. */
@@ -156,7 +156,7 @@ export interface HumanInboxService {
    * @throws InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.
    * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
    */
-  post(item: NewInboxItem): Promise<InboxItem>
+  post(item: NewInboxItem): Promise<HumanInboxItem>
 
   /**
    * Settle an open item and append its audit entry in the same transaction.
@@ -171,14 +171,14 @@ export interface HumanInboxService {
    * @throws InboxDecisionInvalid when the decision does not apply to the item kind.
    * @throws InboxItemNotOpen when the item is already final, including by expiry.
    */
-  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<InboxItem>
+  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem>
 
   /**
    * Read one item for trusted Host code. A caller serving a human must verify they are a recipient before disclosure.
    * @param id - item to read.
    * @returns the item, or `undefined` when none has that id.
    */
-  get(id: InboxItemId): InboxItem | undefined
+  get(id: InboxItemId): HumanInboxItem | undefined
 
   /**
    * List the items addressed to a human, newest first.
