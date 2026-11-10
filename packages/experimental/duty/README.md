@@ -29,6 +29,8 @@ Resident agents can respond to events from registered sources. Duty admission ro
 
 Choose this package to control when resident agents respond to incoming events. Quiet hours defer delivery. The service drops duplicate events within the duty cooldown, and queues admitted triggers on an already running thread.
 
+After triage, the service checks the current rules and reserves an activation before opening a work thread. Concurrent deliveries share daily caps and cooldowns. An activation or coalesced delivery counts when the Agent accepts the trigger. If delivery fails before that point, the service releases the reservation. An already opened thread can remain open.
+
 ### Minimal configuration
 
 ```yaml
@@ -42,7 +44,9 @@ Choose this package to control when resident agents respond to incoming events. 
 
 | Field | Default | Meaning |
 |---|---|---|
-| `triageModel` | *required* | Model route validated at load. A separately registered handler performs triage. |
+| `triageModel` | *required* | Model route resolved at load. A bare model uses the default provider at startup. |
+| `triageBatchSize` | `5` | Maximum candidates in one resident's triage turn. |
+| `triagePendingLimit` | `100` | Maximum queued and active candidates across all residents. |
 | `heartbeatMinutes` | `30` | Reserved heartbeat interval in minutes. |
 | `heartbeatJitterMinutes` | `5` | Reserved heartbeat jitter in minutes. |
 | `globalDailyActivationCap` | `400` | Configured admission cap across residents per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
@@ -63,7 +67,7 @@ Choose this package to control when resident agents respond to incoming events. 
 | `resume(target, actor)` | Deletes the stored pause for the target. |
 | `isPaused(resident)` | Returns whether `'all'` or the resident is paused. |
 | `ledger(resident, range?)` | Returns the resident's ledger records, newest first, bounded by `since`, `until`, or `limit`. |
-| `setTriageHandler(handler)` | Configures a custom triage handler function (or clears it). |
+| `setTriageHandler(handler)` | Overrides the production triage handler for a Host integration. Omit the handler to restore the configured worker. |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -73,7 +77,7 @@ Choose this package to control when resident agents respond to incoming events. 
 1. **Normalize:** Events with missing or invalid fields drop with `invalid-event`.
 2. **Route:** Events match explicit targets, or all non-archived residents, by duty trigger kind. Only the first candidate is evaluated.
 3. **Rule Filter:** Applies deduplication, cooldown, quiet hours (deferred to the window end), and duty and global daily activation caps.
-4. **Triage.** A handler set through `setTriageHandler` decides whether action is warranted and may supply a topic key. The stage is skipped when no handler is registered.
+4. **Triage.** The resident's restricted daily Session receives a batch of candidates and returns a decision for each exact event and duty. An invalid response gets one retry. An unavailable response, exhausted retry, or full queue drops the candidate with `triage-noop`. The ledger links to the recorded assistant event when one is available.
 5. **Admission check.** Applies pauses and the open work-thread limit. See [Known Limitations and Deferred Work](#known-limitations-and-deferred-work) for token accounting.
 6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues a framed trigger through `agent.followup`.
 

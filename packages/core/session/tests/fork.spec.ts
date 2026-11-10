@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createUserMessage, ToolCallId, createMessage } from '@moonweaveai/dsh-llm'
 import type { MessageSource } from '@moonweaveai/dsh-llm'
@@ -59,6 +59,100 @@ function inherited(session: Session): readonly SessionEvent[] {
 }
 
 describe('SessionStore.fork', () => {
+  it('keeps persistence grants exact, single-use, and confined to an active factory call', async () => {
+    const { ctx, sessions } = await setup()
+    try {
+      const first = SessionId('resident-11111111-1111-4111-8111-111111111111')
+      const second = SessionId('resident-22222222-2222-4222-8222-222222222222')
+      let permission = true
+      const owner = await ctx.plugin(Object.assign((inner: Context) => {
+        inner.sessions.registerUseAuthority('resident', (request) => {
+          if (request.sessionId !== first && request.sessionId !== second) return undefined
+          return permission && request.requester === inner.fiber
+            ? { allowed: true } : { allowed: false, reason: 'No writer grant.' }
+        })
+      }, { inject: ['sessions'] }))
+      const open = Promise.withResolvers<undefined>()
+      const left = owner.ctx.sessions.withPersistenceWrite(first, 'resume', async () => {
+        await open.promise
+        expect(() => sessions.assertPersistenceWrite(second, 'resume')).toThrow('No writer grant.')
+        expect(() => sessions.assertPersistenceWrite(first, 'create')).toThrow('No writer grant.')
+        sessions.assertPersistenceWrite(first, 'resume')
+        expect(() => sessions.assertPersistenceWrite(first, 'resume')).toThrow('No writer grant.')
+      })
+      const right = owner.ctx.sessions.withPersistenceWrite(second, 'create', async () => {
+        await open.promise
+        expect(() => sessions.assertPersistenceWrite(first, 'create')).toThrow('No writer grant.')
+        sessions.assertPersistenceWrite(second, 'create')
+      })
+      open.resolve(undefined)
+      await Promise.all([left, right])
+
+      const later = Promise.withResolvers<undefined>()
+      const escaped = await owner.ctx.sessions.withPersistenceWrite(first, 'resume', () => Promise.resolve({
+        pending: later.promise.then(() => sessions.assertPersistenceWrite(first, 'resume')),
+      }))
+      later.resolve(undefined)
+      await expect(escaped.pending).rejects.toThrow('No writer grant.')
+
+      await owner.ctx.sessions.withPersistenceWrite(first, 'resume', () => {
+        permission = false
+        expect(() => sessions.assertPersistenceWrite(first, 'resume')).toThrow('No writer grant.')
+        return Promise.resolve()
+      })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('requires the mounted authority for reserved IDs while permitting read-only preparation', async () => {
+    const { ctx, sessions } = await setup()
+    try {
+      const id = SessionId('resident-11111111-1111-4111-8111-111111111111')
+      const prepared = sessions.prepare(id)
+      expect(prepared.id).toBe(id)
+      expect(() => sessions.create(id)).toThrow('requires its resident owner')
+      expect(() => sessions.enter(prepared)).toThrow('requires its resident owner')
+      expect(() => sessions.fork(id)).toThrow('requires its resident owner')
+
+      const stop = sessions.registerUseAuthority('resident', request =>
+        request.sessionId === id && request.operation !== 'publish' ? { allowed: true } : undefined)
+      expect(sessions.checkUse(id, 'open')).toBeUndefined()
+      expect(() => sessions.enter(prepared)).toThrow('requires its resident owner')
+      await stop()
+
+      expect(sessions.checkUse(id, 'open')).toMatchObject({ request: { sessionId: id, operation: 'open' } })
+      expect(sessions.create(SessionId('resident-ordinary-name')).id).toBe('resident-ordinary-name')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('checks exact source ownership before reading a fork seed and releases a disposed policy', async () => {
+    const { ctx, sessions } = await setup()
+    try {
+      const source = sessions.create(SessionId('restricted-source'))
+      appendClosedTurn(source, 1)
+      const childId = SessionId('requested-child')
+      const policyOwner = await ctx.plugin(Object.assign((inner: Context) => {
+        inner.sessions.registerUsePolicy(({ sessionId, operation }) =>
+          sessionId === source.id && operation === 'fork' ? 'This Session belongs to a Host workflow.' : undefined)
+      }, { inject: ['sessions'] }))
+      const snapshot = vi.spyOn(source, 'snapshotEvents')
+
+      expect(() => sessions.fork(source, SessionSeq(0), childId)).toThrow('This Session belongs to a Host workflow.')
+      expect(snapshot).not.toHaveBeenCalled()
+      expect(sessions.get(childId)).toBeUndefined()
+      expect(sessions.get(source.id)).toBe(source)
+
+      await policyOwner.dispose()
+      const child = sessions.fork(source, SessionSeq(0), childId)
+      expect(child.header.parentSession).toBe(source.id)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('forks an empty live session as an empty child with lineage metadata', async () => {
     const { ctx, sessions } = await setup()
     const source = ctx.sessions.create(SessionId('empty-parent'), { meta: { cwd: '/workspace' } })

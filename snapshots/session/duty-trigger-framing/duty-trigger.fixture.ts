@@ -39,7 +39,10 @@ export function apply(ctx: Context): void {
         presetId: 'duty-trigger-fixture', personaPage: { spaceId: 'research', pageId: 'persona-ada' }, kpis: [],
       },
     }, { kind: 'human', principal: 'fixture-owner', at: clock.now(), requestId: 'fixture-provision' })
-    await ctx.plugin(createDutyPlugin({ clock }), DutyConfig({ triageModel: 'fixture-model' }))
+    await ctx.plugin(createDutyPlugin({ clock }), DutyConfig({ triageModel: `${agent.options.provider!}/${agent.options.model!}` }))
+    ctx.get('duties')!.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: true,
+    }))))
     const stopped = Promise.withResolvers<void>()
     const cancel = () => stopped.reject(signal.reason)
     signal.addEventListener('abort', cancel, { once: true })

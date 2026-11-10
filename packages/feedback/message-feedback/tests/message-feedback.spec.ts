@@ -68,6 +68,27 @@ describe('MessageFeedbackService public contract', () => {
     await expect(ctx.messageFeedback.list({ sessionId: fixture.session.id })).rejects.toBe(corruption)
   })
 
+  it('allows protected history reads and rejects both live and cold writes', async () => {
+    const { ctx, persistence } = await harness()
+    const live = ctx.sessions.create(SessionId('protected-live'))
+    const liveMessage = appendMessageFixture(live)
+    const cold = messageFixture('protected-cold')
+    persistence.setDurable({ meta: cold.session.header, events: cold.session.snapshotEvents() })
+    const protectedIds = [live.id, cold.session.id]
+    ctx.sessions.registerUsePolicy(request =>
+      protectedIds.includes(request.sessionId) ? 'Duty owns this Session.' : undefined)
+
+    for (const [sessionId, messageId] of [[live.id, liveMessage.messageId], [cold.session.id, cold.messageId]] as const) {
+      await expect(ctx.messageFeedback.list({ sessionId })).resolves.toEqual({ ok: true, value: { items: [] } })
+      await expect(ctx.messageFeedback.put({ sessionId, messageId, rating: 'positive', ifVersion: null }))
+        .rejects.toMatchObject({ message: 'Duty owns this Session.' })
+      await expect(ctx.messageFeedback.delete({ sessionId, messageId, ifVersion: null }))
+        .rejects.toMatchObject({ message: 'Duty owns this Session.' })
+    }
+    expect(persistence.openCalls).toEqual(['read'])
+    expect(live.snapshotEvents().some(event => event.type === 'feedback/message-put')).toBe(false)
+  })
+
   it('rechecks live ownership before returning a cold catalog miss', async () => {
     const { ctx, persistence } = await harness()
     const sessionId = SessionId('catalog-live-race')

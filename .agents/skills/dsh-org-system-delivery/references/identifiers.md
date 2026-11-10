@@ -16,7 +16,7 @@ These names were settled on 2026-11-08 (work package P0-4). Use them exactly; ch
 | `tool-memory` | — | — | B |
 | `duty` | `ctx.duties` | `duty_ledger`, `triage_day` | B |
 | `autonomy` | `ctx.autonomy` | — | B |
-| `human-inbox` | `ctx.humanInbox` | `inbox_item`, `inbox_audit` | B |
+| `human-inbox` | `ctx.humanInbox` | `inbox_item` with an append-only `inbox_audit` table | B |
 | `watchdog`, `watchdog-profile` | separate process | `watchdog_incident` | B |
 | `agent-bus`, `tool-agent-bus` | `ctx.agentBus` | `bus_thread`, `bus_envelope` | B |
 | `org` | `ctx.org` | `circle`, `role`, `assignment`, `decision_record` | B |

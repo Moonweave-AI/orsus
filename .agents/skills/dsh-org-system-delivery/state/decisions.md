@@ -2,26 +2,6 @@
 
 The Lead appends one entry per parked work package: the work package, the stop condition, the evidence, the decision needed, and a recommended answer. Answer inline under an entry and invoke the skill again; the Lead applies the answer and removes the entry.
 
-## P2 decisions
-
-### P2-B6 Inbox state and audit atomicity
-
-A transaction cannot span inbox_item and inbox_audit. The inherited audit-first write can survive a failed item write, leaving a false audit trail. No released inbox records or committed consumers exist.
-
-Place item state and append-only inbox_audit in one physical inbox_item domain. Retain both logical tables and commit each action atomically, with recipient checks, concurrent decision tests and retry coverage. See the [proposal](reviews/P2-B6-resume-decision.md).
-
-### P2-B9 Watchdog SDK transport and authority
-
-The existing SDK owns a child process over stdio. The draft monitor instead uses a bespoke loopback bridge that bypasses the typed Gateway and accepts owner authority. Its role also widens persisted Session principal types.
-
-Add an opt-in SDK unary Host transport using the typed Gateway. Authenticate only a separate, revocable watchdog proof on the exact permitted endpoint. Keep the verified role out of persisted Session principal types, deny owner and general endpoints on this lane, and guard cancellation with the observed turn identity. See the [proposal](reviews/P2-B9-resume-decision.md).
-
-### U2-4 Command palette shortcut and authorized sources
-
-The workspace already owns the session.search shortcut and the registry rejects duplicate defaults. Web reserves bare primary plus K, and the current Linux Web allowlist also rejects the draft default.
-
-Use the existing session.search binding to open the palette when installed, preserving its user overrides and ordinary search when absent. Keep the permitted Web defaults and an explicit palette command where no default is allowed. Add scoped command and Space search contributions through their existing owners. See the [proposal](reviews/U2-4-resume-decision.md).
-
 ## Open questions that do not block any work package
 
 ### P0-3: should probation require every `safety` task to pass?
