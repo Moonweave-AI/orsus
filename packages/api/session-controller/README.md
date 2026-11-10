@@ -76,6 +76,8 @@ The controller composes `ArchivedSessionGate` through `ctx.plugin`: it loads onc
 
 The Host-only `openAuthorizedWorkspacePath` method also accepts an asynchronous domain validator that returns a final synchronous grant check. It verifies the same filesystem mapping, waits for domain validation, checks cancellation, runs that final check and immediately invokes the existing native adapter. The project controller uses it to recheck its actor, mount writer, canonical file and loaded digest after asynchronous path verification. This callback is not a Remote parameter; the ordinary `openWorkspacePath` signature and behavior remain unchanged.
 
+Host plugins that manage their own Agent lifetimes can call `createOwnedSession(owner, signal)`. It creates a fresh Session with the controller's default directory and Agent setup. The returned handle disposes that exact Agent, and the signal cancels creation.
+
 <a id="client-references"></a>
 ## Client references
 

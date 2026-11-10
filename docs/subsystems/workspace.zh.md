@@ -2535,13 +2535,25 @@ classifyProjectPaths(spaceId: string, relativePaths: readonly string[]): PathMem
 /**
  * Store text or attachments on an authorized page revision, optionally within a discussion.
  * Explicit directory mentions take precedence over legacy `@name` matching.
+ * A removed AI member cannot be selected or trigger a reply through text matching.
  * @param input - comment, fixed attachment revisions, and optional parent/selection.
  * @returns the stored comment and whether an AI reply was requested.
  */
 async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }>
 
 /**
- * Store a nonblank model reply as a child comment without scanning it for a further @-mention.
+ * Require an active, nonremoved AI member and the author's current right to address it.
+ * Legacy Agent records without a membership row remain eligible.
+ * @param spaceId - space containing the discussion.
+ * @param agentId - selected reply author.
+ * @param authorId - person who requested the reply.
+ * @throws SpaceStateError when the member cannot reply or the author cannot address it.
+ */
+assertCommentReplyAgent(spaceId: string, agentId: string, authorId: string): void
+
+/**
+ * Store a nonblank model reply and mark its parent answered in one transaction.
+ * Recheck the discussion, the author, and the AI member while staging the write.
  * @param parentId - comment that was mentioned.
  * @param body - assistant text from the session.
  * @param sessionId - session that produced it.

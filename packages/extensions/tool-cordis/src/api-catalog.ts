@@ -3180,6 +3180,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the created or reused Session identity and its preset when configured.',
       },
       {
+        signature: 'createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle>',
+        description: 'Create a fresh Session with the ordinary defaults for a Host caller that manages its Agent\'s lifetime.',
+        parameters: [{ name: 'owner', description: 'Host Context that owns the Agent.' }, { name: 'signal', description: 'cancellation during creation.' }],
+        returns: 'the caller-owned Agent and disposer.',
+      },
+      {
         signature: '@Remote(\'selectModel\') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>',
         description: 'Select one Session-local model after explicitly resuming the Session; save the default in the background.',
         parameters: [{ name: 'request', description: 'Session identity and requested model selection.' }],
@@ -4849,13 +4855,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }>',
-        description: 'Store text or attachments on an authorized page revision, optionally within a discussion. Explicit directory mentions take precedence over legacy `@name` matching.',
+        description: 'Store text or attachments on an authorized page revision, optionally within a discussion. Explicit directory mentions take precedence over legacy `@name` matching. A removed AI member cannot be selected or trigger a reply through text matching.',
         parameters: [{ name: 'input', description: 'comment, fixed attachment revisions, and optional parent/selection.' }],
         returns: 'the stored comment and whether an AI reply was requested.',
       },
       {
+        signature: 'assertCommentReplyAgent(spaceId: string, agentId: string, authorId: string): void',
+        description: 'Require an active, nonremoved AI member and the author\'s current right to address it. Legacy Agent records without a membership row remain eligible.',
+        parameters: [{ name: 'spaceId', description: 'space containing the discussion.' }, { name: 'agentId', description: 'selected reply author.' }, { name: 'authorId', description: 'person who requested the reply.' }],
+        throws: ['SpaceStateError when the member cannot reply or the author cannot address it.'],
+      },
+      {
         signature: 'async addReply(parentId: string, body: string, sessionId: string): Promise<Stored<CommentRecord>>',
-        description: 'Store a nonblank model reply as a child comment without scanning it for a further @-mention.',
+        description: 'Store a nonblank model reply and mark its parent answered in one transaction. Recheck the discussion, the author, and the AI member while staging the write.',
         parameters: [{ name: 'parentId', description: 'comment that was mentioned.' }, { name: 'body', description: 'assistant text from the session.' }, { name: 'sessionId', description: 'session that produced it.' }],
         returns: 'the reply comment.',
       },

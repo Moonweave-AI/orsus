@@ -1522,79 +1522,82 @@ export default class SpaceRegistry extends Service {
   /**
    * Store text or attachments on an authorized page revision, optionally within a discussion.
    * Explicit directory mentions take precedence over legacy `@name` matching.
+   * A removed AI member cannot be selected or trigger a reply through text matching.
    * @param input - comment, fixed attachment revisions, and optional parent/selection.
    * @returns the stored comment and whether an AI reply was requested.
    */
   async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }> {
     return this.exclusive(`comments:${input.pageId}`, async () => {
-      const page = this.requirePage(input.pageId)
-      if (page.lifecycle !== 'active') throw new SpaceStateError('page/forbidden', 'the discussion page is not active')
-      this.requireRevisionOnPage(input.revisionId, input.pageId)
-      this.assertPageAction(input.pageId, input.authorId, 'comment')
-      this.assertPageAction(input.pageId, input.authorId, 'read', input.revisionId)
-      const parent = input.parentId == null ? null : this.requireComment(input.parentId)
-      if (parent !== null && (parent.pageId !== input.pageId || parent.revisionId !== input.revisionId)) {
-        throw new SpaceStateError('page/forbidden', 'a reply must retain its parent page and revision')
-      }
-      if (parent !== null && (!this.commentDiscussionOpen(parent))) {
-        throw new SpaceStateError('page/forbidden', 'reopen the discussion before replying')
-      }
-      const attachments = (input.attachments ?? []).map(({ pageId, revisionId }) => ({ pageId, revisionId }))
-      this.assertCommentText(input.body, attachments.length)
-      for (const attachment of attachments) {
-        const attached = this.requirePage(attachment.pageId)
-        if (attached.spaceId !== page.spaceId || attached.lifecycle !== 'active') {
-          throw new SpaceStateError('page/forbidden', 'a comment attachment must be available in this space')
+      const { page, agents, mentionedPrincipalIds, agent, stored } = await this.ready(this.domain).transaction((tx) => {
+        const page = this.requirePage(input.pageId)
+        if (page.lifecycle !== 'active') throw new SpaceStateError('page/forbidden', 'the discussion page is not active')
+        this.requireRevisionOnPage(input.revisionId, input.pageId)
+        this.assertPageAction(input.pageId, input.authorId, 'comment')
+        this.assertPageAction(input.pageId, input.authorId, 'read', input.revisionId)
+        const parent = input.parentId == null ? null : this.requireComment(input.parentId)
+        if (parent !== null && (parent.pageId !== input.pageId || parent.revisionId !== input.revisionId)) {
+          throw new SpaceStateError('page/forbidden', 'a reply must retain its parent page and revision')
         }
-        this.requireRevisionOnPage(attachment.revisionId, attachment.pageId)
-        this.assertPageAction(attachment.pageId, input.authorId, 'read', attachment.revisionId)
-      }
-      const sourceSelection = parent?.selection ?? input.selection ?? null
-      const selection = sourceSelection === null ? null : { quote: sourceSelection.quote,
-        ranges: sourceSelection.ranges.map(({ blockId, start, end }) => ({ blockId, start, end })) }
-      if (selection !== null) {
-        const revision = this.requireRevision(input.revisionId)
-        if (selection.ranges.length === 0 || selection.ranges.some(range => !Number.isInteger(range.start)
-          || !Number.isInteger(range.end) || range.start < 0 || range.end <= range.start
-          || !this.hasTextBlock(revision.blocks, range.blockId))) {
-          throw new SpaceStateError('page/forbidden', 'a comment selection must refer to text in its fixed revision')
+        if (parent !== null && (!this.commentDiscussionOpen(parent))) {
+          throw new SpaceStateError('page/forbidden', 'reopen the discussion before replying')
         }
-      }
-      const agents = this.listAgents(page.spaceId)
-      const mentionedPrincipalIds = [...new Set(input.mentionedPrincipalIds ?? [])]
-      for (const principalId of mentionedPrincipalIds) {
-        const member = this.requireMembers().get(`${page.spaceId}\0${principalId}`)
-        if (member?.status !== 'active' && !agents.some(agent => agent.id === principalId && agent.status === 'active')) {
-          throw new SpaceStateError('page/forbidden', 'a mention must identify an active space member')
+        const attachments = (input.attachments ?? []).map(({ pageId, revisionId }) => ({ pageId, revisionId }))
+        this.assertCommentText(input.body, attachments.length)
+        for (const attachment of attachments) {
+          const attached = this.requirePage(attachment.pageId)
+          if (attached.spaceId !== page.spaceId || attached.lifecycle !== 'active') {
+            throw new SpaceStateError('page/forbidden', 'a comment attachment must be available in this space')
+          }
+          this.requireRevisionOnPage(attachment.revisionId, attachment.pageId)
+          this.assertPageAction(attachment.pageId, input.authorId, 'read', attachment.revisionId)
         }
-      }
-      const named = input.mentionedPrincipalIds === undefined ? mentionedAgent(input.body, agents) : null
-      if (agents.filter(item => mentionedPrincipalIds.includes(item.id)).length > 1) {
-        throw new SpaceStateError('page/forbidden', 'a comment may request one AI reply at a time')
-      }
-      const agent = agents.find(item => item.status === 'active'
-        && (mentionedPrincipalIds.includes(item.id) || item.id === named?.id))
-      if (agent !== undefined) this.assertPageAction(agent.pageId, input.authorId, 'comment')
-      if (agent !== undefined && !mentionedPrincipalIds.includes(agent.id)) mentionedPrincipalIds.push(agent.id)
-      const id = randomUUID()
-      const comment: CommentRecord = {
-        pageId: input.pageId, revisionId: input.revisionId,
-        anchor: parent?.anchor ?? input.anchor,
-        anchorUnit: parent?.anchorUnit ?? input.anchorUnit ?? (input.anchor === 'page' ? 'page' : 'char'),
-        body: input.body, authorId: input.authorId, attachments, mentionedPrincipalIds, selection,
-        mentionAgentId: agent?.id ?? null, parentId: input.parentId ?? null,
-        sessionId: null, replyState: agent === undefined ? 'none' : 'pending', replyError: null,
-        replyOwner: agent === undefined ? null : this.replyOwner,
-        createdAt: new Date().toISOString(), editedAt: null, resolvedAt: null, resolvedBy: null, deletedAt: null,
-      }
-      await this.requireComments().put(id, comment)
+        const sourceSelection = parent?.selection ?? input.selection ?? null
+        const selection = sourceSelection === null ? null : { quote: sourceSelection.quote,
+          ranges: sourceSelection.ranges.map(({ blockId, start, end }) => ({ blockId, start, end })) }
+        if (selection !== null) {
+          const revision = this.requireRevision(input.revisionId)
+          if (selection.ranges.length === 0 || selection.ranges.some(range => !Number.isInteger(range.start)
+            || !Number.isInteger(range.end) || range.start < 0 || range.end <= range.start
+            || !this.hasTextBlock(revision.blocks, range.blockId))) {
+            throw new SpaceStateError('page/forbidden', 'a comment selection must refer to text in its fixed revision')
+          }
+        }
+        const agents = this.listAgents(page.spaceId)
+        const mentionedPrincipalIds = [...new Set(input.mentionedPrincipalIds ?? [])]
+        for (const principalId of mentionedPrincipalIds) {
+          const member = this.requireMembers().get(`${page.spaceId}\0${principalId}`)
+          if (member?.status !== 'active' && !agents.some(agent => agent.id === principalId && this.isCommentReplyAgent(page.spaceId, agent))) {
+            throw new SpaceStateError('page/forbidden', 'a mention must identify an active space member')
+          }
+        }
+        const named = input.mentionedPrincipalIds === undefined ? mentionedAgent(input.body, agents) : null
+        if (agents.filter(item => mentionedPrincipalIds.includes(item.id)).length > 1) {
+          throw new SpaceStateError('page/forbidden', 'a comment may request one AI reply at a time')
+        }
+        const agent = agents.find(item => this.isCommentReplyAgent(page.spaceId, item)
+          && (mentionedPrincipalIds.includes(item.id) || item.id === named?.id))
+        if (agent !== undefined) this.assertPageAction(agent.pageId, input.authorId, 'comment')
+        if (agent !== undefined && !mentionedPrincipalIds.includes(agent.id)) mentionedPrincipalIds.push(agent.id)
+        const id = randomUUID()
+        const comment: CommentRecord = {
+          pageId: input.pageId, revisionId: input.revisionId,
+          anchor: parent?.anchor ?? input.anchor,
+          anchorUnit: parent?.anchorUnit ?? input.anchorUnit ?? (input.anchor === 'page' ? 'page' : 'char'),
+          body: input.body, authorId: input.authorId, attachments, mentionedPrincipalIds, selection,
+          mentionAgentId: agent?.id ?? null, parentId: input.parentId ?? null,
+          sessionId: null, replyState: agent === undefined ? 'none' : 'pending', replyError: null,
+          replyOwner: agent === undefined ? null : this.replyOwner,
+          createdAt: new Date().toISOString(), editedAt: null, resolvedAt: null, resolvedBy: null, deletedAt: null,
+        }
+        tx.table('comments').put(id, comment)
+        return { page, agents, mentionedPrincipalIds, agent, stored: { id, ...comment } }
+      })
       await this.addNotice(page.spaceId, input.pageId, agent === undefined ? 'comment' : 'mention', input.body)
       for (const principalId of mentionedPrincipalIds) {
         if (!agents.some(item => item.id === principalId) && this.principalCan(input.pageId, principalId, 'read', input.revisionId)) {
           await this.addNotice(page.spaceId, input.pageId, 'mention', input.body, principalId)
         }
       }
-      const stored = { id, ...comment }
       if (agent !== undefined) this.ctx.emit('space/comment-mentioned', { comment: stored, agent, page: { id: input.pageId, ...page } })
       this.changed(page.spaceId, 'comment-added')
       return { comment: stored, mentioned: agent !== undefined }
@@ -1613,8 +1616,30 @@ export default class SpaceRegistry extends Service {
     }
   }
 
+  private isCommentReplyAgent(spaceId: string, agent: Stored<AgentRecord>): boolean {
+    return agent.spaceId === spaceId && agent.status === 'active'
+      && this.requireMembers().get(`${spaceId}\0${agent.id}`)?.status !== 'removed'
+  }
+
   /**
-   * Store a nonblank model reply as a child comment without scanning it for a further @-mention.
+   * Require an active, nonremoved AI member and the author's current right to address it.
+   * Legacy Agent records without a membership row remain eligible.
+   * @param spaceId - space containing the discussion.
+   * @param agentId - selected reply author.
+   * @param authorId - person who requested the reply.
+   * @throws SpaceStateError when the member cannot reply or the author cannot address it.
+   */
+  assertCommentReplyAgent(spaceId: string, agentId: string, authorId: string): void {
+    const agent = this.getAgent(agentId)
+    if (agent === undefined || !this.isCommentReplyAgent(spaceId, agent)) {
+      throw new SpaceStateError('page/forbidden', 'the mentioned AI member is no longer active in this space')
+    }
+    this.assertPageAction(agent.pageId, authorId, 'comment')
+  }
+
+  /**
+   * Store a nonblank model reply and mark its parent answered in one transaction.
+   * Recheck the discussion, the author, and the AI member while staging the write.
    * @param parentId - comment that was mentioned.
    * @param body - assistant text from the session.
    * @param sessionId - session that produced it.
@@ -1624,30 +1649,31 @@ export default class SpaceRegistry extends Service {
     this.assertCommentText(body)
     const pageId = this.requireComment(parentId).pageId
     return this.exclusive(`comments:${pageId}`, async () => {
-      const parent = this.requireComment(parentId)
-      const page = this.requirePage(parent.pageId)
-      if (!this.commentDiscussionOpen(parent)) {
-        throw new SpaceStateError('page/forbidden', 'the discussion no longer accepts a reply')
-      }
-      this.assertPageAction(parent.pageId, parent.authorId, 'comment')
-      this.assertPageAction(parent.pageId, parent.authorId, 'read', parent.revisionId)
-      if (parent.mentionAgentId !== null) {
-        const agent = this.requireAgent(parent.mentionAgentId)
-        if (agent.status !== 'active') throw new SpaceStateError('page/forbidden', 'the mentioned AI member is not active')
-        this.assertPageAction(agent.pageId, parent.authorId, 'comment')
-      }
-      const id = randomUUID()
-      const comment: CommentRecord = {
-        pageId: parent.pageId, revisionId: parent.revisionId, anchor: parent.anchor, anchorUnit: parent.anchorUnit,
-        body, authorId: parent.mentionAgentId ?? parent.authorId, mentionAgentId: null, parentId, sessionId,
-        attachments: [], mentionedPrincipalIds: [], selection: parent.selection,
-        replyState: 'none', replyError: null, replyOwner: null, createdAt: new Date().toISOString(), editedAt: null,
-        resolvedAt: null, resolvedBy: null, deletedAt: null,
-      }
-      await this.requireComments().put(id, comment)
-      await this.requireComments().put(parentId, { ...parent, replyState: 'answered', replyError: null, sessionId })
-      this.changed(page.spaceId, 'comment-answered')
-      return { id, ...comment }
+      const { reply, spaceId } = await this.ready(this.domain).transaction((tx) => {
+        const parent = this.requireComment(parentId)
+        const page = this.requirePage(parent.pageId)
+        if (!this.commentDiscussionOpen(parent)) {
+          throw new SpaceStateError('page/forbidden', 'the discussion no longer accepts a reply')
+        }
+        this.assertPageAction(parent.pageId, parent.authorId, 'comment')
+        this.assertPageAction(parent.pageId, parent.authorId, 'read', parent.revisionId)
+        if (parent.mentionAgentId !== null) {
+          this.assertCommentReplyAgent(page.spaceId, parent.mentionAgentId, parent.authorId)
+        }
+        const id = randomUUID()
+        const comment: CommentRecord = {
+          pageId: parent.pageId, revisionId: parent.revisionId, anchor: parent.anchor, anchorUnit: parent.anchorUnit,
+          body, authorId: parent.mentionAgentId ?? parent.authorId, mentionAgentId: null, parentId, sessionId,
+          attachments: [], mentionedPrincipalIds: [], selection: parent.selection,
+          replyState: 'none', replyError: null, replyOwner: null, createdAt: new Date().toISOString(), editedAt: null,
+          resolvedAt: null, resolvedBy: null, deletedAt: null,
+        }
+        tx.table('comments').put(id, comment)
+        tx.table('comments').put(parentId, { ...parent, replyState: 'answered', replyError: null, sessionId })
+        return { reply: { id, ...comment }, spaceId: page.spaceId }
+      })
+      this.changed(spaceId, 'comment-answered')
+      return reply
     })
   }
 
