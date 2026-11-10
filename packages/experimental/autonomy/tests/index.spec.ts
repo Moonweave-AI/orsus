@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import * as Autonomy from '../src/index.ts'
+import { AutonomyConfigInvalid, DEFAULT_MERGE_DEPLOY_PATTERNS } from '../src/index.ts'
+import { WORKTREE, agentOf, boot, charter } from './harness.ts'
+
+describe('plugin', () => {
+  it('exposes the plugin identity and defaults', () => {
+    expect(Autonomy.name).toBe('autonomy')
+    expect(Autonomy.inject).toEqual(['tools', 'residentCharters', 'workingDirectory'])
+    expect(Autonomy.Config({})).toEqual({ mergeDeployPatterns: [...DEFAULT_MERGE_DEPLOY_PATTERNS] })
+  })
+
+  it('treats the Session worktree as the write scope', async () => {
+    const host = await boot()
+    const agent = agentOf('s1')
+    expect(host.service.classify(agent, 'write', { file_path: `${WORKTREE}/a` }, charter()).kind).toBe('class')
+    expect(host.service.classify(agent, 'write', { file_path: '/elsewhere/a' }, charter()).kind).toBe('scope-violation')
+  })
+
+  it('uses configured merge/deploy patterns', async () => {
+    const host = await boot({ mergeDeployPatterns: ['^ship it$'] })
+    const agent = agentOf('s1')
+    expect(host.service.classify(agent, 'bash', { command: 'ship it' }, charter())).toEqual({ kind: 'class', actionClass: 'merge-deploy' })
+    expect(host.service.classify(agent, 'bash', { command: 'git push' }, charter())).toEqual({ kind: 'class', actionClass: 'write-domain' })
+  })
+
+  it('fails at load on an invalid pattern', () => {
+    const ctx = new Context()
+    expect(() => Autonomy.apply(ctx, { mergeDeployPatterns: ['('] })).toThrow(AutonomyConfigInvalid)
+    try { Autonomy.apply(ctx, { mergeDeployPatterns: ['('] }) } catch (error) {
+      expect(error).toMatchObject({ code: 'config-invalid', pattern: '(', name: 'AutonomyConfigInvalid' })
+    }
+  })
+
+  it('stays unloaded without the tool registry', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SystemPrompt, {})
+    expect(ctx.get('autonomy')).toBeUndefined()
+    await ctx.plugin(ToolRuntime)
+  })
+})

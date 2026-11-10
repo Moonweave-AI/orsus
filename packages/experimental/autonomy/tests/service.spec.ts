@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest'
+import { AutonomyDraftId, AutonomyInboxConflict, AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS, effectiveLevel } from '../src/index.ts'
+import { DutyId, WORKTREE, agentOf, charter } from './harness.ts'
+
+describe('effectiveLevel', () => {
+  it('is the minimum of the charter, duty, and task levels', () => {
+    expect(effectiveLevel(4, [], false)).toBe(4)
+    expect(effectiveLevel(4, [3, undefined], false)).toBe(3)
+    expect(effectiveLevel(2, [3, 1], false)).toBe(1)
+    expect(effectiveLevel(1, [4], false)).toBe(1)
+  })
+
+  it('caps untrusted turns at L1 without raising lower levels', () => {
+    expect(effectiveLevel(4, [], true)).toBe(1)
+    expect(effectiveLevel(0, [], true)).toBe(0)
+  })
+})
+
+describe('AutonomyServiceImpl', () => {
+  const make = () => new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS)
+
+  it('evaluates charter, duty, and task levels', () => {
+    const service = make()
+    const agent = agentOf('s1')
+    service.registerWriteScope(() => [WORKTREE])
+    const duty = { id: DutyId('d1'), autonomy: 3 as const }
+    service.bindTurn(agent.id, { duty, taskOverride: 2 })
+    const evaluation = service.evaluate(agent, 'write', { file_path: 'a' }, charter({ 'write-domain': 4 }))
+    expect(evaluation).toMatchObject({
+      residentId: 'ada', dutyId: 'd1', charterLevel: 4, dutyLevel: 3, taskLevel: 2, untrusted: false, effectiveLevel: 2,
+    })
+    service.bindTurn(agent.id, undefined)
+    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter()).dutyLevel).toBeUndefined()
+  })
+
+  it('uses the charter level of the resolved class, which for a scope violation is write-domain', () => {
+    const service = make()
+    const evaluation = service.evaluate(agentOf('s1'), 'write', { file_path: '/etc/x' }, charter({ 'write-domain': 3 }))
+    expect(evaluation.classification.kind).toBe('scope-violation')
+    expect(evaluation.charterLevel).toBe(3)
+  })
+
+  it('collects write scopes from every resolver until disposed', () => {
+    const service = make()
+    const agent = agentOf('s1')
+    const disposeA = service.registerWriteScope(() => ['/a'])
+    service.registerWriteScope((_, c) => [`/${c.residentId}`])
+    expect(service.classify(agent, 'write', { file_path: '/ada/x' }, charter()).kind).toBe('class')
+    expect(service.classify(agent, 'write', { file_path: '/a/x' }, charter()).kind).toBe('class')
+    disposeA()
+    disposeA()
+    expect(service.classify(agent, 'write', { file_path: '/a/x' }, charter()).kind).toBe('scope-violation')
+  })
+
+  it('declares classes and registers classifiers through the service', () => {
+    const service = make()
+    const agent = agentOf('s1')
+    service.declare('t', 'spend')
+    expect(service.classify(agent, 't', {}, charter())).toEqual({ kind: 'class', actionClass: 'spend' })
+    service.registerClassifier(() => ({ kind: 'class', actionClass: 'task' }))
+    expect(service.classify(agent, 't', {}, charter())).toEqual({ kind: 'class', actionClass: 'task' })
+  })
+
+  it('caps after an untrusted input until a verified one, ignoring internal inputs', () => {
+    const service = make()
+    const agent = agentOf('s1')
+    const level = () => service.evaluate(agent, 'read', {}, charter()).effectiveLevel
+    expect(level()).toBe(4)
+    service.noteInput(agent.id, 'untrusted')
+    expect(level()).toBe(1)
+    service.noteInput(agent.id, 'internal')
+    expect(level()).toBe(1)
+    service.noteInput(agent.id, 'verified')
+    expect(level()).toBe(4)
+    service.noteInput(agent.id, 'internal')
+    expect(level()).toBe(4)
+  })
+
+  it('keeps one inbox provider and frees the slot on dispose', () => {
+    const service = make()
+    const port = { postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.resolve() }
+    expect(service.inbox()).toBeUndefined()
+    const dispose = service.registerInbox(port)
+    expect(service.inbox()).toBe(port)
+    expect(() => service.registerInbox(port)).toThrow(AutonomyInboxConflict)
+    dispose()
+    expect(service.inbox()).toBeUndefined()
+    const other = { ...port }
+    const replacement = service.registerInbox(other)
+    dispose()
+    expect(service.inbox()).toBe(other)
+    replacement()
+    expect(service.inbox()).toBeUndefined()
+  })
+})

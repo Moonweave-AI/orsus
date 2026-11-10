@@ -1,0 +1,64 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/autonomy/README.md
+/:
+  en: 2b520b75e394c49a
+  zh: 7bf4362c1e176d94
+/moonweaveai-dsh-experimental-autonomy:
+  en: f4c522c3711be25f
+  zh: 23c9a1e3f29460a6
+/moonweaveai-dsh-experimental-autonomy/summary:
+  en: 9125f22f009a9827
+  zh: 86b1698068e6c6b7
+/moonweaveai-dsh-experimental-autonomy/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-autonomy/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-autonomy/use-this-package/when-to-choose-it:
+  en: 0bf7bff2ee7f4f45
+  zh: d239bf49304cc3bd
+/moonweaveai-dsh-experimental-autonomy/use-this-package/minimal-configuration:
+  en: be6d69c274ec8e90
+  zh: 85e3b952d49c56ee
+/moonweaveai-dsh-experimental-autonomy/use-this-package/using-the-service:
+  en: 73b2ff36cc6e6365
+  zh: 9b48fb052e61ceb3
+/moonweaveai-dsh-experimental-autonomy/understand-the-implementation:
+  en: ee4615a04fa6503d
+  zh: ee2c5fb2204a43cf
+/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/classification:
+  en: ab413addb1988f35
+  zh: 6bf4a4d81db3b3a8
+/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/levels:
+  en: c8c1ed557512249f
+  zh: f68a6bac8a970a3a
+/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/seams:
+  en: d5bcf228772e5b93
+  zh: 6c0f2c69ac15831c
+/moonweaveai-dsh-experimental-autonomy/further-exploration:
+  en: 967e9fd420a793cf
+  zh: 5631bf9d15754cd7
+/moonweaveai-dsh-experimental-autonomy/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials:
+  en: 404c4138304b4f94
+  zh: a2fac9a8eaf5e2a3
+/moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials/what-the-model-sees:
+  en: ae5a13de4b9e7d08
+  zh: d153a10f8e67752e
+/moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials/token-effect:
+  en: e53f4acf269be1f8
+  zh: c939567ebdb27817
+/moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials/kv-cache-effect:
+  en: 5ac82a22a0287e29
+  zh: dc8f7c28d082d7b3
+/moonweaveai-dsh-experimental-autonomy/known-limitations-and-deferred-work:
+  en: 5f6ca8482f28a71f
+  zh: 422d9d0f17606029
+/moonweaveai-dsh-experimental-autonomy/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 975625e42085937f

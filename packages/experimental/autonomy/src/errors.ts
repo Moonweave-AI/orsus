@@ -1,0 +1,52 @@
+/**
+ * Typed autonomy failures and the codes of tool denials.
+ * @module @moonweaveai/dsh-experimental-autonomy/errors
+ */
+
+/** Base of every failure the autonomy plugin raises on purpose. */
+export abstract class AutonomyError extends Error {
+  /** Stable discriminant; switch on it instead of parsing `message`. */
+  abstract readonly code: string
+
+  /**
+   * @param message - display text naming the operation and the safe next step.
+   * @param options - standard error options.
+   */
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = new.target.name
+  }
+}
+
+/** A second inbox provider tried to register. The first stays active. */
+export class AutonomyInboxConflict extends AutonomyError {
+  readonly code = 'inbox-conflict'
+
+  constructor() {
+    super('An autonomy inbox provider is already registered; dispose it before registering another.')
+  }
+}
+
+/** A configured merge/deploy pattern is not a valid regular expression. Nothing was loaded. */
+export class AutonomyConfigInvalid extends AutonomyError {
+  readonly code = 'config-invalid'
+
+  /**
+   * @param pattern - the offending `mergeDeployPatterns` entry.
+   * @param cause - the `RegExp` syntax error.
+   */
+  constructor(readonly pattern: string, cause: unknown) {
+    super(`Invalid mergeDeployPatterns entry '${pattern}'; write a valid regular expression.`, { cause })
+  }
+}
+
+/** Why a resident's tool call did not run; carried as the tool error `code`. */
+export type AutonomyDenialCode =
+  | 'AUTONOMY_SCOPE_VIOLATION'
+  | 'AUTONOMY_L0'
+  | 'AUTONOMY_DRAFTED'
+  | 'AUTONOMY_DRAFT_FAILED'
+  | 'AUTONOMY_NO_INBOX'
+
+/** Tool error `name` of every autonomy denial. */
+export const AUTONOMY_DENIAL_NAME = 'AutonomyDenied'
