@@ -6,7 +6,7 @@ import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
 import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
-import type { InboxDecision, InboxItem } from '../../../packages/experimental/human-inbox/src/index.ts'
+import type { InboxDecision, HumanInboxItem } from '../../../packages/experimental/human-inbox/src/index.ts'
 import * as resident from '../../../packages/experimental/resident/src/index.ts'
 import type { ApprovalRef } from '../../../packages/experimental/resident/src/index.ts'
 import { directoryResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
@@ -25,7 +25,7 @@ async function decide(
 ): Promise<void> {
   const inbox = ctx.get('humanInbox')!
   const residents = ctx.get('residents')!
-  const posted = Promise.withResolvers<InboxItem>()
+  const posted = Promise.withResolvers<HumanInboxItem>()
   const stop = inbox.onChange((change) => {
     if (change.type === 'posted' && change.item.kind === 'approval') posted.resolve(change.item)
   })

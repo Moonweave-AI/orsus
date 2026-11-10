@@ -38,7 +38,7 @@ kind: "package-reference"
       - owner
 ```
 
-插件需要 `storageDomain` 和 `residents`。
+插件需要 `storageDomain`、`residents` 和 `residentBindings`。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|

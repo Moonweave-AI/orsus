@@ -4,7 +4,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { PrincipalId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { InboxUrgencyRejected } from './errors.ts'
@@ -28,19 +28,21 @@ export interface ApprovalAnswererOptions {
  * An urgency-pressured request returns `rejected`. A resident request already cancelled at admission creates no item.
  * @param ctx - context owning the listener; it is removed with the context.
  * @param inbox - inbox the items are posted to.
- * @param residents - exact Session bindings and resident charter escalation.
+ * @param residents - resident registry that supplies charter escalation.
+ * @param bindings - exact durable Session ownership.
  * @param options - clock, expiry, and fallback recipients.
  * @returns disposer of the listener.
  */
 export function registerApprovalAnswerer(
   ctx: Context,
   inbox: HumanInboxProvider,
-  residents: Pick<ResidentService, 'boundResidentId' | 'get'>,
+  residents: Pick<ResidentService, 'get'>,
+  bindings: ResidentBindingService,
   options: ApprovalAnswererOptions,
 ): () => void {
   return ctx.on('approval/request', async (req, next) => {
     const session = req.agent.id
-    const resident = residents.boundResidentId(session)
+    const resident = bindings.boundResidentId(session)
     if (resident === undefined) return next()
     if (req.signal?.aborted) return 'cancelled'
     const currentOwner = (): ResidentView | undefined => {
@@ -68,7 +70,7 @@ export function registerApprovalAnswerer(
         expiresAt: options.clock.now().getTime() + options.approvalTtlMinutes * 60_000,
       })
       const outcome = await inbox.awaitOutcome(item.id, req.signal)
-      if (outcome === 'allowed-once' && (residents.boundResidentId(session) !== resident || currentOwner() === undefined)) {
+      if (outcome === 'allowed-once' && (bindings.boundResidentId(session) !== resident || currentOwner() === undefined)) {
         return 'unavailable'
       }
       return outcome
