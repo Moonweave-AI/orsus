@@ -1,0 +1,151 @@
+/** Browser entry point for the command palette plugin. */
+
+import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
+import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
+import type {} from '@moonweaveai/dsh-client-ui-commands/client'
+import { CommandPalette } from './CommandPalette.tsx'
+import { en, NS, zh, type CommandPaletteKey } from './locales.ts'
+import { CommandPaletteService, paletteOverlay } from './service.ts'
+import type { PaletteHost, PaletteItem } from './types.ts'
+
+export type {
+  OpenPaletteOptions,
+  PaletteFilter,
+  PaletteItem,
+  PaletteItemProvider,
+  PaletteSearchSource,
+  PaletteSection,
+} from './types.ts'
+
+declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    /** Command palette dialog copy. */
+    'command-palette': CommandPaletteKey
+  }
+}
+
+/** Injected browser services. */
+export const inject = ['locale', 'slots', 'shortcuts', 'layout', 'sessions', 'uiWorkspace']
+
+/** Sidebar panel list slot owned by `ui-sidebar`; copied because client packages cannot import another plugin's values. */
+const PANEL_LIST_SLOT = 'sidebar.panellist'
+/** Session search request limit in UTF-16 code units. */
+const SESSION_SEARCH_QUERY_LIMIT = 500
+const SESSION_CONTENT_RESULT_LIMIT = 8
+
+/**
+ * Register dictionaries, the palette service, the open shortcut, the shell overlay and the `/palette` command.
+ * The shortcut defaults to Mod+Shift+P because Mod+K already belongs to `session.search` in `ui-workspace`.
+ * @param ctx - plugin-owned client context.
+ */
+export function apply(ctx: ClientContext): void {
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'command-palette: dictionaries')
+  const t = ctx.locale.bind(NS)
+  const list = ctx.sessions.list
+  const hierarchy = ctx.uiWorkspace.sessionHierarchy
+  type SessionList = ReturnType<typeof list.getSnapshot>
+  type SessionId = SessionList['ids'][number]
+  const visibleSession = (id: SessionId, rows: SessionList['byId'], hidden: ReadonlySet<SessionId>) => {
+    const row = rows[id]
+    return row !== undefined && !hidden.has(id) && row.origin !== 'subagent' && !row.blank ? row : undefined
+  }
+  const currentSession = (id: SessionId) => {
+    const { byId, ids } = list.getSnapshot()
+    const row = visibleSession(id, byId, hierarchy.getSnapshot().hidden)
+    return ids.includes(id) ? row : undefined
+  }
+  const host: PaletteHost = {
+    panels: () => ctx.slots.entriesOfSlot(PANEL_LIST_SLOT)
+      .map(({ options }) => ({
+        id: String(options.id),
+        label: resolveSlotLabel(options.label) ?? String(options.id),
+        order: options.order ?? 0,
+      }))
+      .sort((a, b) => a.order - b.order),
+    selectPanel: (id) => { ctx.layout.selectPanel(id === null ? null : id as Parameters<typeof ctx.layout.selectPanel>[0]) },
+    startSession: () => { ctx.uiWorkspace.startSession() },
+    toggleSidebar: () => { ctx.layout.toggleSidebar() },
+    sessions: () => {
+      const { byId, ids } = list.getSnapshot()
+      const { hidden } = hierarchy.getSnapshot()
+      return ids.flatMap((id) => {
+        const title = visibleSession(id, byId, hidden)?.title?.trim()
+        return title === undefined || title === '' ? [] : [{ id, title }]
+      })
+    },
+    openSession: (id) => { ctx.uiWorkspace.openSession(id as Parameters<typeof ctx.uiWorkspace.openSession>[0]) },
+    shortcutKeys: id => ctx.shortcuts.catalog.getSnapshot().find(row => row.id === id)?.keys ?? [],
+  }
+  const service = new CommandPaletteService(ctx, host)
+  const overlay = paletteOverlay(service)
+  const refresh = (): void => { service.refreshRows() }
+  ctx.effect(() => ctx.locale.subscribe(refresh), 'command-palette: locale')
+  ctx.effect(() => ctx.slots.subscribe(PANEL_LIST_SLOT, refresh), 'command-palette: sidebar panels')
+  ctx.effect(() => list.subscribe(refresh), 'command-palette: Session list')
+  ctx.effect(() => hierarchy.subscribe(refresh), 'command-palette: Session access')
+  ctx.effect(() => ctx.shortcuts.catalog.subscribe(refresh), 'command-palette: shortcut catalog')
+  ctx.on('connection/reset', () => { service.close() })
+
+  ctx.effect(() => service.registerSearchSource({
+    search: async (query, signal) => {
+      if (query.length > SESSION_SEARCH_QUERY_LIMIT || query.includes('\0')) return []
+      const result = await ctx.sessions.search(query, signal)
+      if (!result.ok) throw result.error
+      const matches: PaletteItem[] = []
+      for (const { sessionId, snippet } of result.value.items) {
+        const session = currentSession(sessionId)
+        if (session === undefined) continue
+        const title = session.title?.trim()
+        matches.push({
+          id: `search:session:${sessionId}`,
+          title: title ? title : t('item.search.session.desc'),
+          description: snippet,
+          section: 'search',
+          available: () => currentSession(sessionId) !== undefined,
+          onSelect: () => { ctx.uiWorkspace.openSession(sessionId) },
+        })
+        if (matches.length === SESSION_CONTENT_RESULT_LIMIT) break
+      }
+      return matches
+    },
+  }), 'command-palette: Session content search')
+
+  ctx.effect(() => ctx.shortcuts.register({
+    id: 'commandPalette.open' as ShortcutCommandId,
+    label: () => t('shortcut.open'),
+    aliases: ['command palette', 'quick open', 'go to'],
+    defaults: {
+      'desktop:macos': { code: 'KeyP', modifiers: ['primary', 'shift'] },
+      'desktop:windows': { code: 'KeyP', modifiers: ['primary', 'shift'] },
+      'desktop:linux': { code: 'KeyP', modifiers: ['primary', 'shift'] },
+      'web:macos': { code: 'KeyP', modifiers: ['primary', 'alt'] },
+      'web:windows': { code: 'KeyP', modifiers: ['primary', 'alt'] },
+    },
+    regions: ['page', 'editable'],
+    modals: ['command-palette'],
+    resolve: ({ modal }) => ({
+      status: 'handled',
+      run: () => { if (modal === 'command-palette') service.close(); else service.open() },
+    }),
+  }), 'command-palette: shortcut')
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'command-palette', locale: NS, inject: () => overlay,
+  }, CommandPalette))
+
+  ctx.inject(['commandUi'], (scope: ClientContext) => {
+    scope.effect(() => scope.commandUi.register({
+      name: 'palette',
+      label: () => t('command.palette.label'),
+      description: () => t('command.palette.description'),
+      available: () => true,
+      ui: { kind: 'action', run: () => { service.open() } },
+    }), 'command-palette: /palette command')
+  })
+}

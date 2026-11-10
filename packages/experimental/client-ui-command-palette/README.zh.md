@@ -1,0 +1,109 @@
+---
+description: "打开全局命令面板，在页面间跳转、新建会话、运行命令并搜索会话；其他插件可添加条目与搜索来源。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-client-ui-command-palette
+
+[English](README.md) | 中文
+
+## 概述
+
+命令面板可从键盘在 Web 应用上方打开，条目分为四个分区：跳转、新建、命令与搜索。跳转前往会话或侧边栏列出的任一页面，新建开始一个新会话，命令运行如切换侧边栏等动作，搜索按标题与消息正文查找会话。其他插件通过 `ctx.commandPalette` 添加条目与异步搜索来源。面板还在输入框菜单中注册 `/palette` 动作，并按快捷键参考显示每个条目的按键。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+将本包作为 Web 客户端插件启用。包没有配置字段。桌面端按 Mod+Shift+P，macOS 或 Windows 的 Web 端按 Mod+Alt+P，也可在输入框中键入 `/palette`。面板打开时，再按一次快捷键即可关闭。可在快捷键参考中查看和修改绑定。Linux 的 Web 端没有默认面板快捷键。
+
+打开时焦点进入搜索框，关闭时焦点回到之前的控件。上下方向键移动高亮并循环，Enter 运行高亮条目，Tab 与 Shift+Tab 切换分区标签，Esc 关闭。输入法组合期间按 Enter 不执行任何操作。以 `#`、`+`、`>` 或 `?` 开头会把查询限定在跳转、新建、命令或搜索。输入文字时按标题、说明与关键词排序。条目显示其快捷键命令的当前按键，因此重新绑定或移除后显示正确。窗口过窄或过矮时，对话框隐藏按键提示。
+
+如果条目运行失败且面板尚未再次打开，面板会恢复原查询并显示“该项未能执行，请重试。”提示。部分搜索来源失败时，面板显示已有结果以及结果可能不完整的提示。新搜索进行时，仍可选择当前查询命中的标题。
+
+### 添加条目与搜索来源
+
+```ts
+ctx.inject(['commandPalette'], scope => {
+  scope.effect(() => scope.commandPalette.registerItem({
+    id: 'my.item', title: t('title'), section: 'create', onSelect: () => open(),
+  }), 'my-plugin: palette item')
+  scope.effect(() => scope.commandPalette.registerSearchSource({
+    search: (query, signal) => find(query, signal),
+  }), 'my-plugin: palette search')
+})
+```
+
+`registerItem` 添加条目，`registerProvider` 提供每次更新时读取的条目，`registerSearchSource` 添加异步来源。三者都返回释放函数。与内置条目同 id 的条目会替换它。标题与说明由注册方本地化；`shortcutId` 指明条目显示按键的快捷键命令。来源会收到 `AbortSignal`，查询变化或面板关闭时触发。其结果显示在搜索分区。结果可提供 `available` 检查，在访问权限变化时撤回。
+
+-----
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+<details>
+<summary>实现内部细节 — 点击展开</summary>
+
+内置条目来自 `PaletteHost`，由 `apply` 用实时服务构建：导航与侧边栏切换使用 `sidebar.panellist` 条目和 `ctx.layout`，新建与打开会话使用 `ctx.uiWorkspace`，会话搜索使用 `ctx.sessions`，按键来自 `ctx.shortcuts` 目录。只有对应的宿主操作存在时条目才存在。标题匹配来自当前会话列表。正文匹配使用 Host 会话搜索，并显示匹配片段。两者均排除空白与子智能体会话，并遵循工作区层级的授权视图。
+
+| 文件 | 作用 |
+|---|---|
+| [`src/client/index.ts`](src/client/index.ts) | 词典、宿主接线、快捷键、`shell.overlay` 占用者、`/palette` 动作 |
+| [`src/client/service.ts`](src/client/service.ts) | 状态、注册表、搜索时序、执行与失败处理 |
+| [`src/client/builtins.ts`](src/client/builtins.ts) | 内置条目与本地会话搜索 |
+| [`src/client/filter.ts`](src/client/filter.ts) | 前缀解析、排序与分区分组 |
+| [`src/client/CommandPalette.tsx`](src/client/CommandPalette.tsx) | 组合框对话框 |
+| [`src/client/types.ts`](src/client/types.ts) | 条目、来源、状态与宿主类型 |
+| [`src/client/locales.ts`](src/client/locales.ts) | 中英文文案 |
+
+查询变化会撤回旧结果并取消其请求。关闭面板或重新连接会取消当前搜索。快捷键命令只允许 `command-palette` 模态，因此不会在设置之上打开。其他插件拥有的快捷键 id 以常量复制，因为客户端包不导入其他插件的运行时值。
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## 进一步探索
+
+- [ui-shortcuts](../../client/ui-shortcuts/README.zh.md) — 列出并重新绑定面板快捷键的参考。
+- [ui-commands](../../client/ui-commands/README.zh.md) — 输入框 `/` 命令，包括 `/palette`。
+- [实验性包](../README.zh.md) — 孵化状态与发布策略。
+
+-----
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为该浏览器插件不注册任何面向模型的输入。
+
+#### KV Cache 影响
+
+无。
+
+## 已知限制与延期工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **工作区搜索** — `session.search` 快捷键仍打开工作区搜索。
+- **没有空间搜索** — 空间搜索与空间页面跳转需要 `ui-space` 提供来源，而它尚未暴露搜索服务。面板只列出会话与侧边栏页面。
+- **不列出输入框命令** — `ui-commands` 只提供注册而不提供枚举，因此命令分区只列出面板自己的条目；`/palette` 是反向入口。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作背景 — 点击展开</summary>
+
+无。
+
+</details>

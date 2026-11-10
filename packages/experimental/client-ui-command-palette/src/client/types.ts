@@ -1,0 +1,116 @@
+/** Types for the global command palette. */
+
+import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
+import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+
+/** Palette sections in display order. */
+export const PALETTE_SECTIONS = ['navigate', 'create', 'commands', 'search'] as const
+
+/** Section grouping palette items: jump targets, creation actions, commands, and search results. */
+export type PaletteSection = (typeof PALETTE_SECTIONS)[number]
+
+/** Filter pill selection; `all` shows every section. */
+export type PaletteFilter = 'all' | PaletteSection
+
+/** One actionable row in the command palette. */
+export interface PaletteItem {
+  /** Unique item identifier; a later registration with the same id replaces an earlier one. */
+  readonly id: string
+  /** Localized item title, matched by the query. */
+  readonly title: string
+  /** Localized supporting text, matched by the query. */
+  readonly description?: string
+  /** Section the item belongs to. */
+  readonly section: PaletteSection
+  /** Extra localized or English match terms. */
+  readonly keywords?: readonly string[]
+  /** Shortcut command whose effective keys the row displays; absent shows no key badge. */
+  readonly shortcutId?: ShortcutCommandId
+  /** A live permission check for a search result; a false result removes it from the palette. */
+  available?(): boolean
+  /**
+   * Run the item after the palette closed.
+   * A rejection restores the previous query with a failure notice if the palette has not reopened.
+   */
+  onSelect(): void | Promise<void>
+}
+
+/** Item with the effective keys of its shortcut command resolved at read time. */
+export interface PaletteRow extends PaletteItem {
+  /** Display keys from the shortcut catalog; empty when unbound or no shortcut is declared. */
+  readonly keys: readonly string[]
+}
+
+/** Synchronous item provider evaluated on every read, so contributions can track live state. */
+export type PaletteItemProvider = () => readonly PaletteItem[]
+
+/** Asynchronous search source queried while the user types. */
+export interface PaletteSearchSource {
+  /**
+   * Find items matching a nonblank query.
+   * @param query - trimmed query text without a section prefix.
+   * @param signal - aborted when the query changes or the palette closes.
+   * @returns result items; the palette places them in the search section regardless of `section`.
+   */
+  search(query: string, signal: AbortSignal): Promise<readonly PaletteItem[]>
+}
+
+/** Observable state of the palette dialog. */
+export interface CommandPaletteState {
+  readonly open: boolean
+  readonly query: string
+  readonly filter: PaletteFilter
+  /** Index of the highlighted row in the filtered list. */
+  readonly selectedIndex: number
+  /** Still-available results for the current query; empty while a replacement search runs. */
+  readonly searchResults: readonly PaletteItem[]
+  /** Whether a search is in flight. */
+  readonly searching: boolean
+  /** Count of search sources that rejected for the latest query. */
+  readonly failedSources: number
+  /** Whether the last selected item failed to run. */
+  readonly runFailed: boolean
+}
+
+/** Render-ready palette snapshot. */
+export interface CommandPaletteView extends CommandPaletteState {
+  readonly rows: readonly PaletteRow[]
+}
+
+/** State hook and actions delivered by the shell overlay registration. */
+export interface CommandPaletteInjected {
+  readonly hooks: { readonly palette: HostObservable<CommandPaletteView> }
+  readonly close: () => void
+  readonly setQuery: (query: string) => void
+  readonly setFilter: (filter: PaletteFilter) => void
+  readonly setSelectedIndex: (index: number) => void
+  readonly selectItem: (id: string) => Promise<void>
+}
+
+/** Options supplied when opening the palette. */
+export interface OpenPaletteOptions {
+  readonly filter?: PaletteFilter
+  readonly query?: string
+}
+
+/** Live host operations behind the built-in items; an absent member hides the items it backs. */
+export interface PaletteHost {
+  /** Navigable main panels in sidebar order. */
+  panels?: () => readonly { readonly id: string; readonly label: string }[]
+  /** Select a main panel, or the Conversation for `null`. */
+  selectPanel?: (id: string | null) => void
+  /** Start a new Session. */
+  startSession?: () => void
+  /** Toggle the sidebar. */
+  toggleSidebar?: () => void
+  /** Sessions available to search, newest first. */
+  sessions?: () => readonly { readonly id: string; readonly title: string }[]
+  /** Open a Session in the main view. */
+  openSession?: (id: string) => void
+  /**
+   * Resolve display keys of a shortcut command.
+   * @param id - shortcut command id.
+   * @returns effective keys; empty when unbound.
+   */
+  shortcutKeys?: (id: ShortcutCommandId) => readonly string[]
+}
