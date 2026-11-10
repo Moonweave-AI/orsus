@@ -36,6 +36,7 @@
     }
   },
   "dependencies": {
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",

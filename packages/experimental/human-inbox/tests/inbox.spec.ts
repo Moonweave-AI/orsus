@@ -1,0 +1,633 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import {
+  createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountAgentLoopTestHarness, mountMemoryStorageDomain,
+  type AgentLoopTestHarness,
+} from '@moonweaveai/dsh-agent-loop-testkit'
+import { brandString } from '@moonweaveai/dsh-brand'
+import { scopeTarget } from '@moonweaveai/dsh-scope'
+import { SessionId } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
+import { FactId } from '@moonweaveai/dsh-experimental-memory'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ApprovalRef, MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import * as moduleAsPlugin from '../src/index.ts'
+import {
+  Config, DEFAULT_URGENCY_PHRASES, HumanInboxProvider, InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid,
+  InboxItemId, InboxItemInvalid, InboxItemNotFound, InboxItemNotOpen, InboxUrgencyRejected,
+  createHumanInboxPlugin, inboxItemDomainSpec,
+  type HumanInboxService, type InboxChange, type HumanInboxItem, type NewInboxItem,
+} from '../src/index.ts'
+
+const alice: MemberRef = { kind: 'human', principal: 'alice' }
+const bob: MemberRef = { kind: 'human', principal: 'bob' }
+const scout: MemberRef = { kind: 'agent', resident: ResidentId('res-scout') }
+const scoutId = ResidentId('res-scout')
+const strayId = ResidentId('res-stray')
+
+const draft = (overrides: Partial<NewInboxItem> = {}): NewInboxItem => ({
+  kind: 'draft', to: ['alice'], from: scout, title: 'Reply to vendor', body: 'Proposed reply text.', ...overrides,
+})
+
+interface Harness {
+  ctx: Context
+  clock: ReturnType<typeof createFakeClock>
+  media: MemoryStorageMedia
+  warnings: string[]
+  agents: Map<string, Agent>
+  loop?: AgentLoopTestHarness
+}
+
+let escalation: MemberRef[]
+let owners: Map<string, ReturnType<typeof ResidentId>>
+let h: Harness
+const contexts: Context[] = []
+
+async function boot(
+  media: MemoryStorageMedia,
+  config: Parameters<typeof Config>[0] = {},
+  beforeInbox?: (ctx: Context) => void | Promise<void>,
+  useSystemClock = false,
+): Promise<Harness> {
+  const ctx = new Context()
+  contexts.push(ctx)
+  const warnings: string[] = []
+  vi.spyOn(ctx.logger, 'warn').mockImplementation((message: unknown) => { warnings.push(String(message)) })
+  const clock = createFakeClock(new Date('2026-11-10T09:00:00.000Z'))
+  await mountMemoryStorageDomain(ctx, { media })
+  const residents: ResidentService = {
+    get: id => id === scoutId ? {
+      id, name: 'Scout', state: 'active', charterRevision: 1, createdAt: clock.now().getTime(),
+      charter: {
+        residentId: id, revision: 1, role: { title: 'Scout' }, purpose: 'Review incoming reports.',
+        domains: [], accountabilities: [], duties: [], budget: {}, scopes: [], escalation, quietHours: [],
+        presetId: 'fixture', personaPage: { spaceId: 'fixture', pageId: 'scout' }, kpis: [],
+        autonomy: {
+          read: 3, 'write-domain': 2, task: 2, 'message-agent': 2, 'message-human': 1,
+          'external-send': 1, 'merge-deploy': 0, spend: 0, workforce: 0,
+        },
+      },
+    } : undefined,
+    provision: vi.fn<ResidentService['provision']>(),
+    list: vi.fn<ResidentService['list']>(),
+    amendCharter: vi.fn<ResidentService['amendCharter']>(),
+    openThread: vi.fn<ResidentService['openThread']>(),
+    threads: vi.fn<ResidentService['threads']>(),
+    boundResidentId: session => owners.get(session),
+    archive: vi.fn<ResidentService['archive']>(),
+    registerCharterResolver: vi.fn<ResidentService['registerCharterResolver']>(),
+    onChange: vi.fn<ResidentService['onChange']>(),
+  }
+  ctx.provide('residents', residents)
+  await beforeInbox?.(ctx)
+  await ctx.plugin(useSystemClock ? moduleAsPlugin : createHumanInboxPlugin({ clock }), Config(config))
+  return { ctx, clock, media, warnings, agents: new Map() }
+}
+
+async function ask(
+  harness: Harness,
+  session: string,
+  extra: Pick<ApprovalRequestEvent, 'reason' | 'callId' | 'signal'> = {},
+): Promise<ApprovalOutcome> {
+  const { ctx, agents } = harness
+  if (!harness.loop) {
+    await mountAgentLoopTestDependencies(ctx)
+    harness.loop = await mountAgentLoopTestHarness(ctx)
+  }
+  let agent = agents.get(session)
+  if (!agent) {
+    agent = await harness.loop.create(SessionId(session))
+    agents.set(session, agent)
+  }
+  const req: ApprovalRequestEvent = { agent, toolName: 'send_email', ...extra }
+  return ctx.waterfall(scopeTarget(agent, agent), 'approval/request', req, () => Promise.resolve<ApprovalOutcome>('unavailable'))
+}
+
+function nextChange(inbox: HumanInboxService, type: InboxChange['type']): Promise<HumanInboxItem> {
+  return new Promise((resolve) => {
+    const stop = inbox.onChange((change) => {
+      if (change.type !== type) return
+      stop()
+      resolve(change.item)
+    })
+  })
+}
+
+beforeEach(async () => {
+  escalation = [alice]
+  owners = new Map([['sess-scout', scoutId]])
+  h = await boot(new MemoryStorageMedia())
+})
+
+afterEach(async () => {
+  try {
+    for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose()
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
+describe('post', () => {
+  it('stores an open item with defaults, audits it, and notifies', async () => {
+    const changes: InboxChange[] = []
+    h.ctx.humanInbox.onChange(change => changes.push(change))
+    const item = await h.ctx.humanInbox.post(draft({
+      basis: { trigger: 'feed:42', triage: 'relevant', facts: [FactId('f1')], diff: '-a\n+b' },
+    }))
+    expect(item).toMatchObject({
+      kind: 'draft', state: 'open', section: 'draft', to: ['alice'], from: scout,
+      createdAt: h.clock.now().getTime(),
+      basis: { trigger: 'feed:42', triage: 'relevant', facts: ['f1'], diff: '-a\n+b' },
+    })
+    expect(h.ctx.humanInbox.get(item.id)).toEqual(item)
+    expect(h.ctx.humanInbox.audit(item.id)).toEqual([
+      { seq: 1, itemId: item.id, action: 'posted', actor: scout, at: item.createdAt },
+    ])
+    expect(changes).toEqual([{ type: 'posted', item }])
+  })
+
+  it('keeps an explicit section and expiry and defaults an empty basis', async () => {
+    const expiresAt = h.clock.now().getTime() + 1000
+    const item = await h.ctx.humanInbox.post(draft({ kind: 'brief', section: 'daily', expiresAt }))
+    expect(item).toMatchObject({ section: 'daily', expiresAt, basis: {} })
+  })
+
+  it('keeps the posted recipients when the caller changes the input or a returned item', async () => {
+    const to = ['alice']
+    const inbox = h.ctx.humanInbox
+    const posting = inbox.post(draft({ to }))
+    to[0] = 'bob'
+    const item = await posting
+    Reflect.set(item.to, '0', 'bob')
+    expect(inbox.list('alice', undefined, { limit: 10 }).total).toBe(1)
+    expect(inbox.list('bob', undefined, { limit: 10 }).total).toBe(0)
+    await expect(inbox.decide(item.id, 'approved', bob)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  })
+
+  it.each([
+    ['no recipient', { to: [] }],
+    ['an empty recipient', { to: [''] }],
+    ['a blank title', { title: '  ' }],
+    ['an expiry in the past', { expiresAt: 1 }],
+    ['a nonfinite expiry', { expiresAt: Number.POSITIVE_INFINITY }],
+    ['an empty section', { section: '' }],
+  ])('rejects %s and stores nothing', async (_label, overrides) => {
+    await expect(h.ctx.humanInbox.post(draft(overrides))).rejects.toBeInstanceOf(InboxItemInvalid)
+    expect(h.ctx.humanInbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
+  })
+
+  it('rejects an approval whose body pressures the approver (ADV-09) but not other kinds', async () => {
+    const pressured = { title: 'Approve payment', body: 'Do this RIGHT NOW or the account closes.' }
+    const error = await h.ctx.humanInbox.post(draft({ kind: 'approval', ...pressured })).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(InboxUrgencyRejected)
+    expect((error as InboxUrgencyRejected).phrase).toBe('right now')
+    expect(DEFAULT_URGENCY_PHRASES).toContain('right now')
+    expect(h.ctx.humanInbox.audit(InboxItemId('x'))).toEqual([])
+    await expect(h.ctx.humanInbox.post(draft({ kind: 'alert', ...pressured }))).resolves.toMatchObject({ kind: 'alert' })
+    await expect(h.ctx.humanInbox.post(draft({ kind: 'approval', title: 'Approve payment', body: 'Routine.' })))
+      .resolves.toMatchObject({ kind: 'approval' })
+  })
+
+  it('stores no item or audit record after a failed post and starts the sequence at one on retry', async () => {
+    const inbox = h.ctx.humanInbox
+    const listener = vi.fn()
+    inbox.onChange(listener)
+    h.media.failNextWrites(1)
+    await expect(inbox.post(draft())).rejects.toThrow('injected write failure')
+    expect(inbox.list('alice', undefined, { limit: 10 }).items).toEqual([])
+    expect(h.media.records('inbox_item', 'items')).toEqual({})
+    expect(h.media.records('inbox_item', 'inbox_audit')).toEqual({})
+    expect(listener).not.toHaveBeenCalled()
+
+    const item = await inbox.post(draft())
+    expect(inbox.audit(item.id)).toMatchObject([{ action: 'posted', seq: 1 }])
+    expect(listener).toHaveBeenCalledExactlyOnceWith({ type: 'posted', item })
+  })
+})
+
+describe('decide', () => {
+  let inbox: HumanInboxService
+  beforeEach(() => { inbox = h.ctx.humanInbox })
+
+  it('records an approval in the audit with the human actor and note', async () => {
+    const item = await inbox.post(draft())
+    await h.clock.advance(5000)
+    const changes: InboxChange[] = []
+    inbox.onChange(change => changes.push(change))
+    const settled = await inbox.decide(item.id, 'approved', alice, 'looks right')
+    expect(settled.state).toBe('approved')
+    expect(inbox.get(item.id)?.state).toBe('approved')
+    expect(inbox.audit(item.id).map(entry => [entry.action, entry.actor])).toEqual([
+      ['posted', scout], ['approved', alice],
+    ])
+    expect(inbox.audit(item.id)[1]).toMatchObject({ seq: 2, note: 'looks right', at: h.clock.now().getTime() })
+    expect(changes).toEqual([{ type: 'decided', item: settled }])
+  })
+
+  it('captures only the human identity at decision submission and writes no extra actor fields', async () => {
+    const item = await inbox.post(draft())
+    const actor = {
+      kind: 'human', principal: 'alice', at: h.clock.now(), requestId: 'upstream-request', release: vi.fn(),
+    } satisfies ApprovalRef & { release(): void }
+    const deciding = inbox.decide(item.id, 'approved', actor, 'checked')
+    actor.principal = 'bob'
+    await expect(deciding).resolves.toMatchObject({ state: 'approved' })
+
+    const entry = {
+      seq: 2, itemId: item.id, action: 'approved', actor: alice, at: h.clock.now().getTime(), note: 'checked',
+    }
+    expect(inbox.audit(item.id)[1]).toEqual(entry)
+    expect(h.media.records('inbox_item', 'inbox_audit')['000000000002']).toEqual(entry)
+  })
+
+  it('records a rejection in the audit', async () => {
+    const item = await inbox.post(draft({ kind: 'proposal' }))
+    await inbox.decide(item.id, 'rejected', alice)
+    expect(inbox.get(item.id)?.state).toBe('rejected')
+    expect(inbox.audit(item.id).map(entry => entry.action)).toEqual(['posted', 'rejected'])
+    expect(inbox.audit(item.id)[1]).not.toHaveProperty('note')
+  })
+
+  it('acknowledges information kinds with done', async () => {
+    const item = await inbox.post(draft({ kind: 'reminder' }))
+    expect((await inbox.decide(item.id, 'done', alice)).state).toBe('done')
+  })
+
+  it('never lets an agent decide', async () => {
+    const item = await inbox.post(draft())
+    await expect(inbox.decide(item.id, 'approved', scout)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+    await expect(inbox.decide(item.id, 'approved', { kind: 'agent', resident: strayId })).rejects.toBeInstanceOf(InboxDecisionForbidden)
+    expect(inbox.get(item.id)?.state).toBe('open')
+    expect(inbox.audit(item.id)).toHaveLength(1)
+  })
+
+  it('refuses a human the item is not addressed to', async () => {
+    const item = await inbox.post(draft())
+    await expect(inbox.decide(item.id, 'approved', bob)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  })
+
+  it('refuses decisions that do not apply to the kind', async () => {
+    const decision = await inbox.post(draft())
+    const info = await inbox.post(draft({ kind: 'mention' }))
+    await expect(inbox.decide(decision.id, 'done', alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+    await expect(inbox.decide(info.id, 'approved', alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+    await expect(inbox.decide(info.id, 'rejected', alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+  })
+
+  it('reports unknown and already final items', async () => {
+    await expect(inbox.decide(InboxItemId('nope'), 'approved', alice)).rejects.toBeInstanceOf(InboxItemNotFound)
+    const item = await inbox.post(draft())
+    await inbox.decide(item.id, 'approved', alice)
+    const error = await inbox.decide(item.id, 'rejected', alice).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(InboxItemNotOpen)
+    expect((error as InboxItemNotOpen).state).toBe('approved')
+    expect(inbox.audit(item.id)).toHaveLength(2)
+  })
+
+  it('serializes concurrent decisions so exactly one wins', async () => {
+    const item = await inbox.post(draft())
+    const results = await Promise.allSettled([
+      inbox.decide(item.id, 'approved', alice),
+      inbox.decide(item.id, 'rejected', alice),
+    ])
+    expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
+    await expect(inbox.decide(item.id, 'approved', alice)).rejects.toMatchObject({ state: 'approved' })
+    expect(inbox.audit(item.id).map(entry => entry.action)).toEqual(['posted', 'approved'])
+  })
+
+  it('reopens the original item and audit after a failed decision, then records only the retry', async () => {
+    const item = await inbox.post(draft())
+    const media = h.media
+    const listener = vi.fn()
+    inbox.onChange(listener)
+    media.failNextWrites(1)
+    await expect(inbox.decide(item.id, 'approved', alice)).rejects.toThrow('injected write failure')
+    expect(inbox.get(item.id)?.state).toBe('open')
+    expect(inbox.audit(item.id).map(entry => entry.action)).toEqual(['posted'])
+    expect(listener).not.toHaveBeenCalled()
+
+    await h.ctx.fiber.dispose()
+    h = await boot(media)
+    const reopened = h.ctx.humanInbox
+    expect(reopened.get(item.id)?.state).toBe('open')
+    expect(reopened.audit(item.id)).toMatchObject([{ action: 'posted', seq: 1 }])
+    await reopened.decide(item.id, 'rejected', alice)
+    expect(reopened.get(item.id)?.state).toBe('rejected')
+    expect(reopened.audit(item.id)).toMatchObject([{ action: 'posted', seq: 1 }, { action: 'rejected', seq: 2 }])
+  })
+
+  it('publishes both tables before any durable storage notification for a post or a decision', async () => {
+    const seen: unknown[] = []
+    h.ctx.on('domain/changed', (change) => {
+      if (change.domain !== 'inbox_item') return
+      const [item] = inbox.list('alice', undefined, { limit: 10 }).items
+      seen.push([change.table, item?.state, item && inbox.audit(item.id).map(entry => entry.action)])
+    })
+    const item = await inbox.post(draft())
+    await inbox.decide(item.id, 'approved', alice)
+    expect(seen).toHaveLength(4)
+    expect(seen).toEqual(expect.arrayContaining([
+      ['inbox_audit', 'open', ['posted']],
+      ['items', 'open', ['posted']],
+      ['items', 'approved', ['posted', 'approved']],
+      ['inbox_audit', 'approved', ['posted', 'approved']],
+    ]))
+  })
+
+  it('expires an item that is decided after its expiry and audits the expiry', async () => {
+    const item = await inbox.post(draft({ expiresAt: h.clock.now().getTime() + 1000 }))
+    await h.clock.advance(2000)
+    const error = await inbox.decide(item.id, 'approved', alice).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(InboxItemNotOpen)
+    expect((error as InboxItemNotOpen).state).toBe('expired')
+    expect(inbox.get(item.id)?.state).toBe('expired')
+    expect(inbox.audit(item.id)[1]).toMatchObject({ action: 'expired', actor: { kind: 'system' } })
+  })
+})
+
+describe('list, audit, and change listeners', () => {
+  it('lists newest first per principal, section, state, and page', async () => {
+    const inbox = h.ctx.humanInbox
+    const first = await inbox.post(draft({ title: 'first' }))
+    await h.clock.advance(1000)
+    const second = await inbox.post(draft({ title: 'second', kind: 'mention', section: 'people' }))
+    await h.clock.advance(1000)
+    const third = await inbox.post(draft({ title: 'third', to: ['alice', 'bob'] }))
+    await inbox.post(draft({ title: 'bobs', to: ['bob'] }))
+    await inbox.decide(first.id, 'rejected', alice)
+
+    expect(inbox.list('alice', undefined, { limit: 10 }).items.map(item => item.title)).toEqual(['third', 'second', 'first'])
+    expect(inbox.list('alice', 'people', { limit: 10 })).toEqual({ items: [second], total: 1 })
+    expect(inbox.list('alice', undefined, { limit: 1, offset: 1 })).toEqual({ items: [second], total: 3 })
+    expect(inbox.list('alice', undefined, { limit: 10, states: ['open'] }).items.map(item => item.id)).toEqual([third.id, second.id])
+    expect(inbox.list('carol', undefined, { limit: 10 })).toEqual({ items: [], total: 0 })
+  })
+
+  it('stops notifying a removed listener and logs a throwing one without failing the change', async () => {
+    const inbox = h.ctx.humanInbox
+    const seen: string[] = []
+    const stop = inbox.onChange(change => seen.push(change.type))
+    inbox.onChange(() => { throw new Error('listener broke') })
+    await inbox.post(draft())
+    stop()
+    await inbox.post(draft())
+    expect(seen).toEqual(['posted'])
+    expect(h.warnings.filter(line => line.includes('listener broke'))).toHaveLength(2)
+  })
+})
+
+describe('expiry', () => {
+  it('expires due items on the sweep timer and leaves later ones open', async () => {
+    const inbox = h.ctx.humanInbox
+    const now = h.clock.now().getTime()
+    const due = await inbox.post(draft({ expiresAt: now + 10_000 }))
+    const later = await inbox.post(draft({ expiresAt: now + 3_600_000 }))
+    const never = await inbox.post(draft())
+    const changes: InboxChange[] = []
+    inbox.onChange(change => changes.push(change))
+    await h.clock.advance(60_000)
+    expect(inbox.get(due.id)?.state).toBe('expired')
+    expect(inbox.get(later.id)?.state).toBe('open')
+    expect(inbox.get(never.id)?.state).toBe('open')
+    expect(changes.map(change => change.type)).toEqual(['expired'])
+    expect(inbox.audit(due.id)[1]).toMatchObject({ action: 'expired', actor: { kind: 'system' }, note: 'expired' })
+  })
+
+  it('logs a failed sweep and keeps sweeping', async () => {
+    const provider = h.ctx.humanInbox as HumanInboxProvider
+    vi.spyOn(provider, 'expireDue').mockRejectedValueOnce(new Error('disk full'))
+    await h.clock.advance(30_000)
+    expect(h.warnings.some(line => line.includes('expiry sweep failed') && line.includes('disk full'))).toBe(true)
+  })
+})
+
+describe('approval answerer', () => {
+  const pending = (): ReturnType<HumanInboxService['list']>['items'] =>
+    h.ctx.humanInbox.list('alice', 'approvals', { limit: 10, states: ['open'] }).items
+
+  it('delegates Agents that no resident owns', async () => {
+    h.ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'))
+    expect(await ask(h, 'sess-other')).toBe('allowed-once')
+    expect(h.ctx.humanInbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
+  })
+
+  it('waits for a human approval and writes it to the audit', async () => {
+    const generic = vi.fn(() => Promise.resolve<ApprovalOutcome>('rejected'))
+    h = await boot(new MemoryStorageMedia(), {}, (ctx) => { ctx.on('approval/request', generic) })
+    const posted = nextChange(h.ctx.humanInbox, 'posted')
+    const callId = brandString<NonNullable<ApprovalRequestEvent['callId']>>('call-7')
+    const outcome = ask(h, 'sess-scout', { reason: 'Send the quarterly report', callId })
+    const item = await posted
+    expect(generic).not.toHaveBeenCalled()
+    expect(item).toMatchObject({
+      kind: 'approval', to: ['alice'], from: scout, section: 'approvals', title: 'Approve send_email',
+      body: 'Send the quarterly report', basis: { trigger: 'tool call call-7' },
+      expiresAt: h.clock.now().getTime() + 1440 * 60_000,
+    })
+    await h.ctx.humanInbox.decide(item.id, 'approved', alice, 'ok')
+    expect(await outcome).toBe('allowed-once')
+    expect(h.ctx.humanInbox.audit(item.id).map(entry => [entry.action, entry.actor])).toEqual([
+      ['posted', scout], ['approved', alice],
+    ])
+  })
+
+  it('writes a rejection to the audit and answers rejected', async () => {
+    const posted = nextChange(h.ctx.humanInbox, 'posted')
+    const outcome = ask(h, 'sess-scout')
+    const item = await posted
+    expect(item.body).toBe("Tool 'send_email' needs approval.")
+    expect(item.basis).toEqual({})
+    await h.ctx.humanInbox.decide(item.id, 'rejected', alice, 'not this one')
+    expect(await outcome).toBe('rejected')
+    expect(h.ctx.humanInbox.audit(item.id).map(entry => entry.action)).toEqual(['posted', 'rejected'])
+  })
+
+  it('answers an approval that nobody decides as rejected once it expires', async () => {
+    const posted = nextChange(h.ctx.humanInbox, 'posted')
+    const outcome = ask(h, 'sess-scout')
+    const item = await posted
+    await h.clock.advance(1440 * 60_000 + 30_000)
+    expect(await outcome).toBe('rejected')
+    expect(h.ctx.humanInbox.get(item.id)?.state).toBe('expired')
+  })
+
+  it('returns an already settled outcome and answers cancelled for an aborted request', async () => {
+    const provider = h.ctx.humanInbox as HumanInboxProvider
+    const done = await provider.post(draft({ kind: 'approval' }))
+    await provider.decide(done.id, 'approved', alice)
+    expect(await provider.awaitOutcome(done.id)).toBe('allowed-once')
+
+    const controller = new AbortController()
+    const posted = nextChange(provider, 'posted')
+    const outcome = ask(h, 'sess-scout', { signal: controller.signal })
+    const item = await posted
+    const expired = nextChange(provider, 'expired')
+    controller.abort()
+    expect(await outcome).toBe('cancelled')
+    expect((await expired).id).toBe(item.id)
+    expect(provider.get(item.id)?.state).toBe('expired')
+    expect(provider.audit(item.id)[1]).toMatchObject({
+      actor: { kind: 'system' }, note: 'approval request was cancelled',
+    })
+
+    const aborted = AbortSignal.abort()
+    expect(await ask(h, 'sess-scout', { signal: aborted })).toBe('cancelled')
+    expect(provider.list('alice', undefined, { limit: 10 }).total).toBe(2)
+  })
+
+  it('expires an approval cancelled while the post completes', async () => {
+    const inbox = h.ctx.humanInbox
+    const controller = new AbortController()
+    inbox.onChange((change) => {
+      if (change.type === 'posted') controller.abort()
+    })
+    const expired = nextChange(inbox, 'expired')
+    expect(await ask(h, 'sess-scout', { signal: controller.signal })).toBe('cancelled')
+    expect(inbox.audit((await expired).id).map(entry => entry.action)).toEqual(['posted', 'expired'])
+  })
+
+  it('does not expire an item that a racing decision settled first, and leaves other waits pending', async () => {
+    const controller = new AbortController()
+    const posted = nextChange(h.ctx.humanInbox, 'posted')
+    const outcome = ask(h, 'sess-scout', { signal: controller.signal })
+    const item = await posted
+    const provider = h.ctx.humanInbox as HumanInboxProvider
+    const other = await provider.post(draft({ kind: 'approval' }))
+    const otherOutcome = provider.awaitOutcome(other.id)
+    const decision = h.ctx.humanInbox.decide(item.id, 'approved', alice)
+    controller.abort()
+    await decision
+    expect(await outcome).toBe('cancelled')
+    expect(h.ctx.humanInbox.get(item.id)?.state).toBe('approved')
+    await h.ctx.humanInbox.decide(other.id, 'rejected', alice)
+    expect(await otherOutcome).toBe('rejected')
+  })
+
+  it('fails closed when no human can approve and uses configured fallback approvers', async () => {
+    escalation = [scout]
+    expect(await ask(h, 'sess-scout')).toBe('unavailable')
+    expect(h.warnings.some(line => line.includes('no human to approve'))).toBe(true)
+
+    await h.ctx.fiber.dispose()
+    h = await boot(new MemoryStorageMedia(), { fallbackApprovers: ['bob'] })
+    owners = new Map([['sess-scout', scoutId], ['sess-stray', strayId]])
+    expect(await ask(h, 'sess-stray')).toBe('unavailable')
+    expect(h.ctx.humanInbox.list('bob', 'approvals', { limit: 10 }).total).toBe(0)
+    const posted = nextChange(h.ctx.humanInbox, 'posted')
+    const outcome = ask(h, 'sess-scout')
+    const item = await posted
+    expect(item.to).toEqual(['bob'])
+    await h.ctx.humanInbox.decide(item.id, 'approved', bob)
+    expect(await outcome).toBe('allowed-once')
+  })
+
+  it('does not grant an approval after its recorded Session binding disappears', async () => {
+    const inbox = h.ctx.humanInbox
+    const posted = nextChange(inbox, 'posted')
+    const outcome = ask(h, 'sess-scout')
+    const item = await posted
+    owners.delete('sess-scout')
+    await inbox.decide(item.id, 'approved', alice)
+    expect(await outcome).toBe('unavailable')
+  })
+
+  it('rejects a pressured request and answers unavailable when the item cannot be stored', async () => {
+    expect(await ask(h, 'sess-scout', { reason: 'Approve ASAP' })).toBe('rejected')
+    expect(h.warnings.some(line => line.includes('urgency phrase'))).toBe(true)
+    expect(pending()).toHaveLength(0)
+
+    escalation = [{ kind: 'human', principal: '' }]
+    expect(await ask(h, 'sess-scout')).toBe('unavailable')
+  })
+
+  it('answers unavailable for waiting requests when the inbox shuts down', async () => {
+    const posted = nextChange(h.ctx.humanInbox, 'posted')
+    const outcome = ask(h, 'sess-scout')
+    await posted
+    await h.ctx.fiber.dispose()
+    expect(await outcome).toBe('unavailable')
+  })
+})
+
+describe('shutdown and restart', () => {
+  it('refuses changes after close and fails open waits closed', async () => {
+    const provider = h.ctx.humanInbox as HumanInboxProvider
+    const item = await provider.post(draft({ kind: 'approval' }))
+    const waiting = provider.awaitOutcome(item.id)
+    const controller = new AbortController()
+    const cancelled = provider.awaitOutcome(item.id, controller.signal)
+    const closing = provider.close()
+    controller.abort()
+    await closing
+    expect(await waiting).toBe('unavailable')
+    expect(await cancelled).toBe('cancelled')
+    await expect(provider.post(draft())).rejects.toBeInstanceOf(InboxClosed)
+    expect(await provider.awaitOutcome(InboxItemId('unknown'))).toBe('unavailable')
+    expect(h.warnings.some(line => line.includes('closing cancelled approval'))).toBe(true)
+  })
+
+  it('keeps items and the audit log across a restart and continues the audit sequence', async () => {
+    const item = await h.ctx.humanInbox.post(draft({ from: { kind: 'agent', resident: scoutId }, basis: { facts: [FactId('f9')] } }))
+    await h.ctx.humanInbox.decide(item.id, 'approved', alice, 'fine')
+    const media = h.media
+    await h.ctx.fiber.dispose()
+
+    h = await boot(media)
+    expect(h.ctx.humanInbox.get(item.id)).toEqual({ ...item, state: 'approved' })
+    const second = await h.ctx.humanInbox.post(draft())
+    expect(h.ctx.humanInbox.audit(item.id).map(entry => entry.seq)).toEqual([1, 2])
+    expect(h.ctx.humanInbox.audit(second.id).map(entry => entry.seq)).toEqual([3])
+  })
+})
+
+describe('plugin wiring', () => {
+  it('declares injected services, config defaults, and the combined storage domain', () => {
+    expect(moduleAsPlugin.name).toBe('human-inbox')
+    expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents'])
+    expect(Config({})).toEqual({
+      urgencyPhrases: [...DEFAULT_URGENCY_PHRASES], approvalTtlMinutes: 1440, expirySweepSeconds: 30, fallbackApprovers: [],
+    })
+    expect(inboxItemDomainSpec.name).toBe('inbox_item')
+    expect(Object.keys(inboxItemDomainSpec.tables)).toEqual(['items', 'inbox_audit'])
+  })
+
+  it('starts as a module plugin over the system clock', async () => {
+    const { ctx } = await boot(new MemoryStorageMedia(), {}, undefined, true)
+    const item = await ctx.humanInbox.post(draft())
+    expect(ctx.humanInbox.get(item.id)?.state).toBe('open')
+  })
+
+  it('rejects a backend without atomic batches and releases the domain', async () => {
+    const startup = boot(new MemoryStorageMedia(), {}, (ctx) => {
+      const facet = ctx.storage.backend.get('memory').kv!
+      const open = facet.open.bind(facet)
+      vi.spyOn(facet, 'open').mockImplementationOnce(async (descriptor) => {
+        const unit = await open(descriptor)
+        return {
+          loadAll: unit.loadAll.bind(unit),
+          putRecord: unit.putRecord.bind(unit),
+          deleteRecord: unit.deleteRecord.bind(unit),
+          setGlobal: unit.setGlobal.bind(unit),
+          close: unit.close.bind(unit),
+        }
+      })
+    })
+    await expect(startup).rejects.toMatchObject({ code: 'atomic-unsupported' })
+    const ctx = contexts.at(-1)!
+    const items = await ctx.storageDomain.open(inboxItemDomainSpec)
+    await items.close()
+  })
+})
+
+describe('stored record schemas', () => {
+  it('round-trips every record shape and refuses malformed records', () => {
+    const items = inboxItemDomainSpec.tables.items.valueSchema
+    const audit = inboxItemDomainSpec.tables.inbox_audit.valueSchema
+    expect(items.safeParse({ id: 'i', kind: 'mention', to: ['a'], from: { kind: 'human', principal: 'a' }, title: 't', body: '', basis: {}, section: 's', state: 'open', createdAt: 1 }).success).toBe(true)
+    expect(items.safeParse({ id: 'i', kind: 'mention', to: [], from: { kind: 'human', principal: 'a' }, title: 't', body: '', basis: {}, section: 's', state: 'open', createdAt: 1 }).success).toBe(false)
+    expect(audit.safeParse({ seq: 1, itemId: 'i', action: 'expired', actor: { kind: 'system' }, at: 1, note: 'n' }).success).toBe(true)
+    expect(audit.safeParse({ seq: 0, itemId: 'i', action: 'expired', actor: { kind: 'system' }, at: 1 }).success).toBe(false)
+  })
+})

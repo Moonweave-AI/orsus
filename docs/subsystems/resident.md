@@ -230,6 +230,13 @@ openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 threads(id: ResidentId): readonly ResidentThreadRecord[]
 
 /**
+ * Read the exact durable thread binding independently of the resident's current state or presence.
+ * @param session - the trusted Session id, without following forks or parents.
+ * @returns the recorded resident id, or `undefined` when the Session has no thread binding.
+ */
+boundResidentId(session: SessionId): ResidentId | undefined
+
+/**
  * Retire a resident. Its charter and revisions stay readable.
  * @param id - resident to retire.
  * @param approval - the human approval for retiring the resident, recorded as `archivedBy`.
@@ -258,7 +265,7 @@ registerCharterResolver(resolver: CharterResolver): () => void
 onChange(listener: ResidentChangeListener): () => void
 ```
 
-Types: [Agent](core.md)
+Types: [Agent](core.md) · [SessionId](core.md)
 
 Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
 <!-- END GENERATED cordis-surface -->
