@@ -102,11 +102,6 @@
    "worktree": "../cantilune-org-worktrees/U2-5",
    "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains."
   },
-  "P2-B9": {
-   "branch": "org/P2/P2-B9",
-   "worktree": "../cantilune-org-worktrees/P2-B9",
-   "note": "Independent review approved the restricted transport and credential-name hardening. Actual SessionQuery and Duty ledger reads are in progress. Freeze, autonomy clamp and alert delivery require owning consumers before final acceptance."
-  },
   "U2-4": {
    "branch": "org/P2/U2-4",
    "worktree": "../cantilune-org-worktrees/U2-4",
@@ -126,14 +121,29 @@
    "branch": "org/P2/P2-B8",
    "worktree": "../cantilune-org-worktrees/P2-B8",
    "note": "Begin the independent read-only committed extraction verification in Memory and Memory SQLite. Resident promotion and authenticated Space integration follow after serialized ownership checks."
+  },
+  "P2-B4": {
+   "branch": "org/P2/P2-B4",
+   "worktree": "../cantilune-org-worktrees/P2-B4",
+   "note": "Begin isolated trigger adapters under duty/src/sources, with fake-clock and real provider fixtures. Shared Duty service and generated docs remain with B2 until handoff."
   }
  },
- "parked": {},
+ "parked": {
+  "P2-B9": {
+   "condition": 6,
+   "branch": "org/P2/P2-B9",
+   "worktree": "../cantilune-org-worktrees/P2-B9",
+   "evidence": "Watchdog can read and cancel, but the freeze and cap tables have no enforcing owner and incident notification has no idempotent attributed Inbox delivery.",
+   "decision": "Use Resident and Autonomy as the durable owners, and an idempotent Human Inbox system alert with explicitly authorized recipients.",
+   "recommendation": "reviews/P2-B9-enforced-controls.md"
+  }
+ },
  "gates": {
   "G0": "passed (owner instruction 2026-11-08)",
   "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
  },
  "log": [
+  "2026-11-10 P2-B9 Stage 3 parked for enforced control ownership and alert attribution after the scoped transport/read checkpoints. P2-B4 starts in an isolated source-adapter lane.",
   "2026-11-10 P2-B6 merged after independent review: 252 affected tests at 100% scoped V8, build:artifacts 7/7, build:check 2/2, one shipped keyless Loader test, four focused keyless replays including prior resident inspection, and doc-sync 43/43. Exact ownership lookup is on ctx.residentBindings and existing residents introspection is unchanged. All new Session generations are additive.",
   "2026-11-10 Reconciled active P2 worktrees after B3. Policy review found the stock SDK can share organization Session storage without loading Resident, so unified triage enforcement includes this entrypoint. Watchdog transport review verified credential inheritance is blocked.",
   "2026-11-10 P2-B3 merged after exact independent review and Lead checks: build:artifacts 7/7, build:check 2/2, doc-sync 43/43, 28 Duty tests at 100% per-file V8, one keyless Session replay, and one projection test each for TypeScript and Python SDK. New Session generations only.",
