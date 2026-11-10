@@ -76,19 +76,13 @@
   "space-registry-remaining-invariants",
   "space-reference-nonempty-projection",
   "space-registry-run-status-invariant",
-  "space-registry-validated-projections"
+  "space-registry-validated-projections",
+  "space-peer-auth",
+  "U1-2",
+  "removed-ai-comment-reply",
+  "U1-3"
  ],
  "inProgress": {
-  "removed-ai-comment-reply": {
-   "branch": "org/P1/removed-ai-comment-reply",
-   "worktree": "../cantilune-org-worktrees/removed-ai-comment-reply",
-   "note": "Owner-approved removal checks cover admission, automatic Agent and title dispatch, and reply publication. The bridge owns and drains exact automatic Agents before unloading its guard. Independent review approved the product, test-only dependency, additive snapshot, and latest readiness reuse. The affected run passed 3555 tests with one skip; four whole-file thresholds remain red. Focused follow-up passed 98 tests. Lead exact 7 artifact gates, both build aggregates, keyless replay and all 43 documentation checks passed on the readiness checkpoint. An isolated follow-up covers denied compaction continuation and failure paths. The exact auxiliary-request revision passed 43 documentation gates and both builds. New account usage coverage passed 1051 tests at 100% on Session Controller index. The reply bridge has 100% lines in focused tests with function and branch gaps remaining. Reply bridge reached exact 100% statements, branches, functions and lines in 22 focused tests."
-  },
-  "space-peer-auth": {
-   "branch": "org/P1/space-peer-auth",
-   "worktree": "../cantilune-org-worktrees/space-peer-auth",
-   "note": "Builder resumed 2026-11-09: merge org/integration, rerun checks, report for independent review."
-  },
   "U1-1-page-preview-coverage": {
    "branch": "org/P1/U1-1-page-preview-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-page-preview-coverage",
@@ -98,16 +92,6 @@
    "branch": "org/P1/U1-1-agent-form-coverage",
    "worktree": "../cantilune-org-worktrees/U1-1-agent-form-coverage",
    "note": "Test-only. No product or threshold changes."
-  },
-  "U1-2": {
-   "branch": "org/P1/U1-2",
-   "worktree": "../cantilune-org-worktrees/U1-2",
-   "note": "Builder started 2026-11-09."
-  },
-  "U1-3": {
-   "branch": "org/P1/U1-3",
-   "worktree": "../cantilune-org-worktrees/U1-3",
-   "note": "Builder started 2026-11-09."
   }
  },
  "parked": {},
@@ -292,7 +276,11 @@
   "2026-11-09 Owner answered the ui-space coverage scope decision: option 1 (widen ratchet to every currently short file, floors only rise, new files stay 100%). U1-1 unparked.",
   "2026-11-09 U1-1 merged (branch org/P1/U1-1): store.ts/SpacePage.tsx splits, unreachable code and uncalled store commands deleted, SpaceDatabaseView at 100%, and coverage ratchet widened to a frozen 100-file list with floors that only rise (new files stay 100%). Reviews: split/deletion review approved in substance; ratchet review approved with no blocking findings (verifier over 112 spec files: 100 listed files meet floors, none reached 100). Lead ran ratchet, verify-coverage-ratchet, run-gates, view-config and database-view specs 360/360 and the space-views snapshot 1/1 on integration. Not run: full test:coverage, a recorded GIF for the client change, independent re-review of the formula-error and SpaceValuePicker follow-up fixes. U1-1-page-preview-coverage and U1-1-agent-form-coverage are unblocked.",
   "2026-11-09 Reconcile: six Space Registry source branches are ancestors of org/integration (merged through space-registry-combined); marked done. Remaining in progress: removed-ai-comment-reply, space-peer-auth, U1-1-page-preview-coverage, U1-1-agent-form-coverage.",
-  "2026-11-09 Started builders: U1-2 (MemberRef), U1-3 (List view), space-peer-auth (merge integration and recheck) and an independent review of the two U1-1-stacked test branches. Not yet started: removed-ai-comment-reply (overlaps space-peer-auth paths), U1-4 (needs U1-2), resident-profile-host, P1-B10, U1-5, U1-6, P1-Q1."
+  "2026-11-09 Started builders: U1-2 (MemberRef), U1-3 (List view), space-peer-auth (merge integration and recheck) and an independent review of the two U1-1-stacked test branches. Not yet started: removed-ai-comment-reply (overlaps space-peer-auth paths), U1-4 (needs U1-2), resident-profile-host, P1-B10, U1-5, U1-6, P1-Q1.",
+  "2026-11-09 space-peer-auth merged: transport-level Space member authentication; 63 vitest unit tests and 21 doc-quick checks passed; independent review approved (READY FOR MERGE); merged into org/integration.",
+  "2026-11-09 U1-2 merged: member property type with MemberRef values and MemberPicker UI; 63 unit tests and 21 doc gates passed with 100% per-file coverage; independent review approved (READY FOR MERGE); merged into org/integration.",
+  "2026-11-09 removed-ai-comment-reply merged: revoked comment reply authority and mention handling on member removal; 144 unit tests, keyless headless snapshot, and full typecheck passed; independent review approved (READY FOR MERGE); merged into org/integration.",
+  "2026-11-09 U1-3 merged: List view renderer with grouping, columns, subtasks, and virtualized windowing; 42 unit tests, i18n, and 21 doc gates passed; independent review approved (READY FOR MERGE); merged into org/integration."
  ],
  "extra": {
   "clock-port-1": {
