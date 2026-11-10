@@ -55,19 +55,11 @@ Memory corrections enforce resident ownership and active intervals in SQLite, re
 <a id="model-experience"></a>
 ## Model Experience
 
-### Resident profile controller
-
-#### What the model sees
-
-The controller is a client-facing remote service exposing `residentProfile` endpoints that registers no model tools or prompts directly. Model turns in resident threads observe fact corrections through updated memory recall and draft charter revisions through staged charter proposal records.
-
-#### Token effect
-
-Zero direct prompt tokens; corrected facts decrease subsequent memory recall token counts while preserving valid history.
+None, as the controller serves human profile requests over Remote RPC and registers no model tools or prompts.
 
 #### KV Cache effect
 
-Model request prefixes stay unchanged until subsequent memory recall or charter updates execute in a resident turn.
+The model request prefix stays unchanged until a resident turn recalls a corrected fact or reads an updated charter.
 
 ## Known Limitations and Deferred Work
 

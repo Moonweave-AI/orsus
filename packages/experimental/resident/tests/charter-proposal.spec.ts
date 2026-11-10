@@ -189,6 +189,17 @@ describe('resident charter proposals', () => {
       { kind: 'human', principal: 'human-user' },
     )).rejects.toMatchObject({ code: 'revision-conflict' })
   })
+
+  it('refuses to draft for an unknown or archived resident', async () => {
+    const host = await bootHost(await makeDisk())
+    const { residents, residentCharters: charters } = host.ctx
+    const human = { kind: 'human', principal: 'human-user' } as const
+    const request = { baseRevision: 1, patch: { purpose: 'New purpose' }, reason: 'Human edit' }
+    await expect(charters.draftCharter(ResidentId('ghost'), request, human)).rejects.toMatchObject({ code: 'not-found' })
+    const resident = await residents.provision(provisionRequest('Ada'), approval)
+    await residents.archive(resident.id, approval)
+    await expect(charters.draftCharter(resident.id, request, human)).rejects.toMatchObject({ code: 'archived' })
+  })
 })
 
 describe('stored charter draft proposer', () => {

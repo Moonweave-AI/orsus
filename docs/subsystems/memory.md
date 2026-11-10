@@ -125,6 +125,8 @@ Time is valid time only: the service has no query for the facts a resident held 
 
 `invalidate(id, at, reason, actor)` sets `invalidAt` to `at`, which may be past or future and must not precede `validFrom`. The first invalidation is kept. A `MemoryWrite` that carries `supersedes` invalidates the named fact at its own `validFrom` in the same step.
 
+`correctFact(resident, fact, at, reason, actor)` is the human correction path. It invalidates the fact only when it belongs to the addressed resident and holds at `at`, in one update, and reports missing, foreign, and already invalid facts with the same `MEMORY_FACT_NOT_FOUND` error. The corrected fact is absent from `recall` and `listCurrent` from `at` on.
+
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */
 type MemoryActor =
@@ -249,6 +251,7 @@ Implementations must honor these semantics:
 - Recall and listing return only the addressed resident's facts. Facts never move between residents.
 - remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact's `validFrom` in the same atomic step.
 - invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
+- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.
 - listCurrent lists facts that hold now in the order of compareListedFacts.
 
 ```ts cordis-catalog
@@ -281,6 +284,18 @@ abstract remember(write: MemoryWrite): Promise<FactId>
  * `MEMORY_FORBIDDEN`; no fact changes.
  */
 abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void>
+
+/**
+ * Withdraw one resident's currently valid fact from recall, enforcing resident fact ownership.
+ * @param resident - resident that owns the fact.
+ * @param fact - fact id to invalidate.
+ * @param at - first instant at which the fact no longer holds.
+ * @param reason - why the fact is withdrawn, recorded with the invalidation.
+ * @param actor - who withdraws it, recorded with the invalidation.
+ * @returns after the invalidation is durable.
+ * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is inactive.
+ */
+abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor, ): Promise<void>
 
 /**
  * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.

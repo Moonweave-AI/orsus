@@ -7,6 +7,7 @@ import { Context } from '@moonweaveai/cordis'
 import Gateway from '@moonweaveai/dsh-api-gateway'
 import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
 import * as Connection from '@moonweaveai/dsh-client-connection'
+import type { Branded } from '@moonweaveai/dsh-brand'
 import { FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import SqliteMemory from '@moonweaveai/dsh-experimental-memory-sqlite'
 import * as residentPlugin from '@moonweaveai/dsh-experimental-resident'
@@ -105,7 +106,7 @@ async function bootHarness() {
     bodyKind: 'prose',
     mediaType: 'text/plain',
   })
-  const alice = await ctx.spaceRegistry.inviteMember(spaceA, null, 'Alice', 'alice', 'pw-alice')
+  const alice = await ctx.spaceRegistry.inviteMember(spaceA, null, 'Alice', 'member', 'pw-alice')
   const loginAlice = await ctx.spaceRegistry.login(spaceA, alice.name, 'pw-alice')
 
   // Grant Alice write & read on pageA
@@ -300,7 +301,7 @@ describe('ResidentProfileController', () => {
 
       // Revoke grant and set page aclMode to restrict
       const domain = ctx.storageDomain.get(spaceDomainSpec.name)!
-      await domain.table('pages').update(pageA.id, p => ({ ...p, aclMode: 'restrict' }))
+      await domain.table('pages').update(pageA.id, (p: unknown) => ({ ...(p as object), aclMode: 'restrict' }))
       await domain.table('grants').delete(`${pageA.id}\0${alice.principalId}`)
 
       const { body } = await invokeRpc(proof, 'getProfile', { residentId: ada.id })
@@ -494,6 +495,35 @@ describe('ResidentProfileController', () => {
       }
     })
 
+    it('pages current facts by cursor and reports scheduled invalidation instants', async () => {
+      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
+      const proof = await bindAlice()
+      const write = async (statement: string, validFrom: string) => await ctx.memory.remember({
+        resident: ada.id,
+        statement,
+        entities: [],
+        validFrom: new Date(validFrom),
+        source: { session: 's1' as never, seq: 1 },
+        trust: 'internal',
+      })
+      const older = await write('Older fact', '2026-11-01')
+      const newer = await write('Newer fact', '2026-11-02')
+      const future = new Date('2099-01-01T00:00:00.000Z')
+      await ctx.memory.invalidate(older, future, 'scheduled', { kind: 'human', principal: 'p' })
+
+      type Page = { items: { id: string; invalidAt?: number; validFrom: number }[]; next?: string }
+      const first = (await invokeRpc(proof, 'listFacts', { residentId: ada.id, limit: 1 })).body
+      expect(first.result.ok).toBe(true)
+      const firstPage = (first.result as { value: Page }).value
+      expect(firstPage.items.map(item => item.id)).toEqual([newer])
+      expect(firstPage.next).toBe(newer)
+
+      const second = (await invokeRpc(proof, 'listFacts', { residentId: ada.id, limit: 1, after: firstPage.next })).body
+      const secondPage = (second.result as { value: Page }).value
+      expect(secondPage.items).toMatchObject([{ id: older, validFrom: Date.parse('2026-11-01'), invalidAt: future.getTime() }])
+      expect(secondPage.next).toBeUndefined()
+    })
+
     it('lists current facts with default limit', async () => {
       const { bindAlice, invokeRpc, ada } = await bootHarness()
       const proof = await bindAlice()
@@ -519,7 +549,7 @@ describe('ResidentProfileController', () => {
       ac.abort()
       await expect(controller.getProfile({ residentId: ada.id }, ac.signal)).rejects.toThrow()
       await expect(controller.listFacts({ residentId: ada.id }, ac.signal)).rejects.toThrow()
-      await expect(controller.correctFact({ residentId: ada.id, factId: 'f1', reason: 'r' }, ac.signal)).rejects.toThrow()
+      await expect(controller.correctFact({ residentId: ada.id, factId: FactId('f1'), reason: 'r' }, ac.signal)).rejects.toThrow()
       await expect(controller.draftCharter({ residentId: ada.id, baseRevision: 1, patch: {}, reason: 'r' }, ac.signal)).rejects.toThrow()
     })
   })
@@ -689,8 +719,8 @@ describe('ResidentProfileController', () => {
         accountId: null,
       } as never)
       vi.spyOn(ctx.spaceRegistry, 'listMembers').mockReturnValue([{
-        spaceId: ada.charter.personaPage.spaceId,
-        principalId: 'agent-principal' as never,
+        spaceId: ada.charter.personaPage.spaceId as Branded<'SpaceId'>,
+        principalId: 'agent-principal' as Branded<'SpacePrincipalId'>,
         status: 'active',
         role: 'member',
       }] as never)
@@ -698,8 +728,8 @@ describe('ResidentProfileController', () => {
       const fakePeer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
       const boundPeer = {
         kind: 'space-member' as const,
-        spaceId: ada.charter.personaPage.spaceId,
-        principalId: 'agent-principal' as never,
+        spaceId: ada.charter.personaPage.spaceId as Branded<'SpaceId'>,
+        principalId: 'agent-principal' as Branded<'SpacePrincipalId'>,
       }
       vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue(boundPeer)
 
@@ -722,8 +752,8 @@ describe('ResidentProfileController', () => {
       const fakePeer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
       vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue({
         kind: 'space-member',
-        spaceId: ada.charter.personaPage.spaceId,
-        principalId: alice.principalId,
+        spaceId: ada.charter.personaPage.spaceId as Branded<'SpaceId'>,
+        principalId: alice.principalId as Branded<'SpacePrincipalId'>,
       })
       const callCtx = ctx.extend({
         invocation: {
@@ -744,8 +774,8 @@ describe('ResidentProfileController', () => {
       const fakePeer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
       vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue({
         kind: 'space-member',
-        spaceId: ada.charter.personaPage.spaceId,
-        principalId: alice.principalId,
+        spaceId: ada.charter.personaPage.spaceId as Branded<'SpaceId'>,
+        principalId: alice.principalId as Branded<'SpacePrincipalId'>,
       })
       const callCtx = ctx.extend({
         invocation: {

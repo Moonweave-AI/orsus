@@ -125,6 +125,8 @@ interface RecallSpec {
 
 `invalidate(id, at, reason, actor)` 把 `invalidAt` 设为 `at`；`at` 可以在过去或未来，但不得早于 `validFrom`。首次失效会被保留。携带 `supersedes` 的 `MemoryWrite` 会在同一步骤中，于自身的 `validFrom` 使被指明的事实失效。
 
+`correctFact(resident, fact, at, reason, actor)` 是人工纠正路径。仅当事实属于被指明的常驻 agent 且在 `at` 时仍然成立时，它才在一次更新中使该事实失效；缺失、属于其他常驻 agent 以及已失效的事实都以同一个 `MEMORY_FACT_NOT_FOUND` 错误报告。被纠正的事实自 `at` 起不再出现在 `recall` 和 `listCurrent` 中。
+
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */
 type MemoryActor =
@@ -249,6 +251,7 @@ Implementations must honor these semantics:
 - Recall and listing return only the addressed resident's facts. Facts never move between residents.
 - remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact's `validFrom` in the same atomic step.
 - invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
+- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.
 - listCurrent lists facts that hold now in the order of compareListedFacts.
 
 ```ts cordis-catalog
@@ -281,6 +284,18 @@ abstract remember(write: MemoryWrite): Promise<FactId>
  * `MEMORY_FORBIDDEN`; no fact changes.
  */
 abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void>
+
+/**
+ * Withdraw one resident's currently valid fact from recall, enforcing resident fact ownership.
+ * @param resident - resident that owns the fact.
+ * @param fact - fact id to invalidate.
+ * @param at - first instant at which the fact no longer holds.
+ * @param reason - why the fact is withdrawn, recorded with the invalidation.
+ * @param actor - who withdraws it, recorded with the invalidation.
+ * @returns after the invalidation is durable.
+ * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is inactive.
+ */
+abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor, ): Promise<void>
 
 /**
  * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.

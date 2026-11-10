@@ -528,6 +528,15 @@ describe('idle close', () => {
     expect(list).toHaveLength(2)
     expect(list.map(t => t.topicKey)).toEqual(expect.arrayContaining(['feature/a', 'main']))
   })
+
+  it('omits thread records of other residents from the projection', async () => {
+    const host = await bootHost(await makeDisk())
+    const ada = await provisioned(host)
+    const other = (await host.ctx.residents.provision(provisionRequest('Bo', { charter: charterDraft() }), approval)).id
+    await host.ctx.residents.openThread(other, TopicKey('main'))
+    expect(host.ctx.residents.threads(ada)).toEqual([])
+    expect(host.ctx.residents.threads(other)).toHaveLength(1)
+  })
 })
 
 async function waitFor(condition: () => boolean): Promise<void> {

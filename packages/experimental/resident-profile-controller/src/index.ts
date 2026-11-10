@@ -5,8 +5,9 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { MemoryError, type MemoryActor, type MemoryFact, type MemoryPage } from '@moonweaveai/dsh-experimental-memory'
-import { CharterRevisionConflict, type ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import { FactId, MemoryError, type MemoryActor, type MemoryFact } from '@moonweaveai/dsh-experimental-memory'
+import { CharterRevisionConflict, type CharterPatch, ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import type SpaceRegistry from '@moonweaveai/dsh-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import {
@@ -23,6 +24,8 @@ import type {
   DraftCharterResult,
   GetProfileRequest,
   ListFactsRequest,
+  ResidentFactPage,
+  ResidentFactView,
   ResidentProfileView,
 } from './types.ts'
 
@@ -77,13 +80,19 @@ export class ResidentProfileController extends TypertRemoteService {
    * @returns Paged memory facts.
    */
   @Remote
-  async listFacts(request: ListFactsRequest, signal?: AbortSignal): Promise<MemoryPage<MemoryFact>> {
+  async listFacts(request: ListFactsRequest, signal?: AbortSignal): Promise<ResidentFactPage> {
     signal?.throwIfAborted()
     const { resident } = this.authorize(request, 'read')
     const limit = typeof request.limit === 'number' && Number.isSafeInteger(request.limit) && request.limit > 0
       ? request.limit
       : 20
-    return await this.ctx.memory.listCurrent(resident.id, { limit, after: request.after })
+    const page = await this.ctx.memory.listCurrent(
+      resident.id,
+      request.after === undefined ? { limit } : { limit, after: FactId(request.after) },
+    )
+    return page.next === undefined
+      ? { items: page.items.map(factView) }
+      : { items: page.items.map(factView), next: page.next }
   }
 
   /**
@@ -102,10 +111,10 @@ export class ResidentProfileController extends TypertRemoteService {
     const hostTime = new Date()
     const actor: MemoryActor = { kind: 'human', principal: member.principalId }
     try {
-      await this.ctx.memory.correctFact(resident.id, request.factId, hostTime, request.reason, actor)
+      await this.ctx.memory.correctFact(resident.id, FactId(request.factId), hostTime, request.reason, actor)
     } catch (error: unknown) {
       if (error instanceof MemoryError && error.code === 'MEMORY_FACT_NOT_FOUND') {
-        throw factNotFound(resident.id, request.factId)
+        throw factNotFound(resident.id, FactId(request.factId))
       }
       throw error
     }
@@ -135,7 +144,7 @@ export class ResidentProfileController extends TypertRemoteService {
         resident.id,
         {
           baseRevision: request.baseRevision,
-          patch: request.patch,
+          patch: request.patch as CharterPatch,
           reason: request.reason,
         },
         proposer,
@@ -151,7 +160,7 @@ export class ResidentProfileController extends TypertRemoteService {
   }
 
   private authorize(
-    request: { readonly residentId: ResidentId },
+    request: { readonly residentId: string },
     action: 'read' | 'write',
   ): { readonly member: VerifiedSpaceMember; readonly resident: ResidentView } {
     if (typeof request.residentId !== 'string') {
@@ -170,9 +179,9 @@ export class ResidentProfileController extends TypertRemoteService {
 
     assertNotForgedActor(request, member.principalId)
 
-    const resident = this.ctx.residents.get(request.residentId)
+    const resident = this.ctx.residents.get(ResidentId(request.residentId))
     if (resident === undefined) {
-      throw residentNotFound(request.residentId)
+      throw residentNotFound(ResidentId(request.residentId))
     }
 
     const personaPage = resident.charter.personaPage
@@ -180,25 +189,38 @@ export class ResidentProfileController extends TypertRemoteService {
       throw forbidden('resident persona page does not belong to the authenticated Space')
     }
 
-    const activeMember = this.ctx.spaceRegistry.listMembers(member.spaceId)
+    const registry: SpaceRegistry = this.ctx.spaceRegistry
+    const activeMember = registry.listMembers(member.spaceId)
       .find(item => item.principalId === member.principalId && item.status === 'active')
     if (activeMember === undefined) {
       throw forbidden('caller is not an active member of this Space')
     }
 
-    const principal = this.ctx.spaceRegistry.getPrincipal(member.principalId)
+    const principal = registry.getPrincipal(member.principalId)
     if (principal === undefined || !['local-user', 'account'].includes(principal.kind)) {
       throw forbidden('caller is not an active human Space principal')
     }
 
     try {
-      this.ctx.spaceRegistry.assertPageAction(personaPage.pageId, member.principalId, action)
+      registry.assertPageAction(personaPage.pageId, member.principalId, action)
     } catch (error: unknown) {
       throw forbidden(error instanceof Error ? error.message : 'persona page access denied')
     }
 
     return { member, resident }
   }
+}
+
+function factView(fact: MemoryFact): ResidentFactView {
+  const view = {
+    id: fact.id,
+    statement: fact.statement,
+    entities: [...fact.entities],
+    validFrom: fact.validFrom.getTime(),
+    source: { session: fact.source.session, seq: fact.source.seq },
+    trust: fact.trust,
+  }
+  return fact.invalidAt === undefined ? view : { ...view, invalidAt: fact.invalidAt.getTime() }
 }
 
 function assertNotForgedActor(request: object, principalId: string): void {
