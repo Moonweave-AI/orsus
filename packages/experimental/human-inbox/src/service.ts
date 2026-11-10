@@ -97,12 +97,12 @@ export class HumanInboxProvider implements HumanInboxService {
 
   /** @inheritDoc */
   decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<InboxItem> {
-    const decider = structuredClone(actor)
+    const decider = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
     return this.serial(async () => {
       const settled = await this.domain.transaction((tx) => {
         const item = tx.table('items').get(id)
         if (item === undefined) throw new InboxItemNotFound(id)
-        if (decider.kind !== 'human' || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)
+        if (decider === undefined || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)
         if (item.state !== 'open') throw new InboxItemNotOpen(id, item.state)
         const now = this.options.clock.now().getTime()
         if (item.expiresAt !== undefined && item.expiresAt <= now) {

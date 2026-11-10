@@ -11,7 +11,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ApprovalRef, MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import * as moduleAsPlugin from '../src/index.ts'
 import {
@@ -224,6 +224,22 @@ describe('decide', () => {
     ])
     expect(inbox.audit(item.id)[1]).toMatchObject({ seq: 2, note: 'looks right', at: h.clock.now().getTime() })
     expect(changes).toEqual([{ type: 'decided', item: settled }])
+  })
+
+  it('captures only the human identity at decision submission and writes no extra actor fields', async () => {
+    const item = await inbox.post(draft())
+    const actor = {
+      kind: 'human', principal: 'alice', at: h.clock.now(), requestId: 'upstream-request', release: vi.fn(),
+    } satisfies ApprovalRef & { release(): void }
+    const deciding = inbox.decide(item.id, 'approved', actor, 'checked')
+    actor.principal = 'bob'
+    await expect(deciding).resolves.toMatchObject({ state: 'approved' })
+
+    const entry = {
+      seq: 2, itemId: item.id, action: 'approved', actor: alice, at: h.clock.now().getTime(), note: 'checked',
+    }
+    expect(inbox.audit(item.id)[1]).toEqual(entry)
+    expect(h.media.records('inbox_item', 'inbox_audit')['000000000002']).toEqual(entry)
   })
 
   it('records a rejection in the audit', async () => {
