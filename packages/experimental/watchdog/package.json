@@ -1,0 +1,85 @@
+{
+  "name": "@moonweaveai/dsh-experimental-watchdog",
+  "description": "Watchdog: independent monitor process and restricted Host control interface for liveness, stuck turns, repeated calls, and spend",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/watchdog"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./monitor": {
+      "types": "./lib/types/monitor.d.ts",
+      "default": "./lib/monitor.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/monitor.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-sdk-client": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-api-remote-access": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-agent": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-api-remote-access": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-duty": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-api-gateway": "workspace:*",
+    "@moonweaveai/dsh-api-remote-access": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-host-webserver": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

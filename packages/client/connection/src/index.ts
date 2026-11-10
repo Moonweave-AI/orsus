@@ -12,6 +12,9 @@ import { bridge, DEFAULT_MAX_REQUEST_BODY_BYTES } from './http-bridge.ts'
 import { assertTrustedAuthority } from './api-request-trust.ts'
 import { BrowserAuth } from './browser-auth.ts'
 import { HostConnectionService } from './rpc-host.ts'
+
+export { createWebConnectionRpc } from './client/rpc.ts'
+export { isLoopbackHostname } from './loopback-hostname.ts'
 import { ConnectionRecoveryConfigSchema, resolveConnectionConfig, type ConnectionRecoveryConfig } from './recovery-config.ts'
 
 export type {
@@ -22,6 +25,7 @@ export type {
   ConnectionFetchRoute,
   ConnectionUnaryPeer,
   ConnectionUnaryPeerResolver,
+  ConnectionStandaloneUnaryResolver,
   ConnectionIndexRequest,
   ConnectionIndexResponse,
   ConnectionRpcEndpointMatcher,
@@ -150,6 +154,18 @@ export async function apply(ctx: Context, config?: ConnectionConfig): Promise<vo
       kind: 'prefix',
       path: API_PATH,
       handler: async (req, res) => {
+        const standalone = connection.admitStandaloneUnary(req)
+        if (standalone !== undefined) {
+          if ('rejection' in standalone) {
+            res.writeHead(standalone.rejection)
+            res.end()
+            return
+          }
+          // The scoped credential is consumed at admission and stays out of request events.
+          delete req.headers.authorization
+          await bridge(req, res, standalone.handler, standalone.peer, Math.min(maxRequestBodyBytes, 64 * 1024))
+          return
+        }
         const admission = connection.admit(req)
         if ('rejection' in admission) {
           res.writeHead(admission.rejection)

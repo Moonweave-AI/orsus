@@ -1,0 +1,128 @@
+---
+description: "Independent watchdog for resident work: a separate monitor process detects Host outages, stuck turns, repeated tool calls, and runaway spend, and acts only through a restricted control interface."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-watchdog
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses admissions for an over-spending resident, requests an autonomy cap after too many external sends, and records accepted interventions as `watchdog_incident` entries. The Host side, `ctx.watchdog`, offers read-only queries and five control operations. The monitor receives Session identifiers, timing, and tool digests. It cannot read message content, access credentials, or append Session events through this service.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### Mount the Host side
+
+Mount the plugin in a Host profile with Connection and Gateway. Set `DSH_WATCHDOG_TOKEN` to 32 random bytes encoded as lowercase hexadecimal, and set `DSH_WATCHDOG_TOKEN_EXPIRES_AT` to the future expiry in Unix milliseconds, within 24 days. Unload the Host watchdog plugin to revoke the current credential immediately. To rotate, start the Host plugin and monitor with a new token and set its expiry on the Host.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-watchdog'
+  config:
+    externalSendTools: [send_email]
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `externalSendTools` | `[]` | Tool names counted as external sends. |
+| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Environment variable that holds the dedicated credential. |
+| `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |
+
+### Run the monitor
+
+The monitor is a separate process launched by the [watchdog profile](../watchdog-profile/README.md) with `dsh`. It mounts `@moonweaveai/dsh-experimental-watchdog/monitor`, which injects no Host service.
+
+| Field | Default | Rule |
+|---|---|---|
+| `hostHeartbeatTimeoutSeconds` | `60` | No Host heartbeat for this long: record a `host-heartbeat-missing` incident once per outage. |
+| `stuckTurnMinutes` | `30` | A turn without events for this long is cancelled (`turn-stuck`). |
+| `loopRepeatThreshold` | `4` | The same tool with an identical argument digest this many times in one turn cancels the turn (`loop-repeat-threshold`). |
+| `breakerWindowMinutes` | `15` | A resident whose recorded cost in the window exceeds `dailyCostLimitUsd * window / 1440` has admissions paused (`spending-rate-breaker`). |
+| `externalSendRateLimit` | `5` | External sends in the last minute above this clamp the resident to level 1, or cancel the turn when no resident is known (`external-send-rate`). |
+| `checkIntervalSeconds` | `5` | Time between passes. |
+| `restartOnHeartbeatTimeout` | `false` | Send the monitor process `SIGTERM` after an outage so its supervisor restarts it. |
+| `hostUrl` | `http://127.0.0.1:3080` | Loopback origin of the Host Gateway. |
+| `requestTimeoutSeconds` | `10` | Deadline of one Host request. |
+| `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Environment variable that holds the token. |
+
+### Host service
+
+`ctx.watchdog` implements the eight methods exposed by the restricted `watchdog.*` Remote namespace.
+
+| Method | Effect |
+|---|---|
+| `heartbeat()` | Liveness and the Host clock. |
+| `queryActiveTurns()` | Running turns with last-event time, tool names with SHA-256 digests of their arguments, and external-send counts. |
+| `queryBudgetRates({ windowMinutes })` | Cost in the window against the daily cost budget, per resident. |
+| `cancelTurn({ sessionId, turnId })` | Cancel the exact observed turn and keep the Agent inbox. A stale observation returns `accepted: false`. |
+| `freezeThread({ threadId })` | Persist the freeze and emit `watchdog/thread-frozen` for thread owners. |
+| `pauseAdmissions({ target })` | Call `ctx.duties.pause` as the `watchdog` actor. |
+| `lowerAutonomy({ residentId })` | Persist a level-1 cap and emit `watchdog/autonomy-lowered`. |
+| `notify({ item })` | Persist an incident in the `watchdog_incident` domain and emit `watchdog/alert`. |
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals</summary>
+
+The Host plugin subscribes to `session/event` and keeps one entry per running turn. The entry stores the last event time and, per tool call, the name and a SHA-256 digest of the arguments, so the monitor compares calls without receiving their content. `TurnTracker` starts empty: a turn already running when the Host starts is first seen at its next `turn/start`.
+
+The SDK calls `POST /api/watchdog/<method>` over loopback. Connection checks the dedicated bearer in constant time and reserves those eight unary routes for a private Host Peer. Gateway rechecks its endpoint grant and currentness before dispatch. The controller requires that same private Peer. Requests authenticated as the browser owner cannot enter the controller, and the watchdog credential grants no other Host endpoints. Request bodies are limited to 64 KiB.
+
+The monitor runs one pass per interval. It probes the heartbeat first; while the Host is down it skips the other queries and records one incident per outage, because the Host cannot store it, through the `onIncident` log line. The monitor reports control request errors and retries failed or declined interventions on the next pass if the rule still applies. It records accepted interventions and suppresses repeats until the turn or resident leaves the offending state. Rules are pure functions in `rules.ts`. `evaluateGoalHijack` and `evaluateRogueAgent` implement the first half of the ADV-01 and ADV-10 checks; no monitor pass calls them yet.
+
+Incidents live in the `watchdog_incident` storage domain (version 1) with the tables `watchdog_incidents`, `frozen_threads`, and `autonomy_caps`.
+
+</details>
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Watchdog profile](../watchdog-profile/README.md) launches the monitor.
+- [Duty](../duty/README.md) provides `pause` and the cost ledger.
+- [Resident](../resident/README.md) provides charters and budgets.
+- [Connection](../../client/connection/README.md) admits the restricted unary Peer.
+
+<a id="model-experience"></a>
+## Model Experience
+
+None, as the watchdog adds no prompt, tool, or message to a model request.
+
+#### KV Cache effect
+
+The package adds no request tokens, so it neither extends nor invalidates a reusable prefix.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+These are current package constraints, not a task backlog:
+
+- **Alerts need an inbox consumer.** `watchdog/alert` carries the incident; nothing in this package posts it to an inbox.
+- **Cap and freeze consumers.** Autonomy enforcement and thread owners must honor `watchdog/autonomy-lowered` and `watchdog/thread-frozen`; this package persists and announces them.
+- **Restart is a signal.** `restartOnHeartbeatTimeout` sends `SIGTERM`; a supervisor must restart the process.
+- **Resident attribution.** Turns carry no resident id yet, so an external-send breach cancels the turn.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

@@ -1,6 +1,7 @@
 /** Host registry and HTTP adapter for generic Connection RPC channels. */
 
 import { Context, Service } from '@moonweaveai/cordis'
+import type { IncomingMessage } from 'node:http'
 import type { WebRoute } from '@moonweaveai/dsh-host-webserver'
 import { peerUnaryRestriction, type PeerId, type PeerScope } from '@moonweaveai/dsh-typert-protocol'
 import type { ConnectionInteractions } from './connect-protocol.ts'
@@ -11,6 +12,7 @@ import {
 } from './rpc.ts'
 import { clientRequestSchema } from './rpc-schema.ts'
 import { bridge } from './http-bridge.ts'
+import { isLoopbackHostname } from './loopback-hostname.ts'
 import { isRemoteAuthority, isTrustedApiRequest } from './api-request-trust.ts'
 import { API_PATH } from './api-path.ts'
 import type { BrowserAuth } from './browser-auth.ts'
@@ -30,6 +32,7 @@ import type {
   ConnectionRpcResult,
   ConnectionRequestRejection,
   ConnectionTrustRequest,
+  ConnectionStandaloneUnaryResolver,
   ConnectionUnaryPeer,
   ConnectionUnaryPeerResolver,
   HostConnectionHandle,
@@ -53,6 +56,10 @@ interface ConnectionRpcInterceptor {
 interface UnaryFetchHandler extends ConnectionFetchHandler {
   fetch(request: Request, peer: PeerScope, scope?: ConnectionUnaryPeer): Promise<Response>
 }
+
+type StandaloneUnaryAdmission =
+  | { readonly peer: PeerScope; readonly handler: ConnectionFetchHandler }
+  | { readonly rejection: 401 | 403 | 404 }
 
 interface RegisteredFetchRoute {
   readonly methods: ReadonlySet<string>
@@ -83,6 +90,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   private readonly interceptors = new Map<string, ConnectionRpcInterceptor>()
   private readonly fetchRoutes = new Map<string, RegisteredFetchRoute>()
   private readonly unaryPeerResolvers = new Map<string, ConnectionUnaryPeerResolver>()
+  private readonly standaloneUnaryResolvers = new Map<string, ConnectionStandaloneUnaryResolver>()
 
   readonly allowsRemoteAuthorities: boolean
 
@@ -116,7 +124,10 @@ export class HostConnectionService extends Service implements HostConnectionHand
       handle: (channel, handler) => this.register(owner, channel, handler),
       intercept: (channel, matches, handler) =>
         this.registerInterceptor(owner, channel, matches, handler),
-      scopeUnaryPeer: (endpoints, resolve) => this.registerUnaryPeerResolver(owner, endpoints, resolve),
+      scopeUnaryPeer: (endpoints, resolve) =>
+        this.registerUnaryPeerResolver(owner, endpoints, resolve, this.unaryPeerResolvers),
+      scopeStandaloneUnaryPeer: (endpoints, resolve) =>
+        this.registerUnaryPeerResolver(owner, endpoints, resolve, this.standaloneUnaryResolvers),
     }
   }
 
@@ -143,6 +154,44 @@ export class HostConnectionService extends Service implements HostConnectionHand
     const id = this.browserAuth.authenticateApi(request, secure)
     const record = id === undefined ? undefined : this.peers.get(id)
     return record === undefined ? { rejection: 401 } : { peer: record.peer }
+  }
+
+  /**
+   * Authenticate a reserved standalone route before the browser-owner carrier.
+   * @param request - incoming request with the actual socket's remote address.
+   * @returns admission for a reserved route, or undefined for ordinary browser/API handling.
+   */
+  admitStandaloneUnary(request: IncomingMessage): StandaloneUnaryAdmission | undefined {
+    const target = request.url ?? '/'
+    const queryStart = target.indexOf('?')
+    const endpoint = endpointFromPath(API_PATH, queryStart < 0 ? target : target.slice(0, queryStart))
+    const resolve = endpoint === undefined ? undefined : this.standaloneUnaryResolvers.get(endpoint)
+    if (endpoint === undefined || resolve === undefined) return undefined
+    const address = request.socket.remoteAddress?.replace(/^::ffff:/, '')
+    if (!this.isTrusted(request) || address === undefined
+      || (address !== '::1' && !isLoopbackHostname(address))) return { rejection: 403 }
+    if (request.method !== 'POST' || queryStart >= 0) return { rejection: 404 }
+    if (this.disposed) return { rejection: 401 }
+    const binding = resolve(request.headers.authorization)
+    if (binding === undefined || !binding.isCurrent()
+      || binding.peer.signal.aborted || peerUnaryRestriction(binding.peer)?.(endpoint) !== true) return { rejection: 401 }
+    const scope: ConnectionUnaryPeer = {
+      peer: binding.peer,
+      isCurrent: () => this.standaloneUnaryResolvers.get(endpoint) === resolve && binding.isCurrent(),
+    }
+    const interceptor = this.interceptors.get(API_PATH)
+    if (interceptor === undefined || !interceptor.matches(endpoint)) return { rejection: 404 }
+    return {
+      peer: scope.peer,
+      handler: {
+        requestBodyMode: interceptor.fetchHandler.requestBodyMode,
+        async fetch(request) {
+          const response = await interceptor.fetchHandler.fetch(request, scope.peer, scope)
+          response.headers.set('cache-control', 'no-store')
+          return response
+        },
+      },
+    }
   }
 
   /** Create one in-process Peer owned by the Context that read this service. */
@@ -224,6 +273,10 @@ export class HostConnectionService extends Service implements HostConnectionHand
       fetch: (request, peer) => {
         if (peerUnaryRestriction(peer) !== undefined) return Promise.resolve(new Response('forbidden', { status: 403 }))
         const pathname = new URL(request.url).pathname
+        const endpoint = endpointFromPath(channel, pathname)
+        if (endpoint !== undefined && this.standaloneUnaryResolvers.has(endpoint)) {
+          return Promise.resolve(new Response('forbidden', { status: 403 }))
+        }
         const route = this.fetchRoutes.get(pathname)
         if (route?.methods.has(request.method) === true) {
           // Exact routes bypass Gateway access checks, so only the owner reaches them.
@@ -231,7 +284,6 @@ export class HostConnectionService extends Service implements HostConnectionHand
           if (peer.principal.kind !== 'owner') return Promise.resolve(new Response('forbidden', { status: 403 }))
           return route.fetch(request)
         }
-        const endpoint = endpointFromPath(channel, pathname)
         const interceptor = this.interceptors.get(channel)
         if (endpoint === undefined || interceptor === undefined || !interceptor.matches(endpoint)) {
           return Promise.resolve(new Response('not found', { status: 404 }))
@@ -247,21 +299,23 @@ export class HostConnectionService extends Service implements HostConnectionHand
     }
   }
 
-  private registerUnaryPeerResolver(
+  private registerUnaryPeerResolver<Resolver>(
     owner: Context,
     endpoints: readonly string[],
-    resolve: ConnectionUnaryPeerResolver,
+    resolve: Resolver,
+    registry: Map<string, Resolver>,
   ): () => Promise<void> {
     const owned = new Set(endpoints)
     return owner.effect(() => {
       for (const endpoint of owned) {
-        if (endpointFromPath(API_PATH, `${API_PATH}/${endpoint}`) === undefined || this.unaryPeerResolvers.has(endpoint)) {
+        if (endpointFromPath(API_PATH, `${API_PATH}/${endpoint}`) === undefined || this.unaryPeerResolvers.has(endpoint)
+          || this.standaloneUnaryResolvers.has(endpoint)) {
           throw new Error(`connection: invalid or already scoped endpoint ${JSON.stringify(endpoint)}`)
         }
       }
-      for (const endpoint of owned) this.unaryPeerResolvers.set(endpoint, resolve)
+      for (const endpoint of owned) registry.set(endpoint, resolve)
       return () => {
-        for (const endpoint of owned) this.unaryPeerResolvers.delete(endpoint)
+        for (const endpoint of owned) registry.delete(endpoint)
       }
     }, 'client-connection: shared unary Peer resolver')
   }
