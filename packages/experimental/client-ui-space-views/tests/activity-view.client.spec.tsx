@@ -22,7 +22,7 @@ const view: SpaceViewOwnerProps['view'] = {
 }
 
 const activity: NonNullable<SpaceViewOwnerProps['activity']> = {
-  spaceId: 'space', actorId: 'viewer', members: [], actorKinds: new Map(), avatars: {}, onRetry: vi.fn(), saveFilters: vi.fn(),
+  spaceId: 'space', actorId: 'viewer', members: [], actorKinds: {}, avatars: {}, onRetry: vi.fn(), saveFilters: vi.fn(),
 }
 const onOpen = vi.fn()
 

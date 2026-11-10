@@ -38,7 +38,7 @@ export interface SpaceActivityContext {
   readonly actorId: string
   readonly members: readonly TeamMember[]
   /** Actor categories already available in the viewer's Space directory, including inactive members. */
-  readonly actorKinds: ReadonlyMap<string, 'human' | 'agent'>
+  readonly actorKinds: Readonly<Record<string, 'human' | 'agent'>>
   readonly avatars: Readonly<Record<string, string>>
   readonly onRetry: () => void
   readonly saveFilters: (filters: ActivityViewConfig) => Promise<boolean>

@@ -8,6 +8,7 @@ import { teamMembers } from '@moonweaveai/dsh-space/types'
 import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
 import type { ActivityViewConfig, TeamActivity, TeamMember } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
+import type { SpaceActivityContext } from './SpaceViewSlot.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
 import { SpaceActivityFilters } from './SpaceActivityFilters.tsx'
 import { teamActivityText } from './team-presentation.ts'
@@ -30,13 +31,14 @@ export function SpaceTeamActivity({ spaceId, actorId, memberId, filters, actorKi
   readonly actorId: string
   readonly memberId: string | undefined
   readonly filters?: ActivityViewConfig
-  readonly actorKinds?: ReadonlyMap<string, 'human' | 'agent'>
+  readonly actorKinds?: SpaceActivityContext['actorKinds']
   readonly saveFilters?: (filters: ActivityViewConfig) => Promise<boolean>
 }) {
   const options = memberId === undefined ? {} : { memberId }
   const nextAddress = (cursor: string): string => teamAddress(spaceId, actorId, 'activity', { ...options, cursor })
   const address = teamAddress(spaceId, actorId, 'activity', options)
-  const matches = filters === undefined ? undefined : (item: TeamActivity) => matchesActivity(item, filters, actorKinds?.get(item.actorId))
+  const matches = filters === undefined ? undefined : (item: TeamActivity) => matchesActivity(item, filters,
+    actorKinds !== undefined && Object.hasOwn(actorKinds, item.actorId) ? actorKinds[item.actorId] : undefined)
   return <div className={css.feed}>
     {filters === undefined || saveFilters === undefined ? null : <SpaceActivityFilters key={address} filters={filters}
       members={props.members} t={props.t} save={saveFilters} />}

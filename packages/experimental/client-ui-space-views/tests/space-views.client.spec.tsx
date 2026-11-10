@@ -90,13 +90,15 @@ describe('Space views browser plugin', () => {
       const reopened = host.space.snapshot(space.id, 'owner').views.find(view => view.id === saved.id)!
       const timeline = vi.fn((_props: PropsRuntime<'space.activity.timeline'>) => <p>Authorized activity</p>)
       runtime.slots.register({ name: 'space.activity.timeline' }, timeline)
-      const activity = { spaceId: space.id, actorId: 'owner', members: [], actorKinds: new Map(), avatars: {},
+      const activity = { spaceId: space.id, actorId: 'owner', members: [], actorKinds: { 'former-agent': 'agent' } as const, avatars: {},
         onRetry: vi.fn(), saveFilters: vi.fn() }
       const selected = { ...owner('activity'), view: reopened, activity }
       const slot = runtime.renderSlot('space.database.view', { ...owner('table'), view: table })
       slot.update(selected)
       expect(slot.view.getByText('Authorized activity')).toBeTruthy()
-      expect(timeline.mock.calls[0]?.[0]).toMatchObject({ filters: config, viewId: saved.id, openPage: selected.onOpen })
+      const timelineProps = timeline.mock.calls[0]?.[0]
+      expect(timelineProps).toMatchObject({ filters: config, viewId: saved.id, openPage: selected.onOpen })
+      expect(JSON.stringify(timelineProps?.actorKinds)).toBe('{"former-agent":"agent"}')
     } finally {
       await host.dispose()
     }

@@ -662,7 +662,7 @@ export function SpacePage({
                         spaceId: page.spaceId,
                         actorId: screen.actorId ?? 'owner',
                         members: snapshot === null ? [] : teamMembers(snapshot),
-                        actorKinds: new Map(snapshot?.principals.flatMap(principal => principal.kind === 'automation'
+                        actorKinds: Object.fromEntries((snapshot?.principals ?? []).flatMap(principal => principal.kind === 'automation'
                           ? [] : [[principal.id, principal.kind === 'agent' ? 'agent' : 'human'] as const])),
                         avatars: screen.avatars,
                         onRetry: () => { void store.refresh() },

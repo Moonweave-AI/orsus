@@ -73,7 +73,7 @@ it('filters action and actor across older pages and hides retained rows when acc
   const openPage = vi.fn()
   const onRetry = vi.fn()
   const members = [member('agent', 'ai')]
-  const actorKinds = new Map([['agent', 'agent'], ['person', 'human']] as const)
+  const actorKinds = { agent: 'agent', person: 'human' } as const
   const view = (actors: ActivityViewConfig['actors']) => <SpaceTeamActivity spaceId="space" actorId="viewer" memberId={undefined}
     members={members} actorKinds={actorKinds} avatars={{}} t={key => en[key]} filters={{ actions: ['create-page'], actors }} useResource={readResource}
     openPage={openPage} onRetry={onRetry} />
