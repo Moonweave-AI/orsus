@@ -196,7 +196,9 @@ export class DutyTriage {
         if (isolated?.agent.session === session && isolated.turn !== undefined) this.observe(isolated.turn, event)
       }),
     ]
-    this.disposeListeners = ctx.effect(function* () { yield* listeners }, 'duty.triage-listeners')
+    this.disposeListeners = () => {
+      for (const dispose of listeners) dispose()
+    }
   }
 
   /** Enqueue candidates and settle them in input order, including explicit queue rejection. */

@@ -12,7 +12,7 @@ import type { MemoryItem, MemoryService } from '@moonweaveai/dsh-experimental-me
 import {
   Config, createDutyPlugin, apply, DutyError, DutyServiceImpl,
   TriggerEventId, checkQuietHours, parseCronExpression, parseCronField, deriveTopicKey,
-  routeTriggerEvent, evaluateAdmissionCheck,
+  routeTriggerEvent, evaluateAdmissionCheck, executeAdmission,
   type TriggerEvent, type TriggerSource, type TriageCandidate, type TriageDecision,
 } from '../src/index.ts'
 import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
@@ -1503,5 +1503,43 @@ describe('Duty Admission Subsystem', () => {
 
     // Unload / dispose context
     await freshCtx.fiber.dispose()
+  })
+
+  it('derives topic key when explicitTopicKey is undefined in executeAdmission', async () => {
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-exec-derived'),
+      kind: 'feed',
+      origin: { source: 'test' },
+      trust: 'verified',
+      dedupeKey: 'exec-derived-1',
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Telemetry test' }],
+      targets: [residentA],
+    }
+    const duty = createDummyDuty(dutyWatch)
+    const decision = await executeAdmission(event, residentA, duty, undefined, ctx.residents)
+    expect(decision.decision).toBe('activated')
+    expect(decision.topicKey).toBe('duty:duty-watch:duty-watch')
+  })
+
+  it('ignores targets when residents.get throws in routeTriggerEvent', () => {
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-route-throw'),
+      kind: 'feed',
+      origin: { source: 'test' },
+      trust: 'verified',
+      dedupeKey: 'route-throw-1',
+      occurredAt: clock.now(),
+      payload: [],
+      targets: [residentA],
+    }
+    const throwingResidents: ResidentService = {
+      ...ctx.residents,
+      get: () => {
+        throw new Error('Resident missing')
+      },
+    }
+    const candidates = routeTriggerEvent(event, throwingResidents)
+    expect(candidates).toEqual([])
   })
 })

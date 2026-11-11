@@ -78,11 +78,14 @@ describe('MessageFeedbackService public contract', () => {
     ctx.sessions.registerUsePolicy(request =>
       protectedIds.includes(request.sessionId) ? 'Duty owns this Session.' : undefined)
 
-    for (const [sessionId, messageId] of [[live.id, liveMessage.messageId], [cold.session.id, cold.messageId]] as const) {
+    for (const [sessionId, messageId] of [
+      [live.id, liveMessage.assistantMessageIds[0]],
+      [cold.session.id, cold.assistantMessageIds[0]],
+    ] as const) {
       await expect(ctx.messageFeedback.list({ sessionId })).resolves.toEqual({ ok: true, value: { items: [] } })
       await expect(ctx.messageFeedback.put({ sessionId, messageId, rating: 'positive', ifVersion: null }))
         .rejects.toMatchObject({ message: 'Duty owns this Session.' })
-      await expect(ctx.messageFeedback.delete({ sessionId, messageId, ifVersion: null }))
+      await expect(ctx.messageFeedback.delete({ sessionId, messageId, ifVersion: staleVersion() }))
         .rejects.toMatchObject({ message: 'Duty owns this Session.' })
     }
     expect(persistence.openCalls).toEqual(['read'])

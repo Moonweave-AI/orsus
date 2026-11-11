@@ -194,7 +194,7 @@ describe('daily Duty triage', () => {
     ], { workScript: [fail] })
     const recoveredModels: string[] = []
     host.ctx.on('agent/request-error', async ({ agent }) => {
-      recoveredModels.push(agent.options.model)
+      if (agent.options.model !== undefined) recoveredModels.push(agent.options.model)
     })
     await expect(duties.deliver(event('triage', resident))).resolves.toMatchObject({
       decision: 'dropped', reason: 'triage-noop',
