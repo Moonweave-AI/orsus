@@ -7,6 +7,7 @@
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { isAbsolute } from 'node:path'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { assertNever, deepFreeze, snapshotJsonValue } from '@moonweaveai/dsh-util-values'
@@ -1051,6 +1052,72 @@ export class SessionForkError extends Error {
   }
 }
 
+/** Operations that acquire a mutable Session, publish it, or copy its history. */
+export type SessionUseOperation = 'open' | 'publish' | 'fork'
+
+/** Exact Session identity and caller of a checked operation. */
+export type SessionUseRequest = {
+  readonly sessionId: SessionId
+  readonly requester: Context['fiber']
+} & (
+  | { readonly operation: 'open' | 'fork' }
+  | { readonly operation: 'publish'; readonly session: Session }
+)
+
+/**
+ * A Host policy that can veto an operation on an exact Session.
+ * @param request - Session id, operation and process-local caller identity.
+ * @returns an actionable rejection message or undefined to leave admission to the other policies.
+ */
+export type SessionUsePolicy = (request: SessionUseRequest) => string | undefined
+
+const managedSessionNamespaces = [
+  { name: 'resident', pattern: /^resident-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ },
+] as const
+
+/** A reserved Session identity family requiring its mounted authority. */
+export type ManagedSessionNamespace = typeof managedSessionNamespaces[number]['name']
+
+/** An authoritative claim for a Session with an exact durable owner. */
+export type SessionUseClaim =
+  | { readonly allowed: true }
+  | { readonly allowed: false; readonly reason: string }
+
+/**
+ * Check the stored ownership of a Session before mutable access.
+ * @param request - Session id, operation and process-local caller identity.
+ * @returns a decision for an exact binding, or undefined if the authority has no binding for this identity.
+ */
+export type SessionUseAuthority = (request: SessionUseRequest) => SessionUseClaim | undefined
+
+/** Operation that acquires a persisted Session writer. */
+export type SessionWriteOperation = 'create' | 'resume'
+
+interface SessionWriteGrant {
+  readonly sessionId: SessionId
+  readonly operation: SessionWriteOperation
+  readonly requester: Context['fiber']
+  available: boolean
+}
+
+function missingSessionOwner(
+  sessionId: SessionId, operation: SessionUseOperation, namespace: ManagedSessionNamespace,
+): SessionUseDenied {
+  return new SessionUseDenied({ sessionId, operation }, `Session "${sessionId}" requires its ${namespace} owner. Open it in a profile that provides that owner.`)
+}
+
+/** A Host Session use policy denied the requested operation. */
+export class SessionUseDenied extends Error {
+  /**
+   * @param request - attempted operation.
+   * @param message - rejection supplied by the policy.
+   */
+  constructor(readonly request: Pick<SessionUseRequest, 'sessionId' | 'operation'>, message: string) {
+    super(message)
+    this.name = 'SessionUseDenied'
+  }
+}
+
 /**
  * In-memory session store (`ctx.sessions`).
  *
@@ -1062,6 +1129,9 @@ export class SessionStore extends Service {
   private store = new Map<SessionId, SessionEntry>()
   private counter = 0
   private readonly projections: SessionMessageProjection[] = []
+  private readonly usePolicies = new Set<{ readonly policy: SessionUsePolicy }>()
+  private readonly useAuthorities = new Map<ManagedSessionNamespace, SessionUseAuthority>()
+  private readonly writeGrants = new AsyncLocalStorage<SessionWriteGrant>()
 
   /** Borrowed definitions for detached replay; contributions live until their registering fibers unload. */
   get messageProjections(): readonly SessionMessageProjection[] {
@@ -1085,8 +1155,127 @@ export class SessionStore extends Service {
     }, 'sessions.registerMessageProjection()')
   }
 
+  /**
+   * Contribute an independent veto on opening or forking a Session. Read-only
+   * inspection remains available through the Session query service.
+   * @param policy - synchronous Host-owned access policy.
+   * @returns disposer that withdraws only this registration.
+   */
+  registerUsePolicy(policy: SessionUsePolicy): () => Promise<void> {
+    const registration = { policy }
+    return this.ctx.effect(() => {
+      this.usePolicies.add(registration)
+      return () => { this.usePolicies.delete(registration) }
+    }, 'sessions.registerUsePolicy()')
+  }
+
+  /**
+   * Install the authority for a reserved Session identity family. A managed
+   * identity requires an exact claim before mutable access; read-only
+   * observation never asks for one.
+   * @param namespace - reserved family whose owner supplies the binding.
+   * @param authority - synchronous lookup of exact bindings and their permissions.
+   * @returns disposer withdrawing the authority and closing access to its reserved family.
+   * @throws when an authority already owns the family.
+   */
+  registerUseAuthority(namespace: ManagedSessionNamespace, authority: SessionUseAuthority): () => Promise<void> {
+    if (this.useAuthorities.has(namespace)) throw new Error(`Session use authority '${namespace}' is already registered.`)
+    return this.ctx.effect(() => {
+      this.useAuthorities.set(namespace, authority)
+      return () => { this.useAuthorities.delete(namespace) }
+    }, 'sessions.registerUseAuthority()')
+  }
+
+  /**
+   * Evaluate access for the calling fiber before taking ownership or copying history.
+   * @param sessionId - exact Session identity being opened or forked.
+   * @param operation - requested use of that Session.
+   * @returns the first veto, or undefined when no policy denies access.
+   */
+  checkUse(sessionId: SessionId, operation: 'open' | 'fork'): SessionUseDenied | undefined {
+    return this.checkUseRequest({ sessionId, operation, requester: this.ctx.fiber })
+  }
+
+  /**
+   * Reject a denied operation before starting its side effects.
+   * @param sessionId - exact Session identity being opened or forked.
+   * @param operation - requested use of that Session.
+   * @throws SessionUseDenied when a policy rejects the operation.
+   */
+  assertUse(sessionId: SessionId, operation: 'open' | 'fork'): void {
+    const denial = this.checkUse(sessionId, operation)
+    if (denial !== undefined) throw denial
+  }
+
+  /**
+   * Carry one exact write authorization from an Agent registry caller to its
+   * persistence provider. The provider rechecks current ownership before I/O.
+   * @param sessionId - exact Session identity.
+   * @param operation - whether the factory creates or resumes it.
+   * @param run - factory operation that may claim the writer.
+   * @returns the factory's result.
+   * @throws SessionUseDenied when the caller cannot acquire the Session.
+   */
+  async withPersistenceWrite<T>(
+    sessionId: SessionId, operation: SessionWriteOperation, run: () => Promise<T>,
+  ): Promise<T> {
+    this.assertUse(sessionId, 'open')
+    const grant = { sessionId, operation, requester: this.ctx.fiber, available: true }
+    try {
+      return await this.writeGrants.run(grant, run)
+    } finally {
+      grant.available = false
+    }
+  }
+
+  /**
+   * Recheck write ownership before touching persistence. One matching factory
+   * call consumes its grant. Direct calls use the provider's caller fiber.
+   * @param sessionId - exact Session identity.
+   * @param operation - whether the provider creates or opens a writer.
+   * @throws SessionUseDenied when the active caller cannot acquire the writer.
+   */
+  assertPersistenceWrite(sessionId: SessionId, operation: SessionWriteOperation): void {
+    const grant = this.writeGrants.getStore()
+    let requester = this.ctx.fiber
+    if (grant?.available === true && grant.sessionId === sessionId && grant.operation === operation) {
+      grant.available = false
+      requester = grant.requester
+    }
+    const denial = this.checkUseRequest({ sessionId, operation: 'open', requester })
+    if (denial !== undefined) throw denial
+  }
+
+  /**
+   * Check reserved IDs when a persistence provider runs without a Session store.
+   * @param sessionId - exact identity to write.
+   * @throws SessionUseDenied when the identity requires a mounted owner.
+   */
+  static assertPersistenceWriteWithoutStore(sessionId: SessionId): void {
+    for (const { name, pattern } of managedSessionNamespaces) {
+      if (pattern.test(sessionId)) throw missingSessionOwner(sessionId, 'open', name)
+    }
+  }
+
+  private checkUseRequest(request: SessionUseRequest): SessionUseDenied | undefined {
+    const { sessionId, operation } = request
+    for (const { name, pattern } of managedSessionNamespaces) {
+      const claim = this.useAuthorities.get(name)?.(request)
+      if (claim?.allowed === false) return new SessionUseDenied({ sessionId, operation }, claim.reason)
+      if (claim === undefined && pattern.test(sessionId)) {
+        return missingSessionOwner(sessionId, operation, name)
+      }
+    }
+    for (const { policy } of this.usePolicies) {
+      const reason = policy(request)
+      if (reason !== undefined) return new SessionUseDenied({ sessionId, operation }, reason)
+    }
+    return undefined
+  }
+
   constructor(ctx: Context) {
     super(ctx, 'sessions')
+    ctx.effect(() => () => { this.writeGrants.disable() }, 'sessions.writeGrants')
     ctx.inject(['typert'], (typeCtx) => {
       typeCtx.typert.lookups.register('session', {
         parameter: 'session',
@@ -1119,8 +1308,10 @@ export class SessionStore extends Service {
    * @throws if a session with `id` already exists, metadata is not a plain
    *   lossless-JSON record with valid scalar fields, or `meta.cwd` is a
    *   non-absolute path (storage backends key directories off it).
+   * @throws SessionUseDenied when a Host policy rejects the explicit identity.
    */
   create(id?: SessionId, options?: CreateSessionOptions): Session {
+    if (id !== undefined) this.assertUse(id, 'open')
     const session = this.prepare(id, options)
     // Single effect owned by the calling fiber. Yield the detach BEFORE
     // announcing so a throwing `session/created` listener rolls the attach back
@@ -1217,10 +1408,12 @@ export class SessionStore extends Service {
    * @returns the detach disposer (publication hooks + store removal). When called from
    *   a synchronous `session/created` listener, removal and disposal wait until
    *   that creation dispatch unwinds.
-   * @throws if a session with this id is already in the store.
+   * @throws if a session with this id is already in the store or a Host policy rejects publication.
    */
   enter(session: Session): () => void {
     const id = session.id
+    const denial = this.checkUseRequest({ sessionId: id, operation: 'publish', requester: this.ctx.fiber, session })
+    if (denial !== undefined) throw denial
     const carrier = scopeTarget(session, scopeOf(this.ctx))
     // This is the authoritative collision boundary after arbitrary unpublished
     // preparation. Only one exact same-id transaction can publish.
@@ -1388,11 +1581,13 @@ export class SessionStore extends Service {
    * @param childSessionId - Optional child session id; omitted delegates to
    *   `SessionStore`'s id policy.
    * @returns The created live child session.
+   * @throws SessionUseDenied when a Host policy rejects the source or explicit child identity.
    */
   fork(source: SessionForkSource, boundary?: SessionSeq, childSessionId?: SessionId): Session {
     if (childSessionId !== undefined && this.get(childSessionId) !== undefined) {
       throw new SessionForkError(`session "${childSessionId}" already exists`, 'SESSION_ALREADY_EXISTS')
     }
+    this.assertUse(typeof source === 'string' ? source : source.id, 'fork')
     const liveSource = this._resolveForkSource(source)
     // oxlint-disable-next-line typescript/no-deprecated -- Existing fork snapshot read; migration deferred.
     const events = liveSource.snapshotEvents()

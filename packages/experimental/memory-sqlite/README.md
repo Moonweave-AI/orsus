@@ -27,6 +27,8 @@ English | [中文](README.zh.md)
 
 Load the package as a plugin; it registers the `MemoryService` of [`dsh-experimental-memory`](../memory/README.md) as `ctx.memory`. One provider per context.
 
+`ctx.memoryExtractionEvidence` checks one resident’s episode and extraction receipt in a single read. It compares the original input digest and all episode fields, including the ordered commitment candidates, against the supplied extraction. It reads no current facts and changes no records.
+
 ```yaml
 - name: '@moonweaveai/dsh-experimental-memory-sqlite'
   config:

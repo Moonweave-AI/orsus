@@ -902,6 +902,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service.',
   },
   {
+    key: 'memoryExtractionEvidence',
+    pkg: 'experimental-memory',
+    title: 'Extraction evidence verification',
+    mode: 'seam',
+    implementations: ['experimental-memory-sqlite'],
+    consumers: ['experimental-resident'],
+    note: 'Verifies reconstructed durable maintenance Session extraction evidence and atomic receipts without reading current facts or changing records.',
+  },
+  {
     key: 'claudeCodeMods',
     pkg: 'experimental-claude-code-mods',
     title: 'Claude Code mods bridge',
@@ -1022,6 +1031,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['experimental-human-inbox'],
     note: 'Reads the exact stored resident binding even when the resident is archived, so Host consumers can check current authority separately.',
+  },
+  {
+    key: 'residentTriage',
+    pkg: 'experimental-resident',
+    title: 'Restricted resident triage Sessions',
+    mode: 'core',
+    consumers: ['experimental-duty'],
+    note: 'Resolves the configured model and opens the same daily Resident Session under an Agent with no tools.',
   },
   {
     key: 'duties',
@@ -1649,7 +1666,7 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
   lines.push(
     'This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.',
     '',
-    'The [Duty package](../packages/experimental/duty/README.md) queues messages with the `duty-trigger` source through the Agent inbox. Session records each accepted message as `user/message`. Model assembly reads it through Session projection, and the SDKs preserve its data in raw `session.event` notifications. See [Duty admission](subsystems/duty.md#trigger-message) for metadata and historical records.',
+    'The [Duty package](../packages/experimental/duty/README.md) queues messages with the `duty-trigger` source through the Agent inbox. Session records each accepted message as `user/message`. Model assembly reads it through Session projection, and the SDKs preserve its data in raw `session.event` notifications. See [Duty admission](subsystems/duty.md#trigger-message) for metadata and historical records. The `duty-triage` source records each classification batch in its restricted daily Session.',
     '',
   )
   const rows = ['| Event | Mode | Declared in | Dispatchers | Listeners |', '| --- | --- | --- | --- | --- |']

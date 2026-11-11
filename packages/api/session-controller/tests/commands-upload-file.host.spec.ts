@@ -176,6 +176,22 @@ describe('Session file uploads', () => {
     ])
   })
 
+  it('refuses a live protected Session before storing raw or encoded files', async () => {
+    const { ctx, agent, uploads, saveFile, saveFileStream, uploadRoute } = await uploadHarness()
+    ctx.sessions.registerUsePolicy(({ sessionId }) =>
+      sessionId === agent.id ? 'Duty owns this Session.' : undefined)
+    await expect(uploads.upload(agent, { data: 'AAAA' }, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'gateway/bad-request', message: 'Duty owns this Session.' })
+    const result = await uploadRoute(new Request(`http://host/api/session/uploadFileBinary?sessionId=${agent.id}`, {
+      method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: new Blob(['upload']),
+    }))
+    expect(await result.json()).toMatchObject({
+      ok: false, error: { code: 'gateway/bad-request', message: 'Duty owns this Session.' },
+    })
+    expect(saveFile).not.toHaveBeenCalled()
+    expect(saveFileStream).not.toHaveBeenCalled()
+  })
+
   it('stages a bounded byte stream and forwards cancellation to storage', async () => {
     const { controller, uploads, followup, saveFileStream } = await uploadHarness()
     const abort = new AbortController()
@@ -384,6 +400,29 @@ describe('Session file uploads', () => {
       attachmentId: AttachmentId('admitted-image'), mediaType: 'image/png', bytes: 3, width: 1, height: 1,
     }])
     await expect(prompting).rejects.toMatchObject({ code: 'session/not-found' })
+  })
+
+  it('rechecks Session ownership after waiting for prompt attachments', async () => {
+    const { ctx, controller, agent, saveImages, followup } = await uploadHarness()
+    const started = Promise.withResolvers<undefined>()
+    const admitted = Promise.withResolvers<readonly ImageAttachmentRef[]>()
+    saveImages.mockImplementationOnce(() => {
+      started.resolve(undefined)
+      return admitted.promise
+    })
+    const prompting = controller.prompt(promptRequest([
+      { type: 'image', mediaType: 'image/png', data: 'AAAA' },
+    ]), USER_SOURCE)
+
+    await started.promise
+    ctx.sessions.registerUsePolicy(({ sessionId }) => sessionId === agent.id ? 'Host ownership changed.' : undefined)
+    admitted.resolve([{
+      attachmentId: AttachmentId('admitted-image'), mediaType: 'image/png', bytes: 3, width: 1, height: 1,
+    }])
+    await expect(prompting).rejects.toMatchObject({
+      code: 'session/agent-busy', details: { reason: 'Host ownership changed.' },
+    })
+    expect(followup).not.toHaveBeenCalled()
   })
 
   it('rejects when a previously bound receipt retires during image admission', async () => {

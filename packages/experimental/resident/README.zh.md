@@ -100,7 +100,9 @@ kind: "package-reference"
 
 `openThread` 返回该键对应线程的在线 Agent；否则恢复线程已存的 Session；否则存入一个新的打开线程，并以章程的 `presetId`（通过 `agentPresets` 绑定）和 `agentDefaultModel` 的选择创建它的 Agent。同一个键的调用一次只运行一个，因此并发调用方得到同一个 Agent。缺少 `agents`、`agentPresets` 或 `agentDefaultModel` 时，调用以 `ResidentThreadsUnavailable` 拒绝，其 `missing` 列出缺少的服务。记录在其 Agent 存在之前写入：创建失败时记录保持打开，下一次调用会以同一个 id 创建 Session。
 
-工作线程在 Agent 空闲期间连续 `threadIdleCloseMinutes` 没有 `openThread` 调用后关闭；运行中的 Agent 视为活跃，变为空闲会重新开始计时。关闭时先释放由本包创建的 Agent，再把记录标记为 `closed`。该键的下一次调用会在同一个 Session 上重新打开线程。`main`、`triage` 与 `maintenance` 线程从不因空闲关闭。关闭失败会被记录日志，并在又一个空闲期后重试。
+Duty 通过没有工具的受限 Agent 打开每日分流 Session。普通打开、恢复和分叉会拒绝这些 Session ID。对受管常驻 Session 的可写访问要求当前配置加载 Resident 所有者。现有调用方参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.zh.md)。
+
+工作线程在 Agent 空闲期间连续 `threadIdleCloseMinutes` 没有 `openThread` 调用后关闭；运行中的 Agent 视为活跃，变为空闲会重新开始计时。关闭时先释放由本包创建的 Agent，再把记录标记为 `closed`。该键的下一次调用会在同一个 Session 上重新打开线程。空闲计时器仅适用于工作线程。Duty 在每批分流后释放 Agent，保留 Session 供下一批使用。关闭失败会被记录日志，并在又一个空闲期后重试。
 
 卸载插件时，新的与排队中的打开请求会以 `ResidentThreadsClosed` 拒绝。插件等待已开始的线程操作完成后再释放存储领域。插件所属的线程 Agent 会停止。Host 重启后，下一次调用恢复已存的 Session；从未写入事件的 Agent 没有已存 Session，会以原 id 重新创建。加载时发现的打开工作线程保留其空闲截止时间，因此过期的线程会在加载后立即关闭。
 
@@ -115,6 +117,8 @@ kind: "package-reference"
 <summary>实现细节——点击展开</summary>
 
 `resident` 领域将常驻 Agent、章程修订、Session 线程绑定和待处理的遗忘请求存放在同一存储单元中。第 2 版的原子迁移将原有章程修订标记为已生效，保留原键、审批、时间戳、线程绑定和遗忘请求。章程修改在一个事务中写入修订并更新常驻 Agent 记录。
+
+独立的 `commitment` 存储域保存已授权的承诺，包括成员引用、截止时间和对应的 Session 事件。提升候选时，账本在同一事务内写入承诺和提取标识与候选序号的映射。片段提取仅保存候选。
 
 每次写入都会在暂存前按存储 schema 校验完整记录，因此注册表写入的数据总能再次加载。加载时会检查：每个常驻 agent 的修订 1 到当前修订都存在，每个修订都属于已存的常驻 agent，每个键都与记录内的 id 一致。任何不一致都会让插件加载以 `ResidentStoreInvalid` 失败，并列出全部问题。随后检查线程记录：键等于 Session id，指向已存的常驻 agent，种类与主题键一致，是其常驻 agent 与键唯一的记录，且不是已关闭的 `main` 线程；违反时插件加载以 `ThreadStoreInvalid` 失败。不会修复或删除任何内容，领域会被释放。
 
