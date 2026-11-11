@@ -7,6 +7,7 @@ import type { FactId } from './ids.ts'
  * Stable machine-routable memory failure taxonomy.
  *
  * - `MEMORY_INVALID_REQUEST`: the provider cannot accept an input or does not support the requested operation. Nothing changed.
+ * - `MEMORY_EXTRACTION_INCONSISTENT`: a stored episode and receipt could not be verified against the original extraction.
  * - `MEMORY_INVALID_INTERVAL`: an invalidation instant precedes the fact's `validFrom`. Nothing changed.
  * - `MEMORY_FACT_NOT_FOUND`: the fact id is unknown to the provider. Nothing changed.
  * - `MEMORY_FACT_ALREADY_INVALID`: the fact already has an `invalidAt`; the first invalidation is kept.
@@ -14,6 +15,7 @@ import type { FactId } from './ids.ts'
  */
 export type MemoryErrorCode =
   | 'MEMORY_INVALID_REQUEST'
+  | 'MEMORY_EXTRACTION_INCONSISTENT'
   | 'MEMORY_INVALID_INTERVAL'
   | 'MEMORY_FACT_NOT_FOUND'
   | 'MEMORY_FACT_ALREADY_INVALID'

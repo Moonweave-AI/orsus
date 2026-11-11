@@ -77,13 +77,46 @@ function replySchema(config: Attempt['limits']) {
   })
 }
 
+/**
+ * Reconstruct the exact episode and facts submitted under an extraction job's id.
+ * @param job - durable source range and limits recorded before the maintenance turn.
+ * @param text - final maintenance response.
+ * @returns the normalized extraction input, or undefined for malformed or invalid output.
+ */
+export function parseExtractionOutput(
+  job: Pick<ExtractionJob, 'id' | 'resident' | 'session' | 'from' | 'to' | 'limits'>,
+  text: string,
+): MemoryExtraction | undefined {
+  let input: unknown
+  try {
+    input = JSON.parse(text)
+  } catch (_error: unknown) {
+    // Malformed JSON and invalid extraction fields have the same disposition.
+    return undefined
+  }
+  const parsed = replySchema(job.limits).safeParse(input)
+  if (!parsed.success) return undefined
+
+  const { summary, facts, commitments } = parsed.data
+  return {
+    id: job.id,
+    episode: {
+      resident: job.resident, session: job.session, fromSeq: job.from, toSeq: job.to, summary,
+      commitments: commitments.map(({ due, ...commitment }) => ({ ...commitment, ...(due === undefined ? {} : { due }) })),
+    },
+    facts: facts.map(({ supersedes, ...fact }) => ({
+      ...fact, trust: 'untrusted' as const, ...(supersedes === undefined ? {} : { supersedes }),
+    })),
+  }
+}
+
 const excludedSources: ReadonlySet<string> = new Set(['runtime-context'])
 
 function textContent(content: readonly ContentBlock[]): string {
   return content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
 }
 
-function textOf(event: SessionEvent): string | undefined {
+function extractionSourceText(event: SessionEvent): string | undefined {
   switch (event.type) {
     case 'user/message':
       if (excludedSources.has(event.data.source.kind)) return undefined
@@ -105,17 +138,19 @@ function omittedSourceContent(event: SessionEvent): boolean {
 
 function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted = false) {
   const rows: string[] = []
+  const completeText = new Map<SessionSeq, string>()
   let size = 2
   let from: SessionSeq | undefined
   let omitted = earlierOmitted
   const marker = '{"sourceOmitted":true}'
   for (const event of events.toReversed()) {
     omitted ||= omittedSourceContent(event)
-    const text = textOf(event)
+    const text = extractionSourceText(event)
     if (!text) continue
     const row = JSON.stringify({ seq: event.seq, kind: event.type, text: text.slice(0, limit) })
     if (size + row.length + 1 <= limit - marker.length) {
       rows.unshift(row)
+      completeText.set(event.seq, text)
       from = event.seq
       size += row.length + 1
       continue
@@ -142,7 +177,21 @@ function excerpt(events: readonly SessionEvent[], limit: number, earlierOmitted 
     break
   }
   const framed = omitted ? [marker, ...rows] : rows
-  return { from, omitted, json: `[${framed.join(',')}]` }
+  return { from, omitted, json: `[${framed.join(',')}]`, completeText }
+}
+
+/**
+ * Format the maintenance prompt using the original extraction job's excerpt settings.
+ * @param events - retained events in the recorded source range.
+ * @param job - excerpt limit and omission flag persisted at admission.
+ * @returns the exact prompt, its first source sequence, and the text included in full by source sequence.
+ */
+export function formatExtractionPrompt(
+  events: readonly SessionEvent[],
+  job: Pick<ExtractionJob, 'limits' | 'omitted'>,
+): { readonly from: SessionSeq | undefined; readonly text: string; readonly completeText: ReadonlyMap<SessionSeq, string> } {
+  const { from, json, completeText } = excerpt(events, job.limits.excerptMaxChars, job.omitted)
+  return { from, text: `${instruction}\n${json}`, completeText }
 }
 
 interface ExtractionAdmission {
@@ -157,13 +206,23 @@ function admits(messages: readonly UserMessage[], expected: ExtractionAdmission)
   return message.content.length === 1 && content?.type === 'text' && content.text === expected.text
 }
 
-function settled(events: readonly SessionEvent[], id: MessageId) {
+/**
+ * Find the final response of the completed maintenance turn for a recorded extraction prompt.
+ * @param events - retained events from the exact maintenance Session.
+ * @param id - recorded extraction prompt message id.
+ * @param expectedPrompt - exact producer-formatted prompt required by evidence verification.
+ * @returns the response text and sequence when the turn completed with a non-interrupted response.
+ */
+export function settledExtractionOutput(
+  events: readonly SessionEvent[], id: MessageId, expectedPrompt?: string,
+): { readonly event: SessionSeq; readonly text: string } | undefined {
   let openTurn: number | undefined
   let target: number | undefined
   let response: Extract<SessionEvent, { type: 'assistant/message' }> | undefined
   for (const event of events) {
     if (event.type === 'turn/start') openTurn = event.data.turn
     if (event.type === 'user/message' && event.data.id === id && event.data.source.kind === 'resident-extraction') {
+      if (expectedPrompt !== undefined && !admits([event.data], { id, text: expectedPrompt })) return undefined
       target = openTurn
     }
     if (target === undefined) continue
@@ -213,7 +272,9 @@ export class ResidentEpisodes {
       ctx.on('session/flush', (session) => {
         if (this.sourceFlush.getStore() !== session.id) this.sourceChanged(session.id)
       }),
-      ctx.on('session/disposed', session => this.sourceChanged(session.id)),
+      ctx.on('session/disposed', (session) => {
+        this.sourceChanged(session.id)
+      }),
       ctx.on('llm/stream', (options, next) => {
         const agent = this.active
         if (agent === undefined || options.sessionId !== agent.id) return next()
@@ -376,7 +437,7 @@ export class ResidentEpisodes {
     let last: SessionEvent | undefined
     for (const event of events) {
       if (event.type === 'turn/start') chars = 0
-      chars += textOf(event)?.length ?? 0
+      chars += extractionSourceText(event)?.length ?? 0
       if (event.type === 'turn/end' && event.data.reason.kind === 'completed'
         && (thread.state === 'closed' || chars >= this.config.turnMinChars)) last = event
     }
@@ -430,8 +491,8 @@ export class ResidentEpisodes {
       await this.finish(job)
       return true
     }
-    const projection = excerpt(source, job.limits.excerptMaxChars, job.omitted)
-    if (projection.from !== job.from) {
+    const prompt = formatExtractionPrompt(source, job)
+    if (prompt.from !== job.from) {
       await this.fail({ ...job, state: 'failed', code: 'source-unavailable' })
       return true
     }
@@ -439,7 +500,9 @@ export class ResidentEpisodes {
     let handle: AgentHandle
     try {
       handle = await this.threads.openExtraction(
-        job.resident, day, this.owner, this.config, this.abort.signal, (ctx, subject) => this.setup(ctx, subject),
+        job.resident, day, this.owner, this.config, this.abort.signal, (ctx, subject) => {
+          this.setup(ctx, subject)
+        },
       )
     } catch (error: unknown) {
       if (this.abort.signal.aborted || !(error instanceof ResidentArchived || error instanceof ResidentNotFound
@@ -450,7 +513,7 @@ export class ResidentEpisodes {
     const { agent } = handle
     try {
       this.abort.signal.throwIfAborted()
-      const text = `${instruction}\n${projection.json}`
+      const { text } = prompt
       const message = createUserMessage({
         source: { kind: 'resident-extraction' },
         content: [{ type: 'text', text }],
@@ -482,9 +545,9 @@ export class ResidentEpisodes {
 
   private async finish(job: Attempt): Promise<void> {
     const jobs = this.domain.table('episode_extraction_jobs')
-    let output: ReturnType<typeof settled>
+    let output: ReturnType<typeof settledExtractionOutput>
     try {
-      output = settled(await this.read(job.maintenance), job.message)
+      output = settledExtractionOutput(await this.read(job.maintenance), job.message)
     } catch (error: unknown) {
       if (this.abort.signal.aborted || !unreadable(error)) throw error
     }
@@ -493,28 +556,10 @@ export class ResidentEpisodes {
       await this.fail({ ...job, state: 'failed', code: 'unknown-outcome' })
       return
     }
-    let input: unknown
-    try {
-      input = JSON.parse(output.text)
-    } catch (_error: unknown) {
-      // The single schema below records both malformed JSON and invalid structured replies.
-      input = null
-    }
-    const parsed = replySchema(job.limits).safeParse(input)
-    if (!parsed.success) {
+    const extraction = parseExtractionOutput(job, output.text)
+    if (extraction === undefined) {
       await this.fail({ ...job, state: 'failed', code: 'invalid-output', result: output.event })
       return
-    }
-    const { summary, facts, commitments } = parsed.data
-    const extraction: MemoryExtraction = {
-      id: job.id,
-      episode: {
-        resident: job.resident, session: job.session, fromSeq: job.from, toSeq: job.to, summary,
-        commitments: commitments.map(({ due, ...commitment }) => ({ ...commitment, ...(due === undefined ? {} : { due }) })),
-      },
-      facts: facts.map(({ supersedes, ...fact }) => ({
-        ...fact, trust: 'untrusted' as const, ...(supersedes === undefined ? {} : { supersedes }),
-      })),
     }
     try {
       await this.service('memory').commitExtraction(extraction)

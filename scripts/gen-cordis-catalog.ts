@@ -139,6 +139,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   sessionTelemetry: 'session-telemetry.md',
   agentTeams: 'agent-team.md',
   memory: 'memory.md',
+  memoryExtractionEvidence: 'memory.md',
   claudeCodeMods: 'claude-code-mods.md',
   tokenMeter: 'token-meter.md',
   toolResultPruner: 'compaction.md',
