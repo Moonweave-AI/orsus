@@ -57,6 +57,7 @@ export class ExecutionSessions {
     ctx.on('agent/created', async ({ agent }) => {
       const prepare = this.preparations.get(agent.id)
       if (prepare === undefined) return
+      this.assertSessionUse(agent.id)
       const parts = await prepare(agent)
       await this.inject(agent, parts)
     })
@@ -110,7 +111,13 @@ export class ExecutionSessions {
     }).catch((error: unknown) => { this.ctx.logger.error('Execution outcome could not be retained; inspect the original native Session.', error) })
   }
 
+  private assertSessionUse(id: SessionId): void {
+    const denied = this.ctx.get('sessions')?.checkUse(id, 'open')
+    if (denied !== undefined) throw new SpaceStateError('forbidden', denied.message)
+  }
+
   private async inject(agent: Agent, parts: SessionPromptRequest['content']): Promise<void> {
+    this.assertSessionUse(agent.id)
     if (parts.every(part => part.type === 'text')) {
       agent.inject(createUserMessage({ content: [...parts], source: { kind: 'user' } }))
       return
@@ -125,6 +132,7 @@ export class ExecutionSessions {
     const attachments = this.ctx.get('attachments')
     if (attachments === undefined) throw new Error('Execution inputs require the attachment service.')
     const content = await attachments.admitPromptContent(admitted)
+    this.assertSessionUse(agent.id)
     const uploads = this.ctx.get('fileUploads')
     if (receipts.length > 0 && uploads === undefined) throw new Error('Execution files require the upload service.')
     using binding = uploads?.bindPrompt(agent, receipts, brandString<SessionRequestId>(randomUUID()))
@@ -198,6 +206,7 @@ export class ExecutionSessions {
    * @returns the live Agent without admitting a new turn. */
   async restore(sessionId: string): Promise<Agent> {
     const id = SessionId(sessionId)
+    this.assertSessionUse(id)
     const resident = this.ctx.get('agents')?.get(id)
     if (resident !== undefined) return resident
     const header = await this.requireRuntime().sessionPersistence.stat(id)
@@ -205,6 +214,7 @@ export class ExecutionSessions {
     if (header.header.origin === 'subagent') throw new SpaceStateError('forbidden', 'The retained native parent is inactive; resume it through its original parent before continuing this child.')
     const result = await this.requireRuntime().sessionController.resolveAgent(id)
     if ('error' in result) throw new SpaceStateError('forbidden', result.error.message)
+    this.assertSessionUse(id)
     const agent = this.requireRuntime().agents.get(id)
     if (agent === undefined) throw new SpaceStateError('forbidden', 'The retained execution Session could not be restored.')
     return agent
@@ -214,14 +224,17 @@ export class ExecutionSessions {
     if (ancestors.has(sessionId)) throw new SpaceStateError('forbidden', 'The retained native ancestry contains a cycle.')
     const visited = new Set(ancestors).add(sessionId)
     return this.serial(`ancestor:${sessionId}`, async () => {
+      const id = SessionId(sessionId)
+      this.assertSessionUse(id)
       const runtime = this.requireRuntime()
-      const live = runtime.agents.get(SessionId(sessionId))
+      const live = runtime.agents.get(id)
       if (live !== undefined) return operation(live)
       const header = (await runtime.sessionPersistence.stat(SessionId(sessionId)))?.header
       if (header === undefined) throw new SpaceStateError('page/not-found', 'A retained ancestor Session is unavailable.')
       if (header.origin !== 'subagent') return operation(await this.restore(sessionId))
       if (header.parentSession === undefined) throw new SpaceStateError('forbidden', 'A native ancestor has no retained parent.')
       return this.withParent(header.parentSession, async (parent) => {
+        this.assertSessionUse(id)
         let release!: () => void
         const ready = new Promise<void>((resolve) => { release = resolve })
         const text = recoveryText(sessionId)
@@ -229,7 +242,8 @@ export class ExecutionSessions {
         try {
           await queueHostSubagentPrompt(runtime.subagents, parent, SessionId(sessionId), [{ type: 'text', text }],
             { kind: 'user', rpcId: brandString<SessionRequestId>(`canti-ancestor-recovery:${sessionId}`) }, new AbortController().signal)
-          const restored = runtime.agents.get(SessionId(sessionId))
+          this.assertSessionUse(id)
+          const restored = runtime.agents.get(id)
           if (restored === undefined) throw new SpaceStateError('forbidden', 'Native ancestor admission did not retain its Agent.')
           return await operation(restored)
         } finally {
@@ -246,9 +260,12 @@ export class ExecutionSessions {
    * @param prepare - Optional preparation for a new attempt reusing the same local child.
    */
   async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest['prepare']): Promise<void> {
-    const id = SessionId(sessionId), resident = this.ctx.get('agents')?.get(id)
+    const id = SessionId(sessionId)
+    this.assertSessionUse(id)
+    const resident = this.ctx.get('agents')?.get(id)
     const header = resident?.session.header ?? (await this.ctx.get('sessionPersistence')?.stat(id))?.header
     if (header === undefined) throw new SpaceStateError('page/not-found', 'The retained execution Session is missing.')
+    this.assertSessionUse(id)
     if (prepare !== undefined) this.preparations.set(id, prepare)
     try {
       if (resident !== undefined && prepare !== undefined) {
@@ -264,6 +281,7 @@ export class ExecutionSessions {
           ))
       } else {
         const agent = await this.restore(sessionId)
+        this.assertSessionUse(agent.id)
         agent.followup(message)
       }
     } finally { if (prepare !== undefined) this.preparations.delete(id) }

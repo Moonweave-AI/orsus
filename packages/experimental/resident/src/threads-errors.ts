@@ -18,6 +18,16 @@ export class ThreadTopicInvalid extends ResidentError {
   }
 }
 
+/** Daily triage threads are available only to the restricted Duty worker. */
+export class ResidentTriageOwned extends ResidentError {
+  readonly code = 'triage-owned'
+
+  /** @param topicKey - daily triage topic named in an ordinary open request. */
+  constructor(readonly topicKey: string) {
+    super(`Resident triage thread '${topicKey}' opens only through Duty.`)
+  }
+}
+
 /** One inconsistency in the stored `resident_thread` records. */
 export interface ThreadStoreIssue {
   /**

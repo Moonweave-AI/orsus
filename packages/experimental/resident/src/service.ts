@@ -4,9 +4,10 @@
  * @module @moonweaveai/dsh-experimental-resident/src/service
  */
 
+import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { CharterProposalId } from './charter-proposal.ts'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/dsh-agent'
 import type { CharterResolver } from './charter-resolvers.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import type {
@@ -220,10 +221,41 @@ export interface ResidentCharterService {
   applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView>
 }
 
+/** Restricted runtime inputs supplied by the Host Duty worker. */
+export interface ResidentTriageRequest {
+  /** Model options for the restricted Agent. */
+  readonly model: AgentOptions
+  /** Cancellation covering Agent creation and publication. */
+  readonly signal: AbortSignal
+  /** Compose the worker's exact prompt and model checks before publication. */
+  readonly setup: AgentSetup
+}
+
+/** Host-only facility for the restricted Agent on a resident's daily triage Session. */
+export interface ResidentTriageService {
+  /**
+   * Resolve a configured model before Duty starts accepting trigger events.
+   * @param route - configured model and optional provider. A bare model uses the current default provider.
+   * @returns the exact provider and model resolved by the LLM runtime.
+   */
+  resolveModel(route: { readonly provider?: string; readonly model: string }): Promise<LlmCallConfig>
+
+  /**
+   * Open or resume the same daily Session without mounting the ordinary Agent preset.
+   * @param residentId - resident owning the daily thread.
+   * @param day - calendar date of the triage batch in UTC.
+   * @param request - cancellation, route, and worker setup for the restricted Agent.
+   * @returns a restricted Agent handle. The caller releases it after the batch.
+   */
+  openThread(residentId: ResidentId, day: string, request: ResidentTriageRequest): Promise<AgentHandle>
+}
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Resident identity registry. */
     residents: ResidentService
+    /** Restricted Host factory used by the Duty worker. */
+    residentTriage: ResidentTriageService
     /** Session-bound charter reads and proposals. */
     residentCharters: ResidentCharterService
   }

@@ -329,6 +329,7 @@ flowchart LR
   svc_residents["ctx.residents<br/>Resident agent registry"]
   svc_residentBindings["ctx.residentBindings<br/>Resident Session ownership"]
   pkg_experimental_human_inbox["experimental-human-inbox"]
+  svc_residentTriage["ctx.residentTriage<br/>Restricted resident triage Sessions"]
   pkg_experimental_duty["experimental-duty"]
   svc_duties["ctx.duties<br/>Duty admission service"]
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
@@ -409,6 +410,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residentBindings
   pkg_experimental_resident --> svc_residentCharters
   pkg_experimental_resident --> svc_residentMemory
+  pkg_experimental_resident --> svc_residentTriage
   pkg_experimental_resident --> svc_residents
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
@@ -599,6 +601,7 @@ flowchart LR
   svc_residentBindings --> pkg_experimental_human_inbox
   svc_residentCharters --> pkg_experimental_tool_resident
   svc_residentMemory --> pkg_experimental_tool_memory
+  svc_residentTriage --> pkg_experimental_duty
   svc_sandbox --> pkg_bash_sandbox
   svc_sandbox --> pkg_terminal_bash
   svc_sandboxPolicy --> pkg_bash_sandbox
@@ -815,6 +818,7 @@ flowchart LR
 | `ctx.residentMemory` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | 查询持久化的常驻 agent Session 归属，并在核验事实当前有效后记录待处理的撤回请求。 |
 | `ctx.residents` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | - | - | 在 resident 存储领域中拥有常驻 agent 身份和只追加的章程修订；只通过对修订号的比较并交换修改章程。 |
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | 即使常驻 agent 已归档，仍读取确切的已存储绑定，供 Host 调用方另行核验当前权限。 |
+| `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | 解析配置的模型，并通过没有工具的 Agent 打开同一个每日分流 Session。 |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | 让触发事件经过六阶段准入管线进入常驻 agent 工作线程，并把每个决定追加到 duty_ledger 存储领域。 |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | 为人类收件人排队，并在同一事务提交条目变更与审计记录。常驻审批应答器在批准前检查确切的 Session 绑定。 |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | 提供方注册与选择，加上恰好四种操作的标准化查询执行；该 seam 不提供协议逃生口，后端必须转换为标准化请求和结果。 |

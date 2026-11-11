@@ -34,7 +34,7 @@ import {
 } from '@moonweaveai/dsh-session-persistence'
 import { JsonlBackendTracker, JsonlSessionHandle, type StorageHandleState } from './storage.ts'
 import { SessionWriteLease } from './lease.ts'
-import { SESSION_FORMAT_VERSION, SessionId as makeSessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId as makeSessionId, SessionLogOffset, SessionStore, type SessionWriteOperation } from '@moonweaveai/dsh-session'
 import type { SessionEvent, SessionId, SessionHeader, SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/dsh-session'
 import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath, logPath, logSuffix,
@@ -346,6 +346,12 @@ class JsonlSessionPersistence extends SessionPersistence {
     return { kind: 'jsonl', path: logPath(this.root, meta.cwd, meta.id, this.compression) }
   }
 
+  private assertWriterAccess(id: SessionId, operation: SessionWriteOperation): void {
+    const sessions = this.ctx.get('sessions')
+    if (sessions === undefined) SessionStore.assertPersistenceWriteWithoutStore(id)
+    else sessions.assertPersistenceWrite(id, operation)
+  }
+
   // --- SessionPersistence service API ---
 
   /**
@@ -359,6 +365,7 @@ class JsonlSessionPersistence extends SessionPersistence {
    */
   async create(header: SessionHeader, options?: SessionPersistenceCreateOptions): Promise<SessionHandle> {
     options?.signal?.throwIfAborted()
+    this.assertWriterAccess(header.id, 'create')
     const snapshot = materializeCreateHeader(header)
     // Fail fast on a seeded/cut mismatch with the exact refusal the header
     // line encoder enforces at materialization.
@@ -387,6 +394,7 @@ class JsonlSessionPersistence extends SessionPersistence {
    */
   async open(id: SessionId, access: SessionAccess, options?: SessionPersistenceOpenOptions): Promise<SessionHandle> {
     options?.signal?.throwIfAborted()
+    if (access === 'write') this.assertWriterAccess(id, 'resume')
     await this.ensureRootEncoding()
     options?.signal?.throwIfAborted()
     const pending = this.tracker.pendingOf(id)

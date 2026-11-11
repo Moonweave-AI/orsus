@@ -389,9 +389,15 @@ export class AgentRegistry extends Service {
    * the owner tear down exactly this agent.
    * @param options - shared identity, optional live parent, session seed/metadata, and agent options.
    * @returns the handle after setup, rollback-covered publication, and loop start complete.
+   * @throws SessionUseDenied when a Host policy rejects the identity or fork source.
    */
   async create(options: CreateAgentOptions): Promise<AgentHandle> {
     const ownerCtx = this.ctx
+    const sessions = ownerCtx.get('sessions')
+    const forkSource = options.meta?.parentSession
+    if (options.meta?.isSeeded === true && forkSource !== undefined) {
+      sessions?.assertUse(forkSource, 'fork')
+    }
     // Re-trace a Service-backed factory through the accessing context
     // explicitly. This preserves AgentLoop's dependency origin while binding
     // its effects to ownerCtx; plain factories receive ownerCtx as an explicit
@@ -399,7 +405,8 @@ export class AgentRegistry extends Service {
     const { target } = this.requireFactory()
     const receiver = getTraceable(ownerCtx, target)
     // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver
-    return Reflect.apply(target.createAgent, receiver, [ownerCtx, options])
+    const create = (): Promise<AgentHandle> => Reflect.apply(target.createAgent, receiver, [ownerCtx, options])
+    return sessions === undefined ? create() : sessions.withPersistenceWrite(options.sessionId, 'create', create)
   }
 
   /**
@@ -408,13 +415,16 @@ export class AgentRegistry extends Service {
    * session persistence is not configured or persistence/setup fails.
    * @param options - persisted identity, optional live parent, configuration, and setup.
    * @returns the handle after setup, rollback-covered publication, and loop start complete.
+   * @throws SessionUseDenied when a Host policy rejects the identity.
    */
   async resume(options: ResumeAgentOptions): Promise<AgentHandle> {
     const ownerCtx = this.ctx
+    const sessions = ownerCtx.get('sessions')
     const { target } = this.requireFactory()
     const receiver = getTraceable(ownerCtx, target)
     // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver
-    return Reflect.apply(target.resume, receiver, [ownerCtx, options])
+    const resume = (): Promise<AgentHandle> => Reflect.apply(target.resume, receiver, [ownerCtx, options])
+    return sessions === undefined ? resume() : sessions.withPersistenceWrite(options.resumeSessionId, 'resume', resume)
   }
 
   /**
@@ -437,6 +447,7 @@ export class AgentRegistry extends Service {
    *   while its final turn is still draining.
    */
   register(agent: Agent): ReturnType<Context['effect']> {
+    this.ctx.get('sessions')?.assertUse(agent.id, 'open')
     return this.ctx.effect(async function* (this: AgentRegistry) {
       yield this.enter(agent, undefined)
       await this.announce(agent, 'startup')

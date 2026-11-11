@@ -280,4 +280,32 @@ onChange(listener: ResidentChangeListener): () => void
 Types: [Agent](core.md)
 
 Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
+
+<a id="ctxresidenttriage--residenttriageservice"></a>
+
+### `ctx.residentTriage` — `ResidentTriageService`
+
+Host-only facility for the restricted Agent on a resident's daily triage Session.
+
+```ts cordis-catalog
+/**
+ * Resolve a configured model before Duty starts accepting trigger events.
+ * @param route - configured model and optional provider. A bare model uses the current default provider.
+ * @returns the exact provider and model resolved by the LLM runtime.
+ */
+resolveModel(route: { readonly provider?: string; readonly model: string }): Promise<LlmCallConfig>
+
+/**
+ * Open or resume the same daily Session without mounting the ordinary Agent preset.
+ * @param residentId - resident owning the daily thread.
+ * @param day - calendar date of the triage batch in UTC.
+ * @param request - cancellation, route, and worker setup for the restricted Agent.
+ * @returns a restricted Agent handle. The caller releases it after the batch.
+ */
+openThread(residentId: ResidentId, day: string, request: ResidentTriageRequest): Promise<AgentHandle>
+```
+
+Types: [AgentHandle](core.md) · [LlmCallConfig](llm-streaming.md)
+
+Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
 <!-- END GENERATED cordis-surface -->

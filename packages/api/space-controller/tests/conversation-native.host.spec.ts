@@ -738,6 +738,17 @@ it('resolves the current space from the latest selection while explicit tool sco
   expect(ctx.spaceRegistry.getSessionWorkSet(String(agent.id))?.spaceId).toBe(first.id)
 })
 
+it('rejects a protected root before injecting a valid Space selection', async () => {
+  const { ctx, agent } = await fixture()
+  const selected = await ctx.spaceRegistry.createSpace('Restricted selection')
+  ctx.sessions.registerUsePolicy(({ sessionId }) => sessionId === agent.id ? 'Duty owns this Session.' : undefined)
+  const inject = vi.spyOn(agent, 'inject')
+
+  expect(() => ctx.spaceController.selectConversationContext({ sessionId: String(agent.id), spaceId: selected.id }))
+    .toThrow('Duty owns this Session.')
+  expect(inject).not.toHaveBeenCalled()
+})
+
 it('cannot replace a delegated work set using an earlier ordinary conversation selection', async () => {
   const { ctx, agent, prompt, run } = await fixture()
   const selected = await ctx.spaceRegistry.createSpace('Earlier ordinary selection')

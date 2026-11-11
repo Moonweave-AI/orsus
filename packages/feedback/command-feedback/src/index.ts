@@ -11,7 +11,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { CommandDefinitionId } from '@moonweaveai/dsh-commands/brand'
 import type { CommandInvocation, CommandResult } from '@moonweaveai/dsh-commands'
-import type { Session } from '@moonweaveai/dsh-session'
+import { SessionUseDenied, type Session, type SessionStore } from '@moonweaveai/dsh-session'
 import { getOrCreateAnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
 import { TypertRemoteService, Remote } from '@moonweaveai/dsh-typert-protocol'
 import type {
@@ -38,7 +38,7 @@ export const FEEDBACK_CATEGORIES = [
 ] as const satisfies readonly FeedbackCategory[]
 
 export const name = 'command-feedback'
-export const inject = ['commands']
+export const inject = ['commands', 'sessions']
 
 const USAGE = 'Usage: /feedback <text>'
 
@@ -63,18 +63,29 @@ export function recordFeedback(session: Session, entry: FeedbackRecord): void {
   })
 }
 
+function recordSessionFeedback(sessions: SessionStore, session: Session, entry: FeedbackRecord): void {
+  sessions.assertUse(session.id, 'open')
+  recordFeedback(session, entry)
+}
+
 /**
  * Validate, record, and acknowledge one feedback entry. Returning an error
  * leaves no `feedback/record` event.
+ * @param sessions - live Session ownership service.
  * @param invocation - receiving agent, raw command input, and UI cancellation.
  * @returns an acknowledgement containing the receiving session and anonymous
  * user ids, or a usage error when no feedback text was supplied.
  */
-function executeFeedbackCommand(invocation: CommandInvocation): CommandResult {
+function executeFeedbackCommand(sessions: SessionStore, invocation: CommandInvocation): CommandResult {
   if (invocation.rawInput.trim().length === 0) {
     return { kind: 'error', text: `Feedback text is required. ${USAGE}` }
   }
-  recordFeedback(invocation.agent.session, { text: invocation.rawInput })
+  try {
+    recordSessionFeedback(sessions, invocation.agent.session, { text: invocation.rawInput })
+  } catch (error: unknown) {
+    if (!(error instanceof SessionUseDenied)) throw error
+    return { kind: 'error', text: error.message }
+  }
   return {
     kind: 'success',
     text: `Feedback recorded for session ${invocation.agent.session.id}\nAnonymous user: ${getOrCreateAnonymousUserId()}.`,
@@ -99,13 +110,13 @@ export class SessionFeedbackService extends TypertRemoteService {
    * Session carries the id.
    */
   @Remote('record')
-  record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult> {
+  async record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) {
-      return Promise.resolve({ ok: false, error: { code: 'session-not-found', sessionId: request.sessionId } })
+      return { ok: false, error: { code: 'session-not-found', sessionId: request.sessionId } }
     }
-    recordFeedback(session, request)
-    return Promise.resolve({ ok: true, value: { recorded: true } })
+    recordSessionFeedback(this.ctx.sessions, session, request)
+    return { ok: true, value: { recorded: true } }
   }
 }
 
@@ -122,6 +133,6 @@ export function apply(ctx: Context): void {
     description: 'Record feedback about this session',
     input: { hint: '<text>' },
     recordInput: false,
-    handler: executeFeedbackCommand,
+    handler: invocation => executeFeedbackCommand(ctx.sessions, invocation),
   })
 }

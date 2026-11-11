@@ -84,6 +84,20 @@ async function fixture(park = true, script?: ConstructorParameters<typeof MockAd
   return { ctx, parent, bridge, request, adapter }
 }
 
+it('refuses a protected live Session before prepare, continuation, or creating a child', async () => {
+  const { ctx, parent, bridge, request, adapter } = await fixture(false, [])
+  const prepare = vi.fn(() => Promise.resolve([{ type: 'text' as const, text: 'Prepare work' }]))
+  ctx.sessions.registerUsePolicy(({ sessionId }) => sessionId === parent.id ? 'Duty owns this Session.' : undefined)
+  const input = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Continue work' }] })
+
+  await expect(bridge.restore(parent.id)).rejects.toThrow('Duty owns this Session.')
+  await expect(bridge.continue(parent.id, input, prepare)).rejects.toThrow('Duty owns this Session.')
+  await expect(bridge.launch({ ...request, prepare })).rejects.toThrow('Duty owns this Session.')
+  expect(prepare).not.toHaveBeenCalled()
+  expect(await ctx.subagents.listChildren(parent.id)).toEqual([])
+  expect(adapter.requests).toEqual([])
+})
+
 it('creates one native child for repeated dispatch and preserves project ownership', async () => {
   const { ctx, parent, bridge, request, adapter } = await fixture()
   const [first, repeated] = await Promise.all([bridge.launch(request), bridge.launch(request)])

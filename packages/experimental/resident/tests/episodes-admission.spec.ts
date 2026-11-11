@@ -32,16 +32,17 @@ async function sourceFixture(extra: ReturnType<typeof textResponse>[] = []) {
   await host.unloadResident()
   const domain = await host.ctx.storageDomain.open(residentDomainSpec)
   const threads = new ResidentThreads({
-    ctx: host.ctx, domain, resident: id => id === resident.id ? resident : undefined,
+    ctx: host.ctx, triageOwner: host.ctx, domain, resident: id => id === resident.id ? resident : undefined,
     idleCloseMs: 120_000, clock: host.clock, humanDisplayName: undefined, extractionEnabled: true,
   })
+  const stopAuthority = host.ctx.sessions.registerUseAuthority('resident', threads.authorizeSessionUse)
   const start = () => new ResidentEpisodes(host.ctx, host.ctx, domain, threads, host.clock, config)
-  return { host, resident, work, reply, end, domain, threads, start }
+  return { host, resident, work, reply, end, domain, threads, stopAuthority, start }
 }
 
 it('leaves an overlapping range to the claim that reached durable storage first', async () => {
   const reply = textResponse(JSON.stringify({ summary: 'Independent work is done.', facts: [], commitments: [] }))
-  const { host, resident, work, reply: originalReply, end, domain, threads, start } = await sourceFixture([
+  const { host, resident, work, reply: originalReply, end, domain, threads, stopAuthority, start } = await sourceFixture([
     textResponse('Independent work is done.'), reply,
   ])
   const jobs = domain.table('episode_extraction_jobs')
@@ -81,12 +82,13 @@ it('leaves an overlapping range to the claim that reached durable storage first'
     release.resolve(undefined)
     await worker.close()
     await threads.dispose()
+    stopAuthority()
     await domain.close()
   }
 })
 
 it('disposes a prepared maintenance Agent if its queued job changed before the attempt write', async () => {
-  const { host, domain, threads, start } = await sourceFixture()
+  const { host, domain, threads, stopAuthority, start } = await sourceFixture()
   const jobs = domain.table('episode_extraction_jobs')
   const release = Promise.withResolvers<undefined>()
   let opening = false
@@ -120,6 +122,7 @@ it('disposes a prepared maintenance Agent if its queued job changed before the a
     stop()
     await worker.close()
     await threads.dispose()
+    stopAuthority()
     await domain.close()
   }
 })
