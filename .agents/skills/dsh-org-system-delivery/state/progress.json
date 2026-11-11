@@ -24,6 +24,7 @@
     "P2-B2",
     "P2-B3",
     "P2-B6",
+    "P2-B8",
     "U1-1",
     "U1-1-agent-form-coverage",
     "U1-1-page-preview-coverage",
@@ -112,11 +113,6 @@
       "branch": "org/P2/P2-B5-policy",
       "worktree": "../cantilune-org-worktrees/P2-B5-policy",
       "note": "The original worktree remains intact. The isolated policy worktree combines the reviewed tool body guard with the exact resident binding from B6. Current scope is exact definition leases, one-shot approval, and denial or drafts for unsupported effects."
-    },
-    "P2-B8": {
-      "branch": "org/P2/P2-B8",
-      "worktree": "../cantilune-org-worktrees/P2-B8",
-      "note": "Begin the independent read-only committed extraction verification in Memory and Memory SQLite. Resident promotion and authenticated Space integration follow after serialized ownership checks."
     },
     "P2-B4": {
       "branch": "org/P2/P2-B4",
@@ -346,7 +342,8 @@
     "2026-11-10 Owner approved same-domain Inbox atomicity, a restricted Watchdog SDK lane and the existing shortcut handoff with authorized palette sources. Resumed the three isolated candidates.",
     "2026-11-10 Merged independently reviewed Duty documentation and additive persistence acknowledgement. Lead verified all 43 doc-sync gates, all 28 Duty tests at 100% per-file coverage and both aggregate checks. Prose-only follow-ups and newer delivery state did not change source after those package checks.",
     "2026-11-10 Duty prose accurately describes current token accounting, recall injection, ledger failure and the non-atomic daily count. Strict concurrent admission and recall failure auditing remain runtime gaps.",
-    "2026-11-10 Merged reviewed daily Duty triage session and model routing (P2-B2) into org/integration after independent review, 100% scoped test coverage, e2e, and snapshot verification."
+    "2026-11-10 Merged reviewed daily Duty triage session and model routing (P2-B2) into org/integration after independent review, 100% scoped test coverage, e2e, and snapshot verification.",
+    "2026-11-10 Merged reviewed resident commitments and authorized promotion (P2-B8) into org/integration after 100% per-file test coverage on new resident and memory-sqlite files, full workspace typecheck, build:check, and doc-sync gates."
   ],
   "extra": {
     "clock-port-1": {
