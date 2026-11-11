@@ -902,6 +902,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service.',
   },
   {
+    key: 'memoryExtractionEvidence',
+    pkg: 'experimental-memory',
+    title: 'Extraction evidence verification',
+    mode: 'seam',
+    implementations: ['experimental-memory-sqlite'],
+    consumers: ['experimental-resident'],
+    note: 'Verifies reconstructed durable maintenance Session extraction evidence and atomic receipts without reading current facts or changing records.',
+  },
+  {
     key: 'claudeCodeMods',
     pkg: 'experimental-claude-code-mods',
     title: 'Claude Code mods bridge',

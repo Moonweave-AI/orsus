@@ -2336,6 +2336,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'memoryExtractionEvidence',
+    summary: 'Host-only verification of extraction evidence reconstructed from durable source records.',
+    description: 'Host-only verification of extraction evidence reconstructed from durable source records. A positive result verifies storage, while the caller remains responsible for approving any action.',
+    methods: [
+      {
+        signature: 'verifyCommittedExtraction(expected: MemoryExtraction): Promise<boolean>',
+        description: 'Verify the exact episode and atomic receipt for a previously committed extraction.',
+        parameters: [{ name: 'expected', description: 'original extraction reconstructed from the retained maintenance Session and job.' }],
+        returns: 'whether the resident\'s exact extraction is durably stored. Missing, foreign, and unreceipted episodes return false.',
+        throws: ['{MemoryError} `MEMORY_EXTRACTION_INCONSISTENT` when a same-resident episode and receipt disagree with the expected extraction or are malformed.'],
+      },
+    ],
+  },
+  {
     key: 'messageController',
     summary: 'The runtime owns authorization, storage, and source jobs; this service owns the Remote methods.',
     description: 'The runtime owns authorization, storage, and source jobs; this service owns the Remote methods.',
