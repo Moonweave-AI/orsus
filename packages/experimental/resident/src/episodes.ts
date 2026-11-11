@@ -272,7 +272,9 @@ export class ResidentEpisodes {
       ctx.on('session/flush', (session) => {
         if (this.sourceFlush.getStore() !== session.id) this.sourceChanged(session.id)
       }),
-      ctx.on('session/disposed', session => this.sourceChanged(session.id)),
+      ctx.on('session/disposed', (session) => {
+        this.sourceChanged(session.id)
+      }),
       ctx.on('llm/stream', (options, next) => {
         const agent = this.active
         if (agent === undefined || options.sessionId !== agent.id) return next()
@@ -498,7 +500,9 @@ export class ResidentEpisodes {
     let handle: AgentHandle
     try {
       handle = await this.threads.openExtraction(
-        job.resident, day, this.owner, this.config, this.abort.signal, (ctx, subject) => this.setup(ctx, subject),
+        job.resident, day, this.owner, this.config, this.abort.signal, (ctx, subject) => {
+          this.setup(ctx, subject)
+        },
       )
     } catch (error: unknown) {
       if (this.abort.signal.aborted || !(error instanceof ResidentArchived || error instanceof ResidentNotFound

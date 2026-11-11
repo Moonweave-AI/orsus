@@ -37,6 +37,11 @@ export * from './threads-errors.ts'
 export { classifyTopicKey, MAIN_TOPIC_KEY, threadKindOf } from './threads-schema.ts'
 export type { TopicKeyClass } from './threads-schema.ts'
 export * from './threads-types.ts'
+export * from './commitments-types.ts'
+export * from './commitments-schema.ts'
+export * from './commitments.ts'
+export * from './commitment-evidence.ts'
+export * from './commitments-promotion.ts'
 export * from './types.ts'
 
 /** Cordis plugin name. */

@@ -39,10 +39,11 @@ export async function verifyCommitmentEvidence(
   domain: Pick<Domain<typeof residentDomainSpec>, 'table'>,
   persistence: SessionPersistence,
   memory: MemoryExtractionEvidence,
-  { residentId, candidate, sourceSeq }: CommitmentEvidenceRequest,
+  request: CommitmentEvidenceRequest,
   signal?: AbortSignal,
 ): Promise<VerifiedCommitmentEvidence | undefined> {
   signal?.throwIfAborted()
+  const { residentId, candidate, sourceSeq } = request
   const job = domain.table('episode_extraction_jobs').get(candidate.extraction)
   if (job?.state !== 'complete' || job.id !== candidate.extraction || job.resident !== residentId
     || sourceSeq < job.from || sourceSeq > job.to) return undefined
