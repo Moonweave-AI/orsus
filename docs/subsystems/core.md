@@ -663,6 +663,7 @@ setFactory(factory: AgentFactory): () => void
  * the owner tear down exactly this agent.
  * @param options - shared identity, optional live parent, session seed/metadata, and agent options.
  * @returns the handle after setup, rollback-covered publication, and loop start complete.
+ * @throws SessionUseDenied when a Host policy rejects the identity or fork source.
  */
 async create(options: CreateAgentOptions): Promise<AgentHandle>
 
@@ -672,6 +673,7 @@ async create(options: CreateAgentOptions): Promise<AgentHandle>
  * session persistence is not configured or persistence/setup fails.
  * @param options - persisted identity, optional live parent, configuration, and setup.
  * @returns the handle after setup, rollback-covered publication, and loop start complete.
+ * @throws SessionUseDenied when a Host policy rejects the identity.
  */
 async resume(options: ResumeAgentOptions): Promise<AgentHandle>
 

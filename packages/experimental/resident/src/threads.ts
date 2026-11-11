@@ -11,7 +11,10 @@ import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/
 // Type-only: `ctx.get('agentDefaultModel')` and `ctx.get('agentPresets')` resolve when composed.
 import type {} from '@moonweaveai/dsh-agent-default-model'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/dsh-session'
+import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
+import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/dsh-system-prompt'
 import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
@@ -20,6 +23,8 @@ import { registerResidentIdentity } from './context.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
 import { ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
+import type { ResidentTriageRequest } from './service.ts'
+import { ResidentTriageOwned } from './threads-errors.ts'
 import { threadKindOf } from './threads-schema.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import { TopicKey } from './types.ts'
@@ -39,6 +44,8 @@ export interface ResidentThreadsOptions {
   readonly idleCloseMs: number
   /** Reserve daily maintenance threads for episode extraction. */
   readonly extractionEnabled?: boolean
+  /** Private factory owner of restricted Duty Agents. */
+  readonly triageOwner: Context
   /** Time source and timer scheduler. */
   readonly clock: Clock
 }
@@ -53,7 +60,8 @@ interface ThreadServices {
   readonly defaultModel: Context['agentDefaultModel']
 }
 
-interface ExtractionSetup {
+interface ManagedThreadSetup {
+  readonly kind: 'maintenance' | 'triage'
   readonly owner: Context
   readonly model: AgentOptions
   readonly signal: AbortSignal
@@ -77,6 +85,7 @@ export class ResidentThreads {
   private readonly timers = new Map<SessionId, TimerHandle>()
   private readonly pendingOpens = new Map<AbortController, ResidentId>()
   private readonly extractionAgents = new WeakSet<Agent>()
+  private readonly triageSessions = new WeakSet<Session>()
   private readonly ownedAgents = new WeakSet<Agent>()
   private readonly identities = new Map<Agent, () => void>()
   private readonly stopIdentity: () => void
@@ -107,7 +116,9 @@ export class ResidentThreads {
       if (thread?.kind === 'maintenance' && options.extractionEnabled && !this.extractionAgents.has(agent)) {
         throw new Error('Resident extraction owns this maintenance Session.')
       }
-      if (thread !== undefined && !this.extractionAgents.has(agent)) this.ensureIdentity(agent, thread.residentId)
+      if (thread !== undefined && thread.kind !== 'triage' && !this.extractionAgents.has(agent)) {
+        this.ensureIdentity(agent, thread.residentId)
+      }
       return undefined
     }, { prepend: true })
     options.ctx.on('agent/disposed', ({ agent }) => {
@@ -132,9 +143,12 @@ export class ResidentThreads {
    * @throws ResidentThreadsClosed when the resident plugin unloads.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
+   * @throws ResidentTriageOwned when the topic names a daily triage thread.
    */
   async openThread(residentId: ResidentId, topicKey: TopicKey): Promise<Agent> {
-    if (this.options.extractionEnabled && threadKindOf(topicKey) === 'maintenance') {
+    const kind = threadKindOf(topicKey)
+    if (kind === 'triage') throw new ResidentTriageOwned(topicKey)
+    if (this.options.extractionEnabled && kind === 'maintenance') {
       throw new Error('Resident extraction owns maintenance threads.')
     }
     return await this.open(residentId, topicKey)
@@ -155,7 +169,7 @@ export class ResidentThreads {
     setup: (ctx: Context, agent: Agent) => void,
   ): Promise<AgentHandle> {
     return await this.open(residentId, TopicKey(`maintenance:${day}`), {
-      owner, model, signal, setup: (ctx, agent) => {
+      kind: 'maintenance', owner, model, signal, setup: (ctx, agent) => {
         setup(ctx, agent)
         return { commit: () => {
           signal.throwIfAborted()
@@ -167,30 +181,97 @@ export class ResidentThreads {
     })
   }
 
+  /**
+   * Check exact stored Session ownership and the restricted preparation proof.
+   */
+  readonly authorizeSessionUse: SessionUseAuthority = (request) => {
+    const binding = this.options.domain.table('resident_thread').get(request.sessionId)
+    if (binding === undefined) return undefined
+    if (binding.kind !== 'triage') return { allowed: true }
+    if (!this.disposed && (
+      (request.operation === 'open' && request.requester === this.options.triageOwner.fiber)
+      || (request.operation === 'publish' && this.triageSessions.delete(request.session))
+    )) return { allowed: true }
+    return { allowed: false, reason: `Resident triage Session "${request.sessionId}" opens only through Duty and cannot be forked.` }
+  }
+
+  /**
+   * Resolve the model route using the same Host model services as Resident threads.
+   * @param route - model with an optional explicit provider.
+   * @returns the LLM runtime's concrete call configuration.
+   */
+  async resolveTriageModel(route: { readonly provider?: string; readonly model: string }): Promise<LlmCallConfig> {
+    const { ctx } = this.options
+    const provider = route.provider ?? ctx.get('agentDefaultModel')?.currentSelection().provider
+    const llm = ctx.get('llm')
+    if (provider === undefined || llm === undefined) {
+      throw new Error('Resident triage needs an LLM runtime and a configured model provider.')
+    }
+    return await llm.resolveCallConfig({ provider, model: route.model })
+  }
+
+  /**
+   * Open one restricted daily triage Agent before returning it to the Duty worker.
+   * @param residentId - resident owning the triage Session.
+   * @param day - UTC calendar date.
+   * @param request - worker route, cancellation, and exact turn setup.
+   * @returns the restricted Agent and its disposer.
+   */
+  async openTriage(residentId: ResidentId, day: string, request: ResidentTriageRequest): Promise<AgentHandle> {
+    const { triageOwner } = this.options
+    return await this.open(residentId, TopicKey(`triage:${day}`), {
+      kind: 'triage', owner: triageOwner, model: request.model, signal: request.signal,
+      setup: async (agentCtx, agent) => {
+        const tools = agentCtx.get('tools')
+        const systemPrompt = agentCtx.get('systemPrompt')
+        if (tools === undefined || systemPrompt === undefined) {
+          throw new Error('Resident triage requires Agent tool and prompt isolation.')
+        }
+        tools.guard(() => 'Resident triage cannot execute tools.')
+        tools.restrict({ allow: [] })
+        tools.presentAs('native')
+        agentCtx.on('system-prompt/assemble', async (_assembly, _request, next) => ({
+          ...await next(), contexts: [],
+        }), { prepend: true })
+        const workerCommit = await request.setup(agentCtx, agent)
+        return { commit: () => {
+          request.signal.throwIfAborted()
+          this.activeResident(residentId)
+          workerCommit?.commit()
+          this.ownedAgents.add(agent)
+          this.triageSessions.add(agent.session)
+        } }
+      },
+    })
+  }
+
   private open(residentId: ResidentId, topicKey: TopicKey): Promise<Agent>
-  private open(residentId: ResidentId, topicKey: TopicKey, extraction: ExtractionSetup): Promise<AgentHandle>
-  private async open(residentId: ResidentId, topicKey: TopicKey, extraction?: ExtractionSetup): Promise<Agent | AgentHandle> {
-    extraction?.signal.throwIfAborted()
+  private open(residentId: ResidentId, topicKey: TopicKey, managed: ManagedThreadSetup): Promise<AgentHandle>
+  private async open(residentId: ResidentId, topicKey: TopicKey, managed?: ManagedThreadSetup): Promise<Agent | AgentHandle> {
+    managed?.signal.throwIfAborted()
     this.assertOpen()
     const kind = threadKindOf(topicKey)
     return await this.serialized(JSON.stringify([residentId, topicKey]), async () => {
-      extraction?.signal.throwIfAborted()
+      managed?.signal.throwIfAborted()
       this.assertOpen()
-      const services = this.services(extraction?.owner)
+      const services = this.services(managed?.owner)
       const resident = this.activeResident(residentId)
       const presetId = resident.charter.presetId
-      const setup = extraction?.setup ?? this.mountPreset(services, residentId, presetId)
-      const model = extraction?.model ?? agentOptions(services)
+      const setup = managed?.setup ?? this.mountPreset(services, residentId, presetId)
+      const model = managed?.kind === 'triage'
+        ? { ...agentOptions(services), ...managed.model }
+        : managed?.model ?? agentOptions(services)
       const now = this.options.clock.now().getTime()
       const stored = this.findThread(residentId, topicKey)
       const sessionId = stored?.sessionId ?? SessionId(`resident-${randomUUID()}`)
-      if (extraction !== undefined && services.agents.get(sessionId) !== undefined) {
-        throw new ResidentMaintenanceOccupied(sessionId)
+      if (managed !== undefined && services.agents.get(sessionId) !== undefined) {
+        if (managed.kind === 'maintenance') throw new ResidentMaintenanceOccupied(sessionId)
+        throw new ResidentTriageOwned(topicKey)
       }
       await this.write({ residentId, topicKey, sessionId, kind, state: 'open', lastActivityAt: now })
-      extraction?.signal.throwIfAborted()
+      managed?.signal.throwIfAborted()
       this.activeResident(residentId)
-      if (extraction === undefined) {
+      if (managed === undefined) {
         const live = services.agents.get(sessionId)
         if (live !== undefined) {
           this.ensureIdentity(live, residentId)
@@ -198,26 +279,26 @@ export class ResidentThreads {
         }
       }
       const controller = new AbortController()
-      const signal = extraction === undefined ? controller.signal : AbortSignal.any([extraction.signal, controller.signal])
+      const signal = managed === undefined ? controller.signal : AbortSignal.any([managed.signal, controller.signal])
       this.pendingOpens.set(controller, residentId)
       try {
         const opening = stored === undefined
-          ? this.create(services, sessionId, extraction === undefined ? presetId : undefined, model, setup, signal)
-          : this.resume(services, sessionId, extraction === undefined ? presetId : undefined, model, setup, signal)
-        const handle = extraction === undefined
+          ? this.create(services, sessionId, managed === undefined ? presetId : undefined, model, setup, signal)
+          : this.resume(services, sessionId, managed === undefined ? presetId : undefined, model, setup, signal)
+        const handle = managed === undefined
           ? await opening.catch((error: unknown) => {
             controller.signal.throwIfAborted()
             throw error
           })
           : await opening
         try {
-          extraction?.signal.throwIfAborted()
+          managed?.signal.throwIfAborted()
           this.activeResident(residentId)
         } catch (error: unknown) {
           await handle.dispose()
           throw error
         }
-        return extraction === undefined ? handle.agent : handle
+        return managed === undefined ? handle.agent : handle
       } finally {
         this.pendingOpens.delete(controller)
       }

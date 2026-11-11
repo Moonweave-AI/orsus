@@ -367,6 +367,7 @@ export class WorkspaceRegistry extends Service {
       // The chain slot serializes against every other registry write, so this
       // check-then-write pair cannot interleave with another archive.
       if (this.requireState().archivedSessionIds.includes(sessionId)) return
+      this.ctx.get('sessions')?.assertUse(sessionId, 'open')
       if (!(await this.sessionKnown(sessionId))) {
         throw new WorkspaceUnknownSessionError(sessionId, 'archive')
       }
@@ -376,6 +377,7 @@ export class WorkspaceRegistry extends Service {
         )
         if (activity.length > 0) throw new WorkspaceActiveSessionError(sessionId, activity)
       }
+      this.ctx.get('sessions')?.assertUse(sessionId, 'open')
       const state = this.requireState()
       await this.setState({
         ...state,

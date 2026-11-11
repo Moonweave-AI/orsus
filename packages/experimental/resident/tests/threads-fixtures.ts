@@ -25,6 +25,7 @@ import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-j
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, createResidentPlugin } from '../src/index.ts'
 import type { CharterResolver, ResidentDisplayNameResolver, ResidentId, ResidentThreadRecord } from '../src/index.ts'
+import { residentDomainSpec } from '../src/schema.ts'
 import { residentThreadRecordSchema } from '../src/threads-schema.ts'
 import { acceptAllResolver } from './charter-fixtures.ts'
 
@@ -52,6 +53,23 @@ export async function makeDisk(): Promise<Disk> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-resident-threads-'))
   roots.push(root)
   return { media: new MemoryStorageMedia(), sessions: join(root, 'sessions') }
+}
+
+/**
+ * Seed thread rows while no Host holds the resident domain.
+ * @param disk - fixture disk whose resident records are kept.
+ * @param records - typed rows to add under their Session identities.
+ */
+export async function seedThreads(disk: Disk, records: readonly ResidentThreadRecord[]): Promise<void> {
+  const ctx = new Context()
+  await mountMemoryStorageDomain(ctx, { media: disk.media })
+  const domain = await ctx.storageDomain.open(residentDomainSpec)
+  try {
+    for (const record of records) await domain.table('resident_thread').put(record.sessionId, record)
+  } finally {
+    await domain.close()
+    await ctx.fiber.dispose()
+  }
 }
 
 /** Options of {@link bootHost}. */

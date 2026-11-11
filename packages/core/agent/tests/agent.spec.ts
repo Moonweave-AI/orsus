@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context, Service, symbols } from '@moonweaveai/cordis'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { Session, SessionId, SessionUseDenied } from '@moonweaveai/dsh-session'
 import AgentRegistry, { agentEvents } from '@moonweaveai/dsh-agent'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 
@@ -319,6 +319,40 @@ describe('AgentRegistry factory seam', () => {
     expect(calls.resume[0]?.ownerCtx.fiber).toBe(callerFiber)
     expect(calls.create[0]?.options.parentAgent).toBeUndefined()
     expect(calls.resume[0]?.options.parentAgent).toBeUndefined()
+  })
+
+  it('rejects protected open and seeded creation before the factory and admits the exact owner', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(AgentRegistry)
+    try {
+      const { factory, calls } = stubFactory()
+      ctx.agents.setFactory(factory)
+      const protectedId = SessionId('workflow-session')
+      const childId = SessionId('seeded-child')
+      const owner = await ctx.plugin(Object.assign((inner: Context) => {
+        inner.sessions.registerUsePolicy(({ sessionId, operation, requester }) => {
+          if (sessionId !== protectedId || (operation === 'open' && requester === inner.fiber)) return undefined
+          return 'This Session belongs to a Host workflow.'
+        })
+      }, { inject: ['sessions', 'agents'] }))
+
+      await expect(ctx.agents.create({ sessionId: protectedId })).rejects.toBeInstanceOf(SessionUseDenied)
+      await expect(ctx.agents.resume({ resumeSessionId: protectedId })).rejects.toBeInstanceOf(SessionUseDenied)
+      await expect(ctx.agents.create({
+        sessionId: childId, meta: { parentSession: protectedId, isSeeded: true },
+      })).rejects.toMatchObject({ request: { sessionId: protectedId, operation: 'fork' } })
+      expect(() => ctx.agents.register(stubAgent(protectedId))).toThrow(SessionUseDenied)
+      expect(calls).toEqual({ create: [], resume: [] })
+
+      await expect(owner.ctx.agents.resume({ resumeSessionId: protectedId })).resolves.toMatchObject({
+        agent: { id: protectedId },
+      })
+      expect(calls.resume).toHaveLength(1)
+      expect(calls.resume[0]?.ownerCtx.fiber).toBe(owner.ctx.fiber)
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it('keeps the runtime parent in options separately from the caller context', async () => {

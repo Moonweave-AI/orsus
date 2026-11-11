@@ -16,7 +16,7 @@ import {
 } from '@moonweaveai/dsh-llm'
 import type { MessageSource } from '@moonweaveai/dsh-llm'
 import { buildForkSeed } from '@moonweaveai/dsh-session/fork'
-import { SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
+import { SessionLogOffset, SessionSeq, SessionUseDenied } from '@moonweaveai/dsh-session'
 import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonweaveai/dsh-session'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
 import { SessionTitleInvalidError } from '@moonweaveai/dsh-session-title'
@@ -30,6 +30,7 @@ import {
   ApiSessionPresetConflict,
   ApiSessionSubagentOwnership,
   apiSessionSubagentOwnershipError,
+  apiSessionUseError,
   hasApiSessionSubagentOwner,
   inspectApiSession,
   type ApiSessionCreated,
@@ -183,6 +184,7 @@ export class SessionCommandController {
             ? {}
             : { reasoningEffort: resolved.reasoningEffort }),
         }
+        this.assertOrdinaryUse(agent.id)
         this.agents.selectForNextRequest(agent, selected)
         void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
           this.ctx.logger.warn(
@@ -213,6 +215,7 @@ export class SessionCommandController {
       throw new RemoteError('gateway/internal', 'renaming is unavailable: this deployment mounts no session-title service', {})
     }
     try {
+      this.assertOrdinaryUse(agent.id)
       const accepted = titles.rename(agent.session, request.title)
       return { title: accepted.title, seq: accepted.eventSeq }
     } catch (error) {
@@ -235,6 +238,16 @@ export class SessionCommandController {
    * @returns the new Session identity.
    */
   async fork(request: SessionForkRequest): Promise<SessionForkValue> {
+    const denied = this.ctx.sessions.checkUse(request.sessionId, 'fork')
+    if (denied !== undefined) throw apiSessionUseError(denied)
+    if (request.allowMigration === false && this.ctx.sessions.get(request.sessionId) === undefined) {
+      const stored = await this.ctx.get('sessionPersistence')?.stat(request.sessionId)
+      if (stored?.formatStatus === 'migration-required' && this.ctx.sessions.get(request.sessionId) === undefined) {
+        throw new RemoteError('session/migration-required', 'Open the source Session to complete migration before forking', {
+          sessionId: request.sessionId,
+        })
+      }
+    }
     let atSeq: ReturnType<typeof SessionSeq> | undefined
     try {
       atSeq = request.atSeq === undefined ? undefined : SessionSeq(request.atSeq)
@@ -258,6 +271,8 @@ export class SessionCommandController {
       )
     }
     using source = observed
+    const deniedAfterRead = this.ctx.sessions.checkUse(request.sessionId, 'fork')
+    if (deniedAfterRead !== undefined) throw apiSessionUseError(deniedAfterRead)
     const boundary = atSeq ?? latestCompletedPrefixBoundary(source.events)
     if (boundary === undefined || source.events[boundary]?.seq !== boundary) {
       throw new RemoteError(
@@ -328,6 +343,7 @@ export class SessionCommandController {
    */
   async prompt(request: SessionPromptRequest, source: MessageSource): Promise<SessionPromptValue> {
     const agent = await this.resolveAgent(request.sessionId)
+    this.assertOrdinaryUse(agent.id)
     if (hasPromptRequest(agent, request.requestId)) return { accepted: true }
     const hasImage = request.content.some(part => part.type === 'image')
     const admit = async (): Promise<SessionPromptValue> => {
@@ -356,6 +372,7 @@ export class SessionCommandController {
             { sessionId: agent.id },
           )
         }
+        this.assertOrdinaryUse(agent.id)
         using binding = this.ctx.fileUploads.bindPrompt(agent, admission.receiptIds, request.requestId)
         if (request.mode === 'steer') agent.steer(message)
         else agent.followup(message)
@@ -443,6 +460,7 @@ export class SessionCommandController {
         )
       }
     }
+    this.assertOrdinaryUse(request.sessionId)
     let agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       const found = await this.agents.resolveAgent(request.sessionId)
@@ -452,6 +470,7 @@ export class SessionCommandController {
       }
       agent = found.agent
     }
+    this.assertOrdinaryUse(agent.id)
     if (hasApiSessionSubagentOwner(this.ctx, agent.session, agent)) {
       const identity = this.ctx.sessionProjections
         .snapshot(agent.session, ['subagent'])
@@ -505,6 +524,7 @@ export class SessionCommandController {
    * @returns acknowledgement that cancellation was requested.
    */
   cancel(request: SessionCancelRequest): SessionCancelValue {
+    this.assertOrdinaryUse(request.sessionId)
     const agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       throw new RemoteError(
@@ -520,6 +540,11 @@ export class SessionCommandController {
     return { accepted: true }
   }
 
+  private assertOrdinaryUse(sessionId: SessionId): void {
+    const denied = this.ctx.sessions.checkUse(sessionId, 'open')
+    if (denied !== undefined) throw apiSessionUseError(denied)
+  }
+
   private async resolveAgent(sessionId: SessionId): Promise<Agent> {
     const found = await this.agents.resolveAgent(sessionId)
     if ('error' in found) throw found.error
@@ -528,6 +553,7 @@ export class SessionCommandController {
 
   private rejectCreation(error: unknown): never {
     if (remoteErrorOf(error) !== undefined) throw error
+    if (error instanceof SessionUseDenied) throw apiSessionUseError(error)
     if (error instanceof ApiSessionPresetConflict) {
       throw new RemoteError('agent-preset/conflict', error.message, {
         sessionId: error.sessionId,

@@ -319,23 +319,28 @@ describe('episode extraction', () => {
 
   it('leaves a foreign-owned live maintenance Agent untouched and records the extraction failure', async () => {
     const disk = await makeDisk()
-    const host = await bootHost(disk, {
-      setup: compose(disk), script: [textResponse('Legacy maintenance.'), textResponse('Work completed.')],
+    const legacy = await bootHost(disk, {
+      setup: compose(disk), script: [textResponse('Legacy maintenance.')],
     })
-    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
-    const maintenance = await host.ctx.residents.openThread(id, TopicKey('maintenance:2026-11-08'))
-    await prompt(host.ctx, maintenance.id, 'Record an ordinary maintenance turn.')
-    await host.unloadResident()
+    const { id } = await legacy.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const maintenance = await legacy.ctx.residents.openThread(id, TopicKey('maintenance:2026-11-08'))
+    await prompt(legacy.ctx, maintenance.id, 'Record an ordinary maintenance turn.')
+    await stopHost(legacy.ctx)
+
+    const host = await bootHost(disk, {
+      setup: compose(disk), script: [textResponse('Work completed.')],
+    })
     const before = threadsOf(host, id).find(thread => thread.kind === 'maintenance')
     const foreign = await host.ctx.agents.resume({ resumeSessionId: maintenance.id })
     try {
+      await host.unloadResident()
       await host.ctx.plugin(createResidentPlugin({ clock: host.clock }), Config({ episodeExtraction: limits }))
       const work = await host.ctx.residents.openThread(id, TopicKey('work/foreign-maintenance'))
       await prompt(host.ctx, work.id, 'Please finish the work.')
       await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'maintenance-unavailable' }])
       expect(host.ctx.agents.get(maintenance.id)).toBe(foreign.agent)
       expect(threadsOf(host, id).find(thread => thread.kind === 'maintenance')).toEqual(before)
-      expect(host.adapter.requests).toHaveLength(2)
+      expect(host.adapter.requests).toHaveLength(1)
     } finally {
       await foreign.dispose()
     }

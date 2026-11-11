@@ -221,6 +221,8 @@ export interface TriageDecision {
   readonly priority?: 'low' | 'normal' | 'high' | 'urgent' | undefined
   readonly topicKey?: TopicKey | undefined
   readonly reason?: string | undefined
+  /** Reference to the recorded triage assistant event when one was available. */
+  readonly triageRef?: string | undefined
 }
 
 /** Handler invoked during stage 4 (triage) to evaluate candidate triggers. */

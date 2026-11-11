@@ -265,12 +265,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create and publish a new agent through the registered factory. Distinct from register (which records an already-constructed agent): this constructs the agent and its session. Rejects if no factory is registered or creation/setup fails. The resolved AgentHandle lets the owner tear down exactly this agent.',
         parameters: [{ name: 'options', description: 'shared identity, optional live parent, session seed/metadata, and agent options.' }],
         returns: 'the handle after setup, rollback-covered publication, and loop start complete.',
+        throws: ['SessionUseDenied when a Host policy rejects the identity or fork source.'],
       },
       {
         signature: 'async resume(options: ResumeAgentOptions): Promise<AgentHandle>',
         description: 'Load a persisted session and resume an agent on it through the registered factory. Rejects if no factory is registered; the factory rejects if session persistence is not configured or persistence/setup fails.',
         parameters: [{ name: 'options', description: 'persisted identity, optional live parent, configuration, and setup.' }],
         returns: 'the handle after setup, rollback-covered publication, and loop start complete.',
+        throws: ['SessionUseDenied when a Host policy rejects the identity.'],
       },
       {
         signature: 'register(agent: Agent): ReturnType<Context[\'effect\']>',
@@ -3177,6 +3179,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentTriage',
+    summary: 'Host-only facility for the restricted Agent on a resident\'s daily triage Session.',
+    description: 'Host-only facility for the restricted Agent on a resident\'s daily triage Session.',
+    methods: [
+      {
+        signature: 'resolveModel(route: { readonly provider?: string; readonly model: string }): Promise<LlmCallConfig>',
+        description: 'Resolve a configured model before Duty starts accepting trigger events.',
+        parameters: [{ name: 'route', description: 'configured model and optional provider. A bare model uses the current default provider.' }],
+        returns: 'the exact provider and model resolved by the LLM runtime.',
+      },
+      {
+        signature: 'openThread(residentId: ResidentId, day: string, request: ResidentTriageRequest): Promise<AgentHandle>',
+        description: 'Open or resume the same daily Session without mounting the ordinary Agent preset.',
+        parameters: [{ name: 'residentId', description: 'resident owning the daily thread.' }, { name: 'day', description: 'calendar date of the triage batch in UTC.' }, { name: 'request', description: 'cancellation, route, and worker setup for the restricted Agent.' }],
+        returns: 'a restricted Agent handle. The caller releases it after the batch.',
+      },
+    ],
+  },
+  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',
@@ -3366,7 +3387,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the accepted title and durable event sequence.',
       },
       {
-        signature: '@Remote(\'fork\') async fork(request: SessionForkRequest): Promise<SessionForkValue>',
+        signature: '@Remote(\'fork\') fork(request: SessionForkRequest): Promise<SessionForkValue>',
         description: 'Fork one cold-readable exact event prefix into a new Session. An omitted boundary selects the latest completed-turn prefix; an open cut receives synthetic fork closers.',
         parameters: [{ name: 'request', description: 'source Session, optional exact inclusive event boundary, and migration preflight choice.' }],
         returns: 'the new Session identity.',
@@ -3427,7 +3448,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Host Remote through which a product surface records a Session-level remark.',
     methods: [
       {
-        signature: '@Remote(\'record\') record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult>',
+        signature: '@Remote(\'record\') async record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult>',
         description: 'Record one remark on a live Session.',
         parameters: [{ name: 'request', description: 'target Session plus the optional text and category.' }],
         returns: 'the recorded postcondition, or `session-not-found` when no live Session carries the id.',
@@ -3741,11 +3762,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['when another definition already owns this event type.'],
       },
       {
+        signature: 'registerUsePolicy(policy: SessionUsePolicy): () => Promise<void>',
+        description: 'Contribute an independent veto on opening or forking a Session. Read-only inspection remains available through the Session query service.',
+        parameters: [{ name: 'policy', description: 'synchronous Host-owned access policy.' }],
+        returns: 'disposer that withdraws only this registration.',
+      },
+      {
+        signature: 'registerUseAuthority(namespace: ManagedSessionNamespace, authority: SessionUseAuthority): () => Promise<void>',
+        description: 'Install the authority for a reserved Session identity family. A managed identity requires an exact claim before mutable access; read-only observation never asks for one.',
+        parameters: [{ name: 'namespace', description: 'reserved family whose owner supplies the binding.' }, { name: 'authority', description: 'synchronous lookup of exact bindings and their permissions.' }],
+        returns: 'disposer withdrawing the authority and closing access to its reserved family.',
+        throws: ['when an authority already owns the family.'],
+      },
+      {
+        signature: 'checkUse(sessionId: SessionId, operation: \'open\' | \'fork\'): SessionUseDenied | undefined',
+        description: 'Evaluate access for the calling fiber before taking ownership or copying history.',
+        parameters: [{ name: 'sessionId', description: 'exact Session identity being opened or forked.' }, { name: 'operation', description: 'requested use of that Session.' }],
+        returns: 'the first veto, or undefined when no policy denies access.',
+      },
+      {
+        signature: 'assertUse(sessionId: SessionId, operation: \'open\' | \'fork\'): void',
+        description: 'Reject a denied operation before starting its side effects.',
+        parameters: [{ name: 'sessionId', description: 'exact Session identity being opened or forked.' }, { name: 'operation', description: 'requested use of that Session.' }],
+        throws: ['SessionUseDenied when a policy rejects the operation.'],
+      },
+      {
+        signature: 'async withPersistenceWrite<T>( sessionId: SessionId, operation: SessionWriteOperation, run: () => Promise<T>, ): Promise<T>',
+        description: 'Carry one exact write authorization from an Agent registry caller to its persistence provider. The provider rechecks current ownership before I/O.',
+        parameters: [{ name: 'sessionId', description: 'exact Session identity.' }, { name: 'operation', description: 'whether the factory creates or resumes it.' }, { name: 'run', description: 'factory operation that may claim the writer.' }],
+        returns: 'the factory\'s result.',
+        throws: ['SessionUseDenied when the caller cannot acquire the Session.'],
+      },
+      {
+        signature: 'assertPersistenceWrite(sessionId: SessionId, operation: SessionWriteOperation): void',
+        description: 'Recheck write ownership before touching persistence. One matching factory call consumes its grant. Direct calls use the provider\'s caller fiber.',
+        parameters: [{ name: 'sessionId', description: 'exact Session identity.' }, { name: 'operation', description: 'whether the provider creates or opens a writer.' }],
+        throws: ['SessionUseDenied when the active caller cannot acquire the writer.'],
+      },
+      {
         signature: 'create(id?: SessionId, options?: CreateSessionOptions): Session',
         description: 'Create a session owned by the calling fiber: disposing that fiber stops event notification and removes the session from the store. `options.seed` populates the session with a copy of those events (replay/fork); `options.meta` attaches creation metadata (validated absolute `cwd`, seed and parent lineage, and delegation depth) as the immutable SessionHeader (the store fills `version`/`id`/`createdAt`).\n\nFor an agent whose session must be torn down IN ORDER with its loop (so the loop\'s final events are published before the store attachment ends), do NOT use this — fold the session lifecycle into the agent\'s own effect via prepare + enter + announce (see `dsh-agent-loop`\'s creation transaction).',
         parameters: [{ name: 'id', description: 'the session id; omitted, the store mints `session-<n>`.' }, { name: 'options', description: 'seed events and/or creation metadata for the header.' }],
         returns: 'the live session, already entered and announced.',
-        throws: ['if a session with `id` already exists, metadata is not a plain lossless-JSON record with valid scalar fields, or `meta.cwd` is a non-absolute path (storage backends key directories off it).'],
+        throws: ['if a session with `id` already exists, metadata is not a plain lossless-JSON record with valid scalar fields, or `meta.cwd` is a non-absolute path (storage backends key directories off it).', 'SessionUseDenied when a Host policy rejects the explicit identity.'],
       },
       {
         signature: 'prepare(id?: SessionId, options?: PrepareSessionOptions): Session',
@@ -3759,7 +3818,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Enter a prepared session into the store: install the module-private append publication hooks and add it to the store. Returns the DETACH disposer (hooks + store removal). Does NOT emit `session/created` — the caller yields this disposer inside its effect and THEN calls announce, so a throwing `session/created` listener rolls the attach back instead of leaking it.\n\nRe-checks the id for a duplicate: `prepare` and `enter` are public cross-package primitives and a caller may interleave arbitrary work (or another create) between them, so a stale prepared session must NOT overwrite a live store entry of the same id — its detach disposer would later delete the REAL session. The create convenience and the agent factory call the two back-to-back so they never trip this, but the public API cannot assume that.',
         parameters: [{ name: 'session', description: 'a {@link prepare}d session not yet in the store.' }],
         returns: 'the detach disposer (publication hooks + store removal). When called from a synchronous `session/created` listener, removal and disposal wait until that creation dispatch unwinds.',
-        throws: ['if a session with this id is already in the store.'],
+        throws: ['if a session with this id is already in the store or a Host policy rejects publication.'],
       },
       {
         signature: 'announce(session: Session): void',
@@ -3791,6 +3850,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create a live child session from an exact prefix of a live source. `boundary` is an inclusive source event seq; omitted means the source\'s current last event. An open tail receives synthetic tool results and step/turn closers with the forked cause. Closed steps and turns remain unchanged, including any failed tool calls already missing results. `inheritedEventCount` counts only copied source events, excluding these closers.',
         parameters: [{ name: 'source', description: 'Live source session object or id.' }, { name: 'boundary', description: 'Inclusive source event seq to fork through; omitted means the source\'s current last event, and omitted on an empty source forks an empty child.' }, { name: 'childSessionId', description: 'Optional child session id; omitted delegates to `SessionStore`\'s id policy.' }],
         returns: 'The created live child session.',
+        throws: ['SessionUseDenied when a Host policy rejects the source or explicit child identity.'],
       },
     ],
   },
@@ -10171,6 +10231,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MaimaiNativeConnection {\n    account: string;\n}',
   },
   {
+    name: 'ManagedSessionNamespace',
+    declaration: 'export type ManagedSessionNamespace = typeof managedSessionNamespaces[number][\'name\'];',
+  },
+  {
     name: 'ManagementError',
     declaration: 'export interface ManagementError {\n    code: ReadOnlyReason | \'unknown-plugin\' | \'invalid-spec\' | \'already-installed\' | \'ambiguous-install\' | \'not-bundle\' | \'not-removable\' | \'stop-profile\' | \'bundle-in-use\' | \'stale-approval\' | \'incompatible-version\' | \'operation-error\';\n    diagnostic?: string;\n    incompatible?: IncompatiblePlugin[];\n}',
   },
@@ -11383,6 +11447,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResidentThreadRecord {\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n    readonly kind: ThreadKind;\n    readonly state: ThreadState;\n    readonly lastActivityAt: number;\n}',
   },
   {
+    name: 'ResidentTriageRequest',
+    declaration: 'export interface ResidentTriageRequest {\n    readonly model: AgentOptions;\n    readonly signal: AbortSignal;\n    readonly setup: AgentSetup;\n}',
+  },
+  {
     name: 'ResidentView',
     declaration: 'export interface ResidentView {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly state: ResidentState;\n    readonly charterRevision: number;\n    readonly charter: Charter;\n    readonly createdAt: number;\n    readonly archivedAt?: number | undefined;\n    readonly archivedBy?: ApprovalRecord | undefined;\n}',
   },
@@ -12179,6 +12247,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionUpdateQueueValue {\n    readonly accepted: true;\n}',
   },
   {
+    name: 'SessionUseAuthority',
+    declaration: 'export type SessionUseAuthority = (request: SessionUseRequest) => SessionUseClaim | undefined;',
+  },
+  {
+    name: 'SessionUseClaim',
+    declaration: 'export type SessionUseClaim = {\n    readonly allowed: true;\n} | {\n    readonly allowed: false;\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'SessionUseDenied',
+    declaration: 'export class SessionUseDenied extends Error {\n    constructor(readonly request: Pick<SessionUseRequest, \'sessionId\' | \'operation\'>, message: string);\n}',
+  },
+  {
+    name: 'SessionUsePolicy',
+    declaration: 'export type SessionUsePolicy = (request: SessionUseRequest) => string | undefined;',
+  },
+  {
+    name: 'SessionUseRequest',
+    declaration: 'export type SessionUseRequest = {\n    readonly sessionId: SessionId;\n    readonly requester: Context[\'fiber\'];\n} & ({\n    readonly operation: \'open\' | \'fork\';\n} | {\n    readonly operation: \'publish\';\n    readonly session: Session;\n});',
+  },
+  {
     name: 'SessionWireEvent',
     declaration: 'export interface SessionWireEvent {\n    readonly type: string;\n    readonly seq: number;\n    readonly time: number;\n    readonly data: JsonValue;\n    readonly ignorable?: true;\n    readonly sourceEventSeqs?: JsonValue;\n    readonly surfaceOp?: JsonValue;\n}',
   },
@@ -12189,6 +12277,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionWorkspacePathApplication',
     declaration: 'export type SessionWorkspacePathApplication = NativeFileApplication;',
+  },
+  {
+    name: 'SessionWriteOperation',
+    declaration: 'export type SessionWriteOperation = \'create\' | \'resume\';',
   },
   {
     name: 'SettingsDescribeOptions',
@@ -13436,7 +13528,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TriageDecision',
-    declaration: 'export interface TriageDecision {\n    readonly eventId: TriggerEventId;\n    readonly act: boolean;\n    readonly dutyId: DutyId;\n    readonly priority?: \'low\' | \'normal\' | \'high\' | \'urgent\' | undefined;\n    readonly topicKey?: TopicKey | undefined;\n    readonly reason?: string | undefined;\n}',
+    declaration: 'export interface TriageDecision {\n    readonly eventId: TriggerEventId;\n    readonly act: boolean;\n    readonly dutyId: DutyId;\n    readonly priority?: \'low\' | \'normal\' | \'high\' | \'urgent\' | undefined;\n    readonly topicKey?: TopicKey | undefined;\n    readonly reason?: string | undefined;\n    readonly triageRef?: string | undefined;\n}',
   },
   {
     name: 'TriageHandler',
