@@ -722,7 +722,15 @@ export const searchIndexRecord = z.object({
   updatedAt: z.string(),
 })
 
-/** Actor, action, target, and timestamp of a recorded operation. */
+/** Resident duty-ledger entry (and optionally the Session event) that caused a recorded operation. */
+export const activityOrigin = z.object({
+  kind: z.literal('resident-ledger'),
+  entryId: z.string().min(1),
+  sessionId: z.string().min(1).nullable(),
+  eventId: z.string().min(1).nullable(),
+})
+
+/** Actor, action, target, timestamp, and optional producing ledger entry of a recorded operation. */
 export const auditRecord = z.object({
   spaceId: id,
   actorId: z.string(),
@@ -730,6 +738,7 @@ export const auditRecord = z.object({
   pageId: z.string().nullable(),
   detail: z.string(),
   at: z.string(),
+  origin: activityOrigin.optional(),
 })
 
 /** Host write lease and its expiry. */
@@ -946,6 +955,8 @@ export type CheckReportRecord = z.infer<typeof checkReportRecord>
 export type NoticeRecord = z.infer<typeof noticeRecord>
 /** Validated value of {@link searchIndexRecord}. */
 export type SearchIndexRecord = z.infer<typeof searchIndexRecord>
+/** Validated value of {@link activityOrigin}. */
+export type ActivityOrigin = z.infer<typeof activityOrigin>
 /** Validated value of {@link auditRecord}. */
 export type AuditRecord = z.infer<typeof auditRecord>
 /** Validated value of {@link leaseRecord}. */

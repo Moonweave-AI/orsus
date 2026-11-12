@@ -406,6 +406,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   TeamTask: '../../packages/api/space-controller/README.md#teams-requests-and-results',
   TeamTaskPage: '../../packages/api/space-controller/README.md#teams-requests-and-results',
   TeamActivityPage: '../../packages/api/space-controller/README.md#teams-requests-and-results',
+  ActivityOrigin: '../../packages/workspace/space/README.md#activity-origin',
+  ActivityOriginAccess: '../../packages/workspace/space/README.md#activity-origin',
   TeamDispatchRecord: '../../packages/api/space-controller/README.md#teams-requests-and-results',
   TeamMessageRequest: '../../packages/api/space-controller/README.md#teams-requests-and-results',
   PathMembership: 'workspace.md',

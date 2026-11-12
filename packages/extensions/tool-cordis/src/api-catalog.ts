@@ -5206,9 +5206,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'spaceId', description: 'shared space.' }, { name: 'senderId', description: 'AI collaborator.' }, { name: 'recipientId', description: 'existing active human member.' }, { name: 'pageId', description: 'task or member page providing the discussion location.' }, { name: 'text', description: 'model-authored message text.' }],
       },
       {
-        signature: 'async recordTeamActivity(spaceId: string, actorId: string, action: string, pageId: string | null, detail: string): Promise<void>',
+        signature: 'async recordTeamActivity( spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin, ): Promise<void>',
         description: 'Record an operation after its owning implementation establishes the resulting state.',
-        parameters: [{ name: 'spaceId', description: 'current space.' }, { name: 'actorId', description: 'principal performing the operation.' }, { name: 'action', description: 'stable operation name.' }, { name: 'pageId', description: 'affected page, or null for member configuration.' }, { name: 'detail', description: 'concrete operation details.' }],
+        parameters: [{ name: 'spaceId', description: 'current space.' }, { name: 'actorId', description: 'principal performing the operation.' }, { name: 'action', description: 'stable operation name.' }, { name: 'pageId', description: 'affected page, or null for member configuration.' }, { name: 'detail', description: 'concrete operation details.' }, { name: 'origin', description: 'resident ledger entry and Session event that caused an Agent action; readers see it only through a registered {@link ActivityOriginAccess}.' }],
       },
       {
         signature: 'async reserveTeamDispatch(input: TeamMessageRequest): Promise<TeamDispatchRecord & { id: string }>',
@@ -5802,6 +5802,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register authoritative independent-review input baselines for derived current acceptance. The resolver reads retained records directly and must not call snapshot or task/project projections.',
         parameters: [{ name: 'resolver', description: 'validated approved-receipt reader; undefined retains conservative invalidation.' }],
         returns: 'disposer that removes the reader and refreshes affected space projections.',
+      },
+      {
+        signature: 'registerActivityOriginAccess(reader: ActivityOriginAccess): () => void',
+        description: 'Register the read-time check that lets activity rows expose their resident ledger entry and Session event. Without a registered reader every origin is omitted; with several, one acceptance suffices. A reader that throws is treated as a rejection for that row only, so other rows and callers are unaffected. Readers run synchronously for every row of every activity read and must be cheap. A producer registers inside `ctx.effect()` so the disposer runs with its plugin.',
+        parameters: [{ name: 'reader', description: 'access check owned by the ledger producer.' }],
+        returns: 'disposer that removes the reader.',
       },
       {
         signature: 'async markVerificationTask(taskId: string, classification: NonNullable<TaskMetaRecord[\'verificationFor\']>): Promise<void>',
@@ -8459,6 +8465,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ActivatedDecision',
     declaration: 'export interface ActivatedDecision {\n    readonly decision: \'activated\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'ActivityOrigin',
+    declaration: 'export type ActivityOrigin = z.infer<typeof activityOrigin>;',
+  },
+  {
+    name: 'ActivityOriginAccess',
+    declaration: 'export type ActivityOriginAccess = (origin: ActivityOrigin, viewer: {\n    readonly spaceId: string;\n    readonly actorId: string;\n}) => boolean;',
   },
   {
     name: 'AdapterRegistrationHandle',
