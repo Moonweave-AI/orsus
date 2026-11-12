@@ -15,6 +15,7 @@ import {
   Remote,
   RemoteError,
   RemoteScope,
+  restrictPeerToUnary,
   type InvocationDescriptor,
   type TypertContext,
   type TypertLookup,
@@ -24,7 +25,7 @@ import TypertRegistry, { type TypertContribution } from '@moonweaveai/dsh-typert
 import TypertGatewayService, { TypertGatewayError } from '@moonweaveai/dsh-api-gateway'
 import RemoteAccessService from '@moonweaveai/dsh-api-remote-access'
 import { provideBrowserCredentials } from './browser-credentials.ts'
-import { ownerPeer } from './peer.ts'
+import { ownerPeer, peerFor } from './peer.ts'
 
 interface FixtureAgent {
   readonly id: string
@@ -111,7 +112,13 @@ class GoalService extends Service {
 }
 
 type FakeRpcResult = Awaited<ReturnType<ConnectionRpcHandler>>
-type FakeRpcHandler = (endpoint: string, payload: unknown, signal: AbortSignal) => Promise<FakeRpcResult>
+type FakeRpcHandler = (
+  endpoint: string,
+  payload: unknown,
+  signal: AbortSignal,
+  peer?: PeerScope,
+  isCurrent?: () => boolean,
+) => Promise<FakeRpcResult>
 
 class FakeConnectionService extends Service {
   channel: string | undefined
@@ -136,7 +143,8 @@ class FakeConnectionService extends Service {
         owner.effect(() => {
           this.channel = channel
           this.matches = matches
-          this.handler = (endpoint, payload, signal) => handler(endpoint, payload, signal, this.browserPeer)
+          this.handler = (endpoint, payload, signal, peer, isCurrent) =>
+            handler(endpoint, payload, signal, peer ?? this.browserPeer, isCurrent)
           return () => {
             this.channel = undefined
             this.matches = undefined
@@ -399,6 +407,24 @@ class InheritedMethodBase extends Service {
 class InheritedMethodService extends InheritedMethodBase {}
 
 describe('TypertGatewayService', () => {
+  it('refuses a restricted unary call whose admission is no longer current before resolving the endpoint', async () => {
+    const ctx = await setupGateway()
+    await ctx.plugin(FakeConnectionService)
+    const handler = rawConnection(ctx).handler
+    if (handler === undefined) throw new Error('fixture Connection did not retain the /api interceptor')
+    const restricted = peerFor(ctx, { kind: 'owner' })
+    restrictPeerToUnary(restricted, ['unregistered/method'])
+    const refused = await handler('unregistered/method', { args: {} }, new AbortController().signal, restricted, () => false)
+    expect(refused).toMatchObject({ ok: false, error: { code: 'gateway/cancelled' } })
+    const outside = await handler('other/method', { args: {} }, new AbortController().signal, restricted, () => true)
+    expect(outside).toMatchObject({ ok: false, error: { code: 'remote-access/denied' } })
+    const unscoped = await handler('unregistered/method', { args: {} }, new AbortController().signal, restricted)
+    expect(unscoped).toMatchObject({ ok: false, error: { code: 'remote-access/denied' } })
+    const unknown = await handler('unregistered/method', { args: {} }, new AbortController().signal, restricted, () => true)
+    expect(unknown).toMatchObject({ ok: false })
+    expect(unknown.ok ? undefined : unknown.error.code).not.toBe('gateway/cancelled')
+  })
+
   it('invokes a strict direct method with schema decoding and a live lookup', async () => {
     const { ctx, service } = await setup()
     const agent = { id: 'agent-1' }

@@ -54,6 +54,8 @@ HTTPS cookie 名称与签名 audience 包含 `https:` scheme，因此即使 host
 
 Host 功能可要求指定的共享一元端点使用受限 Peer。用 `restrictedUnary` 创建 Peer 时会固定其端点列表并关闭事件参与。共享 Fetch 分派器只接纳由身份解析返回的此类 Peer。身份解析被拒绝时返回 HTTP 401。通过准入的请求使用受限 Peer 的身份，并在请求或该 Peer 任一结束时终止。使用 Fetch 的 Client 传输通过 `connection.http` 提供精确路由 Fetch 和仅适用于指定一元端点的请求头。
 
+Host 插件可用 `ctx.connection.rpc.scopeStandaloneUnaryPeer` 保留特定的 `POST /api` 端点。载体先检查 Host 和 Origin，并要求套接字来自回环地址，然后解析服务凭据。只有已注册的一元 Gateway 端点会收到受限 Peer 及凭据有效性检查。路由在转发前消费 Authorization 请求头。普通所有者 Cookie 认证、WebSocket 和通用通道走各自的路径。
+
 <a id="connection-generation"></a>
 ## Connection generation
 

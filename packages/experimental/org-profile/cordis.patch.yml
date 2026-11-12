@@ -8,6 +8,10 @@
       config:
         maxResidents: 24
         threadIdleCloseMinutes: 120
+        requireToolPolicy: true
+
+    - id: autonomy
+      name: '@moonweaveai/dsh-experimental-autonomy'
 
     - id: human-inbox
       name: '@moonweaveai/dsh-experimental-human-inbox'

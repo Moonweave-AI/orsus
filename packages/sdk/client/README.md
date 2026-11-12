@@ -61,6 +61,8 @@ The client exports typed errors for every failure mode: `JsonRpcResponseError` (
 
 -----
 
+Use `createHostUnaryClient({ url, authorization, timeoutMs })` for a service that explicitly reserves standalone unary endpoints on an already running loopback Host. The caller sends the service credential only in the Authorization header, rejects redirects, and returns the Gateway result envelope. It owns no subprocess or WebSocket. The service that issues the credential defines which endpoints it authorizes and when it expires.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

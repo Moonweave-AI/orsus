@@ -281,6 +281,24 @@ Types: [Agent](core.zh.md)
 
 Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
 
+<a id="ctxresidenttoolpolicy--residenttoolpolicy"></a>
+
+### `ctx.residentToolPolicy` — `ResidentToolPolicy`
+
+Host registration available only when the Resident composition requires tool policy.
+
+```ts cordis-catalog
+/**
+ * Install the policy delegate. An empty registration denies bound calls.
+ * @param guard - synchronous authorization of a resolved body.
+ * @returns the disposer for this exact delegate.
+ * @throws when the owner is closing or a delegate is already installed.
+ */
+register(guard: ResidentToolGuard): () => void
+```
+
+Source: [`packages/experimental/resident/src/tool-policy.ts`](../../packages/experimental/resident/src/tool-policy.ts)
+
 <a id="ctxresidenttriage--residenttriageservice"></a>
 
 ### `ctx.residentTriage` — `ResidentTriageService`

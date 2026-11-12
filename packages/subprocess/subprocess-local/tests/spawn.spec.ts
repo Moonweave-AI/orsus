@@ -1476,6 +1476,20 @@ describe('environment and spill-file hardening', () => {
     }
   })
 
+  it('keeps a custom watchdog bearer variable out of the child environment', async () => {
+    vi.stubEnv('DSH_WATCHDOG_FIXTURE_CREDENTIAL', 'a'.repeat(64))
+    try {
+      const result = await finish(spawnSubprocess(spec('unused', {
+        argv: [process.execPath, '-e', "if (Object.hasOwn(process.env, 'DSH_WATCHDOG_FIXTURE_CREDENTIAL')) process.exitCode = 1"],
+      })))
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout.text).toBe('')
+      expect(result.stderr.text).toBe('')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('forwards explicit DSH_* env entries while scrubbing ambient ones', async () => {
     // Both facts through one explicit map: the ambient DSH_STALE is dropped by
     // the scrub, and the deliberately supplied current values merge after it.

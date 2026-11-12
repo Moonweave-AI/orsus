@@ -1,0 +1,120 @@
+/** Test host: tool registry, fake resident charters and worktree, and the autonomy plugin. */
+
+import { onTestFinished } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime, { type Config as ToolConfig, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/dsh-tools'
+import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
+import {
+  ResidentSessionUnbound, ResidentToolPolicySeat, type Charter, type ResidentCharterService, type ResidentBindingService,
+} from '@moonweaveai/dsh-experimental-resident'
+import { DutyId, ResidentId, type ActionClass, type AutonomyLevel } from '@moonweaveai/dsh-experimental-resident/types'
+import * as Autonomy from '../src/index.ts'
+
+export { DutyId, ResidentId }
+export const WORKTREE = '/work/tree'
+
+/** A charter whose matrix is L4 everywhere except the given classes. */
+export function charter(levels: Partial<Record<ActionClass, AutonomyLevel>> = {}, residentId = 'ada'): Charter {
+  const all: Record<ActionClass, AutonomyLevel> = {
+    'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4,
+    'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 1,
+  }
+  return {
+    residentId: ResidentId(residentId), revision: 1, role: { title: 'Analyst' }, purpose: 'test',
+    domains: [], accountabilities: [], duties: [], autonomy: { ...all, ...levels },
+    budget: {}, scopes: [], escalation: [], quietHours: [], presetId: 'p',
+    personaPage: { spaceId: 's', pageId: 'p' }, kpis: [],
+  }
+}
+
+/** An Agent handle with the members autonomy reads. */
+export function agentOf(id: string, ctx?: Context): Agent {
+  const session = ctx === undefined ? Session.create(SessionId(id)) : ctx.sessions.create(SessionId(id))
+  const handle: Pick<Agent, 'id' | 'session'> = { id: session.id, session }
+  return handle as Agent
+}
+
+export interface Host {
+  readonly ctx: Context
+  /** The mounted autonomy plugin. */
+  readonly plugin: { dispose(): unknown }
+  readonly service: Autonomy.AutonomyService
+  readonly calls: string[]
+  readonly charters: Map<string, Charter>
+  readonly bindings: Map<string, ResidentId>
+  bind(agent: Agent, charter: Charter): void
+  run(agent: Agent | undefined, name: string, args?: unknown): Promise<ToolExecutionResult>
+}
+
+/** Install the same fallback seat as an opted-in Resident plugin. */
+export function mountPolicySeat(ctx: Context, bindings: ResidentBindingService): void {
+  const seat = new ResidentToolPolicySeat(bindings)
+  ctx.effect(function* () {
+    yield ctx.tools.guardBody(seat.guard)
+    yield seat.activate()
+  })
+  ctx.provide('residentToolPolicy', seat)
+}
+
+/** Boot a host with tools that record each real execution in `calls`. */
+export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readonly string[] = [], mode: ToolConfig['mode'] = 'native', prepare?: (ctx: Context) => Promise<void>): Promise<Host> {
+  const ctx = new Context()
+  onTestFinished(async () => { await ctx.fiber.dispose() })
+  await ctx.plugin(SessionStore)
+  const calls: string[] = []
+  const charters = new Map<string, Charter>()
+  const bindings = new Map<string, ResidentId>()
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(ToolRuntime, { mode })
+  const service: Pick<ResidentCharterService, 'charterForSession'> = {
+    charterForSession(session) {
+      const found = charters.get(session)
+      if (found === undefined) throw new ResidentSessionUnbound(session)
+      return found
+    },
+  }
+  ctx.provide('residentCharters', service as ResidentCharterService)
+  const residentBindings: ResidentBindingService = { boundResidentId: session => bindings.get(session) }
+  ctx.provide('residentBindings', residentBindings)
+  mountPolicySeat(ctx, residentBindings)
+  const directory: Pick<WorkingDirectoryService, 'get' | 'ensure'> = { get: () => WORKTREE, ensure: () => Promise.resolve(WORKTREE) }
+  ctx.provide('workingDirectory', directory as WorkingDirectoryService)
+  await prepare?.(ctx)
+  const plugin = await ctx.plugin(Autonomy, config)
+  for (const name of ['write', 'edit', 'str_replace_editor', 'bash', 'pwsh', 'read', 'web_fetch', 'todo_write', 'mcp_send', 'mail', ...extraTools]) {
+    const tool: ToolDefinition = {
+      name, description: name, parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+      execute: () => { calls.push(name); return Promise.resolve(`ran:${name}`) },
+    }
+    ctx.tools.register(tool)
+  }
+  let n = 0
+  return {
+    ctx, plugin, service: ctx.autonomy, calls, charters, bindings,
+    bind(agent, charter) {
+      bindings.set(agent.id, charter.residentId)
+      charters.set(agent.id, charter)
+    },
+    run: (agent, name, args = {}) => ctx.tools.execute({
+      signal: new AbortController().signal, callId: ToolCallId(`c${++n}`), name, arguments: args, ...agent ? { agent } : {},
+    }),
+  }
+}
+
+/** Capture a turn that the test expects to be open. */
+export function turnToken(service: Autonomy.AutonomyService, session: Session): Autonomy.AutonomyTurnToken {
+  const token = service.turnToken(session)
+  if (token === undefined) throw new Error('test needs an open autonomy turn')
+  return token
+}
+
+/** First text block of a result. */
+export function textOf(result: ToolExecutionResult): string {
+  const block = result.content[0]
+  return block?.type === 'text' ? block.text : ''
+}
