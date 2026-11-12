@@ -78,7 +78,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-Host 入口 `apply` 为每个页面挂载一个控制器；首页控制器拥有 `home` 命名空间及其唯一方法 `getToday`。该方法用 `verifiedSpaceMember` 读取已验证的成员，并从按该成员过滤的 Space 注册表快照、`ctx.humanInbox.list`、`ctx.residents`、职责台账、`ctx.duties.isPaused` 和活动 Agent 注册表组装视图。它不读取也不改变其他状态。浏览器部分渲染返回的视图，并把每个失败的调用映射为带重试按钮的本地化提示。
+Host 入口 `apply` 为每个页面挂载一个控制器；首页控制器拥有 `home` 命名空间及其唯一方法 `getToday`。该方法从 Space 同伴适配器提供的 `ctx.verifiedSpaceMember` 读取已验证的成员，并从按该成员过滤的 Space 注册表快照、`ctx.humanInbox.list`、`ctx.residents`、职责台账、`ctx.duties.isPaused` 和活动 Agent 注册表组装视图。它不读取也不改变其他状态。浏览器部分渲染返回的视图，并把每个失败的调用映射为带重试按钮的本地化提示。
 
 本包把 Host 和 Client 编译面分开。`src/home/types.ts` 中的传输类型没有值导入，两端共享；`src/home/controller.ts` 仅限 Host。包级文件（`src/index.ts`、`src/client/index.ts`、`package.json`、tsconfig 文件）由本包的每个页面共用；页面在自己的 `src/<page>*` 路径下添加文件，并在每个入口各加一次注册调用。
 

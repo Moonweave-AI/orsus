@@ -48,7 +48,6 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {

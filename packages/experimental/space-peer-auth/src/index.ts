@@ -94,6 +94,11 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Search scoped to the authenticated member connection. */
     spaceMemberSearch: SpaceMemberSearchController
+    /**
+     * The member bound to a Host Peer. Provided by this adapter so other Host
+     * packages can read the binding without importing its module state.
+     */
+    verifiedSpaceMember(peer: PeerScope): VerifiedSpaceMember | undefined
   }
 }
 
@@ -130,6 +135,7 @@ function unauthorized(): Response {
  * @param ctx - the opt-in Host plugin context.
  */
 export function apply(ctx: Context): void {
+  ctx.provide('verifiedSpaceMember', verifiedSpaceMember)
   ctx.plugin(SpaceMemberSearchController)
   const bindings = new Map<string, Binding>()
   const remove = (key: string): Promise<void> => {

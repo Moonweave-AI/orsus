@@ -78,7 +78,7 @@ The budget bar fills with today's recorded cost over the charter's daily cost li
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host entry `apply` mounts one controller per page; the Home controller owns the `home` namespace and its single method `getToday`. The method reads the verified member with `verifiedSpaceMember` and assembles the view from the Space registry snapshot filtered to that member, `ctx.humanInbox.list`, `ctx.residents`, the duty ledger, `ctx.duties.isPaused`, and the live Agent registry. It reads and changes no state. The browser half renders the returned view and maps every failed call to a localized notice with a Retry button.
+The Host entry `apply` mounts one controller per page; the Home controller owns the `home` namespace and its single method `getToday`. The method reads the verified member from `ctx.verifiedSpaceMember`, provided by the Space peer adapter, and assembles the view from the Space registry snapshot filtered to that member, `ctx.humanInbox.list`, `ctx.residents`, the duty ledger, `ctx.duties.isPaused`, and the live Agent registry. It reads and changes no state. The browser half renders the returned view and maps every failed call to a localized notice with a Retry button.
 
 The package keeps the Host and Client compiler faces apart. The wire types in `src/home/types.ts` have no value imports and are shared; `src/home/controller.ts` is Host-only. Package-level files (`src/index.ts`, `src/client/index.ts`, `package.json`, the tsconfig files) are shared by every page of the package; a page adds its own files under its own `src/<page>*` path and one registration call in each entry.
 

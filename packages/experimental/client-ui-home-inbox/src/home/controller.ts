@@ -7,14 +7,11 @@
 import { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-experimental-duty'
-import { DECISION_KINDS, type HumanInboxItem, type InboxItemState, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { HumanInboxItem, InboxItemState, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
-import { teamTasks } from '@moonweaveai/dsh-space/types'
+import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import { systemClock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
 import type {
   HomeAwaitingItem,
@@ -28,6 +25,7 @@ import type {
 } from './types.ts'
 
 const MS_PER_HOUR = 3_600_000
+const AWAITING_KINDS: readonly HomeAwaitingKind[] = ['approval', 'draft', 'requisition', 'proposal']
 
 /** Tunables of the Home page data, set under `home` in the plugin configuration. */
 export interface HomeConfig {
@@ -76,7 +74,7 @@ export const Config = z.object({
 })
 
 /** Host services the controller reads. */
-export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'duties', 'agents']
+export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'duties', 'agents', 'verifiedSpaceMember']
 
 const PAGE_SIZE = 100
 
@@ -85,7 +83,7 @@ type BriefInboxItem = HumanInboxItem & { readonly kind: 'brief' }
 
 /** Whether the item is one of the kinds a human settles with approve or reject. */
 function isAwaiting(item: HumanInboxItem): item is AwaitingInboxItem {
-  return DECISION_KINDS.includes(item.kind)
+  return (AWAITING_KINDS as readonly string[]).includes(item.kind)
 }
 
 function isBrief(item: HumanInboxItem): item is BriefInboxItem {
@@ -116,7 +114,7 @@ export class HomeController extends TypertRemoteService {
   async getToday(signal: AbortSignal): Promise<HomeView> {
     signal.throwIfAborted()
     const member = this.authenticate()
-    const now = systemClock.now()
+    const now = new Date()
     const dayStart = new Date(now)
     dayStart.setHours(0, 0, 0, 0)
     const awaiting = this.scan(member, ['open'], isAwaiting, false)
@@ -136,22 +134,27 @@ export class HomeController extends TypertRemoteService {
   private authenticate(): VerifiedSpaceMember {
     const invocation = this.ctx.invocation
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
-    const member = verifiedSpaceMember(invocation.peer)
+    const member = this.ctx.verifiedSpaceMember(invocation.peer)
     if (member === undefined) throw unauthenticated('authenticated Space member peer is required')
     return member
   }
 
   private dueTasks(member: VerifiedSpaceMember, nowMs: number): HomeDueTask[] {
     const snapshot = this.ctx.spaceRegistry.snapshot(member.spaceId, member.principalId)
-    const dueAtByPage = new Map(snapshot.pages.map(page => [page.id, page.dueAt]))
     const horizon = nowMs + this.config.home.dueWindowHours * MS_PER_HOUR
     const due: HomeDueTask[] = []
-    for (const task of teamTasks(snapshot, new Date(nowMs).toISOString())) {
-      if (!task.human || task.assigneeId !== member.principalId) continue
-      if (task.status === 'done' || task.status === 'cancelled' || task.status === 'draft') continue
-      const dueAt = Date.parse(dueAtByPage.get(task.id) ?? '')
+    for (const page of snapshot.pages) {
+      if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null) continue
+      if (page.status === 'done' || page.status === 'cancelled' || page.status === 'draft') continue
+      if (page.assigneeAgentId !== null) continue
+      const ownerId = snapshot.taskMeta.find(item => item.pageId === page.id)?.ownerPrincipalId
+      if (ownerId !== member.principalId) continue
+      const owner = snapshot.principals.find(person => person.id === ownerId)
+      if (owner === undefined || (owner.kind !== 'local-user' && owner.kind !== 'account')) continue
+      if (snapshot.runs.some(run => run.taskPageId === page.id)) continue
+      const dueAt = Date.parse(page.dueAt ?? '')
       if (Number.isNaN(dueAt) || dueAt > horizon) continue
-      due.push({ id: task.id, title: task.title, dueAt, overdue: dueAt < nowMs })
+      due.push({ id: page.id, title: page.title, dueAt, overdue: dueAt < nowMs })
     }
     return due.toSorted((a, b) => a.dueAt - b.dueAt).slice(0, this.config.home.dueTaskLimit)
   }
@@ -219,7 +222,7 @@ export class HomeController extends TypertRemoteService {
       return true
     } catch (denied: unknown) {
       // A denied or missing persona page hides the resident from this viewer, exactly as the profile controller does.
-      if (denied instanceof SpaceStateError) return false
+      if (denied instanceof Error && denied.name === 'SpaceStateError') return false
       throw denied
     }
   }

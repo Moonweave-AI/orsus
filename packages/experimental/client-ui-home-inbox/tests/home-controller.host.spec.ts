@@ -102,6 +102,7 @@ function fixture(options: Options = {}) {
   const snapshot = vi.fn(() => snapshotOf(options.tasks ?? []))
   const getPrincipal = (id: string) => principals[id]
   ctx.provide('spaceRegistry', { snapshot, assertPageAction, getPrincipal } as never)
+  ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   const residents = options.residents ?? []
   ctx.provide('residents', {
     list: () => residents,
@@ -359,7 +360,7 @@ describe('residents', () => {
 
 describe('plugin', () => {
   it('declares the services it reads and defaults every tunable', () => {
-    expect(plugin.inject).toEqual(['spaceRegistry', 'residents', 'humanInbox', 'duties', 'agents'])
+    expect(plugin.inject).toEqual(['spaceRegistry', 'residents', 'humanInbox', 'duties', 'agents', 'verifiedSpaceMember'])
     expect(plugin.name).toBe('client-ui-home-inbox')
     expect(Config({})).toEqual({
       home: { dueWindowHours: 24, dueTaskLimit: 20, awaitingLimit: 10, inboxScanLimit: 500, ledgerReadLimit: 1000, budgetNearPercent: 90 },
