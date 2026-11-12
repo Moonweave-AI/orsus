@@ -104,15 +104,10 @@
     "U2-4",
     "U2-5",
     "U2-1",
-    "U2-2"
+    "U2-2",
+    "U2-3"
   ],
-  "inProgress": {
-    "U2-3": {
-      "branch": "org/P2/U2-3",
-      "worktree": "../cantilune-org-worktrees/U2-3",
-      "note": "Planner is pushed. Blocks are two date properties via setProperty. Routes planner/getView and planner/place are on the allowlist. Independent review started. Screenshots were shown. GIF parked."
-    }
-  },
+  "inProgress": {},
   "parked": {
     "P2-Q1": {
       "condition": "4",
@@ -377,7 +372,8 @@
     "2026-11-12 U2-2 merged after the export-key re-review approved with no blocking findings. Lead ran the home-inbox tests, 7 files and 112 passed. Push typecheck is recorded with the integration push. GIF remains parked. Non-blocking leftovers from the first review were not fixed: select-all can exceed the 100-id decision cap, a transport failure uses the load-failure sentence, the refresh icon has no tooltip, and the later note names the stored section in English. Started U2-3. Parked P2-Q1 under stop condition 4 because the 14-day trial would spend money.",
     "2026-11-12 U2-3 stopped before writing a page. A task dueAt is one instant and a property cell is one text value, so a time block has nowhere to store its start and end. No schema change was made. Parked under stop condition 6. Recommended answer: two date properties through setProperty, not a range packed into dueAt. P2 has no other unblocked package. P3 stays closed while P2-Q1 is parked.",
     "2026-11-12 U2-3 is unparked. The phase design already says a time block is stored as task date properties. The Lead ruling is two date property values through setProperty, not a range packed into dueAt, and no SCHEMA_VERSION change. Planner unary routes may be added once their names exist. P2-Q1 stays parked because the trial would spend money.",
-    "2026-11-12 U2-3 planner is pushed. A drag writes an hour start and end through setProperty using the two configured date property ids. dueAt is unchanged. Builder reported 10 files and 149 tests at 100% package source coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43. The dependency scan did not name this package. Lead showed light, dark, empty, 390px, and signed-out screenshots. Independent review started. Not merged. GIF remains parked."
+    "2026-11-12 U2-3 planner is pushed. A drag writes an hour start and end through setProperty using the two configured date property ids. dueAt is unchanged. Builder reported 10 files and 149 tests at 100% package source coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43. The dependency scan did not name this package. Lead showed light, dark, empty, 390px, and signed-out screenshots. Independent review started. Not merged. GIF remains parked.",
+    "2026-11-12 U2-3 merged after independent review approved with no blocking findings. Lead ran home-inbox tests, 10 files and 149 passed, package source coverage 100% (906/906 statements, 636/636 branches, 265/265 functions, 718/718 lines); space-peer-auth tests, 2 files and 21 passed, protocol.ts 9/9 lines; verify-client-ui-i18n 1207 files; doc-sync 43/43; build:artifacts 7/7; build:check 2/2. Push typecheck is recorded with the integration push. Non-blocking leftovers were not fixed: a getView that is already in flight clears a drag-failure notice, a failed end-property write can leave the start property written, and a rejected place call uses the load-failure sentence. GIF remains parked. P2 manifest packages are done except P2-Q1, which stays parked under stop condition 4. G2 does not pass and P3 stays closed until the trial spend is authorized."
   ],
   "extra": {
     "clock-port-1": {
