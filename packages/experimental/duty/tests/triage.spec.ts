@@ -194,7 +194,7 @@ describe('daily Duty triage', () => {
     ], { workScript: [fail] })
     const recoveredModels: string[] = []
     host.ctx.on('agent/request-error', async ({ agent }) => {
-      recoveredModels.push(agent.options.model)
+      if (agent.options.model !== undefined) recoveredModels.push(agent.options.model)
     })
     await expect(duties.deliver(event('triage', resident))).resolves.toMatchObject({
       decision: 'dropped', reason: 'triage-noop',
@@ -267,15 +267,32 @@ describe('daily Duty triage', () => {
     expect(promptText(adapter.requests[1])).toContain('Invalid decision schema at the response root.')
   })
 
-  it('declines an affirmative response when the Session has no durability checkpoint', async () => {
+  it('declines an affirmative response when flush listeners run without a Session writer', async () => {
     const { host, adapter, resident, duties } = await setup([response(['a'], true)])
-    const flush = host.ctx.sessions.flush.bind(host.ctx.sessions)
-    vi.spyOn(host.ctx.sessions, 'flush').mockImplementation(session => adapter.requests.length === 0
-      ? flush(session)
-      : Promise.resolve(false))
+    const persistence = host.ctx.sessionPersistence
+    const create = persistence.create.bind(persistence)
+    let stopWriter: (() => Promise<void>) | undefined
+    vi.spyOn(persistence, 'create').mockImplementationOnce(async (...args) => {
+      const writer = await create(...args)
+      stopWriter = async () => {
+        await writer.flush()
+        await writer.close()
+      }
+      return writer
+    })
+    const openThread = host.ctx.residentTriage.openThread
+    vi.spyOn(host.ctx.residentTriage, 'openThread').mockImplementationOnce(async (...args) => {
+      const handle = await openThread(...args)
+      if (stopWriter === undefined) throw new Error('Expected a write handle for triage')
+      await stopWriter()
+      return handle
+    })
+    const observer = vi.fn()
+    host.ctx.on('session/flush', observer)
     await expect(duties.deliver(event('a', resident))).resolves.toMatchObject({
       decision: 'dropped', reason: 'triage-noop',
     })
+    expect(observer).toHaveBeenCalled()
     expect(adapter.requests).toHaveLength(1)
     expect(host.adapter.requests).toEqual([])
     expect(await duties.ledger(resident)).toMatchObject([{ triageRef: undefined }])

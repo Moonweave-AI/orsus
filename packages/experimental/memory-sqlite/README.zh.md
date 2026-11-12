@@ -27,6 +27,8 @@ kind: "package-reference"
 
 把本包作为插件加载；它把 [`dsh-experimental-memory`](../memory/README.zh.md) 的 `MemoryService` 注册为 `ctx.memory`。每个 context 一个 provider。
 
+`ctx.memoryExtractionEvidence` 在一次读取中核验同一常驻 Agent 的片段和提取回执。它用传入的提取输入比对原始输入摘要及片段各字段，包括按顺序存放的承诺候选。核验不会读取当前事实，也不会修改记录。
+
 ```yaml
 - name: '@moonweaveai/dsh-experimental-memory-sqlite'
   config:

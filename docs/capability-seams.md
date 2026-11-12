@@ -282,6 +282,8 @@ flowchart LR
   svc_memory["ctx.memory<br/>Resident memory service"]
   pkg_experimental_memory_sqlite["experimental-memory-sqlite"]
   pkg_experimental_tool_memory["experimental-tool-memory"]
+  svc_memoryExtractionEvidence["ctx.memoryExtractionEvidence<br/>Extraction evidence verification"]
+  pkg_experimental_resident["experimental-resident"]
   pkg_experimental_claude_code_mods["experimental-claude-code-mods"]
   svc_claudeCodeMods["ctx.claudeCodeMods<br/>Claude Code mods bridge"]
   pkg_inspector["inspector"]
@@ -320,7 +322,6 @@ flowchart LR
   pkg_webhook["webhook"]
   svc_webhookRuntime["ctx.webhookRuntime<br/>Webhook rule runtime"]
   pkg_webhook_github["webhook-github"]
-  pkg_experimental_resident["experimental-resident"]
   svc_residentCharters["ctx.residentCharters<br/>Resident charter proposal service"]
   pkg_experimental_tool_resident["experimental-tool-resident"]
   svc_residentMemory["ctx.residentMemory<br/>Resident memory request service"]
@@ -401,7 +402,9 @@ flowchart LR
   pkg_experimental_duty --> svc_duties
   pkg_experimental_human_inbox --> svc_humanInbox
   pkg_experimental_memory --> svc_memory
+  pkg_experimental_memory --> svc_memoryExtractionEvidence
   pkg_experimental_memory_sqlite --> svc_memory
+  pkg_experimental_memory_sqlite --> svc_memoryExtractionEvidence
   pkg_experimental_messages --> svc_wechatFeedOnboarding
   pkg_experimental_messages --> svc_wechatMessageFeedProvider
   pkg_experimental_ptc_runtime_python --> svc_ptcRuntime
@@ -577,6 +580,7 @@ flowchart LR
   svc_lsp --> pkg_tool_lsp
   svc_mcpResources --> pkg_mcp_resources
   svc_memory --> pkg_experimental_tool_memory
+  svc_memoryExtractionEvidence --> pkg_experimental_resident
   svc_messageController --> pkg_experimental_client_ui_messages
   svc_nativeProjectRuns --> pkg_api_space_controller
   svc_nativeReviews --> pkg_api_space_controller
@@ -801,6 +805,7 @@ flowchart LR
 | `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | Routes explicit recognizers; the browser uses the authenticated Remote and keeps transcripts in the draft until submission. |
 | `ctx.agentTeams` | `core` | [`experimental-agent-team`](../packages/experimental/agent-team) | - | [`experimental-tool-agent-team`](../packages/experimental/tool-agent-team) | - | Owns the implicit-root roster, direct peer inbox delivery, shared task DAG, and continuable-child lifecycle; tool-agent-team contributes model controls. |
 | `ctx.memory` | `seam` | [`experimental-memory`](../packages/experimental/memory) | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | Defines valid-time facts, trust levels, and as-of recall; a provider package stores and indexes them, and residents and memory tools consume the service. |
+| `ctx.memoryExtractionEvidence` | `seam` | [`experimental-memory`](../packages/experimental/memory) | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | [`experimental-resident`](../packages/experimental/resident) | - | Verifies reconstructed durable maintenance Session extraction evidence and atomic receipts without reading current facts or changing records. |
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | Loads mods that defineMod plugins add, raises their hook chains from harness extension points, and draws the band above the prompt over its Remote. |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | Owns the Worker-hosted CDP target and the transport-independent Host and Client observation and Cordis-tree query API. |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | Producers (background bash/pwsh and PTY sends) register running work; record-declaring jobs additionally stream raw output for non-consuming observers; tool-jobs is the model-facing controller that reads, lists, and kills it; jobs-local is the process-local registry. |

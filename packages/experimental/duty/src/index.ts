@@ -36,7 +36,7 @@ declare module '@moonweaveai/cordis' {
 export const name = 'duty'
 
 /** Cordis injected services. */
-export const inject = ['storageDomain', 'residents', 'residentTriage', 'sessions']
+export const inject = ['storageDomain', 'residents', 'residentTriage', 'sessions', 'sessionPersistence']
 
 /** Configuration schema for the duty admission plugin. */
 export interface Config {

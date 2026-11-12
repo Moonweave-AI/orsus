@@ -10,7 +10,7 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { classifyTopicKey, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
-import type { DutyId, MemberRef, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import { DutyError } from './errors.ts'
 import { routeTriggerEvent, type CandidateDuty } from './routing.ts'
 import { evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'
@@ -42,6 +42,7 @@ interface PendingActivation {
   readonly residentId: ResidentId
   readonly dutyId: DutyId
   readonly dedupeKey: string
+  readonly topicKey: TopicKey
   readonly dayKey: string
 }
 
@@ -340,8 +341,9 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     // Reserve against the current charter, clock, and in-flight admissions before opening a thread.
     const currentResident = this.residents.get(residentId)
     const currentDuty = currentResident?.charter.duties.find(spec => spec.id === duty.id)
-    if (currentResident === undefined || currentResident.state === 'archived' || currentDuty === undefined) {
-      const message = 'The resident or duty is no longer available for admission.'
+    if (currentResident === undefined || currentResident.state === 'archived' || currentDuty === undefined
+      || currentResident.charterRevision !== resident.charterRevision) {
+      const message = 'The resident or duty is no longer available for this triage decision.'
       stageOutcomes.admission = { status: 'drop', detail: message }
       const decision: AdmissionDecision = { decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'no-route', message }
       await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision, triageRef)
@@ -367,6 +369,10 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     // Stage 5: Admission Checks
     const dayKey = admissionTime.toISOString().slice(0, 10)
     const tokensToday = this.residentTokensUsed.get(`${residentId}:${dayKey}`) ?? 0
+    const pendingTopics = new Set<TopicKey>()
+    for (const pending of this.pendingActivations) {
+      if (pending.residentId === residentId) pendingTopics.add(pending.topicKey)
+    }
     const admissionCheck = evaluateAdmissionCheck(
       residentId,
       currentResident.charter,
@@ -374,6 +380,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       this.residents,
       this.options.maxConcurrentThreads,
       tokensToday,
+      { topicKey, pendingTopics },
     )
 
     if (admissionCheck.outcome === 'drop') {
@@ -391,7 +398,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
     stageOutcomes.admission = { status: 'pass' }
 
-    const pending: PendingActivation = { residentId, dutyId: duty.id, dedupeKey: event.dedupeKey, dayKey }
+    const pending: PendingActivation = { residentId, dutyId: duty.id, dedupeKey: event.dedupeKey, topicKey, dayKey }
     this.pendingActivations.add(pending)
     let executionDecision: Awaited<ReturnType<typeof executeAdmission>>
     try {

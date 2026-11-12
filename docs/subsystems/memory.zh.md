@@ -346,4 +346,24 @@ commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt>
 Types: [ResidentId](resident.zh.md)
 
 Source: [`packages/experimental/memory/src/index.ts`](../../packages/experimental/memory/src/index.ts)
+
+<a id="ctxmemoryextractionevidence--memoryextractionevidence"></a>
+
+### `ctx.memoryExtractionEvidence` — `MemoryExtractionEvidence`
+
+Host-only verification of extraction evidence reconstructed from durable source records. A positive result verifies storage, while the caller remains responsible for approving any action.
+
+```ts cordis-catalog
+/**
+ * Verify the exact episode and atomic receipt for a previously committed extraction.
+ * @param expected - original extraction reconstructed from the retained maintenance Session and job.
+ * @returns whether the resident's exact extraction is durably stored. Missing, foreign, and unreceipted
+ * episodes return false.
+ * @throws {MemoryError} `MEMORY_EXTRACTION_INCONSISTENT` when a same-resident episode and receipt disagree
+ * with the expected extraction or are malformed.
+ */
+verifyCommittedExtraction(expected: MemoryExtraction): Promise<boolean>
+```
+
+Source: [`packages/experimental/memory/src/index.ts`](../../packages/experimental/memory/src/index.ts)
 <!-- END GENERATED cordis-surface -->
