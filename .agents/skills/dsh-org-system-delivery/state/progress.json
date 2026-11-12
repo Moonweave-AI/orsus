@@ -106,19 +106,19 @@
     "U2-1",
     "U2-2"
   ],
-  "inProgress": {},
+  "inProgress": {
+    "U2-3": {
+      "branch": "org/P2/U2-3",
+      "worktree": "../cantilune-org-worktrees/U2-3",
+      "note": "Unparked. A block is two date property values written with setProperty. dueAt stays one instant. Planner routes may be added to the unary allowlist once named. GIF parked."
+    }
+  },
   "parked": {
     "P2-Q1": {
       "condition": "4",
       "evidence": "G2 is a 14-day trial of three duties against real feeds, the configured key, and the owner's Space. The protocol says this trial uses real time. Running it spends money, which this run is not allowed to do.",
       "decision": "Authorize the spend for the three-duty trial, or keep it parked until you do.",
       "recommendation": "Keep it parked until you set a spend cap. Do not invent trial results."
-    },
-    "U2-3": {
-      "condition": "6",
-      "evidence": "A task dueAt is one instant. updatePage stores that string, and the task date control saves T00:00:00.000Z. A property cell is one text value. There is no date-range property type. Calendar views can point at two date properties, but a task does not carry that pair. A time block needs a start and an end, so the planner was not written and no schema change was made.",
-      "decision": "Store a block as two existing date property values, or treat the block as the dueAt instant.",
-      "recommendation": "Use two date properties through the existing setProperty API. Do not encode a range into dueAt and do not add a page column or raise SCHEMA_VERSION. After the property ids are fixed, allow the planner unary routes the same way as home and inbox."
     }
   },
   "uiBar": "2026-11-12 owner rejected the Home text column: it is plain text and not comparable to Claude's product UI. The bar is the craft already in chat bubbles and the plugins page: one focal filled surface, two-line rows, an icon control, short times, solid status dots. No bordered card grid, no font-weight above 500. Every client screen needs real light, dark, empty, and 390px screenshots shown in the owner conversation before review.",
@@ -375,7 +375,8 @@
     "2026-11-12 U2-2 review blocked the branch. package.json adds an exports key ./inbox, which is not one of the standard package export keys. The page behavior, allowlist, and audit write were accepted. Fix started to remove that key and export the inbox types from the package root. Not merged.",
     "2026-11-12 U2-2 removed the ./inbox export key. Inbox wire types are re-exported from the package root and the existing ./types entry. Builder reported 7 files and 112 inbox tests passed, and typecheck passed. Re-review started. Not merged.",
     "2026-11-12 U2-2 merged after the export-key re-review approved with no blocking findings. Lead ran the home-inbox tests, 7 files and 112 passed. Push typecheck is recorded with the integration push. GIF remains parked. Non-blocking leftovers from the first review were not fixed: select-all can exceed the 100-id decision cap, a transport failure uses the load-failure sentence, the refresh icon has no tooltip, and the later note names the stored section in English. Started U2-3. Parked P2-Q1 under stop condition 4 because the 14-day trial would spend money.",
-    "2026-11-12 U2-3 stopped before writing a page. A task dueAt is one instant and a property cell is one text value, so a time block has nowhere to store its start and end. No schema change was made. Parked under stop condition 6. Recommended answer: two date properties through setProperty, not a range packed into dueAt. P2 has no other unblocked package. P3 stays closed while P2-Q1 is parked."
+    "2026-11-12 U2-3 stopped before writing a page. A task dueAt is one instant and a property cell is one text value, so a time block has nowhere to store its start and end. No schema change was made. Parked under stop condition 6. Recommended answer: two date properties through setProperty, not a range packed into dueAt. P2 has no other unblocked package. P3 stays closed while P2-Q1 is parked.",
+    "2026-11-12 U2-3 is unparked. The phase design already says a time block is stored as task date properties. The Lead ruling is two date property values through setProperty, not a range packed into dueAt, and no SCHEMA_VERSION change. Planner unary routes may be added once their names exist. P2-Q1 stays parked because the trial would spend money."
   ],
   "extra": {
     "clock-port-1": {
