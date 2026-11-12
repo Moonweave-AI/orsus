@@ -109,7 +109,7 @@
     "U2-2": {
       "branch": "org/P2/U2-2",
       "worktree": "../cantilune-org-worktrees/U2-2",
-      "note": "Review blocked on a nonstandard ./inbox package export. Fix is in progress. Allowlist routes are already present. GIF parked."
+      "note": "./inbox export key removed. Types re-exported from the package root and the existing ./types entry. Re-review started. GIF parked."
     }
   },
   "parked": {},
@@ -364,7 +364,8 @@
     "2026-11-12 Started U2-2 on org/P2/U2-2 from the integration tip that contains the home package. It may edit inbox sources and the package index only. It must not add dependency classifications.",
     "2026-11-12 U2-2 returned the inbox page. Builder reported 112 home-inbox tests passed, typecheck, build:artifacts, build:check, and doc-sync 43/43. The dependency scan did not name this package. Signed-in members cannot call the controller until inbox/list and inbox/decide are on the unary allowlist. Lead authorized those two routes only, the same ruling as home/getToday. Review waits for that fix. GIF remains parked.",
     "2026-11-12 U2-2 added inbox/list and inbox/decide beside home/getToday. Builder reported inbox and space-peer-auth tests, 9 files and 133 passed, and typecheck passed. Lead showed light, dark, empty, 390px, and signed-out screenshots. Independent review started. Not merged. GIF remains parked.",
-    "2026-11-12 U2-2 review blocked the branch. package.json adds an exports key ./inbox, which is not one of the standard package export keys. The page behavior, allowlist, and audit write were accepted. Fix started to remove that key and export the inbox types from the package root. Not merged."
+    "2026-11-12 U2-2 review blocked the branch. package.json adds an exports key ./inbox, which is not one of the standard package export keys. The page behavior, allowlist, and audit write were accepted. Fix started to remove that key and export the inbox types from the package root. Not merged.",
+    "2026-11-12 U2-2 removed the ./inbox export key. Inbox wire types are re-exported from the package root and the existing ./types entry. Builder reported 7 files and 112 inbox tests passed, and typecheck passed. Re-review started. Not merged."
   ],
   "extra": {
     "clock-port-1": {
