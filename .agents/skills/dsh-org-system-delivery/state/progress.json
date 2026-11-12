@@ -409,7 +409,8 @@
     "2026-11-12 P3-B3 budget is pushed at a1433f06. Builder reported 22 tests at 100% package coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Duty was not edited. Independent review started. Not merged. P3-B1 is still uncommitted: host aggregate fails on bus_envelope SessionEvent typing and tool-agent-bus tests; verify-package-dependencies named the pre-existing space-peer-auth imports; verify-no-unknown-casts named duty.spec.ts which is outside this package.",
     "2026-11-12 U3-3 review refused. Dark ordinary bars share the schedule fill, arrows whose ends leave the render window are dropped, and a failed due write still claims the previous dates are kept. Fix started. Not merged. GIF remains parked.",
     "2026-11-12 P3-B1 bus is pushed at 0c1feeb4. Builder reported 4 files and 23 tests at 100% new source coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Independent review started. Session snapshot recording is not started because test:snapshot:record is a live API and would spend money. SDK expected outputs that need that recording are likewise deferred. Not merged.",
-    "2026-11-12 P3-B1 merged after independent review approved with no blocking findings. Lead ran agent-bus and tool-agent-bus tests, 4 files and 23 passed, new source coverage 100% (481/481 statements, 276/276 branches, 130/130 functions, 401/401 lines). Push typecheck is recorded with the integration push. Session snapshot recording stays parked. Non-blocking leftovers: in-flight observe is not drained on unload, circle members delivered to are not always written as participants. Started P3-B6 and P3-B7."
+    "2026-11-12 P3-B1 merged after independent review approved with no blocking findings. Lead ran agent-bus and tool-agent-bus tests, 4 files and 23 passed, new source coverage 100% (481/481 statements, 276/276 branches, 130/130 functions, 401/401 lines). Push typecheck is recorded with the integration push. Session snapshot recording stays parked. Non-blocking leftovers: in-flight observe is not drained on unload, circle members delivered to are not always written as participants. Started P3-B6 and P3-B7.",
+    "2026-11-12 A later independent review of P3-B1, after merge, found that a reused bus: session copies the leftover openTurn onto the next bus_envelope cause, so later assistant usage is not charged. Lead confirmed observe() in service.ts 216-241: user/message sets cause.turn from openTurn, and turn/start only binds when cause.turn is undefined. Extra work package P3-B1-token-charge-fix is queued. B lane is full (P3-B2, P3-B3, P3-B6, P3-B7), so the fix starts when a B slot opens."
   ],
   "extra": {
     "clock-port-1": {
@@ -1392,6 +1393,21 @@
     },
     "activity-origin": {
       "note": "Done: additive optional origin on TeamActivity and the audit row, registerActivityOriginAccess with per-row fail-closed reader containment; no domain version change."
+    },
+    "P3-B1-token-charge-fix": {
+      "title": "Charge tokens for later envelopes on a reused bus session",
+      "deps": [
+        "P3-B1"
+      ],
+      "paths": [
+        "packages/experimental/agent-bus"
+      ],
+      "out": "A bus_envelope user message on a session that already has an openTurn binds the next turn/start, not the leftover turn. Assistant usage on that later turn is charged and can freeze the thread. Add a test for a second envelope on the same bus: session.",
+      "verify": "test:coverage on agent-bus; independent review",
+      "mustLandBefore": [
+        "P3-Q1"
+      ],
+      "reason": "A second independent review after merge found that observe copies the previous openTurn onto a new bus_envelope cause, so later turn/start never rebinds and later assistant usage is not charged."
     }
   },
   "approvedDecisions": {
