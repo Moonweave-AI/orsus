@@ -102,22 +102,27 @@
   "U2-5": {
    "branch": "org/P2/U2-5",
    "worktree": "../cantilune-org-worktrees/U2-5",
-   "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains."
+   "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains. [2026-11-11: fresh builder started by the Lead; earlier builders could not be resumed after the session restart.]"
   },
   "U2-4": {
    "branch": "org/P2/U2-4",
    "worktree": "../cantilune-org-worktrees/U2-4",
-   "note": "Shortcut handoff, authorized title navigation and production password/SAML member binding have local checkpoints. Scoped body search, aggregate coverage and the required browser GIF remain."
+   "note": "Shortcut handoff, authorized title navigation and production password/SAML member binding have local checkpoints. Scoped body search, aggregate coverage and the required browser GIF remain. [2026-11-11: fresh builder started by the Lead; earlier builders could not be resumed after the session restart.]"
   },
   "P2-B5": {
    "branch": "org/P2/P2-B5-policy",
    "worktree": "../cantilune-org-worktrees/P2-B5-policy",
-   "note": "The original worktree remains intact. The isolated policy worktree combines the reviewed tool body guard with the exact resident binding from B6. Current scope is exact definition leases, one-shot approval, and denial or drafts for unsupported effects."
+   "note": "The original worktree remains intact. The isolated policy worktree combines the reviewed tool body guard with the exact resident binding from B6. Current scope is exact definition leases, one-shot approval, and denial or drafts for unsupported effects. [2026-11-11: fresh builder started by the Lead; earlier builders could not be resumed after the session restart.]"
   },
   "P2-B4": {
    "branch": "org/P2/P2-B4",
    "worktree": "../cantilune-org-worktrees/P2-B4",
-   "note": "Begin isolated trigger adapters under duty/src/sources, with fake-clock and real provider fixtures. Shared Duty service and generated docs remain with B2 until handoff."
+   "note": "Begin isolated trigger adapters under duty/src/sources, with fake-clock and real provider fixtures. Shared Duty service and generated docs remain with B2 until handoff. [2026-11-11: fresh builder started by the Lead; earlier builders could not be resumed after the session restart.]"
+  },
+  "P2-B9": {
+   "branch": "org/P2/P2-B9",
+   "worktree": "../cantilune-org-worktrees/P2-B9",
+   "note": "Fresh builder started 2026-11-11 on an earlier unfinished worktree (5 commits ahead, 30 dirty files, about 70 behind integration)."
   }
  },
  "parked": {},
@@ -344,7 +349,8 @@
   "2026-11-10 Duty prose accurately describes current token accounting, recall injection, ledger failure and the non-atomic daily count. Strict concurrent admission and recall failure auditing remain runtime gaps.",
   "2026-11-10 Merged reviewed daily Duty triage session and model routing (P2-B2) into org/integration after independent review, 100% scoped test coverage, e2e, and snapshot verification.",
   "2026-11-10 Merged reviewed resident commitments and authorized promotion (P2-B8) into org/integration after 100% per-file test coverage on new resident and memory-sqlite files, full workspace typecheck, build:check, and doc-sync gates.",
-  "2026-11-11 Lead (session d89f5c) resumed again after the owner's 'Try again'. Found org/integration advanced by another worker (P2-B2, P2-B3, P2-B6, P2-B8 merged; 27 of 80 done); no builder was running. Integration tip: typecheck 5/5; doc-sync 40/43 with the config catalog, persistence catalog and persistence type history stale after those merges; regenerated them (persistence changes: 69 roots match 20 history records). Not run by the Lead: independent review of the P2-B2, P2-B3, P2-B6 and P2-B8 merges, full test:coverage with the ratchet verifier, build:check."
+  "2026-11-11 Lead (session d89f5c) resumed again after the owner's 'Try again'. Found org/integration advanced by another worker (P2-B2, P2-B3, P2-B6, P2-B8 merged; 27 of 80 done); no builder was running. Integration tip: typecheck 5/5; doc-sync 40/43 with the config catalog, persistence catalog and persistence type history stale after those merges; regenerated them (persistence changes: 69 roots match 20 history records). Not run by the Lead: independent review of the P2-B2, P2-B3, P2-B6 and P2-B8 merges, full test:coverage with the ratchet verifier, build:check.",
+  "2026-11-11 Started fresh builders for P2-B4, P2-B5, P2-B9, U2-4 and U2-5 (earlier builders' transcripts were gone after the restart). Not started: U2-1 and U2-2 (ready; client lane is full at two) and P2-B7 (needs P2-B4)."
  ],
  "extra": {
   "clock-port-1": {
