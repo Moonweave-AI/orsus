@@ -103,7 +103,7 @@ function GanttBody({
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
-  const [saveFailed, setSaveFailed] = useState(false)
+  const [saveNotice, setSaveNotice] = useState<'failed' | 'partial' | null>(null)
   const [readOnly, setReadOnly] = useState(false)
   const [pendingId, setPendingId] = useState<string | null>(null)
   const drag = useRef<DragOrigin | null>(null)
@@ -124,15 +124,19 @@ function GanttBody({
     row.dated ? [{ index, id: row.id, start: row.start, due: row.due, critical: row.critical }] : []
   )), [model.rows])
   const paths = useMemo(
-    () => linkPaths(spans, model.links, model.rangeStart, dayWidth),
-    [spans, model.links, model.rangeStart, dayWidth],
+    () => linkPaths(spans, model.links, range, model.rangeStart, dayWidth),
+    [spans, model.links, range, model.rangeStart, dayWidth],
   )
   const ticks = dayTicks(model.rangeStart, model.rangeEnd, dayWidth)
   const dated = model.rows.some(row => row.dated)
   const wider = nextDayWidth(dayWidth, 1)
   const narrower = nextDayWidth(dayWidth, -1)
   const style: CSSProperties & Record<'--gantt-label', string> = { '--gantt-label': `${GANTT_LABEL_WIDTH}px` }
-  const notice = saveFailed ? t('gantt.saveFailed') : warning !== null ? warning : readOnly ? t('gantt.readOnly') : null
+  const notice = saveNotice === 'partial'
+    ? t('gantt.savePartial')
+    : saveNotice === 'failed'
+      ? t('gantt.saveFailed')
+      : warning !== null ? warning : readOnly ? t('gantt.readOnly') : null
   const blocked = problemText(model.problem, t)
 
   const finish = async (origin: DragOrigin, start: number, due: number): Promise<void> => {
@@ -148,19 +152,21 @@ function GanttBody({
     setDraft(null)
     if (onCell === undefined) {
       setReadOnly(true)
-      setSaveFailed(false)
+      setSaveNotice(null)
       return
     }
     setReadOnly(false)
     setPendingId(origin.id)
     try {
-      const saved = await writeDates(
+      const outcome = await writeDates(
         onCell, origin.id, textId(settings.start), textId(settings.due), origin.startText, origin.dueText, formatDay(start), formatDay(due),
       )
-      setSaveFailed(!saved)
+      if (outcome === 'saved') setSaveNotice(null)
+      else if (outcome === 'partial') setSaveNotice('partial')
+      else setSaveNotice('failed')
     } catch (_error: unknown) {
-      // The saver reports why through its own surface. The chart keeps the stored dates and shows the notice.
-      setSaveFailed(true)
+      // The saver reports why through its own surface. Restored dates use the unchanged-dates notice.
+      setSaveNotice('failed')
     } finally {
       setPendingId(null)
     }
@@ -263,7 +269,7 @@ function GanttBody({
               ? (
                 <div className={css.notice} role="alert">
                   <span className={css.noticeText}>{notice}</span>
-                  <button type="button" className={css.dismiss} aria-label={t('gantt.saveDismiss')} onClick={() => { setWarning(null); setSaveFailed(false); setReadOnly(false) }}>
+                  <button type="button" className={css.dismiss} aria-label={t('gantt.saveDismiss')} onClick={() => { setWarning(null); setSaveNotice(null); setReadOnly(false) }}>
                     <IconClose />
                   </button>
                 </div>

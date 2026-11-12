@@ -182,26 +182,39 @@ export function linkCurve(x1: number, y1: number, x2: number, y2: number): strin
 }
 
 /**
- * Dependency curves for every pair of known bars.
- * A missing end is omitted. Off-window ends still draw; the canvas is the full chart height.
+ * Dependency curves that cross the rendered row range.
+ * A missing end is omitted. A link whose two bars sit entirely above or below the range is omitted.
+ * A link that crosses the range is kept so the visible segment stays on the full-height canvas.
  * @param spans - dated bars with their row indexes.
  * @param links - finish-to-start links, blocker then blocked.
+ * @param range - rendered row index range.
  * @param rangeStart - first day of the scale.
  * @param dayWidth - day width in pixels.
- * @returns one path per known link. Both ends critical marks the curve critical.
+ * @returns one path per link that intersects the range. Both ends critical marks the curve critical.
  */
 export function linkPaths(
   spans: readonly GanttSpan[],
   links: readonly { readonly fromId: string; readonly toId: string }[],
+  range: GanttWindow,
   rangeStart: number,
   dayWidth: number,
 ): GanttLinkPath[] {
   const byId = new Map(spans.map(span => [span.id, span]))
   const paths: GanttLinkPath[] = []
+  const top = GANTT_HEADER_HEIGHT + range.start * GANTT_ROW_HEIGHT
+  const bottom = GANTT_HEADER_HEIGHT + range.end * GANTT_ROW_HEIGHT
+  const clipY = (y: number): number => {
+    if (y < top) return top
+    if (y > bottom) return bottom
+    return y
+  }
   for (const link of links) {
     const from = byId.get(link.fromId)
     const to = byId.get(link.toId)
     if (from === undefined || to === undefined) continue
+    const first = Math.min(from.index, to.index)
+    const last = Math.max(from.index, to.index)
+    if (last < range.start || first >= range.end) continue
     const fromFrame = barFrame(from.start, from.due, rangeStart, dayWidth)
     const toFrame = barFrame(to.start, to.due, rangeStart, dayWidth)
     paths.push({
@@ -210,9 +223,9 @@ export function linkPaths(
       critical: from.critical && to.critical,
       d: linkCurve(
         GANTT_LABEL_WIDTH + fromFrame.x + fromFrame.width,
-        rowCenter(from.index),
+        clipY(rowCenter(from.index)),
         GANTT_LABEL_WIDTH + toFrame.x,
-        rowCenter(to.index),
+        clipY(rowCenter(to.index)),
       ),
     })
   }

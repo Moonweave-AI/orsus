@@ -24,6 +24,7 @@ export const zh = {
   'gantt.bar': '{name}，{start} 至 {due}',
   'gantt.dependencyWarning': '改期后与“{name}”的依赖冲突',
   'gantt.saveFailed': '无法保存更改，已保留原日期',
+  'gantt.savePartial': '开始日期已保存，结束日期未保存',
   'gantt.saveDismiss': '关闭',
   'gantt.readOnly': '此视图不能保存改期',
 } satisfies Record<string, string>
@@ -52,6 +53,7 @@ export const en = {
   'gantt.bar': '{name}, {start} to {due}',
   'gantt.dependencyWarning': 'Rescheduling conflicts with {name}',
   'gantt.saveFailed': 'The change was not saved. The previous dates are kept.',
+  'gantt.savePartial': 'The start date was saved. The due date was not.',
   'gantt.saveDismiss': 'Dismiss',
   'gantt.readOnly': 'This view cannot save a reschedule.',
 } satisfies Record<SpaceGanttKey, string>

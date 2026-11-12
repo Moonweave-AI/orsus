@@ -134,25 +134,25 @@ describe('dependency conflicts and writes', () => {
     expect(dependencyConflicts(bars, links, 'z', 0, 1)).toEqual([])
   })
 
-  it('writes both dates, stops after a rejected start, and writes once when the properties match', async () => {
+  it('writes both dates, restores a rejected due, and reports a start that could not be restored', async () => {
     const calls: string[] = []
     const save = async (_pageId: string, propertyId: string): Promise<boolean> => {
       calls.push(propertyId)
       return propertyId !== 'stop'
     }
-    await expect(writeDates(save, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe(true)
+    await expect(writeDates(save, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe('saved')
     expect(calls).toEqual(['start', 'due'])
     calls.length = 0
-    await expect(writeDates(save, 'p', 'stop', 'due', 'a', 'b', 'c', 'd')).resolves.toBe(false)
+    await expect(writeDates(save, 'p', 'stop', 'due', 'a', 'b', 'c', 'd')).resolves.toBe('unchanged')
     expect(calls).toEqual(['stop'])
     calls.length = 0
     const restored: string[] = []
     await expect(writeDates(async (_pageId, propertyId, text, expected) => {
       restored.push(`${propertyId}:${text}:${expected ?? ''}`)
       return propertyId === 'start'
-    }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe(false)
+    }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe('unchanged')
     expect(restored).toEqual(['start:c:a', 'due:d:b', 'start:a:c'])
-    await expect(writeDates(save, 'p', 'start', 'start', 'a', 'b', 'c', 'd')).resolves.toBe(true)
+    await expect(writeDates(save, 'p', 'start', 'start', 'a', 'b', 'c', 'd')).resolves.toBe('saved')
     expect(calls).toEqual(['start'])
     await expect(writeDates(async () => { throw new Error('no') }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).rejects.toThrow('no')
     const afterThrow: string[] = []
@@ -162,6 +162,24 @@ describe('dependency conflicts and writes', () => {
       return true
     }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).rejects.toThrow('due')
     expect(afterThrow).toEqual(['start', 'due', 'start'])
+    const partial: string[] = []
+    await expect(writeDates(async (_pageId, propertyId, text) => {
+      partial.push(`${propertyId}:${text}`)
+      return false
+    }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe('unchanged')
+    expect(partial).toEqual(['start:c'])
+    const unrestored: string[] = []
+    await expect(writeDates(async (_pageId, propertyId) => {
+      unrestored.push(propertyId)
+      return unrestored.length === 1
+    }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe('partial')
+    expect(unrestored).toEqual(['start', 'due', 'start'])
+    await expect(writeDates(async (_pageId, propertyId) => {
+      if (propertyId === 'due') throw new Error('due')
+      if (propertyId === 'start' && unrestored.length > 3) throw new Error('restore')
+      unrestored.push(propertyId)
+      return true
+    }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe('partial')
   })
 })
 
@@ -344,11 +362,20 @@ describe('gantt window', () => {
       { fromId: 'a', toId: 'missing' },
       { fromId: 'missing', toId: 'b' },
       { fromId: 'b', toId: 'c' },
-    ], 0, 28)
+    ], { start: 0, end: 2 }, 0, 28)
     expect(visible.map(path => `${path.fromId}-${path.toId}`)).toEqual(['a-b', 'b-c'])
     expect(visible[0]?.critical).toBe(true)
     expect(visible[1]?.critical).toBe(false)
-    const quiet = linkPaths(spans, [{ fromId: 'b', toId: 'c' }], 0, 28)
+    expect(visible[1]?.d).toContain(` ${GANTT_HEADER_HEIGHT + 2 * GANTT_ROW_HEIGHT}`)
+    const crossing = linkPaths(spans, [{ fromId: 'a', toId: 'c' }], { start: 4, end: 6 }, 0, 28)
+    expect(crossing.map(path => `${path.fromId}-${path.toId}`)).toEqual(['a-c'])
+    expect(crossing[0]?.d).toContain(` ${GANTT_HEADER_HEIGHT + 4 * GANTT_ROW_HEIGHT}`)
+    expect(crossing[0]?.d).toContain(` ${GANTT_HEADER_HEIGHT + 6 * GANTT_ROW_HEIGHT}`)
+    const outside = linkPaths(spans, [{ fromId: 'a', toId: 'b' }], { start: 4, end: 6 }, 0, 28)
+    expect(outside).toEqual([])
+    const fromBelow = linkPaths(spans, [{ fromId: 'c', toId: 'b' }], { start: 0, end: 2 }, 0, 28)
+    expect(fromBelow[0]?.d.startsWith(`M ${GANTT_LABEL_WIDTH + 5 * 28} ${GANTT_HEADER_HEIGHT + 2 * GANTT_ROW_HEIGHT}`)).toBe(true)
+    const quiet = linkPaths(spans, [{ fromId: 'b', toId: 'c' }], { start: 0, end: 9 }, 0, 28)
     expect(quiet[0]?.critical).toBe(false)
     const node = { clientWidth: 0, scrollLeft: 0 } as HTMLElement
     todayScroll(null, 10, 0, 28)

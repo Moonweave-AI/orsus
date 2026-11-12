@@ -364,10 +364,13 @@ export function dependencyConflicts(
   return conflicts
 }
 
+/** Outcome of {@link writeDates}. */
+export type GanttDateWrite = 'saved' | 'unchanged' | 'partial'
+
 /**
  * Write the shifted start and due dates. The due write is skipped when both fields are one property.
  * When the due write fails or rejects after a successful start write, the previous start is restored.
- * A rejection is returned to the caller.
+ * A restore that fails leaves the new start stored.
  * @param save - cell saver.
  * @param pageId - row being rescheduled.
  * @param startId - start property id.
@@ -376,7 +379,8 @@ export function dependencyConflicts(
  * @param dueText - stored due text the write replaces.
  * @param nextStart - new start text.
  * @param nextDue - new due text.
- * @returns true when every required write is saved.
+ * @returns `saved` when every required write is stored, `unchanged` when the previous pair remains,
+ * and `partial` when start is stored and due is not.
  */
 export async function writeDates(
   save: GanttCellSaver,
@@ -387,20 +391,26 @@ export async function writeDates(
   dueText: string,
   nextStart: string,
   nextDue: string,
-): Promise<boolean> {
+): Promise<GanttDateWrite> {
+  const restoreStart = async (): Promise<boolean> => {
+    try {
+      return await save(pageId, startId, startText, nextStart)
+    } catch (_error: unknown) {
+      return false
+    }
+  }
   const startOk = await save(pageId, startId, nextStart, startText)
-  if (!startOk) return false
-  if (dueId === startId) return true
+  if (!startOk) return 'unchanged'
+  if (dueId === startId) return 'saved'
   let dueOk: boolean
   try {
     dueOk = await save(pageId, dueId, nextDue, dueText)
   } catch (error: unknown) {
-    await save(pageId, startId, startText, nextStart)
+    if (!await restoreStart()) return 'partial'
     throw error
   }
-  if (dueOk) return true
-  await save(pageId, startId, startText, nextStart)
-  return false
+  if (dueOk) return 'saved'
+  return await restoreStart() ? 'unchanged' : 'partial'
 }
 
 function dateText(row: SpaceViewRow, property: GanttProperty, values: ReadonlyMap<string, string>): string {

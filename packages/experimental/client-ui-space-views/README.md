@@ -70,7 +70,7 @@ The `gantt` renderer registers under the key `gantt` with the `space-gantt` dict
 | Dependencies | `project-graph` uses `blockedBy`, each page and the pages that block it. A property reference uses that cell. A removed property draws no arrows. Self-links and unknown ids are ignored. |
 | Critical path | Inclusive durations feed a finish-to-start walk. Zero-slack bars use the accent fill. A cycle is reported and its back edge is omitted from that walk. |
 | Today | The marker uses the optional `today` day number, or the viewer’s local date. The scale always includes that day. |
-| Drag | The bar moves by whole days and calls optional `onCell` for the start and due properties. Without `onCell`, the chart warns and keeps the stored dates. A failed due write restores the previous start so the stored pair stays together. |
+| Drag | The bar moves by whole days and calls optional `onCell` for the start and due properties. Without `onCell`, the chart warns and keeps the stored dates. A failed due write restores the previous start. If that restore fails, the notice says the start date was saved and the due date was not. |
 | Window | Row height is 56 px. Rows outside the viewport plus a small overscan are not rendered. A dependency that crosses the viewport still draws its curve. |
 
 ### Activity view
