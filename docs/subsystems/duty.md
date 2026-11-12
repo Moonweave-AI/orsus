@@ -66,6 +66,14 @@ The `duty_ledger` domain (version 1) has a `ledger` table keyed by record id and
 
 `DutyError` carries a `code` and the optional `resident`, `duty`, and `event` it concerns. The codes are `DUTY_INVALID_EVENT`, `DUTY_NOT_FOUND`, `DUTY_RESIDENT_NOT_FOUND`, `DUTY_STORE_INVALID`, and `DUTY_SOURCE_EXISTS`; only `DUTY_SOURCE_EXISTS` is raised by the service today.
 
+## Interruption score and briefs
+
+The interruption check, in the `interruption-*` modules of the [duty package](../../packages/experimental/duty/README.md), sits between a resident and the [human inbox](approval.md). It is exported as a library; the Host constructs it and binds its `post` callback to the inbox. For each recipient of a non-exempt item it computes `value * urgency * confidence - cost`, where the resident declares the three factors in `[0, 1]` and the cost is `offHoursCost` outside the human's working hours plus `sentCost` for each item already sent to that human on their local day. A score at or above the human's threshold posts the item at once; otherwise the item is stored in the `digest_buffer` table of the `duty_interruption` domain.
+
+Items from humans, `approval` items, and `brief` items are exempt and need no signal. Any other item from a known resident requires the three factors, including during the digest-only window. A resident created fewer than `digestOnlyDays` ago sends nothing but approvals immediately, so a new identity only sends briefs for its first two weeks by default. Each human has a stored threshold that starts at `baseThreshold`. `recordFeedback` stores `useful`, `not-useful`, or `too-frequent`. `recordRating` stores a message-feedback `positive` or `negative` rating as `useful` or `not-useful` on an inbox item; message ids are not inbox item ids. Once `feedbackIntervalDays` have passed since the human's last step, the next submission, `learn` call, or brief run moves the threshold by at most `thresholdStep` toward the balance of verdicts, within `thresholdMin` and `thresholdMax`, and deletes the used verdicts. Overlapping steps apply once. Per-human overrides of time zone, brief time, working hours, and costs come from a settings source; without one, the configured defaults apply.
+
+The brief routine is the built-in brief duty: the Host starts one schedule per human, and at that human's `digestTime` it posts one `brief` listing the held items by score. It then clears only that human's listed entries and records the day. It posts before it clears, so a failure between the two repeats the brief and never drops an entry. A failure leaves the buffer intact and the next day's brief carries it. A day with no held items posts nothing and still records the day. The configuration fields and defaults are in the [package reference](../../packages/experimental/duty/README.md#interruption-score-and-briefs). No message-producing tool supplies the three factors yet.
+
 ## Configuration
 
 | Field | Default | Meaning |
@@ -74,7 +82,7 @@ The `duty_ledger` domain (version 1) has a `ledger` table keyed by record id and
 | `heartbeatMinutes` | `30` | Validated; no stage reads it. |
 | `heartbeatJitterMinutes` | `5` | Validated; no stage reads it. |
 | `globalDailyActivationCap` | `400` | Admissions per UTC day across all duties. |
-| `digestOnlyDays` | `14` | Validated; no stage reads it. |
+| `digestOnlyDays` | `14` | Days after creation during which a resident sends only briefs, approvals excepted. The Host passes it through `interruptionConfigForDuty`; no admission stage reads it. |
 | `maxConcurrentThreads` | `2` | Open work threads per resident. |
 | `ledgerRetentionDays` | `90` | Ledger retention. |
 | `memoryRecallLimit` | `10` | Facts recalled on cold activation. |

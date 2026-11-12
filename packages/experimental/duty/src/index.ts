@@ -27,6 +27,12 @@ export * from './triage.ts'
 export * from './sources/heartbeat.ts'
 export * from './sources/space-event.ts'
 export * from './sources/webhook.ts'
+export * from './interruption-types.ts'
+export * from './interruption-errors.ts'
+export * from './interruption-score.ts'
+export * from './interruption-schema.ts'
+export * from './interruption-gate.ts'
+export * from './interruption-brief.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
