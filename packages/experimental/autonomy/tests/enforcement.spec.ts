@@ -13,13 +13,19 @@ import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindi
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import * as Autonomy from '../src/index.ts'
 import { AutonomyDraftId, type AutonomyActionRecord } from '../src/index.ts'
-import { DutyId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
+import { DutyId, agentOf, boot, charter, mountPolicySeat, textOf, turnToken, type Host } from './harness.ts'
 
 function inboxPort() {
   const drafts: AutonomyActionRecord[] = []
+  const reports: AutonomyActionRecord[] = []
   return {
     drafts,
+    reports,
     port: {
+      postReport: (record: AutonomyActionRecord) => {
+        reports.push(record)
+        return Promise.resolve()
+      },
       postDraft: (record: AutonomyActionRecord) => {
         drafts.push(record)
         return Promise.resolve(AutonomyDraftId(`draft-${drafts.length}`))
@@ -78,20 +84,19 @@ describe('resident binding and body authority', () => {
     expect(local.ran).not.toHaveBeenCalled()
   })
 
-  it.each(['archive', 'lose binding'] as const)('rechecks when a wrapper can %s before the body', async (change) => {
+  it('rechecks when a wrapper archives the resident before the body', async () => {
     const host = await boot()
     const agent = resident(host)
     const local = registerRead(host.ctx)
     const warn = vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => {})
     host.ctx.on('tools/execute', async (_exec, next) => {
       await Promise.resolve()
-      if (change === 'archive') host.charters.delete(agent.id)
-      else host.bindings.delete(agent.id)
+      host.charters.delete(agent.id)
       return next()
     })
     expect(textOf(await host.run(agent, local.definition.name))).toContain('authority could not be verified')
     expect(local.ran).not.toHaveBeenCalled()
-    expect(warn.mock.calls.length).toBe(change === 'archive' ? 1 : 0)
+    expect(warn).toHaveBeenCalledOnce()
   })
 
   it('rechecks a newly bound resident before entering a body', async () => {
@@ -153,12 +158,29 @@ describe('resident binding and body authority', () => {
     expect(run).toHaveBeenCalledOnce()
   })
 
-  it('disposes the policy checks with the plugin', async () => {
+  it('keeps the Resident seat closed to bound calls when Autonomy unloads during a wrapper', async () => {
     const host = await boot()
     const agent = resident(host)
-    expect((await host.run(agent, 'mcp_send')).isError).toBe(true)
-    await host.plugin.dispose()
-    expect((await host.run(agent, 'mcp_send')).isError).toBe(false)
+    const local = registerRead(host.ctx)
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const unwrap = host.ctx.on('tools/execute', async (_exec, next) => {
+      entered.resolve(undefined)
+      await release.promise
+      return next()
+    })
+    const suspended = host.run(agent, local.definition.name)
+    try {
+      await entered.promise
+      await host.plugin.dispose()
+    } finally {
+      release.resolve(undefined)
+      unwrap()
+    }
+    expect(textOf(await suspended)).toContain('Resident tool policy is unavailable')
+    expect(textOf(await host.run(agent, 'mcp_send'))).toContain('Resident tool policy is unavailable')
+    expect((await host.run(undefined, 'mcp_send')).isError).toBe(false)
+    expect(local.ran).not.toHaveBeenCalled()
   })
 })
 
@@ -195,7 +217,7 @@ describe('drafts, scopes, and trust', () => {
     const agent = resident(host, { read: 1 })
     expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
     const warn = vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => {})
-    host.service.registerInbox({ postDraft: () => Promise.reject(new Error('disk full')) })
+    host.service.registerInbox({ postDraft: () => Promise.reject(new Error('disk full')), postReport: () => Promise.resolve() })
     expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_DRAFT_FAILED')
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('disk full'))
     expect(local.ran).not.toHaveBeenCalled()
@@ -353,6 +375,7 @@ describe('approval', () => {
     }
     const residentBindings: ResidentBindingService = { boundResidentId: id => id === session.id ? target.residentId : undefined }
     ctx.provide('residentBindings', residentBindings)
+    mountPolicySeat(ctx, residentBindings)
     ctx.provide('residentCharters', charters as ResidentCharterService)
     const wd: Pick<WorkingDirectoryService, 'get'> = { get: () => '/w' }
     ctx.provide('workingDirectory', wd as WorkingDirectoryService)
@@ -372,8 +395,8 @@ describe('approval', () => {
     return { ctx, ...local, execute, ask, revise: () => { target = { ...target, revision: target.revision + 1 } } }
   }
 
-  it('runs supported L2 and L3 only on a fresh approval, even with a draft inbox mounted', async () => {
-    for (const level of [2, 3] as const) {
+  it('runs supported L2 only on a fresh approval, even with a draft inbox mounted', async () => {
+    for (const level of [2] as const) {
       const approved = await approvalHost('allowed-once', level)
       const inbox = inboxPort()
       approved.ctx.autonomy.registerInbox(inbox.port)
@@ -479,5 +502,75 @@ describe('approval', () => {
     expect(textOf(await approved.execute())).toContain('needs a current approval')
     expect(approved.ask).toHaveBeenCalledOnce()
     expect(approved.ran).toHaveBeenCalledOnce()
+  })
+
+  describe('L3 reports', () => {
+    it('runs without approval and reports exactly once after the body ran', async () => {
+      const host = await boot()
+      const inbox = inboxPort()
+      host.service.registerInbox(inbox.port)
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3 })
+      expect((await host.run(agent, local.definition.name)).isError).toBe(false)
+      expect(local.ran).toHaveBeenCalledOnce()
+      expect(inbox.reports).toHaveLength(1)
+      expect(inbox.reports[0]).toMatchObject({ toolName: local.definition.name, level: 3, actionClass: 'read' })
+      expect(inbox.drafts).toEqual([])
+    })
+
+    it('rejects before the body when no inbox can receive the report', async () => {
+      const host = await boot()
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3 })
+      expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
+      expect(local.ran).not.toHaveBeenCalled()
+    })
+
+    it('does not report when the body guard refuses the invocation', async () => {
+      const host = await boot()
+      const inbox = inboxPort()
+      host.service.registerInbox(inbox.port)
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3 })
+      host.ctx.on('tools/pre-execute', async (_exec, next) => {
+        const decision = await next()
+        local.revoke()
+        return decision
+      }, { prepend: true })
+      expect((await host.run(agent, local.definition.name)).isError).toBe(true)
+      expect(local.ran).not.toHaveBeenCalled()
+      expect(inbox.reports).toEqual([])
+    })
+
+    it('keeps the tool result and states when the report could not be stored', async () => {
+      const host = await boot()
+      const warn = vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => undefined)
+      host.service.registerInbox({ postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.reject(new Error('disk full')) })
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3 })
+      const result = await host.run(agent, local.definition.name)
+      expect(result.isError).toBe(false)
+      expect(textOf(result)).toContain('local data')
+      expect(textOf({ ...result, content: result.content.slice(1) })).toContain('AUTONOMY_REPORT_FAILED')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('disk full'))
+    })
+
+    it('states the failure when the inbox disappeared before the report', async () => {
+      const host = await boot()
+      vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => undefined)
+      const dispose = host.service.registerInbox(inboxPort().port)
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3 })
+      host.ctx.on('tools/post-execute', async (_exec, _result, next) => { dispose(); return next() }, { prepend: true })
+      const result = await host.run(agent, local.definition.name)
+      expect(result.isError).toBe(false)
+      expect(result.content.map(block => block.type === 'text' ? block.text : '').join()).toContain('AUTONOMY_REPORT_FAILED')
+    })
+
+    it('leaves ordinary post-execute handling to other listeners', async () => {
+      const host = await boot()
+      const result = await host.run(agentOf('ordinary'), 'mcp_send')
+      expect(result.isError).toBe(false)
+    })
   })
 })

@@ -42,8 +42,11 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `mergeDeployPatterns` | git push/merge、`gh pr merge`/`release`/`workflow run`、包发布、`docker push`、`kubectl apply/rollout/delete`、`terraform apply`、`deploy` | 不区分大小写的正则表达式。匹配其中之一的 shell 命令属于 `merge-deploy`。无效表达式会在加载时以 `AutonomyConfigInvalid` 失败。 |
+| `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
 
-插件需要 `tools`、`sessions`、`residentBindings`、`residentCharters` 和 `workingDirectory`。
+插件需要 `tools`、`sessions`、`residentBindings`、`residentCharters`、`residentToolPolicy` 和 `workingDirectory`。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
+
+在 `resident` 插件上设置 `requireToolPolicy: true`，使绑定的调用在本插件挂载前一直被拒绝。
 
 ### 使用服务
 
@@ -56,7 +59,7 @@ kind: "package-reference"
 | `registerWriteScope(resolver)` | 为草稿的路径文本分类增加目录。 |
 | `registerReadTool(tool)` | 为一个确切的本地只读工具定义登记资格。工具提供方负责检查读取权限。 |
 | `readToolLease(tool)` | 返回当前注册在进程内的标识（如有）。 |
-| `registerInbox(port)` | 提供 `postDraft`。同一时刻只能有一个提供方。 |
+| `registerInbox(port)` | 提供 `postDraft` 和 `postReport`；挂载 `ctx.humanInbox` 时插件会基于它注册一个。同一时刻只能有一个提供方。 |
 | `turnToken(session)` | 提供方在开始等待前获取当前已提交轮次的令牌。 |
 | `bindTurn(session, token, limits)` | 为令牌对应的轮次设置职责和任务限制，并重置信任度。 |
 | `noteInput(session, token, trust)` | 记录当前 Host 提供方对令牌对应轮次的信任判定。只有 `verified` 能解除 L1 上限。 |
@@ -93,7 +96,7 @@ kind: "package-reference"
 | L0 | 返回 `AUTONOMY_L0`。 |
 | L1 | 收件箱可用时保存草稿，返回 `AUTONOMY_DRAFTED`。没有收件箱或写入失败时，拒绝执行。 |
 | L2 | 对符合条件的读取发起一次人工审批。 |
-| L3 | 在支持持久报告前，对符合条件的读取发起一次人工审批。 |
+| L3 | 通过主体检查后执行符合条件的读取，并向收件箱发布 `brief` 报告。没有收件箱时，调用在开始前被否决。无法保存的报告会记录日志，并在工具结果中说明。 |
 | L4 | 主体检查通过后执行符合条件的读取。 |
 
 即使达到 L4，不受支持的动作也只会成为草稿或被拒绝。常驻智能体的 `run_code` 会被拒绝。请在常驻智能体作用域使用原生工具模式，以保留符合条件的读取工具。
@@ -115,7 +118,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-草稿结果会给出收件箱 ID，并说明动作没有执行。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。审批必须来自 Host 审批服务。
+草稿结果带有代码 `AUTONOMY_DRAFTED`，给出收件箱 ID，并说明动作没有执行。L3 报告失败的结果末尾带有包含 `AUTONOMY_REPORT_FAILED` 的通知。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。审批必须来自 Host 审批服务。
 
 #### Token 影响
 
@@ -131,11 +134,11 @@ kind: "package-reference"
 
 此包的执行策略依赖 Host 所加载的提供方。
 
-- **草稿交付**需要 Host 提供方注册收件箱端口。
+- **草稿交付**需要 `humanInbox` 和接收人（章程中的人类或 `fallbackApprovers`），或通过 `registerInbox` 注册的其他提供方。
 - **职责和任务权限**需要当前 Host 提供方。历史来源字段视为不可信。轮次结束提交后，或 Session 脱离存储时，令牌失效。轮次停止监听器可以在同一轮次中继续发起步骤，因此触发该监听器时令牌仍然有效。
 - **文件、shell 和原始 PTC** 需要能约束实际副作用的后端。路径文本分类本身不能支持这些操作。
 - **读取工具的可用性**取决于提供方是否明确注册确切的工具定义。
-- **L3 报告**需要持久化报告意图和工具实际进入主体的证据，才能启用 L3 自主执行。
+- **L3 报告**在主体调用之后发布，进程在主体与报告之间停止时不会保留。
 
 <a id="dev-note"></a>
 ### 开发备注

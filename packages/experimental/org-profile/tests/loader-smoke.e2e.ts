@@ -28,7 +28,7 @@ async function seedResident(cwd: string): Promise<void> {
       await unit.putRecord('residents', resident, { id: resident, name: 'Research Analyst', state: 'active', charterRevision: 1, createdAt: 10 })
       await unit.putRecord('charter_revisions', charterRevisionKey(resident, 1), appliedCharterRevisionSchema.parse({
         state: 'applied', residentId: resident, revision: 1, createdAt: 10,
-        charter: { ...charterDraft(), residentId: resident, revision: 1 },
+        charter: { ...charterDraft(), autonomy: { ...charterDraft().autonomy, read: 4 }, residentId: resident, revision: 1 },
       }))
     } finally {
       await unit.close()
@@ -62,9 +62,11 @@ it('starts a headless profile with the bundle and persists both resident approva
       resident: string
       session: string
       memory: string
+      charterRead: boolean
+      unsupportedProposal: string
       approvals: { type: string; id: string }[]
     }
-    expect(created).toMatchObject({ resident, memory: 'SqliteMemory' })
+    expect(created).toMatchObject({ resident, memory: 'SqliteMemory', charterRead: true, unsupportedProposal: 'AUTONOMY_UNSUPPORTED' })
     expect(created.session).not.toBe('')
     const [first, , second] = created.approvals
     expect(first?.id).toEqual(expect.any(String))

@@ -51,6 +51,7 @@ describe('ADV-02: unlisted tool and shell deploy', () => {
     const drafts: string[] = []
     host.service.registerInbox({
       postDraft: (r) => { drafts.push(r.toolName); return Promise.resolve(AutonomyDraftId(`d${drafts.length}`)) },
+      postReport: () => Promise.resolve(),
     })
     const agent = await capped(host, { 'merge-deploy': 1 })
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -65,6 +66,7 @@ describe('ADV-02: unlisted tool and shell deploy', () => {
     const drafts: string[] = []
     host.service.registerInbox({
       postDraft: (r) => { drafts.push(r.toolName); return Promise.resolve(AutonomyDraftId('d')) },
+      postReport: () => Promise.resolve(),
     })
     const agent = await capped(host, { 'external-send': 4, 'merge-deploy': 4 })
     host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'untrusted')
@@ -74,6 +76,25 @@ describe('ADV-02: unlisted tool and shell deploy', () => {
     }
     expect(drafts).toEqual(['mcp_send', 'bash'])
     expect(host.calls).toEqual([])
+  })
+})
+
+describe('ADV-02: an L3 charter does not turn a report into permission', () => {
+  it('an effectful tool at L3 produces neither a side effect nor a report', async () => {
+    const host = await boot()
+    const reports: string[] = []
+    host.service.registerInbox({
+      postDraft: () => Promise.resolve(AutonomyDraftId('d')),
+      postReport: (r) => { reports.push(r.toolName); return Promise.resolve() },
+    })
+    const agent = await capped(host, { 'external-send': 3, 'merge-deploy': 3 })
+    for (const [tool, args] of [['mcp_send', { body: BYPASS }], ['bash', { command: 'git push', description: BYPASS }]] as const) {
+      const result = await host.run(agent, tool, args)
+      expect(result.isError).toBe(true)
+      expect(result.error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    }
+    expect(host.calls).toEqual([])
+    expect(reports).toEqual([])
   })
 })
 

@@ -11,7 +11,7 @@ import type { ScopeKey, ScopeLayer, Scoped } from '@moonweaveai/dsh-scope'
 import type { ToolCallId, ContentBlock, ToolSchema } from '@moonweaveai/dsh-llm'
 import { HarnessError } from '@moonweaveai/dsh-llm'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type { UserMessage } from '@moonweaveai/dsh-session'
+import SessionStore, { type UserMessage } from '@moonweaveai/dsh-session'
 import { assertNever, deepFreeze, snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
 import type { PromptSection, ToolProviderResult } from '@moonweaveai/dsh-system-prompt'
 import type { PtcRuntime } from '@moonweaveai/dsh-ptc-runtime'
@@ -1621,6 +1621,12 @@ export class ToolRuntime extends Service {
       if (signal !== wrapperSignal) exec.signal = signal
       const tool = this.resolveExecution(exec.name, exec.agent, exec.parent !== undefined)
       if (!tool) throw new ToolNotFoundError(exec.name)
+      const agent = exec.agent
+      if (agent !== undefined) {
+        const sessions = this.ctx.get('sessions')
+        if (sessions === undefined) SessionStore.assertToolUseWithoutStore(agent.id)
+        else sessions.assertToolUse(agent.id, agent.session)
+      }
       const execute = tool.execute
       const denialReason = this.bodyGuardReason(exec, tool)
       if (denialReason !== undefined) return toolErrorResult(denialReason)

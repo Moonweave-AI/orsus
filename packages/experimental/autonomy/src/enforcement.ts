@@ -5,19 +5,22 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type { Charter } from '@moonweaveai/dsh-experimental-resident/types'
-import { RUN_CODE_NAME, type PreToolDecision, type ToolExecution } from '@moonweaveai/dsh-tools'
+import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolExecution } from '@moonweaveai/dsh-tools'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
 import type { AutonomyActionRecord, AutonomyEvaluation, AutonomyService } from './types.ts'
 
 const UNAVAILABLE = 'The resident’s authority could not be verified.'
 const UNSUPPORTED = 'This tool has no verified execution capability for the resident.'
+const REPORT_FAILED = 'AUTONOMY_REPORT_FAILED'
 const APPROVAL_REQUIRED = 'The resident needs a current approval for this tool invocation.'
 
 interface ApprovalReceipt {
   readonly revision: number
   readonly evaluation: AutonomyEvaluation
   readonly lease: symbol
+  /** Whether the invocation is reported to the inbox after the body ran. */
+  readonly report: boolean
   consumed: boolean
 }
 
@@ -47,15 +50,15 @@ function recordOf(exec: ToolExecution, agent: Agent, evaluation: AutonomyEvaluat
  * @returns a disposer that removes the policy registrations.
  */
 export function registerAutonomyEnforcement(ctx: Context, service: AutonomyService): () => void {
-  const boundExecutions = new WeakSet<ToolExecution>()
   const approvals = new WeakMap<ToolExecution, ApprovalReceipt>()
 
   /** Undefined means ordinary Agent. Null means a recorded binding without confirmed authority. */
-  const charterOf = (exec: ToolExecution, agent: Agent): Charter | null | undefined => {
+  function charterOf(agent: Agent, resident: ResidentId): Charter | null
+  function charterOf(agent: Agent): Charter | null | undefined
+  function charterOf(agent: Agent, resident?: ResidentId): Charter | null | undefined {
     try {
-      const bound = ctx.residentBindings.boundResidentId(agent.id)
-      if (bound === undefined) return boundExecutions.has(exec) ? null : undefined
-      boundExecutions.add(exec)
+      const bound = resident ?? ctx.residentBindings.boundResidentId(agent.id)
+      if (bound === undefined) return undefined
       const charter = ctx.residentCharters.charterForSession(agent.id)
       return charter.residentId === bound ? charter : null
     } catch (error) {
@@ -67,7 +70,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   const disposeGate = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const agent = exec.agent
     if (agent === undefined) return next()
-    const charter = charterOf(exec, agent)
+    const charter = charterOf(agent)
     if (charter === undefined) return next()
     if (charter === null) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     if (exec.name === RUN_CODE_NAME) return deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
@@ -96,6 +99,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       }
     }
     if (level === 4) return next()
+    if (level === 3) {
+      if (service.inbox() === undefined) return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} must be reported to a human, and no inbox is available.`)
+      approvals.set(exec, { revision: charter.revision, evaluation, lease, report: true, consumed: false })
+      return next()
+    }
 
     const approval = ctx.get('approval')
     const reason = `Autonomy requires approval for ${where}.`
@@ -109,7 +117,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       signal: exec.signal,
     })
     if (outcome === 'allowed-once') {
-      approvals.set(exec, { revision: charter.revision, evaluation, lease, consumed: false })
+      approvals.set(exec, { revision: charter.revision, evaluation, lease, report: false, consumed: false })
       return next()
     }
     if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
@@ -121,11 +129,25 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return { kind: 'deny', reason: refusal[outcome] }
   }, { prepend: true })
 
-  const disposeGuard = ctx.tools.guardBody((exec, definition) => {
+  const disposeReport = ctx.on('tools/post-execute', async (exec, result, next): Promise<PostToolDecision> => {
+    const receipt = approvals.get(exec)
     const agent = exec.agent
-    if (agent === undefined) return undefined
-    const charter = charterOf(exec, agent)
-    if (charter === undefined) return undefined
+    if (receipt === undefined || !receipt.report || !receipt.consumed || agent === undefined) return next()
+    approvals.delete(exec)
+    const record = recordOf(exec, agent, receipt.evaluation)
+    try {
+      const inbox = service.inbox()
+      if (inbox === undefined) throw new Error('no inbox is registered')
+      await inbox.postReport(record)
+    } catch (error) {
+      ctx.logger.warn(`autonomy: inbox report for '${exec.name}' failed: ${String(error)}`)
+      return { kind: 'accept', content: [...result.content, { type: 'text', text: `The action ran, but its inbox report could not be stored (${REPORT_FAILED}).` }] }
+    }
+    return next()
+  })
+
+  const disposeGuard = ctx.residentToolPolicy.register((exec, definition, resident, agent) => {
+    const charter = charterOf(agent, resident)
     if (charter === null) return UNAVAILABLE
     if (exec.name === RUN_CODE_NAME) return UNSUPPORTED
 
@@ -148,6 +170,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
 
   return () => {
     disposeGate()
+    disposeReport()
     disposeGuard()
   }
 }

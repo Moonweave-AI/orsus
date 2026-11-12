@@ -555,6 +555,14 @@ restrict(filter: ToolRestriction): () => void
 guard(guard: ToolGuard): () => void
 
 /**
+ * Register a global or agent-scoped guard at the actual tool invocation.
+ * Runs only for a resolved, uncancelled body attempt after wrappers delegate.
+ * @param guard - synchronous policy check that must leave execution and registration state untouched.
+ * @returns the exact disposer for this registration.
+ */
+guardBody(guard: ToolBodyGuard): () => void
+
+/**
  * Look up a tool as one scope sees it (scoped
  * shadows global; a restricted-away global reads as absent). Presenters pass
  * the calling agent so the rendered card matches the definition that

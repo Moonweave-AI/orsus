@@ -531,6 +531,7 @@
     { "path": "./packages/experimental/resident" },
     { "path": "./packages/experimental/duty" },
     { "path": "./packages/experimental/human-inbox" },
+    { "path": "./packages/experimental/autonomy" },
     { "path": "./packages/experimental/resident-profile-controller" },
     { "path": "./packages/experimental/space-peer-auth/tsconfig.host.json" },
     { "path": "./packages/experimental/inspector-profile" },

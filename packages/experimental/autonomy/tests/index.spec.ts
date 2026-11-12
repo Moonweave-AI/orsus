@@ -9,8 +9,8 @@ import { WORKTREE, agentOf, boot, charter } from './harness.ts'
 describe('plugin', () => {
   it('exposes the plugin identity and defaults', () => {
     expect(Autonomy.name).toBe('autonomy')
-    expect(Autonomy.inject).toEqual(['tools', 'sessions', 'residentBindings', 'residentCharters', 'workingDirectory'])
-    expect(Autonomy.Config({})).toEqual({ mergeDeployPatterns: [...DEFAULT_MERGE_DEPLOY_PATTERNS] })
+    expect(Autonomy.inject).toEqual(['tools', 'sessions', 'residentBindings', 'residentCharters', 'residentToolPolicy', 'workingDirectory'])
+    expect(Autonomy.Config({})).toEqual({ mergeDeployPatterns: [...DEFAULT_MERGE_DEPLOY_PATTERNS], fallbackApprovers: [] })
   })
 
   it('treats the Session worktree as the write scope', async () => {

@@ -551,6 +551,87 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'autonomy',
+    summary: 'Action-class classification, turn context, and the inbox seam for resident Agents.',
+    description: 'Action-class classification, turn context, and the inbox seam for resident Agents.',
+    methods: [
+      {
+        signature: 'declare(toolName: string, actionClass: ActionClass): () => void',
+        description: 'Declare the class of a tool by name.',
+        parameters: [{ name: 'toolName', description: 'registered tool name.' }, { name: 'actionClass', description: 'class the tool belongs to.' }],
+        returns: 'an idempotent disposer that removes this declaration if it is current.',
+      },
+      {
+        signature: 'registerClassifier(classifier: ToolClassifier): () => void',
+        description: 'Add a dynamic classifier; the latest registration is asked first.',
+        parameters: [{ name: 'classifier', description: 'the classifier.' }],
+        returns: 'an idempotent disposer for this registration.',
+      },
+      {
+        signature: 'registerWriteScope(resolver: WriteScopeResolver): () => void',
+        description: 'Add directories beyond the task worktree to draft classification.',
+        parameters: [{ name: 'resolver', description: 'maps a Session and charter to directories.' }],
+        returns: 'an idempotent disposer for this registration.',
+      },
+      {
+        signature: 'registerReadTool(tool: Readonly<ToolDefinition>): () => void',
+        description: 'Register one exact definition whose body only observes local state. The provider must perform its own read authorization and must not launch code, write, or contact an external endpoint through this definition.',
+        parameters: [{ name: 'tool', description: 'the same definition registered with the tool runtime.' }],
+        returns: 'an idempotent disposer for this registration.',
+        throws: ['TypeError when the definition lacks an own execution function.'],
+      },
+      {
+        signature: 'readToolLease(tool: Readonly<ToolDefinition>): symbol | undefined',
+        description: 'Read the current identity of a registered read tool.',
+        parameters: [{ name: 'tool', description: 'the exact definition resolved by the tool runtime.' }],
+        returns: 'the process-local registration identity, if present.',
+      },
+      {
+        signature: 'registerInbox(port: AutonomyInboxPort): () => void',
+        description: 'Provide the inbox operations; at most one provider is active.',
+        parameters: [{ name: 'port', description: 'the inbox operations.' }],
+        returns: 'an idempotent disposer for this provider registration.',
+        throws: ['AutonomyInboxConflict when a provider is already registered.'],
+      },
+      {
+        signature: 'classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification',
+        description: 'Classify one call in the context of a Session.',
+        parameters: [{ name: 'agent', description: 'calling Agent, for write scope lookup.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }],
+        returns: 'the class, or the scope violation.',
+      },
+      {
+        signature: 'turnToken(session: Session): AutonomyTurnToken | undefined',
+        description: 'Capture the current turn before starting a producer operation that can wait.',
+        parameters: [{ name: 'session', description: 'exact live Session that owns the input.' }],
+        returns: 'the committed live turn\'s token, if a turn is open.',
+      },
+      {
+        signature: 'bindTurn(session: Session, token: AutonomyTurnToken, limits: TurnAutonomy | undefined): boolean',
+        description: 'Bind duty and task limits and reset input trust within the captured turn.',
+        parameters: [{ name: 'session', description: 'exact live Session that owns the turn.' }, { name: 'token', description: 'token captured by the producer before it could wait.' }, { name: 'limits', description: 'current duty and task limits, or undefined to clear them.' }],
+        returns: 'whether the update was accepted for the current turn.',
+      },
+      {
+        signature: 'noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolean',
+        description: 'Record trust authenticated by the current Host producer. Unknown and untrusted input cap the effective level at L1. Internal input preserves the cap and only a verified input lifts it.',
+        parameters: [{ name: 'session', description: 'exact live Session that claimed the input.' }, { name: 'token', description: 'token captured by the producer before it could wait.' }, { name: 'trust', description: 'the producer\'s trust decision.' }],
+        returns: 'whether the update was accepted for the current turn.',
+      },
+      {
+        signature: 'evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean): AutonomyEvaluation',
+        description: 'Compute the effective level of one call.',
+        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'readTool', description: 'whether a live lease attests the exact resolved definition as read-only.' }],
+        returns: 'every level that went into the result.',
+      },
+      {
+        signature: 'inbox(): AutonomyInboxPort | undefined',
+        description: 'The registered inbox operations.',
+        parameters: [],
+        returns: 'the port, or undefined when no provider is registered.',
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -3193,6 +3274,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentToolPolicy',
+    summary: 'Host registration available only when the Resident composition requires tool policy.',
+    description: 'Host registration available only when the Resident composition requires tool policy.',
+    methods: [
+      {
+        signature: 'register(guard: ResidentToolGuard): () => void',
+        description: 'Install the policy delegate. An empty registration denies bound calls.',
+        parameters: [{ name: 'guard', description: 'synchronous authorization of a resolved body.' }],
+        returns: 'the disposer for this exact delegate.',
+        throws: ['when the owner is closing or a delegate is already installed.'],
+      },
+    ],
+  },
+  {
     key: 'residentTriage',
     summary: 'Host-only facility for the restricted Agent on a resident\'s daily triage Session.',
     description: 'Host-only facility for the restricted Agent on a resident\'s daily triage Session.',
@@ -3799,6 +3894,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Reject a denied operation before starting its side effects.',
         parameters: [{ name: 'sessionId', description: 'exact Session identity being opened or forked.' }, { name: 'operation', description: 'requested use of that Session.' }],
         throws: ['SessionUseDenied when a policy rejects the operation.'],
+      },
+      {
+        signature: 'assertToolUse(sessionId: SessionId, session: Session): void',
+        description: 'Require the current owner and exact live Session for a managed tool invocation.',
+        parameters: [{ name: 'sessionId', description: 'Session identity supplied by the calling Agent.' }, { name: 'session', description: 'the calling Agent\'s exact Session object.' }],
+        throws: ['SessionUseDenied if the Session use authority or policy refuses.'],
       },
       {
         signature: 'async withPersistenceWrite<T>( sessionId: SessionId, operation: SessionWriteOperation, run: () => Promise<T>, ): Promise<T>',
@@ -6934,6 +7035,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the exact disposer that unregisters the guard.',
       },
       {
+        signature: 'guardBody(guard: ToolBodyGuard): () => void',
+        description: 'Register a global or agent-scoped guard at the actual tool invocation. Runs only for a resolved, uncancelled body attempt after wrappers delegate.',
+        parameters: [{ name: 'guard', description: 'synchronous policy check that must leave execution and registration state untouched.' }],
+        returns: 'the exact disposer for this registration.',
+      },
+      {
         signature: 'get(name: string, scope?: ScopeKey): ToolDefinition | undefined',
         description: 'Look up a tool as one scope sees it (scoped shadows global; a restricted-away global reads as absent). Presenters pass the calling agent so the rendered card matches the definition that actually executed.',
         parameters: [{ name: 'name', description: 'the tool name as registered.' }, { name: 'scope', description: 'the viewing scope (the agent); omitted = the global view.' }],
@@ -8297,6 +8404,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ActionClass = (typeof ACTION_CLASSES)[number];',
   },
   {
+    name: 'ActionClassification',
+    declaration: 'export type ActionClassification = {\n    readonly kind: \'class\';\n    readonly actionClass: ActionClass;\n} | ScopeViolation;',
+  },
+  {
     name: 'ActivatedDecision',
     declaration: 'export interface ActivatedDecision {\n    readonly decision: \'activated\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
   },
@@ -8577,8 +8688,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
   },
   {
+    name: 'AutonomyActionRecord',
+    declaration: 'export interface AutonomyActionRecord {\n    readonly residentId: ResidentId;\n    readonly session: SessionId;\n    readonly dutyId?: DutyId | undefined;\n    readonly toolName: string;\n    readonly actionClass: ActionClass;\n    readonly level: AutonomyLevel;\n    readonly arguments: unknown;\n    readonly untrusted: boolean;\n}',
+  },
+  {
+    name: 'AutonomyDraftId',
+    declaration: 'export type AutonomyDraftId = Branded<\'AutonomyDraftId\'>;',
+  },
+  {
+    name: 'AutonomyEvaluation',
+    declaration: 'export interface AutonomyEvaluation {\n    readonly available: boolean;\n    readonly authority?: symbol | undefined;\n    readonly residentId: ResidentId;\n    readonly dutyId?: DutyId | undefined;\n    readonly classification: ActionClassification;\n    readonly charterLevel: AutonomyLevel;\n    readonly dutyLevel?: AutonomyLevel | undefined;\n    readonly taskLevel?: AutonomyLevel | undefined;\n    readonly untrusted: boolean;\n    readonly effectiveLevel: AutonomyLevel;\n}',
+  },
+  {
+    name: 'AutonomyInboxPort',
+    declaration: 'export interface AutonomyInboxPort {\n    postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>;\n    postReport(record: AutonomyActionRecord): Promise<void>;\n}',
+  },
+  {
     name: 'AutonomyLevel',
     declaration: 'export type AutonomyLevel = 0 | 1 | 2 | 3 | 4;',
+  },
+  {
+    name: 'AutonomyTurnToken',
+    declaration: 'export type AutonomyTurnToken = symbol & {\n    readonly [autonomyTurnTokenBrand]: true;\n};',
   },
   {
     name: 'BackendRegistry',
@@ -8731,6 +8862,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CitationRecord',
     declaration: 'export type CitationRecord = z.infer<typeof citationRecord>;',
+  },
+  {
+    name: 'ClassifierCall',
+    declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n}',
   },
   {
     name: 'ClientArtifactBaseline',
@@ -9839,6 +9974,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InferArgs',
     declaration: 'export type InferArgs<S> = InferProperties<S, [\n]>;',
+  },
+  {
+    name: 'InputTrust',
+    declaration: 'export type InputTrust = \'verified\' | \'internal\' | \'untrusted\';',
   },
   {
     name: 'InspectOptions',
@@ -11461,6 +11600,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResidentThreadRecord {\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n    readonly kind: ThreadKind;\n    readonly state: ThreadState;\n    readonly lastActivityAt: number;\n}',
   },
   {
+    name: 'ResidentToolGuard',
+    declaration: 'export type ResidentToolGuard = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>, resident: ResidentId, agent: Agent) => string | undefined;',
+  },
+  {
     name: 'ResidentTriageRequest',
     declaration: 'export interface ResidentTriageRequest {\n    readonly model: AgentOptions;\n    readonly signal: AbortSignal;\n    readonly setup: AgentSetup;\n}',
   },
@@ -11671,6 +11814,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeRef',
     declaration: 'export interface ScopeRef {\n    readonly kind: \'space-page\' | \'project-object\';\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ScopeViolation',
+    declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -12278,7 +12425,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionUseRequest',
-    declaration: 'export type SessionUseRequest = {\n    readonly sessionId: SessionId;\n    readonly requester: Context[\'fiber\'];\n} & ({\n    readonly operation: \'open\' | \'fork\';\n} | {\n    readonly operation: \'publish\';\n    readonly session: Session;\n});',
+    declaration: 'export type SessionUseRequest = {\n    readonly sessionId: SessionId;\n    readonly requester: Context[\'fiber\'];\n} & ({\n    readonly operation: \'open\' | \'fork\';\n} | {\n    readonly operation: \'publish\' | \'execute-tool\';\n    readonly session: Session;\n});',
   },
   {
     name: 'SessionWireEvent',
@@ -13365,6 +13512,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ToolAdditionBlock {\n    type: \'tool-addition\';\n    toolName: string;\n    tool?: never;\n}',
   },
   {
+    name: 'ToolBodyGuard',
+    declaration: 'export type ToolBodyGuard = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>) => string | undefined;',
+  },
+  {
     name: 'ToolCallBlock',
     declaration: 'export interface ToolCallBlock {\n    type: \'tool-call\';\n    id: ToolCallId;\n    name: string;\n    arguments: string;\n}',
   },
@@ -13387,6 +13538,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ToolCallView',
     declaration: 'export type ToolCallView = GenericCallView | TerminalCallView | DiffCallView;',
+  },
+  {
+    name: 'ToolClassifier',
+    declaration: 'export type ToolClassifier = (call: ClassifierCall) => ActionClassification | undefined;',
   },
   {
     name: 'ToolDefinition',
@@ -13486,7 +13641,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolRuntime',
-    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    guard(guard: ToolGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
+    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    guard(guard: ToolGuard): () => void;\n    guardBody(guard: ToolBodyGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
   },
   {
     name: 'ToolRuntimeScheduler',
@@ -13559,6 +13714,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Trust',
     declaration: 'export type Trust = \'verified\' | \'internal\' | \'untrusted\';',
+  },
+  {
+    name: 'TurnAutonomy',
+    declaration: 'export interface TurnAutonomy {\n    readonly duty?: {\n        readonly id: DutyId;\n        readonly autonomy: AutonomyLevel;\n    } | undefined;\n    readonly taskOverride?: AutonomyLevel | undefined;\n}',
   },
   {
     name: 'TurnCompleteInput',
@@ -14159,6 +14318,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceView',
     declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'WriteScopeResolver',
+    declaration: 'export type WriteScopeResolver = (agent: Agent, charter: Charter) => readonly string[];',
   },
   {
     name: 'YangshipinNativeAuthorization',

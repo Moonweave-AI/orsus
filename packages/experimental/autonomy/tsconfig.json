@@ -12,6 +12,9 @@
       "path": "../resident"
     },
     {
+      "path": "../human-inbox"
+    },
+    {
       "path": "../../session/working-directory"
     },
     {

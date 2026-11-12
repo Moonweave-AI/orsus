@@ -7,7 +7,7 @@ import { Context } from '@moonweaveai/cordis'
 import AgentLoop from '@moonweaveai/dsh-agent-loop'
 import { agentEvents } from '@moonweaveai/dsh-agent'
 import { mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId, SessionSeq, SessionUseDenied } from '@moonweaveai/dsh-session'
 import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
@@ -90,6 +90,66 @@ describe('openThread', () => {
     expect(threadsOf(host, id).map(record => [record.topicKey, record.kind])).toEqual([
       ['feature/a', 'work'], ['maintenance:2026-11-08', 'maintenance'], ['triage:2026-11-08', 'triage'],
     ])
+  })
+
+  it('keeps opt-in tool authority closed across absent delegates and Resident unload', async () => {
+    const host = await bootHost(await makeDisk(), { config: { requireToolPolicy: true } })
+    const { ctx } = host
+    const agent = await ctx.residents.openThread(await provisioned(host), TopicKey('main'))
+    const execute = vi.fn(() => Promise.resolve('ran'))
+    ctx.tools.register({
+      name: 'owner_probe', description: 'Probe', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] }, execute,
+    })
+    const run = () => ctx.tools.execute({ agent, name: 'owner_probe', arguments: {}, callId: ToolCallId('c'), signal: new AbortController().signal })
+    expect((await run()).error?.message).toContain('Resident tool policy is unavailable')
+
+    const seat = ctx.residentToolPolicy
+    const guard = () => undefined
+    const stop = seat.register(guard)
+    expect(() => seat.register(guard)).toThrow('Resident tool policy is unavailable')
+    stop()
+    const replacement = seat.register(guard)
+    stop()
+    expect((await run()).isError).toBe(false)
+    expect(execute).toHaveBeenCalledOnce()
+
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const unwrap = ctx.on('tools/execute', async (_exec, next) => {
+      entered.resolve(undefined)
+      await release.promise
+      return next()
+    })
+    const suspended = run()
+    try {
+      await entered.promise
+      await host.unloadResident()
+    } finally {
+      release.resolve(undefined)
+      unwrap()
+      replacement()
+    }
+    expect((await suspended).error?.message).toContain('requires its resident owner')
+    expect(() => seat.register(guard)).toThrow('Resident tool policy is unavailable')
+    expect(execute).toHaveBeenCalledOnce()
+  })
+
+  it('leaves ordinary bound work callable when Resident tool policy is disabled', async () => {
+    const host = await bootHost(await makeDisk())
+    const { ctx } = host
+    const agent = await ctx.residents.openThread(await provisioned(host), TopicKey('main'))
+    expect(ctx.get('residentToolPolicy')).toBeUndefined()
+    const execute = vi.fn(() => Promise.resolve('ran'))
+    ctx.tools.register({
+      name: 'owner_probe', description: 'Probe', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] }, execute,
+    })
+    const result = await ctx.tools.execute({
+      agent, name: 'owner_probe', arguments: {}, callId: ToolCallId('c'), signal: new AbortController().signal,
+    })
+    expect(result.isError).toBe(false)
+    expect(execute).toHaveBeenCalledOnce()
   })
 
   it('cannot publish a previously released restricted Session a second time', async () => {

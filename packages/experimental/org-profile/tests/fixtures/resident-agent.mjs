@@ -2,12 +2,12 @@
 
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LlmAdapter } from '@moonweaveai/dsh-llm'
+import { LlmAdapter, ToolCallId } from '@moonweaveai/dsh-llm'
 
 /** Cordis plugin name. */
 export const name = 'org-profile-fixture'
 /** Services the fixture drives. */
-export const inject = ['llm', 'residents', 'memory', 'humanInbox', 'approval', 'sessionPersistence']
+export const inject = ['llm', 'residents', 'memory', 'humanInbox', 'approval', 'sessionPersistence', 'autonomy', 'tools']
 
 async function decideApproval(ctx, agent, toolName, decision, signal) {
   const posted = Promise.withResolvers()
@@ -46,11 +46,21 @@ export function apply(ctx) {
       const [resident] = ctx.residents.list()
       const agent = await ctx.residents.openThread(resident.id, 'main')
       agent.session.append('turn/start', { turn: 1 })
+      const token = ctx.autonomy.turnToken(agent.session)
+      if (token === undefined || !ctx.autonomy.noteInput(agent.session, token, 'verified')) {
+        throw new Error('Fixture could not authenticate the current turn')
+      }
+      const signal = options.signal ?? new AbortController().signal
+      const call = name => ctx.tools.execute({ agent, name, arguments: {}, callId: ToolCallId(name), signal })
+      const charter = await call('resident_charter_read')
+      const proposal = await call('resident_charter_propose')
       await decideApproval(ctx, agent, 'send_report', 'approved', options.signal)
       await decideApproval(ctx, agent, 'delete_report', 'rejected', options.signal)
       agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
       writeFileSync(join(process.cwd(), 'resident-agent.json'), JSON.stringify({
         resident: resident.id, session: agent.session.id, memory: ctx.memory.constructor.name,
+        charterRead: !charter.isError && charter.value.residentId === resident.id,
+        unsupportedProposal: proposal.error?.info?.code,
         approvals: await persistedApprovals(ctx, agent.session.id),
       }))
       options.signal?.throwIfAborted()

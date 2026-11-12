@@ -9,7 +9,7 @@ import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { type Config as ToolConfig, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import {
-  ResidentSessionUnbound, type Charter, type ResidentCharterService, type ResidentBindingService,
+  ResidentSessionUnbound, ResidentToolPolicySeat, type Charter, type ResidentCharterService, type ResidentBindingService,
 } from '@moonweaveai/dsh-experimental-resident'
 import { DutyId, ResidentId, type ActionClass, type AutonomyLevel } from '@moonweaveai/dsh-experimental-resident/types'
 import * as Autonomy from '../src/index.ts'
@@ -50,8 +50,18 @@ export interface Host {
   run(agent: Agent | undefined, name: string, args?: unknown): Promise<ToolExecutionResult>
 }
 
+/** Install the same fallback seat as an opted-in Resident plugin. */
+export function mountPolicySeat(ctx: Context, bindings: ResidentBindingService): void {
+  const seat = new ResidentToolPolicySeat(bindings)
+  ctx.effect(function* () {
+    yield ctx.tools.guardBody(seat.guard)
+    yield seat.activate()
+  })
+  ctx.provide('residentToolPolicy', seat)
+}
+
 /** Boot a host with tools that record each real execution in `calls`. */
-export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readonly string[] = [], mode: ToolConfig['mode'] = 'native'): Promise<Host> {
+export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readonly string[] = [], mode: ToolConfig['mode'] = 'native', prepare?: (ctx: Context) => Promise<void>): Promise<Host> {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   await ctx.plugin(SessionStore)
@@ -70,8 +80,10 @@ export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readon
   ctx.provide('residentCharters', service as ResidentCharterService)
   const residentBindings: ResidentBindingService = { boundResidentId: session => bindings.get(session) }
   ctx.provide('residentBindings', residentBindings)
+  mountPolicySeat(ctx, residentBindings)
   const directory: Pick<WorkingDirectoryService, 'get' | 'ensure'> = { get: () => WORKTREE, ensure: () => Promise.resolve(WORKTREE) }
   ctx.provide('workingDirectory', directory as WorkingDirectoryService)
+  await prepare?.(ctx)
   const plugin = await ctx.plugin(Autonomy, config)
   for (const name of ['write', 'edit', 'str_replace_editor', 'bash', 'pwsh', 'read', 'web_fetch', 'todo_write', 'mcp_send', 'mail', ...extraTools]) {
     const tool: ToolDefinition = {

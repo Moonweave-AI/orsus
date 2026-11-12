@@ -375,6 +375,16 @@ describe('scoped execution dispatch', () => {
     expect(calls).toEqual(['first', 'replacement'])
   })
 
+  it('requires the managed Session owner even without a Session store', async () => {
+    const ctx = await mount()
+    const execute = vi.fn(() => Promise.resolve('ran:t'))
+    ctx.tools.register({ ...tool('t'), execute })
+    const managed = { id: 'resident-11111111-1111-4111-8111-111111111111' as SessionId } as Agent
+    expect(await run(ctx, 't', managed)).toContain('requires its resident owner')
+    expect(execute).not.toHaveBeenCalled()
+    expect(await run(ctx, 't', { id: 'ordinary' as SessionId } as Agent)).toBe('ran:t')
+  })
+
   it('unregisters only the selected registration of an agent-scoped body guard', async () => {
     const ctx = await mount()
     const { scope, key } = await mintAgentScope(ctx, 'a')

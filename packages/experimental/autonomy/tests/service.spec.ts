@@ -121,7 +121,7 @@ describe('AutonomyServiceImpl', () => {
 
   it('keeps one inbox provider and frees the slot on dispose', () => {
     const service = make()
-    const port = { postDraft: () => Promise.resolve(AutonomyDraftId('d')) }
+    const port = { postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.resolve() }
     expect(service.inbox()).toBeUndefined()
     const dispose = service.registerInbox(port)
     expect(service.inbox()).toBe(port)

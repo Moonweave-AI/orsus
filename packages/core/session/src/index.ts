@@ -1052,8 +1052,8 @@ export class SessionForkError extends Error {
   }
 }
 
-/** Operations that acquire a mutable Session, publish it, or copy its history. */
-export type SessionUseOperation = 'open' | 'publish' | 'fork'
+/** Operations requiring current Session ownership. */
+export type SessionUseOperation = 'open' | 'publish' | 'fork' | 'execute-tool'
 
 /** Exact Session identity and caller of a checked operation. */
 export type SessionUseRequest = {
@@ -1061,7 +1061,7 @@ export type SessionUseRequest = {
   readonly requester: Context['fiber']
 } & (
   | { readonly operation: 'open' | 'fork' }
-  | { readonly operation: 'publish'; readonly session: Session }
+  | { readonly operation: 'publish' | 'execute-tool'; readonly session: Session }
 )
 
 /**
@@ -1208,6 +1208,17 @@ export class SessionStore extends Service {
   }
 
   /**
+   * Require the current owner and exact live Session for a managed tool invocation.
+   * @param sessionId - Session identity supplied by the calling Agent.
+   * @param session - the calling Agent's exact Session object.
+   * @throws SessionUseDenied if the Session use authority or policy refuses.
+   */
+  assertToolUse(sessionId: SessionId, session: Session): void {
+    const denial = this.checkUseRequest({ sessionId, session, operation: 'execute-tool', requester: this.ctx.fiber })
+    if (denial !== undefined) throw denial
+  }
+
+  /**
    * Carry one exact write authorization from an Agent registry caller to its
    * persistence provider. The provider rechecks current ownership before I/O.
    * @param sessionId - exact Session identity.
@@ -1252,8 +1263,21 @@ export class SessionStore extends Service {
    * @throws SessionUseDenied when the identity requires a mounted owner.
    */
   static assertPersistenceWriteWithoutStore(sessionId: SessionId): void {
+    this.assertUseWithoutStore(sessionId, 'open')
+  }
+
+  /**
+   * Refuse a managed tool invocation when no Session store can verify its owner.
+   * @param sessionId - exact Session identity supplied by the calling Agent.
+   * @throws SessionUseDenied when the identity requires a mounted owner.
+   */
+  static assertToolUseWithoutStore(sessionId: SessionId): void {
+    this.assertUseWithoutStore(sessionId, 'execute-tool')
+  }
+
+  private static assertUseWithoutStore(sessionId: SessionId, operation: 'open' | 'execute-tool'): void {
     for (const { name, pattern } of managedSessionNamespaces) {
-      if (pattern.test(sessionId)) throw missingSessionOwner(sessionId, 'open', name)
+      if (pattern.test(sessionId)) throw missingSessionOwner(sessionId, operation, name)
     }
   }
 
@@ -1264,6 +1288,12 @@ export class SessionStore extends Service {
       if (claim?.allowed === false) return new SessionUseDenied({ sessionId, operation }, claim.reason)
       if (claim === undefined && pattern.test(sessionId)) {
         return missingSessionOwner(sessionId, operation, name)
+      }
+      if (operation === 'execute-tool' && claim?.allowed === true) {
+        const live = this.store.get(sessionId)?.session
+        if (live === undefined || live !== request.session) {
+          return new SessionUseDenied({ sessionId, operation }, `Session "${sessionId}" is no longer the live managed Session.`)
+        }
       }
     }
     for (const { policy } of this.usePolicies) {

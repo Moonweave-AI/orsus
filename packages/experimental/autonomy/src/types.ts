@@ -142,6 +142,12 @@ export interface AutonomyInboxPort {
    * @returns the draft id the tool result reports to the model.
    */
   postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>
+  /**
+   * Report an L3 action whose tool body was entered. A rejection is surfaced
+   * to the model alongside the tool result because the effect may have happened.
+   * @param record - the invoked action.
+   */
+  postReport(record: AutonomyActionRecord): Promise<void>
 }
 
 /** Action-class classification, turn context, and the inbox seam for resident Agents. */

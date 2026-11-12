@@ -40,6 +40,16 @@ export class AutonomyConfigInvalid extends AutonomyError {
   }
 }
 
+/** A deferred action or report has no human recipient. Nothing was posted. */
+export class AutonomyNoRecipient extends AutonomyError {
+  readonly code = 'no-recipient'
+
+  /** @param resident - resident whose charter escalation and the configured fallback name no human. */
+  constructor(readonly resident: string) {
+    super(`Resident '${resident}' has no human recipient; name a human in its charter escalation or set fallbackApprovers.`)
+  }
+}
+
 /** Why a resident's tool call did not run; carried as the tool error `code`. */
 export type AutonomyDenialCode =
   | 'AUTONOMY_UNAVAILABLE'

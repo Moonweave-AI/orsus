@@ -42,8 +42,11 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 | Field | Default | Meaning |
 |---|---|---|
 | `mergeDeployPatterns` | git push/merge, `gh pr merge`/`release`/`workflow run`, package publish, `docker push`, `kubectl apply/rollout/delete`, `terraform apply`, `deploy` | Case-insensitive regular expressions. A shell command matching one is `merge-deploy`. An invalid expression fails at load with `AutonomyConfigInvalid`. |
+| `fallbackApprovers` | none | Principals that receive drafts and reports of a resident whose charter escalation names no human. |
 
-The plugin requires `tools`, `sessions`, `residentBindings`, `residentCharters`, and `workingDirectory`.
+The plugin requires `tools`, `sessions`, `residentBindings`, `residentCharters`, `residentToolPolicy`, and `workingDirectory`. With `humanInbox` and `residents` mounted it also registers the inbox port itself.
+
+Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denied until this plugin is mounted.
 
 ### Using the service
 
@@ -56,7 +59,7 @@ The plugin requires `tools`, `sessions`, `residentBindings`, `residentCharters`,
 | `registerWriteScope(resolver)` | Adds directories to lexical draft classification. |
 | `registerReadTool(tool)` | Attests one exact local read definition whose provider enforces its own read authorization. |
 | `readToolLease(tool)` | Returns the process-local identity of the current registration, if present. |
-| `registerInbox(port)` | Provides `postDraft`. Only one provider can be active. |
+| `registerInbox(port)` | Provides `postDraft` and `postReport`; the plugin registers one over `ctx.humanInbox` when it is mounted. Only one provider can be active. |
 | `turnToken(session)` | Captures the current committed turn’s token before a producer can wait. |
 | `bindTurn(session, token, limits)` | Sets duty and task limits and resets trust for the captured turn. |
 | `noteInput(session, token, trust)` | Records the current Host producer’s decision for the captured turn. Only `verified` lifts the L1 cap. |
@@ -93,7 +96,7 @@ The effective level is the lowest of the charter, duty, and task limits. Unknown
 | L0 | Deny with `AUTONOMY_L0`. |
 | L1 | Save a draft with `AUTONOMY_DRAFTED` when the inbox is available. A missing inbox or write failure denies execution. |
 | L2 | Request one-time human approval for an eligible read. |
-| L3 | Request one-time human approval for an eligible read until durable reporting is available. |
+| L3 | Execute an eligible read after the body check and post a `brief` report to the inbox. Without an inbox the call is denied before it starts. A report that cannot be stored is logged and noted in the tool result. |
 | L4 | Execute an eligible read after the body check. |
 
 Unsupported actions remain drafts or denials even at L4. Resident `run_code` is denied. Use native presentation for resident Agents to keep eligible reads available.
@@ -115,7 +118,7 @@ Unsupported actions remain drafts or denials even at L4. Resident `run_code` is 
 
 #### What the model sees
 
-A draft names its inbox id and says the action did not run. A tool error reports a refusal, scope violation, unavailable resident authority, or unsupported execution capability. Approval must come through the Host approval service.
+A draft result carries the code `AUTONOMY_DRAFTED`, names its inbox id, and says the action did not run. An L3 result whose report failed ends with a notice containing `AUTONOMY_REPORT_FAILED`. A tool error reports a refusal, scope violation, unavailable resident authority, or unsupported execution capability. Approval must come through the Host approval service.
 
 #### Token effect
 
@@ -131,11 +134,11 @@ No prompt text is added, so the cached prefix is unaffected.
 
 This package’s execution policy depends on the mounted Host providers.
 
-- **Draft delivery** requires a Host provider to register an inbox port.
+- **Draft delivery** requires `humanInbox` and a recipient (a charter human or `fallbackApprovers`), or another provider registered through `registerInbox`.
 - **Duty and task authority** require a live Host producer. The package treats historical source fields as untrusted. A committed turn end or Session detach invalidates the token. A turn-stopping listener can steer another step in the same turn, so it does not invalidate the token.
 - **File, shell, and raw PTC** require providers that can enforce their actual effects. Lexical classification alone leaves these operations unsupported.
 - **Read availability** depends on providers explicitly registering their exact read definitions.
-- **L3 reporting** requires durable intent and invocation evidence before autonomous L3 execution can be enabled.
+- **L3 reports** follow the body invocation and are not durable across a process stop between the body and the report.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -1013,6 +1013,28 @@ describe('the run_code dispatch bridge', () => {
     expect(result.meta).toBeUndefined()
   })
 
+  it('rechecks the managed Session owner for a nested body after a wrapper waits', async () => {
+    const { ctx, runtime } = await setup()
+    await ctx.plugin(SessionStore)
+    const id = SessionId('resident-11111111-1111-4111-8111-111111111111')
+    const releaseOwner = ctx.sessions.registerUseAuthority('resident', request =>
+      request.sessionId === id ? { allowed: true } : undefined)
+    const session = ctx.sessions.create(id)
+    const agent = { ctx, id, session } as Agent
+    const calls = registerEcho(ctx)
+    ctx.on('tools/execute', async (exec, next) => {
+      if (exec.parent !== undefined) await releaseOwner()
+      return next()
+    })
+    runtime.behavior = async (request) => {
+      await expect(request.bindings[0]!.functions.echo!({ value: 'nested' })).rejects.toThrow('requires its resident owner')
+      return { logs: [], value: 'nested call denied' }
+    }
+    const result = await runCode(ctx, 'return await tools.echo({ value: "nested" })', { agent })
+    expect(result).toMatchObject({ isError: false, value: { result: 'nested call denied' } })
+    expect(calls).toEqual([])
+  })
+
   it('checks current body policy after a nested PTC wrapper delegates', async () => {
     const { ctx, runtime } = await setup()
     const calls = registerEcho(ctx)
