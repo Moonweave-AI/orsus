@@ -60,18 +60,18 @@ describe('Space views browser plugin', () => {
   it('dispatches the selected view to the renderer keyed by its kind and falls back to the notice', async () => {
     const { runtime } = await setup()
     const seen: SpaceViewOwnerProps[] = []
-    const dispose = runtime.slots.register({ name: 'space.view', key: 'gantt' }, (props: SpaceViewOwnerProps) => {
+    const dispose = runtime.slots.register({ name: 'space.view', key: 'plugin-kind' }, (props: SpaceViewOwnerProps) => {
       seen.push(props)
-      return <p>{`gantt:${props.view.name}`}</p>
+      return <p>{`plugin:${props.view.name}`}</p>
     })
-    const gantt = owner('gantt')
-    const slot = runtime.renderSlot('space.database.view', gantt)
-    expect(slot.view.getByText('gantt:Plan')).toBeTruthy()
-    expect(seen.at(-1)).toMatchObject({ view: gantt.view, rows: [], values: [], properties: [], onOpen: gantt.onOpen })
+    const plugin = owner('plugin-kind')
+    const slot = runtime.renderSlot('space.database.view', plugin)
+    expect(slot.view.getByText('plugin:Plan')).toBeTruthy()
+    expect(seen.at(-1)).toMatchObject({ view: plugin.view, rows: [], values: [], properties: [], onOpen: plugin.onOpen })
     slot.update(owner('mind-map'))
     expect(slot.view.getByRole('status').textContent).toBe(`${en['notice.title']}${en['notice.body']}`)
     dispose()
-    slot.update(gantt)
+    slot.update(plugin)
     expect(slot.view.getByRole('status')).toBeTruthy()
   })
 
