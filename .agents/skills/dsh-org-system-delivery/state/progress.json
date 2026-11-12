@@ -113,12 +113,12 @@
     "P3-B3": {
       "branch": "org/P3/P3-B3",
       "worktree": "../cantilune-org-worktrees/P3-B3",
-      "note": "Independent review approved. Lead coverage was not 100% on apply/openEntries catch/logger default. Coverage fix running. Do not merge until Lead coverage is 100%."
+      "note": "Independent review approved. Lead coverage 23 tests, 100% stmts/branches/funcs/lines on budget src (304/304, 159/159, 65/65, 257/257). Ready to merge; next invocation merges into org/integration."
     },
     "U3-3": {
       "branch": "org/P3/U3-3",
       "worktree": "../cantilune-org-worktrees/U3-3",
-      "note": "Review refused; two local fix commits ahead of origin. Push then independent re-review. GIF parked (no ffmpeg)."
+      "note": "Fixes pushed (c1af2367). Independent re-review started. GIF parked (no ffmpeg)."
     },
     "P3-B6": {
       "branch": "org/P3/P3-B6",
@@ -417,7 +417,8 @@
     "2026-11-12 P3-B1 bus is pushed at 0c1feeb4. Builder reported 4 files and 23 tests at 100% new source coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Independent review started. Session snapshot recording is not started because test:snapshot:record is a live API and would spend money. SDK expected outputs that need that recording are likewise deferred. Not merged.",
     "2026-11-12 P3-B1 merged after independent review approved with no blocking findings. Lead ran agent-bus and tool-agent-bus tests, 4 files and 23 passed, new source coverage 100% (481/481 statements, 276/276 branches, 130/130 functions, 401/401 lines). Push typecheck is recorded with the integration push. Session snapshot recording stays parked. Non-blocking leftovers: in-flight observe is not drained on unload, circle members delivered to are not always written as participants. Started P3-B6 and P3-B7.",
     "2026-11-12 A later independent review of P3-B1, after merge, found that a reused bus: session copies the leftover openTurn onto the next bus_envelope cause, so later assistant usage is not charged. Lead confirmed observe() in service.ts 216-241: user/message sets cause.turn from openTurn, and turn/start only binds when cause.turn is undefined. Extra work package P3-B1-token-charge-fix is queued. B lane is full (P3-B2, P3-B3, P3-B6, P3-B7), so the fix starts when a B slot opens.",
-    "2026-11-12 P3-B2 merged at 1140ca6a after independent review and 100% org coverage. Tables keep agent-bus and org. Pairing hashes rewritten. Accidental P3-B3 merge aborted: Lead coverage on budget was not 100%. Started P3-B1-token-charge-fix and U3-2."
+    "2026-11-12 P3-B2 merged at 1140ca6a after independent review and 100% org coverage. Tables keep agent-bus and org. Pairing hashes rewritten. Accidental P3-B3 merge aborted: Lead coverage on budget was not 100%. Started P3-B1-token-charge-fix and U3-2.",
+    "2026-11-12 Lead coverage on P3-B3 after the apply/openEntries/logger tests: 23 passed, 100% V8 on budget src. U3-3 fix commits pushed. P3-B3 merge into integration was started then lost (MERGE_HEAD gone, working tree clean at 35fb53d2); merge is the next Lead action."
   ],
   "extra": {
     "clock-port-1": {
