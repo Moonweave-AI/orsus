@@ -400,6 +400,8 @@
       "@moonweaveai/dsh-experimental-watchdog-profile": ["./packages/experimental/watchdog-profile/src"],
       "@moonweaveai/dsh-experimental-human-inbox": ["./packages/experimental/human-inbox/src"],
       "@moonweaveai/dsh-experimental-human-inbox/types": ["./packages/experimental/human-inbox/src/types.ts"],
+      "@moonweaveai/dsh-experimental-autonomy": ["./packages/experimental/autonomy/src"],
+      "@moonweaveai/dsh-experimental-autonomy/types": ["./packages/experimental/autonomy/src/types.ts"],
       "@moonweaveai/dsh-experimental-resident-profile-controller": ["./packages/experimental/resident-profile-controller/src"],
       "@moonweaveai/dsh-experimental-resident-profile-controller/types": ["./packages/experimental/resident-profile-controller/src/types.ts"],
       "@moonweaveai/dsh-experimental-space-peer-auth": ["./packages/experimental/space-peer-auth/src"],

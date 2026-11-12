@@ -1087,6 +1087,14 @@ checkUse(sessionId: SessionId, operation: 'open' | 'fork'): SessionUseDenied | u
 assertUse(sessionId: SessionId, operation: 'open' | 'fork'): void
 
 /**
+ * Require the current owner and exact live Session for a managed tool invocation.
+ * @param sessionId - Session identity supplied by the calling Agent.
+ * @param session - the calling Agent's exact Session object.
+ * @throws SessionUseDenied if the Session use authority or policy refuses.
+ */
+assertToolUse(sessionId: SessionId, session: Session): void
+
+/**
  * Carry one exact write authorization from an Agent registry caller to its
  * persistence provider. The provider rechecks current ownership before I/O.
  * @param sessionId - exact Session identity.

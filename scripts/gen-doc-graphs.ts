@@ -1062,6 +1062,21 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval.',
   },
   {
+    key: 'autonomy',
+    pkg: 'experimental-autonomy',
+    title: 'Resident tool authorization',
+    mode: 'core',
+    note: 'Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body.',
+  },
+  {
+    key: 'residentToolPolicy',
+    pkg: 'experimental-resident',
+    title: 'Resident tool policy seat',
+    mode: 'core',
+    consumers: ['experimental-autonomy'],
+    note: 'Holds the single body-time authorization delegate and denies bound resident calls while none is installed.',
+  },
+  {
     key: 'lsp',
     pkg: 'lsp',
     title: 'Language-server navigation seam',

@@ -1039,6 +1039,27 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-api-speech-to-text -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
+<a id="moonweaveaidsh-experimental-autonomy"></a>
+
+## `@moonweaveai/dsh-experimental-autonomy`
+
+- `inject`: `tools` · `sessions` · `residentBindings` · `residentCharters` · `workingDirectory`
+- `source`: [`packages/experimental/autonomy/src/index.ts:33`](../packages/experimental/autonomy/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the autonomy gate. */
+export interface Config {
+  /** Case-insensitive regular expressions; a shell command matching one is `merge-deploy`. */
+  mergeDeployPatterns: string[]
+  /** Principals that receive drafts and reports of a resident whose charter escalation names no human. */
+  fallbackApprovers: string[]
+  /** Longest JSON text of a call's arguments stored in a draft or report body; longer text is truncated. */
+  maxArgumentChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp -->
 <a id="moonweaveaidsh-experimental-browser-use-chrome-devtools-mcp"></a>
 
@@ -1646,7 +1667,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:54`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:56`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -1655,6 +1676,8 @@ export interface Config {
   maxResidents: number
   /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
+  /** Require a mounted tool policy before bound resident calls can run. */
+  requireToolPolicy: boolean
   /** Enable bounded automatic episode extraction with a dedicated model route. */
   episodeExtraction?: EpisodeExtractionConfig | undefined
 }
@@ -4826,7 +4849,7 @@ export interface Config {
 ## `@moonweaveai/dsh-tools`
 
 - `inject`: `systemPrompt`
-- `source`: [`packages/core/tools/src/index.ts:675`](../packages/core/tools/src/index.ts)
+- `source`: [`packages/core/tools/src/index.ts:674`](../packages/core/tools/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: how the registered tools are presented to the model. */
