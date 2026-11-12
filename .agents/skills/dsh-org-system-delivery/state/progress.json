@@ -103,16 +103,24 @@
     "P2-B4",
     "U2-4",
     "U2-5",
-    "U2-1"
+    "U2-1",
+    "U2-2"
   ],
   "inProgress": {
-    "U2-2": {
-      "branch": "org/P2/U2-2",
-      "worktree": "../cantilune-org-worktrees/U2-2",
-      "note": "./inbox export key removed. Types re-exported from the package root and the existing ./types entry. Re-review started. GIF parked."
+    "U2-3": {
+      "branch": "org/P2/U2-3",
+      "worktree": "../cantilune-org-worktrees/U2-3",
+      "note": "Planner day and week view. Started after U2-2 merged. No new dependency classifications. GIF parked."
     }
   },
-  "parked": {},
+  "parked": {
+    "P2-Q1": {
+      "condition": "4",
+      "evidence": "G2 is a 14-day trial of three duties against real feeds, the configured key, and the owner's Space. The protocol says this trial uses real time. Running it spends money, which this run is not allowed to do.",
+      "decision": "Authorize the spend for the three-duty trial, or keep it parked until you do.",
+      "recommendation": "Keep it parked until you set a spend cap. Do not invent trial results."
+    }
+  },
   "uiBar": "2026-11-12 owner rejected the Home text column: it is plain text and not comparable to Claude's product UI. The bar is the craft already in chat bubbles and the plugins page: one focal filled surface, two-line rows, an icon control, short times, solid status dots. No bordered card grid, no font-weight above 500. Every client screen needs real light, dark, empty, and 390px screenshots shown in the owner conversation before review.",
   "gates": {
     "G0": "passed (owner instruction 2026-11-08)",
@@ -365,7 +373,8 @@
     "2026-11-12 U2-2 returned the inbox page. Builder reported 112 home-inbox tests passed, typecheck, build:artifacts, build:check, and doc-sync 43/43. The dependency scan did not name this package. Signed-in members cannot call the controller until inbox/list and inbox/decide are on the unary allowlist. Lead authorized those two routes only, the same ruling as home/getToday. Review waits for that fix. GIF remains parked.",
     "2026-11-12 U2-2 added inbox/list and inbox/decide beside home/getToday. Builder reported inbox and space-peer-auth tests, 9 files and 133 passed, and typecheck passed. Lead showed light, dark, empty, 390px, and signed-out screenshots. Independent review started. Not merged. GIF remains parked.",
     "2026-11-12 U2-2 review blocked the branch. package.json adds an exports key ./inbox, which is not one of the standard package export keys. The page behavior, allowlist, and audit write were accepted. Fix started to remove that key and export the inbox types from the package root. Not merged.",
-    "2026-11-12 U2-2 removed the ./inbox export key. Inbox wire types are re-exported from the package root and the existing ./types entry. Builder reported 7 files and 112 inbox tests passed, and typecheck passed. Re-review started. Not merged."
+    "2026-11-12 U2-2 removed the ./inbox export key. Inbox wire types are re-exported from the package root and the existing ./types entry. Builder reported 7 files and 112 inbox tests passed, and typecheck passed. Re-review started. Not merged.",
+    "2026-11-12 U2-2 merged after the export-key re-review approved with no blocking findings. Lead ran the home-inbox tests, 7 files and 112 passed. Push typecheck is recorded with the integration push. GIF remains parked. Non-blocking leftovers from the first review were not fixed: select-all can exceed the 100-id decision cap, a transport failure uses the load-failure sentence, the refresh icon has no tooltip, and the later note names the stored section in English. Started U2-3. Parked P2-Q1 under stop condition 4 because the 14-day trial would spend money."
   ],
   "extra": {
     "clock-port-1": {

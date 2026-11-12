@@ -4,6 +4,13 @@ The Lead appends one entry per parked work package: the work package, the stop c
 
 ## Waiting
 
+### P2-Q1: the 14-day trial would spend money
+
+- Work package: P2-Q1. Stop condition 4.
+- Evidence: the gate starts three duties against real feeds, the configured key, and the owner's Space, on real time. That spends money. This run is not allowed to spend money or send anything outside the repository.
+- Decision needed: authorize that spend, or leave the trial parked.
+- Recommended answer: leave it parked until you set a spend cap. Do not treat a simulated run as the trial result.
+
 ### U2-1: classify five Host imports before Home can merge
 
 Resolved by the Lead on 2026-11-12 without adding a classification. The published dependency note allows changing the source relationship instead. The Home controller no longer imports `DECISION_KINDS`, `verifiedSpaceMember`, `SpaceStateError`, `teamTasks`, or `systemClock`. The member is read from `ctx.verifiedSpaceMember`, which the Space peer adapter provides. Due tasks are selected from the authorized snapshot. A denied persona page is recognized by the error name. The dependency scan no longer names this package. Veto by answering inline if the classification should be added anyway.
