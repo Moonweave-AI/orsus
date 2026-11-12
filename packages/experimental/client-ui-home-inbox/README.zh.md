@@ -34,7 +34,7 @@ kind: "package-reference"
       dueWindowHours: 24
 ```
 
-每次调用都需要通过 `space-peer-auth` 登录的 Space 成员。Host 拒绝其他调用方，页面提示成员先登录。`space-peer-auth` 已把 `home/getToday` 列入其精确一元允许列表，因此已登录成员的证明可以到达首页控制器。收件箱调用 `inbox/list` 和 `inbox/decide`。这两条路由不在允许列表上。在把它们加到 `home/getToday` 旁边之前，已登录成员的证明到不了收件箱控制器。
+每次调用都需要通过 `space-peer-auth` 登录的 Space 成员。Host 拒绝其他调用方，页面提示成员先登录。`space-peer-auth` 已把 `home/getToday`、`inbox/list` 和 `inbox/decide` 列入其精确一元允许列表，因此已登录成员的证明可以到达首页和收件箱控制器。
 
 ### 配置
 
@@ -144,7 +144,6 @@ Host 入口 `apply` 为每个页面挂载一个控制器。首页控制器拥有
 - **扫描上限** — 比最新 `inboxScanLimit` 条更早的简报或等待条目不会被找到，今日台账记录超过 `ledgerReadLimit` 的常驻智能体会少计。
 - **Host 当天** — “今日”和到期窗口遵循 Host 的时钟和时区，而不是浏览器的。
 - **首页不作出决定** — 首页不链接到决定视图。收件箱通过调用 `humanInbox.decide` 处理事项，并由该服务写入审计行。
-- **收件箱允许列表** — `inbox/list` 和 `inbox/decide` 不在 Space 同伴的精确一元允许列表上。在把它们加到 `home/getToday` 旁边之前，已登录成员的证明到不了收件箱控制器，页面会要求成员登录，也不会写入决定。
 - **不能移到稍后** — 收件箱把 `section` 存成自由字符串，没有修改它的方法，也没有推迟方法。稍后只列出已经以 `later` 存储且仍未处理的事项。
 - **收件箱扫描** — 收件箱最多读取 `home.inboxScanLimit` 条事项，从新到旧。更早的事项会被略去。
 

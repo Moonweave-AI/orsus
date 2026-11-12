@@ -34,7 +34,7 @@ Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`
       dueWindowHours: 24
 ```
 
-Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller, and the page tells the member to sign in. `space-peer-auth` lists `home/getToday` on its exact unary allowlist, so the signed-in member's proof reaches the Home controller. Inbox calls `inbox/list` and `inbox/decide`. Those routes are not on the allowlist. Until they are added beside `home/getToday`, a signed-in member's proof does not reach the Inbox controller.
+Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller, and the page tells the member to sign in. `space-peer-auth` lists `home/getToday`, `inbox/list`, and `inbox/decide` on its exact unary allowlist, so the signed-in member's proof reaches the Home and Inbox controllers.
 
 ### Configuration
 
@@ -144,7 +144,6 @@ None.
 - **Scan limits** — a brief or waiting item older than the newest `inboxScanLimit` items is not found, and a resident with more than `ledgerReadLimit` ledger records today undercounts.
 - **Host day** — "today" and the due window follow the Host clock and its time zone, not the browser's.
 - **Home does not decide** — Home links to no decision view. Inbox settles an item by calling `humanInbox.decide`, which writes the audit row.
-- **Inbox allowlist** — `inbox/list` and `inbox/decide` are not on the Space peer unary allowlist. Until they are added beside `home/getToday`, a signed-in member's proof does not reach the Inbox controller, the page asks the member to sign in, and no decision is written.
 - **No move to Later** — the inbox stores `section` as a free string and has no method that changes it, and it has no snooze method. Later only lists open items already stored with section `later`.
 - **Inbox scan** — Inbox reads at most `home.inboxScanLimit` items, newest first. Older items are omitted.
 
