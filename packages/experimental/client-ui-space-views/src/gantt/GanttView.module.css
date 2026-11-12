@@ -219,7 +219,7 @@
   padding: 0;
   border: 0;
   border-radius: var(--dsw-radius-xs);
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-alias-bg-overlay);
   cursor: grab;
 }
 
@@ -263,7 +263,7 @@
   }
 
   .bar:hover:not([data-pending='true']) {
-    background: var(--dsw-alias-bg-layer-1);
+    background: var(--dsw-specific-bubble-highlight);
   }
 
   .bar[data-critical='true']:hover:not([data-pending='true']) {

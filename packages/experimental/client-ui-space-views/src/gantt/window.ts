@@ -182,19 +182,17 @@ export function linkCurve(x1: number, y1: number, x2: number, y2: number): strin
 }
 
 /**
- * Dependency curves whose two bars are both inside the rendered row range.
- * A link whose bar is missing is omitted.
+ * Dependency curves for every pair of known bars.
+ * A missing end is omitted. Off-window ends still draw; the canvas is the full chart height.
  * @param spans - dated bars with their row indexes.
  * @param links - finish-to-start links, blocker then blocked.
- * @param range - rendered row index range.
  * @param rangeStart - first day of the scale.
  * @param dayWidth - day width in pixels.
- * @returns one path per visible link. Both ends critical marks the curve critical.
+ * @returns one path per known link. Both ends critical marks the curve critical.
  */
 export function linkPaths(
   spans: readonly GanttSpan[],
   links: readonly { readonly fromId: string; readonly toId: string }[],
-  range: GanttWindow,
   rangeStart: number,
   dayWidth: number,
 ): GanttLinkPath[] {
@@ -204,7 +202,6 @@ export function linkPaths(
     const from = byId.get(link.fromId)
     const to = byId.get(link.toId)
     if (from === undefined || to === undefined) continue
-    if (from.index < range.start || from.index >= range.end || to.index < range.start || to.index >= range.end) continue
     const fromFrame = barFrame(from.start, from.due, rangeStart, dayWidth)
     const toFrame = barFrame(to.start, to.due, rangeStart, dayWidth)
     paths.push({

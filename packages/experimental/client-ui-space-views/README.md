@@ -62,7 +62,7 @@ The `board` renderer registers under the key `board` with the `space-board` dict
 
 ### Gantt view
 
-The `gantt` renderer registers under the key `gantt` with the `space-gantt` dictionary. Bars use the saved `config.start` and `config.due` properties. A bar requires a `YYYY-MM-DD` prefix on both values; other text stays on the row without a bar. Dependencies are finish-to-start. `config.dependencies` is `project-graph`, which reads the optional `blockedBy` prop, or a property whose cell text lists blocker page ids separated by commas. The critical path is the bars with zero slack after dependency cycles are dropped. A vertical line marks today. Dragging a bar moves its start and due by the same number of days. When the new dates break a finish-to-start link, the chart shows an in-place warning. Only rows near the viewport are rendered, so a 2,000-row schedule stays limited to the visible rows. Zoom and “go to today” are icon buttons. The schedule scrolls inside the view.
+The `gantt` renderer registers under the key `gantt` with the `space-gantt` dictionary. Bars use the saved `config.start` and `config.due` properties. A bar requires a `YYYY-MM-DD` prefix on both values; other text stays on the row without a bar. Dependencies are finish-to-start. `config.dependencies` is `project-graph`, which reads the optional `blockedBy` prop, or a property whose cell text lists blocker page ids separated by commas. The critical path is the bars with zero slack after dependency cycles are dropped. A vertical line marks today. Dragging a bar moves its start and due by the same number of days. When the new dates break a finish-to-start link, the chart shows an in-place warning. Only rows near the viewport are rendered, so a 2,000-row schedule stays limited to the visible rows. A dependency that crosses those rows still draws its curve. Zoom and “go to today” are icon buttons. The schedule scrolls inside the view.
 
 | Part | Behavior |
 |---|---|
@@ -70,8 +70,8 @@ The `gantt` renderer registers under the key `gantt` with the `space-gantt` dict
 | Dependencies | `project-graph` uses `blockedBy`, each page and the pages that block it. A property reference uses that cell. A removed property draws no arrows. Self-links and unknown ids are ignored. |
 | Critical path | Inclusive durations feed a finish-to-start walk. Zero-slack bars use the accent fill. A cycle is reported and its back edge is omitted from that walk. |
 | Today | The marker uses the optional `today` day number, or the viewer’s local date. The scale always includes that day. |
-| Drag | The bar moves by whole days and calls optional `onCell` for the start and due properties. Without `onCell`, the chart warns and keeps the stored dates. A failed save keeps them too. |
-| Window | Row height is 56 px. Rows outside the viewport plus a small overscan are not rendered. |
+| Drag | The bar moves by whole days and calls optional `onCell` for the start and due properties. Without `onCell`, the chart warns and keeps the stored dates. A failed due write restores the previous start so the stored pair stays together. |
+| Window | Row height is 56 px. Rows outside the viewport plus a small overscan are not rendered. A dependency that crosses the viewport still draws its curve. |
 
 ### Activity view
 

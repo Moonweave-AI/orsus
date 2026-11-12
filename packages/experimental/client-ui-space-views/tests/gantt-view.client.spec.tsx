@@ -183,13 +183,16 @@ describe('GanttView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('alert')).toBeNull()
 
-    onCell.mockResolvedValue(false)
+    onCell.mockImplementation(async (_pageId, propertyId) => propertyId !== 'due')
     rerender(<GanttView {...props} onCell={onCell} />)
     const again = screen.getByRole('button', { name: /Echo, 2026-11-01 to 2026-11-01/ })
     fireEvent.pointerDown(again, { pointerId: 1, clientX: 0 })
     fireEvent.pointerUp(again, { pointerId: 1, clientX: 28 })
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('not saved') })
-    expect(onCell).toHaveBeenCalledTimes(3)
+    expect(onCell).toHaveBeenCalledTimes(5)
+    expect(onCell).toHaveBeenNthCalledWith(3, 'e', 'start', '2026-11-02', '2026-11-01')
+    expect(onCell).toHaveBeenNthCalledWith(4, 'e', 'due', '2026-11-02', '2026-11-01')
+    expect(onCell).toHaveBeenNthCalledWith(5, 'e', 'start', '2026-11-01', '2026-11-02')
 
     onCell.mockRejectedValue(new Error('no'))
     rerender(<GanttView {...props} onCell={onCell} />)
@@ -249,6 +252,10 @@ describe('GanttView', () => {
     expect(source).toContain('@media (hover: hover)')
     expect(source).toContain('overflow: hidden')
     expect(source).toContain('overflow: auto')
+    expect(source).toMatch(/\.schedule \{[\s\S]*background: var\(--dsw-specific-bubble\)/)
+    expect(source).toMatch(/\.bar \{[\s\S]*background: var\(--dsw-alias-bg-overlay\)/)
+    expect(source).not.toMatch(/\.bar \{[\s\S]*background: var\(--dsw-alias-bg-layer-2\)/)
+    expect(source).not.toMatch(/\.bar \{[\s\S]*background: var\(--dsw-specific-bubble\)/)
     expect(source).not.toMatch(/font-weight\s*:/)
     expect(source).not.toMatch(/border:\s*0\.5px/)
     expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}/)
@@ -272,6 +279,20 @@ describe('GanttView windowing', () => {
     fireEvent.scroll(schedule, { target: { scrollTop: 36 + 56 * 1000 } })
     expect(screen.queryByRole('button', { name: /^Task 0000$/ })).toBeNull()
     expect(screen.getByRole('button', { name: /^Task 1000$/ })).toBeTruthy()
+  })
+
+  it('keeps a dependency curve that crosses the viewport of a 2,000-row view', () => {
+    render(<GanttView {...make({
+      rows: many,
+      values: [...manyValues, cell('r1999', 'deps', 'r0', 'link')] as SpaceViewOwnerProps['values'],
+    })} />)
+    const link = () => document.querySelector('path[data-from="r0"][data-to="r1999"]')
+    expect(link()).toBeTruthy()
+    const schedule = screen.getByRole('grid').parentElement as HTMLElement
+    fireEvent.scroll(schedule, { target: { scrollTop: 36 + 56 * 1000 } })
+    expect(screen.queryByRole('button', { name: /^Task 0000$/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Task 1999$/ })).toBeNull()
+    expect(link()).toBeTruthy()
   })
 
   it('measures the schedule and follows its resizes', () => {

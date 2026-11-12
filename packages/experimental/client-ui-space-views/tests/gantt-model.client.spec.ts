@@ -146,10 +146,22 @@ describe('dependency conflicts and writes', () => {
     await expect(writeDates(save, 'p', 'stop', 'due', 'a', 'b', 'c', 'd')).resolves.toBe(false)
     expect(calls).toEqual(['stop'])
     calls.length = 0
-    await expect(writeDates(async (_pageId, propertyId) => propertyId === 'start', 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe(false)
+    const restored: string[] = []
+    await expect(writeDates(async (_pageId, propertyId, text, expected) => {
+      restored.push(`${propertyId}:${text}:${expected ?? ''}`)
+      return propertyId === 'start'
+    }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).resolves.toBe(false)
+    expect(restored).toEqual(['start:c:a', 'due:d:b', 'start:a:c'])
     await expect(writeDates(save, 'p', 'start', 'start', 'a', 'b', 'c', 'd')).resolves.toBe(true)
     expect(calls).toEqual(['start'])
     await expect(writeDates(async () => { throw new Error('no') }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).rejects.toThrow('no')
+    const afterThrow: string[] = []
+    await expect(writeDates(async (_pageId, propertyId) => {
+      afterThrow.push(propertyId)
+      if (propertyId === 'due') throw new Error('due')
+      return true
+    }, 'p', 'start', 'due', 'a', 'b', 'c', 'd')).rejects.toThrow('due')
+    expect(afterThrow).toEqual(['start', 'due', 'start'])
   })
 })
 
@@ -332,10 +344,11 @@ describe('gantt window', () => {
       { fromId: 'a', toId: 'missing' },
       { fromId: 'missing', toId: 'b' },
       { fromId: 'b', toId: 'c' },
-    ], { start: 0, end: 2 }, 0, 28)
-    expect(visible.map(path => path.toId)).toEqual(['b'])
+    ], 0, 28)
+    expect(visible.map(path => `${path.fromId}-${path.toId}`)).toEqual(['a-b', 'b-c'])
     expect(visible[0]?.critical).toBe(true)
-    const quiet = linkPaths(spans, [{ fromId: 'b', toId: 'c' }], { start: 0, end: 9 }, 0, 28)
+    expect(visible[1]?.critical).toBe(false)
+    const quiet = linkPaths(spans, [{ fromId: 'b', toId: 'c' }], 0, 28)
     expect(quiet[0]?.critical).toBe(false)
     const node = { clientWidth: 0, scrollLeft: 0 } as HTMLElement
     todayScroll(null, 10, 0, 28)

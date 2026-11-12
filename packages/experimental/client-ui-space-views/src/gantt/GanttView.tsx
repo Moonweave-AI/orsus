@@ -79,7 +79,8 @@ function problemText(problem: GanttModel['problem'], t: Translate): string | nul
 
 /**
  * Draw a saved `gantt` view. Bars come from the start and due properties. Finish-to-start links come from
- * project-graph blockers or a dependency property. Only rows near the viewport are rendered.
+ * project-graph blockers or a dependency property. Only rows near the viewport are rendered. A dependency
+ * that crosses the viewport still draws its curve.
  * @param props - slot owner props, translator, optional blockers, saver, and today.
  * @returns the chart for the selected view. Its drag state resets when another view is selected.
  */
@@ -123,8 +124,8 @@ function GanttBody({
     row.dated ? [{ index, id: row.id, start: row.start, due: row.due, critical: row.critical }] : []
   )), [model.rows])
   const paths = useMemo(
-    () => linkPaths(spans, model.links, range, model.rangeStart, dayWidth),
-    [spans, model.links, range, model.rangeStart, dayWidth],
+    () => linkPaths(spans, model.links, model.rangeStart, dayWidth),
+    [spans, model.links, model.rangeStart, dayWidth],
   )
   const ticks = dayTicks(model.rangeStart, model.rangeEnd, dayWidth)
   const dated = model.rows.some(row => row.dated)

@@ -366,6 +366,7 @@ export function dependencyConflicts(
 
 /**
  * Write the shifted start and due dates. The due write is skipped when both fields are one property.
+ * When the due write fails or rejects after a successful start write, the previous start is restored.
  * A rejection is returned to the caller.
  * @param save - cell saver.
  * @param pageId - row being rescheduled.
@@ -390,7 +391,16 @@ export async function writeDates(
   const startOk = await save(pageId, startId, nextStart, startText)
   if (!startOk) return false
   if (dueId === startId) return true
-  return save(pageId, dueId, nextDue, dueText)
+  let dueOk: boolean
+  try {
+    dueOk = await save(pageId, dueId, nextDue, dueText)
+  } catch (error: unknown) {
+    await save(pageId, startId, startText, nextStart)
+    throw error
+  }
+  if (dueOk) return true
+  await save(pageId, startId, startText, nextStart)
+  return false
 }
 
 function dateText(row: SpaceViewRow, property: GanttProperty, values: ReadonlyMap<string, string>): string {
