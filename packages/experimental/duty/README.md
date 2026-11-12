@@ -50,7 +50,7 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | `heartbeatMinutes` | `30` | Heartbeat interval; the Host passes it to `createDutyHeartbeatSource`. |
 | `heartbeatJitterMinutes` | `5` | Heartbeat jitter; the Host passes it to `createDutyHeartbeatSource`. |
 | `globalDailyActivationCap` | `400` | Configured admission cap across residents per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
-| `digestOnlyDays` | `14` | Reserved duration in days for digest-only delivery. |
+| `digestOnlyDays` | `14` | Days after creation during which a resident sends no immediate item except an approval. Pass it through `interruptionConfigForDuty`; no admission stage reads it. |
 | `maxConcurrentThreads` | `2` | Maximum simultaneous open work threads per resident before triggers are dropped. |
 | `ledgerRetentionDays` | `90` | Number of days admission ledger entries are retained before pruning. |
 | `memoryRecallLimit` | `10` | Maximum facts recalled when an idle thread receives a trigger. |
@@ -68,6 +68,29 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | `isPaused(resident)` | Returns whether `'all'` or the resident is paused. |
 | `ledger(resident, range?)` | Returns the resident's ledger records, newest first, bounded by `since`, `until`, or `limit`. |
 | `setTriageHandler(handler)` | Overrides the production triage handler for a Host integration. Omit the handler to restore the configured worker. |
+
+<a id="interruption-score-and-briefs"></a>
+### Interruption score and briefs
+
+Duty also exports the check that decides whether an item from a resident reaches a human at once. `new InterruptionGate({ clock, domain, config, settings, residentCreatedAt, post })` wraps posting. `domain` is the opened `interruptionDomainSpec` domain (`duty_interruption`). `interruptionConfigForDuty(dutyConfig)` supplies `config`, so the plugin's `digestOnlyDays` is the value the check reads. `createdAtFromResidents` reads each resident's `createdAt`.
+
+- **Score.** `submit(item, signal)` computes `value * urgency * confidence - cost` for each recipient. The resident declares `value`, `urgency`, and `confidence` in `[0, 1]`. A non-exempt item from a known resident without those fields, or with a field outside `[0, 1]`, throws `InterruptionError` with `INTERRUPTION_SIGNAL_INVALID`, including during the digest-only window. The cost is `offHoursCost` outside the human's working hours plus `sentCost` per item already sent to that human on the local day. Scores at or above the human's threshold are posted at once; the rest are buffered for the human's brief.
+- **Exemptions.** Only an item from a human, or an `approval`, is sent at once and without a signal. Every other resident item, including one labeled `brief`, requires a signal. A resident younger than `digestOnlyDays` does not send those items immediately, so a new identity's own items wait for the digest during its first two weeks by default. An unknown resident fails with `INTERRUPTION_RESIDENT_UNKNOWN` before the signal is checked.
+- **Per-human settings.** `settings.overrides(human)` may override `timeZone`, `digestTime`, `workHoursStart`, `workHoursEnd`, `offHoursCost`, and `sentCost`. With no settings source, every human uses the defaults. Invalid overrides throw `INTERRUPTION_CONFIG_INVALID`.
+- **Learning.** `recordFeedback({ item, human, verdict })` stores `useful`, `not-useful`, or `too-frequent`. `recordRating` stores a message-feedback `positive` or `negative` rating as `useful` or `not-useful` for an inbox item; the message id is not an inbox item id, and `too-frequent` has no message-feedback rating. Once `feedbackIntervalDays` have passed since a human's last step, the next `submit`, `learn(human)`, or brief `runNow` moves that human's threshold by at most `thresholdStep`, scaled by the balance of verdicts, within `thresholdMin` and `thresholdMax`, and deletes the used verdicts. Overlapping steps for one human apply once.
+- **Brief.** `createBriefRoutine({ clock, gate, config, post, humans, author, onError })` is the built-in brief duty. The Host starts one schedule per human. At `digestTime` it applies a due learning step and posts one `brief` through its own `post`, not through `evaluate`, listing up to `briefMaxEntries` held items by score. It posts before clearing that human's listed entries, so a crash repeats a brief and never loses an entry. A day with nothing held posts nothing and still records the day. A brief time that passed without a brief fires once on `start`. A later `start` cancels the previous timers before arming the new schedule.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `baseThreshold` | `0.25` | Threshold a human starts with. |
+| `thresholdMin`, `thresholdMax` | `0.05`, `0.8` | Bounds of the learned threshold. |
+| `thresholdStep` | `0.05` | Largest threshold change per learning step. |
+| `feedbackIntervalDays` | `7` | Days between learning steps per human. |
+| `timeZone` | `UTC` | Default IANA zone. |
+| `digestTime` | `09:00` | Default local brief time. |
+| `workHoursStart`, `workHoursEnd` | `9`, `18` | Default working hours. |
+| `offHoursCost`, `sentCost` | `0.3`, `0.04` | Default costs. |
+| `briefMaxEntries`, `briefExcerptChars` | `30`, `160` | Brief size limits. |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -107,7 +130,7 @@ When recall returns facts, the package adds a separate logged message headed `[r
 These limitations apply to the Duty admission plugin.
 
 - **Token accounting.** Daily token limits remain unenforced because the service has no usage accounting.
-- **Optional integrations.** Triage requires a registered handler. The digest settings only affect configuration validation, and the heartbeat settings reach a source only when the Host constructs one. The [trigger source adapters](../../../docs/subsystems/duty.md) are exported and are not registered automatically. Duty has heartbeat, webhook, and space-event sources; scheduled (cron or fixed-rate) triggers are not available yet. `space/changed` names no actor, so a resident's own writes can re-trigger a duty that subscribes to the reason they cause, and cooldown and daily caps are the only limit. Heartbeat agenda text is untrusted.
+- **Optional integrations.** Triage requires a registered handler. `InterruptionGate` and the brief routine are exported libraries: the Host constructs them, passes `digestOnlyDays` through `interruptionConfigForDuty`, and binds `post` to the human inbox. No message-producing tool supplies `value`, `urgency`, and `confidence` yet. A message-feedback rating changes a threshold only when the Host calls `recordRating` with the inbox item id. The heartbeat settings reach a source only when the Host constructs one. The [trigger source adapters](../../../docs/subsystems/duty.md) are exported and are not registered automatically. Duty has heartbeat, webhook, and space-event sources; scheduled (cron or fixed-rate) triggers are not available yet. `space/changed` names no actor, so a resident's own writes can re-trigger a duty that subscribes to the reason they cause, and cooldown and daily caps are the only limit. Heartbeat agenda text is untrusted.
 
 <a id="dev-note"></a>
 ### Dev Note

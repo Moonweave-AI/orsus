@@ -50,7 +50,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `heartbeatMinutes` | `30` | 心跳间隔；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `heartbeatJitterMinutes` | `5` | 心跳抖动；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `globalDailyActivationCap` | `400` | 所有常驻 agent 每个 UTC 日的配置准入上限。并发准入可能在各自记录激活前读到相同的进程内计数。 |
-| `digestOnlyDays` | `14` | 预留的仅摘要投递时长，单位为天。 |
+| `digestOnlyDays` | `14` | 创建后除审批外不立即发送任何条目的天数。经 `interruptionConfigForDuty` 传入；没有准入阶段读取它。 |
 | `maxConcurrentThreads` | `2` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
 | `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |
 | `memoryRecallLimit` | `10` | 空闲线程收到触发消息时召回的事实数上限。 |
@@ -68,6 +68,29 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
 | `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的账本记录，范围由 `since`、`until` 或 `limit` 限定。 |
 | `setTriageHandler(handler)` | 为 Host 集成覆盖生产分流处理器。省略处理器时恢复配置的分流任务。 |
+
+<a id="interruption-score-and-briefs"></a>
+### 打扰分与简报
+
+Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人类。`new InterruptionGate({ clock, domain, config, settings, residentCreatedAt, post })` 包装投递。`domain` 是已打开的 `interruptionDomainSpec` 域（`duty_interruption`）。`interruptionConfigForDuty(dutyConfig)` 提供 `config`，因此插件的 `digestOnlyDays` 就是检查读取的值。`createdAtFromResidents` 读取每个常驻智能体的 `createdAt`。
+
+- **打扰分。** `submit(item, signal)` 对每个收件人计算 `value * urgency * confidence - cost`。常驻智能体在 `[0, 1]` 内声明 `value`、`urgency` 与 `confidence`。已知常驻智能体的非豁免条目缺少这些字段，或有字段超出 `[0, 1]`，会抛出 `INTERRUPTION_SIGNAL_INVALID` 的 `InterruptionError`，仅简报窗口内也不例外。成本为人类工作时间之外的 `offHoursCost`，加上当地当天已发给该人的每条 `sentCost`。分数不低于该人阈值时立即投递，否则进入该人简报的缓冲区。
+- **豁免。** 只有来自人类的条目和 `approval` 会立即发送，且不需要信号。常驻智能体的其他条目，包括标成 `brief` 的条目，都需要信号。创建不足 `digestOnlyDays` 天的常驻智能体不立即发送这些条目，因此新身份自己的条目默认在前两周进入简报缓冲。未知常驻智能体在检查信号之前以 `INTERRUPTION_RESIDENT_UNKNOWN` 失败。
+- **按人设置。** `settings.overrides(human)` 可覆盖 `timeZone`、`digestTime`、`workHoursStart`、`workHoursEnd`、`offHoursCost` 与 `sentCost`。没有设置源时，每个人都使用默认值。无效覆盖抛出 `INTERRUPTION_CONFIG_INVALID`。
+- **学习。** `recordFeedback({ item, human, verdict })` 存储 `useful`、`not-useful` 或 `too-frequent`。`recordRating` 把 message-feedback 的 `positive` 或 `negative` 评分存成某条收件箱条目的 `useful` 或 `not-useful`；消息 id 不是收件箱条目 id，message-feedback 也没有 `too-frequent` 评分。距某人上次学习已满 `feedbackIntervalDays` 后，下一次 `submit`、`learn(human)` 或简报 `runNow` 按反馈比例把该人阈值最多移动 `thresholdStep`，限定在 `thresholdMin` 与 `thresholdMax` 之间，并删除已用反馈。同一个人重叠的学习步骤只生效一次。
+- **简报。** `createBriefRoutine({ clock, gate, config, post, humans, author, onError })` 是内置的简报 duty。Host 为每个人启动一份日程。到 `digestTime` 时，它先执行到期的学习步骤，再通过自己的 `post` 投递一条 `brief`，不经过 `evaluate`，按分数最多列出 `briefMaxEntries` 条。它先投递，再清除该人被列出的条目，崩溃只会重复简报，不会丢失条目。当天没有缓冲条目则不投递，但仍记录这一天。错过简报时间的人在 `start` 时补发一次。再次 `start` 会先取消上一轮定时器，再安排新的日程。
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `baseThreshold` | `0.25` | 每个人的初始阈值。 |
+| `thresholdMin`、`thresholdMax` | `0.05`、`0.8` | 学习所得阈值的上下限。 |
+| `thresholdStep` | `0.05` | 单次学习的最大阈值变化。 |
+| `feedbackIntervalDays` | `7` | 每人两次学习之间的天数。 |
+| `timeZone` | `UTC` | 默认 IANA 时区。 |
+| `digestTime` | `09:00` | 默认本地简报时间。 |
+| `workHoursStart`、`workHoursEnd` | `9`、`18` | 默认工作时间。 |
+| `offHoursCost`、`sentCost` | `0.3`、`0.04` | 默认成本。 |
+| `briefMaxEntries`、`briefExcerptChars` | `30`、`160` | 简报大小限制。 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -107,7 +130,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 这些限制适用于 Duty 准入插件。
 
 - **Token 统计。** 服务缺少 token 用量统计，因此每日 token 上限未生效。
-- **可选集成。** 分流需要注册处理器。摘要设置仅参与配置校验；心跳设置只有在 Host 构造心跳源时才会传给它。[触发源适配器](../../../docs/subsystems/duty.zh.md)已导出，但不会自动注册。Duty 有心跳、webhook 与 space-event 三种触发源；定时（cron 或固定频率）触发目前不可用。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty，冷却与每日上限是唯一的限制。心跳议程文本不可信。
+- **可选集成。** 分流需要注册处理器。`InterruptionGate` 与简报例程是导出的库：由 Host 构造，经 `interruptionConfigForDuty` 传入 `digestOnlyDays`，并把 `post` 绑定到人类收件箱。目前尚无生成消息的工具提供 `value`、`urgency` 与 `confidence`。message-feedback 评分只有在 Host 以收件箱条目 id 调用 `recordRating` 时才会改变阈值。心跳设置只有在 Host 构造心跳源时才会传给它。[触发源适配器](../../../docs/subsystems/duty.zh.md)已导出，但不会自动注册。Duty 有心跳、webhook 与 space-event 三种触发源；定时（cron 或固定频率）触发目前不可用。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty，冷却与每日上限是唯一的限制。心跳议程文本不可信。
 
 <a id="dev-note"></a>
 ### 开发备注

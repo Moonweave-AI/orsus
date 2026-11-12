@@ -24,6 +24,7 @@
     "P2-B2",
     "P2-B3",
     "P2-B6",
+    "P2-B7",
     "P2-B8",
     "U1-1",
     "U1-1-agent-form-coverage",
@@ -104,15 +105,10 @@
     "U2-5"
   ],
   "inProgress": {
-    "P2-B7": {
-      "branch": "org/P2/P2-B7",
-      "worktree": "../cantilune-org-worktrees/P2-B7",
-      "note": "Pushed on org/P2/P2-B7. Independent review started 2026-11-12. Builder gates reported: duty tests 129 passed at 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, doc-sync 43/43. Not merged. Host wiring of the gate is part of the review, not accepted yet."
-    },
     "U2-1": {
       "branch": "org/P2/U2-1",
       "worktree": "../cantilune-org-worktrees/U2-1",
-      "note": "Owner rejected the text column on 2026-11-12. Rebuilding toward chat-bubble craft: one brief surface, two-line rows, icon refresh, short times, solid status dots. Screenshots of that rebuild must be shown in the conversation before review."
+      "note": "Reading-column rebuild is pushed. Screenshots were shown in the conversation. Not accepted: on a wide column the budget amount sits far from the bar. Independent review waits. GIF parked."
     }
   },
   "parked": {},
@@ -354,7 +350,10 @@
     "2026-11-12 Owner requires a real screenshot for every client design, not a prose description. Lead rendered the current Home component with the real theme CSS and sample data, in light, dark, empty, narrow, and signed-out failure. The pictures are not a passing design: budget amounts wrap onto a second line, times include seconds, the running state uses the page-load spinner, and the first-load failure sits at the top of a blank page. U2-1 was sent back to fix those before commit. Later client packages must attach the same four screenshots before review.",
     "2026-11-12 P2-B7 builder pushed org/P2/P2-B7. Builder reported duty tests 129 passed with 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43. Independent review started. Not merged. The review must decide whether the gate has to run before a human inbox post inside this package.",
     "2026-11-12 Owner: every UI screenshot must be shown in the conversation itself. A description is not enough.",
-    "2026-11-12 Owner rejected the Home screenshots as plain text, not comparable to Claude's product UI. U2-1 is rebuilding to the existing chat-bubble craft: one filled brief, two-line rows, an icon refresh, short times, and solid status dots. New screenshots will be shown in the conversation before review. The run continues through P6 and U5-1."
+    "2026-11-12 Owner rejected the Home screenshots as plain text, not comparable to Claude's product UI. U2-1 is rebuilding to the existing chat-bubble craft: one filled brief, two-line rows, an icon refresh, short times, and solid status dots. New screenshots will be shown in the conversation before review. The run continues through P6 and U5-1.",
+    "2026-11-12 P2-B7 independent review blocked the branch. kind brief is exempt before the new-resident check, so a new resident can send an immediate brief with no score. The missing human-inbox post wrapper is outside this package and is not a separate block. Fix round started for the brief exemption, the contradictory docs, and a second start() that drops the next day's brief.",
+    "2026-11-12 P2-B7 fix is pushed and the re-review is on that tip. Resident briefs require a signal and the new-resident window; start() clears old timers. Builder reported duty tests 130 passed at 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, doc-sync 43/43. Not merged. U2-1 reading-column rebuild is pushed. Screenshots were shown. Wide-layout budget amount still sits apart from the bar, so visual acceptance and independent review are waiting.",
+    "2026-11-12 P2-B7 merged after independent re-review approved with no blocking findings. Lead ran duty tests on the approved tip: 8 files, 130 passed. Push typecheck is recorded with the integration push. Builder had reported typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43 on that tip; Lead did not rerun those four. Non-blocking follow-ups: a second start() during an in-flight brief can still drop the next day; the duty config comment still says a new resident only posts digests and omits the approval exception."
   ],
   "extra": {
     "clock-port-1": {
