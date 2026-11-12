@@ -5,7 +5,27 @@ import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { TriggerEventId, type TriggerSource } from '../types.ts'
 
-/** Payload of the Host `space/changed` event. */
+/**
+ * Reasons the Space ledger passes to `space/changed`, listed in `packages/workspace/space/src/index.ts`.
+ * Configuring a reason outside this list fails at construction.
+ */
+export const SPACE_CHANGE_REASONS = [
+  'acceptance-association-restored', 'acceptance-baseline', 'agent-deleted', 'agent-saved', 'agent-session',
+  'agent-status-changed', 'audience', 'comment-added', 'comment-answered', 'comment-deleted', 'comment-edited',
+  'comment-reply-state', 'comment-resolved', 'cursor', 'grant', 'grant-revoked', 'member', 'member-responsibility',
+  'member-role', 'mount-attached', 'mount-changed', 'mount-detached', 'page-created', 'page-deleted', 'page-purged',
+  'page-updated', 'page-visited', 'preview-rejected', 'property', 'property-button', 'property-copy',
+  'property-definition', 'property-trigger', 'record-execution-prepared', 'reference-added', 'reference-removed',
+  'revision-appended', 'run-accepted', 'run-artifacts', 'run-phase', 'run-session', 'run-stage', 'run-submitted',
+  'settings', 'space-archived', 'space-created', 'space-home', 'space-renamed', 'space-restored', 'task-agreement',
+  'task-evidence-adopted', 'task-evidence-selected', 'task-reopened', 'task-rework', 'task-transition',
+  'team-activity', 'team-dispatch', 'verification-case', 'verification-classified', 'work-set',
+] as const
+
+/** A reason the Space ledger can emit with `space/changed`. */
+export type SpaceChangeReason = typeof SPACE_CHANGE_REASONS[number]
+
+/** Payload of the Host `space/changed` event. The event carries no actor. */
 export interface SpaceChangedPayload {
   readonly spaceId: string
   readonly reason: string
@@ -29,7 +49,7 @@ export interface DutySpaceEventOptions {
   /** Clock that stamps `occurredAt`. */
   readonly clock: Clock
   /** `space/changed` reasons that produce an untargeted `space-event`; other reasons are ignored. */
-  readonly reasons: readonly string[]
+  readonly reasons: readonly SpaceChangeReason[]
   /**
    * Map a mentioned Space agent to its resident.
    * @param agentId - Space agent id from the mention.
@@ -46,12 +66,20 @@ function textPayload(value: unknown) {
  * Create the Space event source for registration with `ctx.duties.registerSource`.
  * Changes are untargeted events routed by duty subscriptions; a mention is targeted at the mentioned resident.
  * Both carry `internal` trust because the Space ledger wrote them after its own authorization.
+ * `space/changed` names no actor, so a resident's own writes re-enter this source. Duty cooldown and daily caps
+ * are the only limit on that loop; a duty that subscribes to a reason its resident causes must configure them.
+ * Each change gets a distinct `dedupeKey` (a per-source sequence), so admission never collapses two changes of
+ * the same page into one; a mention keeps one key per comment and agent.
  * @param host - Host context event subscription surface.
  * @param options - clock, accepted change reasons, and agent-to-resident lookup.
  * @returns a trigger source of kind `space-event`.
+ * @throws TypeError when `reasons` contains a value outside {@link SPACE_CHANGE_REASONS}.
  */
 export function createDutySpaceEventSource(host: SpaceEventHost, options: DutySpaceEventOptions): TriggerSource {
-  const reasons = new Set(options.reasons)
+  const unknown = options.reasons.filter(reason => !(SPACE_CHANGE_REASONS as readonly string[]).includes(reason))
+  if (unknown.length > 0) throw new TypeError(`unknown space change reasons: ${unknown.join(', ')}`)
+  const reasons = new Set<string>(options.reasons)
+  let sequence = 0
   return {
     kind: 'space-event',
     describe: () => `Space events: ${options.reasons.join(', ')} and resident mentions`,
@@ -63,7 +91,7 @@ export function createDutySpaceEventSource(host: SpaceEventHost, options: DutySp
           kind: 'space-event',
           origin: { source: 'space', ref: spaceId },
           trust: 'internal',
-          dedupeKey: JSON.stringify(['changed', spaceId, reason]),
+          dedupeKey: JSON.stringify(['changed', spaceId, reason, sequence++]),
           occurredAt: options.clock.now(),
           payload: textPayload({ spaceId, reason }),
           topicHint: reason,

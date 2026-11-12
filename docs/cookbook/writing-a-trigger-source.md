@@ -2,7 +2,7 @@
 
 English | [中文](writing-a-trigger-source.zh.md)
 
-A trigger source turns an external occurrence into a `TriggerEvent` for [duty admission](../subsystems/duty.md). The four adapters in `packages/experimental/duty/src/sources` are the reference implementations.
+A trigger source turns an external occurrence into a `TriggerEvent` for [duty admission](../subsystems/duty.md). The three adapters in `packages/experimental/duty/src/sources` (heartbeat, webhook, and space-event) are the reference implementations. Scheduled triggers are not available yet.
 
 ## Choose the seam
 
@@ -10,7 +10,6 @@ A trigger source turns an external occurrence into a `TriggerEvent` for [duty ad
 |---|---|---|
 | Timer owned by the source | `TriggerSource` registered with `ctx.duties.registerSource` | `createDutyHeartbeatSource` |
 | Host event | `TriggerSource` that subscribes in `start` and returns the unsubscribe disposer | `createDutySpaceEventSource` |
-| Durable recurring timing | Host recurring dispatch owner that calls `ctx.duties.deliver` | `registerDutySchedules` |
 | Authenticated provider delivery | Trusted webhook rule that calls `ctx.duties.deliver` | `createDutyWebhookRule` |
 
 ## Event rules

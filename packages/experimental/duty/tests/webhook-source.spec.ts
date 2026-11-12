@@ -6,11 +6,11 @@ import WebhookRuntime, {
   type VerifiedWebhookDelivery,
 } from '@moonweaveai/dsh-webhook'
 import { describe, expect, it, vi } from 'vitest'
-import { createDutyWebhookRule } from '../src/sources/webhook.ts'
+import { createDutyWebhookRule, DutyWebhookEventTooLargeError } from '../src/sources/webhook.ts'
 import type { AdmissionDecision, TriggerEvent } from '../src/types.ts'
 
 const source = WebhookSourceId('fixture-source')
-const options = { id: WebhookRuleId('duty-rule'), kind: 'fixture', source } as const
+const options = { id: WebhookRuleId('duty-rule'), kind: 'fixture', source, maxEventBytes: 1_000 } as const
 const delivery: VerifiedWebhookDelivery<'fixture'> = {
   kind: 'fixture',
   source,
@@ -104,5 +104,50 @@ describe('duty webhook source', () => {
     const signal = AbortSignal.abort(new Error('disposed'))
     await expect(rule.run(delivery, signal)).rejects.toThrow('disposed')
     expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('refuses a serialized event over the byte limit before admission', async () => {
+    const deliver = vi.fn(async (event: TriggerEvent) => dropped(event))
+    const rule = createDutyWebhookRule({ deliver }, { ...options, maxEventBytes: 20 })
+    const wide = { ...delivery, event: { text: '\u00e9'.repeat(10) } }
+    const error = await rule.run(wide, new AbortController().signal).catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(DutyWebhookEventTooLargeError)
+    const bytes = Buffer.byteLength(JSON.stringify(wide.event))
+    expect(error).toMatchObject({ source, deliveryId: delivery.deliveryId, bytes, limit: 20 })
+    expect(deliver).not.toHaveBeenCalled()
+
+    await rule.run({ ...delivery, event: { text: 'ok' } }, new AbortController().signal)
+    expect(deliver).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a non-positive or fractional byte limit', () => {
+    for (const maxEventBytes of [0, 1.5, Number.NaN]) {
+      expect(() => createDutyWebhookRule({ deliver: async event => dropped(event) }, { ...options, maxEventBytes }))
+        .toThrow(/maxEventBytes must be a positive integer/)
+    }
+  })
+
+  it('lets a second delivery reach admission while the first still waits for triage', async () => {
+    const ctx = new Context()
+    const runtime = new WebhookRuntime(ctx)
+    const release = Promise.withResolvers<AdmissionDecision>()
+    const seen: string[] = []
+    const second = Promise.withResolvers<undefined>()
+    const deliver = vi.fn((event: TriggerEvent) => {
+      seen.push(event.origin.ref ?? '')
+      if (seen.length === 2) second.resolve(undefined)
+      return release.promise
+    })
+    const dispose = runtime.register(createDutyWebhookRule({ deliver }, options))
+    try {
+      runtime.dispatch(delivery)
+      runtime.dispatch({ ...delivery, deliveryId: WebhookDeliveryId('delivery-2') })
+      await second.promise
+      expect(seen).toEqual(['delivery-1', 'delivery-2'])
+    } finally {
+      release.resolve({ decision: 'dropped', eventId: '' as TriggerEvent['id'], reason: 'no-route' })
+      await dispose()
+      await ctx.fiber.dispose()
+    }
   })
 })

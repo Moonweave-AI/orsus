@@ -281,4 +281,72 @@ describe('duty heartbeat source', () => {
     // Because it was disposed before provider finished, emitEvent is undefined -> returns early
     expect(emit).not.toHaveBeenCalled()
   })
+
+  it('does not run two chains when restarted while a beat from the stopped run is in flight', async () => {
+    const clock = createFakeClock(START)
+    const resident = ResidentId('erin')
+    const emit = vi.fn()
+    const finishers: (() => void)[] = []
+    const provider: AgendaProvider = {
+      name: 'slow',
+      collect: () =>
+        new Promise<readonly AgendaItem[]>((resolve) => {
+          finishers.push(() => resolve([{ kind: 'item', summary: 'work' }]))
+        }),
+    }
+    const source = createDutyHeartbeatSource({
+      clock,
+      residents: () => [resident],
+      providers: [provider],
+      ledger: { recordNoop: vi.fn() },
+      minutes: 10,
+      jitterMinutes: 0,
+      random: () => 0,
+      onError: vi.fn(),
+    })
+
+    const stopFirst = source.start(emit)
+    const firstBeat = clock.advance(10 * 60 * 1000)
+    stopFirst()
+    const stopSecond = source.start(emit)
+    finishers[0]?.()
+    await firstBeat
+
+    expect(emit).not.toHaveBeenCalled()
+    const secondBeat = clock.advance(10 * 60 * 1000)
+    finishers[1]?.()
+    await secondBeat
+    expect(emit).toHaveBeenCalledOnce()
+    expect(finishers).toHaveLength(2)
+    stopSecond()
+  })
+
+  it('keeps beating when the error sink throws', async () => {
+    const clock = createFakeClock(START)
+    const resident = ResidentId('frank')
+    const collect = vi.fn(async () => {
+      throw new Error('provider failed')
+    })
+    const onError = vi.fn(() => {
+      throw new Error('sink failed')
+    })
+    const source = createDutyHeartbeatSource({
+      clock,
+      residents: () => [resident],
+      providers: [{ name: 'failing', collect }],
+      ledger: { recordNoop: vi.fn() },
+      minutes: 5,
+      jitterMinutes: 0,
+      random: () => 0,
+      onError,
+    })
+    const dispose = source.start(vi.fn())
+
+    await clock.advance(5 * 60 * 1000)
+    await clock.advance(5 * 60 * 1000)
+
+    expect(collect).toHaveBeenCalledTimes(2)
+    expect(onError).toHaveBeenCalledTimes(2)
+    dispose()
+  })
 })

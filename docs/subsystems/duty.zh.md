@@ -12,16 +12,15 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 ## 触发源适配器
 
-`packages/experimental/duty/src/sources` 中的四个适配器产生事件，由 Host 组合；它们都不会自行读取 duty 配置。
+`packages/experimental/duty/src/sources` 中的三个适配器产生事件：心跳、webhook 与 space-event。定时（cron 或固定频率）触发目前不可用，duty 的 `schedule` 触发器规格不会收到任何事件。适配器由 Host 组合；它们都不会自行读取 duty 配置。
 
 | 适配器 | 入口 | 信任级别 | 产生的事件 |
 |---|---|---|---|
-| `schedule` | `registerDutySchedules(duties, host, { owner, entries })` | `internal` | Host 周期分发提供方每个发生时刻产生一个事件，目标为所属常驻 agent。提供方只投递最近一次错过的发生时刻。触发器配置恰含 `cron`（须带 `timeZone`）或 `everyMinutes` 之一，另可含 `jitterMinutes`。 |
-| `webhook` | `createDutyWebhookRule(duties, { id, kind, source, verified })` | `untrusted`；仅当 Host 设置 `verified` 时为 `verified` | 指定适配器实例的每次已认证投递产生一个无目标事件。 |
-| `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | 每个已配置的 `space/changed` reason 产生一个无目标事件；每个 `space/comment-mentioned` 产生一个以被提及常驻 agent 为目标的事件。 |
+| `webhook` | `createDutyWebhookRule(duties, { id, kind, source, verified, maxEventBytes })` | `untrusted`；仅当 Host 设置 `verified` 时为 `verified` | 指定适配器实例的每次已认证投递产生一个无目标事件。序列化后的事件超过 `maxEventBytes` 个 UTF-8 字节时抛出 `DutyWebhookEventTooLargeError`，不会进入准入。 |
+| `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | 每个已配置的 `space/changed` reason 产生一个无目标事件（仅限导出的 `SPACE_CHANGE_REASONS` 中的值，其他值在构造时失败）；每个 `space/comment-mentioned` 产生一个以被提及常驻 agent 为目标的事件。 |
 | `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError })` | `internal` | 每个常驻 agent 每隔 `minutes` ± `jitterMinutes`（默认 30 与 5）一次；仅当代码侧提供方给出的议程非空时产生事件。 |
 
-心跳议程为空时调用 `ledger.recordNoop`，写入 `dropped/triage-noop`，不进入准入也不调用模型。提供方或账本失败会交给 `onError`，跳过该次心跳，下一次心跳仍会被安排。`sync()` 为 `start` 之后创建的常驻 agent 增加心跳。添加触发源的方法见[触发源编写手册](../cookbook/writing-a-trigger-source.zh.md)。
+每个 `space/changed` 事件都有各自的 `dedupeKey`，因此准入不会把同一页面的两次变更合并。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty；准入的冷却与每日上限是唯一的限制。Webhook 调用相互独立，等待分流的投递不会阻塞其他投递。心跳提供方的议程文本可能来自用户编写的记录，属于不可信文本。心跳议程为空时调用 `ledger.recordNoop`，写入 `dropped/triage-noop`，不进入准入也不调用模型。提供方或账本失败会交给 `onError`，跳过该次心跳，下一次心跳仍会被安排；`onError` 抛出的错误会被吞掉。停止后重新启动的源，每个常驻 agent 只运行一条链。`sync()` 为 `start` 之后创建的常驻 agent 增加心跳。添加触发源的方法见[触发源编写手册](../cookbook/writing-a-trigger-source.zh.md)。
 
 ## 准入管线
 

@@ -3,6 +3,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createDutySpaceEventSource,
+  SPACE_CHANGE_REASONS,
   type SpaceChangedPayload,
   type SpaceEventHost,
   type SpaceMentionPayload,
@@ -53,13 +54,13 @@ describe('duty space event source', () => {
 
     const source = createDutySpaceEventSource(host, {
       clock,
-      reasons: ['task-status-changed', 'page-published'],
+      reasons: ['task-transition', 'page-created'],
       residentFor: () => undefined,
     })
 
     expect(source.kind).toBe('space-event')
     expect(source.describe()).toBe(
-      'Space events: task-status-changed, page-published and resident mentions',
+      'Space events: task-transition, page-created and resident mentions',
     )
   })
 
@@ -70,18 +71,18 @@ describe('duty space event source', () => {
 
     const source = createDutySpaceEventSource(host, {
       clock,
-      reasons: ['task-completed', 'member-joined'],
+      reasons: ['task-transition', 'member'],
       residentFor: () => undefined,
     })
 
     const dispose = source.start(emit)
 
     // Unmatched reason should be ignored
-    fireChanged({ spaceId: 'space-1', reason: 'unmatched-reason' })
+    fireChanged({ spaceId: 'space-1', reason: 'property' })
     expect(emit).not.toHaveBeenCalled()
 
     // Matched reason should emit
-    fireChanged({ spaceId: 'space-1', reason: 'task-completed' })
+    fireChanged({ spaceId: 'space-1', reason: 'task-transition' })
     expect(emit).toHaveBeenCalledOnce()
 
     const emitted = emit.mock.calls[0]?.[0] as TriggerEvent
@@ -89,13 +90,13 @@ describe('duty space event source', () => {
       kind: 'space-event',
       origin: { source: 'space', ref: 'space-1' },
       trust: 'internal',
-      dedupeKey: JSON.stringify(['changed', 'space-1', 'task-completed']),
+      dedupeKey: JSON.stringify(['changed', 'space-1', 'task-transition', 0]),
       occurredAt: START,
-      topicHint: 'task-completed',
+      topicHint: 'task-transition',
       payload: [
         {
           type: 'text',
-          text: JSON.stringify({ spaceId: 'space-1', reason: 'task-completed' }),
+          text: JSON.stringify({ spaceId: 'space-1', reason: 'task-transition' }),
         },
       ],
     })
@@ -115,7 +116,7 @@ describe('duty space event source', () => {
 
     const source = createDutySpaceEventSource(host, {
       clock,
-      reasons: ['task-completed'],
+      reasons: ['task-transition'],
       residentFor: agentId => residentMap.get(agentId),
     })
 
@@ -178,5 +179,35 @@ describe('duty space event source', () => {
 
     dispose()
     expect(listenersCount()).toEqual({ changed: 0, mentioned: 0 })
+  })
+
+  it('keeps two changes of the same page and reason distinct for admission', () => {
+    const { host, fireChanged } = makeHost()
+    const emit = vi.fn()
+    const source = createDutySpaceEventSource(host, {
+      clock: createFakeClock(START),
+      reasons: ['page-updated'],
+      residentFor: () => undefined,
+    })
+    const dispose = source.start(emit)
+
+    fireChanged({ spaceId: 'space-1', reason: 'page-updated' })
+    fireChanged({ spaceId: 'space-1', reason: 'page-updated' })
+
+    const keys = emit.mock.calls.map(([event]) => (event as TriggerEvent).dedupeKey)
+    expect(keys).toEqual([
+      JSON.stringify(['changed', 'space-1', 'page-updated', 0]),
+      JSON.stringify(['changed', 'space-1', 'page-updated', 1]),
+    ])
+    dispose()
+  })
+
+  it('fails at construction on a reason Space never emits', () => {
+    const { host } = makeHost()
+    expect(() => createDutySpaceEventSource(host, {
+      clock: createFakeClock(START),
+      reasons: ['page-updated', 'page-published' as (typeof SPACE_CHANGE_REASONS)[number]],
+      residentFor: () => undefined,
+    })).toThrow('unknown space change reasons: page-published')
   })
 })

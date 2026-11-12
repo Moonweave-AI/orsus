@@ -2,7 +2,7 @@
 
 [English](writing-a-trigger-source.md) | 中文
 
-触发源把外部发生的事情转换为交给 [duty 准入](../subsystems/duty.zh.md)的 `TriggerEvent`。`packages/experimental/duty/src/sources` 中的四个适配器是参考实现。
+触发源把外部发生的事情转换为交给 [duty 准入](../subsystems/duty.zh.md)的 `TriggerEvent`。`packages/experimental/duty/src/sources` 中的三个适配器（心跳、webhook 与 space-event）是参考实现。定时触发目前不可用。
 
 ## 选择接入点
 
@@ -10,7 +10,6 @@
 |---|---|---|
 | 由触发源自己拥有的定时器 | 通过 `ctx.duties.registerSource` 注册的 `TriggerSource` | `createDutyHeartbeatSource` |
 | Host 事件 | 在 `start` 中订阅并返回取消订阅函数的 `TriggerSource` | `createDutySpaceEventSource` |
-| 持久的周期定时 | 调用 `ctx.duties.deliver` 的 Host 周期分发 owner | `registerDutySchedules` |
 | 已认证的提供方投递 | 调用 `ctx.duties.deliver` 的受信 webhook 规则 | `createDutyWebhookRule` |
 
 ## 事件规则

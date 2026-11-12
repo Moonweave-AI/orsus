@@ -8,7 +8,10 @@ import { TriggerEventId, type TriggerEvent, type TriggerSource } from '../types.
 export interface AgendaItem {
   /** Provider-defined category, such as `commitment-overdue`, `deadline`, `watch-target`, or `bus-message`. */
   readonly kind: string
-  /** One-line description shown to the resident. */
+  /**
+   * One-line description shown to the resident. Providers may copy it from user-written records, so the
+   * resident must treat it as untrusted text; the adapter does not sanitize it.
+   */
   readonly summary: string
   /** Source-relative reference to the underlying record. */
   readonly ref?: string | undefined
@@ -54,6 +57,7 @@ export interface DutyHeartbeatOptions {
   random(): number
   /**
    * Report a heartbeat that could not be evaluated. The beat is skipped and the next one is scheduled.
+   * A throw from this sink is swallowed so it cannot stop the chain or reject the timer callback.
    * @param resident - affected resident.
    * @param error - provider, ledger, or emit failure.
    */
@@ -80,14 +84,15 @@ export function createDutyHeartbeatSource(options: DutyHeartbeatOptions): DutyHe
   }
   const timers = new Map<ResidentId, TimerHandle>()
   let emitEvent: ((event: TriggerEvent) => void) | undefined
+  let generation = 0
 
   const nextDelay = () => (minutes + (options.random() * 2 - 1) * jitterMinutes) * 60_000
 
-  async function beat(resident: ResidentId, emit: (event: TriggerEvent) => void): Promise<void> {
+  async function beat(resident: ResidentId, emit: (event: TriggerEvent) => void, run: number): Promise<void> {
     const now = clock.now()
     const agenda: AgendaItem[] = []
     for (const provider of options.providers) agenda.push(...await provider.collect(resident, now))
-    if (emitEvent === undefined) return
+    if (run !== generation) return
     const event: TriggerEvent = {
       id: TriggerEventId(`heartbeat:${resident}:${now.getTime()}`),
       kind: 'heartbeat',
@@ -102,23 +107,32 @@ export function createDutyHeartbeatSource(options: DutyHeartbeatOptions): DutyHe
     else emit(event)
   }
 
-  function arm(resident: ResidentId, emit: (event: TriggerEvent) => void): void {
+  function report(resident: ResidentId, error: unknown): void {
+    try {
+      options.onError(resident, error)
+    } catch (sinkError) {
+      // The error sink itself failed; there is no further channel, and the chain must keep running.
+      void sinkError
+    }
+  }
+
+  function arm(resident: ResidentId, emit: (event: TriggerEvent) => void, run: number): void {
     timers.set(resident, clock.setTimeout(async () => {
       timers.delete(resident)
-      if (emitEvent === undefined || !options.residents().includes(resident)) return
+      if (run !== generation || !options.residents().includes(resident)) return
       try {
-        await beat(resident, emit)
+        await beat(resident, emit, run)
       } catch (error) {
-        options.onError(resident, error)
+        report(resident, error)
       }
-      if (emitEvent !== undefined) arm(resident, emit)
+      if (run === generation) arm(resident, emit, run)
     }, nextDelay()))
   }
 
   function sync(): void {
     const emit = emitEvent
     if (emit === undefined) return
-    for (const resident of options.residents()) if (!timers.has(resident)) arm(resident, emit)
+    for (const resident of options.residents()) if (!timers.has(resident)) arm(resident, emit, generation)
   }
 
   return {
@@ -127,9 +141,11 @@ export function createDutyHeartbeatSource(options: DutyHeartbeatOptions): DutyHe
     sync,
     start(emit) {
       emitEvent = emit
+      generation += 1
       sync()
       return () => {
         emitEvent = undefined
+        generation += 1
         for (const handle of timers.values()) clock.clearTimeout(handle)
         timers.clear()
       }

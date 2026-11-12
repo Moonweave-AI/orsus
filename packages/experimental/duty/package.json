@@ -64,6 +64,7 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
     "@moonweaveai/dsh-session-persistence-jsonl": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",

@@ -107,7 +107,7 @@ When recall returns facts, the package adds a separate logged message headed `[r
 These limitations apply to the Duty admission plugin.
 
 - **Token accounting.** Daily token limits remain unenforced because the service has no usage accounting.
-- **Optional integrations.** Triage requires a registered handler. The digest settings only affect configuration validation, and the heartbeat settings reach a source only when the Host constructs one. The [trigger source adapters](../../../docs/subsystems/duty.md) are exported and are not registered automatically.
+- **Optional integrations.** Triage requires a registered handler. The digest settings only affect configuration validation, and the heartbeat settings reach a source only when the Host constructs one. The [trigger source adapters](../../../docs/subsystems/duty.md) are exported and are not registered automatically. Duty has heartbeat, webhook, and space-event sources; scheduled (cron or fixed-rate) triggers are not available yet. `space/changed` names no actor, so a resident's own writes can re-trigger a duty that subscribes to the reason they cause, and cooldown and daily caps are the only limit. Heartbeat agenda text is untrusted.
 
 <a id="dev-note"></a>
 ### Dev Note
