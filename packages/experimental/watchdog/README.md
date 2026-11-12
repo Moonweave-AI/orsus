@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses admissions for an over-spending resident, requests an autonomy cap after too many external sends, and records interventions as `watchdog_incident` entries. The Host side, `ctx.watchdog`, offers read-only queries and five control operations. The monitor receives Session identifiers, timing, and tool digests. It cannot read message content, access credentials, or append Session events through this service.
+The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses admissions for an over-spending resident, requests an autonomy cap after too many external sends, and records interventions as `watchdog_incident` entries. The Host side, `ctx.watchdog`, offers read-only queries and five control operations. The monitor receives Session identifiers, timing, and tool digests. It cannot read message content, access credentials, or append Session events through this service. Host-side `installBusLoopDetector` watches `ctx.agentBus` causal chains and freezes a looping thread through the bus.
 
 ## Table of Contents
 
@@ -40,6 +40,10 @@ Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. S
 | `externalSendTools` | `[]` | Tool names counted as external sends. |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the credential. Harness subprocesses strip it from the ambient environment. |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |
+
+### Host-side bus loop detector
+
+`installBusLoopDetector(ctx, options)` listens on `ctx.agentBus.onEnvelope`. Within `windowMinutes` (default 15), a causal chain (`causedBy`) on one thread whose consecutive envelope bodies meet `similarityThreshold` (default 0.85) at least `loopRepeatThreshold` (default 4) times is frozen with `ctx.agentBus.freeze` as human principal `watchdog` and reason `bus-loop-repeat`. When `ctx.watchdog` is present, the detector also records `freezeThread` and `notify` (`bus-loop-repeat`). This is cosine similarity of token and character-trigram counts, not a paid embedding route and not the bus exact directed-edge freeze. The Host plugin `apply` does not call the installer; a composition that already has `ctx.agentBus` must invoke it.
 
 ### Run the monitor
 
@@ -84,7 +88,7 @@ The Host tracks live turn identities, the latest event sequence and time, and to
 
 The SDK calls `POST /api/watchdog/<method>` over loopback. Connection checks the dedicated bearer in constant time and reserves those nine unary routes for a private Host Peer. Gateway rechecks its endpoint grant and currentness before dispatch. The controller requires that same private Peer. Requests authenticated as the browser owner cannot enter the controller, and the watchdog credential grants no other Host endpoints. Request bodies are limited to 64 KiB.
 
-The monitor runs one pass per interval. It probes the heartbeat first; while the Host is down it skips the other queries and records one incident per outage, because the Host cannot store it, through the `onIncident` log line. The monitor reports control request errors and retries failed or declined interventions on the next pass if the rule still applies. It records accepted interventions and suppresses repeats until the turn or resident leaves the offending state. A measured subtotal over budget can trip the breaker. With a zero budget, any measured positive spend trips it. The monitor allows a repeat pause only after a complete observation within budget. Rules are pure functions in `rules.ts`. `evaluateGoalHijack` and `evaluateRogueAgent` implement the first half of the ADV-01 and ADV-10 checks; no monitor pass calls them yet.
+`evaluateBusCausalLoop` is a pure function over a thread transcript. `installBusLoopDetector` registers the listener through `ctx.effect`. The monitor runs one pass per interval. It probes the heartbeat first; while the Host is down it skips the other queries and records one incident per outage, because the Host cannot store it, through the `onIncident` log line. The monitor reports control request errors and retries failed or declined interventions on the next pass if the rule still applies. It records accepted interventions and suppresses repeats until the turn or resident leaves the offending state. A measured subtotal over budget can trip the breaker. With a zero budget, any measured positive spend trips it. The monitor allows a repeat pause only after a complete observation within budget. Rules are pure functions in `rules.ts`. `evaluateGoalHijack` and `evaluateRogueAgent` implement the first half of the ADV-01 and ADV-10 checks; no monitor pass calls them yet.
 
 Incidents live in the `watchdog_incident` storage domain (version 1) with the tables `watchdog_incidents`, `frozen_threads`, and `autonomy_caps`.
 
@@ -94,6 +98,7 @@ Incidents live in the `watchdog_incident` storage domain (version 1) with the ta
 ## Further Exploration
 
 - [Watchdog profile](../watchdog-profile/README.md) launches the monitor.
+- [Agent bus](../agent-bus/README.md) stores threads and freezes them.
 - [Duty](../duty/README.md) provides `pause` and the cost ledger.
 - [Resident](../resident/README.md) provides charters and budgets.
 - [Connection](../../client/connection/README.md) admits the restricted unary Peer.
@@ -115,7 +120,7 @@ These are current package constraints, not a task backlog:
 
 - **Three controls only store a record.** `freezeThread`, `lowerAutonomy`, and `notify` write a table row and emit `watchdog/thread-frozen`, `watchdog/autonomy-lowered`, or `watchdog/alert`. No package consumes those events, so no thread is frozen, no autonomy cap applies, and no inbox item exists. They return `{ recorded: true, enforced: false }`, never `accepted: true`. Only `cancelTurn` and `pauseAdmissions` change Host state. Enforcement by Resident, Autonomy, and Human Inbox is separate follow-up work.
 - **External sends record a request only.** A resident over the external-send limit gets a `lowerAutonomy` request, and the incident records action `notify` because nothing enforced the cap. A bound-less Session has its turn cancelled.
-- **No rule freezes a thread.** No monitor rule calls `freezeThread`, and no rule requests a global stop. `evaluateGoalHijack` and `evaluateRogueAgent` are rule functions that no monitor pass calls, and `global-stop` is only an action name. The ADV-01 and ADV-10 tests are rule unit tests, not end-to-end containment.
+- **Monitor rules still do not freeze a thread.** No monitor pass calls `freezeThread` or requests a global stop. Host-side `installBusLoopDetector` freezes through `ctx.agentBus` when installed; the Host plugin `apply` does not install it. `evaluateGoalHijack` and `evaluateRogueAgent` are rule functions that no monitor pass calls, and `global-stop` is only an action name. The ADV-01 and ADV-10 tests are rule unit tests, not end-to-end containment.
 - **Host-outage incidents exist only on stderr.** A down Host cannot store an incident, so the `host-heartbeat-missing` incident appears only in the monitor's `onIncident` log line.
 - **Exact-sequence cancel can be declined.** `cancelTurn` refuses when any event arrived after the observation, so a very busy looping turn may keep declining until a pass observes a quiet moment. The monitor retries each pass.
 - **Cancel reason is not attributed.** The Agent cancel cause has no free-text reason for a watchdog, so `reason` appears only in the incident, not in the Session `turn/end` record.
