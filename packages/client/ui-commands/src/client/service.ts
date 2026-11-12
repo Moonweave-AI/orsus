@@ -23,12 +23,13 @@ import type { ISessions, SessionBinding } from '@moonweaveai/dsh-api-session-con
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { WeakMapWithValues } from '@moonweaveai/dsh-util-values'
 import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { rankByName } from '@moonweaveai/dsh-client-ui-primitives'
 import type {
   CandidateRequest, ClientSessionContext, CommandClaim, PickOutcome, InputTriggerCandidate, InputTriggerPick,
   SubmitAttachment, SubmitEnvelope, SubmitOutcome,
 } from '@moonweaveai/dsh-client-ui-input-trigger/client'
-import type { CommandContribution, CommandDecoration, CommandUiContract } from './contract.ts'
+import type { CommandContribution, CommandDecoration, CommandUiContract, PaletteCommand } from './contract.ts'
 import type { CommandDescriptor } from './directory.ts'
 import { CommandDirectory } from './directory.ts'
 import { PopupSelectController } from './popup.ts'
@@ -77,6 +78,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   static inject = ['inputTriggers', 'sessions', 'remote', 'remote.commands']
 
   private readonly directory: CommandDirectory
+  private readonly contributionVersion = createSnapshotStore(0)
   private readonly live: LiveState = {
     contributions: new Map(),
     decorations: new Map(),
@@ -143,9 +145,74 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         throw new Error(`ui-commands: duplicate contribution for /${contribution.name}`)
       }
       contributions.set(contribution.name, contribution)
-      return () => { contributions.delete(contribution.name) }
+      this.publishContributions()
+      return () => {
+        contributions.delete(contribution.name)
+        this.publishContributions()
+      }
     }, 'command.register()')
     return () => { void dispose() }
+  }
+
+  /**
+   * Observe additions and removals in the client command registry.
+   * @param listener - called after the contribution set changes.
+   * @returns disposer for this observer.
+   */
+  subscribeContributions(listener: () => void): () => void {
+    return this.contributionVersion.subscribe(listener)
+  }
+
+  /**
+   * Read registered commands available to the single retained main Session.
+   * @returns current display fields with their exact Session target.
+   */
+  paletteCommands(): readonly PaletteCommand[] {
+    const session = this.paletteSession()
+    if (session === undefined) return []
+    const commands: PaletteCommand[] = []
+    for (const contribution of this.live.contributions.values()) {
+      if (!this.availableInPalette(contribution, session)) continue
+      const description = contribution.description?.()
+      commands.push({
+        name: contribution.name,
+        label: contribution.label?.() ?? contribution.name,
+        ...(description === undefined ? {} : { description }),
+        kind: contribution.ui.kind,
+        sessionId: session.sessionId,
+      })
+    }
+    return commands
+  }
+
+  /**
+   * Start a registered command if its palette target is still eligible.
+   * @param name - client contribution name without the leading slash.
+   * @param sessionId - exact main Session shown in the palette.
+   * @returns whether invocation started.
+   */
+  runPaletteCommand(name: string, sessionId: SessionId): boolean {
+    const session = this.paletteSession()
+    const contribution = this.live.contributions.get(name)
+    if (session?.sessionId !== sessionId || contribution === undefined || !this.availableInPalette(contribution, session)) return false
+    this.invoke(name, contribution.ui, session)
+    return true
+  }
+
+  private publishContributions(): void {
+    this.contributionVersion.set(this.contributionVersion.getSnapshot() + 1)
+  }
+
+  private paletteSession(): ClientSessionContext | undefined {
+    const sessions = this.sessions()
+    const [row, other] = Object.values(sessions.list.getSnapshot().byId)
+      .filter(candidate => (candidate.retainedBy.mainView ?? 0) > 0)
+    if (row === undefined || other !== undefined || row.origin === 'subagent' || sessions.binding(row.id) === undefined) return
+    return { sessionId: row.id }
+  }
+
+  private availableInPalette(contribution: CommandContribution, session: ClientSessionContext): boolean {
+    return contribution.available(session) && this.directory.resolve(session.sessionId, contribution.name)?.name !== contribution.name
   }
 
   /**
@@ -366,17 +433,16 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   }
 
   /**
-   * Invoke one contribution or decoration (menu pick / bare enter): open the
-   * session's popup, or consume the token and run the action.
+   * Invoke one contribution or decoration. Palette invocations have no composer token.
    */
   private invoke(
     name: string,
     ui: CommandContribution['ui'],
     session: ClientSessionContext,
-    segment: TokenSegment,
+    segment?: TokenSegment,
   ): void {
     if (ui.kind === 'action') {
-      this.consumeVia(session.sessionId, segment)
+      if (segment !== undefined) this.consumeVia(session.sessionId, segment)
       ui.run(session)
       return
     }

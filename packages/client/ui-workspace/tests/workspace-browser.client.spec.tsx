@@ -11,6 +11,7 @@ import type {
   SessionPendingInteraction, SessionStatus, SessionStatusSnapshot,
 } from '@moonweaveai/dsh-client-ui-session/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
 import type { DirectoryFlowOwnerProps, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
@@ -1892,6 +1893,25 @@ describe('WorkspaceBrowser', () => {
     expect(screen.queryByRole('menu')).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'alpha' })).toBeNull()
     expect(screen.getByTestId('directory-flow')).toBeTruthy()
+  })
+
+  it('shows the search button binding only while the shortcut opens workspace search', () => {
+    const b = mount({ useShortcuts: select => select([{
+      id: 'session.search' as ShortcutCommandId, label: zh['search.sessions.aria'], aliases: [],
+      keys: ['⌘', 'K'], aria: 'Meta+K', binding: { code: 'KeyK', modifiers: ['meta'] },
+      modified: false, conflicts: [], issue: null,
+    }]) })
+    const button = screen.getByRole('button', { name: zh['search.sessions.aria'] })
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Meta+K')
+    let dispose = (): void => {}
+    const launch = vi.fn()
+    act(() => { dispose = b.controls.registerSearchLauncher(launch) })
+    expect(button.hasAttribute('aria-keyshortcuts')).toBe(false)
+    fireEvent.click(button)
+    expect(launch).not.toHaveBeenCalled()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    act(dispose)
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Meta+K')
   })
 
   it('hides the add button when no directory-flow occupant is composed', () => {

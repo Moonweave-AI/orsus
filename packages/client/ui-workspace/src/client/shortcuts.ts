@@ -10,6 +10,8 @@ import type { UiWorkspace } from './navigation.ts'
 /** Transient requests consumed by the existing workspace browser. */
 export interface WorkspaceShortcutState {
   readonly searchRequest: number
+  /** The search shortcut currently opens a palette, so the sidebar omits its key hint. */
+  readonly delegatedSearch: boolean
   readonly addRequested: boolean
   readonly directoryBusy: boolean
   readonly renameTarget: { readonly sessionId: SessionId; readonly currentTitle: string } | null
@@ -18,6 +20,8 @@ export interface WorkspaceShortcutState {
 interface WorkspaceShortcutControls {
   state: SnapshotStore<WorkspaceShortcutState>
   search: () => void
+  searchLauncher: () => (() => void) | undefined
+  registerSearchLauncher: (launch: () => void) => () => void
   add: () => void
   closeAdd: () => void
   directoryBusy: (busy: boolean) => void
@@ -31,10 +35,23 @@ interface WorkspaceShortcutControls {
  */
 export function createWorkspaceShortcutControls(): WorkspaceShortcutControls {
   const state = createSnapshotStore<WorkspaceShortcutState>({
-    searchRequest: 0, addRequested: false, directoryBusy: false, renameTarget: null,
+    searchRequest: 0, delegatedSearch: false, addRequested: false, directoryBusy: false, renameTarget: null,
   })
+  let launcher: { readonly open: () => void } | undefined
   return {
     state,
+    searchLauncher: () => launcher?.open,
+    registerSearchLauncher: (open) => {
+      if (launcher !== undefined) throw new Error('Workspace search shortcut already has a launcher')
+      const registration = { open }
+      launcher = registration
+      state.set({ ...state.getSnapshot(), delegatedSearch: true })
+      return () => {
+        if (launcher !== registration) return
+        launcher = undefined
+        state.set({ ...state.getSnapshot(), delegatedSearch: false })
+      }
+    },
     search: () => { state.set({ ...state.getSnapshot(), searchRequest: state.getSnapshot().searchRequest + 1 }) },
     add: () => { state.set(state.getSnapshot().directoryBusy ? state.getSnapshot() : { ...state.getSnapshot(), addRequested: true }) },
     closeAdd: () => { state.set({ ...state.getSnapshot(), addRequested: false }) },
@@ -69,19 +86,27 @@ export function installWorkspaceShortcuts(
     ? t('shortcut.noPicker')
     : controls.state.getSnapshot().directoryBusy ? t('shortcut.directoryBusy') : null
   const register = (id: string, label: () => string, aliases: string[], code: string,
-    modifiers: ('primary' | 'alt' | 'shift')[], webModifiers: ('primary' | 'alt' | 'shift')[], resolve: ShortcutCommand['resolve']): void => {
+    modifiers: ('primary' | 'alt' | 'shift')[], webModifiers: ('primary' | 'alt' | 'shift')[],
+    resolve: ShortcutCommand['resolve'], modals: readonly string[] = []): void => {
     ctx.effect(() => ctx.shortcuts.register({
       id: id as ShortcutCommandId, label, aliases, defaults: {
         'desktop:macos': { code, modifiers }, 'desktop:windows': { code, modifiers }, 'desktop:linux': { code, modifiers },
         'web:macos': { code, modifiers: webModifiers }, 'web:windows': { code, modifiers: webModifiers },
       },
-      regions: ['page', 'editable'], modals: [], resolve,
+      regions: ['page', 'editable'], modals, resolve,
     }), `ui-workspace: ${id}`)
   }
   register('session.new', () => t('session.new'), ['new session', 'new chat'], 'KeyN', ['primary'], ['primary', 'alt'],
     () => ({ status: 'handled', run: () => { navigation.startSession() } }))
+  const paletteModal = 'command-palette'
   register('session.search', () => t('search.sessions.aria'), ['search sessions'], 'KeyK', ['primary'], ['primary', 'alt'],
-    () => ({ status: 'handled', run: controls.search }))
+    ({ modal }) => {
+      const launch = controls.searchLauncher()
+      if (launch === undefined) {
+        return modal === paletteModal ? { status: 'pass' } : { status: 'handled', run: controls.search }
+      }
+      return modal === null || modal === paletteModal ? { status: 'handled', run: launch } : { status: 'pass' }
+    }, [paletteModal])
   register('workspace.add', () => t('workspace.add'), ['add workspace', 'open folder'], 'KeyO', ['primary'], ['primary', 'alt'],
     () => {
       const reason = addReason()

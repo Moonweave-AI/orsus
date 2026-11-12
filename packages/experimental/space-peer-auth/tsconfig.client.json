@@ -7,9 +7,13 @@
   },
   "files": [
     "src/client/index.ts",
+    "src/client/mount.ts",
     "src/protocol.ts"
   ],
   "references": [
-    { "path": "../../client/connection/tsconfig.client.json" }
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../../client/connection/tsconfig.client.json" },
+    { "path": "../../client/ui-space" }
   ]
 }

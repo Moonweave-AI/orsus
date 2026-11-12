@@ -1062,6 +1062,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval.',
   },
   {
+    key: 'spaceMemberSearch',
+    pkg: 'experimental-space-peer-auth',
+    title: 'Space member search',
+    mode: 'core',
+    note: 'Searches current readable Space pages for the member verified on the active unary connection and returns page identities.',
+  },
+  {
     key: 'autonomy',
     pkg: 'experimental-autonomy',
     title: 'Resident tool authorization',

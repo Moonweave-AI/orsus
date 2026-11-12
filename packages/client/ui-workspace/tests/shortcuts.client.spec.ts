@@ -96,6 +96,54 @@ describe('workspace shortcut ownership', () => {
   it.each([
     { runtime: 'web', platform: 'macos' }, { runtime: 'web', platform: 'windows' },
     { runtime: 'desktop', platform: 'macos' }, { runtime: 'desktop', platform: 'windows' },
+  ] as const)('hands the existing search binding to the palette on $runtime/$platform', async ({ runtime, platform }) => {
+    const b = await bench(runtime, platform)
+    const launch = vi.fn()
+    const keypress = key('KeyK', { meta: platform === 'macos', control: platform === 'windows', alt: runtime === 'web' })
+    const consume = vi.fn()
+    const off = b.controls.registerSearchLauncher(launch)
+    expect(() => b.controls.registerSearchLauncher(vi.fn())).toThrow('already has a launcher')
+    expect(b.controls.state.getSnapshot().delegatedSearch).toBe(true)
+    expect(b.registry.dispatch(keypress, context, consume).status).toBe('handled')
+    expect(b.registry.dispatch(keypress, { ...context, modal: 'command-palette' }, consume).status).toBe('handled')
+    b.registry.dispatch(keypress, { ...context, modal: 'settings' }, consume)
+    expect(launch).toHaveBeenCalledTimes(2)
+    expect(b.controls.state.getSnapshot().searchRequest).toBe(0)
+    b.controls.search()
+    expect(b.controls.state.getSnapshot().searchRequest).toBe(1)
+    off()
+    off()
+    expect(b.controls.state.getSnapshot().delegatedSearch).toBe(false)
+    expect(b.registry.dispatch(keypress, { ...context, modal: 'command-palette' }, consume).status).toBe('pass')
+    expect(b.registry.dispatch(keypress, context, consume).status).toBe('handled')
+    expect(b.controls.state.getSnapshot().searchRequest).toBe(2)
+  })
+
+  it('uses the same saved search override before, during and after the palette handoff', async () => {
+    const b = await bench('web', 'linux')
+    const original = key('KeyK', { control: true, meta: false })
+    const custom = key('Slash', { control: true, meta: false })
+    const consume = vi.fn()
+    const launch = vi.fn()
+    expect(b.registry.dispatch(original, context, consume).status).toBe('pass')
+    b.registry.configure({
+      ...b.registry.config.getSnapshot(),
+      revision: 'saved-search-override' as ReturnType<typeof b.registry.config.getSnapshot>['revision'],
+      document: { schemaVersion: 1, profiles: { 'web:linux': { 'session.search': { code: 'Slash', modifiers: ['primary'] } } } },
+    })
+    expect(b.registry.dispatch(custom, context, consume).status).toBe('handled')
+    const off = b.controls.registerSearchLauncher(launch)
+    expect(b.registry.dispatch(original, context, consume).status).toBe('pass')
+    expect(b.registry.dispatch(custom, context, consume).status).toBe('handled')
+    expect(launch).toHaveBeenCalledOnce()
+    off()
+    expect(b.registry.dispatch(custom, context, consume).status).toBe('handled')
+    expect(b.controls.state.getSnapshot().searchRequest).toBe(2)
+  })
+
+  it.each([
+    { runtime: 'web', platform: 'macos' }, { runtime: 'web', platform: 'windows' },
+    { runtime: 'desktop', platform: 'macos' }, { runtime: 'desktop', platform: 'windows' },
   ] as const)('uses the shared three-key rename binding on $runtime/$platform', async ({ runtime, platform }) => {
     const b = await bench(runtime, platform)
     const primary = { meta: platform === 'macos', control: platform === 'windows' }

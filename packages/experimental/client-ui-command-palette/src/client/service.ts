@@ -1,0 +1,268 @@
+/** Cordis service holding palette state and the item and search-source registries. */
+
+import { Service } from '@moonweaveai/cordis'
+import type { Context } from '@moonweaveai/cordis'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createBuiltinItems, searchSessions } from './builtins.ts'
+import type { PaletteTranslate } from './builtins.ts'
+import { filterItems, parseQuery } from './filter.ts'
+import { NS } from './locales.ts'
+import type {
+  CommandPaletteInjected,
+  CommandPaletteState,
+  CommandPaletteView,
+  OpenPaletteOptions,
+  PaletteFilter,
+  PaletteHost,
+  PaletteItem,
+  PaletteItemProvider,
+  PaletteRow,
+  PaletteSearchSource,
+} from './types.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Global command palette: open it and contribute items or search sources. */
+    commandPalette: CommandPaletteService
+  }
+}
+
+const CLOSED: CommandPaletteView = {
+  open: false, query: '', filter: 'all', selectedIndex: 0,
+  searchResults: [], searching: false, failedSources: 0, runFailed: false, rows: [],
+}
+
+/** Palette state, registries and execution. */
+export class CommandPaletteService extends Service {
+  private readonly store: SnapshotStore<CommandPaletteView> = createSnapshotStore(CLOSED)
+  private readonly items = new Map<string, PaletteItem>()
+  private readonly providers = new Set<PaletteItemProvider>()
+  private readonly sources = new Set<PaletteSearchSource>()
+  private search = new AbortController()
+  private presentation = 0
+
+  /**
+   * @param ctx - owning plugin context.
+   * @param host - live operations behind the built-in items.
+   */
+  constructor(ctx: Context, private readonly host: PaletteHost) {
+    super(ctx, 'commandPalette')
+    ctx.effect(() => () => { this.close() }, 'command-palette: dismiss and cancel search')
+  }
+
+  /**
+   * Register one item.
+   * @param item - item definition; the same id replaces a built-in or earlier item.
+   * @returns disposer removing this registration only.
+   */
+  registerItem(item: PaletteItem): () => void {
+    this.items.set(item.id, item)
+    this.refreshRows()
+    return () => {
+      if (this.items.get(item.id) !== item) return
+      this.items.delete(item.id)
+      this.refreshRows()
+    }
+  }
+
+  /**
+   * Register a provider re-evaluated on every read.
+   * @param provider - item factory.
+   * @returns disposer.
+   */
+  registerProvider(provider: PaletteItemProvider): () => void {
+    this.providers.add(provider)
+    this.refreshRows()
+    return () => { if (this.providers.delete(provider)) this.refreshRows() }
+  }
+
+  /**
+   * Register an asynchronous search source.
+   * @param source - queried for every nonblank query.
+   * @returns disposer.
+   */
+  registerSearchSource(source: PaletteSearchSource): () => void {
+    this.sources.add(source)
+    this.refreshSearch()
+    return () => { if (this.sources.delete(source)) this.refreshSearch() }
+  }
+
+  /**
+   * Open the palette with a fresh query.
+   * @param options - initial filter and query.
+   */
+  open(options: OpenPaletteOptions = {}): void {
+    this.presentation++
+    this.updateSearch({ ...CLOSED, open: true, filter: options.filter ?? 'all', query: options.query ?? '' })
+  }
+
+  /** Close the palette and cancel any search in flight. */
+  close(): void {
+    this.presentation++
+    this.search.abort()
+    if (this.store.getSnapshot().open) this.store.set(CLOSED)
+  }
+
+  /**
+   * Read the current presentation state.
+   * @returns whether the palette is open.
+   */
+  isOpen(): boolean {
+    return this.store.getSnapshot().open
+  }
+
+  /**
+   * Replace the query, restart the search and highlight the first row.
+   * @param query - raw input text, optionally starting with a section prefix.
+   */
+  setQuery(query: string): void {
+    this.updateSearch({ ...this.store.getSnapshot(), query, selectedIndex: 0, runFailed: false })
+  }
+
+  /**
+   * Select a filter pill.
+   * @param filter - section or `all`.
+   */
+  setFilter(filter: PaletteFilter): void {
+    this.updateSearch({ ...this.store.getSnapshot(), filter, selectedIndex: 0 })
+  }
+
+  /**
+   * Move the highlight, clamped to the first row.
+   * @param index - requested row index.
+   */
+  setSelectedIndex(index: number): void {
+    this.store.set({ ...this.store.getSnapshot(), selectedIndex: Math.max(0, index) })
+  }
+
+  /**
+   * Resolve rows from the latest catalogs.
+   * @returns matches with effective shortcut keys.
+   */
+  getRows(): readonly PaletteRow[] {
+    return this.buildRows(this.store.getSnapshot())
+  }
+
+  /** Republish rows after the Host catalog or locale changes. */
+  refreshRows(): void {
+    const state = this.store.getSnapshot()
+    if (state.open) this.publish(state, state.rows[state.selectedIndex]?.id)
+  }
+
+  private buildRows(state: CommandPaletteState): readonly PaletteRow[] {
+    const t: PaletteTranslate = this.ctx.locale.bind(NS)
+    const pool = new Map<string, PaletteItem>()
+    const add = (item: PaletteItem): void => { pool.set(item.id, item) }
+    createBuiltinItems(this.host, t).forEach(add)
+    this.items.forEach(add)
+    for (const provider of this.providers) provider().forEach(add)
+    const { filter, text } = parseQuery(state.query, state.filter)
+    const sessions = text !== '' && (filter === 'all' || filter === 'search') ? searchSessions(this.host, text, t) : []
+    const matches = [...sessions, ...state.searchResults].filter(item => item.available?.() !== false)
+    return filterItems([...pool.values()], matches, state.filter, state.query)
+      .map(item => ({ ...item, keys: item.shortcutId === undefined ? [] : this.host.shortcutKeys?.(item.shortcutId) ?? [] }))
+  }
+
+  /**
+   * Close the palette and run the row at an index. A failure reopens the palette with the
+   * previous query and a notice instead of discarding the input.
+   * @param index - row index in the current list.
+   */
+  async selectIndex(index: number): Promise<void> {
+    const row = this.store.getSnapshot().rows[index]
+    if (row !== undefined) await this.selectItem(row.id)
+  }
+
+  /**
+   * Resolve a visible row by identity against the current catalog before invoking it.
+   * @param id - identity of the row the user selected.
+   */
+  async selectItem(id: string): Promise<void> {
+    const before = this.store.getSnapshot()
+    if (!before.open) return
+    const row = this.getRows().find(item => item.id === id)
+    if (row === undefined) return
+    this.close()
+    const presentation = this.presentation
+    try {
+      await row.onSelect()
+    } catch {
+      // The operation can finish after another palette has opened or the plugin has unloaded.
+      if (this.presentation !== presentation) return
+      this.open({ filter: before.filter, query: before.query })
+      this.store.set({ ...this.store.getSnapshot(), runFailed: true })
+    }
+  }
+
+  /** Run the highlighted row. */
+  async executeCurrent(): Promise<void> {
+    await this.selectIndex(this.store.getSnapshot().selectedIndex)
+  }
+
+  /**
+   * Subscribe to state changes.
+   * @param listener - change callback.
+   * @returns unsubscribe function.
+   */
+  subscribe(listener: () => void): () => void {
+    return this.store.subscribe(listener)
+  }
+
+  /**
+   * Read the current presentation.
+   * @returns the current immutable state.
+   */
+  getSnapshot(): CommandPaletteView {
+    return this.store.getSnapshot()
+  }
+
+  private publish(state: CommandPaletteState, selectedId?: string): void {
+    const rows = state.open ? this.buildRows(state) : []
+    const selectedIndex = selectedId === undefined
+      ? state.selectedIndex
+      : Math.max(0, rows.findIndex(item => item.id === selectedId))
+    this.store.set({ ...state, rows, selectedIndex, searchResults: state.searchResults.filter(item => item.available?.() !== false) })
+  }
+
+  /** Withdraw old results and search again with the current query and section. */
+  refreshSearch(): void {
+    const state = this.store.getSnapshot()
+    if (state.open) this.updateSearch(state, state.rows[state.selectedIndex]?.id)
+  }
+
+  private updateSearch(state: CommandPaletteState, selectedId?: string): void {
+    this.search.abort()
+    const controller = new AbortController()
+    this.search = controller
+    const { filter, text } = parseQuery(state.query, state.filter)
+    const searching = state.open && text !== '' && (filter === 'all' || filter === 'search') && this.sources.size > 0
+    this.publish({ ...state, searchResults: [], searching, failedSources: 0 }, selectedId)
+    if (searching) void this.runSearch(text, controller)
+  }
+
+  private async runSearch(text: string, controller: AbortController): Promise<void> {
+    const settled = await Promise.allSettled([...this.sources].map(async source => source.search(text, controller.signal)))
+    if (controller.signal.aborted) return
+    const found = settled.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+    const failed = settled.filter(result => result.status === 'rejected').length
+    const state = this.store.getSnapshot()
+    this.publish({ ...state, searchResults: found, searching: false, failedSources: failed }, state.rows[state.selectedIndex]?.id)
+  }
+}
+
+/**
+ * Bind the shell overlay to the plugin's observable state and actions.
+ * @param service - plugin-owned palette state.
+ * @returns injections shared by all mounts of the overlay.
+ */
+export function paletteOverlay(service: CommandPaletteService): CommandPaletteInjected {
+  return {
+    hooks: { palette: { subscribe: listener => service.subscribe(listener), getSnapshot: () => service.getSnapshot() } },
+    close: () => { service.close() },
+    setQuery: (query) => { service.setQuery(query) },
+    setFilter: (filter) => { service.setFilter(filter) },
+    setSelectedIndex: (index) => { service.setSelectedIndex(index) },
+    selectItem: id => service.selectItem(id),
+  }
+}

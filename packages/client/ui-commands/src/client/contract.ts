@@ -5,6 +5,7 @@
  */
 import type { ComponentType } from 'react'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { ClientSessionContext } from '@moonweaveai/dsh-client-ui-input-trigger/client'
 import type { IconProps } from '@moonweaveai/dsh-client-ui-primitives'
 
@@ -131,6 +132,15 @@ export interface CommandDecoration {
   readonly ui: CommandUiSpec
 }
 
+/** Display fields and invocation target for a registered client command. */
+export interface PaletteCommand {
+  readonly name: string
+  readonly label: string
+  readonly description?: string
+  readonly kind: CommandUiSpec['kind']
+  readonly sessionId: SessionId
+}
+
 /** The `ctx.commandUi` service face visible to business packages. */
 export interface CommandUiContract {
   /**
@@ -138,6 +148,24 @@ export interface CommandUiContract {
    * names throw at registration.
    */
   register(contribution: CommandContribution): () => void
+  /**
+   * Observe additions and removals in the client contribution registry.
+   * @param listener - notified after a registry change.
+   * @returns observer disposer.
+   */
+  subscribeContributions(listener: () => void): () => void
+  /**
+   * List registered client contributions available to the retained main Session.
+   * @returns display fields and target for each eligible contribution.
+   */
+  paletteCommands(): readonly PaletteCommand[]
+  /**
+   * Invoke an eligible contribution without consuming a composer token.
+   * @param name - registered command name without the leading slash.
+   * @param sessionId - main Session for which the palette displayed the command.
+   * @returns true if the same Session and command are still eligible and invocation began.
+   */
+  runPaletteCommand(name: string, sessionId: SessionId): boolean
   /**
    * Hang a bare-invocation decoration on one host command; effect disposer.
    * Duplicate names throw at registration.

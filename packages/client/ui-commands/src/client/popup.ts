@@ -134,7 +134,7 @@ interface OpenBinding<TCtx> {
   readonly command: string
   readonly spec: PopupSpec<TCtx>
   readonly context: TCtx
-  readonly segment: TokenSegment
+  readonly segment: TokenSegment | undefined
   readonly abort: AbortController
 }
 
@@ -166,9 +166,9 @@ export class PopupSelectController<TCtx = unknown> {
    * @param command - command name the shell serves.
    * @param spec - the registered popupSelect spec.
    * @param context - open-time context snapshot, handed verbatim to options/onSelect.
-   * @param segment - open-time token segment snapshot for post-select consumption.
+   * @param segment - composer token for post-select consumption; absent for external invocation.
    */
-  open(command: string, spec: PopupSpec<TCtx>, context: TCtx, segment: TokenSegment): void {
+  open(command: string, spec: PopupSpec<TCtx>, context: TCtx, segment?: TokenSegment): void {
     const searchLabels = spec.searchLabels?.() ?? null
     this.binding?.abort.abort()
     const binding: OpenBinding<TCtx> = { command, spec, context, segment, abort: new AbortController() }
@@ -302,7 +302,7 @@ export class PopupSelectController<TCtx = unknown> {
       return
     }
     if (this.binding !== binding) return // late success: no state write, no consumption
-    this.deps.consume(binding.segment)
+    if (binding.segment !== undefined) this.deps.consume(binding.segment)
     this.binding = null
     this.state.set(CLOSED)
     this.deps.focusComposer()

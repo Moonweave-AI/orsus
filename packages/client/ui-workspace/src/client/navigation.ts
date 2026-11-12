@@ -23,6 +23,7 @@ import type { DraftInitializationOptions } from '@moonweaveai/dsh-client-ui-conv
 import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { SessionHierarchyRegistry } from './session-hierarchy.ts'
+import { createWorkspaceShortcutControls } from './shortcuts.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
 
 interface MainSelection {
@@ -40,6 +41,14 @@ export interface StartSessionOptions extends DraftInitializationOptions {
 export interface UiWorkspace {
   /** Domain-owned, authorized sidebar group paths. */
   readonly sessionHierarchy: SessionHierarchyRegistry
+  /**
+   * Use an optional palette for the existing Session search shortcut.
+   * The workspace search button continues to open workspace search.
+   * @param launch - open or close the palette for the current keypress.
+   * @returns disposer restoring the workspace search shortcut action.
+   * @throws when a launcher is already registered.
+   */
+  registerSearchLauncher(launch: () => void): () => void
   /**
    * Select a Session and show its Conversation as one UI navigation action.
    * @param target - known Session identity or durable direct-parent subagent address to display.
@@ -154,6 +163,13 @@ export class DirectoryBrowseError extends Error {
 /** Implements Workspace archive and directory UI operations. */
 class UiWorkspaceService extends Service implements UiWorkspace {
   readonly sessionHierarchy: SessionHierarchyRegistry = new SessionHierarchyRegistry()
+  /** Shortcut requests consumed by the workspace browser and shortcut resolver. */
+  readonly shortcutControls: ReturnType<typeof createWorkspaceShortcutControls> = createWorkspaceShortcutControls()
+
+  registerSearchLauncher(launch: () => void): () => void {
+    return this.shortcutControls.registerSearchLauncher(launch)
+  }
+
   /** The latest in-flight connection per Workspace; a request joins it only when both name the same preset. */
   private readonly connecting = new Map<WorkspaceId, {
     readonly agentPreset: string | undefined

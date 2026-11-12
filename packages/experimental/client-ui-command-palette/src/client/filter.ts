@@ -1,0 +1,70 @@
+/** Query parsing, section filtering, and ranking for the command palette. */
+
+import { rankByName } from '@moonweaveai/dsh-client-ui-primitives'
+import { PALETTE_SECTIONS } from './types.ts'
+import type { PaletteFilter, PaletteItem, PaletteSection } from './types.ts'
+
+/** Query with an optional leading section prefix resolved. */
+export interface ParsedQuery {
+  /** Section constraint from the prefix, otherwise the active pill. */
+  readonly filter: PaletteFilter
+  /** Query text without the prefix. */
+  readonly text: string
+}
+
+const PREFIXES: Readonly<Record<string, PaletteSection>> = {
+  '#': 'navigate',
+  '+': 'create',
+  '>': 'commands',
+  '?': 'search',
+}
+
+/**
+ * Resolve a leading `#`, `+`, `>` or `?` into a section constraint.
+ * @param query - raw input text.
+ * @param active - filter pill in effect without a prefix.
+ * @returns effective filter and the remaining text.
+ */
+export function parseQuery(query: string, active: PaletteFilter): ParsedQuery {
+  const trimmed = query.trimStart()
+  const section = Object.hasOwn(PREFIXES, trimmed.charAt(0)) ? PREFIXES[trimmed.charAt(0)] : undefined
+  if (section !== undefined) return { filter: section, text: trimmed.slice(1).trim() }
+  return { filter: active, text: query.trim() }
+}
+
+interface Candidate {
+  readonly name: string
+  readonly label: string
+  readonly item: PaletteItem
+}
+
+/**
+ * Select and rank items for the active filter and query, grouped in section order.
+ * Search results bypass text ranking because their source already matched them.
+ * @param items - static and provided items.
+ * @param results - items returned by search sources.
+ * @param filter - active filter pill.
+ * @param query - raw input text.
+ * @returns matching items, sections in display order and ranked within each.
+ */
+export function filterItems(
+  items: readonly PaletteItem[],
+  results: readonly PaletteItem[],
+  filter: PaletteFilter,
+  query: string,
+): readonly PaletteItem[] {
+  const parsed = parseQuery(query, filter)
+  const inFilter = (item: PaletteItem): boolean => parsed.filter === 'all' || item.section === parsed.filter
+  const local = items.filter(item => (item.section !== 'search' || parsed.text !== '') && inFilter(item))
+  const candidates: Candidate[] = local.flatMap(item => [
+    { name: item.title, label: item.description ?? '', item },
+    ...(item.keywords ?? []).map(name => ({ name, label: item.title, item })),
+  ])
+  const ranked = parsed.text === '' ? local : [...new Set(rankByName(candidates, parsed.text).map(c => c.item))]
+  const found = new Map(results.map(item => [item.id, { ...item, section: 'search' as const }]))
+  const all = [
+    ...ranked.filter(item => item.section !== 'search' || !found.has(item.id)),
+    ...[...found.values()].filter(inFilter),
+  ]
+  return PALETTE_SECTIONS.flatMap(section => all.filter(item => item.section === section))
+}

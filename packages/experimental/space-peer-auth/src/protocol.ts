@@ -1,12 +1,39 @@
 /** Shared route names for Space-scoped unary Remote calls. */
 
-/** Exact Remote endpoints a Space peer can invoke through this carrier. */
+import type { Branded } from '@moonweaveai/dsh-brand'
+
+/** Resident profile endpoints that require a verified Space peer. */
 export const residentProfileEndpoints = [
   'residentProfile/getProfile',
   'residentProfile/listFacts',
   'residentProfile/correctFact',
   'residentProfile/draftCharter',
 ] as const
+
+/** Unary search over pages available to the current verified Space member. */
+export const spaceMemberSearchEndpoint = 'spaceMemberSearch/search'
+
+/** Exact unary routes that can carry a verified Space proof. */
+export const spacePeerUnaryEndpoints = [...residentProfileEndpoints, spaceMemberSearchEndpoint] as const
+
+/** Maximum query size measured in UTF-16 code units. */
+export const spaceMemberSearchQueryLimit = 500
+
+/** Maximum number of page identities returned by one search. */
+export const spaceMemberSearchResultLimit = 8
+
+/** Existing Space page identity returned by authorized member search. */
+export type SpaceMemberSearchPageId = Branded<'SpacePageId'>
+
+/** Request addressed to the Space on the bound connection. */
+export interface SpaceMemberSearchRequest {
+  readonly query: string
+}
+
+/** Authorized page identities ranked by the existing Space search. */
+export interface SpaceMemberSearchResult {
+  readonly pageIds: readonly SpaceMemberSearchPageId[]
+}
 
 /** Exact route that exchanges a Space login for a connection proof. */
 export const spacePeerBindRoute = '/api/space-peer.bind'

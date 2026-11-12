@@ -31,7 +31,7 @@ kind: "package-reference"
 - name: '@moonweaveai/dsh-experimental-space-peer-auth'
 ```
 
-Client 使用 Space 登录返回的令牌，调用 `@moonweaveai/dsh-experimental-space-peer-auth/client` 的 `bindSpacePeer(connection, token, signal)`。让 signal 随当前选中身份生效，在退出登录、切换身份或释放 Client 时中止。返回的异步函数也可释放绑定。如果释放请求未能到达 Host，Client 授权仍在本地结束，Host 授权则在原始登录过期时结束。
+挂载 Space 界面后，密码登录和 SAML 登录会通过本包的可选 Client 提供器交换 Host 登录令牌。Client 只为当前空间、成员和 Connection 代际保留绑定。重新登录、退出登录、切换空间、断开连接或卸载插件都会结束本地授权并清除当前成员身份。如果释放请求未能到达 Host，绑定仍随原始登录过期。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现
@@ -39,7 +39,7 @@ Client 使用 Space 登录返回的令牌，调用 `@moonweaveai/dsh-experimenta
 <details>
 <summary>实现细节</summary>
 
-[Host 适配器](src/index.ts) 用登录换取独立 Peer 和连接凭据。Host 保存连接凭据与登录令牌的哈希值。[Client 适配器](src/client/index.ts) 仅在当前身份的内存中保留连接凭据，并且只通过精确路由或档案 RPC 的请求头发送。档案方法的请求体承载业务参数。档案控制器通过 `verifiedSpaceMember(invocation.peer)` 读取有效 Space 成员，并按当前身份页权限判断访问。Host 在内存中将此身份与确切的 Peer 实例关联。会话 principal 使用其现有声明类型。
+[Host 适配器](src/index.ts) 用登录换取独立 Peer 和连接凭据。Host 保存连接凭据与登录令牌的哈希值。[Client 适配器](src/client/index.ts) 仅在当前身份的内存中保留连接凭据，并且只通过精确路由或档案 RPC 的请求头发送。档案方法的请求体承载业务参数。空间搜索只接收查询，并按已绑定成员的当前权限返回最多八个普通页面标识。Host 沿用 Space 注册表的搜索，并读取成员当前有权查看的版本以匹配正文。档案控制器通过 `verifiedSpaceMember(invocation.peer)` 读取有效 Space 成员，并按当前身份页权限判断访问。Host 在内存中将此身份与确切的 Peer 实例关联。会话 principal 使用其现有声明类型。
 
 Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Worker 通道通过各自的入站适配器交付这些请求。浏览器开发者工具可以显示浏览器自身的请求。
 
