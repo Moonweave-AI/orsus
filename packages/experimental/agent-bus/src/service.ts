@@ -227,7 +227,7 @@ export class AgentBus implements AgentBusService {
         this.causes.set(session.id, {
           envelopeId: source.envelopeId,
           threadId: source.threadId,
-          turn: this.openTurn.get(session.id),
+          turn: bindCauseTurn(this.openTurn.get(session.id), this.causes.get(session.id)),
         })
       } else {
         this.causes.delete(session.id)
@@ -517,6 +517,18 @@ export class AgentBus implements AgentBusService {
       }
     }
   }
+}
+
+/**
+ * Bind a new envelope to an already-open turn only when that turn is not already
+ * charged to a previous envelope. A leftover open turn waits for the next `turn/start`.
+ * @param openTurn - current session turn from the last `turn/start`, if any.
+ * @param previous - cause already bound on this session, if any.
+ * @returns the turn to charge, or `undefined` until the next `turn/start`.
+ */
+function bindCauseTurn(openTurn: number | undefined, previous: OpenCause | undefined): number | undefined {
+  if (previous !== undefined && previous.turn === openTurn) return undefined
+  return openTurn
 }
 
 /**

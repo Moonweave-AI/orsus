@@ -453,6 +453,29 @@ describe('agent bus', () => {
     expect(harness.bus.thread(other.id)).toMatchObject({ state: 'frozen', frozenReason: 'hold', tokensUsed: 9 })
   })
 
+  it('charges a later envelope on a reused bus session and can freeze the thread', async () => {
+    const harness = await setup({ config: { perThreadTokenBudget: 5 } })
+    const thread = await harness.bus.openThread(harness.agentA, {
+      topic: 'reuse', participants: [harness.agentA, harness.agentB], budgetRef: 'budget',
+    })
+    const first = await harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content: 'one', threadId: thread.id })
+    const session = sessionOf(harness.agentB.resident)
+    await harness.bus.observe({ id: session }, busUser(first.envelope, 1))
+    await harness.bus.observe({ id: session }, turnStart(1, 2))
+    await harness.bus.observe({ id: session }, assistant(1, 0, 3, { inputTokens: 1, outputTokens: 1, totalTokens: 2 }))
+    expect(harness.bus.thread(thread.id)?.tokensUsed).toBe(2)
+    const second = await harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content: 'two', threadId: thread.id })
+    await harness.bus.observe({ id: session }, busUser(second.envelope, 4))
+    await harness.bus.observe({ id: session }, assistant(1, 1, 5, { inputTokens: 9, outputTokens: 0, totalTokens: 9 }))
+    expect(harness.bus.thread(thread.id)?.tokensUsed).toBe(2)
+    await harness.bus.observe({ id: session }, turnStart(2, 6))
+    await harness.bus.observe({ id: session }, assistant(2, 0, 7, { inputTokens: 2, outputTokens: 2, totalTokens: 4 }))
+    expect(harness.bus.thread(thread.id)).toMatchObject({ state: 'frozen', tokensUsed: 6, frozenReason: 'budget' })
+    const envelopes = harness.bus.read(thread.id, harness.agentA).envelopes
+    expect(envelopes[0]?.delivery.charges).toEqual([{ sessionId: session, turn: 1, step: 0, tokens: 2 }])
+    expect(envelopes[1]?.delivery.charges).toEqual([{ sessionId: session, turn: 2, step: 0, tokens: 4 }])
+  })
+
   it('ignores a cause that does not address the sender and rejects a mismatched thread', async () => {
     const harness = await setup({ bindings: true })
     const thread = await harness.bus.openThread(harness.agentA, {

@@ -357,6 +357,7 @@ export interface AgentBusService {
   /**
    * Record one committed session event. The plugin registers this on `session/event`.
    * Token charges apply when the turn's user message source is `bus_envelope`.
+   * A later envelope on a session that already has an open turn binds the next `turn/start`.
    * @param session - session that appended the event.
    * @param event - the appended event.
    */
