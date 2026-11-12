@@ -141,6 +141,39 @@ it('filters private activity before paging over mounted-file and page targets', 
   expect(second.nextCursor).toBeNull()
 })
 
+it('exposes an activity origin only to viewers accepted by a registered reader and keeps it after reopening storage', async () => {
+  const pool = new MemoryMediaPool()
+  const { ctx, registry } = await open(pool)
+  const space = await registry.createSpace('Origin activity')
+  const reader = await registry.inviteMember(space.id, 'owner', 'Reader', 'member', 'reader-fixture-password')
+  const other = await registry.inviteMember(space.id, 'owner', 'Other', 'member', 'other-fixture-password')
+  const origin = { kind: 'resident-ledger' as const, entryId: 'ledger-1', sessionId: 'session-1', eventId: 'event-7' }
+  await registry.recordTeamActivity(space.id, 'owner', 'resident-action', null, 'Agent action', origin)
+  await registry.recordTeamActivity(space.id, 'owner', 'plain-action', null, 'No origin')
+  const read = (actorId: string) => registry.teamActivity({ spaceId: space.id, actorId, limit: 10, cursor: null }).items
+  expect(read(reader.principalId).every(item => !('origin' in item))).toBe(true)
+
+  const calls: string[] = []
+  const dispose = registry.registerActivityOriginAccess((seen, viewer) => {
+    calls.push(`${seen.entryId}:${viewer.spaceId === space.id}:${viewer.actorId}`)
+    return viewer.actorId === reader.principalId
+  })
+  expect(read(reader.principalId).find(item => item.action === 'resident-action')?.origin).toEqual(origin)
+  expect(read(reader.principalId).find(item => item.action === 'plain-action')).not.toHaveProperty('origin')
+  expect(read(other.principalId).every(item => !('origin' in item))).toBe(true)
+  expect(calls).toContain(`ledger-1:true:${reader.principalId}`)
+
+  await ctx.fiber.dispose()
+  const { registry: restored } = await open(pool)
+  const restoredDispose = restored.registerActivityOriginAccess(() => true)
+  expect(restored.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 10, cursor: null }).items
+    .find(item => item.action === 'resident-action')?.origin).toEqual(origin)
+  restoredDispose()
+  expect(restored.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 10, cursor: null }).items
+    .every(item => !('origin' in item))).toBe(true)
+  dispose()
+})
+
 it('cancels an authorized draft with no saved agreement and retains its reason after reopening storage', async () => {
   const pool = new MemoryMediaPool()
   const { ctx, registry } = await open(pool)

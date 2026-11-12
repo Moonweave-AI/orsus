@@ -18,7 +18,7 @@ export type { ProjectApplyRequest, ProjectFields, ProjectOverview, ProjectRecord
 export { projectResourceRef, structuredPlan } from './workstreams.ts'
 import { parseContentReferenceLink } from './references.ts'
 
-import type { RecordExecutionSnapshot, PageVisitRecord, AgentRecord, AssignmentRecord, AuditRecord, BlockStyleRecord, CheckReportRecord, CommentRecord, ConflictRecord, CursorRecord, DependencyRecord, GrantRecord, MemberRecord, MountRecord, NoticeRecord, PageRecord, PreviewRecord, PrincipalRecord, ProjectionRecord, PropertyValueRecord, RevisionRecord, SpaceRecord, ReceiptRecord, RunRecord, AcceptanceRecord, TriggerRecord, WorkSetRecord, CitationRecord, DatabaseRecord, ViewRecord, PlanItemRecord, CredentialRecord, PageMetaRecord, TaskMetaRecord } from './spec.ts'
+import type { ActivityOrigin, RecordExecutionSnapshot, PageVisitRecord, AgentRecord, AssignmentRecord, AuditRecord, BlockStyleRecord, CheckReportRecord, CommentRecord, ConflictRecord, CursorRecord, DependencyRecord, GrantRecord, MemberRecord, MountRecord, NoticeRecord, PageRecord, PreviewRecord, PrincipalRecord, ProjectionRecord, PropertyValueRecord, RevisionRecord, SpaceRecord, ReceiptRecord, RunRecord, AcceptanceRecord, TriggerRecord, WorkSetRecord, CitationRecord, DatabaseRecord, ViewRecord, PlanItemRecord, CredentialRecord, PageMetaRecord, TaskMetaRecord } from './spec.ts'
 import type { DetailedBuckets, TaskBuckets, TaskProgress } from './tasks.ts'
 import type { TaskAcceptanceState, TaskHistoricalAcceptanceState, TaskWorkingCopyDrift } from './task-acceptance.ts'
 export type { TaskAcceptanceState, TaskAcceptanceReason, TaskHistoricalAcceptanceState, TaskWorkingCopyDrift } from './task-acceptance.ts'
@@ -33,7 +33,7 @@ export type {
   ReferenceRecord, RevisionRecord, SpaceRecord, SpaceSettings,
   ReceiptRecord, RunRecord, RecordExecutionSnapshot, AcceptanceRecord, WorkSetRecord, CitationRecord, CursorRecord,
   TriggerRecord, DependencyRecord, CheckReportRecord,
-  PageVisitRecord, NoticeRecord, BlockStyleRecord, AssignmentRecord, AuditRecord,
+  PageVisitRecord, NoticeRecord, BlockStyleRecord, AssignmentRecord, AuditRecord, ActivityOrigin,
   DatabaseRecord, ViewRecord, PlanItemRecord, CredentialRecord, PageMetaRecord, TaskMetaRecord,
 } from './spec.ts'
 export type { DetailedBuckets, TaskBuckets, TaskProgress, TaskStatus } from './tasks.ts'
@@ -305,7 +305,20 @@ export interface TeamActivity {
   readonly at: string
   readonly detail: string
   readonly target: { readonly pageId: string; readonly title: string; readonly kind: 'page' | 'project-file'; readonly relativePath: string | null } | null
+  /**
+   * Resident ledger entry and Session event that caused an Agent action. Present only when the producer recorded it and a
+   * registered {@link ActivityOriginAccess} reader accepted the viewer at read time; absent otherwise.
+   */
+  readonly origin?: ActivityOrigin
 }
+
+/**
+ * Read-time access check for the ledger entry and Session behind a {@link TeamActivity} origin.
+ * @param origin - producer association stored on the activity row.
+ * @param viewer - active member reading the activity and the Space the row belongs to.
+ * @returns true when the viewer may read both the ledger entry and, when present, its Session.
+ */
+export type ActivityOriginAccess = (origin: ActivityOrigin, viewer: { readonly spaceId: string; readonly actorId: string }) => boolean
 
 /** A page of durable activity, newest first. */
 export interface TeamActivityPage {

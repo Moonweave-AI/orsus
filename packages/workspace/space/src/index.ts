@@ -81,6 +81,7 @@ import {
   type NoticeRecord,
   type SearchIndexRecord,
   type AuditRecord,
+  type ActivityOrigin,
   type LeaseRecord,
   type AssignmentRecord,
   type BlockStyleRecord,
@@ -101,7 +102,7 @@ import { databaseSystemFields } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
-  PageRevisionsPage, TeamMessageRequest, TeamActivityPage, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
+  PageRevisionsPage, TeamMessageRequest, TeamActivityPage, ActivityOriginAccess, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
 
 export type { AgentAvatar, AgentRecord, BlobRecord, CommentRecord, GrantRecord, MemberRecord, PageRecord, RevisionRecord,
   SpaceRecord } from './spec.ts'
@@ -405,6 +406,7 @@ export default class SpaceRegistry extends Service {
   private runs?: KvTable<string, RunRecord>
   private acceptances?: KvTable<string, AcceptanceRecord>
   private readonly acceptanceBaselines = new Set<TaskAcceptanceBaselineResolver>()
+  private readonly activityOriginReaders = new Set<ActivityOriginAccess>()
   private readonly viewKinds = new ViewKindRegistry()
   private planItems?: KvTable<string, PlanItemRecord>
   private dependencies?: KvTable<string, DependencyRecord>
@@ -1869,7 +1871,10 @@ export default class SpaceRegistry extends Service {
     const page = rows.slice(start, start + request.limit)
     const items = page.map((row) => {
       const target = row.pageId === null ? undefined : allowed.get(row.pageId)
-      return { id: row.id, actorId: row.actorId, actorName: principals.get(row.actorId) ?? row.actorId,
+      const viewer = { spaceId: request.spaceId, actorId: request.actorId }
+      const stored = row.origin
+      const origin = stored !== undefined && [...this.activityOriginReaders].some(read => read(stored, viewer)) ? { origin: stored } : {}
+      return { ...origin, id: row.id, actorId: row.actorId, actorName: principals.get(row.actorId) ?? row.actorId,
         action: row.action, at: row.at, detail: row.detail,
         target: target === undefined ? null : { pageId: target.id, title: target.title,
           kind: target.bodyKind === 'mount-file' ? 'project-file' as const : 'page' as const, relativePath: target.mountRelativePath } }
@@ -1898,11 +1903,17 @@ export default class SpaceRegistry extends Service {
    * @param action - stable operation name.
    * @param pageId - affected page, or null for member configuration.
    * @param detail - concrete operation details.
+   * @param origin - resident ledger entry and Session event that caused an Agent action;
+   *   readers see it only through a registered {@link ActivityOriginAccess}.
    */
-  async recordTeamActivity(spaceId: string, actorId: string, action: string, pageId: string | null, detail: string): Promise<void> {
+  async recordTeamActivity(
+    spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin,
+  ): Promise<void> {
     this.requireSpace(spaceId)
     if (pageId !== null && this.requirePage(pageId).spaceId !== spaceId) throw new SpaceStateError('page/forbidden', 'activity target belongs to another space')
-    await this.requireAudits().put(randomUUID(), { spaceId, actorId, action, pageId, detail, at: new Date().toISOString() })
+    await this.requireAudits().put(randomUUID(), {
+      spaceId, actorId, action, pageId, detail, at: new Date().toISOString(), ...origin === undefined ? {} : { origin },
+    })
     this.changed(spaceId, 'team-activity')
   }
 
@@ -4989,6 +5000,18 @@ export default class SpaceRegistry extends Service {
       this.acceptanceBaselines.delete(resolver)
       for (const [spaceId] of this.requireSpaces().entries()) this.changed(spaceId, 'acceptance-baseline')
     }
+  }
+
+  /**
+   * Register the read-time check that lets activity rows expose their resident ledger entry and Session event.
+   * Without a registered reader every origin is omitted; with several, one acceptance suffices.
+   * A reader that throws fails the activity read.
+   * @param reader - access check owned by the ledger producer.
+   * @returns disposer that removes the reader.
+   */
+  registerActivityOriginAccess(reader: ActivityOriginAccess): () => void {
+    this.activityOriginReaders.add(reader)
+    return () => { this.activityOriginReaders.delete(reader) }
   }
 
   /**
