@@ -175,18 +175,16 @@ function AwaitingRow({ item, day, t }: { readonly item: HomeAwaitingItem; readon
 
 function ResidentRow({ resident, t }: { readonly resident: HomeResident; readonly t: HomeTranslate }): ReactNode {
   return (
-    <li className={css.row}>
+    <li className={css.person}>
       <p className={css.title}>
         <span>{resident.name}</span>
         <span className={css.role}>{resident.role}</span>
       </p>
-      <p className={css.meter}>
-        <span className={css.status} data-heartbeat={resident.heartbeat}>
-          <StateDot state={DOT[resident.heartbeat]} />
-          <span>{resident.warning === undefined ? t(`agents.heartbeat.${resident.heartbeat}`) : t(`agents.warning.${resident.warning}`)}</span>
-        </span>
-        <Budget resident={resident} t={t} />
-      </p>
+      <span className={css.status} data-heartbeat={resident.heartbeat}>
+        <StateDot state={DOT[resident.heartbeat]} />
+        <span>{resident.warning === undefined ? t(`agents.heartbeat.${resident.heartbeat}`) : t(`agents.warning.${resident.warning}`)}</span>
+      </span>
+      <Budget resident={resident} t={t} />
     </li>
   )
 }

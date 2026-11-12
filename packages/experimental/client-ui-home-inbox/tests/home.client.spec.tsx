@@ -256,6 +256,7 @@ describe('column stylesheet', () => {
     expect(stylesheet).toContain('padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px))')
     expect(block('budget')).toContain('flex-flow: row nowrap')
     expect(block('amount')).toContain('white-space: nowrap')
+    expect(block('person')).toContain('grid-template-columns: minmax(0, 1fr) auto auto')
     expect(block('loading')).toContain('place-items: center')
     expect(stylesheet).not.toMatch(/font-weight:\s*(?:[6-9]00|[1-9]\d{3})/)
     expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)

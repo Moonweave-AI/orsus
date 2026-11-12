@@ -86,9 +86,10 @@ button.iconButton {
 
 .section {
   margin: 0 0 10px;
-  font-size: 14px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 18px;
 }
 
 .empty,
@@ -158,6 +159,18 @@ button.iconButton {
   font-weight: 400;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 16px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-md);
 }
 
 .late {
@@ -262,7 +275,20 @@ button.iconButton {
 }
 
 @media (hover: hover) {
-  .row:hover {
+  .row:hover,
+  .person:hover {
     background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+@media (max-width: 520px) {
+  .column {
+    padding-inline: 20px;
+    padding-bottom: 56px;
+  }
+
+  .person {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
   }
 }
