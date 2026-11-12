@@ -86,7 +86,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 
 ### Enforce policy on calls
 
-`ctx.tools.guard(guard)` registers a monotonic synchronous guard after the extensible `tools/pre-execute` waterfall: a returned reason denies the call, and no later listener can turn that denial back into permission. The pipeline's events give plugins more control — `tools/pre-execute` decides allow/deny/ask, `tools/execute` wraps dispatch for timeout or retry, `tools/post-execute` inspects or replaces the result, and `tools/result` observes the frozen final outcome.
+`ctx.tools.guard(guard)` checks a call after the extensible `tools/pre-execute` waterfall. `ctx.tools.guardBody(guard)` checks the resolved tool each time an around-dispatch wrapper delegates to the tool body. A reason from either guard prevents that invocation.
 
 A tool’s `projectContent` installs execution-prepared content before post-execute policies. Policies may still replace or block it; `finalizeContent` remains the final content transform after those policies.
 
@@ -106,7 +106,7 @@ This section explains how the package realizes the behavior above; the observabl
 
 ### Design concept
 
-The registry holds typed `ToolDefinition`s in scoped layers and projects them onto the model-facing `ToolSchema` set at request time — `output`, `execute`, `finalizeContent`, `timeoutMs`, and presentation callbacks never leak onto the wire. Every call runs a fixed pipeline: `tools/pre-execute` (extensible allow/deny/ask) → registered monotonic guards → `tools/execute` (around-dispatch wrappers) → `tools/post-execute` (inspect/replace, attach context) → definition-owned `finalizeContent` → the observe-only `tools/result` event. Only the `tools/execute` view may replace the required signal, and the registry re-fuses the caller signal before the body.
+The registry holds typed `ToolDefinition`s in scoped layers and projects them onto the model-facing `ToolSchema` set at request time — `output`, `execute`, `finalizeContent`, `timeoutMs`, and presentation callbacks never leak onto the wire. Every call runs a fixed pipeline: `tools/pre-execute` (extensible allow/deny/ask) → registered monotonic guards → `tools/execute` (around-dispatch wrappers) → body guards → tool body → `tools/post-execute` (inspect/replace, attach context) → definition-owned `finalizeContent` → the observe-only `tools/result` event. The call identity and frozen arguments stay fixed throughout the pipeline. Only the `tools/execute` view may replace the required signal, and the registry fuses it with the caller signal before checking body policy.
 
 ### Source map
 
@@ -138,7 +138,7 @@ Successful image-bearing subcall results become deferred user-message context wi
 <a id="extension-points"></a>
 ### Extension points
 
-Tool plugins call `ctx.tools.register()` and their schemas flow into prompt assembly automatically. `tools/pre-execute` is the reorderable allow/deny/ask gate; `ctx.tools.guard()` adds monotonic owner policy after it; `tools/execute` wraps normalized canonical dispatch for timeout, retry, or metrics; `tools/post-execute` may replace content or value, block with feedback, or attach ordered contexts; `tools/result` observes the immutable final outcome. MCP servers discover tools and register them with the server's schemas.
+Tool plugins call `ctx.tools.register()` and their schemas flow into prompt assembly automatically. MCP servers discover tools and register them with the server's schemas. Use `tools/pre-execute` for decisions that may need approval, and `ctx.tools.guard()` for checks after those decisions. Use `ctx.tools.guardBody()` for synchronous policy that needs to see the resolved definition after wrapper waits. Around-dispatch wrappers still control the outcome they pass back. Use `tools/post-execute` to replace content or value, block with feedback, or attach ordered contexts. Use `tools/result` to observe the immutable final outcome.
 
 </details>
 

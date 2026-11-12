@@ -22,6 +22,9 @@
     },
     {
       "path": "../resident"
+    },
+    {
+      "path": "../autonomy"
     }
   ]
 }

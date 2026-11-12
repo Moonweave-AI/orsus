@@ -1048,11 +1048,33 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain.',
   },
   {
+    key: 'watchdog',
+    pkg: 'experimental-watchdog',
+    title: 'Watchdog control service',
+    mode: 'core',
+    note: 'Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps.',
+  },
+  {
     key: 'humanInbox',
     pkg: 'experimental-human-inbox',
     title: 'Human inbox service',
     mode: 'core',
     note: 'Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval.',
+  },
+  {
+    key: 'autonomy',
+    pkg: 'experimental-autonomy',
+    title: 'Resident tool authorization',
+    mode: 'core',
+    note: 'Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body.',
+  },
+  {
+    key: 'residentToolPolicy',
+    pkg: 'experimental-resident',
+    title: 'Resident tool policy seat',
+    mode: 'core',
+    consumers: ['experimental-autonomy'],
+    note: 'Holds the single body-time authorization delegate and denies bound resident calls while none is installed.',
   },
   {
     key: 'lsp',

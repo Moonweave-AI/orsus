@@ -1,0 +1,73 @@
+/**
+ * Typed autonomy failures and the codes of tool denials.
+ * @module @moonweaveai/dsh-experimental-autonomy/errors
+ */
+
+/** Base of every failure the autonomy plugin raises on purpose. */
+export abstract class AutonomyError extends Error {
+  /** Stable discriminant; switch on it instead of parsing `message`. */
+  abstract readonly code: string
+
+  /**
+   * @param message - display text naming the operation and the safe next step.
+   * @param options - standard error options.
+   */
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = new.target.name
+  }
+}
+
+/** A second inbox provider tried to register. The first stays active. */
+export class AutonomyInboxConflict extends AutonomyError {
+  readonly code = 'inbox-conflict'
+
+  constructor() {
+    super('An autonomy inbox provider is already registered; dispose it before registering another.')
+  }
+}
+
+/** A configured merge/deploy pattern is not a valid regular expression. Nothing was loaded. */
+export class AutonomyConfigInvalid extends AutonomyError {
+  readonly code = 'config-invalid'
+
+  /**
+   * @param pattern - the offending `mergeDeployPatterns` entry.
+   * @param cause - the `RegExp` syntax error.
+   */
+  constructor(readonly pattern: string, cause: unknown) {
+    super(`Invalid mergeDeployPatterns entry '${pattern}'; write a valid regular expression.`, { cause })
+  }
+}
+
+/** The resident plugin was loaded without `requireToolPolicy: true`, so no body-time policy seat exists. Nothing was loaded. */
+export class AutonomyPolicySeatMissing extends AutonomyError {
+  readonly code = 'policy-seat-missing'
+
+  constructor() {
+    super("Resident tool policy is not mounted; set 'requireToolPolicy: true' on the resident plugin so resident tool calls cannot run without autonomy.")
+  }
+}
+
+/** A deferred action or report has no human recipient. Nothing was posted. */
+export class AutonomyNoRecipient extends AutonomyError {
+  readonly code = 'no-recipient'
+
+  /** @param resident - resident whose charter escalation and the configured fallback name no human. */
+  constructor(readonly resident: string) {
+    super(`Resident '${resident}' has no human recipient; name a human in its charter escalation or set fallbackApprovers.`)
+  }
+}
+
+/** Why a resident's tool call did not run; carried as the tool error `code`. */
+export type AutonomyDenialCode =
+  | 'AUTONOMY_UNAVAILABLE'
+  | 'AUTONOMY_UNSUPPORTED'
+  | 'AUTONOMY_SCOPE_VIOLATION'
+  | 'AUTONOMY_L0'
+  | 'AUTONOMY_DRAFTED'
+  | 'AUTONOMY_DRAFT_FAILED'
+  | 'AUTONOMY_NO_INBOX'
+
+/** Tool error `name` of every autonomy denial. */
+export const AUTONOMY_DENIAL_NAME = 'AutonomyDenied'

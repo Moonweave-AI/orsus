@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/watchdog/README.md
+/:
+  en: 3c192dc16a15c03e
+  zh: 60981ddf2ed6309d
+/moonweaveai-dsh-experimental-watchdog:
+  en: 6795b4e6b80c1c86
+  zh: ca7ad9eacc2f8f06
+/moonweaveai-dsh-experimental-watchdog/summary:
+  en: 8b1be8a7724b9694
+  zh: ee48fb862402ca12
+/moonweaveai-dsh-experimental-watchdog/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-watchdog/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-watchdog/use-this-package/mount-the-host-side:
+  en: 3efab3bef5ea3d09
+  zh: dc978ec90f359468
+/moonweaveai-dsh-experimental-watchdog/use-this-package/run-the-monitor:
+  en: 8e4c734d0fdc4919
+  zh: 6c1e73d21cca92dc
+/moonweaveai-dsh-experimental-watchdog/use-this-package/host-service:
+  en: a81c3625e02a9cd3
+  zh: 54728b3899112a94
+/moonweaveai-dsh-experimental-watchdog/understand-the-implementation:
+  en: b33cd5ea1c018667
+  zh: 761b356d12a441fa
+/moonweaveai-dsh-experimental-watchdog/further-exploration:
+  en: 6816c48b1c4f6478
+  zh: afec31aa85613578
+/moonweaveai-dsh-experimental-watchdog/model-experience:
+  en: 858394e485ef656d
+  zh: c0b83697c8ff757f
+/moonweaveai-dsh-experimental-watchdog/model-experience/kv-cache-effect:
+  en: 2cdae4c699518514
+  zh: 244e04f7772d8d50
+/moonweaveai-dsh-experimental-watchdog/known-limitations-and-deferred-work:
+  en: c06a486c95dcab57
+  zh: a50d8f45587b0cb1
+/moonweaveai-dsh-experimental-watchdog/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: b23ea3e6cbd56734
