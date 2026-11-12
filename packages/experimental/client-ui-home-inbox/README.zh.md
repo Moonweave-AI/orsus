@@ -1,5 +1,5 @@
 ---
-description: "显示成员的首页和收件箱。首页读取任务、最新简报和常驻智能体状态。收件箱把事项分到四个分区，并通过人类收件箱作出决定，由该服务写入审计记录。"
+description: "显示成员的首页、收件箱和规划。首页读取任务、最新简报和常驻智能体状态。收件箱通过人类收件箱作出决定。规划把任务放到一天或一周上，并写入两个日期属性。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包添加首页和收件箱。每一页都是带侧边栏入口的 Web 主面板，并各有一个 Host 控制器。首页由 `home` Remote 命名空间提供。它是已登录 Space 成员的一列阅读页：已逾期和即将到期的任务与等待决定的收件箱条目共用一个列表，最新简报是正文，常驻智能体是带心跳状态和每日预算条的紧凑列表。首页只读取数据。收件箱由 `inbox` 命名空间提供，并负责对条目作出决定。
+本包添加首页、收件箱和规划。每一页都是带侧边栏入口的 Web 主面板，并各有一个 Host 控制器。首页在 `home` 下，是一列阅读页：到期任务和等待决定的事项、最新简报，以及常驻智能体预算。收件箱在 `inbox` 下，负责对条目作出决定。规划在 `planner` 下，显示一天或一周；把任务拖到某一小时会把这一小时写成两个日期属性。
 
 ## 目录
 
@@ -25,20 +25,23 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页和收件箱入口。浏览器部分等待 `remote.home` 和 `remote.inbox`，因此在对应控制器挂载之前，该页保持空闲。
+在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页、收件箱和规划入口。浏览器部分等待 `remote.home`、`remote.inbox` 和 `remote.planner`，因此在对应控制器挂载之前，该页保持空闲。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
   config:
     home:
       dueWindowHours: 24
+    planner:
+      blockStartPropertyId: prop_start
+      blockEndPropertyId: prop_end
 ```
 
-每次调用都需要通过 `space-peer-auth` 登录的 Space 成员。Host 拒绝其他调用方，页面提示成员先登录。`space-peer-auth` 已把 `home/getToday`、`inbox/list` 和 `inbox/decide` 列入其精确一元允许列表，因此已登录成员的证明可以到达首页和收件箱控制器。
+每次调用都需要通过 `space-peer-auth` 登录的 Space 成员。Host 拒绝其他调用方，页面提示成员先登录。`space-peer-auth` 已把 `home/getToday`、`inbox/list`、`inbox/decide`、`planner/getView` 和 `planner/place` 列入其精确一元允许列表，因此已登录成员的证明可以到达首页、收件箱和规划控制器。
 
 ### 配置
 
-所有字段可选，位于 `home` 下。
+所有字段都可选。首页字段位于 `home` 下。规划字段位于 `planner` 下。属性标识为空是合法配置，拖放会失败。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -48,6 +51,8 @@ kind: "package-reference"
 | `inboxScanLimit` | 500 | 每次扫描最多读取的收件箱条目数，按从新到旧顺序。更早的条目不会被考虑。 |
 | `ledgerReadLimit` | 1000 | 每个常驻智能体最多读取的职责台账记录数，用于今日计数和费用。 |
 | `budgetNearPercent` | 90 | 达到每日费用上限的该百分比时，常驻智能体显示接近预算的警告。 |
+| `planner.blockStartPropertyId` | 空 | 保存时间块开始时刻的日期属性标识，值为 ISO-8601 时刻。 |
+| `planner.blockEndPropertyId` | 空 | 保存时间块结束时刻的日期属性标识，值为 ISO-8601 时刻。 |
 
 ### 首页显示什么
 
@@ -78,6 +83,20 @@ kind: "package-reference"
 
 `list` 最多读取 `home.inboxScanLimit` 条事项，从新到旧，更早的事项被略去时页面会说明。`decide` 对每个标识调用一次 `ctx.humanInbox.decide`。该服务在写入新状态的同一事务中写入审计行。本页不另存一份审计记录。某一条被拒绝时，这一条留下失败结果，批次继续。空的、重复的或未知的决定会在调用收件箱之前被拒绝。
 
+### 规划显示什么
+
+规划与首页同一栏宽。标题在日视图是这一天，在周视图是周一到周日。未安排的任务在一个列表里。日程在日视图是一列小时，在周视图是七列。周视图在这一列内部横向滚动。把任务放到某一小时，会通过 `spaceRegistry.setProperty` 写入这一小时的开始和结束。文本是规范的 ISO-8601 时刻。两个属性标识来自 `planner.blockStartPropertyId` 和 `planner.blockEndPropertyId`。本页不创建属性定义，也不修改 `dueAt`。
+
+任务属于已登录成员、仍在进行、并且不是已完成、已取消、草稿或核验任务时才会列出。两个属性都是时刻且结束晚于开始时，任务画在开始所在的那一小时。其他情况留在未安排列表。智能体泳道列出成员所在 Space 中、成员可以阅读其人设页面的每个常驻智能体。一行显示章程的每日费用和令牌上限、今日记录的费用、打开的工作线程数，以及职责插件在挂载并给出正整数时的 `maxConcurrentThreads`。
+
+| 部分 | 来源与行为 |
+|---|---|
+| 时间块 | 配置中指名的开始和结束日期属性。拖放写入被放下的那一小时，以及一小时后的时刻。 |
+| 未安排 | 两个属性不是一对向前的时刻的任务。 |
+| 智能体容量 | 章程的 `dailyCostLimitUsd` 和 `dailyTokenLimit`、Host 本地零点以来的职责台账费用、打开的工作线程，以及 `maxConcurrentThreads`。 |
+
+配置的标识为空、任务上不存在，或类型不是 `date` 时，拖放在任何写入之前失败，页面显示 Space 的错误。开始和结束使用同一个标识时，在写入之前被拒绝，页面说明这个时间块无法保存。注册表要求确认时不会存储，页面会说明。`setProperty` 的拒绝，包括页面上显示的值已经过期，会显示该错误的消息。结束写入失败时，开始可能已经写入。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -86,7 +105,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-Host 入口 `apply` 为每个页面挂载一个控制器。首页控制器拥有 `home` 命名空间和 `getToday`。收件箱控制器拥有 `inbox` 命名空间以及 `list` 和 `decide`。两者都从 Space 同伴适配器提供的 `ctx.verifiedSpaceMember` 读取已验证的成员。`getToday` 从按该成员过滤的 Space 注册表快照、`ctx.humanInbox.list`、`ctx.residents`、职责台账、`ctx.duties.isPaused` 和活动 Agent 注册表组装视图，并且不改变状态。`decide` 对每个标识调用 `ctx.humanInbox.decide`；该服务追加审计行。浏览器部分渲染返回的视图，并把每个失败的调用映射为带重试按钮的本地化提示。
+Host 入口 `apply` 为每个页面挂载一个控制器。首页控制器拥有 `home` 命名空间和 `getToday`。收件箱控制器拥有 `inbox` 命名空间以及 `list` 和 `decide`。规划控制器拥有 `planner` 命名空间以及 `getView` 和 `place`。三者都从 Space 同伴适配器提供的 `ctx.verifiedSpaceMember` 读取已验证的成员。`getToday` 从按该成员过滤的 Space 注册表快照、`ctx.humanInbox.list`、`ctx.residents`、职责台账、`ctx.duties.isPaused` 和活动 Agent 注册表组装视图，并且不改变状态。`decide` 对每个标识调用 `ctx.humanInbox.decide`；该服务追加审计行。`place` 调用两次 `spaceRegistry.setProperty`，先写开始，再写结束。浏览器部分渲染返回的视图，并把每个失败的调用映射为带重试按钮的本地化提示。Space 的拒绝会带上该错误的消息。
 
 本包把 Host 和 Client 编译面分开。`src/home/types.ts` 中的传输类型没有值导入，两端共享；`src/home/controller.ts` 仅限 Host。包级文件（`src/index.ts`、`src/client/index.ts`、`package.json`、tsconfig 文件）由本包的每个页面共用；页面在自己的 `src/<page>*` 路径下添加文件，并在每个入口各加一次注册调用。
 
@@ -109,6 +128,14 @@ Host 入口 `apply` 为每个页面挂载一个控制器。首页控制器拥有
 | [`src/inbox/sections.ts`](src/inbox/sections.ts) | 分区放置，以及一种类接受哪个决定 |
 | [`src/inbox/model.ts`](src/inbox/model.ts) | 失败消息和头像字母 |
 | [`src/inbox/locales.ts`](src/inbox/locales.ts) | 英文与中文文案 |
+| [`src/planner/controller.ts`](src/planner/controller.ts) | 规划控制器：`getView` 与 `place` |
+| [`src/planner/types.ts`](src/planner/types.ts) | 传输类型和规划错误码 |
+| [`src/planner/schedule.ts`](src/planner/schedule.ts) | 时刻解析和本地周计算 |
+| [`src/planner/mount.ts`](src/planner/mount.ts) | 词典、主面板和侧边栏注册 |
+| [`src/planner/port.ts`](src/planner/port.ts) | `planner` Remote 命名空间的类型化视图 |
+| [`src/planner/Planner.tsx`](src/planner/Planner.tsx) | 页面组件 |
+| [`src/planner/model.ts`](src/planner/model.ts) | 标题、小时放置和失败消息 |
+| [`src/planner/locales.ts`](src/planner/locales.ts) | 英文与中文文案 |
 
 </details>
 
@@ -146,6 +173,8 @@ Host 入口 `apply` 为每个页面挂载一个控制器。首页控制器拥有
 - **首页不作出决定** — 首页不链接到决定视图。收件箱通过调用 `humanInbox.decide` 处理事项，并由该服务写入审计行。
 - **不能移到稍后** — 收件箱把 `section` 存成自由字符串，没有修改它的方法，也没有推迟方法。稍后只列出已经以 `later` 存储且仍未处理的事项。
 - **收件箱扫描** — 收件箱最多读取 `home.inboxScanLimit` 条事项，从新到旧。更早的事项会被略去。
+- **一小时的时间块** — 拖放保存被放下的那一小时，以及一小时后的时刻。更长的时间块会变成一小时。一周从浏览器时区的周一开始。在刷新之前，网格不会跟随收件箱或常驻智能体的变化。
+- **属性标识** — 本页不创建日期属性。标识为空、属性不存在，或属性类型不是 `date` 时，这一次拖放失败。职责插件未挂载时，没有并发上限。没有记录令牌用量，所以令牌上限没有预算条。本页没有例行事务。
 
 <a id="dev-note"></a>
 ### 开发备注

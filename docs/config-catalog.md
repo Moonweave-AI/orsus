@@ -1192,13 +1192,27 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
 
-- `source`: [`packages/experimental/client-ui-home-inbox/src/home/controller.ts:48`](../packages/experimental/client-ui-home-inbox/src/home/controller.ts)
+- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:24`](../packages/experimental/client-ui-home-inbox/src/index.ts)
 
 ```ts config-catalog
+/** Home tunables plus the two date property ids the planner writes. */
+export interface PluginConfig extends HomeControllerConfig {
+  /** Start and end date property ids. */
+  readonly planner: PlannerConfig
+}
+
 /** Plugin configuration after defaults are applied. */
 export interface HomeControllerConfig {
   /** Home page data tunables. */
   readonly home: HomeConfig
+}
+
+/** The two date property ids, as written under `planner` in the plugin configuration. */
+export interface PlannerConfig {
+  /** Property that stores the block start. An empty string means the id is not set. */
+  readonly blockStartPropertyId: string
+  /** Property that stores the block end. An empty string means the id is not set. */
+  readonly blockEndPropertyId: string
 }
 
 /** Tunables of the Home page data, set under `home` in the plugin configuration. */

@@ -11,7 +11,10 @@
     "src/home/types.ts",
     "src/inbox/controller.ts",
     "src/inbox/sections.ts",
-    "src/inbox/types.ts"
+    "src/inbox/types.ts",
+    "src/planner/controller.ts",
+    "src/planner/schedule.ts",
+    "src/planner/types.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

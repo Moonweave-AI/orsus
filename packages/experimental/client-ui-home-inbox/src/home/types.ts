@@ -109,6 +109,9 @@ export interface HomeView {
 /** Inbox wire types, re-exported from the package `./types` entry. */
 export type * from '../inbox/types.ts'
 
+/** Planner wire types, re-exported from the package `./types` entry. */
+export type * from '../planner/types.ts'
+
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call lacked a verified Space member Peer. */
