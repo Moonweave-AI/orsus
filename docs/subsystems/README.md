@@ -64,6 +64,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [webhook.md](webhook.md) | authenticated provider deliveries, arbitrary programmatic rules, and fire-and-forget Workspace Session creation |
 | [resident.md](resident.md) | resident agent identities: branded ids, `Charter` revisions, `ResidentView`, compare-and-set amendment, `ResidentService` |
 | [duty.md](duty.md) | duty admission: `TriggerEvent`/`TriggerSource`, the six-stage pipeline, `AdmissionDecision`, the `duty_ledger` domain, pause and resume |
+| [agent-bus.md](agent-bus.md) | agent bus: envelopes, threads, `bus_envelope` delivery, hop, pair rate, and token budget |
 | [watchdog.md](watchdog.md) | the restricted monitor control interface: `watchdog.*` methods, incidents, thread freezes and autonomy clamps |
 | [storage.md](storage.md) | the storage subsystem: the backend contract (`StorageBackend`), `StorageForms`, `DomainSpec`/`Domain`, `domain/changed` |
 | [workspace.md](workspace.md) | the workspace registry: `Workspace`/`WorkspaceId`, registration and resolution, the session `cwd` relationship |
