@@ -2734,6 +2734,111 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'org',
+    summary: 'Organization registry.',
+    description: 'Organization registry. The provider stores each record kind in its own domain. Consumers create circles, roles, and assignments, and run integrative decisions.',
+    methods: [
+      {
+        signature: 'createCircle(input: NewCircle): Promise<Circle>',
+        description: 'Store a circle and mint its coordinator role id. The role row is not written here.',
+        parameters: [{ name: 'input', description: 'name, purpose, responsibility labels, and optional parent.' }],
+        returns: 'the stored circle.',
+        throws: ['OrgInvalid when a required field is blank or a label is blank or repeated.', 'OrgCircleNotFound when `parent` does not name a circle.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'circle(id: CircleId): Circle | undefined',
+        description: 'Read one circle.',
+        parameters: [{ name: 'id', description: 'circle to read.' }],
+        returns: 'the circle, or `undefined` when none has that id.',
+        throws: ['OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'circles(): readonly Circle[]',
+        description: 'Read every circle in insertion order.',
+        parameters: [],
+        returns: 'the stored circles.',
+        throws: ['OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'createRole(input: NewRole): Promise<Role>',
+        description: 'Store a role in an existing circle.',
+        parameters: [{ name: 'input', description: 'circle, name, purpose, accountabilities, and optional id and template.' }],
+        returns: 'the stored role.',
+        throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgInvalid when a required field or template is blank, or an accountability is blank or repeated.', 'OrgRoleExists when `id` is already stored.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'role(id: RoleId): Role | undefined',
+        description: 'Read one role.',
+        parameters: [{ name: 'id', description: 'role to read.' }],
+        returns: 'the role, or `undefined` when none has that id.',
+        throws: ['OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'roles(circleId: CircleId): readonly Role[]',
+        description: 'Read the roles of one circle in insertion order.',
+        parameters: [{ name: 'circleId', description: 'circle whose roles to read.' }],
+        returns: 'the circle\'s roles.',
+        throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'assign(roleId: RoleId, member: MemberRef): Promise<Assignment>',
+        description: 'Open an assignment, closing any open assignment of the same role in the same write.',
+        parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member who fills it.' }],
+        returns: 'the open assignment.',
+        throws: ['OrgRoleNotFound when the role does not exist.', 'OrgInvalid when the member is incomplete.', 'OrgAssignmentInvalid when the clock has not moved past the current open assignment.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'endAssignment(roleId: RoleId): Promise<Assignment>',
+        description: 'Set `until` on the role\'s open assignment.',
+        parameters: [{ name: 'roleId', description: 'role to vacate.' }],
+        returns: 'the assignment that was closed.',
+        throws: ['OrgRoleNotFound when the role does not exist.', 'OrgAssignmentInvalid when the role has no open assignment, or the clock has not moved past it.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'assignments(roleId: RoleId): readonly Assignment[]',
+        description: 'Read every assignment of one role, oldest first.',
+        parameters: [{ name: 'roleId', description: 'role whose assignments to read.' }],
+        returns: 'the role\'s assignments.',
+        throws: ['OrgRoleNotFound when the role does not exist.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'coordinatorOf(circleId: CircleId): MemberRef',
+        description: 'Read the member who currently fills the circle\'s coordinator role.',
+        parameters: [{ name: 'circleId', description: 'circle whose coordinator to resolve.' }],
+        returns: 'the member on the open assignment.',
+        throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgRoleNotFound when the coordinator role row does not exist.', 'OrgCoordinatorMismatch when that role belongs to another circle.', 'OrgCoordinatorUnassigned when the role has no open assignment.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'openDecision(input: NewDecision): Promise<DecisionRecord>',
+        description: 'Open an integrative decision for one or more circles.',
+        parameters: [{ name: 'input', description: 'circles and the proposal text.' }],
+        returns: 'the open decision.',
+        throws: ['OrgInvalid when the proposal is blank, no circle is named, or a circle id is repeated.', 'OrgCircleNotFound when a named circle does not exist.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'addRound(id: DecisionRecordId, kind: DecisionRoundKind, entries: readonly DecisionEntry[]): Promise<DecisionRecord>',
+        description: 'Append a round. The second unresolved objection round is delivered to the owner\'s inbox. A later call while delivery is still outstanding retries delivery and does not append.',
+        parameters: [{ name: 'id', description: 'decision to extend.' }, { name: 'kind', description: 'clarifying questions, reactions, amendment, or objections.' }, { name: 'entries', description: 'statements in the round. An empty objection round records consent.' }],
+        returns: 'the decision after the round or after a retried escalation.',
+        throws: ['OrgDecisionNotFound when no decision has that id.', 'OrgDecisionNotOpen when the decision is accepted, rejected, or already escalated.', 'OrgInvalid when the round or an entry violates the round rules.', 'OrgEscalationUndelivered when the inbox does not accept the escalation. The round stays stored.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'resolve(id: DecisionRecordId, outcome: DecisionResolution): Promise<DecisionRecord>',
+        description: 'Record acceptance or rejection of an open decision that has not reached escalation. Acceptance requires zero unresolved objection rounds. Rejection is refused once escalation is due.',
+        parameters: [{ name: 'id', description: 'decision to close.' }, { name: 'outcome', description: '`accepted` or `rejected`.' }],
+        returns: 'the closed decision.',
+        throws: ['OrgDecisionNotFound when no decision has that id.', 'OrgDecisionNotOpen when the decision is no longer open.', 'OrgObjectionsOutstanding when acceptance still has a standing objection, or rejection is called after escalation is due.', 'OrgInvalid when `outcome` is not a resolution.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'decision(id: DecisionRecordId): DecisionRecord | undefined',
+        description: 'Read one decision.',
+        parameters: [{ name: 'id', description: 'decision to read.' }],
+        returns: 'the decision, or `undefined` when none has that id.',
+        throws: ['OrgClosed when the registry is shutting down.'],
+      },
+    ],
+  },
+  {
     key: 'otel',
     summary: 'Shared transport provider.',
     description: 'Shared transport provider. Mounting creates no queue, identity, or network connection.',
@@ -8676,6 +8781,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AssembledSection {\n    name: string;\n    text: string;\n    interpolate?: boolean;\n}',
   },
   {
+    name: 'Assignment',
+    declaration: 'export interface Assignment {\n    readonly roleId: RoleId;\n    readonly member: MemberRef;\n    readonly since: number;\n    readonly until?: number | undefined;\n}',
+  },
+  {
     name: 'AssistantMessage',
     declaration: 'export interface AssistantMessage extends MessageBase {\n    readonly role: \'assistant\';\n    readonly source: ModelMessageSource;\n}',
   },
@@ -8934,6 +9043,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CheckReportRecord',
     declaration: 'export type CheckReportRecord = z.infer<typeof checkReportRecord>;',
+  },
+  {
+    name: 'Circle',
+    declaration: 'export interface Circle {\n    readonly id: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly domains: readonly string[];\n    readonly parent?: CircleId | undefined;\n    readonly coordinatorRole: RoleId;\n}',
+  },
+  {
+    name: 'CircleId',
+    declaration: 'export type CircleId = Branded<\'CircleId\'>;',
   },
   {
     name: 'CitationRecord',
@@ -9418,6 +9535,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DataVersion',
     declaration: 'export interface DataVersion {\n    readonly versionId: string;\n    readonly target: DataTarget;\n    readonly createdAt: number;\n    readonly availability: \'readable\' | \'metadata-only\' | \'unavailable\';\n    readonly retention: \'source\' | \'retained\' | \'observed\';\n    readonly digest?: string | undefined;\n    readonly byteLength?: number | undefined;\n    readonly parentVersionId?: string | undefined;\n}',
+  },
+  {
+    name: 'DecisionEntry',
+    declaration: 'export interface DecisionEntry {\n    readonly member: MemberRef;\n    readonly text: string;\n    readonly resolved?: boolean | undefined;\n}',
+  },
+  {
+    name: 'DecisionOutcome',
+    declaration: 'export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];',
+  },
+  {
+    name: 'DecisionRecord',
+    declaration: 'export interface DecisionRecord {\n    readonly id: DecisionRecordId;\n    readonly circleIds: readonly CircleId[];\n    readonly proposal: string;\n    readonly rounds: readonly DecisionRound[];\n    readonly outcome: DecisionOutcome;\n    readonly escalatedTo?: MemberRef | undefined;\n}',
+  },
+  {
+    name: 'DecisionRecordId',
+    declaration: 'export type DecisionRecordId = Branded<\'DecisionRecordId\'>;',
+  },
+  {
+    name: 'DecisionResolution',
+    declaration: 'export type DecisionResolution = (typeof DECISION_RESOLUTIONS)[number];',
+  },
+  {
+    name: 'DecisionRound',
+    declaration: 'export interface DecisionRound {\n    readonly kind: DecisionRoundKind;\n    readonly entries: readonly DecisionEntry[];\n    readonly at: number;\n}',
+  },
+  {
+    name: 'DecisionRoundKind',
+    declaration: 'export type DecisionRoundKind = (typeof DECISION_ROUND_KINDS)[number];',
   },
   {
     name: 'DeferredDecision',
@@ -10852,8 +10997,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NativeReviewRequest {\n    readonly taskId: string;\n    readonly reviewerAgentId: string;\n    readonly requestId: string;\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly toolPreset: string;\n    readonly projectId?: string;\n    readonly authorizationId?: string;\n    readonly sourceRunId?: string;\n    readonly candidateId?: TaskEvidenceCandidateId;\n    readonly evidence?: \'selected\' | \'working\';\n    readonly expectedCandidateId?: TaskEvidenceCandidateId;\n}',
   },
   {
+    name: 'NewCircle',
+    declaration: 'export interface NewCircle {\n    readonly name: string;\n    readonly purpose: string;\n    readonly domains: readonly string[];\n    readonly parent?: CircleId | undefined;\n}',
+  },
+  {
+    name: 'NewDecision',
+    declaration: 'export interface NewDecision {\n    readonly circleIds: readonly CircleId[];\n    readonly proposal: string;\n}',
+  },
+  {
     name: 'NewInboxItem',
     declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n}',
+  },
+  {
+    name: 'NewRole',
+    declaration: 'export interface NewRole {\n    readonly id?: RoleId | undefined;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n}',
   },
   {
     name: 'NotFutureError',
@@ -11730,6 +11887,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RevisionRecord',
     declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
+  },
+  {
+    name: 'Role',
+    declaration: 'export interface Role {\n    readonly id: RoleId;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n}',
+  },
+  {
+    name: 'RoleId',
+    declaration: 'export type RoleId = Branded<\'RoleId\'>;',
   },
   {
     name: 'RoleRef',
