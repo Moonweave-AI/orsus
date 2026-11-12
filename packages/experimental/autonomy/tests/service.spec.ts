@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import { AutonomyDraftId, AutonomyInboxConflict, AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS, effectiveLevel } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, charter, turnToken } from './harness.ts'
 
@@ -98,7 +99,7 @@ describe('AutonomyServiceImpl', () => {
 
   it('keeps read leases tied to exact registrations and their original execution function', () => {
     const service = make()
-    const definition = {
+    const definition: ToolDefinition = {
       name: 'inspect', description: 'Inspect local state', parameters: {},
       output: { schema: { type: 'string' }, render: () => [] },
       execute: () => Promise.resolve('original'),

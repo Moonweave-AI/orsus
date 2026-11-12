@@ -29,8 +29,8 @@ describe('plugin', () => {
 
   it('fails at load on an invalid pattern', () => {
     const ctx = new Context()
-    expect(() => Autonomy.apply(ctx, { mergeDeployPatterns: ['('] })).toThrow(AutonomyConfigInvalid)
-    try { Autonomy.apply(ctx, { mergeDeployPatterns: ['('] }) } catch (error) {
+    expect(() => Autonomy.apply(ctx, { mergeDeployPatterns: ['('], fallbackApprovers: [] })).toThrow(AutonomyConfigInvalid)
+    try { Autonomy.apply(ctx, { mergeDeployPatterns: ['('], fallbackApprovers: [] }) } catch (error) {
       expect(error).toMatchObject({ code: 'config-invalid', pattern: '(', name: 'AutonomyConfigInvalid' })
     }
   })
