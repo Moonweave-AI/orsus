@@ -4896,7 +4896,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'space.activity.timeline\', () => ctx.slots.register(\n      { name: \'space.activity.timeline\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:67',
+    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:72',
   },
   {
     key: 'space.agent.conversation',
@@ -5006,7 +5006,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'space.database.view\', () => ctx.slots.register(\n      { name: \'space.database.view\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:60',
+    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:65',
   },
   {
     key: 'space.view',
@@ -5054,7 +5054,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'space.view\', () => ctx.slots.register(\n      { name: \'space.view\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:65',
+    source: 'packages/client/ui-space/src/client/SpaceViewSlot.ts:70',
   },
   {
     key: 'tool.call.images',

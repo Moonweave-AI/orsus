@@ -78,3 +78,11 @@ it('registers the activity renderer for the lifetime of the plugin', async () =>
     expect(runtime.slots.entries('space.view')).toEqual([])
   } finally { await runtime.dispose() }
 })
+
+it('forwards the host origin opener to the authorized timeline unchanged', () => {
+  const openOrigin = vi.fn()
+  const renderSlot = vi.fn(() => <p>timeline</p>)
+  render(<ActivityView view={view} t={makeTranslate(en)} activity={{ ...activity, openOrigin }} onOpen={onOpen} renderSlot={renderSlot} />)
+  expect(renderSlot).toHaveBeenCalledExactlyOnceWith('space.activity.timeline', expect.objectContaining({ openOrigin }),
+    { fallback: expect.anything() })
+})

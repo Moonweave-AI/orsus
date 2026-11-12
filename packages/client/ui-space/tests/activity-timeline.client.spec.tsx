@@ -9,6 +9,7 @@ import { SpaceScreenStore } from '../src/client/store.ts'
 import { en, zh } from '../src/client/locales.ts'
 import type { ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
 import type { ActivityViewConfig, TeamActivity, TeamActivityPage, TeamMember } from '@moonweaveai/dsh-space/types'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { api } from './space-api.ts'
 
 afterEach(cleanup)
@@ -104,7 +105,7 @@ it('filters action and actor across older pages and hides retained rows when acc
   fireEvent.click(screen.getByRole('button', { name: en['teams.more'] }))
   expect(screen.getByText(en['teams.noActivity'])).toBeTruthy()
 
-  useResource.mockReturnValue({ status: 'failed', failure: { code: 'teams/forbidden', message: 'Access removed', details: {} },
+  useResource.mockReturnValue({ status: 'failed', failure: new RemoteError('teams/forbidden', 'Access removed', {}),
     value: { kind: 'activity', value: { items, nextCursor: null } } })
   rendered.rerender(view({ kind: 'all' }))
   expect(screen.queryByRole('article')).toBeNull()
@@ -181,4 +182,26 @@ it('retains an unsaved edit on collapse and discards it explicitly', async () =>
   fireEvent.click(toggle)
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(actor).toHaveProperty('value', 'agents')
+})
+
+it('shows the why item only for rows carrying an origin and opens it only when the host provides a handler', () => {
+  const origin = { kind: 'resident-ledger', entryId: 'entry-1', sessionId: 'session-1', eventId: null } as const
+  const row = (id: string, extra: Partial<TeamActivity>): TeamActivity => ({
+    id, actorId: 'agent', actorName: 'agent', action: 'update-page', at: '2026-10-25T12:00:00Z',
+    detail: 'resident ledger entry-9', target: null, ...extra })
+  const items = [row('with-origin', { origin }), row('without-origin', {})]
+  const useResource = (): ResourceSnapshot<{ kind: 'activity'; value: TeamActivityPage }> =>
+    ({ status: 'live', failure: undefined, value: { kind: 'activity', value: { items, nextCursor: null } } })
+  const openOrigin = vi.fn()
+  const view = (handler: typeof openOrigin | undefined) => <SpaceTeamActivity spaceId="space" actorId="viewer" memberId={undefined}
+    members={[]} avatars={{}} t={key => en[key]} useResource={useResource as never} openPage={vi.fn()} onRetry={vi.fn()}
+    openOrigin={handler} />
+  const rendered = render(view(undefined))
+  expect(screen.getAllByText(en['teams.activity.whyOrigin'])).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: en['teams.activity.why'] })).toBeNull()
+  rendered.rerender(view(openOrigin))
+  expect(screen.queryByText(en['teams.activity.whyOrigin'])).toBeNull()
+  expect(screen.getAllByRole('button', { name: en['teams.activity.why'] })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: en['teams.activity.why'] }))
+  expect(openOrigin).toHaveBeenCalledExactlyOnceWith(origin)
 })

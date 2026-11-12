@@ -39,3 +39,4 @@
 .filterHint { grid-column: 1 / -1; }
 .filterHint p { margin: 0; color: var(--dsw-alias-label-secondary); }
 .filterOption { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.origin { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }

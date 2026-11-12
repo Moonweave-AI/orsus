@@ -6,7 +6,7 @@ import { Button, StateDot, IconCheckOutlineRegular, IconClockOutlineRegular, Ico
   IconWarningOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { teamMembers } from '@moonweaveai/dsh-space/types'
 import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
-import type { ActivityViewConfig, TeamActivity, TeamMember } from '@moonweaveai/dsh-space/types'
+import type { ActivityOrigin, ActivityViewConfig, TeamActivity, TeamMember } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceActivityContext } from './SpaceViewSlot.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
@@ -19,6 +19,8 @@ type ActivityProps = Pick<PropsRuntime<'main'>, 'useResource'> & Pick<SpaceInjec
   readonly members: readonly TeamMember[]
   readonly avatars: Readonly<Record<string, string>>
   readonly onRetry: () => void
+  /** Opens an action's ledger origin; without it the origin is shown as plain text. */
+  readonly openOrigin?: ((origin: ActivityOrigin) => void) | undefined
 }
 
 /**
@@ -66,7 +68,8 @@ function matchesActivity(item: TeamActivity, { actions, actors }: ActivityViewCo
   return actors.memberIds.includes(`${kind}:${item.actorId}`)
 }
 
-function ActivityPage({ useResource, address, t, openPage, onRetry, seen, precedingDay, nextAddress, matches, members, avatars }:
+function ActivityPage({ openOrigin, useResource, address, t, openPage, onRetry, seen, precedingDay, nextAddress, matches, members,
+  avatars }:
 ActivityProps & { readonly address: string
   readonly seen: readonly string[]
   readonly precedingDay: string | null
@@ -86,7 +89,8 @@ ActivityProps & { readonly address: string
     {failure}
     {available.length === 0 && seen.length === 0 && (matches === undefined || page.nextCursor === null)
       ? <p className={css.empty}>{t('teams.noActivity')}</p> : null}
-    <ActivityRows items={items} precedingDay={precedingDay} members={members} avatars={avatars} t={t} openPage={openPage} />
+    <ActivityRows items={items} precedingDay={precedingDay} members={members} avatars={avatars} t={t} openPage={openPage}
+      openOrigin={openOrigin} />
     {expanded || (visible >= available.length && page.nextCursor === null) ? null : <div className={css.more}><Button size="sm" variant="ghost"
       onClick={() => { if (visible < available.length) setVisible(value => value + 5)
       else setExpanded(true)
@@ -94,11 +98,12 @@ ActivityProps & { readonly address: string
     {!expanded || page.nextCursor === null ? null : <ActivityPage key={page.nextCursor} useResource={useResource}
       address={nextAddress(page.nextCursor)} nextAddress={nextAddress} matches={matches} seen={[...seen, ...available.map(item => item.id)]}
       precedingDay={lastItem === undefined ? precedingDay : new Date(lastItem.at).toLocaleDateString()}
-      members={members} avatars={avatars} t={t} openPage={openPage} onRetry={onRetry} />}
+      members={members} avatars={avatars} t={t} openPage={openPage} onRetry={onRetry} openOrigin={openOrigin} />}
   </>
 }
 
-function ActivityRows({ items, precedingDay, members, avatars, t, openPage }: Pick<ActivityProps, 'members' | 'avatars' | 't' | 'openPage'> & {
+function ActivityRows({ items, precedingDay, members, avatars, t, openPage, openOrigin }:
+Pick<ActivityProps, 'members' | 'avatars' | 't' | 'openPage' | 'openOrigin'> & {
   readonly items: readonly TeamActivity[]
   readonly precedingDay: string | null
 }) {
@@ -125,10 +130,17 @@ function ActivityRows({ items, precedingDay, members, avatars, t, openPage }: Pi
           {item.target.kind === 'project-file' ? <IconCodeOutlineRegular size={14} /> : <IconDeliverDocRegular size={14} />}
           <span>{item.target.title}{item.target.relativePath === null ? null
             : <span className={css.path}>{item.target.relativePath}</span>}</span></button>}
+        <OriginLine origin={item.origin} t={t} openOrigin={openOrigin} />
         </div>
       </article>
     </li>
   })}</ol>
+}
+
+function OriginLine({ origin, t, openOrigin }: Pick<ActivityProps, 't' | 'openOrigin'> & { readonly origin: TeamActivity['origin'] }) {
+  if (origin === undefined) return null
+  if (openOrigin === undefined) return <p className={css.origin}>{t('teams.activity.whyOrigin')}</p>
+  return <button type="button" className={css.resource} onClick={() => { openOrigin(origin) }}>{t('teams.activity.why')}</button>
 }
 
 /**

@@ -5,7 +5,7 @@
  */
 
 import type {} from '@moonweaveai/dsh-client-ui-slots'
-import type { ActivityViewConfig, DatabaseRecord, PageRecord, SpaceSnapshot, TeamMember, ViewRecord } from '@moonweaveai/dsh-space/types'
+import type { ActivityOrigin, ActivityViewConfig, DatabaseRecord, PageRecord, SpaceSnapshot, TeamMember, ViewRecord } from '@moonweaveai/dsh-space/types'
 
 /** A page below the database: a row, or a descendant of a row. */
 export type SpaceViewRow = PageRecord & { readonly id: string }
@@ -42,6 +42,11 @@ export interface SpaceActivityContext {
   readonly avatars: Readonly<Record<string, string>>
   readonly onRetry: () => void
   readonly saveFilters: (filters: ActivityViewConfig) => Promise<boolean>
+  /**
+   * Open the resident ledger entry and Session event behind an Agent action. Absent when the host has no ledger opener;
+   * the timeline then shows the origin as non-interactive text.
+   */
+  readonly openOrigin?: ((origin: ActivityOrigin) => void) | undefined
 }
 
 /** Saved filters and the current actor passed to the Space timeline. */
