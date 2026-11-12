@@ -51,6 +51,12 @@ Resolved by the Lead on 2026-11-12 without adding a classification. The publishe
 - Evidence: `memory_request_forget` must record a pending invalidation request in the resident domain, which belongs to another package. The P1-B7 builder added a small Service Definition `ctx.residentMemory` (`ResidentMemoryLink` with `residentOf(session)` and `requestForget(request)`) in tool-memory, provided by the resident package.
 - Applied by the Lead (amended after the P1-B7 review): the Service Definition `ctx.residentMemory` and the branded `ForgetRequestId` move into `packages/experimental/resident`, which also provides them (pending requests in the `resident` domain); tool-memory consumes them. `identifiers.md` lists both. Extra work package `resident-memory-link` does the move after P1-B3; P1-B7 merges after it. Veto inline to have tool-memory open the resident domain directly instead.
 
+### P3 code starts while the 14-day trial stays parked
+
+- Evidence: the G2 unit, snapshot, and adversarial checks passed. Starting the trial spends money and sends outside the repository, which this run must not do. The protocol says the trial runs in the background while later work continues, and its result is checked before G3.
+- Applied by the Lead on 2026-11-12: P2-Q1 stays parked. G2 is not marked passed. No trial result is invented. P3-B1, P3-B2, P3-B3, and U3-3 start because their dependencies are done. G3 stays closed until a real trial result exists.
+- Veto inline to stop those four branches and keep P3 closed.
+
 Answered earlier 2026-11-09: U1-1 and Registry coverage gate, option 3 (split and delete first, then a ratchet exception only for files still short; new files keep 100%).
 
 Answered 2026-11-09: ui-space coverage scope, option 1 (widen the ratchet to every currently short file; floors only rise; new files stay at 100%).
