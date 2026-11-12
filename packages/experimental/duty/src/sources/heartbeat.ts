@@ -83,6 +83,8 @@ export function createDutyHeartbeatSource(options: DutyHeartbeatOptions): DutyHe
     throw new TypeError('heartbeat jitterMinutes must be an integer below minutes')
   }
   const timers = new Map<ResidentId, TimerHandle>()
+  /** Residents whose current beat is awaiting providers; they keep their chain until it re-arms or ends. */
+  const beating = new Set<ResidentId>()
   let emitEvent: ((event: TriggerEvent) => void) | undefined
   let generation = 0
 
@@ -120,19 +122,22 @@ export function createDutyHeartbeatSource(options: DutyHeartbeatOptions): DutyHe
     timers.set(resident, clock.setTimeout(async () => {
       timers.delete(resident)
       if (run !== generation || !options.residents().includes(resident)) return
+      beating.add(resident)
       try {
         await beat(resident, emit, run)
       } catch (error) {
         report(resident, error)
       }
-      if (run === generation) arm(resident, emit, run)
+      if (run !== generation) return
+      beating.delete(resident)
+      arm(resident, emit, run)
     }, nextDelay()))
   }
 
   function sync(): void {
     const emit = emitEvent
     if (emit === undefined) return
-    for (const resident of options.residents()) if (!timers.has(resident)) arm(resident, emit, generation)
+    for (const resident of options.residents()) if (!timers.has(resident) && !beating.has(resident)) arm(resident, emit, generation)
   }
 
   return {
@@ -148,6 +153,7 @@ export function createDutyHeartbeatSource(options: DutyHeartbeatOptions): DutyHe
         generation += 1
         for (const handle of timers.values()) clock.clearTimeout(handle)
         timers.clear()
+        beating.clear()
       }
     },
   }

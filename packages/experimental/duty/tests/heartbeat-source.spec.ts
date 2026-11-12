@@ -349,4 +349,40 @@ describe('duty heartbeat source', () => {
     expect(onError).toHaveBeenCalledTimes(2)
     dispose()
   })
+
+  it('keeps one chain per resident when sync runs during an in-flight beat', async () => {
+    const clock = createFakeClock(START)
+    const finishers: (() => void)[] = []
+    const provider: AgendaProvider = {
+      name: 'slow',
+      collect: () =>
+        new Promise<readonly AgendaItem[]>((resolve) => {
+          finishers.push(() => resolve([{ kind: 'item', summary: 'work' }]))
+        }),
+    }
+    const emit = vi.fn()
+    const source = createDutyHeartbeatSource({
+      clock,
+      residents: () => [ResidentId('gina')],
+      providers: [provider],
+      ledger: { recordNoop: vi.fn() },
+      minutes: 10,
+      jitterMinutes: 0,
+      random: () => 0,
+      onError: vi.fn(),
+    })
+    const dispose = source.start(emit)
+
+    const firstBeat = clock.advance(10 * 60 * 1000)
+    source.sync()
+    finishers[0]?.()
+    await firstBeat
+
+    const secondBeat = clock.advance(10 * 60 * 1000)
+    finishers[1]?.()
+    await secondBeat
+    expect(finishers).toHaveLength(2)
+    expect(emit).toHaveBeenCalledTimes(2)
+    dispose()
+  })
 })

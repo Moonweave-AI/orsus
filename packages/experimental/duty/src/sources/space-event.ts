@@ -11,15 +11,17 @@ import { TriggerEventId, type TriggerSource } from '../types.ts'
  */
 export const SPACE_CHANGE_REASONS = [
   'acceptance-association-restored', 'acceptance-baseline', 'agent-deleted', 'agent-saved', 'agent-session',
-  'agent-status-changed', 'audience', 'comment-added', 'comment-answered', 'comment-deleted', 'comment-edited',
-  'comment-reply-state', 'comment-resolved', 'cursor', 'grant', 'grant-revoked', 'member', 'member-responsibility',
-  'member-role', 'mount-attached', 'mount-changed', 'mount-detached', 'page-created', 'page-deleted', 'page-purged',
-  'page-updated', 'page-visited', 'preview-rejected', 'property', 'property-button', 'property-copy',
-  'property-definition', 'property-trigger', 'record-execution-prepared', 'reference-added', 'reference-removed',
-  'revision-appended', 'run-accepted', 'run-artifacts', 'run-phase', 'run-session', 'run-stage', 'run-submitted',
-  'settings', 'space-archived', 'space-created', 'space-home', 'space-renamed', 'space-restored', 'task-agreement',
-  'task-evidence-adopted', 'task-evidence-selected', 'task-reopened', 'task-rework', 'task-transition',
-  'team-activity', 'team-dispatch', 'verification-case', 'verification-classified', 'work-set',
+  'agent-status-changed', 'audience', 'comment-added', 'comment-answered', 'comment-deleted',
+  'comment-edited', 'comment-reply-state', 'comment-resolved', 'cursor', 'formal-plan', 'grant',
+  'grant-revoked', 'member', 'member-responsibility', 'member-role', 'mount-attached', 'mount-changed',
+  'mount-detached', 'page-created', 'page-deleted', 'page-purged', 'page-restored', 'page-trashed',
+  'page-updated', 'page-visited', 'preview-rejected', 'project', 'property', 'property-button',
+  'property-copy', 'property-definition', 'property-trigger', 'record-execution-prepared', 'reference-added',
+  'reference-removed', 'revision-appended', 'run-accepted', 'run-artifacts', 'run-phase', 'run-session',
+  'run-stage', 'run-submitted', 'settings', 'space-archived', 'space-created', 'space-home', 'space-renamed',
+  'space-restored', 'task-agreement', 'task-evidence-adopted', 'task-evidence-selected', 'task-reopened',
+  'task-rework', 'task-transition', 'task-relations', 'team-activity', 'team-dispatch', 'verification-case',
+  'verification-classified', 'work-set',
 ] as const
 
 /** A reason the Space ledger can emit with `space/changed`. */

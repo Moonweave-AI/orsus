@@ -20,7 +20,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 | `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | 每个已配置的 `space/changed` reason 产生一个无目标事件（仅限导出的 `SPACE_CHANGE_REASONS` 中的值，其他值在构造时失败）；每个 `space/comment-mentioned` 产生一个以被提及常驻 agent 为目标的事件。 |
 | `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError })` | `internal` | 每个常驻 agent 每隔 `minutes` ± `jitterMinutes`（默认 30 与 5）一次；仅当代码侧提供方给出的议程非空时产生事件。 |
 
-每个 `space/changed` 事件都有各自的 `dedupeKey`，因此准入不会把同一页面的两次变更合并。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty；准入的冷却与每日上限是唯一的限制。Webhook 调用相互独立，等待分流的投递不会阻塞其他投递。心跳提供方的议程文本可能来自用户编写的记录，属于不可信文本。心跳议程为空时调用 `ledger.recordNoop`，写入 `dropped/triage-noop`，不进入准入也不调用模型。提供方或账本失败会交给 `onError`，跳过该次心跳，下一次心跳仍会被安排；`onError` 抛出的错误会被吞掉。停止后重新启动的源，每个常驻 agent 只运行一条链。`sync()` 为 `start` 之后创建的常驻 agent 增加心跳。添加触发源的方法见[触发源编写手册](../cookbook/writing-a-trigger-source.zh.md)。
+每个 `space/changed` 事件都有各自的 `dedupeKey`，因此准入不会把同一页面的两次变更合并。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty；准入的冷却与每日上限是唯一的限制。Webhook 调用相互独立，等待分流的投递不会阻塞其他投递。心跳提供方的议程文本可能来自用户编写的记录，属于不可信文本。心跳议程为空时调用 `ledger.recordNoop`，写入 `dropped/triage-noop`，不进入准入也不调用模型。提供方或账本失败会交给 `onError`，跳过该次心跳，下一次心跳仍会被安排；`onError` 抛出的错误会被吞掉。停止后重新启动的源，或在心跳进行中调用 `sync()`，每个常驻 agent 仍只运行一条链。`sync()` 为 `start` 之后创建的常驻 agent 增加心跳。添加触发源的方法见[触发源编写手册](../cookbook/writing-a-trigger-source.zh.md)。
 
 ## 准入管线
 
