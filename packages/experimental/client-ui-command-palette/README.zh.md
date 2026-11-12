@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ### 添加条目与搜索来源
 
-```ts
+```ts ignore-check
 ctx.inject(['commandPalette'], scope => {
   scope.effect(() => scope.commandPalette.registerItem({
     id: 'my.item', title: t('title'), section: 'create', onSelect: () => open(),

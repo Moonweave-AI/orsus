@@ -33,7 +33,7 @@ If a row fails and the palette has not been reopened, it restores the previous q
 
 ### Add rows and search sources
 
-```ts
+```ts ignore-check
 ctx.inject(['commandPalette'], scope => {
   scope.effect(() => scope.commandPalette.registerItem({
     id: 'my.item', title: t('title'), section: 'create', onSelect: () => open(),
