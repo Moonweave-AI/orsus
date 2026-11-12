@@ -973,6 +973,30 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-data-tree -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-agent-bus -->
+<a id="moonweaveaidsh-experimental-agent-bus"></a>
+
+## `@moonweaveai/dsh-experimental-agent-bus`
+
+- `inject`: `storageDomain` · `residents` · `humanInbox`
+- `source`: [`packages/experimental/agent-bus/src/index.ts:39`](../packages/experimental/agent-bus/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the agent bus. Misconfiguration fails when the loader reads it. */
+export interface Config extends BusLimits {}
+
+/** Numeric limits copied from plugin config. */
+export interface BusLimits {
+  /** Highest hop a reply may carry. A larger hop escalates instead of sending. */
+  readonly maxHop: number
+  /** Thread token total that freezes the thread when exceeded. */
+  readonly perThreadTokenBudget: number
+  /** Messages one sender may address to one recipient in a rolling hour. */
+  readonly perPairMessagesPerHour: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-agent-bus -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-agent-team -->
 <a id="moonweaveaidsh-experimental-agent-team"></a>
 
@@ -5369,6 +5393,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | `spaceRegistry` · `residents` · `memory` · `residentCharters` | [`packages/experimental/resident-profile-controller/src/index.ts`](../packages/experimental/resident-profile-controller/src/index.ts) |
 | `@moonweaveai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@moonweaveai/dsh-experimental-space-peer-auth` | `connection` · `spaceRegistry` | [`packages/experimental/space-peer-auth/src/index.ts`](../packages/experimental/space-peer-auth/src/index.ts) |
+| `@moonweaveai/dsh-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
 | `@moonweaveai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |

@@ -49,6 +49,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | Explicit experimental composition only. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout. |
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at `internal` trust and cites the model-requested `tool/call` event of the calling Session, and `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_propose`, `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `charter proposal records`, `tool/result` | - | Explicit experimental composition. Reads the calling resident’s applied charter and stores proposed revisions for human review. |
+| `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy. |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
@@ -7730,6 +7731,146 @@ Read your current applied charter, including your duties, autonomy, and permissi
 Source: [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
 
 Explicit experimental composition. Reads the calling resident’s applied charter and stores proposed revisions for human review.
+
+<a id="moonweaveaidsh-experimental-tool-agent-bus"></a>
+
+## `@moonweaveai/dsh-experimental-tool-agent-bus`
+
+### `bus_list_threads`
+
+List agent-bus threads you participate in, newest first.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
+
+### `bus_send`
+
+Send a message on the agent bus. The bus sets the sender, hop, and cause. Do not try to set them. A reply stays on the thread that delivered the current envelope.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "to": {
+      "type": "object",
+      "description": "Recipient. kind is agent, human, or circle. id is that recipient.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "human",
+            "circle"
+          ]
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ]
+    },
+    "act": {
+      "type": "string",
+      "description": "inform, request, accept, reject, handoff, cfp, bid, award, escalate, or meeting.",
+      "enum": [
+        "inform",
+        "request",
+        "accept",
+        "reject",
+        "handoff",
+        "cfp",
+        "bid",
+        "award",
+        "escalate",
+        "meeting"
+      ]
+    },
+    "content": {
+      "type": "string",
+      "description": "Message text."
+    },
+    "refs": {
+      "type": "array",
+      "description": "Tasks, pages, or signals this message cites.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task",
+              "page",
+              "signal"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      }
+    },
+    "deadline": {
+      "type": "string",
+      "description": "Optional date or date-time."
+    },
+    "priority": {
+      "type": "string",
+      "description": "Optional priority: low, normal, high, or urgent.",
+      "enum": [
+        "low",
+        "normal",
+        "high",
+        "urgent"
+      ]
+    }
+  },
+  "required": [
+    "to",
+    "act",
+    "content"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
+
+### `bus_thread_read`
+
+Read one agent-bus thread you participate in, oldest envelope first.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "type": "string",
+      "description": "Thread to read. You must be a participant."
+    }
+  },
+  "required": [
+    "threadId"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
+
+Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy.
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 
