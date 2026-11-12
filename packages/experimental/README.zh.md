@@ -81,6 +81,7 @@ kind: "package-group"
 | [`tool-agent-bus`](tool-agent-bus/README.zh.md) | 供模型发送、读取和列出 agent-bus 线程的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.agentBus` |
 | [`human-inbox`](human-inbox/README.zh.md) | 常驻 agent 的人类收件箱队列、决定审计与审批桥接 | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.zh.md) | 常驻智能体自治矩阵执行：动作类别、pre-execute 闸门，以及越级动作转为收件箱草稿或审批 | `ctx.autonomy` |
+| [`org`](org/README.zh.md) | 圈子、角色、任命与整合决策记录 | `ctx.org` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.zh.md) | 在提示框上方绘制模组树并把按钮点击发回的 Web 横幅 | — |

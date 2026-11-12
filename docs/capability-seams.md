@@ -337,6 +337,8 @@ flowchart LR
   pkg_experimental_watchdog["experimental-watchdog"]
   svc_watchdog["ctx.watchdog<br/>Watchdog control service"]
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
+  pkg_experimental_org["experimental-org"]
+  svc_org["ctx.org<br/>Organization registry"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -419,6 +421,7 @@ flowchart LR
   pkg_experimental_memory_sqlite --> svc_memoryExtractionEvidence
   pkg_experimental_messages --> svc_wechatFeedOnboarding
   pkg_experimental_messages --> svc_wechatMessageFeedProvider
+  pkg_experimental_org --> svc_org
   pkg_experimental_ptc_runtime_python --> svc_ptcRuntime
   pkg_experimental_resident --> svc_residentBindings
   pkg_experimental_resident --> svc_residentCharters
@@ -843,6 +846,7 @@ flowchart LR
 | `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus) | - | Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded. |
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps. |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |
+| `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | - | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |
 | `ctx.autonomy` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body. |
 | `ctx.residentToolPolicy` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-autonomy`](../packages/experimental/autonomy) | - | Holds the single body-time authorization delegate and denies bound resident calls while none is installed. |
