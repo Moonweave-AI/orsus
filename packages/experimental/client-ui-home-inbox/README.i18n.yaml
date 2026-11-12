@@ -3,32 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-home-inbox/README.md
 /:
-  en: db8a042f22d565d7
-  zh: 88dc81e8dc30df02
+  en: a833c2d87f3e42e9
+  zh: 2abba6239dab0e0c
 /moonweaveai-dsh-experimental-client-ui-home-inbox:
   en: 900c2708649e561f
   zh: 344888c92a2bc322
 /moonweaveai-dsh-experimental-client-ui-home-inbox/summary:
-  en: 97fbe8e7a2d63e8e
-  zh: a2b16f48f9f608f6
+  en: 2304ebebaec87fe6
+  zh: fb03e4bd1ae59263
 /moonweaveai-dsh-experimental-client-ui-home-inbox/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package:
-  en: 795ec19ec0b28a89
-  zh: 079c6921d8c8310c
+  en: 0ec035990dd54a9d
+  zh: aa24ad3cd47feea5
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/configuration:
-  en: b09698ad0eb6cd9d
-  zh: 846809b95ec22330
+  en: 93113c41c5fbc5e2
+  zh: 865323b59a89c418
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-home-shows:
   en: 5906e24b3d17de75
   zh: 9c513829149369e7
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-inbox-shows:
-  en: 8a441f97ce775f87
-  zh: d74e30c9a31ed10b
+  en: 2058bed2022e5c2e
+  zh: 89f8bbdc294cae9a
+/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-the-planner-shows:
+  en: 835cb401a38bde2e
+  zh: cac4a870c2d315f7
 /moonweaveai-dsh-experimental-client-ui-home-inbox/understand-the-implementation:
-  en: aba060b08f213d1f
-  zh: 599eef1459b7a47d
+  en: fc826aa06a66a767
+  zh: ac25b2788e91c3ec
 /moonweaveai-dsh-experimental-client-ui-home-inbox/further-exploration:
   en: 5d68223be3ae6e35
   zh: d1d305913f3d4721
@@ -39,8 +42,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work:
-  en: 31b02c6cb7c314ab
-  zh: bd86e89d92c3fab8
+  en: d64e1e2b0591aaa9
+  zh: d04e0a28681d42d0
 /moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

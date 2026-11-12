@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-home-inbox",
-  "description": "Web Home and Inbox: today's tasks, resident status, and inbox decisions audited by the human inbox",
+  "description": "Web Home, Inbox, and Planner: today's tasks, inbox decisions, and time blocks stored as two date properties",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"

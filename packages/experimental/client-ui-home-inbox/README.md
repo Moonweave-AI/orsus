@@ -1,5 +1,5 @@
 ---
-description: "Show a member's Home column and Inbox. Home reads tasks, the latest brief, and resident status. Inbox lists items in four sections and settles them through the human inbox, which writes the audit log."
+description: "Show a member's Home column, Inbox, and Planner. Home reads tasks, the latest brief, and resident status. Inbox settles items through the human inbox. Planner places tasks on a day or week by writing two date properties."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds the Home and Inbox pages. Each is a Web main panel with a sidebar entry and a Host controller. Home is served under the `home` Remote namespace. It is one reading column for the signed-in Space member: overdue and soon due tasks and inbox items that wait for a decision share one list, the newest brief is prose, and resident agents are a compact list with a heartbeat state and a daily budget bar. Home only reads. Inbox is served under the `inbox` namespace and is the page that settles an item.
+This package adds the Home, Inbox, and Planner pages. Each is a Web main panel with a sidebar entry and a Host controller. Home, under `home`, is one reading column: due tasks and waiting decisions, the newest brief, and resident budget. Inbox, under `inbox`, settles items. Planner, under `planner`, shows a day or week; dragging a task onto an hour writes that hour as two date properties.
 
 ## Table of Contents
 
@@ -25,20 +25,23 @@ This package adds the Home and Inbox pages. Each is a Web main panel with a side
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home and Inbox entries to the sidebar. The browser half waits for `remote.home` and `remote.inbox`, so a page stays idle until its controller is mounted.
+Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home, Inbox, and Planner entries to the sidebar. The browser half waits for `remote.home`, `remote.inbox`, and `remote.planner`, so a page stays idle until its controller is mounted.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
   config:
     home:
       dueWindowHours: 24
+    planner:
+      blockStartPropertyId: prop_start
+      blockEndPropertyId: prop_end
 ```
 
-Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller, and the page tells the member to sign in. `space-peer-auth` lists `home/getToday`, `inbox/list`, and `inbox/decide` on its exact unary allowlist, so the signed-in member's proof reaches the Home and Inbox controllers.
+Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller, and the page tells the member to sign in. `space-peer-auth` lists `home/getToday`, `inbox/list`, `inbox/decide`, `planner/getView`, and `planner/place` on its exact unary allowlist, so the signed-in member's proof reaches the Home, Inbox, and Planner controllers.
 
 ### Configuration
 
-All fields are optional and live under `home`.
+All fields are optional. Home fields live under `home`. Planner fields live under `planner`. An empty property id is valid configuration and fails the drag.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -48,6 +51,8 @@ All fields are optional and live under `home`.
 | `inboxScanLimit` | 500 | Most inbox items read per scan, newest first. Older items are not considered. |
 | `ledgerReadLimit` | 1000 | Most duty ledger records read per resident for today's counts and cost. |
 | `budgetNearPercent` | 90 | Percent of the daily cost limit at which a resident shows the near-budget warning. |
+| `planner.blockStartPropertyId` | empty | Id of the date property that stores the time block's start, an ISO-8601 instant. |
+| `planner.blockEndPropertyId` | empty | Id of the date property that stores the time block's end, an ISO-8601 instant. |
 
 ### What Home shows
 
@@ -78,6 +83,20 @@ A row shows a checkbox, an avatar, the title, the body clamped to two lines, and
 
 `list` reads at most `home.inboxScanLimit` items, newest first, and the page says when older items were left out. `decide` calls `ctx.humanInbox.decide` once per id. That service writes the audit row in the same transaction as the new state. This page does not keep a second audit store. A refusal stays on that id and the batch continues. An empty, duplicate, or unknown decision is rejected before the inbox is called.
 
+### What the Planner shows
+
+Planner is one column in the same measure as Home. The title is the day, or the Monday-to-Sunday span in week view. Unscheduled tasks sit in one list. The schedule is a column of hours for the day, or seven day columns for the week. The week scrolls inside the column. Dropping a task on an hour writes that hour's start and end through `spaceRegistry.setProperty`. The text is a canonical ISO-8601 instant. The two property ids come from `planner.blockStartPropertyId` and `planner.blockEndPropertyId`. The page does not create property definitions and does not change `dueAt`.
+
+A task is listed when it belongs to the signed-in member, is an active task, and is not done, cancelled, draft, or a verification task. A task with both properties holding instants, and an end later than the start, is drawn on the hour of its start. Any other pair stays in the unscheduled list. Agent lanes list each resident of the member's Space whose persona page the member may read. A lane shows the charter's daily cost and token limits, today's recorded cost, the open work-thread count, and the duty plugin's `maxConcurrentThreads` when that plugin is mounted with a positive integer.
+
+| Part | Source and behavior |
+|---|---|
+| Time block | The start and end date properties named in configuration. A drag writes the dropped hour and the instant one hour later. |
+| Unscheduled | Tasks whose two properties are not a forward pair of instants. |
+| Agent capacity | Charter `dailyCostLimitUsd` and `dailyTokenLimit`, duty-ledger cost since the Host's local midnight, open work threads, and `maxConcurrentThreads`. |
+
+If a configured id is empty, missing on the task, or not type `date`, the drag fails before either write and the page shows the Space error. The same id for start and end is rejected before a write, and the page says the block could not be saved. A registry confirmation returns without storing, and the page says so. A refusal from `setProperty`, including a stale displayed value, is shown as that error's message. When the end write fails, the start may already be stored.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -86,7 +105,7 @@ A row shows a checkbox, an avatar, the title, the body clamped to two lines, and
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host entry `apply` mounts one controller per page. The Home controller owns the `home` namespace and `getToday`. The Inbox controller owns the `inbox` namespace and `list` and `decide`. Both read the verified member from `ctx.verifiedSpaceMember`, provided by the Space peer adapter. `getToday` assembles the view from the Space registry snapshot filtered to that member, `ctx.humanInbox.list`, `ctx.residents`, the duty ledger, `ctx.duties.isPaused`, and the live Agent registry, and it changes no state. `decide` calls `ctx.humanInbox.decide` for each id; that service appends the audit row. The browser half renders the returned view and maps every failed call to a localized notice with a Retry button.
+The Host entry `apply` mounts one controller per page. The Home controller owns the `home` namespace and `getToday`. The Inbox controller owns the `inbox` namespace and `list` and `decide`. The Planner controller owns the `planner` namespace and `getView` and `place`. All three read the verified member from `ctx.verifiedSpaceMember`, provided by the Space peer adapter. `getToday` assembles the view from the Space registry snapshot filtered to that member, `ctx.humanInbox.list`, `ctx.residents`, the duty ledger, `ctx.duties.isPaused`, and the live Agent registry, and it changes no state. `decide` calls `ctx.humanInbox.decide` for each id; that service appends the audit row. `place` calls `spaceRegistry.setProperty` twice, first the start and then the end. The browser half renders the returned view and maps every failed call to a localized notice with a Retry button. A Space refusal is shown with that error's message.
 
 The package keeps the Host and Client compiler faces apart. The wire types in `src/home/types.ts` have no value imports and are shared; `src/home/controller.ts` is Host-only. Package-level files (`src/index.ts`, `src/client/index.ts`, `package.json`, the tsconfig files) are shared by every page of the package; a page adds its own files under its own `src/<page>*` path and one registration call in each entry.
 
@@ -109,6 +128,14 @@ The package keeps the Host and Client compiler faces apart. The wire types in `s
 | [`src/inbox/sections.ts`](src/inbox/sections.ts) | Section placement and which decision a kind accepts |
 | [`src/inbox/model.ts`](src/inbox/model.ts) | Failure messages and the avatar letter |
 | [`src/inbox/locales.ts`](src/inbox/locales.ts) | English and Chinese copy |
+| [`src/planner/controller.ts`](src/planner/controller.ts) | Planner controller: `getView` and `place` |
+| [`src/planner/types.ts`](src/planner/types.ts) | Wire types and the Planner error codes |
+| [`src/planner/schedule.ts`](src/planner/schedule.ts) | Instant parsing and local week arithmetic |
+| [`src/planner/mount.ts`](src/planner/mount.ts) | Dictionary, main panel, and sidebar registration |
+| [`src/planner/port.ts`](src/planner/port.ts) | Typed view of the `planner` Remote namespace |
+| [`src/planner/Planner.tsx`](src/planner/Planner.tsx) | Page component |
+| [`src/planner/model.ts`](src/planner/model.ts) | Titles, hour placement, and failure messages |
+| [`src/planner/locales.ts`](src/planner/locales.ts) | English and Chinese copy |
 
 </details>
 
@@ -146,6 +173,8 @@ None.
 - **Home does not decide** — Home links to no decision view. Inbox settles an item by calling `humanInbox.decide`, which writes the audit row.
 - **No move to Later** — the inbox stores `section` as a free string and has no method that changes it, and it has no snooze method. Later only lists open items already stored with section `later`.
 - **Inbox scan** — Inbox reads at most `home.inboxScanLimit` items, newest first. Older items are omitted.
+- **One-hour blocks** — a drag stores the dropped hour and the instant one hour later. A longer block becomes one hour. The week starts on Monday in the browser's time zone. The grid does not follow inbox or resident changes until Refresh.
+- **Property ids** — the page does not create date properties. An empty id, a missing property, or a property that is not type `date` fails that drag. The duty concurrency limit is absent when the duty plugin is not mounted. No token usage is recorded, so a token limit has no bar. Rituals are not on this page.
 
 <a id="dev-note"></a>
 ### Dev Note

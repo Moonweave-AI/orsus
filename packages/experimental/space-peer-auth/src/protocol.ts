@@ -20,6 +20,8 @@ export const spacePeerUnaryEndpoints = [
   'home/getToday',
   'inbox/list',
   'inbox/decide',
+  'planner/getView',
+  'planner/place',
 ] as const
 
 /** Maximum query size measured in UTF-16 code units. */
