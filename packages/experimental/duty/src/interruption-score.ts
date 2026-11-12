@@ -23,7 +23,7 @@ export interface InterruptionConfig {
   thresholdStep: number
   /** Days between learning steps for one human. */
   feedbackIntervalDays: number
-  /** Days after creation during which a resident sends only briefs, approvals excepted. */
+  /** Days after creation during which a resident sends no immediate item except an approval. */
   digestOnlyDays: number
   /** Default IANA zone for humans without an override. */
   timeZone: string

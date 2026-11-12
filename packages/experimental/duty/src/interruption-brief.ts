@@ -83,7 +83,10 @@ export interface BriefRoutine {
   runNow(human: PrincipalId): Promise<number>
   /** Start schedules for humans that have none. */
   sync(): void
-  /** Start the schedules; a human whose brief time has passed today without a brief receives it at once. */
+  /**
+   * Start the schedules. Cancels timers left by an earlier start before arming this generation.
+   * A human whose brief time has passed today without a brief receives it at once.
+   */
   start(): void
   /** Cancel every schedule; an in-flight brief finishes. */
   stop(): void
@@ -164,6 +167,8 @@ export function createBriefRoutine(options: BriefRoutineOptions): BriefRoutine {
     start() {
       active = true
       generation += 1
+      for (const handle of timers.values()) clock.clearTimeout(handle)
+      timers.clear()
       sync()
     },
     stop() {

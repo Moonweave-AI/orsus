@@ -43,9 +43,9 @@ export interface InterruptionGateOptions {
 }
 
 /**
- * Score gate in front of the human inbox. Items from humans, approvals, and briefs always pass. Other items
- * from a resident pass when `value * urgency * confidence - cost` reaches the recipient's threshold and the
- * resident is older than `digestOnlyDays`; the rest are buffered for the recipient's brief.
+ * Score check in front of the human inbox. Items from humans and approvals pass with no score. Every other
+ * resident item, including one labeled `brief`, needs a signal. It is held for the whole `digestOnlyDays`
+ * window, and otherwise passes when `value * urgency * confidence - cost` reaches the recipient's threshold.
  */
 export class InterruptionGate {
   private readonly clock: Clock
@@ -87,14 +87,14 @@ export class InterruptionGate {
    * Decide one recipient's delivery without changing state.
    * @param item - item to send; only `kind` and `from` matter.
    * @param human - recipient.
-   * @param signal - the resident's declared signal; required unless the item is exempt.
+   * @param signal - the resident's declared signal; required unless the sender is a human or the kind is `approval`.
    * @returns the verdict. Exempt items carry no score. Every other verdict includes the score and threshold.
    * @throws InterruptionError `INTERRUPTION_RESIDENT_UNKNOWN` when the sender has no creation time, and
    * `INTERRUPTION_SIGNAL_INVALID` when a known resident's signal is missing or out of range. The age rule does
    * not skip the signal check.
    */
   evaluate(item: Pick<InterruptionItem, 'kind' | 'from'>, human: PrincipalId, signal: InterruptionSignal | undefined): InterruptionVerdict {
-    if (item.from.kind !== 'agent' || item.kind === 'approval' || item.kind === 'brief') {
+    if (item.from.kind !== 'agent' || item.kind === 'approval') {
       return { action: 'send', reason: 'exempt' }
     }
     const now = this.clock.now().getTime()
@@ -127,7 +127,7 @@ export class InterruptionGate {
    * any due learning step. The item is posted once to the recipients that clear the gate; their sent count
    * rises only after the post succeeds.
    * @param item - item to deliver; `to` lists the recipients.
-   * @param signal - the resident's declared signal; required unless the item is exempt.
+   * @param signal - the resident's declared signal; required unless the sender is a human or the kind is `approval`.
    * @returns who received the item at once, whose brief carries it, and each verdict.
    * @throws InterruptionError `INTERRUPTION_ITEM_INVALID` when `to` is empty, and the errors of {@link evaluate}.
    * Nothing is posted or buffered when a verdict fails. When `post` throws, its error propagates and nothing

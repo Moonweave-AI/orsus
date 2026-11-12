@@ -70,9 +70,9 @@ Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 
 
 打扰检查位于 [duty 包](../../packages/experimental/duty/README.zh.md)的 `interruption-*` 模块中，处在常驻智能体与[人类收件箱](approval.zh.md)之间。它作为库导出，由 Host 构造并把 `post` 回调绑定到收件箱。对每个非豁免条目的每个收件人，它计算 `value * urgency * confidence - cost`：三个因子由常驻智能体在 `[0, 1]` 内声明，成本为人类工作时间之外的 `offHoursCost`，加上当地当天已发给该人的每条 `sentCost`。分数不低于该人阈值时立即投递，否则存入 `duty_interruption` 域的 `digest_buffer` 表。
 
-来自人类的条目、`approval` 条目和 `brief` 条目豁免，且不需要信号。已知常驻智能体的其他条目都必须提供这三个因子，仅简报窗口内也不例外。创建不足 `digestOnlyDays` 天的常驻智能体只即时发送审批，因此新身份默认前两周只发简报。每个人有一个存储的阈值，初始为 `baseThreshold`。`recordFeedback` 存储 `useful`、`not-useful` 或 `too-frequent`。`recordRating` 把 message-feedback 的 `positive` 或 `negative` 评分存成某条收件箱条目的 `useful` 或 `not-useful`；消息 id 不是收件箱条目 id。距该人上次学习满 `feedbackIntervalDays` 后，下一次提交、`learn` 调用或简报运行按反馈比例把阈值最多移动 `thresholdStep`，限定在 `thresholdMin` 与 `thresholdMax` 之间，并删除已用反馈。重叠的学习步骤只生效一次。时区、简报时间、工作时间和成本的按人覆盖来自设置源；没有设置源时使用配置的默认值。
+只有来自人类的条目和 `approval` 是立即例外，且不需要信号。常驻智能体标成 `brief` 的条目不是例外：它必须提供这三个因子，仅简报窗口内也不例外。创建不足 `digestOnlyDays` 天的常驻智能体不立即发送其他条目，因此新身份自己的条目默认在前两周进入简报缓冲。每个人有一个存储的阈值，初始为 `baseThreshold`。`recordFeedback` 存储 `useful`、`not-useful` 或 `too-frequent`。`recordRating` 把 message-feedback 的 `positive` 或 `negative` 评分存成某条收件箱条目的 `useful` 或 `not-useful`；消息 id 不是收件箱条目 id。距该人上次学习满 `feedbackIntervalDays` 后，下一次提交、`learn` 调用或简报运行按反馈比例把阈值最多移动 `thresholdStep`，限定在 `thresholdMin` 与 `thresholdMax` 之间，并删除已用反馈。重叠的学习步骤只生效一次。时区、简报时间、工作时间和成本的按人覆盖来自设置源；没有设置源时使用配置的默认值。
 
-简报例程是内置的简报 duty：Host 为每个人启动一份日程，并在该人的 `digestTime` 投递一条 `brief`，按分数列出缓冲条目。随后它只清除该人被列出的条目并记录日期。它先投递再清除，两者之间失败只会重复简报，不会丢失条目。失败时缓冲区保持原样，次日简报会带上它。当天没有缓冲条目则不投递，但仍记录这一天。配置字段与默认值见[包参考](../../packages/experimental/duty/README.zh.md#interruption-score-and-briefs)。目前没有生成消息的工具提供这三个因子。
+简报例程是内置的简报 duty：Host 为每个人启动一份日程，并在该人的 `digestTime` 通过自己的回调投递一条 `brief`，不经过这道检查，按分数列出缓冲条目。随后它只清除该人被列出的条目并记录日期。它先投递再清除，两者之间失败只会重复简报，不会丢失条目。失败时缓冲区保持原样，次日简报会带上它。当天没有缓冲条目则不投递，但仍记录这一天。再次启动会先取消上一轮定时器，再安排新的日程。配置字段与默认值见[包参考](../../packages/experimental/duty/README.zh.md#interruption-score-and-briefs)。目前没有生成消息的工具提供这三个因子。
 
 ## 配置
 
@@ -82,7 +82,7 @@ Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 
 | `heartbeatMinutes` | `30` | 已校验；没有阶段读取它。 |
 | `heartbeatJitterMinutes` | `5` | 已校验；没有阶段读取它。 |
 | `globalDailyActivationCap` | `400` | 每个 UTC 日所有 duty 的准入总数。 |
-| `digestOnlyDays` | `14` | 创建后仅发简报（审批除外）的天数。Host 经 `interruptionConfigForDuty` 传入；没有准入阶段读取它。 |
+| `digestOnlyDays` | `14` | 创建后除审批外不立即发送任何条目的天数。Host 经 `interruptionConfigForDuty` 传入；没有准入阶段读取它。 |
 | `maxConcurrentThreads` | `2` | 每个常驻 agent 打开的工作线程数。 |
 | `ledgerRetentionDays` | `90` | 账本保留天数。 |
 | `memoryRecallLimit` | `10` | 冷激活时召回的事实数。 |

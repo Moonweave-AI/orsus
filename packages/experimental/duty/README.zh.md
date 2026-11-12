@@ -50,7 +50,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `heartbeatMinutes` | `30` | 心跳间隔；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `heartbeatJitterMinutes` | `5` | 心跳抖动；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `globalDailyActivationCap` | `400` | 所有常驻 agent 每个 UTC 日的配置准入上限。并发准入可能在各自记录激活前读到相同的进程内计数。 |
-| `digestOnlyDays` | `14` | 创建后仅发简报（审批除外）的天数。经 `interruptionConfigForDuty` 传入；没有准入阶段读取它。 |
+| `digestOnlyDays` | `14` | 创建后除审批外不立即发送任何条目的天数。经 `interruptionConfigForDuty` 传入；没有准入阶段读取它。 |
 | `maxConcurrentThreads` | `2` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
 | `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |
 | `memoryRecallLimit` | `10` | 空闲线程收到触发消息时召回的事实数上限。 |
@@ -75,10 +75,10 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人类。`new InterruptionGate({ clock, domain, config, settings, residentCreatedAt, post })` 包装投递。`domain` 是已打开的 `interruptionDomainSpec` 域（`duty_interruption`）。`interruptionConfigForDuty(dutyConfig)` 提供 `config`，因此插件的 `digestOnlyDays` 就是检查读取的值。`createdAtFromResidents` 读取每个常驻智能体的 `createdAt`。
 
 - **打扰分。** `submit(item, signal)` 对每个收件人计算 `value * urgency * confidence - cost`。常驻智能体在 `[0, 1]` 内声明 `value`、`urgency` 与 `confidence`。已知常驻智能体的非豁免条目缺少这些字段，或有字段超出 `[0, 1]`，会抛出 `INTERRUPTION_SIGNAL_INVALID` 的 `InterruptionError`，仅简报窗口内也不例外。成本为人类工作时间之外的 `offHoursCost`，加上当地当天已发给该人的每条 `sentCost`。分数不低于该人阈值时立即投递，否则进入该人简报的缓冲区。
-- **豁免。** 来自人类的条目、`approval` 条目和 `brief` 条目始终发送，且不需要信号。创建不足 `digestOnlyDays` 天的常驻智能体不发送其他条目，全部缓冲，因此新身份默认前两周只发简报。未知常驻智能体在检查信号之前以 `INTERRUPTION_RESIDENT_UNKNOWN` 失败。
+- **豁免。** 只有来自人类的条目和 `approval` 会立即发送，且不需要信号。常驻智能体的其他条目，包括标成 `brief` 的条目，都需要信号。创建不足 `digestOnlyDays` 天的常驻智能体不立即发送这些条目，因此新身份自己的条目默认在前两周进入简报缓冲。未知常驻智能体在检查信号之前以 `INTERRUPTION_RESIDENT_UNKNOWN` 失败。
 - **按人设置。** `settings.overrides(human)` 可覆盖 `timeZone`、`digestTime`、`workHoursStart`、`workHoursEnd`、`offHoursCost` 与 `sentCost`。没有设置源时，每个人都使用默认值。无效覆盖抛出 `INTERRUPTION_CONFIG_INVALID`。
 - **学习。** `recordFeedback({ item, human, verdict })` 存储 `useful`、`not-useful` 或 `too-frequent`。`recordRating` 把 message-feedback 的 `positive` 或 `negative` 评分存成某条收件箱条目的 `useful` 或 `not-useful`；消息 id 不是收件箱条目 id，message-feedback 也没有 `too-frequent` 评分。距某人上次学习已满 `feedbackIntervalDays` 后，下一次 `submit`、`learn(human)` 或简报 `runNow` 按反馈比例把该人阈值最多移动 `thresholdStep`，限定在 `thresholdMin` 与 `thresholdMax` 之间，并删除已用反馈。同一个人重叠的学习步骤只生效一次。
-- **简报。** `createBriefRoutine({ clock, gate, config, post, humans, author, onError })` 是内置的简报 duty。Host 为每个人启动一份日程。到 `digestTime` 时，它先执行到期的学习步骤，再投递一条 `brief`，按分数最多列出 `briefMaxEntries` 条。它先投递，再清除该人被列出的条目，崩溃只会重复简报，不会丢失条目。当天没有缓冲条目则不投递，但仍记录这一天。错过简报时间的人在 `start` 时补发一次。
+- **简报。** `createBriefRoutine({ clock, gate, config, post, humans, author, onError })` 是内置的简报 duty。Host 为每个人启动一份日程。到 `digestTime` 时，它先执行到期的学习步骤，再通过自己的 `post` 投递一条 `brief`，不经过 `evaluate`，按分数最多列出 `briefMaxEntries` 条。它先投递，再清除该人被列出的条目，崩溃只会重复简报，不会丢失条目。当天没有缓冲条目则不投递，但仍记录这一天。错过简报时间的人在 `start` 时补发一次。再次 `start` 会先取消上一轮定时器，再安排新的日程。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|

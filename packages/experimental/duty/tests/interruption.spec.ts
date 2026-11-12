@@ -154,23 +154,30 @@ describe('interruption scoring and settings', () => {
 })
 
 describe('interruption gate', () => {
-  it('exempts approvals, briefs, and items from humans', async () => {
+  it('exempts approvals and items from humans, and requires a signal for a brief', async () => {
     const { gate } = await setup()
     const exempt = { action: 'send', reason: 'exempt' }
     expect(gate.evaluate(item({ kind: 'approval', from: { kind: 'agent', resident: NEW } }), 'alice', undefined)).toEqual(exempt)
-    expect(gate.evaluate(item({ kind: 'brief' }), 'alice', undefined)).toEqual(exempt)
     expect(gate.evaluate(item({ from: { kind: 'human', principal: 'bob' } }), 'alice', undefined)).toEqual(exempt)
+    expect(() => gate.evaluate(item({ kind: 'brief' }), 'alice', undefined)).toThrow('signal is required')
   })
 
-  it('holds everything but approvals from a resident inside the digest-only window', async () => {
+  it('holds a new resident brief and scores an established resident brief', async () => {
     const { gate, posted } = await setup()
-    const outcome = await gate.submit(item({ from: { kind: 'agent', resident: NEW } }), STRONG)
-    expect(outcome.digested).toEqual(['alice'])
-    expect(outcome.verdicts.alice).toEqual({ action: 'digest', reason: 'new-resident', score: 1, threshold: 0.25 })
+    const held = await gate.submit(item({ kind: 'brief', from: { kind: 'agent', resident: NEW } }), STRONG)
+    expect(held.digested).toEqual(['alice'])
+    expect(held.verdicts.alice).toEqual({ action: 'digest', reason: 'new-resident', score: 1, threshold: 0.25 })
     expect(posted).toEqual([])
     const approval = await gate.submit(item({ kind: 'approval', from: { kind: 'agent', resident: NEW } }))
     expect(approval.sent).toEqual(['alice'])
-    expect(posted).toHaveLength(1)
+    expect(approval.verdicts.alice).toEqual({ action: 'send', reason: 'exempt' })
+    const low = await gate.submit(item({ kind: 'brief' }), WEAK)
+    expect(low.digested).toEqual(['alice'])
+    expect(low.verdicts.alice).toMatchObject({ action: 'digest', reason: 'below-threshold' })
+    const high = await gate.submit(item({ kind: 'brief', title: 'now' }), STRONG)
+    expect(high.sent).toEqual(['alice'])
+    expect(high.verdicts.alice).toMatchObject({ action: 'send', reason: 'above-threshold' })
+    expect(posted).toHaveLength(2)
   })
 
   it('lets a resident send once digestOnlyDays have passed', async () => {
@@ -462,6 +469,22 @@ describe('brief routine', () => {
     routine.stop()
     await clock.advance(DAY)
     expect(briefs).toHaveLength(2)
+  })
+
+  it('still posts the next day after a second start', async () => {
+    const { routine, gate, clock, briefs } = await routineSetup()
+    await gate.submit(item({ from: { kind: 'agent', resident: NEW } }), STRONG)
+    routine.start()
+    routine.start()
+    await clock.advance(30 * 60_000)
+    expect(briefs).toHaveLength(1)
+    await gate.submit(item({ from: { kind: 'agent', resident: NEW }, title: 'next' }), STRONG)
+    await clock.advance(DAY)
+    expect(briefs.map(brief => brief.title)).toEqual([
+      'Brief for 2026-11-10: 1 held item',
+      'Brief for 2026-11-11: 1 held item',
+    ])
+    routine.stop()
   })
 
   it('catches up once when the brief time passed without a brief, but not when one was sent', async () => {
