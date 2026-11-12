@@ -100,18 +100,19 @@
     "P2-B5",
     "P2-B9",
     "P2-B4",
-    "U2-4"
+    "U2-4",
+    "U2-5"
   ],
   "inProgress": {
-    "U2-5": {
-      "branch": "org/P2/U2-5",
-      "worktree": "../cantilune-org-worktrees/U2-5",
-      "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains. [2026-11-11: fresh builder started by the Lead; earlier builders could not be resumed after the session restart.] [2026-11-11: builder merged integration cleanly (124 tests pass) and stopped on the Host-side association; blocked on activity-origin. Not narrowing the manifest 'out'.] [2026-11-12: activity-origin merged; builder restarted on the merged integration tip, using fixtures until a producer exists.]"
-    },
     "P2-B7": {
       "branch": "org/P2/P2-B7",
       "worktree": "../cantilune-org-worktrees/P2-B7",
-      "note": "Builder started 2026-11-12 (interruption score, per-person thresholds, feedback learning, briefing routine; new identities briefing-only for two weeks)."
+      "note": "Builder restarted 2026-11-12 on an unfinished worktree: interruption sources and tests are uncommitted."
+    },
+    "U2-1": {
+      "branch": "org/P2/U2-1",
+      "worktree": "../cantilune-org-worktrees/U2-1",
+      "note": "Builder restarted 2026-11-12 on an unfinished worktree (package skeleton and home sources uncommitted). Home data must come from real services. GIF parked: ffmpeg is not installed."
     }
   },
   "parked": {},
@@ -344,7 +345,8 @@
     "2026-11-12 Merged P2-B5 into org/integration after two independent review rounds (approved). Lead ran on the merged tip: pnpm install --offline --frozen-lockfile, build:artifacts 7/7, typecheck 5/5, build:check 2/2, doc-sync 43/43, and vitest for autonomy, resident and core/tools (34 files, 807 tests passed). Full test:coverage and verify-coverage-ratchet were not run. Follow-ups recorded: P2-B4b (Host ScheduleDispatchService plus duty schedule adapter), P2-B9 Stage 3 enforcement (resident freeze, autonomy L1 cap, inbox alerts), requireToolPolicy default (owner decision), U2-4 browser GIF (needs ffmpeg), scripts/release/families.spec.ts fails on integration (missing experimental packages).",
     "2026-11-12 Merged P2-B9 (Watchdog v1: transport, observed-turn cancel, per-resident pauseAdmissions, recorded-only freeze/cap/alert records) into org/integration after two independent review rounds (approved). Builder ran build:artifacts 7/7, typecheck 5/5, build:check 2/2, doc-sync 43/43, process e2e; Lead reran on the merged tip: typecheck 5/5, verify-application-entrypoints, vitest watchdog, watchdog-profile, gateway, client/connection (39 files, 686 tests). Full test:coverage and verify-coverage-ratchet were not run. Stage 3 enforcement of the owner-approved controls (resident freeze, autonomy L1 cap, inbox alerts) is NOT delivered and remains a follow-up package after this merge.",
     "2026-11-12 Merged activity-origin, P2-B4 (heartbeat, webhook and space-event trigger sources; schedule adapter removed) and U2-4 (command palette with scoped Space body search) into org/integration after independent review rounds (all approved). Lead ran on the merged tip: pnpm install --frozen-lockfile, build:artifacts, typecheck, build:check, doc-sync, verify-client-ui-i18n all exit 0, and vitest for duty, client-ui-command-palette, space-peer-auth, ui-space, ui-commands, ui-workspace (100 files, 1214 tests passed). Earlier on the activity-origin tip: verify-persistence-changes passed and space plus space-controller 799 tests passed. Full test:coverage and verify-coverage-ratchet were not run. Owner-side debts: U2-4 browser GIF (ffmpeg missing, not installed); scripts/release/families.spec.ts fails on integration (missing experimental packages); requireToolPolicy default (owner decision). Follow-ups: P2-B4b (Host ScheduleDispatchService and duty schedule adapter), P2-B9 Stage 3 enforcement.",
-    "2026-11-12 Started builders for P2-B7 and U2-5. Not started: U2-1 and U2-2 (ready; one lane-U slot taken by U2-5, second slot kept free for review fixes), P2-Q1 waits for P2-B7 and U2-2."
+    "2026-11-12 Started builders for P2-B7 and U2-5. Not started: U2-1 and U2-2 (ready; one lane-U slot taken by U2-5, second slot kept free for review fixes), P2-Q1 waits for P2-B7 and U2-2.",
+    "2026-11-12 U2-5 merged after independent review approved with no blocking findings. Delivery is partial: the why item renders only when TeamActivity.origin is present, and without an openOrigin handler it is plain text. Opening the ledger entry and Session event is a follow-up; no producer registers origin yet. Lead checks on the merged tip: pnpm install --frozen-lockfile, typecheck, build:check, doc-sync, and verify-client-ui-i18n exited 0; vitest for ui-space and client-ui-space-views passed 79 files and 556 tests. Full test:coverage and the coverage ratchet were not run. The browser GIF is parked because ffmpeg is not installed. Restarted builders for the unfinished P2-B7 and U2-1 worktrees. U2-2 stays ready until U2-1 commits the shared client-ui-home-inbox package files."
   ],
   "extra": {
     "clock-port-1": {
