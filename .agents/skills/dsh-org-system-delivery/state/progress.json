@@ -108,7 +108,7 @@
     "U2-1": {
       "branch": "org/P2/U2-1",
       "worktree": "../cantilune-org-worktrees/U2-1",
-      "note": "Unparked by removing the five unclassified Host imports instead of classifying them. Re-review started. The dependency scan no longer names this package. Controller tests 24 passed."
+      "note": "Due-task selection now follows the workstream rules: unaccepted done tasks stay, verification tasks stay out. Re-review started. Controller tests 24 passed."
     }
   },
   "parked": {},
@@ -357,7 +357,8 @@
     "2026-11-12 U2-1 resident row now keeps the budget amount with its bar. Home client tests on that change: 2 files, 25 passed. Screenshots of light, dark, and 390px were shown. Independent review started. Not merged.",
     "2026-11-12 U2-1 review refused the branch. Five Host imports are unclassified, and the dependency policy forbids an automated agent from adding the classification. The new unknown cast in the controller test was removed: the controller spec, 24 tests, passed, and the push typecheck was 5/5. U2-1 is parked under stop condition 6. U2-3 is blocked by it. U2-2 stays unscheduled because it shares the unmerged home package. Recommended classification: DECISION_KINDS, verifiedSpaceMember, teamTasks, and systemClock are safe; SpaceStateError is peer-required because of instanceof.",
     "2026-11-12 Corrected the U2-1 classification recommendation. verifiedSpaceMember reads the module-level verifiedPeers map, so it is peer-required, not safe. A duplicate copy would not see the login. The other four recommendations are unchanged. No other P2 package can proceed: U2-2 would add another Host controller with the same unclassified imports, and P3 stays closed until G2.",
-    "2026-11-12 U2-1 was unparked by changing the source relationship instead of classifying exports. The controller no longer imports DECISION_KINDS, verifiedSpaceMember, SpaceStateError, teamTasks, or systemClock. The member comes from ctx.verifiedSpaceMember provided by the Space peer adapter. Due tasks come from the authorized snapshot. A hidden persona page is recognized by the error name. Controller tests 24 passed. The dependency scan no longer names this package. Pre-existing space-peer-auth classifications were not part of this change. Re-review started."
+    "2026-11-12 U2-1 was unparked by changing the source relationship instead of classifying exports. The controller no longer imports DECISION_KINDS, verifiedSpaceMember, SpaceStateError, teamTasks, or systemClock. The member comes from ctx.verifiedSpaceMember provided by the Space peer adapter. Due tasks come from the authorized snapshot. A hidden persona page is recognized by the error name. Controller tests 24 passed. The dependency scan no longer names this package. Pre-existing space-peer-auth classifications were not part of this change. Re-review started.",
+    "2026-11-12 U2-1 re-review blocked the handwritten due-task filter. It dropped done tasks whose acceptance is not current, and it kept verification tasks. The filter now derives review from the acceptance reason and skips verificationFor. Controller tests 24 passed. Re-review started."
   ],
   "extra": {
     "clock-port-1": {
