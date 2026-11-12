@@ -24,6 +24,10 @@ export * from './admission.ts'
 export * from './execution.ts'
 export * from './service.ts'
 export * from './triage.ts'
+export * from './sources/heartbeat.ts'
+export * from './sources/schedule.ts'
+export * from './sources/space-event.ts'
+export * from './sources/webhook.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
