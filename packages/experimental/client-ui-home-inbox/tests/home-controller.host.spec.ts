@@ -36,6 +36,8 @@ interface TaskInput {
   readonly assignee?: string
   readonly status?: string
   readonly agent?: string | null
+  readonly acceptanceReason?: string
+  readonly verificationFor?: string
 }
 
 function snapshotOf(tasks: readonly TaskInput[]) {
@@ -44,7 +46,12 @@ function snapshotOf(tasks: readonly TaskInput[]) {
       id: task.id, kind: 'task', lifecycle: 'active', status: task.status ?? 'queued', title: `Task ${task.id}`,
       assigneeAgentId: task.agent ?? null, dueAt: task.dueAt, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z',
     })),
-    taskMeta: tasks.map(task => ({ pageId: task.id, ownerPrincipalId: task.assignee ?? ME })),
+    taskMeta: tasks.map(task => ({
+      pageId: task.id,
+      ownerPrincipalId: task.assignee ?? ME,
+      ...(task.acceptanceReason === undefined ? {} : { currentAcceptance: { reason: task.acceptanceReason } }),
+      ...(task.verificationFor === undefined ? {} : { verificationFor: task.verificationFor }),
+    })),
     runs: [],
     principals: [{ id: ME, kind: 'local-user' }, { id: OTHER, kind: 'local-user' }],
   }
@@ -165,6 +172,8 @@ describe('due tasks', () => {
         { id: 'edge', dueAt: at(24) },
         { id: 'undated', dueAt: null },
         { id: 'done', dueAt: at(1), status: 'done' },
+        { id: 'unaccepted', dueAt: at(2), status: 'done', acceptanceReason: 'evidence_missing' },
+        { id: 'verification', dueAt: at(1), verificationFor: 'other-task' },
         { id: 'cancelled', dueAt: at(1), status: 'cancelled' },
         { id: 'draft', dueAt: at(1), status: 'draft' },
         { id: 'theirs', dueAt: at(1), assignee: OTHER },
@@ -174,7 +183,7 @@ describe('due tasks', () => {
     })
     const view = await controller.getToday(signal())
     expect(snapshot).toHaveBeenCalledWith(SPACE, ME)
-    expect(view.dueTasks.map(task => [task.id, task.overdue])).toEqual([['overdue', true], ['soon', false], ['edge', false]])
+    expect(view.dueTasks.map(task => [task.id, task.overdue])).toEqual([['overdue', true], ['unaccepted', false], ['soon', false], ['edge', false]])
     expect(view.dueTasks[0]).toMatchObject({ title: 'Task overdue', dueAt: NOW.getTime() - 3 * hour })
     expect(view.generatedAt).toBe(NOW.getTime())
   })

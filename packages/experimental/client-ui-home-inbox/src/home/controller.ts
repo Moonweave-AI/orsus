@@ -145,10 +145,16 @@ export class HomeController extends TypertRemoteService {
     const horizon = nowMs + this.config.home.dueWindowHours * MS_PER_HOUR
     const due: HomeDueTask[] = []
     for (const page of snapshot.pages) {
-      if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null) continue
-      if (page.status === 'done' || page.status === 'cancelled' || page.status === 'draft') continue
+      if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || page.status === 'cancelled') continue
+      const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
+      if (meta?.verificationFor != null) continue
+      const acceptanceReason = page.status !== 'done' ? null
+        : meta?.currentAcceptance !== undefined ? meta.currentAcceptance.reason
+          : meta?.recheckRequired === true ? 'recheck_required' : meta === undefined ? 'evidence_missing' : null
+      const status = acceptanceReason === null ? page.status : 'review'
+      if (status === 'done' || status === 'draft') continue
       if (page.assigneeAgentId !== null) continue
-      const ownerId = snapshot.taskMeta.find(item => item.pageId === page.id)?.ownerPrincipalId
+      const ownerId = meta?.ownerPrincipalId
       if (ownerId !== member.principalId) continue
       const owner = snapshot.principals.find(person => person.id === ownerId)
       if (owner === undefined || (owner.kind !== 'local-user' && owner.kind !== 'account')) continue
