@@ -27,7 +27,7 @@ export interface UiSpaceSearch {
    * Find body matches through the active member connection.
    * @param query - search terms.
    * @param signal - cancellation for a superseded search.
-   * @returns matching pages that still belong to the authorized view.
+   * @returns matching pages that still belong to the authorized view, in the Host's rank order.
    */
   search(query: string, signal: AbortSignal): Promise<readonly SpacePalettePage[]>
   /**
@@ -97,7 +97,9 @@ export function createSpacePaletteSearch(
         const started = generation
         try {
           const hits = await store.searchMemberPages(query, signal)
-          return started === generation ? pages().filter(page => hits.has(page.key)) : []
+          if (started !== generation) return []
+          const current = new Map(pages().map(page => [page.key, page]))
+          return [...hits].flatMap(key => current.get(key) ?? [])
         } catch (error: unknown) {
           if (started !== generation) return []
           throw error

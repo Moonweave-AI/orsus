@@ -39,6 +39,9 @@ const PANEL_LIST_SLOT = 'sidebar.panellist'
 const SESSION_SEARCH_QUERY_LIMIT = 500
 const SESSION_CONTENT_RESULT_LIMIT = 8
 
+/** Whether a query fits the Host content-search limits shared by Session and Space body search. */
+const searchable = (query: string): boolean => query.length <= SESSION_SEARCH_QUERY_LIMIT && !query.includes('\0')
+
 /**
  * Register dictionaries, the palette service, the open shortcut, the shell overlay and the `/palette` command.
  * @param ctx - plugin-owned client context.
@@ -93,7 +96,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => service.registerSearchSource({
     search: async (query, signal) => {
-      if (query.length > SESSION_SEARCH_QUERY_LIMIT || query.includes('\0')) return []
+      if (!searchable(query)) return []
       const result = await ctx.sessions.search(query, signal)
       if (!result.ok) throw result.error
       const matches: PaletteItem[] = []
@@ -138,7 +141,7 @@ export function apply(ctx: ClientContext): void {
     })
     scope.effect(() => service.registerProvider(() => spaceSearch.pages().map(item)), 'command-palette: Space titles')
     scope.effect(() => service.registerSearchSource({
-      search: async (query, signal) => (await spaceSearch.search(query, signal)).map(item),
+      search: async (query, signal) => searchable(query) ? (await spaceSearch.search(query, signal)).map(item) : [],
     }), 'command-palette: Space body matches')
   })
 

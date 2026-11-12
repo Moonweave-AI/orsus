@@ -249,6 +249,7 @@ describe('CommandPalette dialog', () => {
     expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeTruthy()
     const combo = screen.getByRole('combobox', { name: 'Search commands, pages and sessions' })
     expect(combo.hasAttribute('data-modal-autofocus')).toBe(true)
+    expect(combo.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['All', 'Navigate', 'Create', 'Commands', 'Search'])
     expect(screen.getByText('New session').closest('[role=option]')?.querySelector('kbd')?.textContent).toBe('⌘')
   })
@@ -295,6 +296,7 @@ describe('CommandPalette dialog', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(service.getSnapshot().selectedIndex).toBe(0)
     expect(input.hasAttribute('aria-activedescendant')).toBe(false)
+    expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByText('No matching results')).toBeTruthy()
     expect(screen.getByText('Try another query or switch to All.')).toBeTruthy()
     fireEvent.keyDown(input, { key: 'a' })
@@ -557,14 +559,17 @@ describe('Browser entry', () => {
   })
 
   it('bounds content search and keeps title matches when the Host search fails', async () => {
-    const { runtime, search } = await setup()
+    const { runtime, search, searchSpace } = await setup()
     const service = runtime.ctx.commandPalette
     service.open({ query: 'x'.repeat(501) })
     await vi.waitFor(() => { expect(service.getSnapshot().searching).toBe(false) })
     expect(search).not.toHaveBeenCalled()
+    expect(searchSpace).not.toHaveBeenCalled()
     service.setQuery('alpha\0')
     await vi.waitFor(() => { expect(service.getSnapshot().searching).toBe(false) })
     expect(search).not.toHaveBeenCalled()
+    expect(searchSpace).not.toHaveBeenCalled()
+    expect(service.getSnapshot().failedSources).toBe(0)
     search.mockResolvedValueOnce({
       ok: false,
       error: Object.assign(new Error('Search failed'), { code: 'gateway/internal' as const, details: {}, isDSHRemoteError: true as const }),

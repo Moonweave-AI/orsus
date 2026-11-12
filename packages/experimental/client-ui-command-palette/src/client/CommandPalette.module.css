@@ -90,6 +90,7 @@
 .categoryPill {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   padding: 4px 10px;
   border: none;
   border-radius: var(--dsw-radius-md);
@@ -252,6 +253,12 @@
   color: var(--dsw-alias-label-tertiary);
   font-size: 11px;
   line-height: 14px;
+}
+
+.clearButton:focus-visible,
+.categoryPill:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {

@@ -95,6 +95,7 @@ None.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Space search** — Without a bound Space member, only titles from the active authorized Space are searchable.
+- **Accessibility** — The palette keeps focus in the search field, so the filter pills are mouse targets and Tab cycles them. Result rows are options of one listbox without separate focus stops. Screen-reader announcements of result counts and search progress are limited to the status text the palette already shows.
 - **Commands** — The palette lists eligible client contributions. The composer handles Host commands and their argument inputs.
 
 <a id="dev-note"></a>

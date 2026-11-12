@@ -86,7 +86,7 @@ export function CommandPalette({ usePalette, close, setFilter, setQuery, setSele
           placeholder={t('placeholder')}
           aria-label={t('aria.search')}
           role="combobox"
-          aria-expanded="true"
+          aria-expanded={rows.length > 0}
           aria-controls={listId}
           aria-activedescendant={active}
           aria-autocomplete="list"

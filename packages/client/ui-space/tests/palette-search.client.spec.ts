@@ -166,3 +166,22 @@ it('merges bound body hits only while the same authorized page projection is cur
   rejected.reject(new Error('stale'))
   expect(await pendingRejection).toEqual([])
 })
+
+it('keeps the Host rank order of body hits instead of the page tree order', async () => {
+  const host = await api()
+  onTestFinished(host.dispose)
+  const space = await host.space.createSpace('Ranked search')
+  const first = await host.space.createPage({ spaceId: space.id, title: 'Alpha page', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  const second = await host.space.createPage({ spaceId: space.id, title: 'Beta page', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+  await host.space.inviteMember(space.id, 'owner', 'Reader', 'member', 'palette-fixture-password')
+  const search = vi.fn(async () => new Set([`space:${second.page.id}`, `space:${first.page.id}`]))
+  const store = new SpaceScreenStore(host.api, {
+    binding: () => ({ bind: async (_token, signal) => ({ signal, search }) }),
+    bindingFailureMessage: () => 'Sign in again',
+  })
+  const { source, dispose } = createSpacePaletteSearch(store, vi.fn())
+  onTestFinished(dispose)
+  await store.refresh()
+  await store.login('Reader', 'palette-fixture-password')
+  expect((await source.search('ranked', new AbortController().signal)).map(row => row.title)).toEqual(['Beta page', 'Alpha page'])
+})
