@@ -47,8 +47,8 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `triageModel` | *必填* | 加载时解析的模型路由。只提供模型名时使用启动时的默认提供方。 |
 | `triageBatchSize` | `5` | 单个常驻 agent 每轮分流的候选数上限。 |
 | `triagePendingLimit` | `100` | 所有常驻 agent 排队和处理中的候选总数上限。 |
-| `heartbeatMinutes` | `30` | 预留的心跳间隔，单位为分钟。 |
-| `heartbeatJitterMinutes` | `5` | 预留的心跳抖动，单位为分钟。 |
+| `heartbeatMinutes` | `30` | 心跳间隔；由 Host 传给 `createDutyHeartbeatSource`。 |
+| `heartbeatJitterMinutes` | `5` | 心跳抖动；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `globalDailyActivationCap` | `400` | 所有常驻 agent 每个 UTC 日的配置准入上限。并发准入可能在各自记录激活前读到相同的进程内计数。 |
 | `digestOnlyDays` | `14` | 预留的仅摘要投递时长，单位为天。 |
 | `maxConcurrentThreads` | `2` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
@@ -107,7 +107,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 这些限制适用于 Duty 准入插件。
 
 - **Token 统计。** 服务缺少 token 用量统计，因此每日 token 上限未生效。
-- **可选集成。** 分流需要注册处理器。心跳和摘要设置仅参与配置校验。
+- **可选集成。** 分流需要注册处理器。摘要设置仅参与配置校验；心跳设置只有在 Host 构造心跳源时才会传给它。[触发源适配器](../../../docs/subsystems/duty.zh.md)已导出，但不会自动注册。
 
 <a id="dev-note"></a>
 ### 开发备注

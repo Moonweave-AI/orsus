@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for writing-a-trigger-source.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/cookbook/writing-a-trigger-source.md
+/writing-a-trigger-source:
+  en: d8ee24d846f6cf0f
+  zh: 4890905254998012
+/writing-a-trigger-source/choose-the-seam:
+  en: a361f9c71fb6212f
+  zh: 051984539d488b9d
+/writing-a-trigger-source/event-rules:
+  en: fdd0d1f061cbf67c
+  zh: d1ad5d3098980299
+/writing-a-trigger-source/test-it:
+  en: b8583b6777aa70f1
+  zh: 61c11646a13556df

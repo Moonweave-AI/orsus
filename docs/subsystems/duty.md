@@ -10,6 +10,19 @@ The duty subsystem decides whether an event wakes a resident agent. `ctx.duties`
 
 A `TriggerSource` has a `kind`, a `describe()` text, and `start(emit)`, which returns the function that stops it. `registerSource` starts the source at once, forwards every emitted event to `deliver` without waiting for the decision, and returns a disposer. The registration is also a Cordis effect, so disposing the plugin stops the source. Registering the same source object twice throws `DutyError` with code `DUTY_SOURCE_EXISTS`.
 
+## Trigger source adapters
+
+Four adapters in `packages/experimental/duty/src/sources` produce events. The Host composes them; none reads duty configuration on its own.
+
+| Adapter | Entry point | Trust | Emits |
+|---|---|---|---|
+| `schedule` | `registerDutySchedules(duties, host, { owner, entries })` | `internal` | One event per occurrence from the Host recurring dispatch provider, targeted at the owning resident. The provider delivers only the latest missed occurrence. A trigger config holds exactly one of `cron` (with `timeZone`) or `everyMinutes`, plus optional `jitterMinutes`. |
+| `webhook` | `createDutyWebhookRule(duties, { id, kind, source, verified })` | `untrusted`, `verified` only when the Host sets `verified` | One untargeted event per authenticated delivery of the named adapter instance. |
+| `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | An untargeted event per configured `space/changed` reason, and an event targeted at the mentioned resident per `space/comment-mentioned`. |
+| `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError })` | `internal` | One event per resident every `minutes` ± `jitterMinutes` (defaults 30 and 5) when the agenda from the code-side providers is non-empty. |
+
+An empty heartbeat agenda calls `ledger.recordNoop`, which writes `dropped/triage-noop` without admission or a model call. A provider or ledger failure goes to `onError`, skips that beat, and the next beat is still scheduled. `sync()` adds heartbeats for residents created after `start`. The [trigger source cookbook](../cookbook/writing-a-trigger-source.md) shows how to add a source.
+
 ## Admission pipeline
 
 `deliver(event)` runs the stages in order and stops at the first drop or deferral. It collects `StageRecord` outcomes (`pass`, `skip`, `drop`, `defer`, or `coalesce`) by stage name (`normalize`, `route`, `rule-filter`, `triage`, `admission`, `execute`) and writes them with the decision.
