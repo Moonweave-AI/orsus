@@ -375,6 +375,104 @@ describe('scoped execution dispatch', () => {
     expect(calls).toEqual(['first', 'replacement'])
   })
 
+  it('requires the managed Session owner even without a Session store', async () => {
+    const ctx = await mount()
+    const execute = vi.fn(() => Promise.resolve('ran:t'))
+    ctx.tools.register({ ...tool('t'), execute })
+    const managed = { id: 'resident-11111111-1111-4111-8111-111111111111' as SessionId } as Agent
+    expect(await run(ctx, 't', managed)).toContain('requires its resident owner')
+    expect(execute).not.toHaveBeenCalled()
+    expect(await run(ctx, 't', { id: 'ordinary' as SessionId } as Agent)).toBe('ran:t')
+  })
+
+  it('unregisters only the selected registration of an agent-scoped body guard', async () => {
+    const ctx = await mount()
+    const { scope, key } = await mintAgentScope(ctx, 'a')
+    const guard = vi.fn(() => 'scope no longer permits this action')
+    ctx.tools.register(tool('t'))
+    ctx.tools.guardBody(() => undefined)
+    const lift = scope.ctx.tools.guardBody(guard)
+    scope.ctx.tools.guardBody(guard)
+
+    expect(await run(ctx, 't', key)).toBe('Error: scope no longer permits this action')
+    expect(guard).toHaveBeenCalledTimes(1)
+    lift()
+    lift()
+    expect(await run(ctx, 't', key)).toBe('Error: scope no longer permits this action')
+    expect(await run(ctx, 't')).toBe('ran:t')
+    await scope.dispose()
+    expect(await run(ctx, 't', key)).toBe('ran:t')
+    expect(guard).toHaveBeenCalledTimes(2)
+  })
+
+  it('guards the resolved replacement after wrappers and preserves the exact invocation identity', async () => {
+    const ctx = await mount()
+    const { key } = await mintAgentScope(ctx, 'a')
+    const original = { ...tool('t'), execute: vi.fn(() => Promise.resolve('original')) }
+    const disposeOriginal = ctx.tools.register(original)
+    const replacement = {
+      ...tool('t'),
+      execute(args: unknown, exec: ToolExecution) {
+        expect(this).toBe(replacement)
+        expect(exec).toBe(checked)
+        expect(args).toBe(checked?.arguments)
+        expect(exec.signal).toBe(checkedSignal)
+        return Promise.resolve('replacement')
+      },
+    }
+    const caller = new AbortController()
+    const wrapper = new AbortController()
+    const args = { nested: { value: 1 } }
+    const schema = Object.freeze({ name: 't', description: 'binding', parameters: {} })
+    const preGuard = vi.fn((_exec: ToolExecution) => undefined)
+    ctx.tools.guard(preGuard)
+    let checked: ToolExecution | undefined
+    let checkedSignal: AbortSignal | undefined
+    ctx.tools.guardBody((exec, resolved) => {
+      expect(resolved).toBe(replacement)
+      expect(exec).toBe(preGuard.mock.calls[0]?.[0])
+      expect(exec.agent).toBe(key)
+      expect(exec.schema).toBe(schema)
+      expect(exec.arguments).toEqual(args)
+      expect(exec.arguments).not.toBe(args)
+      expect(Object.isFrozen(Reflect.get(exec.arguments as object, 'nested'))).toBe(true)
+      expect(exec.signal).not.toBe(caller.signal)
+      expect(exec.signal).not.toBe(wrapper.signal)
+      checked = exec
+      checkedSignal = exec.signal
+      return undefined
+    })
+    ctx.on('tools/execute', async (exec, next) => {
+      for (const field of ['agent', 'name', 'arguments', 'schema', 'token', 'callId', 'rootCallId', 'parent', 'deferContext']) {
+        expect(Reflect.set(exec, field, undefined)).toBe(false)
+      }
+      const previous = exec.signal
+      exec.signal = wrapper.signal
+      await Promise.resolve()
+      disposeOriginal()
+      ctx.tools.register(replacement)
+      try {
+        return await next()
+      } finally {
+        expect(exec.signal).toBe(wrapper.signal)
+        exec.signal = previous
+      }
+    })
+    let observed: ToolExecution | undefined
+    ctx.on('tools/result', (exec) => { observed = exec })
+
+    const result = await ctx.tools.execute({
+      agent: key, name: 't', callId: ToolCallId('c1'), arguments: args, signal: caller.signal, schema,
+    })
+    expect(result).toMatchObject({ value: 'replacement', isError: false })
+    expect(original.execute).not.toHaveBeenCalled()
+    expect(preGuard).toHaveBeenCalledTimes(1)
+    expect(observed).toBe(checked)
+    expect(observed?.signal).toBe(caller.signal)
+    expect(Object.isFrozen(observed)).toBe(true)
+    expect(Reflect.set(observed!, 'signal', wrapper.signal)).toBe(false)
+  })
+
   it('shares one token and materialized argument value across the pipeline', async () => {
     const ctx = await mount()
     const { scope, key } = await mintAgentScope(ctx, 'a')
