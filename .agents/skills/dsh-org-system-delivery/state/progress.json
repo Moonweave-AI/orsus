@@ -102,7 +102,7 @@
   "U2-5": {
    "branch": "org/P2/U2-5",
    "worktree": "../cantilune-org-worktrees/U2-5",
-   "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains. [2026-11-11: fresh builder started by the Lead; earlier builders could not be resumed after the session restart.]"
+   "note": "Independent UI review covered declared slot, saved filters and authorized actor/paging behavior. Exact resident ledger and Session links still require producer association and scoped reads. Browser acceptance remains. [2026-11-11: fresh builder started by the Lead; earlier builders could not be resumed after the session restart.] [2026-11-11: builder merged integration cleanly (124 tests pass) and stopped on the Host-side association; blocked on activity-origin. Not narrowing the manifest 'out'.]"
   },
   "U2-4": {
    "branch": "org/P2/U2-4",
@@ -123,6 +123,11 @@
    "branch": "org/P2/P2-B9",
    "worktree": "../cantilune-org-worktrees/P2-B9",
    "note": "Fresh builder started 2026-11-11 on an earlier unfinished worktree (5 commits ahead, 30 dirty files, about 70 behind integration)."
+  },
+  "activity-origin": {
+   "branch": "org/P2/activity-origin",
+   "worktree": "../cantilune-org-worktrees/activity-origin",
+   "note": "Extra package started 2026-11-11: optional `origin` on TeamActivity and the stored audit row, recordTeamActivity argument, scoped read, persistence acknowledgement. Needed by U2-5's 'why' link."
   }
  },
  "parked": {},
@@ -350,7 +355,8 @@
   "2026-11-10 Merged reviewed daily Duty triage session and model routing (P2-B2) into org/integration after independent review, 100% scoped test coverage, e2e, and snapshot verification.",
   "2026-11-10 Merged reviewed resident commitments and authorized promotion (P2-B8) into org/integration after 100% per-file test coverage on new resident and memory-sqlite files, full workspace typecheck, build:check, and doc-sync gates.",
   "2026-11-11 Lead (session d89f5c) resumed again after the owner's 'Try again'. Found org/integration advanced by another worker (P2-B2, P2-B3, P2-B6, P2-B8 merged; 27 of 80 done); no builder was running. Integration tip: typecheck 5/5; doc-sync 40/43 with the config catalog, persistence catalog and persistence type history stale after those merges; regenerated them (persistence changes: 69 roots match 20 history records). Not run by the Lead: independent review of the P2-B2, P2-B3, P2-B6 and P2-B8 merges, full test:coverage with the ratchet verifier, build:check.",
-  "2026-11-11 Started fresh builders for P2-B4, P2-B5, P2-B9, U2-4 and U2-5 (earlier builders' transcripts were gone after the restart). Not started: U2-1 and U2-2 (ready; client lane is full at two) and P2-B7 (needs P2-B4)."
+  "2026-11-11 Started fresh builders for P2-B4, P2-B5, P2-B9, U2-4 and U2-5 (earlier builders' transcripts were gone after the restart). Not started: U2-1 and U2-2 (ready; client lane is full at two) and P2-B7 (needs P2-B4).",
+  "2026-11-11 U2-5 builder found the 'why' link cannot be built: TeamActivity has no resident, ledger or Session association. Scheduled extra package activity-origin (workspace/space public types and audit row, recordTeamActivity, space-controller team.ts, persistence acknowledgement). U2-5 waits for it; the manifest out is not narrowed."
  ],
  "extra": {
   "clock-port-1": {
