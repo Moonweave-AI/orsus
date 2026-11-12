@@ -107,7 +107,7 @@
     "P2-B7": {
       "branch": "org/P2/P2-B7",
       "worktree": "../cantilune-org-worktrees/P2-B7",
-      "note": "Pushed on org/P2/P2-B7. Independent review started 2026-11-12. Builder gates reported: duty tests 129 passed at 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, doc-sync 43/43. Not merged. Host wiring of the gate is part of the review, not accepted yet."
+      "note": "Independent review blocked org/P2/P2-B7: kind brief is exempt, so a new resident can send an immediate brief with no score. Fix round started. Not merged."
     },
     "U2-1": {
       "branch": "org/P2/U2-1",
@@ -354,7 +354,8 @@
     "2026-11-12 Owner requires a real screenshot for every client design, not a prose description. Lead rendered the current Home component with the real theme CSS and sample data, in light, dark, empty, narrow, and signed-out failure. The pictures are not a passing design: budget amounts wrap onto a second line, times include seconds, the running state uses the page-load spinner, and the first-load failure sits at the top of a blank page. U2-1 was sent back to fix those before commit. Later client packages must attach the same four screenshots before review.",
     "2026-11-12 P2-B7 builder pushed org/P2/P2-B7. Builder reported duty tests 129 passed with 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43. Independent review started. Not merged. The review must decide whether the gate has to run before a human inbox post inside this package.",
     "2026-11-12 Owner: every UI screenshot must be shown in the conversation itself. A description is not enough.",
-    "2026-11-12 Owner rejected the Home screenshots as plain text, not comparable to Claude's product UI. U2-1 is rebuilding to the existing chat-bubble craft: one filled brief, two-line rows, an icon refresh, short times, and solid status dots. New screenshots will be shown in the conversation before review. The run continues through P6 and U5-1."
+    "2026-11-12 Owner rejected the Home screenshots as plain text, not comparable to Claude's product UI. U2-1 is rebuilding to the existing chat-bubble craft: one filled brief, two-line rows, an icon refresh, short times, and solid status dots. New screenshots will be shown in the conversation before review. The run continues through P6 and U5-1.",
+    "2026-11-12 P2-B7 independent review blocked the branch. kind brief is exempt before the new-resident check, so a new resident can send an immediate brief with no score. The missing human-inbox post wrapper is outside this package and is not a separate block. Fix round started for the brief exemption, the contradictory docs, and a second start() that drops the next day's brief."
   ],
   "extra": {
     "clock-port-1": {
