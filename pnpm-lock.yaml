@@ -8838,6 +8838,63 @@ importers:
         specifier: ^18.2.0
         version: 18.3.1(react@18.3.1)
 
+  packages/experimental/client-ui-command-palette:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-api-session-controller':
+        specifier: workspace:*
+        version: link:../../api/session-controller
+      '@moonweaveai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@moonweaveai/dsh-client-shortcuts':
+        specifier: workspace:*
+        version: link:../../client/shortcuts
+      '@moonweaveai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
+      '@moonweaveai/dsh-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-commands':
+        specifier: workspace:*
+        version: link:../../client/ui-commands
+      '@moonweaveai/dsh-client-ui-layout':
+        specifier: workspace:*
+        version: link:../../client/ui-layout
+      '@moonweaveai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@moonweaveai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@moonweaveai/dsh-client-ui-sidebar':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar
+      '@moonweaveai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@moonweaveai/dsh-client-ui-space':
+        specifier: workspace:*
+        version: link:../../client/ui-space
+      '@moonweaveai/dsh-client-ui-workspace':
+        specifier: workspace:*
+        version: link:../../client/ui-workspace
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      clsx:
+        specifier: ^2.1.1
+        version: 2.1.1
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.3.1(react@18.3.1)
+
   packages/experimental/client-ui-cot-translation:
     dependencies:
       '@moonweaveai/dsh-typert-protocol':
@@ -10269,9 +10326,15 @@ importers:
       '@moonweaveai/dsh-api-remote-access':
         specifier: workspace:*
         version: link:../../api/remote-access
+      '@moonweaveai/dsh-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
       '@moonweaveai/dsh-client-connection':
         specifier: workspace:*
         version: link:../../client/connection
+      '@moonweaveai/dsh-client-ui-space':
+        specifier: workspace:*
+        version: link:../../client/ui-space
       '@moonweaveai/dsh-experimental-inspector':
         specifier: workspace:*
         version: link:../inspector

@@ -5266,6 +5266,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-auto-review` | `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory` | [`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-agent-team` | — | [`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
+| `@moonweaveai/dsh-experimental-client-ui-command-palette` | — | [`packages/experimental/client-ui-command-palette/src/index.ts`](../packages/experimental/client-ui-command-palette/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | — | [`packages/experimental/client-ui-resident/src/index.ts`](../packages/experimental/client-ui-resident/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | — | [`packages/experimental/client-ui-space-views/src/index.ts`](../packages/experimental/client-ui-space-views/src/index.ts) |

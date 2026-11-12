@@ -2318,6 +2318,24 @@ Types: [CredentialRecord](credentials.zh.md) · [PageRevisionsPage](../../packag
 
 Source: [`packages/api/space-controller/src/index.ts`](../../packages/api/space-controller/src/index.ts)
 
+<a id="ctxspacemembersearch--spacemembersearchcontroller"></a>
+
+### `ctx.spaceMemberSearch` — `SpaceMemberSearchController`
+
+Expose ordinary Space page search to a verified human member peer.
+
+```ts cordis-catalog
+/**
+ * Find authorized ordinary pages in the Space bound to the caller.
+ * @param request - query only.
+ * @param signal - cancellation for a superseded request.
+ * @returns current authorized page identities.
+ */
+@Remote search(request: SpaceMemberSearchRequest, signal: AbortSignal): SpaceMemberSearchResult
+```
+
+Source: [`packages/experimental/space-peer-auth/src/index.ts`](../../packages/experimental/space-peer-auth/src/index.ts)
+
 <a id="ctxspaceregistry--spaceregistry"></a>
 
 ### `ctx.spaceRegistry` — `SpaceRegistry`

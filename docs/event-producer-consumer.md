@@ -103,6 +103,10 @@ The [Duty package](../packages/experimental/duty/README.md) queues messages with
 <!-- BEGIN GENERATED event-producer-consumer:undeclared -->
 | Event string | Dispatchers | Listeners |
 | --- | --- | --- |
+| `command/executed` | `ui-commands` (`events.dispatch`) | - |
+| `connection/reset` | `gateway` (`emit`) | `ui-commands`, `ui-settings`, `ui-sidebar-documentpreview`, `ui-space`, `ui-workspace` |
+| `conversation/before-send` | `ui-conversation` (`waterfall`) | `ui-space` |
+| `conversation/send-route` | - | `ui-space` |
 | `internal/config` | [`config-editor`](../packages/boot/config-editor) (`waterfall`) | [`llm-pi-ai`](../packages/llm/llm-pi-ai) |
 | `internal/dispatch` | - | [`terminal-bash`](../packages/terminal/terminal-bash) |
 | `internal/plugin` | - | `computer-use-cua-driver-native`, `inspector`, `loader`, [`lsp-stdio`](../packages/lsp/lsp-stdio), [`mcp-client`](../packages/mcp/mcp-client), `modules` |
@@ -110,7 +114,14 @@ The [Duty package](../packages/experimental/duty/README.md) queues messages with
 | `internal/status` | - | [`agent`](../packages/core/agent), `inspector`, `translator`, [`web`](../packages/web/web) |
 | `internal/update` | - | [`app-boot`](../packages/boot/app-boot) |
 | `loader/volatile-update` | - | [`cua`](../packages/experimental/cua), [`llm-cantilune`](../packages/llm/llm-cantilune), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`plugin-market`](../packages/boot/plugin-market), `product-analytics`, `speech-to-text` |
+| `locale/change` | `locale` (`emit`) | `locale`, `ui-input-trigger` |
+| `sidebar-right/assistant-selecting` | `ui-sidebar-right` (`serial`) | `ui-space` |
+| `slash/input-begin-command` | - | `ui-conversation` |
+| `slash/input-consume-token` | - | `ui-conversation` |
+| `slash/input-insert-reference` | - | `ui-conversation` |
+| `slash/input-insert-text` | - | `ui-conversation` |
 | `slots/changed` | `ui-renderer` (`emit`) | - |
+| `theme/change` | `ui-theme` (`emit`) | `ui-layout`, `ui-theme` |
 <!-- END GENERATED event-producer-consumer:undeclared -->
 
 Maintenance mode: generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program.

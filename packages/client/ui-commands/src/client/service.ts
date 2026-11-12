@@ -154,10 +154,19 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     return () => { void dispose() }
   }
 
+  /**
+   * Observe additions and removals in the client command registry.
+   * @param listener - called after the contribution set changes.
+   * @returns disposer for this observer.
+   */
   subscribeContributions(listener: () => void): () => void {
     return this.contributionVersion.subscribe(listener)
   }
 
+  /**
+   * Read registered commands available to the single retained main Session.
+   * @returns current display fields with their exact Session target.
+   */
   paletteCommands(): readonly PaletteCommand[] {
     const session = this.paletteSession()
     if (session === undefined) return []
@@ -176,6 +185,12 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     return commands
   }
 
+  /**
+   * Start a registered command if its palette target is still eligible.
+   * @param name - client contribution name without the leading slash.
+   * @param sessionId - exact main Session shown in the palette.
+   * @returns whether invocation started.
+   */
   runPaletteCommand(name: string, sessionId: SessionId): boolean {
     const session = this.paletteSession()
     const contribution = this.live.contributions.get(name)

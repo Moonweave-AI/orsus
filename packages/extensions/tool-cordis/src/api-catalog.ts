@@ -4829,6 +4829,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'spaceMemberSearch',
+    summary: 'Expose ordinary Space page search to a verified human member peer.',
+    description: 'Expose ordinary Space page search to a verified human member peer.',
+    methods: [
+      {
+        signature: '@Remote search(request: SpaceMemberSearchRequest, signal: AbortSignal): SpaceMemberSearchResult',
+        description: 'Find authorized ordinary pages in the Space bound to the caller.',
+        parameters: [{ name: 'request', description: 'query only.' }, { name: 'signal', description: 'cancellation for a superseded request.' }],
+        returns: 'current authorized page identities.',
+      },
+    ],
+  },
+  {
     key: 'spaceRegistry',
     summary: 'Durable pages, revisions, comments, agents, grants, and blobs for product spaces.',
     description: 'Durable pages, revisions, comments, agents, grants, and blobs for product spaces.',
@@ -12421,6 +12434,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SpaceMemberRequest',
     declaration: 'export interface SpaceMemberRequest {\n    readonly spaceId: string;\n    readonly principalId: string;\n    readonly role: \'owner\' | \'admin\' | \'member\' | \'guest\';\n}',
+  },
+  {
+    name: 'SpaceMemberSearchPageId',
+    declaration: 'export type SpaceMemberSearchPageId = Branded<\'SpacePageId\'>;',
+  },
+  {
+    name: 'SpaceMemberSearchRequest',
+    declaration: 'export interface SpaceMemberSearchRequest {\n    readonly query: string;\n}',
+  },
+  {
+    name: 'SpaceMemberSearchResult',
+    declaration: 'export interface SpaceMemberSearchResult {\n    readonly pageIds: readonly SpaceMemberSearchPageId[];\n}',
   },
   {
     name: 'SpaceMountRequest',
