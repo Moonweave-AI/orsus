@@ -1,6 +1,6 @@
 /**
  * Wire types of the Inbox Remote namespace. The file imports no other package, so the browser bundle and the Host
- * controller share it. It is the public `./inbox` export.
+ * controller share it. The package root re-exports them.
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/inbox/types
  */
 

@@ -8,6 +8,7 @@ import { HomeController, type HomeControllerConfig } from './home/controller.ts'
 import { InboxController } from './inbox/controller.ts'
 
 export * from './home/types.ts'
+export * from './inbox/types.ts'
 export { Config, HomeController, inject } from './home/controller.ts'
 export type { HomeConfig, HomeControllerConfig, HomeControllerConfigInput } from './home/controller.ts'
 

@@ -106,6 +106,9 @@ export interface HomeView {
   readonly residents: readonly HomeResident[]
 }
 
+/** Inbox wire types, re-exported from the package `./types` entry. */
+export type * from '../inbox/types.ts'
+
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call lacked a verified Space member Peer. */

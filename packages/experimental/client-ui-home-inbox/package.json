@@ -26,10 +26,6 @@
       "types": "./lib/types/home/types.d.ts",
       "default": "./lib/types/home/types.js"
     },
-    "./inbox": {
-      "types": "./lib/types/inbox/types.d.ts",
-      "default": "./lib/types/inbox/types.js"
-    },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
@@ -92,7 +88,6 @@
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",
-    "lib/types/home/types.js",
-    "lib/types/inbox/types.js"
+    "lib/types/home/types.js"
   ]
 }
