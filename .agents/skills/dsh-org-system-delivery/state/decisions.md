@@ -11,6 +11,13 @@ The Lead appends one entry per parked work package: the work package, the stop c
 - Decision needed: authorize that spend, or leave the trial parked.
 - Recommended answer: leave it parked until you set a spend cap. Do not treat a simulated run as the trial result.
 
+### U2-3: a time block does not fit the current task date
+
+- Work package: U2-3. Stop condition 6.
+- Evidence: `dueAt` is one instant. The task date control saves that instant at midnight UTC. A property cell is one text value, and there is no date-range property type. A calendar view can name two date properties, but a task does not carry that pair. No planner page was written, and no schema version was raised.
+- Decision needed: store the block as two date property values, or treat the dragged block as the `dueAt` instant.
+- Recommended answer: two date properties through the existing `setProperty` API. Do not pack a range into `dueAt`. After the property ids are chosen, allow the planner routes the same way as Home and Inbox.
+
 ### U2-1: classify five Host imports before Home can merge
 
 Resolved by the Lead on 2026-11-12 without adding a classification. The published dependency note allows changing the source relationship instead. The Home controller no longer imports `DECISION_KINDS`, `verifiedSpaceMember`, `SpaceStateError`, `teamTasks`, or `systemClock`. The member is read from `ctx.verifiedSpaceMember`, which the Space peer adapter provides. Due tasks are selected from the authorized snapshot. A denied persona page is recognized by the error name. The dependency scan no longer names this package. Veto by answering inline if the classification should be added anyway.
