@@ -115,7 +115,7 @@ function fixture(options: Options = {}) {
     return { items: matching.slice(page.offset ?? 0, (page.offset ?? 0) + page.limit), total: matching.length }
   })
   ctx.provide('humanInbox', { list } as never)
-  const ledger = vi.fn((id: string) => Promise.resolve(
+  const ledger = vi.fn((id: string, _range?: { readonly since: Date; readonly limit: number }) => Promise.resolve(
     (options.ledger?.[id] ?? []).map(record => ({ cost: record.cost, decision: { decision: record.decision } })),
   ))
   ctx.provide('duties', { ledger, isPaused: (id: string) => options.paused?.includes(id) ?? false } as never)
@@ -306,11 +306,11 @@ describe('residents', () => {
     })
     const [row] = (await controller.getToday(signal())).residents
     expect(row).toMatchObject({ activationsToday: 2, budget: { limitUsd: 10, spentUsd: 2 }, heartbeat: 'idle' })
-    const range = ledger.mock.calls[0] as unknown as [string, { since: Date; limit: number }]
-    expect(range[1].limit).toBe(50)
-    expect(range[1].since.getHours()).toBe(0)
-    expect(range[1].since.getTime()).toBeLessThanOrEqual(NOW.getTime())
-    expect(NOW.getTime() - range[1].since.getTime()).toBeLessThan(24 * hour)
+    const range = ledger.mock.calls[0]?.[1]
+    expect(range?.limit).toBe(50)
+    expect(range?.since.getHours()).toBe(0)
+    expect(range?.since.getTime()).toBeLessThanOrEqual(NOW.getTime())
+    expect(NOW.getTime() - (range?.since.getTime() ?? 0)).toBeLessThan(24 * hour)
   })
 
   it.each([
