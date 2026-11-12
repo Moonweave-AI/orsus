@@ -1210,7 +1210,7 @@ export type Config = CuaConfig
 
 ## `@moonweaveai/dsh-experimental-duty`
 
-- `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions`
+- `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
 - `source`: [`packages/experimental/duty/src/index.ts:42`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
@@ -1646,7 +1646,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:49`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:54`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */

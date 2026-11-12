@@ -6884,7 +6884,7 @@ SHA-256: `ba4c40b4381e0dcdfab8fc9fc75b5c9b3e8f09ef56deeb1bec8e703b0ef8cd6d`
 
 SHA-256: `28ca9a85fd245004c147c638463abab848d9dca11a42a8085090a85cc798ab05`
 
-来源：[`packages/experimental/duty/src/triage.ts:18`](../packages/experimental/duty/src/triage.ts)
+来源：[`packages/experimental/duty/src/triage.ts:20`](../packages/experimental/duty/src/triage.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
