@@ -5,6 +5,7 @@ import {
 import { StorageError } from '@moonweaveai/dsh-storage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ScheduleId } from '../src/domain.ts'
+import { scheduleDispatchDomain, scheduleDispatchKey, type DispatchSchedule } from '../src/dispatch-storage.ts'
 import {
   ScheduleDispatchOwnerId, ScheduleDispatchService,
   type RecurringDispatchOccurrence, type RecurringDispatchRule,
@@ -180,5 +181,130 @@ describe('Schedule recurring Host dispatch', () => {
     await expect(registration.refresh()).rejects.toThrow(/at least 60/)
     await vi.advanceTimersByTimeAsync(600_000)
     expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('skips a rule that is not yet due and stops the drive after disposal', async () => {
+    const { service } = await host()
+    const slow: RecurringDispatchRule = { ...everyMinute, id: ScheduleId('resident/duty/slow'), timing: { kind: 'every', everySeconds: 3600 } }
+    const dispatch = accepted()
+    await service.register({ owner, rules: () => [everyMinute, slow], dispatch }).refresh()
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(dispatch.mock.calls.map(([event]) => event.ruleId)).toEqual([everyMinute.id])
+  })
+
+  it('does not dispatch a later due rule once the registration is aborted mid-drive', async () => {
+    const { service } = await host()
+    const sibling = { ...everyMinute, id: ScheduleId('resident/duty/sibling') }
+    const entered = Promise.withResolvers<AbortSignal>()
+    const release = Promise.withResolvers<undefined>()
+    const dispatch = vi.fn(async (_occurrence: RecurringDispatchOccurrence, signal: AbortSignal) => {
+      entered.resolve(signal)
+      await release.promise
+      signal.throwIfAborted()
+    })
+    const registration = service.register({ owner, rules: () => [everyMinute, sibling], dispatch })
+    await registration.refresh()
+    const advance = vi.advanceTimersByTimeAsync(61_000)
+    const warning = vi.spyOn(contexts[0]!.logger, 'warn')
+    await entered.promise
+    const disposed = registration.dispose()
+    release.resolve(undefined)
+    await disposed
+    await advance
+    expect(dispatch).toHaveBeenCalledOnce()
+    expect(warning).not.toHaveBeenCalled()
+  })
+
+  it('marks a rule inactive after its final representable occurrence', async () => {
+    vi.setSystemTime(Date.parse('9999-12-31T23:58:30.000Z'))
+    const { service } = await host()
+    const everyMinuteCron: RecurringDispatchRule = {
+      id: ScheduleId('resident/duty/last'),
+      timing: { kind: 'cron', cron: { expression: '* * * * *', time_zone: 'UTC' } },
+      jitterMinutes: 0,
+    }
+    const dispatch = accepted()
+    await service.register({ owner, rules: () => [everyMinuteCron], dispatch }).refresh()
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(dispatch).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(dispatch).toHaveBeenCalledOnce()
+  })
+
+  it('rejects registration while the Host service is closing', async () => {
+    const { service, ctx } = await host()
+    const disposed = ctx.fiber.dispose()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(() => service.register({ owner, rules: () => [], dispatch: accepted() })).toThrow(/closing/)
+    await disposed
+  })
+
+  describe('persisted records', () => {
+    const rule: DispatchSchedule = {
+      owner,
+      id: everyMinute.id,
+      timing: { kind: 'every', everySeconds: 60 },
+      jitterMinutes: 0,
+      scheduledAt: '2026-11-10T10:01:00.000Z',
+      status: 'active',
+    }
+
+    async function seed(media: MemoryStorageMedia, key: string, record: DispatchSchedule) {
+      const ctx = new Context()
+      contexts.push(ctx)
+      await mountMemoryStorageDomain(ctx, { media })
+      const domain = await ctx.storageDomain.open(scheduleDispatchDomain)
+      await domain.transaction((tx) => { tx.table('rules').put(key as ReturnType<typeof scheduleDispatchKey>, record) })
+      await domain.close()
+      await ctx.fiber.dispose()
+    }
+
+    it('refuses to start when a stored key differs from its owner and rule ids', async () => {
+      const media = new MemoryStorageMedia()
+      await seed(media, 'wrong-key', rule)
+      const ctx = new Context()
+      contexts.push(ctx)
+      await mountMemoryStorageDomain(ctx, { media })
+      await mountAgentLoopTestDependencies(ctx)
+      await expect(ctx.plugin(ScheduleDispatchService)).rejects.toThrow(/differs from its stored owner and rule ids/)
+    })
+
+    it('reports a failed close while refusing a mismatched key', async () => {
+      const media = new MemoryStorageMedia()
+      await seed(media, 'wrong-key', rule)
+      const ctx = new Context()
+      contexts.push(ctx)
+      await mountMemoryStorageDomain(ctx, { media })
+      await mountAgentLoopTestDependencies(ctx)
+      const report = vi.spyOn(ctx.logger, 'error')
+      const open = ctx.storageDomain.open.bind(ctx.storageDomain)
+      vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (definition) => {
+        const domain = await open(definition)
+        const close = domain.close.bind(domain)
+        vi.spyOn(domain, 'close').mockImplementation(async () => {
+          await close()
+          throw new Error('close failed')
+        })
+        return domain
+      })
+      await expect(ctx.plugin(ScheduleDispatchService)).rejects.toThrow(/differs from its stored owner/)
+      expect(report).toHaveBeenCalledWith(expect.stringContaining('could not close'), expect.any(Error))
+    })
+
+    it('rejects non-canonical and invalid cron timing', async () => {
+      for (const timing of [
+        { kind: 'cron' as const, expression: 'not a cron', timeZone: 'UTC' },
+        { kind: 'cron' as const, expression: '*/2  * * * *', timeZone: 'UTC' },
+      ]) {
+        const media = new MemoryStorageMedia()
+        await seed(media, scheduleDispatchKey(owner, rule.id), { ...rule, timing })
+        const ctx = new Context()
+        contexts.push(ctx)
+        await mountMemoryStorageDomain(ctx, { media })
+        await mountAgentLoopTestDependencies(ctx)
+        await expect(ctx.plugin(ScheduleDispatchService)).rejects.toThrow()
+      }
+    })
   })
 })
