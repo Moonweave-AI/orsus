@@ -10,7 +10,7 @@ import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { DataObject } from '@moonweaveai/dsh-data-tree/types'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest } from '@moonweaveai/dsh-space/types'
+import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/dsh-space/types'
 import { contentReferenceAccessChanged } from './reference-access.ts'
 import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 import { slashBlock, unitForMedia } from './store-helpers.ts'
@@ -3059,17 +3059,19 @@ export class SpaceScreenStore {
 
   /**
    * Store filter, sort, and group on the open database view.
-   * @param patch - view fields.
+   * @param patch - view fields and the exact saved view to edit, if specified.
    * @param create - create a new view without changing the current selection until saved.
    * @returns whether the view was saved.
    */
   async saveDatabaseView(patch: {
+    viewId?: string
     name?: string
     kind?: string
-    filterPropertyId: string | null
-    filterEquals: string | null
-    sortPropertyId: string | null
-    groupPropertyId: string | null
+    config?: ViewConfig | null
+    filterPropertyId?: string | null
+    filterEquals?: string | null
+    sortPropertyId?: string | null
+    groupPropertyId?: string | null
     showAssignee?: boolean
     titleName?: string | null
     titleIcon?: string | null
@@ -3079,9 +3081,11 @@ export class SpaceScreenStore {
     const page = this.page()
     const spaceId = this.screen.spaceId
     if (page === undefined || spaceId === null) return false
+    const selected = patch.viewId ?? this.screen.selectedViewId
     const current = this.screen.snapshot?.views.find(
-      view => !create && view.id === this.screen.selectedViewId && view.databasePageId === page.id,
+      view => !create && view.id === selected && view.databasePageId === page.id,
     )
+    if (patch.viewId !== undefined && current === undefined) return false
     const saved = await this.api.saveView({
       spaceId,
       actorId: this.screen.actorId ?? 'owner',
@@ -3089,10 +3093,11 @@ export class SpaceScreenStore {
       ...(current === undefined ? {} : { viewId: current.id }),
       name: patch.name ?? current?.name ?? page.title,
       kind: patch.kind ?? current?.kind ?? 'table',
-      filterPropertyId: patch.filterPropertyId,
-      filterEquals: patch.filterEquals,
-      sortPropertyId: patch.sortPropertyId,
-      groupPropertyId: patch.groupPropertyId,
+      ...(patch.config === undefined ? {} : { config: patch.config }),
+      filterPropertyId: patch.filterPropertyId === undefined ? current?.filterPropertyId ?? null : patch.filterPropertyId,
+      filterEquals: patch.filterEquals === undefined ? current?.filterEquals ?? null : patch.filterEquals,
+      sortPropertyId: patch.sortPropertyId === undefined ? current?.sortPropertyId ?? null : patch.sortPropertyId,
+      groupPropertyId: patch.groupPropertyId === undefined ? current?.groupPropertyId ?? null : patch.groupPropertyId,
       showAssignee: patch.showAssignee ?? current?.showAssignee ?? false,
       titleName: patch.titleName === undefined ? current?.titleName ?? null : patch.titleName,
       titleIcon: patch.titleIcon === undefined ? current?.titleIcon ?? null : patch.titleIcon,
@@ -3103,7 +3108,7 @@ export class SpaceScreenStore {
       this.fail(saved.error.message)
       return false
     }
-    this.screen = { ...this.screen, selectedViewId: saved.value.view.id }
+    if (patch.viewId === undefined) this.screen = { ...this.screen, selectedViewId: saved.value.view.id }
     await this.refresh()
     return true
   }

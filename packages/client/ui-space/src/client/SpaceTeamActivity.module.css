@@ -28,3 +28,15 @@
 @media (hover: hover) { .resource:hover { color: var(--dsw-alias-label-primary); text-decoration: underline; } }
 @media (max-width: 600px) { .row { gap: 10px; } .header time { margin-inline-start: 0; } .more { padding-inline-start: 42px; } }
 .row[data-tone='error'] .detail { color: var(--dsw-alias-state-error-primary); }
+.filters { margin-block-end: 16px; }
+.filters summary { width: fit-content; max-width: 100%; padding: 4px 0; cursor: pointer; overflow-wrap: anywhere; }
+.filters form { display: grid; gap: 8px; justify-items: start; padding-block-start: 8px; }
+.filterFields { display: grid; gap: 8px; width: 100%; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.filterActor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.filterActor select { min-height: 28px; max-width: 100%; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-xs); font: inherit; }
+.filterOptions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 4px 12px; min-inline-size: 0; margin: 0; padding: 4px 8px 8px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-xs); }
+.filterButtons, .filterHint { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.filterHint { grid-column: 1 / -1; }
+.filterHint p { margin: 0; color: var(--dsw-alias-label-secondary); }
+.filterOption { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.origin { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }

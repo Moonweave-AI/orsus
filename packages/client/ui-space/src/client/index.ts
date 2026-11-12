@@ -29,6 +29,7 @@ import type {} from '@moonweaveai/dsh-client-resources/client'
 import { SpaceSidebar } from './SpaceSidebar.tsx'
 import { ProjectFileOpenNotice } from './ProjectFileOpenNotice.tsx'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
+import { SpaceActivityTimeline } from './SpaceTeamActivity.tsx'
 import { SpacePage, TurnFiles } from './SpacePage.tsx'
 import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './SpaceConversationIdentity.tsx'
 import { en, zh, type SpaceKey } from './locales.ts'
@@ -399,6 +400,9 @@ export function apply(ctx: ClientContext): void {
       SpacePage,
     ),
   )
+  ctx.slots.inject('space.activity.timeline', () => ctx.slots.register({
+    name: 'space.activity.timeline', locale: NS,
+  }, SpaceActivityTimeline))
   ctx.slots.inject('space.agent.conversation', () => ctx.slots.register({
     name: 'space.agent.conversation', locale: NS,
     children: { 'space.agent.session': { kind: 'single', scope: 'session' } },
@@ -501,4 +505,4 @@ export type SpaceInjected = InjectFace<{
   loadModels: () => Promise<ModelCatalog>
 }>
 
-export type { SpaceViewOwnerProps, SpaceViewRow } from './SpaceViewSlot.ts'
+export type { SpaceActivityContext, SpaceActivityTimelineOwnerProps, SpaceViewOwnerProps, SpaceViewRow } from './SpaceViewSlot.ts'

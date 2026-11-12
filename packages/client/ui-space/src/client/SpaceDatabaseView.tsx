@@ -38,6 +38,7 @@ import { SpacePageTitle } from './SpacePageTitle.tsx'
 import { SpaceIconPicker, SpaceIconValue } from './SpaceIconPicker.tsx'
 import type { SpaceTitleDraft, SpaceScreen } from './store.ts'
 type Kind = 'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'timeline' | 'chart' | 'form' | 'dashboard'
+type CreateViewKind = Kind | 'activity'
 type PropertyType = SpaceSnapshot['databases'][number]['properties'][number]['type']
 type Property = {
   icon?: string | null | undefined
@@ -121,7 +122,7 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
   readonly renderView?: ((view: V) => ReactNode) | undefined
   readonly selectedViewId: string | null
   readonly onSelectView: (id: string | null) => void
-  readonly onCreateView?: (view: { name: string; kind: Kind }) => Promise<boolean>
+  readonly onCreateView?: (view: { name: string; kind: CreateViewKind }) => Promise<boolean>
   readonly onProperties?: () => void
   readonly onAddRow: () => void
   readonly onCell: (
@@ -194,7 +195,10 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   }
   const [menu, setMenu] = useState<'add' | 'filter' | 'sort' | 'group' | 'columns' | null>(null)
   const [newName, setNewName] = useState('')
-  const [newKind, setNewKind] = useState<Kind>('table')
+  const [newKind, setNewKind] = useState<CreateViewKind>('table')
+  const createKinds: readonly CreateViewKind[] = props.viewRendererKinds?.includes('activity') === true
+    ? [...KINDS, 'activity']
+    : KINDS
   const [creatingView, setCreatingView] = useState(false)
   const [search, setSearch] = useState('')
   const [queryKind, setQueryKind] = useState<Kind>('table')
@@ -310,7 +314,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
               }}
             />
             <div className={css.kinds}>
-              {KINDS.map(item => (
+              {createKinds.map(item => (
                 <button
                   key={item}
                   type="button"
@@ -1336,7 +1340,7 @@ function systemLabel(row: Row, field: string | null, assignment: Assignment | un
 function isComputed(type: string) {
   return type === 'created-time' || type === 'created-by' || type === 'last-edited' || type === 'unique-id'
 }
-function label(kind: Kind, t: Translate): string {
+function label(kind: CreateViewKind, t: Translate): string {
   return kind === 'dashboard' ? t('db.view.dashboard') : t(`view.${kind}`)
 }
 /** Tab icon of a stored view kind; a kind no built-in icon names shows the plugin icon. */

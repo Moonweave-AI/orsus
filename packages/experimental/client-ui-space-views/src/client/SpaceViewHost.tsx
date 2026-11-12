@@ -12,8 +12,8 @@ export type SpaceViewHostProps =
  * @param props - the selected view and database data, the translator, and the child slot renderer.
  * @returns the registered renderer's output, or an install notice when the kind has no renderer.
  */
-export function SpaceViewHost({ renderSlot, t, view, properties, rows, values, onOpen }: SpaceViewHostProps): ReactNode {
-  return renderSlot('space.view', { view, properties, rows, values, onOpen }, {
+export function SpaceViewHost({ renderSlot, t, view, properties, rows, values, onOpen, activity }: SpaceViewHostProps): ReactNode {
+  return renderSlot('space.view', { view, properties, rows, values, onOpen, activity }, {
     entryKey: view.kind,
     fallback: <ViewInstallNotice t={t} />,
   })

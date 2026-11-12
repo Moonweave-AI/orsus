@@ -4,6 +4,7 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { registerSpaceViews } from './mount.ts'
 import { registerListView } from '../list/mount.ts'
 import { registerBoardView } from '../board/mount.ts'
+import { registerActivityView } from '../activity/mount.ts'
 
 export { inject } from './mount.ts'
 export type { SpaceViewOwnerProps, SpaceViewRow } from './slots.ts'
@@ -24,4 +25,5 @@ export function apply(ctx: ClientContext): void {
   registerSpaceViews(ctx)
   registerListView(ctx)
   registerBoardView(ctx)
+  registerActivityView(ctx)
 }

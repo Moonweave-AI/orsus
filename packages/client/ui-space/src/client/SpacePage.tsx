@@ -44,7 +44,7 @@ import {
 import type { PropsRuntime, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type { AgentRecord, PageRecord, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
-import { TASK_STATUSES, transitionTask } from '@moonweaveai/dsh-space/types'
+import { TASK_STATUSES, teamMembers, transitionTask } from '@moonweaveai/dsh-space/types'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceActions, SpaceDocumentDraft, SpaceScreen } from './store.ts'
 import { diffLines } from 'diff'
@@ -658,6 +658,21 @@ export function SpacePage({
                       rows: viewRows,
                       values: rowValues(propertyValues, viewRows),
                       onOpen: openPage,
+                      activity: view.kind === 'activity' ? {
+                        spaceId: page.spaceId,
+                        actorId: screen.actorId ?? 'owner',
+                        members: snapshot === null ? [] : teamMembers(snapshot),
+                        actorKinds: Object.fromEntries((snapshot?.principals ?? []).flatMap(principal => principal.kind === 'automation'
+                          ? [] : [[principal.id, principal.kind === 'agent' ? 'agent' : 'human'] as const])),
+                        avatars: screen.avatars,
+                        onRetry: () => { void store.refresh() },
+                        saveFilters: next => store.saveDatabaseView({ viewId: view.id, config: {
+                          actions: [...next.actions],
+                          actors: next.actors.kind === 'selected'
+                            ? { kind: 'selected', memberIds: [...next.actors.memberIds] }
+                            : { kind: next.actors.kind },
+                        } }),
+                      } : undefined,
                     }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })
                   }}
                   selectedViewId={screen.selectedViewId}
@@ -668,6 +683,7 @@ export function SpacePage({
                   onCreateView={(view) => {
                     return store.saveDatabaseView({
                       ...view,
+                      ...(view.kind === 'activity' ? { config: { actions: [], actors: { kind: 'all' } } } : {}),
                       filterPropertyId: null,
                       filterEquals: null,
                       sortPropertyId: null,

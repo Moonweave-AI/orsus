@@ -4,7 +4,7 @@ import type { SpaceInjected } from './index.ts'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 
-const AUDIT_ACTIONS: Readonly<Record<string, SpaceKey | undefined>> = {
+const AUDIT_ACTIONS: Readonly<Record<string, SpaceKey>> = {
   'agent-saved': 'teams.action.member',
   'create-page': 'teams.action.createPage', 'update-page': 'teams.action.edit', edit: 'teams.action.edit',
   'append-revision': 'teams.action.revision', move: 'teams.action.move', restore: 'teams.action.restore',
@@ -18,7 +18,7 @@ const AUDIT_ACTIONS: Readonly<Record<string, SpaceKey | undefined>> = {
   reopen: 'teams.action.reopen', 'agent-reply': 'teams.action.reply', 'work-set': 'teams.action.context',
   conflict: 'teams.action.conflict', batch: 'teams.action.batch',
 }
-const TEAM_ACTIONS: Readonly<Record<string, SpaceKey | undefined>> = {
+const TEAM_ACTIONS: Readonly<Record<string, SpaceKey>> = {
   'member-responsibility': 'teams.action.responsibility', 'collaborator-message': 'teams.action.message',
   'write-page': 'teams.action.revision', 'read-page': 'teams.action.read', 'collaborator-task': 'teams.action.delegated',
   'team-task-created': 'teams.action.created', 'team-task-started': 'teams.action.started',
@@ -30,6 +30,20 @@ const TEAM_ACTIONS: Readonly<Record<string, SpaceKey | undefined>> = {
   'approval-approved': 'teams.action.approved', 'approval-rejected': 'teams.action.rejected',
   'input-requested': 'teams.action.input', 'input-answered': 'teams.action.answered',
 }
+/**
+ * List the activity action codes grouped by their common display label.
+ * @returns localized label keys and all known codes shown under each label.
+ */
+export function teamActivityActionGroups(): readonly { key: SpaceKey; actions: readonly string[] }[] {
+  const groups = new Map<SpaceKey, string[]>()
+  for (const [action, key] of Object.entries({ ...AUDIT_ACTIONS, ...TEAM_ACTIONS })) {
+    const actions = groups.get(key)
+    if (actions === undefined) groups.set(key, [action])
+    else actions.push(action)
+  }
+  return [...groups].map(([key, actions]) => ({ key, actions }))
+}
+
 const OUTCOMES: Readonly<Record<string, SpaceKey | undefined>> = {
   succeeded: 'teams.outcome.succeeded', failed: 'teams.outcome.failed', denied: 'teams.outcome.denied', partial: 'teams.outcome.partial',
 }

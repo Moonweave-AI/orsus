@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 /** Saved-view dispatch through the production slot renderer. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
 import { apply as nodeApply } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
+import { api } from '../../../client/ui-space/tests/space-api.ts'
 import { SpaceViewHost } from '../src/client/SpaceViewHost.tsx'
 import { ViewInstallNotice } from '../src/client/ViewInstallNotice.tsx'
 
@@ -71,6 +73,35 @@ describe('Space views browser plugin', () => {
     dispose()
     slot.update(gantt)
     expect(slot.view.getByRole('status')).toBeTruthy()
+  })
+
+  it('reopens persisted nondefault activity filters through the registered timeline slot', async () => {
+    const { runtime } = await setup()
+    const host = await api()
+    try {
+      const space = await host.space.createSpace('Activity slots')
+      const { page } = await host.space.createPage({ spaceId: space.id, title: 'Database', kind: 'organization',
+        bodyKind: 'prose', mediaType: 'text/plain' })
+      const { view: table } = await host.space.defineDatabase(page.id, [{ name: 'Status', type: 'status' }], 'owner')
+      const saved = await host.space.saveView({ ...table, name: 'Activity', kind: 'activity',
+        config: { actions: [], actors: { kind: 'all' } } }, undefined, 'owner')
+      const config = { actions: ['write-page'], actors: { kind: 'agents' } }
+      await host.space.saveView({ ...saved, config }, saved.id, 'owner')
+      const reopened = host.space.snapshot(space.id, 'owner').views.find(view => view.id === saved.id)!
+      const timeline = vi.fn((_props: PropsRuntime<'space.activity.timeline'>) => <p>Authorized activity</p>)
+      runtime.slots.register({ name: 'space.activity.timeline' }, timeline)
+      const activity = { spaceId: space.id, actorId: 'owner', members: [], actorKinds: { 'former-agent': 'agent' } as const, avatars: {},
+        onRetry: vi.fn(), saveFilters: vi.fn() }
+      const selected = { ...owner('activity'), view: reopened, activity }
+      const slot = runtime.renderSlot('space.database.view', { ...owner('table'), view: table })
+      slot.update(selected)
+      expect(slot.view.getByText('Authorized activity')).toBeTruthy()
+      const timelineProps = timeline.mock.calls[0]?.[0]
+      expect(timelineProps).toMatchObject({ filters: config, viewId: saved.id, openPage: selected.onOpen })
+      expect(JSON.stringify(timelineProps?.actorKinds)).toBe('{"former-agent":"agent"}')
+    } finally {
+      await host.dispose()
+    }
   })
 
   it('registers one disposable occupant and its dictionary', async () => {
