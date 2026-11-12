@@ -333,6 +333,8 @@ flowchart LR
   svc_residentTriage["ctx.residentTriage<br/>Restricted resident triage Sessions"]
   pkg_experimental_duty["experimental-duty"]
   svc_duties["ctx.duties<br/>Duty admission service"]
+  pkg_experimental_watchdog["experimental-watchdog"]
+  svc_watchdog["ctx.watchdog<br/>Watchdog control service"]
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
@@ -418,6 +420,7 @@ flowchart LR
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
   pkg_experimental_translator --> svc_translator
+  pkg_experimental_watchdog --> svc_watchdog
   pkg_experimental_worktree --> svc_worktrees
   pkg_feed_collector --> svc_desktopFeedProvider
   pkg_feed_collector --> svc_feedController
@@ -825,6 +828,7 @@ flowchart LR
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | 即使常驻 agent 已归档，仍读取确切的已存储绑定，供 Host 调用方另行核验当前权限。 |
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | 解析配置的模型，并通过没有工具的 Agent 打开同一个每日分流 Session。 |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | 让触发事件经过六阶段准入管线进入常驻 agent 工作线程，并把每个决定追加到 duty_ledger 存储领域。 |
+| `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | 向一个私有 Peer 提供受限的 watchdog.* Remote 方法，按精确事件游标跟踪运行中的轮次，并保存事件记录、线程冻结与自主性下调。 |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | 为人类收件人排队，并在同一事务提交条目变更与审计记录。常驻审批应答器在批准前检查确切的 Session 绑定。 |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | 提供方注册与选择，加上恰好四种操作的标准化查询执行；该 seam 不提供协议逃生口，后端必须转换为标准化请求和结果。 |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 拥有内存定义注册表、Host 半的 vm 沙箱和 request-run 往返流程；浏览器页面通过其 Remote 命名空间在线访问同一服务。 |

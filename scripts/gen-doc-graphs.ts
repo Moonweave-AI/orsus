@@ -1048,6 +1048,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain.',
   },
   {
+    key: 'watchdog',
+    pkg: 'experimental-watchdog',
+    title: 'Watchdog control service',
+    mode: 'core',
+    note: 'Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps.',
+  },
+  {
     key: 'humanInbox',
     pkg: 'experimental-human-inbox',
     title: 'Human inbox service',

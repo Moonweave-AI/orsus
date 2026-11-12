@@ -94,7 +94,7 @@ describe('WatchdogHostServiceImpl', () => {
       })
       .mockImplementationOnce(async (sessionId, options) => {
         const cut = await read(sessionId, options)
-        return Object.create(cut, { source: { value: 'prepared' } })
+        return Object.create(cut, { source: { value: 'prepared' } }) as typeof cut
       })
     await expect(service.queryActiveTurns()).resolves.toEqual([])
     await expect(service.queryActiveTurns()).resolves.toEqual([])

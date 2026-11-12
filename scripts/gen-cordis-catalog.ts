@@ -157,6 +157,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   residentTriage: 'resident.md',
   residents: 'resident.md',
   duties: 'duty.md',
+  watchdog: 'watchdog.md',
   humanInbox: 'approval.md',
   spaceRegistry: 'workspace.md',
   dataTree: 'workspace.md',
@@ -257,6 +258,7 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
   'agent-preset': 'core.md',
   'api-session': 'session.md',
   'approval': 'approval.md',
+  watchdog: 'watchdog.md',
   'commands': 'commands.md',
   'connection': 'web-server.md',
   'compaction': 'compaction.md',
@@ -1242,6 +1244,9 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  WatchdogIncident: 'incident records are owned by packages/experimental/watchdog/README.md',
+  WatchdogIncidentId: 'incident identifiers are owned by packages/experimental/watchdog/README.md',
+  WatchdogNotificationItem: 'incident alert fields are owned by packages/experimental/watchdog/README.md',
   UsageReport: 'GUI usage report fields are owned by packages/api/session-controller/src/types.ts',
   CommentMentioned: 'Agent mention payloads are owned by packages/workspace/space/README.md',
   ProductEvent: 'Desktop event fields are owned by packages/client/product-analytics/README.md and src/events.ts',

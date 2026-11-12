@@ -7106,6 +7106,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'watchdog',
+    summary: 'Host-side service behind the control interface.',
+    description: 'Host-side service behind the control interface.',
+    methods: [
+      {
+        signature: 'listIncidents(): readonly WatchdogIncident[]',
+        description: 'Read recorded incidents, oldest first.',
+        parameters: [],
+        returns: 'every recorded incident.',
+      },
+      {
+        signature: 'isThreadFrozen(threadId: string): boolean',
+        description: 'Whether a thread is frozen.',
+        parameters: [{ name: 'threadId', description: 'thread to look up.' }],
+        returns: 'true while the freeze record exists.',
+      },
+      {
+        signature: 'loweredAutonomy(residentId: ResidentId): 1 | undefined',
+        description: 'Autonomy level a resident was clamped to, if any.',
+        parameters: [{ name: 'residentId', description: 'resident to look up.' }],
+        returns: 'the clamped level, or undefined when no clamp is recorded.',
+      },
+    ],
+  },
+  {
     key: 'web',
     summary: 'The web access service.',
     description: 'The web access service. Registered as `ctx.web` (one instance per context).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.',
@@ -8157,6 +8182,30 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'request', description: 'pending user-question request.' }],
   },
   {
+    name: 'watchdog/alert',
+    mode: 'emit',
+    signature: '\'watchdog/alert\'(item: WatchdogNotificationItem & { incidentId: WatchdogIncidentId }): void',
+    summary: 'A watchdog incident needs a person.',
+    description: 'A watchdog incident needs a person. The inbox plugin turns it into an `alert` item.',
+    parameters: [{ name: 'item', description: 'the notification, with its incident id.' }],
+  },
+  {
+    name: 'watchdog/autonomy-lowered',
+    mode: 'emit',
+    signature: '\'watchdog/autonomy-lowered\'(residentId: ResidentId, reason: string): void',
+    summary: 'The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.',
+    description: 'The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.',
+    parameters: [{ name: 'residentId', description: 'clamped resident.' }, { name: 'reason', description: 'why it was clamped.' }],
+  },
+  {
+    name: 'watchdog/thread-frozen',
+    mode: 'emit',
+    signature: '\'watchdog/thread-frozen\'(threadId: string, reason: string): void',
+    summary: 'The watchdog froze a thread; owners of that thread must start no further turns on it.',
+    description: 'The watchdog froze a thread; owners of that thread must start no further turns on it.',
+    parameters: [{ name: 'threadId', description: 'frozen thread or topic key.' }, { name: 'reason', description: 'why it was frozen.' }],
+  },
+  {
     name: 'webserver/index-inject',
     mode: 'emit',
     signature: '\'webserver/index-inject\'(table: IndexInjection[]): void',
@@ -8899,6 +8948,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ConnectionRpcResult',
     declaration: 'export type ConnectionRpcResult<T> = {\n    readonly ok: true;\n    readonly value: T;\n} | {\n    readonly ok: false;\n    readonly error: ConnectionRpcFailure;\n};',
+  },
+  {
+    name: 'ConnectionStandaloneUnaryResolver',
+    declaration: 'export type ConnectionStandaloneUnaryResolver = (authorization: string | undefined) => ConnectionUnaryPeer | undefined;',
   },
   {
     name: 'ConnectionTrustRequest',
@@ -9746,7 +9799,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HostConnectionRpc',
-    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n}',
+    declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n    scopeStandaloneUnaryPeer(endpoints: readonly string[], resolve: ConnectionStandaloneUnaryResolver): () => Promise<void>;\n}',
   },
   {
     name: 'HumanInboxItem',
@@ -13819,6 +13872,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ViewRecord',
     declaration: 'export type ViewRecord = z.infer<typeof viewRecord>;',
+  },
+  {
+    name: 'WatchdogEvidence',
+    declaration: 'export type WatchdogEvidence = Readonly<Record<string, WatchdogEvidenceValue>>;',
+  },
+  {
+    name: 'WatchdogEvidenceValue',
+    declaration: 'export type WatchdogEvidenceValue = string | number | boolean | null | readonly string[];',
+  },
+  {
+    name: 'WatchdogIncident',
+    declaration: 'export interface WatchdogIncident {\n    readonly id: WatchdogIncidentId;\n    readonly rule: string;\n    readonly evidence: WatchdogEvidence;\n    readonly action: WatchdogRemediationAction;\n    readonly target?: string | undefined;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'WatchdogIncidentId',
+    declaration: 'export type WatchdogIncidentId = Branded<\'WatchdogIncidentId\'>;',
+  },
+  {
+    name: 'WatchdogNotificationItem',
+    declaration: 'export interface WatchdogNotificationItem {\n    readonly title: string;\n    readonly body: string;\n    readonly kind: \'alert\' | \'warning\' | \'info\';\n    readonly rule?: string | undefined;\n    readonly incidentId?: WatchdogIncidentId | undefined;\n    readonly target?: string | undefined;\n    readonly action?: WatchdogRemediationAction | undefined;\n    readonly evidence?: WatchdogEvidence | undefined;\n    readonly createdAt?: number | undefined;\n}',
+  },
+  {
+    name: 'WatchdogRemediationAction',
+    declaration: 'export type WatchdogRemediationAction = (typeof WATCHDOG_REMEDIATION_ACTIONS)[number];',
   },
   {
     name: 'WebBootBatch',

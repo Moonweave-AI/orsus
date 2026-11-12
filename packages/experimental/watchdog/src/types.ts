@@ -278,11 +278,22 @@ export type WatchdogHostClient = WatchdogControlApi
 
 /** Host-side service behind the control interface. */
 export interface WatchdogHostService extends WatchdogControlApi {
-  /** Read recorded incidents, oldest first. */
+  /**
+   * Read recorded incidents, oldest first.
+   * @returns every recorded incident.
+   */
   listIncidents(): readonly WatchdogIncident[]
-  /** Whether a thread is frozen. */
+  /**
+   * Whether a thread is frozen.
+   * @param threadId - thread to look up.
+   * @returns true while the freeze record exists.
+   */
   isThreadFrozen(threadId: string): boolean
-  /** Autonomy level a resident was clamped to, if any. */
+  /**
+   * Autonomy level a resident was clamped to, if any.
+   * @param residentId - resident to look up.
+   * @returns the clamped level, or undefined when no clamp is recorded.
+   */
   loweredAutonomy(residentId: ResidentId): 1 | undefined
 }
 

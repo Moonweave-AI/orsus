@@ -42,7 +42,9 @@ export async function mountWatchdogTransportHost() {
     const responseWork = route.handler(request, response)
     requestEntered?.()
     requestEntered = undefined
-    void Promise.resolve(responseWork).catch((error: Error) => { response.destroy(error) })
+    void Promise.resolve(responseWork).catch((error: unknown) => {
+      response.destroy(error instanceof Error ? error : new Error(String(error)))
+    })
   })
   ctx.effect(() => () => new Promise<void>((resolve, reject) => {
     server.close((error) => { if (error) reject(error); else resolve() })

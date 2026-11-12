@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { SessionSeq } from '@moonweaveai/dsh-session'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   evaluateExternalSendRate,
@@ -13,7 +14,7 @@ import {
   evaluateSpendingRates,
   evaluateStuckTurns,
 } from '../src/rules.ts'
-import type { ActiveTurnInfo, ObservedToolCall, ResidentSpendRate } from '../src/types.ts'
+import { WatchdogTurnId, type ActiveTurnInfo, type ObservedToolCall, type ResidentSpendRate } from '../src/types.ts'
 
 describe('Watchdog Rules', () => {
   describe('evaluateHeartbeat', () => {
@@ -46,7 +47,7 @@ describe('Watchdog Rules', () => {
     it('returns empty when no turns are stuck', () => {
       const now = 100_000
       const turns: ActiveTurnInfo[] = [
-        { sessionId: 's1', turn: 1, lastEventTime: now - 5_000 },
+        { sessionId: 's1', turnId: WatchdogTurnId('s1-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: now - 5_000 },
       ]
       const results = evaluateStuckTurns(turns, now, 30)
       expect(results).toHaveLength(0)
@@ -55,8 +56,8 @@ describe('Watchdog Rules', () => {
     it('detects turns without events beyond stuckTurnMinutes', () => {
       const now = 3_000_000
       const turns: ActiveTurnInfo[] = [
-        { sessionId: 's1', turn: 1, lastEventTime: now - (31 * 60 * 1000) },
-        { sessionId: 's2', turn: 2, lastEventTime: now - (5 * 60 * 1000) },
+        { sessionId: 's1', turnId: WatchdogTurnId('s1-1'), lastEventSeq: SessionSeq(1), turn: 1, lastEventTime: now - (31 * 60 * 1000) },
+        { sessionId: 's2', turnId: WatchdogTurnId('s2-2'), lastEventSeq: SessionSeq(1), turn: 2, lastEventTime: now - (5 * 60 * 1000) },
       ]
       const results = evaluateStuckTurns(turns, now, 30)
       expect(results).toHaveLength(1)
@@ -70,14 +71,14 @@ describe('Watchdog Rules', () => {
 
   describe('evaluateLoopRepeat', () => {
     it('does not trigger when toolCalls list is empty or calls are distinct', () => {
-      expect(evaluateLoopRepeat([], 4).triggered).toBe(false)
+      expect(evaluateLoopRepeat([], 4, 's').triggered).toBe(false)
 
       const calls: ObservedToolCall[] = [
         { name: 'read', argumentsDigest: '{"path":"a"}', timestamp: 1 },
         { name: 'read', argumentsDigest: '{"path":"b"}', timestamp: 2 },
         { name: 'write', argumentsDigest: '{"path":"a"}', timestamp: 3 },
       ]
-      expect(evaluateLoopRepeat(calls, 4).triggered).toBe(false)
+      expect(evaluateLoopRepeat(calls, 4, 's').triggered).toBe(false)
     })
 
     it('triggers when identical tool calls reach or exceed threshold', () => {

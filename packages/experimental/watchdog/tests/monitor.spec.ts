@@ -74,7 +74,7 @@ describe('watchdog monitor plugin', () => {
     const tokenEnv = 'WATCHDOG_FIXTURE_CREDENTIAL'
     expect(() => Config({ tokenEnv })).toThrow(/DSH_WATCHDOG_/)
     const plugin = createWatchdogMonitorPlugin({ env: { [tokenEnv]: TOKEN } })
-    expect(() => plugin.apply(mount(), { ...Config({}), tokenEnv })).toThrow(/DSH_WATCHDOG_/)
+    expect(() => { plugin.apply(mount(), Object.assign(Config({}), { tokenEnv })) }).toThrow(/DSH_WATCHDOG_/)
   })
 
   it('refuses to start without a long enough token', () => {

@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for watchdog.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/watchdog.md
+/watchdog:
+  en: 1872116aeb4f97df
+  zh: a0a9c6595874d4a3
+/watchdog/control-interface:
+  en: 5c796c442252a730
+  zh: 4ca378e3dbcf51ac
+/watchdog/incidents:
+  en: ea28bf52c56905ad
+  zh: 3374fee974301c82

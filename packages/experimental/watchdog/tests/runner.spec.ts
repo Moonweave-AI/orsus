@@ -3,7 +3,7 @@ import { SessionSeq } from '@moonweaveai/dsh-session'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { WatchdogRunner, type WatchdogRunnerOptions } from '../src/runner.ts'
-import { WatchdogIncidentId, WatchdogTurnId, type ActiveTurnInfo, type ObservedToolCall, type ResidentSpendRate, type WatchdogHostClient } from '../src/types.ts'
+import { WatchdogIncidentId, WatchdogTurnId, type ActiveTurnInfo, type NotifyParams, type ObservedToolCall, type ResidentSpendRate, type WatchdogHostClient } from '../src/types.ts'
 
 const START = 1_700_000_000_000
 const MIN = 60_000
@@ -31,7 +31,7 @@ function setup(overrides: Partial<WatchdogRunnerOptions> = {}) {
     freezeThread: vi.fn(async () => ({ accepted: true })),
     pauseAdmissions: vi.fn(async () => ({ accepted: true })),
     lowerAutonomy: vi.fn(async () => ({ accepted: true, level: 1 as const })),
-    notify: vi.fn(async () => ({ accepted: true, incidentId: WatchdogIncidentId('i') })),
+    notify: vi.fn(async (_params: NotifyParams) => ({ accepted: true, incidentId: WatchdogIncidentId('i') })),
   } satisfies WatchdogHostClient
   const onIncident = vi.fn()
   const onError = vi.fn()

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { request } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
@@ -98,7 +99,7 @@ describe('watchdog Host plugin', () => {
         lastEventSeq: tool.seq,
         turn: 1,
         lastEventTime: tool.time,
-        recentToolCalls: [{ name: 'read', argumentsDigest: expect.stringMatching(/^[a-f0-9]{64}$/), timestamp: tool.time }],
+        recentToolCalls: [{ name: 'read', argumentsDigest: createHash('sha256').update('{"input":"private text"}').digest('hex'), timestamp: tool.time }],
         externalSendCount: 0,
       }],
     })
@@ -335,14 +336,15 @@ describe('watchdog Host plugin', () => {
   })
 
   it('rechecks expiry after HTTP admission even when the expiry timer has not run', async () => {
-    const { ctx, clock, url, nextRequest } = await mount()
+    const host = await mount()
+    const { ctx, clock, url } = host
     let now = START
-    await ctx.plugin(watchdogPlugin({ ...clock, now: () => new Date(now) }), Config({}))
+    await ctx.plugin(watchdogPlugin(Object.assign(Object.create(clock) as typeof clock, { now: () => new Date(now) })), Config({}))
     const body = JSON.stringify({
       type: 'client-request', rpcId: 'race', method: 'watchdog/freezeThread',
       payload: { args: { request: { threadId: 'must-not-freeze' } } },
     })
-    const entered = nextRequest()
+    const entered = host.nextRequest()
     const response = Promise.withResolvers<unknown>()
     const pending = request(`${url}/api/watchdog/freezeThread`, {
       method: 'POST',
@@ -381,7 +383,7 @@ describe('watchdog Host plugin', () => {
   it('declines a correlated but malformed Host result', async () => {
     const client = createWatchdogHostClient({ url: 'http://127.0.0.1:3080', token: TOKEN, timeoutMs: 2000 })
     vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const message = JSON.parse(String(init.body))
+      const message = JSON.parse(typeof init.body === 'string' ? init.body : '') as { rpcId: string }
       return Response.json({
         type: 'server-response', rpcId: message.rpcId, result: { ok: true, value: { alive: 'yes' } },
       })
@@ -398,7 +400,7 @@ describe('watchdog Host plugin', () => {
     expect(() => Config({ tokenEnv })).toThrow(/DSH_WATCHDOG_/)
     const { ctx, clock } = await mount()
     const plugin = createWatchdogPlugin({ clock, env: { [tokenEnv]: TOKEN } })
-    await expect(plugin.apply(ctx, { ...Config({}), tokenEnv })).rejects.toThrow(/DSH_WATCHDOG_/)
+    await expect(plugin.apply(ctx, Object.assign(Config({}), { tokenEnv }))).rejects.toThrow(/DSH_WATCHDOG_/)
   })
 
   it('loads through its normal Host entry using the configured environment', async () => {

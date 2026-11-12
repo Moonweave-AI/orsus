@@ -556,7 +556,7 @@ export interface Config {
 ## `@moonweaveai/dsh-client-connection`
 
 - `inject`: `credentials`
-- `source`: [`packages/client/connection/src/index.ts:98`](../packages/client/connection/src/index.ts)
+- `source`: [`packages/client/connection/src/index.ts:102`](../packages/client/connection/src/index.ts)
 
 ```ts config-catalog
 /** Browser authentication, request limits, and connection recovery configuration. */
@@ -1841,6 +1841,27 @@ export type AnonymousTranslationProvider = 'google' | 'bing'
 export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-translator -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
+<a id="moonweaveaidsh-experimental-watchdog"></a>
+
+## `@moonweaveai/dsh-experimental-watchdog`
+
+- `inject`: `typert` · `storageDomain` · `connection` · `sessionQuery` · `sessions`
+- `source`: [`packages/experimental/watchdog/src/index.ts:65`](../packages/experimental/watchdog/src/index.ts)
+
+```ts config-catalog
+/** Configuration for the Host-side watchdog plugin. */
+export interface Config {
+  /** Tool names counted as external sends. */
+  externalSendTools: string[]
+  /** Uppercase DSH_WATCHDOG_ variable holding the dedicated watchdog credential. */
+  tokenEnv: string
+  /** Host environment variable containing the credential's Unix expiry in milliseconds. */
+  tokenExpiresAtEnv: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-worktree -->
 <a id="moonweaveaidsh-experimental-worktree"></a>
@@ -5376,6 +5397,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@moonweaveai/dsh-experimental-session-titles-bundle` | — | [`packages/experimental/session-titles-bundle/src/index.ts`](../packages/experimental/session-titles-bundle/src/index.ts) |
 | `@moonweaveai/dsh-experimental-terminal-bundle` | — | [`packages/experimental/terminal-bundle/src/index.ts`](../packages/experimental/terminal-bundle/src/index.ts) |
 | `@moonweaveai/dsh-experimental-voice-input-bundle` | — | [`packages/experimental/voice-input-bundle/src/index.ts`](../packages/experimental/voice-input-bundle/src/index.ts) |
+| `@moonweaveai/dsh-experimental-watchdog-profile` | — | [`packages/experimental/watchdog-profile/src/index.ts`](../packages/experimental/watchdog-profile/src/index.ts) |
 | `@moonweaveai/dsh-experimental-webworker-packer` | — | [`packages/experimental/webworker-packer/src/index.ts`](../packages/experimental/webworker-packer/src/index.ts) |
 | `@moonweaveai/dsh-experimental-webworker-runtime` | — | [`packages/experimental/webworker-runtime/src/index.ts`](../packages/experimental/webworker-runtime/src/index.ts) |
 | `@moonweaveai/dsh-home-paths` | — | [`packages/util/home-paths/src/index.ts`](../packages/util/home-paths/src/index.ts) |
