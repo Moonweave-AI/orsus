@@ -82,4 +82,16 @@ describe('autonomy over the real human inbox', () => {
     expect((await host.run(ordinary, 'mcp_send')).isError).toBe(false)
     expect(host.inbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
   })
+
+  it('stores one open draft for a repeated identical call', async () => {
+    const host = await bootWithInbox(['alice'])
+    const agent = residentIn(host, { 'external-send': 1 })
+    const first = await host.run(agent, 'mcp_send', { to: 'x', body: 'y'.repeat(5000) })
+    const second = await host.run(agent, 'mcp_send', { to: 'x', body: 'y'.repeat(5000) })
+    const { items } = host.inbox.list('alice', 'drafts', { limit: 10 })
+    expect(items).toHaveLength(1)
+    expect(textOf(first)).toContain(items[0]!.id)
+    expect(textOf(second)).toContain(items[0]!.id)
+    expect(items[0]!.body.length).toBeLessThan(2400)
+  })
 })

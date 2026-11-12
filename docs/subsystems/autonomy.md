@@ -36,7 +36,7 @@ The inbox port (`AutonomyInboxPort`) posts drafts and reports. With the `humanIn
 
 ## Limits
 
-`tools/pre-execute` receives parsed arguments, so the gate decides on what the call will do, not on what the model says about it. Arguments that claim approval have no effect, and the body guard denies a call that reaches the body without its own grant. Symlink escapes, `cd` inside a command, and obfuscated commands are outside lexical path checks. Turn context and untrusted flags are in memory per Host process; the duty package must call `bindTurn` and `noteInput` for duty levels and the untrusted cap to apply. A process stop between an L3 body and its report loses the report.
+`tools/pre-execute` receives parsed arguments, so the gate decides on what the call will do, not on what the model says about it. Arguments that claim approval have no effect, and the body guard denies a call that reaches the body without its own grant. Symlink escapes, `cd` inside a command, and obfuscated commands are outside lexical path checks. Turn context and untrusted flags are in memory per Host process; the duty package must call `bindTurn` and `noteInput` for duty levels and the untrusted cap to apply. A process stop between an L3 body and its report loses the report; only read-lease tools execute at L3, so the loss is bounded to a local read. If a wrapper skips post-execute, a `tools/result` observer posts the report or logs `AUTONOMY_REPORT_FAILED`. Until Host code calls `bindTurn` and `noteInput`, every turn is untrusted and the effective level is at most 1.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

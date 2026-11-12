@@ -13,7 +13,7 @@ import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindi
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import * as Autonomy from '../src/index.ts'
 import { AutonomyDraftId, type AutonomyActionRecord } from '../src/index.ts'
-import { DutyId, agentOf, boot, charter, mountPolicySeat, textOf, turnToken, type Host } from './harness.ts'
+import { DutyId, WORKTREE, agentOf, boot, charter, mountPolicySeat, textOf, turnToken, type Host } from './harness.ts'
 
 function inboxPort() {
   const drafts: AutonomyActionRecord[] = []
@@ -565,6 +565,52 @@ describe('approval', () => {
       const result = await host.run(agent, local.definition.name)
       expect(result.isError).toBe(false)
       expect(result.content.map(block => block.type === 'text' ? block.text : '').join()).toContain('AUTONOMY_REPORT_FAILED')
+    })
+
+    it('reports an entered body even when a wrapper throws after it and skips post-execute', async () => {
+      const host = await boot()
+      const inbox = inboxPort()
+      host.service.registerInbox(inbox.port)
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3 })
+      host.ctx.on('tools/execute', async (_exec, next) => {
+        await next()
+        throw new Error('wrapper failed after the body')
+      })
+      expect((await host.run(agent, local.definition.name)).isError).toBe(true)
+      expect(local.ran).toHaveBeenCalledOnce()
+      await vi.waitFor(() => expect(inbox.reports).toHaveLength(1))
+    })
+
+    it('logs a loud failure when the report of a skipped post-execute cannot be stored', async () => {
+      const host = await boot()
+      const error = vi.spyOn(host.ctx.logger, 'error').mockImplementation(() => undefined)
+      host.service.registerInbox({ postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.reject(new Error('disk full')) })
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3 })
+      host.ctx.on('tools/execute', async (_exec, next) => {
+        await next()
+        throw new Error('wrapper failed after the body')
+      })
+      await host.run(agent, local.definition.name)
+      await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('AUTONOMY_REPORT_FAILED')))
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('disk full'))
+    })
+
+    it('reaches L3 execution only through a registered read lease', async () => {
+      const host = await boot()
+      const inbox = inboxPort()
+      host.service.registerInbox(inbox.port)
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3, 'write-domain': 3, 'external-send': 3 })
+      expect((await host.run(agent, local.definition.name)).isError).toBe(false)
+      local.revoke()
+      for (const [tool, args] of [[local.definition.name, {}], ['read', {}], ['write', { file_path: `${WORKTREE}/a` }], ['mcp_send', {}]] as const) {
+        expect((await host.run(agent, tool, args)).error?.info?.code, tool).toMatch(/AUTONOMY_(DRAFTED|UNSUPPORTED)/)
+      }
+      expect(host.calls).toEqual([])
+      expect(local.ran).toHaveBeenCalledOnce()
+      expect(inbox.reports).toHaveLength(1)
     })
 
     it('leaves ordinary post-execute handling to other listeners', async () => {

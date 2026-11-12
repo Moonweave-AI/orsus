@@ -43,8 +43,9 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 |---|---|---|
 | `mergeDeployPatterns` | git push/merge, `gh pr merge`/`release`/`workflow run`, package publish, `docker push`, `kubectl apply/rollout/delete`, `terraform apply`, `deploy` | Case-insensitive regular expressions. A shell command matching one is `merge-deploy`. An invalid expression fails at load with `AutonomyConfigInvalid`. |
 | `fallbackApprovers` | none | Principals that receive drafts and reports of a resident whose charter escalation names no human. |
+| `maxArgumentChars` | 2000 | Longest argument JSON text stored in a draft or report body; longer text is truncated with its original length. |
 
-The plugin requires `tools`, `sessions`, `residentBindings`, `residentCharters`, `residentToolPolicy`, and `workingDirectory`. With `humanInbox` and `residents` mounted it also registers the inbox port itself.
+The plugin requires `tools`, `sessions`, `residentBindings`, `residentCharters`, and `workingDirectory`. Loading without `residentToolPolicy` fails with `AutonomyPolicySeatMissing`, because the resident plugin mounts that seat only with `requireToolPolicy: true`. The reverse mismatch, `requireToolPolicy: true` with this plugin absent, denies every bound resident call with "Resident tool policy is unavailable." With `humanInbox` and `residents` mounted it also registers the inbox port itself.
 
 Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denied until this plugin is mounted.
 
@@ -59,7 +60,7 @@ Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denie
 | `registerWriteScope(resolver)` | Adds directories to lexical draft classification. |
 | `registerReadTool(tool)` | Attests one exact local read definition whose provider enforces its own read authorization. |
 | `readToolLease(tool)` | Returns the process-local identity of the current registration, if present. |
-| `registerInbox(port)` | Provides `postDraft` and `postReport`; the plugin registers one over `ctx.humanInbox` when it is mounted. Only one provider can be active. |
+| `registerInbox(port)` | Provides `postDraft` and `postReport`; the plugin registers one over `ctx.humanInbox` when it is mounted. Only one provider can be active. The `humanInbox` port returns the existing open draft for the same resident, tool and arguments instead of posting a duplicate. |
 | `turnToken(session)` | Captures the current committed turn’s token before a producer can wait. |
 | `bindTurn(session, token, limits)` | Sets duty and task limits and resets trust for the captured turn. |
 | `noteInput(session, token, trust)` | Records the current Host producer’s decision for the captured turn. Only `verified` lifts the L1 cap. |
@@ -96,7 +97,7 @@ The effective level is the lowest of the charter, duty, and task limits. Unknown
 | L0 | Deny with `AUTONOMY_L0`. |
 | L1 | Save a draft with `AUTONOMY_DRAFTED` when the inbox is available. A missing inbox or write failure denies execution. |
 | L2 | Request one-time human approval for an eligible read. |
-| L3 | Execute an eligible read after the body check and post a `brief` report to the inbox. Without an inbox the call is denied before it starts. A report that cannot be stored is logged and noted in the tool result. |
+| L3 | Execute an eligible read after the body check and post a `brief` report to the inbox. Without an inbox the call is denied before it starts. A report that cannot be stored is logged and noted in the tool result. If a wrapper throws after the body and skips post-execute, the `tools/result` observer posts the report or logs `AUTONOMY_REPORT_FAILED` at error level. Only a registered read lease reaches L3 execution; every other tool becomes a draft or a denial. |
 | L4 | Execute an eligible read after the body check. |
 
 Unsupported actions remain drafts or denials even at L4. Resident `run_code` is denied. Use native presentation for resident Agents to keep eligible reads available.
@@ -138,7 +139,9 @@ This package’s execution policy depends on the mounted Host providers.
 - **Duty and task authority** require a live Host producer. The package treats historical source fields as untrusted. A committed turn end or Session detach invalidates the token. A turn-stopping listener can steer another step in the same turn, so it does not invalidate the token.
 - **File, shell, and raw PTC** require providers that can enforce their actual effects. Lexical classification alone leaves these operations unsupported.
 - **Read availability** depends on providers explicitly registering their exact read definitions.
-- **L3 reports** follow the body invocation and are not durable across a process stop between the body and the report.
+- **L3 reports** follow the body invocation and are not durable across a process stop between the body and the report. Only registered read-lease tools can execute at L3, so the lost report describes a local read, not an external effect.
+- **Turn authority is not wired in production.** No Host code calls `bindTurn` or `noteInput` yet, so every turn counts as untrusted and the effective level is capped at L1: resident calls become drafts until duty admission wires them.
+- **Session use policies** registered with `registerUsePolicy` now also see the operation `execute-tool` at every tool invocation by an Agent and must accept it.
 
 <a id="dev-note"></a>
 ### Dev Note

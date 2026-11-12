@@ -40,6 +40,15 @@ export class AutonomyConfigInvalid extends AutonomyError {
   }
 }
 
+/** The resident plugin was loaded without `requireToolPolicy: true`, so no body-time policy seat exists. Nothing was loaded. */
+export class AutonomyPolicySeatMissing extends AutonomyError {
+  readonly code = 'policy-seat-missing'
+
+  constructor() {
+    super("Resident tool policy is not mounted; set 'requireToolPolicy: true' on the resident plugin so resident tool calls cannot run without autonomy.")
+  }
+}
+
 /** A deferred action or report has no human recipient. Nothing was posted. */
 export class AutonomyNoRecipient extends AutonomyError {
   readonly code = 'no-recipient'

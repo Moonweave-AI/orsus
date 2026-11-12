@@ -43,8 +43,9 @@ kind: "package-reference"
 |---|---|---|
 | `mergeDeployPatterns` | git push/merge、`gh pr merge`/`release`/`workflow run`、包发布、`docker push`、`kubectl apply/rollout/delete`、`terraform apply`、`deploy` | 不区分大小写的正则表达式。匹配其中之一的 shell 命令属于 `merge-deploy`。无效表达式会在加载时以 `AutonomyConfigInvalid` 失败。 |
 | `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
+| `maxArgumentChars` | 2000 | 草稿或报告正文中保存的参数 JSON 文本的最大长度；更长的文本会被截断并注明原始长度。 |
 
-插件需要 `tools`、`sessions`、`residentBindings`、`residentCharters`、`residentToolPolicy` 和 `workingDirectory`。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
+插件需要 `tools`、`sessions`、`residentBindings`、`residentCharters` 和 `workingDirectory`。缺少 `residentToolPolicy` 时加载会以 `AutonomyPolicySeatMissing` 失败，因为 resident 插件只在 `requireToolPolicy: true` 时挂载该席位。相反的不匹配（`requireToolPolicy: true` 但本插件缺席）会拒绝每个已绑定常驻智能体的调用，并提示 "Resident tool policy is unavailable."。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
 
 在 `resident` 插件上设置 `requireToolPolicy: true`，使绑定的调用在本插件挂载前一直被拒绝。
 
@@ -59,7 +60,7 @@ kind: "package-reference"
 | `registerWriteScope(resolver)` | 为草稿的路径文本分类增加目录。 |
 | `registerReadTool(tool)` | 为一个确切的本地只读工具定义登记资格。工具提供方负责检查读取权限。 |
 | `readToolLease(tool)` | 返回当前注册在进程内的标识（如有）。 |
-| `registerInbox(port)` | 提供 `postDraft` 和 `postReport`；挂载 `ctx.humanInbox` 时插件会基于它注册一个。同一时刻只能有一个提供方。 |
+| `registerInbox(port)` | 提供 `postDraft` 和 `postReport`；挂载 `ctx.humanInbox` 时插件会基于它注册一个。同一时刻只能有一个提供方。`humanInbox` 端口对同一常驻智能体、工具和参数返回已有的未决草稿，而不重复发布。 |
 | `turnToken(session)` | 提供方在开始等待前获取当前已提交轮次的令牌。 |
 | `bindTurn(session, token, limits)` | 为令牌对应的轮次设置职责和任务限制，并重置信任度。 |
 | `noteInput(session, token, trust)` | 记录当前 Host 提供方对令牌对应轮次的信任判定。只有 `verified` 能解除 L1 上限。 |
@@ -96,7 +97,7 @@ kind: "package-reference"
 | L0 | 返回 `AUTONOMY_L0`。 |
 | L1 | 收件箱可用时保存草稿，返回 `AUTONOMY_DRAFTED`。没有收件箱或写入失败时，拒绝执行。 |
 | L2 | 对符合条件的读取发起一次人工审批。 |
-| L3 | 通过主体检查后执行符合条件的读取，并向收件箱发布 `brief` 报告。没有收件箱时，调用在开始前被否决。无法保存的报告会记录日志，并在工具结果中说明。 |
+| L3 | 通过主体检查后执行符合条件的读取，并向收件箱发布 `brief` 报告。没有收件箱时，调用在开始前被否决。无法保存的报告会记录日志，并在工具结果中说明。包装器在主体之后抛出而跳过 post-execute 时，由 `tools/result` 观察者发布报告，或以 error 级别记录 `AUTONOMY_REPORT_FAILED`。只有已注册的只读租约能到达 L3 执行，其他工具都会变成草稿或否决。 |
 | L4 | 主体检查通过后执行符合条件的读取。 |
 
 即使达到 L4，不受支持的动作也只会成为草稿或被拒绝。常驻智能体的 `run_code` 会被拒绝。请在常驻智能体作用域使用原生工具模式，以保留符合条件的读取工具。
@@ -138,7 +139,9 @@ kind: "package-reference"
 - **职责和任务权限**需要当前 Host 提供方。历史来源字段视为不可信。轮次结束提交后，或 Session 脱离存储时，令牌失效。轮次停止监听器可以在同一轮次中继续发起步骤，因此触发该监听器时令牌仍然有效。
 - **文件、shell 和原始 PTC** 需要能约束实际副作用的后端。路径文本分类本身不能支持这些操作。
 - **读取工具的可用性**取决于提供方是否明确注册确切的工具定义。
-- **L3 报告**在主体调用之后发布，进程在主体与报告之间停止时不会保留。
+- **L3 报告**在主体调用之后发布，进程在主体与报告之间停止时不会保留。只有已注册只读租约的工具能在 L3 执行，所以丢失的报告描述的是一次本地读取，而不是外部效果。
+- **轮次授权尚未在生产中接线。** 目前没有 Host 代码调用 `bindTurn` 或 `noteInput`，所以每个轮次都按不可信处理，有效级别上限为 L1：常驻智能体的调用会变成草稿，直到 duty 准入完成接线。
+- 通过 `registerUsePolicy` 注册的 **Session 使用策略**现在会在 Agent 的每次工具调用时看到操作 `execute-tool`，必须能正确处理它。
 
 <a id="dev-note"></a>
 ### 开发备注

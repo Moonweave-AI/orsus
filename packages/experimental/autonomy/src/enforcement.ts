@@ -129,21 +129,39 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return { kind: 'deny', reason: refusal[outcome] }
   }, { prepend: true })
 
+  /** Post the report of an entered L3 body; resolves to a failure description, or undefined when posted. */
+  async function report(exec: ToolExecution, agent: Agent, receipt: ApprovalReceipt): Promise<string | undefined> {
+    try {
+      const inbox = service.inbox()
+      if (inbox === undefined) throw new Error('no inbox is registered')
+      await inbox.postReport(recordOf(exec, agent, receipt.evaluation))
+      return undefined
+    } catch (error) {
+      return String(error)
+    }
+  }
+
   const disposeReport = ctx.on('tools/post-execute', async (exec, result, next): Promise<PostToolDecision> => {
     const receipt = approvals.get(exec)
     const agent = exec.agent
     if (receipt === undefined || !receipt.report || !receipt.consumed || agent === undefined) return next()
     approvals.delete(exec)
-    const record = recordOf(exec, agent, receipt.evaluation)
-    try {
-      const inbox = service.inbox()
-      if (inbox === undefined) throw new Error('no inbox is registered')
-      await inbox.postReport(record)
-    } catch (error) {
-      ctx.logger.warn(`autonomy: inbox report for '${exec.name}' failed: ${String(error)}`)
-      return { kind: 'accept', content: [...result.content, { type: 'text', text: `The action ran, but its inbox report could not be stored (${REPORT_FAILED}).` }] }
-    }
-    return next()
+    const failure = await report(exec, agent, receipt)
+    if (failure === undefined) return next()
+    ctx.logger.warn(`autonomy: inbox report for '${exec.name}' failed: ${failure}`)
+    return { kind: 'accept', content: [...result.content, { type: 'text', text: `The action ran, but its inbox report could not be stored (${REPORT_FAILED}).` }] }
+  })
+
+  // A wrapper that throws after the body skips post-execute; the final result still reaches this observer.
+  const disposeResult = ctx.on('tools/result', (exec) => {
+    const receipt = approvals.get(exec)
+    const agent = exec.agent
+    if (receipt === undefined || !receipt.report || !receipt.consumed || agent === undefined) return undefined
+    approvals.delete(exec)
+    void report(exec, agent, receipt).then((failure) => {
+      if (failure !== undefined) ctx.logger.error(`autonomy: ${REPORT_FAILED}: the body of '${exec.name}' ran, but its inbox report was not stored: ${failure}`)
+    })
+    return undefined
   })
 
   const disposeGuard = ctx.residentToolPolicy.register((exec, definition, resident, agent) => {
@@ -171,6 +189,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   return () => {
     disposeGate()
     disposeReport()
+    disposeResult()
     disposeGuard()
   }
 }

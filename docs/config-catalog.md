@@ -1044,7 +1044,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-experimental-autonomy`
 
-- `inject`: `tools` · `sessions` · `residentBindings` · `residentCharters` · `residentToolPolicy` · `workingDirectory`
+- `inject`: `tools` · `sessions` · `residentBindings` · `residentCharters` · `workingDirectory`
 - `source`: [`packages/experimental/autonomy/src/index.ts:33`](../packages/experimental/autonomy/src/index.ts)
 
 ```ts config-catalog
@@ -1054,6 +1054,8 @@ export interface Config {
   mergeDeployPatterns: string[]
   /** Principals that receive drafts and reports of a resident whose charter escalation names no human. */
   fallbackApprovers: string[]
+  /** Longest JSON text of a call's arguments stored in a draft or report body; longer text is truncated. */
+  maxArgumentChars: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->

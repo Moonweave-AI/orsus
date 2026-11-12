@@ -36,7 +36,7 @@
 
 ## 限制
 
-`tools/pre-execute` 收到的是解析后的参数，所以闸门依据调用将要做的事而不是模型的说法来判断。参数里声称已获批准不起作用，没有自己授权就到达主体的调用会被主体守卫否决。符号链接逃逸、命令内的 `cd` 和混淆命令超出词法路径检查。轮次上下文和不可信标记按 Host 进程保存在内存中；duty 包必须调用 `bindTurn` 和 `noteInput`，职责级别和不可信上限才会生效。进程在 L3 主体与其报告之间停止会丢失该报告。
+`tools/pre-execute` 收到的是解析后的参数，所以闸门依据调用将要做的事而不是模型的说法来判断。参数里声称已获批准不起作用，没有自己授权就到达主体的调用会被主体守卫否决。符号链接逃逸、命令内的 `cd` 和混淆命令超出词法路径检查。轮次上下文和不可信标记按 Host 进程保存在内存中；duty 包必须调用 `bindTurn` 和 `noteInput`，职责级别和不可信上限才会生效。进程在 L3 主体与其报告之间停止会丢失该报告；只有只读租约工具能在 L3 执行，所以损失限于一次本地读取。包装器跳过 post-execute 时，`tools/result` 观察者会发布报告或记录 `AUTONOMY_REPORT_FAILED`。在 Host 代码调用 `bindTurn` 和 `noteInput` 之前，每个轮次都不可信，有效级别至多为 1。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

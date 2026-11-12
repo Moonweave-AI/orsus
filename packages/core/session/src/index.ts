@@ -1065,7 +1065,10 @@ export type SessionUseRequest = {
 )
 
 /**
- * A Host policy that can veto an operation on an exact Session.
+ * A Host policy that can veto an operation on an exact Session. Policies also see `execute-tool`,
+ * raised for every tool invocation by an Agent. For managed Sessions the store also requires the Agent's Session
+ * object to be the live one before policies run, independently of any policy, so a replaced or detached
+ * generation cannot execute tools even when no policy is registered.
  * @param request - Session id, operation and process-local caller identity.
  * @returns an actionable rejection message or undefined to leave admission to the other policies.
  */
