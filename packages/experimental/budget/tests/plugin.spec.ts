@@ -3,12 +3,12 @@ import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import TokenMeter from '@moonweaveai/dsh-token-meter'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { Session, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import {
-  apply, Config, MAX_BREAKER_WINDOW_MINUTES, budgetAccountDomainSpec, budgetEntryDomainSpec,
-  createBudgetPlugin, inject, name,
+  apply, BudgetServiceImpl, Config, MAX_BREAKER_WINDOW_MINUTES, budgetAccountDomainSpec,
+  budgetEntryDomainSpec, inject, name,
 } from '../src/index.ts'
 import { appendUsageTurn, mountBudget, stop } from './harness.ts'
 
@@ -47,22 +47,53 @@ describe('budget plugin', () => {
     }
   })
 
-  it('closes the account domain when the entry domain is already open', async () => {
+  it('closes the account domain when opening entries fails after accounts open', async () => {
+    const ctx = new Context()
+    try {
+      await mountMemoryStorageDomain(ctx)
+      const opened = ctx.storageDomain.open.bind(ctx.storageDomain)
+      const spy = vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (spec, migration) => {
+        if (spec === budgetEntryDomainSpec) throw new Error('budget_entry open failed')
+        return opened(spec, migration)
+      })
+      await expect(apply(ctx, Config({}))).rejects.toThrow('budget_entry open failed')
+      spy.mockRestore()
+      const accounts = await ctx.storageDomain.open(budgetAccountDomainSpec)
+      expect(accounts.name).toBe('budget_account')
+      await accounts.close()
+    } finally {
+      await stop(ctx)
+    }
+  })
+
+  it('uses the tokenUsage projection and ctx.logger when deps omit totalsOf and log', async () => {
     const ctx = new Context()
     try {
       await mountMemoryStorageDomain(ctx)
       await ctx.plugin(SessionProjectionRegistry)
-      await ctx.plugin(TokenMeter)
-      await ctx.plugin({
-        name: 'test-resident-bindings',
-        apply(inner: Context) {
-          inner.provide('residentBindings', { boundResidentId: () => undefined })
-        },
-      })
-      await ctx.storageDomain.open(budgetEntryDomainSpec)
-      await expect(ctx.plugin(createBudgetPlugin({ clock: systemClock }), {})).rejects.toThrow(/already open/)
       const accounts = await ctx.storageDomain.open(budgetAccountDomainSpec)
-      expect(accounts.name).toBe('budget_account')
+      const entries = await ctx.storageDomain.open(budgetEntryDomainSpec)
+      const errors: string[] = []
+      const spy = vi.spyOn(ctx.logger, 'error').mockImplementation((message) => {
+        errors.push(String(message))
+      })
+      const service = new BudgetServiceImpl(ctx, accounts, entries, {
+        boundResidentId: () => ResidentId('resident-defaults'),
+      }, {
+        clock: systemClock,
+        breakerWindowMinutes: 15,
+      })
+      await service.observe(Session.create(SessionId('defaults')), {
+        type: 'turn/start',
+        seq: SessionSeq(1),
+        time: 1,
+        data: { turn: 1 },
+      })
+      expect(errors.join('\n')).toContain('token usage projection is not registered')
+      spy.mockRestore()
+      service.close()
+      await entries.close()
+      await accounts.close()
     } finally {
       await stop(ctx)
     }
