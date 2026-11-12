@@ -116,7 +116,7 @@
     }
   },
   "parked": {},
-  "uiBar": "2026-11-12 owner: client UI is not done until compared with ClickUp Home, Linear density, and Notion Home and revised until it holds up. Card grids, invented palettes, and font-weight above 500 are blocking. Every client package must include real screenshots of the rendered UI in light, dark, empty, and 390px before review; prose is not a substitute. Applies to U2-1 and every later client package. Merged U2-4 and U2-5 stay as-is this pass.",
+  "uiBar": "2026-11-12 owner: client UI is not done until compared with ClickUp Home, Linear density, and Notion Home and revised until it holds up. Card grids, invented palettes, and font-weight above 500 are blocking. Every client package must include real screenshots of the rendered UI in light, dark, empty, and 390px before review; prose is not a substitute. Those screenshots must be shown in the owner conversation, not only described. Applies to U2-1 and every later client package. Merged U2-4 and U2-5 stay as-is this pass.",
   "gates": {
     "G0": "passed (owner instruction 2026-11-08)",
     "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync"
@@ -352,7 +352,8 @@
     "2026-11-12 Owner directed the run to continue at the current quality bar through P6, including U5-1, after each phase gate passes. Do not stop for phase-end approval. P3 stays closed until G2 passes, except the P2-Q1 trial may run while P3 proceeds. P2-B7 and U2-1 are still uncommitted with live builders. U2-2 waits until U2-1 commits the shared client-ui-home-inbox package files.",
     "2026-11-12 U2-1 returned the Home column redesign uncommitted. Focused client tests passed 55, verify-client-ui-i18n passed 1207 files, and the README translation pair was consistent. build:artifacts, typecheck, build:check, doc-sync, and the client catalog were not run. Lead authorized one extra path: add home/getToday to spacePeerUnaryEndpoints so a signed-in member can reach the controller. No other space-peer-auth behavior changes. GIF remains parked because ffmpeg is not installed. Sent the same builder back to merge, finish those gates, commit, and push. Not ready for review.",
     "2026-11-12 Owner requires a real screenshot for every client design, not a prose description. Lead rendered the current Home component with the real theme CSS and sample data, in light, dark, empty, narrow, and signed-out failure. The pictures are not a passing design: budget amounts wrap onto a second line, times include seconds, the running state uses the page-load spinner, and the first-load failure sits at the top of a blank page. U2-1 was sent back to fix those before commit. Later client packages must attach the same four screenshots before review.",
-    "2026-11-12 P2-B7 builder pushed org/P2/P2-B7. Builder reported duty tests 129 passed with 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43. Independent review started. Not merged. The review must decide whether the gate has to run before a human inbox post inside this package."
+    "2026-11-12 P2-B7 builder pushed org/P2/P2-B7. Builder reported duty tests 129 passed with 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43. Independent review started. Not merged. The review must decide whether the gate has to run before a human inbox post inside this package.",
+    "2026-11-12 Owner: every UI screenshot must be shown in the conversation itself. A description is not enough."
   ],
   "extra": {
     "clock-port-1": {
