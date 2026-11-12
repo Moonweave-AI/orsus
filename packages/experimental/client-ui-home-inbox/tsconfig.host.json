@@ -8,7 +8,10 @@
   "files": [
     "src/index.ts",
     "src/home/controller.ts",
-    "src/home/types.ts"
+    "src/home/types.ts",
+    "src/inbox/controller.ts",
+    "src/inbox/sections.ts",
+    "src/inbox/types.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

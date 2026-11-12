@@ -9,6 +9,10 @@ import { Home } from '../src/home/Home.tsx'
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
 import { en } from '../src/home/locales.ts'
 import { PANEL_ID } from '../src/home/mount.ts'
+import { Inbox } from '../src/inbox/Inbox.tsx'
+import { InboxIcon } from '../src/inbox/InboxIcon.tsx'
+import { en as inboxEn } from '../src/inbox/locales.ts'
+import { PANEL_ID as INBOX_PANEL } from '../src/inbox/mount.ts'
 import { port } from './support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
@@ -22,7 +26,13 @@ async function setup() {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
-  runtime.remote.provideNamespaces({ home: scripted })
+  runtime.remote.provideNamespaces({
+    home: scripted,
+    inbox: {
+      list: () => Promise.resolve({ ok: true as const, value: { generatedAt: 0, items: [], truncated: false } }),
+      decide: () => Promise.resolve({ ok: true as const, value: { settled: [], failed: [] } }),
+    },
+  })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -38,21 +48,38 @@ async function setup() {
 describe('home browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'remote.home'])
-    expect(runtime.slots.entries('main')).toHaveLength(1)
-    expect(runtime.slots.entries('main')[0]).toMatchObject({ component: Home, locale: 'home' })
-    expect(runtime.slots.entries('main')[0]?.options).toMatchObject({ key: PANEL_ID })
-    const [entry] = runtime.slots.entries('sidebar.panellist')
-    expect(entry).toMatchObject({ component: HomeIcon })
-    expect(entry?.options).toMatchObject({ id: PANEL_ID, order: 5 })
-    const label = entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
-      ? entry.options.label as () => string
-      : undefined
-    expect(label?.()).toBe(en['panel'])
+    expect(inject).toEqual(['slots', 'locale', 'remote.home', 'remote.inbox'])
+    const main = runtime.slots.entries('main')
+    expect(main).toHaveLength(2)
+    expect(main.find(entry => entry.component === Home)).toMatchObject({ locale: 'home', options: { key: PANEL_ID } })
+    expect(main.find(entry => entry.component === Inbox)).toMatchObject({ locale: 'inbox', options: { key: INBOX_PANEL } })
+    const sidebar = runtime.slots.entries('sidebar.panellist')
+    const homeEntry = sidebar.find(entry => entry.component === HomeIcon)
+    const inboxEntry = sidebar.find(entry => entry.component === InboxIcon)
+    expect(homeEntry?.options).toMatchObject({ id: PANEL_ID, order: 5 })
+    expect(inboxEntry?.options).toMatchObject({ id: INBOX_PANEL, order: 6 })
+    const labelOf = (entry: typeof homeEntry): string | undefined =>
+      entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
+        ? (entry.options.label as () => string)()
+        : undefined
+    expect(labelOf(homeEntry)).toBe(en['panel'])
+    expect(labelOf(inboxEntry)).toBe(inboxEn['panel'])
     expect(runtime.ctx.locale.bind('home')('panel')).toBe(en['panel'])
+    expect(runtime.ctx.locale.bind('inbox')('panel')).toBe(inboxEn['panel'])
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
     expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
+  })
+
+  it('draws the Inbox glyph at the size the sidebar asks for', () => {
+    const { container } = render(<InboxIcon size={16} />)
+    expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+  })
+
+  it('renders the Inbox page through the main slot with the mounted port', async () => {
+    const { runtime } = await setup()
+    const slot = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
+    expect(await slot.view.findByText(inboxEn['section.empty'])).toBeTruthy()
   })
 
   it('renders the Home page through the main slot with the mounted port', async () => {

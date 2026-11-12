@@ -1,0 +1,117 @@
+/**
+ * Visible Inbox sections and which decisions each item accepts.
+ * The human inbox stores `section` as a free string and has no method that moves an item, so Later is only a read
+ * of the stored value `later`.
+ * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/inbox/sections
+ */
+
+import {
+  DECISION_KINDS, INBOX_DECISIONS, INBOX_SECTIONS,
+  type InboxDecisionName, type InboxSection,
+} from './types.ts'
+
+export { DECISION_KINDS, INBOX_DECISIONS, INBOX_SECTIONS }
+export type { InboxDecisionName, InboxSection }
+
+/** Stored section value that the page shows under Later. The page never writes it. */
+const LATER_SECTION = 'later'
+
+/**
+ * Whether the kind is settled with approve or reject.
+ * @param kind - stored item kind.
+ * @returns true for approval, draft, requisition, and proposal.
+ */
+export function isDecisionKind(kind: string): boolean {
+  return (DECISION_KINDS as readonly string[]).includes(kind)
+}
+
+/**
+ * Place one stored item into a visible section. Each item is placed once: a non-open state is Cleared, an open item
+ * whose stored section is `later` is Later, any other open decision kind is Important, and every remaining open
+ * item is Other.
+ * @param item - the kind, lifecycle state, and stored section.
+ * @returns the visible section.
+ */
+export function sectionOf(item: { readonly kind: string; readonly state: string; readonly storedSection: string }): InboxSection {
+  if (item.state !== 'open') return 'cleared'
+  if (item.storedSection === LATER_SECTION) return 'later'
+  return isDecisionKind(item.kind) ? 'important' : 'other'
+}
+
+/**
+ * Decisions the page offers for one item. Cleared items offer none.
+ * @param item - the kind and lifecycle state.
+ * @returns approve and reject, done, or nothing.
+ */
+export function actionsFor(item: { readonly kind: string; readonly state: string }): readonly InboxDecisionName[] {
+  if (item.state !== 'open') return []
+  return isDecisionKind(item.kind) ? ['approved', 'rejected'] : ['done']
+}
+
+/**
+ * Whether one item accepts a decision.
+ * @param item - the kind and lifecycle state.
+ * @param decision - the decision to apply.
+ * @returns true when {@link actionsFor} includes it.
+ */
+export function accepts(item: { readonly kind: string; readonly state: string }, decision: InboxDecisionName): boolean {
+  return actionsFor(item).includes(decision)
+}
+
+/**
+ * Ids in `selected` that accept `decision`, in list order.
+ * @param items - the items the page is showing.
+ * @param selected - checked ids.
+ * @param decision - the decision the batch would send.
+ * @returns the ids to send. Empty when none apply.
+ */
+export function applicableIds<Item extends { readonly id: string; readonly kind: string; readonly state: string }>(
+  items: readonly Item[],
+  selected: readonly string[],
+  decision: InboxDecisionName,
+): string[] {
+  const chosen = new Set(selected)
+  return items.filter(item => chosen.has(item.id) && accepts(item, decision)).map(item => item.id)
+}
+
+/**
+ * Move the reading cursor one step, or land on an end when nothing is current.
+ * @param ids - visible ids, in list order.
+ * @param current - the focused id, when one is focused.
+ * @param direction - `1` moves down (`j`), `-1` moves up (`k`).
+ * @returns the id to focus. Stays put at an end. Undefined when the list is empty.
+ */
+/** What a reading-column key does. */
+export type ReadingKey = InboxDecisionName | 'next' | 'prev'
+
+/**
+ * Map a keyboard key to a reading action. Anything else is ignored.
+ * @param key - `KeyboardEvent.key`.
+ * @returns the action, or undefined when the page does not use the key.
+ */
+export function readingKey(key: string): ReadingKey | undefined {
+  switch (key) {
+    case 'j': return 'next'
+    case 'k': return 'prev'
+    case 'a': return 'approved'
+    case 'r': return 'rejected'
+    case 'e': return 'done'
+    default: return undefined
+  }
+}
+
+/**
+ * Move the reading cursor one step, or land on an end when nothing is current.
+ * @param ids - visible ids, in list order.
+ * @param current - the focused id, when one is focused.
+ * @param direction - `1` moves down (`j`), `-1` moves up (`k`).
+ * @returns the id to focus. Stays put at an end. Undefined when the list is empty.
+ */
+export function moveFocus(ids: readonly string[], current: string | undefined, direction: 1 | -1): string | undefined {
+  if (ids.length === 0) return undefined
+  const index = current === undefined ? -1 : ids.indexOf(current)
+  if (index === -1) return direction === 1 ? ids[0] : ids[ids.length - 1]
+  const next = index + direction
+  if (next < 0 || next >= ids.length) return ids[index]
+  return ids[next]
+}

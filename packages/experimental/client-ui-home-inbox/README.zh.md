@@ -1,5 +1,5 @@
 ---
-description: "显示成员今天到期的任务、等待其决定的事项、最新简报，以及每个常驻智能体的心跳状态和每日预算；数据通过首页控制器读取自实时 Host 服务。"
+description: "显示成员的首页和收件箱。首页读取任务、最新简报和常驻智能体状态。收件箱把事项分到四个分区，并通过人类收件箱作出决定，由该服务写入审计记录。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包添加首页：一个带侧边栏入口的 Web 主面板，以及在 `home` Remote 命名空间下为其服务的 Host 控制器。首页是已登录 Space 成员的一列阅读页：已逾期和即将到期的任务与等待决定的收件箱条目共用一个列表，最新简报是正文，常驻智能体是带心跳状态和每日预算条的紧凑列表。页面只读取数据；对收件箱条目作出决定不属于首页。
+本包添加首页和收件箱。每一页都是带侧边栏入口的 Web 主面板，并各有一个 Host 控制器。首页由 `home` Remote 命名空间提供。它是已登录 Space 成员的一列阅读页：已逾期和即将到期的任务与等待决定的收件箱条目共用一个列表，最新简报是正文，常驻智能体是带心跳状态和每日预算条的紧凑列表。首页只读取数据。收件箱由 `inbox` 命名空间提供，并负责对条目作出决定。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页入口。浏览器部分等待 `remote.home`，因此在没有该控制器的 Host 上保持空闲。
+在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页和收件箱入口。浏览器部分等待 `remote.home` 和 `remote.inbox`，因此在对应控制器挂载之前，该页保持空闲。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
@@ -34,7 +34,7 @@ kind: "package-reference"
       dueWindowHours: 24
 ```
 
-每次调用都需要通过 `space-peer-auth` 登录的 Space 成员。Host 以 `home/unauthenticated` 拒绝其他调用方，页面提示成员先登录。`space-peer-auth` 已把 `home/getToday` 列入其精确一元允许列表，因此已登录成员的证明可以到达本控制器。
+每次调用都需要通过 `space-peer-auth` 登录的 Space 成员。Host 拒绝其他调用方，页面提示成员先登录。`space-peer-auth` 已把 `home/getToday` 列入其精确一元允许列表，因此已登录成员的证明可以到达首页控制器。收件箱调用 `inbox/list` 和 `inbox/decide`。这两条路由不在允许列表上。在把它们加到 `home/getToday` 旁边之前，已登录成员的证明到不了收件箱控制器。
 
 ### 配置
 
@@ -70,6 +70,14 @@ kind: "package-reference"
 
 预算条按今日记录的费用占章程每日费用上限的比例填充，达到上限时变为错误色。只有每日令牌上限的智能体以文字显示该上限，没有任何上限的智能体显示今日记录的费用。“今日”从 Host 所在时区的零点开始。
 
+### 收件箱显示什么
+
+收件箱与首页同一栏宽，是一列阅读页，不是卡片网格。四个分区是重要（Important）、其他（Other）、稍后（Later）和已清除（Cleared）。每条扫描到的事项只进入一个分区。重要是种类为审批、草稿、编制申请或方案的未处理事项，但其存储分区为 `later` 的除外。其他是其余未处理事项。稍后是存储分区恰好为 `later` 的未处理事项。已清除是状态不是 `open` 的全部事项，包括已批准、已拒绝、已完成和已过期。人类收件箱把 `section` 存成自由字符串，没有修改它的方法，也没有推迟方法，因此页面不提供会写入稍后的控件。
+
+一行包含复选框、头像、标题、最多两行的正文和时间。焦点事项在列表下方同一列中打开：正文、记录了触发、分诊、事实和差异时的依据面板，以及该种类接受的操作。未处理的审批、草稿、编制申请和方案提供批准和拒绝。其他未处理种类提供完成。已清除的事项不提供操作。`j` 和 `k` 移动焦点，`a` 批准，`r` 拒绝，`e` 标为完成。每个键只作用于焦点事项，并且仅当该事项接受这个决定时才生效。勾选的行会启用批准所选、拒绝所选和完成所选，且只发给接受该决定的已勾选行。批量按钮不发送备注。焦点事项上写下的备注会传给 `decide`，并记在该事项的审计行上。
+
+`list` 最多读取 `home.inboxScanLimit` 条事项，从新到旧，更早的事项被略去时页面会说明。`decide` 对每个标识调用一次 `ctx.humanInbox.decide`。该服务在写入新状态的同一事务中写入审计行。本页不另存一份审计记录。某一条被拒绝时，这一条留下失败结果，批次继续。空的、重复的或未知的决定会在调用收件箱之前被拒绝。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -78,7 +86,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-Host 入口 `apply` 为每个页面挂载一个控制器；首页控制器拥有 `home` 命名空间及其唯一方法 `getToday`。该方法从 Space 同伴适配器提供的 `ctx.verifiedSpaceMember` 读取已验证的成员，并从按该成员过滤的 Space 注册表快照、`ctx.humanInbox.list`、`ctx.residents`、职责台账、`ctx.duties.isPaused` 和活动 Agent 注册表组装视图。它不读取也不改变其他状态。浏览器部分渲染返回的视图，并把每个失败的调用映射为带重试按钮的本地化提示。
+Host 入口 `apply` 为每个页面挂载一个控制器。首页控制器拥有 `home` 命名空间和 `getToday`。收件箱控制器拥有 `inbox` 命名空间以及 `list` 和 `decide`。两者都从 Space 同伴适配器提供的 `ctx.verifiedSpaceMember` 读取已验证的成员。`getToday` 从按该成员过滤的 Space 注册表快照、`ctx.humanInbox.list`、`ctx.residents`、职责台账、`ctx.duties.isPaused` 和活动 Agent 注册表组装视图，并且不改变状态。`decide` 对每个标识调用 `ctx.humanInbox.decide`；该服务追加审计行。浏览器部分渲染返回的视图，并把每个失败的调用映射为带重试按钮的本地化提示。
 
 本包把 Host 和 Client 编译面分开。`src/home/types.ts` 中的传输类型没有值导入，两端共享；`src/home/controller.ts` 仅限 Host。包级文件（`src/index.ts`、`src/client/index.ts`、`package.json`、tsconfig 文件）由本包的每个页面共用；页面在自己的 `src/<page>*` 路径下添加文件，并在每个入口各加一次注册调用。
 
@@ -93,6 +101,14 @@ Host 入口 `apply` 为每个页面挂载一个控制器；首页控制器拥有
 | [`src/home/Home.tsx`](src/home/Home.tsx) | 页面组件 |
 | [`src/home/model.ts`](src/home/model.ts) | 纯格式化、预算填充和失败消息 |
 | [`src/home/locales.ts`](src/home/locales.ts) | 英文与中文文案 |
+| [`src/inbox/controller.ts`](src/inbox/controller.ts) | 收件箱控制器：`list` 与 `decide` |
+| [`src/inbox/types.ts`](src/inbox/types.ts) | 传输类型和收件箱错误码 |
+| [`src/inbox/mount.ts`](src/inbox/mount.ts) | 词典、主面板和侧边栏注册 |
+| [`src/inbox/port.ts`](src/inbox/port.ts) | `inbox` Remote 命名空间的类型化视图 |
+| [`src/inbox/Inbox.tsx`](src/inbox/Inbox.tsx) | 页面组件 |
+| [`src/inbox/sections.ts`](src/inbox/sections.ts) | 分区放置，以及一种类接受哪个决定 |
+| [`src/inbox/model.ts`](src/inbox/model.ts) | 失败消息和头像字母 |
+| [`src/inbox/locales.ts`](src/inbox/locales.ts) | 英文与中文文案 |
 
 </details>
 
@@ -127,7 +143,10 @@ Host 入口 `apply` 为每个页面挂载一个控制器；首页控制器拥有
 - **没有例行事务和会议** — 例行事务随后续阶段加入，且目前没有会议来源。
 - **扫描上限** — 比最新 `inboxScanLimit` 条更早的简报或等待条目不会被找到，今日台账记录超过 `ledgerReadLimit` 的常驻智能体会少计。
 - **Host 当天** — “今日”和到期窗口遵循 Host 的时钟和时区，而不是浏览器的。
-- **只读** — 首页不链接到任何决定或详情视图；决定通过人类收件箱作出。
+- **首页不作出决定** — 首页不链接到决定视图。收件箱通过调用 `humanInbox.decide` 处理事项，并由该服务写入审计行。
+- **收件箱允许列表** — `inbox/list` 和 `inbox/decide` 不在 Space 同伴的精确一元允许列表上。在把它们加到 `home/getToday` 旁边之前，已登录成员的证明到不了收件箱控制器，页面会要求成员登录，也不会写入决定。
+- **不能移到稍后** — 收件箱把 `section` 存成自由字符串，没有修改它的方法，也没有推迟方法。稍后只列出已经以 `later` 存储且仍未处理的事项。
+- **收件箱扫描** — 收件箱最多读取 `home.inboxScanLimit` 条事项，从新到旧。更早的事项会被略去。
 
 <a id="dev-note"></a>
 ### 开发备注

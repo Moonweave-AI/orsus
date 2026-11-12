@@ -1,0 +1,64 @@
+/** Pure Inbox page model: failure messages and the avatar letter. */
+
+import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
+import type { InboxKey, NS } from './locales.ts'
+import type { InboxItemStateName } from './types.ts'
+
+/** Translate in the Inbox namespace. */
+export type InboxTranslate = TranslateNS<typeof NS>
+
+/** Kinds the page has a label for. Any other kind uses `kind.unknown`. */
+const KNOWN_KINDS = ['approval', 'draft', 'requisition', 'proposal', 'mention', 'assignment', 'reminder', 'brief', 'alert'] as const
+
+/** A translated failure notice. */
+export interface FailureMessage {
+  /** Dictionary key. */
+  readonly key: InboxKey
+  /** Count interpolated into `error.decide`. */
+  readonly count?: number
+}
+
+/**
+ * Map a failed call to a plain notice.
+ * @param error - the failure the controller reported.
+ * @returns the dictionary key for the notice.
+ */
+export function failureMessage(error: RemoteFailure): FailureMessage {
+  if (error.code === 'inbox/unauthenticated') return { key: 'error.unauthenticated' }
+  if (error.code === 'inbox/invalid-request') return { key: 'error.invalid' }
+  return { key: 'error.generic' }
+}
+
+/**
+ * Dictionary key for an item kind.
+ * @param kind - stored kind.
+ * @returns a `kind.*` key, or `kind.unknown` when the page has no label for it.
+ */
+export function kindKey(kind: string): InboxKey {
+  return (KNOWN_KINDS as readonly string[]).includes(kind) ? `kind.${kind}` as InboxKey : 'kind.unknown'
+}
+
+/**
+ * Dictionary key for a settled state. Open items do not repeat their state.
+ * @param state - lifecycle state.
+ * @returns a `state.*` key, or undefined while the item is open.
+ */
+export function settledLabel(state: InboxItemStateName): InboxKey | undefined {
+  switch (state) {
+    case 'open': return undefined
+    case 'approved': return 'state.approved'
+    case 'rejected': return 'state.rejected'
+    case 'done': return 'state.done'
+    case 'expired': return 'state.expired'
+  }
+}
+
+/**
+ * First grapheme of a display name, for the avatar.
+ * @param name - the poster's display name.
+ * @returns the first grapheme, or an empty string when the name is blank.
+ */
+export function avatarLetter(name: string): string {
+  return Array.from(name.trim())[0] ?? ''
+}

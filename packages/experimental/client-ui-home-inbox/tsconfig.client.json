@@ -8,10 +8,12 @@
   "include": [
     "src/client",
     "src/home",
+    "src/inbox",
     "src/css-modules.d.ts"
   ],
   "exclude": [
-    "src/home/controller.ts"
+    "src/home/controller.ts",
+    "src/inbox/controller.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
