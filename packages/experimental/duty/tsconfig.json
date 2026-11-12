@@ -15,6 +15,9 @@
       "path": "../memory"
     },
     {
+      "path": "../webhook"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {

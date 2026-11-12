@@ -14,6 +14,7 @@ English | [中文](README.zh.md)
 ## Table of Contents
 
 - [Access and durable writes](#access-and-durable-writes)
+- [Activity origin](#activity-origin)
 - [Saved view kinds](#saved-view-kinds)
 - [Member properties](#member-properties)
 - [Model Experience](#model-experience)
@@ -126,6 +127,13 @@ Historical acceptance remains separate from selected-candidate applicability. An
 Verification targets retain one canonical task/report page across project executions. Immutable cases fix plan, requirements, policy and exact accepted source versions; cumulative producer admissions belong to the case. Allocation commits the page, case and execution attachment together; case results retain exact decision and report references in the acceptance transaction. Legacy associations preserve task requirements, decisions and delivered baselines. Ordinary navigation excludes generated task ancestry while permission-filtered target history retains direct links. Names establish neither ownership nor approval.
 
 The acceptance outbox retains events and separate acknowledgments for each stable consumer. Delivery is at least once: handlers use the event identity for idempotency and acknowledge only after their own durable update. Failed handlers or acknowledgments stay pending; later notifications or restart retry them without a busy loop. Disposal drains active delivery before storage closes. Event and acknowledgment retention has no automatic pruning policy.
+
+<a id="activity-origin"></a>
+## Activity origin
+
+`recordTeamActivity` takes an optional trailing `origin` of `{ kind: 'resident-ledger', entryId, sessionId, eventId }`, which names the resident duty-ledger entry and Session event that caused an Agent action. The audit row stores it as an optional field, so rows written without it stay valid and the `space` storage domain version does not change. No package records an origin today: the duty package does not depend on this registry, so a producer calls `recordTeamActivity` with the origin when it exists.
+
+`teamActivity` returns `origin` on a `TeamActivity` only when a reader registered with `registerActivityOriginAccess(reader)` accepts the viewer for that row at read time. The reader receives the stored origin and the viewing Space and member, and owns the check that the viewer can read both the ledger entry and the Session. With no registered reader every origin is omitted; with several, one acceptance suffices. A reader that throws is logged once per read and counts as a rejection for that row only. Readers run synchronously for every row, so they must be cheap, and a producer registers one inside `ctx.effect()`. Readers and consumers receive a frozen copy of the stored origin. The activity read still requires current Space membership and the target page filter, and the `activity` remote returns the same rows.
 
 <a id="saved-view-kinds"></a>
 ## Saved view kinds

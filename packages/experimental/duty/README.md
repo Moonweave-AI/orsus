@@ -47,8 +47,8 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | `triageModel` | *required* | Model route resolved at load. A bare model uses the default provider at startup. |
 | `triageBatchSize` | `5` | Maximum candidates in one resident's triage turn. |
 | `triagePendingLimit` | `100` | Maximum queued and active candidates across all residents. |
-| `heartbeatMinutes` | `30` | Reserved heartbeat interval in minutes. |
-| `heartbeatJitterMinutes` | `5` | Reserved heartbeat jitter in minutes. |
+| `heartbeatMinutes` | `30` | Heartbeat interval; the Host passes it to `createDutyHeartbeatSource`. |
+| `heartbeatJitterMinutes` | `5` | Heartbeat jitter; the Host passes it to `createDutyHeartbeatSource`. |
 | `globalDailyActivationCap` | `400` | Configured admission cap across residents per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
 | `digestOnlyDays` | `14` | Reserved duration in days for digest-only delivery. |
 | `maxConcurrentThreads` | `2` | Maximum simultaneous open work threads per resident before triggers are dropped. |
@@ -107,7 +107,7 @@ When recall returns facts, the package adds a separate logged message headed `[r
 These limitations apply to the Duty admission plugin.
 
 - **Token accounting.** Daily token limits remain unenforced because the service has no usage accounting.
-- **Optional integrations.** Triage requires a registered handler. The heartbeat and digest settings only affect configuration validation.
+- **Optional integrations.** Triage requires a registered handler. The digest settings only affect configuration validation, and the heartbeat settings reach a source only when the Host constructs one. The [trigger source adapters](../../../docs/subsystems/duty.md) are exported and are not registered automatically. Duty has heartbeat, webhook, and space-event sources; scheduled (cron or fixed-rate) triggers are not available yet. `space/changed` names no actor, so a resident's own writes can re-trigger a duty that subscribes to the reason they cause, and cooldown and daily caps are the only limit. Heartbeat agenda text is untrusted.
 
 <a id="dev-note"></a>
 ### Dev Note

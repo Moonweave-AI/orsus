@@ -14,6 +14,7 @@ kind: "package-reference"
 ## 目录
 
 - [访问权限与持久化写入](#access-and-durable-writes)
+- [活动来源](#activity-origin)
 - [已保存视图类型](#saved-view-kinds)
 - [成员属性](#member-properties)
 - [模型体验](#model-experience)
@@ -125,6 +126,13 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 验证目标（Verification target）跨项目执行保留唯一的规范任务及报告页。不可变的验证版本（Case）固定计划、要求、策略和精确的已验收源版本；累计生产尝试额度归属该版本。分配在同一事务中提交页面、版本和执行关联；版本结果在验收事务中保留精确决定及报告引用。旧数据关联保留任务要求、决定和已交付基线。普通导航排除生成任务及其后代，按权限过滤的目标历史仍保留直接链接。名称不代表归属或验收。
 
 验收发件箱保留事件和每个稳定消费者各自的确认记录。投递至少一次：处理器使用事件身份保证幂等，并在自身持久更新完成后确认。处理或确认失败保持待处理，后续通知或重启才重试，不忙循环。卸载时先等待进行中的投递，再关闭存储。事件和确认记录尚无自动清理策略。
+
+<a id="activity-origin"></a>
+## 活动来源
+
+`recordTeamActivity` 可接受可选的末尾参数 `origin`，形如 `{ kind: 'resident-ledger', entryId, sessionId, eventId }`，指明引发某次 Agent 操作的常驻值守账本条目和 Session 事件。审计行将其保存为可选字段，因此未带该字段写入的行仍然有效，`space` 存储域版本不变。目前没有任何包记录来源：值守包不依赖此注册表，待其存在后由生产方在调用 `recordTeamActivity` 时传入。
+
+`teamActivity` 仅在通过 `registerActivityOriginAccess(reader)` 注册的读取方于读取时接受该查看者时，才在 `TeamActivity` 上返回 `origin`。读取方收到已存储的来源以及查看的 Space 与成员，并负责检查查看者能否读取账本条目及其 Session。未注册读取方时一律省略来源；注册多个时，任一接受即可。读取方抛出错误时，每次读取只记录一次日志，并仅对该行视为拒绝。读取方对每一行同步运行，因此必须开销很小，生产方应在 `ctx.effect()` 内注册。读取方和使用方收到的是已存储来源的冻结副本。活动读取仍要求当前 Space 成员身份和目标页面过滤，`activity` 远程方法返回相同的行。
 
 <a id="saved-view-kinds"></a>
 ## 已保存视图类型

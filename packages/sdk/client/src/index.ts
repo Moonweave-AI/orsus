@@ -3,7 +3,8 @@
  * same-version `dsh --profile sdk` runtime as a subprocess and drive agent
  * turns over stdio JSON-RPC. `CantiluneHarness` is the high-level run API;
  * `HarnessClient` is the lower-level protocol client. A pure library — it
- * registers nothing on a Cordis context; named profiles and ordered patch
+ * registers nothing on a Cordis context. HostUnaryClient connects to an
+ * existing local Host independently of the subprocess API. Named profiles and ordered patch
  * files customize the runtime process it spawns.
  *
  * @module @moonweaveai/dsh-sdk-client
@@ -28,3 +29,5 @@ export type {
   NotificationFilter,
   RunResult,
 } from './types.ts'
+export { createHostUnaryClient } from './host-unary.ts'
+export type { HostUnaryClient, HostUnaryClientOptions } from './host-unary.ts'

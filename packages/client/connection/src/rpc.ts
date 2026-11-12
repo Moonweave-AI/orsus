@@ -175,6 +175,13 @@ export interface ConnectionUnaryPeer {
  */
 export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => ConnectionUnaryPeer | undefined
 
+/**
+ * Authenticate a local standalone caller from its Authorization header.
+ * @param authorization - exact HTTP header, absent when no credential was supplied.
+ * @returns the live restricted Peer, or undefined to refuse admission.
+ */
+export type ConnectionStandaloneUnaryResolver = (authorization: string | undefined) => ConnectionUnaryPeer | undefined
+
 /** HTTP methods supported by exact Fetch routes on the shared API channel. */
 export type ConnectionFetchMethod = 'GET' | 'HEAD' | 'POST'
 
@@ -240,6 +247,14 @@ export interface HostConnectionRpc {
    * @returns disposer withdrawing these endpoint registrations.
    */
   scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>
+
+  /**
+   * Reserve exact shared API endpoints for standalone loopback unary peers.
+   * @param endpoints - channel-relative endpoint names.
+   * @param resolve - credential resolver that owns the Peer and its revocation.
+   * @returns disposer withdrawing these endpoint registrations.
+   */
+  scopeStandaloneUnaryPeer(endpoints: readonly string[], resolve: ConnectionStandaloneUnaryResolver): () => Promise<void>
 }
 
 /** Host `ctx.connection` members consumed by transport-independent adapters. */

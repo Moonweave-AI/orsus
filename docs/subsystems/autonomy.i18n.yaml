@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for autonomy.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/autonomy.md
+/autonomy:
+  en: 563a3d03aca3f182
+  zh: b9b30918d4ed37f3
+/autonomy/scope:
+  en: fc951526dca559c5
+  zh: 16ff13ffdfb635b1
+/autonomy/action-classes-and-levels:
+  en: 5ebea3e082b10c83
+  zh: 87f9b84aac562158
+/autonomy/effective-level:
+  en: d595920666ed858d
+  zh: a1e456299564d003
+/autonomy/results:
+  en: b7964849060c20e4
+  zh: b451fd2d73328fee
+/autonomy/limits:
+  en: 8fe7389ea41c1b67
+  zh: c0c84ac4fa89f79d

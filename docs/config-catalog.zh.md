@@ -558,7 +558,7 @@ export interface Config {
 ## `@moonweaveai/dsh-client-connection`
 
 - `inject`: `credentials`
-- `source`: [`packages/client/connection/src/index.ts:98`](../packages/client/connection/src/index.ts)
+- `source`: [`packages/client/connection/src/index.ts:102`](../packages/client/connection/src/index.ts)
 
 ```ts config-catalog
 /** Browser authentication, request limits, and connection recovery configuration. */
@@ -1041,6 +1041,27 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-api-speech-to-text -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
+<a id="moonweaveaidsh-experimental-autonomy"></a>
+
+## `@moonweaveai/dsh-experimental-autonomy`
+
+- `inject`: `tools` · `sessions` · `residentBindings` · `residentCharters` · `workingDirectory`
+- `source`: [`packages/experimental/autonomy/src/index.ts:33`](../packages/experimental/autonomy/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the autonomy gate. */
+export interface Config {
+  /** Case-insensitive regular expressions; a shell command matching one is `merge-deploy`. */
+  mergeDeployPatterns: string[]
+  /** Principals that receive drafts and reports of a resident whose charter escalation names no human. */
+  fallbackApprovers: string[]
+  /** Longest JSON text of a call's arguments stored in a draft or report body; longer text is truncated. */
+  maxArgumentChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp -->
 <a id="moonweaveaidsh-experimental-browser-use-chrome-devtools-mcp"></a>
 
@@ -1213,7 +1234,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:42`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:45`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -1648,7 +1669,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:54`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:56`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -1657,6 +1678,8 @@ export interface Config {
   maxResidents: number
   /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
+  /** Require a mounted tool policy before bound resident calls can run. */
+  requireToolPolicy: boolean
   /** Enable bounded automatic episode extraction with a dedicated model route. */
   episodeExtraction?: EpisodeExtractionConfig | undefined
 }
@@ -1843,6 +1866,27 @@ export type AnonymousTranslationProvider = 'google' | 'bing'
 export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-translator -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
+<a id="moonweaveaidsh-experimental-watchdog"></a>
+
+## `@moonweaveai/dsh-experimental-watchdog`
+
+- `inject`: `typert` · `storageDomain` · `connection` · `sessionQuery` · `sessions`
+- `source`: [`packages/experimental/watchdog/src/index.ts:65`](../packages/experimental/watchdog/src/index.ts)
+
+```ts config-catalog
+/** Configuration for the Host-side watchdog plugin. */
+export interface Config {
+  /** Tool names counted as external sends. */
+  externalSendTools: string[]
+  /** Uppercase DSH_WATCHDOG_ variable holding the dedicated watchdog credential. */
+  tokenEnv: string
+  /** Host environment variable containing the credential's Unix expiry in milliseconds. */
+  tokenExpiresAtEnv: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-worktree -->
 <a id="moonweaveaidsh-experimental-worktree"></a>
@@ -4807,7 +4851,7 @@ export interface Config {
 ## `@moonweaveai/dsh-tools`
 
 - `inject`: `systemPrompt`
-- `source`: [`packages/core/tools/src/index.ts:675`](../packages/core/tools/src/index.ts)
+- `source`: [`packages/core/tools/src/index.ts:674`](../packages/core/tools/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: how the registered tools are presented to the model. */
@@ -5379,6 +5423,7 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-session-titles-bundle` | — | [`packages/experimental/session-titles-bundle/src/index.ts`](../packages/experimental/session-titles-bundle/src/index.ts) |
 | `@moonweaveai/dsh-experimental-terminal-bundle` | — | [`packages/experimental/terminal-bundle/src/index.ts`](../packages/experimental/terminal-bundle/src/index.ts) |
 | `@moonweaveai/dsh-experimental-voice-input-bundle` | — | [`packages/experimental/voice-input-bundle/src/index.ts`](../packages/experimental/voice-input-bundle/src/index.ts) |
+| `@moonweaveai/dsh-experimental-watchdog-profile` | — | [`packages/experimental/watchdog-profile/src/index.ts`](../packages/experimental/watchdog-profile/src/index.ts) |
 | `@moonweaveai/dsh-experimental-webworker-packer` | — | [`packages/experimental/webworker-packer/src/index.ts`](../packages/experimental/webworker-packer/src/index.ts) |
 | `@moonweaveai/dsh-experimental-webworker-runtime` | — | [`packages/experimental/webworker-runtime/src/index.ts`](../packages/experimental/webworker-runtime/src/index.ts) |
 | `@moonweaveai/dsh-home-paths` | — | [`packages/util/home-paths/src/index.ts`](../packages/util/home-paths/src/index.ts) |

@@ -17,6 +17,7 @@ import {
   type ClientRequest,
   type ConnectionConfig,
   type HostConnectionHandle,
+  type ConnectionRpcHandler,
   type PeerScope,
 } from '../src/index.ts'
 import { DEFAULT_MAX_REQUEST_BODY_BYTES } from '../src/http-bridge.ts'
@@ -137,6 +138,69 @@ function browserCookie(connection: HostConnectionHandle, authority: string): str
 }
 
 describe('connection node half', () => {
+  it('admits standalone unary endpoints only on a loopback socket with a restricted Peer', async () => {
+    const { ctx, routes, connection, dispose } = await mounted()
+    const endpoint = 'scoped/read'
+    const api = routes.find(route => route.path === API_PATH)!
+    const peer = connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: [endpoint] })
+    const incompatiblePeer = connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: ['scoped/other'] })
+    let selected = peer
+    let current = true
+    const resolve = (authorization: string | undefined) => authorization === 'Bearer fixture'
+      ? { peer: selected, isCurrent: () => current }
+      : undefined
+    const send = async (remoteAddress: string | undefined, method = 'POST', suffix = '') => {
+      const req = fakePost({ host: '127.0.0.1', authorization: 'Bearer fixture' }, `/api/${endpoint}${suffix}`, {
+        type: 'client-request', rpcId: RpcId('rpc-standalone'), method: endpoint, payload: { args: {} },
+      })
+      Object.assign(req, { method, socket: { remoteAddress } })
+      const { response, state } = fakeResponse()
+      await api.handler(req, response)
+      return { state, req }
+    }
+    const remove = connection.rpc.scopeStandaloneUnaryPeer([endpoint], resolve)
+    try {
+      expect(() => connection.rpc.scopeStandaloneUnaryPeer([endpoint], resolve)).toThrow(/already scoped/)
+      expect((await send(undefined)).state.status).toBe(403)
+      expect((await send('192.0.2.1')).state.status).toBe(403)
+      expect((await send('::1', 'GET')).state.status).toBe(404)
+      expect((await send('::1', 'POST', '?')).state.status).toBe(404)
+      current = false
+      expect((await send('::1')).state.status).toBe(401)
+      current = true
+      selected = incompatiblePeer
+      expect((await send('::1')).state.status).toBe(401)
+      selected = peer
+      expect((await send('::1')).state.status).toBe(404)
+
+      const dispatch = vi.fn<ConnectionRpcHandler>(async (_endpoint, _payload, _signal, caller, isCurrent) => ({
+        ok: true as const, value: { samePeer: caller === peer, current: isCurrent?.() },
+      }))
+      const unmount = connection.rpc.intercept('/api', candidate => candidate === endpoint, dispatch)
+      try {
+        const result = await send('::ffff:127.0.0.1')
+        expect(result.state).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' } })
+        expect(result.req.headers.authorization).toBeUndefined()
+        expect(JSON.parse(String(result.state.body))).toMatchObject({
+          result: { ok: true, value: { samePeer: true, current: true } },
+        })
+        const shared = connection.createSharedFetchHandler('/api')
+        const url = `http://127.0.0.1/api/${endpoint}`
+        await expect(shared.fetch(new Request(url, { method: 'POST' }), connection.browserPeer))
+          .resolves.toMatchObject({ status: 403 })
+        await expect(shared.fetch(new Request(url, { method: 'POST' }), peer))
+          .resolves.toMatchObject({ status: 403 })
+        expect(dispatch).toHaveBeenCalledOnce()
+      } finally {
+        await unmount()
+      }
+    } finally {
+      await remove()
+      await ctx.fiber.dispose()
+      await dispose()
+    }
+  })
+
   it('runs request admission after authentication and removes it with its owning fiber', async () => {
     const { ctx, routes, connection, dispose } = await mounted()
     let admitted = 0

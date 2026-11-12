@@ -179,7 +179,7 @@ interface ToolRestriction {
 
 ## 执行：可扩展的 waterfall（瀑布式事件）加单调策略
 
-`ctx.tools.execute()` 接受由调用方拥有且包含必需 readonly `signal` 的 `ToolExecutionInput`，将其解析后的 JSON 参数一次性物化为流水线拥有的 `ToolExecution`，然后让调用依次经过 `tools/pre-execute`（可重排的 allow/deny/ask waterfall）→ 已注册的单调 guard → `tools/execute`（环绕分派包装层）→ `projectContent` → `tools/post-execute`（检查/替换结果）→ 可选且由定义拥有的 `finalizeContent` → `tools/result`（不可变的权威结果）。只有 `tools/execute` 视图可以替换必需的 signal。最终产出为 `ToolExecutionResult`。
+`ctx.tools.execute()` 将调用方提交的 JSON 参数物化为工具流水线持有的 `ToolExecution`。执行依次经过 `tools/pre-execute`、前置检查、`tools/execute` 包装器、工具主体检查、工具主体、`projectContent`、`tools/post-execute`、可选的 `finalizeContent` 和 `tools/result`。包装器直接返回结果时会跳过工具主体及其检查。最终产出为 `ToolExecutionResult`。
 
 ```ts type-equiv
 /** Opaque call identity that permits correlation without exposing mutable execution state. */
@@ -296,9 +296,9 @@ interface PtcDispatchLog {
 /**
  * One pending tool call inside the registry pipeline. Parsed arguments cross
  * one lossless-JSON materialization boundary before policy and are deep-frozen;
- * call identity, the caller signal, and the registry-assigned {@link token} are
- * readonly. The registry freezes the complete object before `tools/result`
- * observers run.
+ * call identity and the registry-assigned {@link token} cannot be replaced.
+ * Around-dispatch wrappers may replace the signal until the complete object
+ * is frozen for `tools/result`.
  */
 interface ToolExecution extends ToolExecutionInput {
   /** Root model-requested call, resolved for every root and nested execution. */
@@ -320,9 +320,9 @@ interface ToolDispatchExecution extends Omit<ToolExecution, 'signal'> {
 }
 ```
 
-`ToolExecutionToken` 是不透明的运行时 `Symbol`，仅用于身份比较。策略执行前，`execute()` 会物化并冻结参数、拒绝非 JSON 输入并分配 token。身份字段、调用方必需的 signal 和可选的 parent token 均保持 readonly。`ToolDispatchExecution` 包装层可以替换 signal 但不能移除；注册表会在调用工具函数体前重新融合调用方的 signal。最终观察者接收冻结的执行身份。
+`ToolExecutionToken` 是不透明的运行时 `Symbol`，仅用于比较身份。策略检查之前，注册表会固定调用字段并深度冻结参数。包装器只能替换 `signal`，注册表会在工具主体检查之前将它与调用方的取消信号合并。结果观察者接收同一个执行对象，此时包括信号属性在内的整个对象均已冻结。
 
-`ToolGuard` 是感知作用域的最终预分派策略。其返回类型有意不包含 allow 结果：`undefined` 保留 waterfall 的决策，而返回的 reason 只能缩减权限，因此后续监听器无法撤销它。
+`ctx.tools.guard()` 注册的前置检查在 `tools/pre-execute` 及所需审批结束后、分派包装器运行前执行。返回理由会拒绝调用，返回 `undefined` 会保留已有决定。
 
 ```ts type-equiv
 /**
@@ -335,6 +335,10 @@ interface ToolDispatchExecution extends Omit<ToolExecution, 'signal'> {
  */
 type ToolGuard = (execution: Readonly<ToolExecution>) => string | undefined
 ```
+
+`ctx.tools.guardBody()` 注册的同步检查适用于宿主或 Agent 作用域。包装器委托执行后，注册表确认调用尚未取消、解析实际工具定义，再在调用工具主体前立即执行检查。直接调用和嵌套 PTC 调用共用此路径。包装器每次按顺序重试时，注册表都会重新检查。检查收到同一个执行对象、冻结的参数和当前解析出的工具定义。返回理由会阻止该次主体调用，但包装器仍可转换其返回给上层的结果。
+
+工具主体检查只授权进入工具函数。若工具在提交外部操作之前还要等待或重新解析状态，提供方必须在实际操作的位置验证权限。
 
 ```ts type-equiv
 /** Canonical failure detail; internal routing information remains optional. */
@@ -549,6 +553,14 @@ restrict(filter: ToolRestriction): () => void
  * @returns the exact disposer that unregisters the guard.
  */
 guard(guard: ToolGuard): () => void
+
+/**
+ * Register a global or agent-scoped guard at the actual tool invocation.
+ * Runs only for a resolved, uncancelled body attempt after wrappers delegate.
+ * @param guard - synchronous policy check that must leave execution and registration state untouched.
+ * @returns the exact disposer for this registration.
+ */
+guardBody(guard: ToolBodyGuard): () => void
 
 /**
  * Look up a tool as one scope sees it (scoped
