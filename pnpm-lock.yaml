@@ -9550,6 +9550,9 @@ importers:
       '@moonweaveai/dsh-session-persistence-jsonl':
         specifier: workspace:*
         version: link:../../session/session-persistence-jsonl
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-storage':
         specifier: workspace:*
         version: link:../../storage/storage
@@ -9559,6 +9562,9 @@ importers:
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@moonweaveai/dsh-webhook':
+        specifier: workspace:*
+        version: link:../webhook
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

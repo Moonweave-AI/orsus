@@ -10,6 +10,18 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 `TriggerSource` 有 `kind`、`describe()` 文本与 `start(emit)`，后者返回停止该触发源的函数。`registerSource` 立即启动触发源，把它发出的每个事件转交给 `deliver` 且不等待决定，并返回一个释放函数。该注册同时是一个 Cordis effect，因此释放插件会停止触发源。重复注册同一个触发源对象会抛出 code 为 `DUTY_SOURCE_EXISTS` 的 `DutyError`。
 
+## 触发源适配器
+
+`packages/experimental/duty/src/sources` 中的三个适配器产生事件：心跳、webhook 与 space-event。定时（cron 或固定频率）触发目前不可用，duty 的 `schedule` 触发器规格不会收到任何事件。适配器由 Host 组合；它们都不会自行读取 duty 配置。
+
+| 适配器 | 入口 | 信任级别 | 产生的事件 |
+|---|---|---|---|
+| `webhook` | `createDutyWebhookRule(duties, { id, kind, source, verified, maxEventBytes })` | `untrusted`；仅当 Host 设置 `verified` 时为 `verified` | 指定适配器实例的每次已认证投递产生一个无目标事件。序列化后的事件超过 `maxEventBytes` 个 UTF-8 字节时抛出 `DutyWebhookEventTooLargeError`，不会进入准入。 |
+| `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | 每个已配置的 `space/changed` reason 产生一个无目标事件（仅限导出的 `SPACE_CHANGE_REASONS` 中的值，其他值在构造时失败）；每个 `space/comment-mentioned` 产生一个以被提及常驻 agent 为目标的事件。 |
+| `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError })` | `internal` | 每个常驻 agent 每隔 `minutes` ± `jitterMinutes`（默认 30 与 5）一次；仅当代码侧提供方给出的议程非空时产生事件。 |
+
+每个 `space/changed` 事件都有各自的 `dedupeKey`，因此准入不会把同一页面的两次变更合并。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty；准入的冷却与每日上限是唯一的限制。Webhook 调用相互独立，等待分流的投递不会阻塞其他投递。心跳提供方的议程文本可能来自用户编写的记录，属于不可信文本。心跳议程为空时调用 `ledger.recordNoop`，写入 `dropped/triage-noop`，不进入准入也不调用模型。提供方或账本失败会交给 `onError`，跳过该次心跳，下一次心跳仍会被安排；`onError` 抛出的错误会被吞掉。停止后重新启动的源，或在心跳进行中调用 `sync()`，每个常驻 agent 仍只运行一条链。`sync()` 为 `start` 之后创建的常驻 agent 增加心跳。添加触发源的方法见[触发源编写手册](../cookbook/writing-a-trigger-source.zh.md)。
+
 ## 准入管线
 
 `deliver(event)` 按顺序运行各阶段，并在第一次丢弃或推迟时停止。它按阶段名（`normalize`、`route`、`rule-filter`、`triage`、`admission`、`execute`）收集 `StageRecord` 结果（`pass`、`skip`、`drop`、`defer` 或 `coalesce`），并将其与决定一同写入账本。
