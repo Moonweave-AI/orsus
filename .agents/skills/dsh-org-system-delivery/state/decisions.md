@@ -9,7 +9,7 @@ The Lead appends one entry per parked work package: the work package, the stop c
 - Work package: U2-1. Stop condition 6. The published dependency policy forbids an automated agent from adding a Host export classification.
 - Evidence: independent review refused the branch. `verify-package-dependencies` reports five unclassified Host runtime imports in `packages/experimental/client-ui-home-inbox/src/home/controller.ts`: `DECISION_KINDS`, `verifiedSpaceMember`, `SpaceStateError`, `teamTasks`, and `systemClock`. The page behavior itself matched the design. A new `as unknown` in the controller test was removed after the review.
 - Decision needed: classify each export in `scripts/package-dependency-policy.ts` as safe or peer-required.
-- Recommended answer: mark `DECISION_KINDS`, `verifiedSpaceMember`, `teamTasks`, and `systemClock` safe. They are a constant list, a pure function, a pure function, and a clock whose `now` is `new Date()` with no mutable clock state. Mark `SpaceStateError` peer-required, because the controller uses `instanceof`, the same reason as `TranslationError`.
+- Recommended answer: mark `DECISION_KINDS`, `teamTasks`, and `systemClock` safe. They are a constant list, a pure function, and a clock whose `now` is `new Date()` with no mutable clock state. Mark `verifiedSpaceMember` peer-required: it reads the module-level `verifiedPeers` map, so a second copy of the package would not see the login. Mark `SpaceStateError` peer-required because the controller uses `instanceof`, the same reason as `TranslationError`.
 
 ## Open questions that do not block any work package
 
