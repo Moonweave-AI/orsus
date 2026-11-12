@@ -201,7 +201,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
-| `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home page with today's tasks, pending acceptances, the latest brief, and resident status with daily budget |
+| `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home and Inbox: today's tasks, resident status, and inbox decisions audited by the human inbox |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web resident profile and memory page: charter, duties, autonomy matrix, threads, and current facts with human corrections |
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | no | Web renderer slot for Space saved view kinds, with an install notice for kinds no plugin renders |

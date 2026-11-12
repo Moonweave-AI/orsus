@@ -1,0 +1,209 @@
+/**
+ * Host controller of the Inbox page. It reads `ctx.humanInbox` for the signed-in member and settles decisions
+ * through `ctx.humanInbox.decide`, which appends the audit row. This controller does not store an audit of its own.
+ * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/inbox/controller
+ */
+
+import { brandString } from '@moonweaveai/dsh-brand'
+import { Context } from '@moonweaveai/cordis'
+import type { HumanInboxItem, InboxBasis, InboxItemId, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-experimental-resident'
+import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import type {} from '@moonweaveai/dsh-space'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { INBOX_DECISIONS, sectionOf, type InboxDecisionName } from './sections.ts'
+import type {
+  InboxBasisView,
+  InboxDecisionFailure,
+  InboxDecisionReport,
+  InboxDecisionRequest,
+  InboxRow,
+  InboxView,
+} from './types.ts'
+
+const PAGE_SIZE = 100
+const MAX_IDS = 100
+
+/** Host services the controller reads. Home's plugin inject already provides them. */
+export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'verifiedSpaceMember'] as const
+
+/** Tunables the controller reads. Inbox uses Home's inbox scan limit. */
+export interface InboxControllerConfig {
+  /** Home tunables. Only `inboxScanLimit` is read. */
+  readonly home: {
+    /** Most inbox items read per scan, newest first. */
+    readonly inboxScanLimit: number
+  }
+}
+
+function failureCode(name: string): InboxDecisionFailure['code'] | undefined {
+  switch (name) {
+    case 'InboxItemNotFound': return 'not-found'
+    case 'InboxItemNotOpen': return 'not-open'
+    case 'InboxDecisionForbidden': return 'forbidden'
+    case 'InboxDecisionInvalid': return 'invalid'
+    case 'InboxClosed': return 'closed'
+    default: return undefined
+  }
+}
+
+/**
+ * Remote controller serving the Inbox page. Every call needs a verified Space member Peer. Items are limited to
+ * that member. A decision is the human inbox service's `decide`, which writes the audit log.
+ */
+export class InboxController extends TypertRemoteService {
+  static readonly inject = inject
+
+  /**
+   * @param ctx - Host context carrying the services in {@link inject}.
+   * @param config - Home tunables. Inbox reads `inboxScanLimit`.
+   */
+  constructor(ctx: Context, private readonly config: InboxControllerConfig) {
+    super(ctx, 'inbox')
+  }
+
+  /**
+   * List the calling member's inbox, newest first, each item placed in one visible section.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the scanned items and whether the scan stopped early.
+   */
+  @Remote
+  async list(signal: AbortSignal): Promise<InboxView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const read = this.readItems(member)
+    signal.throwIfAborted()
+    return {
+      generatedAt: new Date().getTime(),
+      items: read.items.map(item => this.row(item)),
+      truncated: read.truncated,
+    }
+  }
+
+  /**
+   * Settle each id through `ctx.humanInbox.decide`. A settled id has its audit row written by that service.
+   * An id the service refuses is reported and the rest of the batch continues. An unexpected failure stops the batch.
+   * @param request - ids, one decision, and an optional note.
+   * @param signal - cancels the call before the next id. Ids already settled stay settled.
+   * @returns the settled ids and the refusals.
+   */
+  @Remote
+  async decide(request: InboxDecisionRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const parsed = parseDecision(request)
+    const actor = { kind: 'human' as const, principal: member.principalId }
+    const settled: string[] = []
+    const failed: InboxDecisionFailure[] = []
+    for (const id of parsed.ids) {
+      signal.throwIfAborted()
+      try {
+        const item = await this.ctx.humanInbox.decide(brandString<InboxItemId>(id), parsed.decision, actor, parsed.note)
+        settled.push(item.id)
+      } catch (error: unknown) {
+        const failure = decisionFailure(id, error)
+        if (failure === undefined) throw error
+        failed.push(failure)
+      }
+    }
+    return { settled, failed }
+  }
+
+  private authenticate(): VerifiedSpaceMember {
+    const invocation = this.ctx.invocation
+    if (invocation === undefined) throw unauthenticated('invocation context is missing')
+    const member = this.ctx.verifiedSpaceMember(invocation.peer)
+    if (member === undefined) throw unauthenticated('authenticated Space member peer is required')
+    return member
+  }
+
+  private readItems(member: VerifiedSpaceMember): { readonly items: HumanInboxItem[]; readonly truncated: boolean } {
+    const inbox = this.ctx.humanInbox
+    const limit = this.config.home.inboxScanLimit
+    const items: HumanInboxItem[] = []
+    for (let offset = 0; offset < limit; offset += PAGE_SIZE) {
+      const pageLimit = Math.min(PAGE_SIZE, limit - offset)
+      const page = inbox.list(member.principalId, undefined, { offset, limit: pageLimit })
+      items.push(...page.items)
+      if (offset + page.items.length >= page.total) return { items, truncated: false }
+    }
+    return { items, truncated: true }
+  }
+
+  private row(item: HumanInboxItem): InboxRow {
+    const row: InboxRow = {
+      id: item.id,
+      kind: item.kind,
+      title: item.title,
+      body: item.body,
+      section: sectionOf({ kind: item.kind, state: item.state, storedSection: item.section }),
+      storedSection: item.section,
+      state: item.state,
+      from: this.memberName(item.from),
+      fromAgent: item.from.kind === 'agent',
+      createdAt: item.createdAt,
+      basis: basisView(item.basis),
+    }
+    return item.expiresAt === undefined ? row : { ...row, expiresAt: item.expiresAt }
+  }
+
+  private memberName(ref: MemberRef): string {
+    try {
+      if (ref.kind === 'agent') {
+        const name = this.ctx.residents.get(ref.resident)?.name
+        return name === undefined || name.trim() === '' ? ref.resident : name
+      }
+      const name = this.ctx.spaceRegistry.getPrincipal(ref.principal)?.displayName
+      return name === undefined || name.trim() === '' ? ref.principal : name
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'SpaceStateError') {
+        return ref.kind === 'agent' ? ref.resident : ref.principal
+      }
+      throw error
+    }
+  }
+}
+
+function basisView(basis: InboxBasis): InboxBasisView {
+  const facts = basis.facts === undefined ? undefined : basis.facts.filter(fact => fact !== '')
+  return {
+    ...(basis.trigger === undefined || basis.trigger === '' ? {} : { trigger: basis.trigger }),
+    ...(basis.triage === undefined || basis.triage === '' ? {} : { triage: basis.triage }),
+    ...(facts === undefined || facts.length === 0 ? {} : { facts: [...facts] }),
+    ...(basis.diff === undefined || basis.diff === '' ? {} : { diff: basis.diff }),
+  }
+}
+
+function parseDecision(request: InboxDecisionRequest): {
+  readonly ids: readonly string[]
+  readonly decision: InboxDecisionName
+  readonly note?: string
+} {
+  if (request.ids.length === 0 || request.ids.length > MAX_IDS) throw invalidRequest('ids')
+  const seen = new Set<string>()
+  for (const id of request.ids) {
+    if (id.trim() === '' || seen.has(id)) throw invalidRequest('ids')
+    seen.add(id)
+  }
+  if (!(INBOX_DECISIONS as readonly string[]).includes(request.decision)) throw invalidRequest('decision')
+  const note = request.note?.trim()
+  if (note === undefined || note === '') return { ids: request.ids, decision: request.decision }
+  return { ids: request.ids, decision: request.decision, note }
+}
+
+function decisionFailure(id: string, error: unknown): InboxDecisionFailure | undefined {
+  if (!(error instanceof Error)) return undefined
+  const code = failureCode(error.name)
+  return code === undefined ? undefined : { id, code }
+}
+
+function unauthenticated(reason: string): RemoteError<'inbox/unauthenticated'> {
+  return new RemoteError('inbox/unauthenticated', `Space peer authentication required: ${reason}`, { reason })
+}
+
+function invalidRequest(reason: string): RemoteError<'inbox/invalid-request'> {
+  return new RemoteError('inbox/invalid-request', `Inbox decision rejected: ${reason}.`, { reason })
+}
+
+export default InboxController

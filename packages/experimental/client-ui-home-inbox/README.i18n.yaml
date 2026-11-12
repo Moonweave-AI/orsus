@@ -3,29 +3,32 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-home-inbox/README.md
 /:
-  en: 37bec85cdfaf2d2f
-  zh: bf82e948b0327177
+  en: db8a042f22d565d7
+  zh: 88dc81e8dc30df02
 /moonweaveai-dsh-experimental-client-ui-home-inbox:
   en: 900c2708649e561f
   zh: 344888c92a2bc322
 /moonweaveai-dsh-experimental-client-ui-home-inbox/summary:
-  en: 2a1bc88d1a15f2d0
-  zh: c6ed6ee547bc70ba
+  en: 97fbe8e7a2d63e8e
+  zh: a2b16f48f9f608f6
 /moonweaveai-dsh-experimental-client-ui-home-inbox/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package:
-  en: ef311dc34814330f
-  zh: 291738b289ee9120
+  en: 795ec19ec0b28a89
+  zh: 079c6921d8c8310c
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/configuration:
   en: b09698ad0eb6cd9d
   zh: 846809b95ec22330
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-home-shows:
-  en: 50bfbe9619daf9f2
-  zh: 854013e1c7589c64
+  en: 5906e24b3d17de75
+  zh: 9c513829149369e7
+/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-inbox-shows:
+  en: 8a441f97ce775f87
+  zh: d74e30c9a31ed10b
 /moonweaveai-dsh-experimental-client-ui-home-inbox/understand-the-implementation:
-  en: b1773ca4696d4f08
-  zh: 3a2339ff7f80403e
+  en: aba060b08f213d1f
+  zh: 599eef1459b7a47d
 /moonweaveai-dsh-experimental-client-ui-home-inbox/further-exploration:
   en: 5d68223be3ae6e35
   zh: d1d305913f3d4721
@@ -36,8 +39,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work:
-  en: dc5116da4e767ad5
-  zh: 2b48ba1263800428
+  en: 31b02c6cb7c314ab
+  zh: bd86e89d92c3fab8
 /moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

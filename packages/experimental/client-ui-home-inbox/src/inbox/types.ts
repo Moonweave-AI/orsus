@@ -1,0 +1,118 @@
+/**
+ * Wire types of the Inbox Remote namespace. The file imports no other package, so the browser bundle and the Host
+ * controller share it. The package root re-exports them.
+ * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/inbox/types
+ */
+
+/** Visible sections, in the order the page shows them. */
+export const INBOX_SECTIONS = ['important', 'other', 'later', 'cleared'] as const
+
+/** One visible section. */
+export type InboxSection = (typeof INBOX_SECTIONS)[number]
+
+/**
+ * Kinds a human settles with approve or reject. Mention, assignment, reminder, brief, and alert are acknowledged
+ * with done.
+ */
+export const DECISION_KINDS = ['approval', 'draft', 'requisition', 'proposal'] as const
+
+/** Decisions `humanInbox.decide` accepts. */
+export const INBOX_DECISIONS = ['approved', 'rejected', 'done'] as const
+
+/** A decision the page can send. */
+export type InboxDecisionName = (typeof INBOX_DECISIONS)[number]
+
+/** Evidence the poster stored on an item. Absent fields were empty. */
+export interface InboxBasisView {
+  /** Trigger description, when the poster recorded one. */
+  readonly trigger?: string
+  /** Triage verdict, when the poster recorded one. */
+  readonly triage?: string
+  /** Fact ids the item relies on, when any were recorded. */
+  readonly facts?: readonly string[]
+  /** Unified diff, when the poster recorded one. */
+  readonly diff?: string
+}
+
+/** Lifecycle states the human inbox stores. */
+export type InboxItemStateName = 'open' | 'approved' | 'rejected' | 'done' | 'expired'
+
+/** One inbox item as the page lists and opens it. */
+export interface InboxRow {
+  /** Inbox item id. */
+  readonly id: string
+  /** Stored kind. */
+  readonly kind: string
+  /** Item title. */
+  readonly title: string
+  /** Item body. The list clamps it to two lines; the detail shows it in full. */
+  readonly body: string
+  /** Visible section derived from the kind, state, and stored section. */
+  readonly section: InboxSection
+  /** Section string stored on the item. */
+  readonly storedSection: string
+  /** Lifecycle state. */
+  readonly state: InboxItemStateName
+  /** Display name of the poster, or the member id when the Host cannot resolve a name. */
+  readonly from: string
+  /** Whether the poster is an agent. */
+  readonly fromAgent: boolean
+  /** Epoch milliseconds when the item was posted. */
+  readonly createdAt: number
+  /** Epoch milliseconds after which an open item expires, when the poster set one. */
+  readonly expiresAt?: number
+  /** Evidence shown in the basis panel. */
+  readonly basis: InboxBasisView
+}
+
+/** The member's scanned inbox. */
+export interface InboxView {
+  /** Epoch milliseconds when the Host assembled the view. */
+  readonly generatedAt: number
+  /** Scanned items, newest first, each placed in one visible section. */
+  readonly items: readonly InboxRow[]
+  /** True when older items exist beyond `home.inboxScanLimit`. */
+  readonly truncated: boolean
+}
+
+/** One `decide` call. The page sends only ids that accept the decision. */
+export interface InboxDecisionRequest {
+  /** Item ids, in the order to settle them. */
+  readonly ids: readonly string[]
+  /** Decision to apply to every id. */
+  readonly decision: InboxDecisionName
+  /** Note stored on each audit row, when the member wrote one. */
+  readonly note?: string
+}
+
+/** Why one id in a batch was not settled. */
+export type InboxDecisionFailureCode = 'not-found' | 'not-open' | 'forbidden' | 'invalid' | 'closed'
+
+/** One id the service refused. */
+export interface InboxDecisionFailure {
+  /** Item id from the request. */
+  readonly id: string
+  /** Refusal reported by `humanInbox.decide`. */
+  readonly code: InboxDecisionFailureCode
+}
+
+/** Result of settling one batch. The service writes an audit row for each settled id. */
+export interface InboxDecisionReport {
+  /** Ids whose decision was stored. */
+  readonly settled: readonly string[]
+  /** Ids the service refused. Settled ids are not listed here. */
+  readonly failed: readonly InboxDecisionFailure[]
+}
+
+declare module '@moonweaveai/dsh-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    /** The call lacked a verified Space member Peer. */
+    'inbox/unauthenticated': {
+      readonly reason: string
+    }
+    /** The decision request failed the page's checks, so nothing was sent to the inbox. */
+    'inbox/invalid-request': {
+      readonly reason: string
+    }
+  }
+}

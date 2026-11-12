@@ -1,0 +1,325 @@
+/** Host tests for the Inbox controller: authorization, section placement, and decisions audited by the inbox. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import type { HumanInboxItem, InboxDecision, InboxPage, InboxPageResult, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { Config } from '../src/home/controller.ts'
+import { InboxController } from '../src/inbox/controller.ts'
+import type { InboxDecisionName } from '../src/inbox/sections.ts'
+
+vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
+
+const NOW = new Date('2026-11-12T15:00:00.000Z')
+const SPACE = 'space-1'
+const ME = 'principal-me'
+const OTHER = 'principal-other'
+const roots: Context[] = []
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: ME } as never)
+})
+
+afterEach(async () => {
+  vi.useRealTimers()
+  await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReset()
+})
+
+interface AuditRow {
+  readonly seq: number
+  readonly itemId: string
+  readonly action: string
+  readonly actor: MemberRef
+  readonly at: number
+  readonly note?: string
+}
+
+interface ItemPatch {
+  readonly kind?: HumanInboxItem['kind']
+  readonly to?: readonly string[]
+  readonly from?: { readonly kind: 'human'; readonly principal: string } | { readonly kind: 'agent'; readonly resident: string }
+  readonly title?: string
+  readonly body?: string
+  readonly basis?: { readonly trigger?: string; readonly triage?: string; readonly facts?: readonly string[]; readonly diff?: string }
+  readonly section?: string
+  readonly state?: HumanInboxItem['state']
+  readonly createdAt?: number
+  readonly expiresAt?: number
+}
+
+function item(id: string, patch: ItemPatch = {}): HumanInboxItem {
+  return {
+    id, kind: 'approval', to: [ME], from: { kind: 'agent', resident: 'res-1' }, title: `Item ${id}`, body: `Body ${id}`,
+    basis: {}, section: 'approval', state: 'open', createdAt: NOW.getTime() - 1000, ...patch,
+  } as HumanInboxItem
+}
+
+function named(name: string): Error {
+  const error = new Error(name)
+  error.name = name
+  return error
+}
+
+interface Options {
+  readonly items?: readonly HumanInboxItem[]
+  readonly scanLimit?: number
+  readonly invocation?: object | undefined
+  readonly principals?: Record<string, { displayName: string } | undefined>
+  readonly residents?: Record<string, { name: string } | undefined>
+  readonly principalError?: Error
+  readonly residentError?: Error
+  readonly onDecided?: (id: string) => void
+}
+
+function fixture(options: Options = {}) {
+  const ctx = new Context()
+  roots.push(ctx)
+  const invocation = 'invocation' in options ? options.invocation : { peer: {} }
+  ctx.root.accessor('invocation', { get: () => invocation })
+  const principals = options.principals ?? { [ME]: { displayName: 'Me' }, [OTHER]: { displayName: 'Other Person' } }
+  const residents = options.residents ?? { 'res-1': { name: 'Analyst' } }
+  ctx.provide('spaceRegistry', {
+    getPrincipal: (id: string) => {
+      if (options.principalError !== undefined) throw options.principalError
+      return principals[id]
+    },
+  } as never)
+  ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
+  ctx.provide('residents', {
+    get: (id: string) => {
+      if (options.residentError !== undefined) throw options.residentError
+      return residents[id]
+    },
+  } as never)
+  const stored = new Map<string, HumanInboxItem>((options.items ?? []).map(entry => [entry.id, { ...entry }]))
+  const audits: AuditRow[] = []
+  const decisionKinds = ['approval', 'draft', 'requisition', 'proposal']
+  const list = vi.fn((principal: string, section: string | undefined, page: InboxPage): InboxPageResult => {
+    const matching = [...stored.values()].filter(candidate => candidate.to.includes(principal)
+      && (section === undefined || candidate.section === section))
+      .toSorted((left, right) => right.createdAt - left.createdAt)
+    return { items: matching.slice(page.offset ?? 0, (page.offset ?? 0) + page.limit), total: matching.length }
+  })
+  const decide = vi.fn(async (id: string, decision: InboxDecision, actor: MemberRef, note?: string) => {
+    const current = stored.get(id)
+    if (current === undefined) throw named('InboxItemNotFound')
+    if (actor.kind !== 'human' || !current.to.includes(actor.principal)) throw named('InboxDecisionForbidden')
+    if (current.state !== 'open') throw named('InboxItemNotOpen')
+    if (decisionKinds.includes(current.kind) === (decision === 'done')) throw named('InboxDecisionInvalid')
+    const next = { ...current, state: decision }
+    stored.set(id, next)
+    const row: AuditRow = {
+      seq: audits.length + 1, itemId: id, action: decision, actor, at: Date.now(),
+      ...(note === undefined ? {} : { note }),
+    }
+    audits.push(row)
+    options.onDecided?.(id)
+    return next
+  })
+  ctx.provide('humanInbox', { list, decide } as never)
+  const config = Config(options.scanLimit === undefined ? {} : { home: { inboxScanLimit: options.scanLimit } })
+  const controller = new InboxController(ctx, config)
+  const audit = (id: string) => audits.filter(row => row.itemId === id)
+  return { controller, list, decide, audit, stored }
+}
+
+const signal = () => new AbortController().signal
+
+describe('authorization', () => {
+  it('refuses a call outside a Remote invocation', async () => {
+    const { controller } = fixture({ invocation: undefined })
+    await expect(controller.list(signal())).rejects.toMatchObject({
+      code: 'inbox/unauthenticated', details: { reason: 'invocation context is missing' },
+    })
+    await expect(controller.decide({ ids: ['a1'], decision: 'approved' }, signal())).rejects.toBeInstanceOf(RemoteError)
+  })
+
+  it('refuses a Peer without a verified Space member', async () => {
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+    const { controller } = fixture()
+    const failure = await controller.list(signal()).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(RemoteError)
+    expect(failure).toMatchObject({ code: 'inbox/unauthenticated', details: { reason: 'authenticated Space member peer is required' } })
+  })
+
+  it('stops when the request is already aborted and when the read aborts it', async () => {
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(fixture().controller.list(aborted.signal)).rejects.toBeDefined()
+    const during = new AbortController()
+    const { controller, list } = fixture()
+    list.mockImplementation(() => {
+      during.abort()
+      return { items: [], total: 0 }
+    })
+    await expect(controller.list(during.signal)).rejects.toBeDefined()
+  })
+})
+
+describe('list', () => {
+  it('places open items into Important, Other, Later, and Cleared', async () => {
+    const { controller, list } = fixture({
+      items: [
+        item('new', { kind: 'draft', createdAt: NOW.getTime() - 10, from: { kind: 'human', principal: OTHER } }),
+        item('old', { kind: 'proposal', createdAt: NOW.getTime() - 50, from: { kind: 'human', principal: 'missing' } }),
+        item('req', { kind: 'requisition', from: { kind: 'agent', resident: 'ghost' } }),
+        item('mention', { kind: 'mention', section: 'mention' }),
+        item('later', { kind: 'approval', section: 'later', body: '' }),
+        item('cleared', { state: 'approved', section: 'later' }),
+        item('expired', {
+          kind: 'alert', state: 'expired', section: 'alert', expiresAt: NOW.getTime() + 5000,
+          basis: { trigger: '', triage: '', facts: [''], diff: '' },
+        }),
+        item('full', {
+          kind: 'brief', section: 'brief', state: 'done',
+          basis: { trigger: 'feed', triage: 'keep', facts: ['f1', ''], diff: '-a\n+b' },
+          from: { kind: 'agent', resident: 'res-1' },
+        }),
+        item('blank-agent', { from: { kind: 'agent', resident: 'blank' } }),
+        item('theirs', { to: [OTHER] }),
+      ],
+      residents: { 'res-1': { name: 'Analyst' }, blank: { name: '  ' } },
+    })
+    const view = await controller.list(signal())
+    expect(list).toHaveBeenCalledWith(ME, undefined, { offset: 0, limit: 100 })
+    expect(view.generatedAt).toBe(NOW.getTime())
+    expect(view.truncated).toBe(false)
+    expect(view.items.map(entry => [entry.id, entry.section, entry.from, entry.fromAgent])).toEqual([
+      ['new', 'important', 'Other Person', false],
+      ['old', 'important', 'missing', false],
+      ['req', 'important', 'ghost', true],
+      ['mention', 'other', 'Analyst', true],
+      ['later', 'later', 'Analyst', true],
+      ['cleared', 'cleared', 'Analyst', true],
+      ['expired', 'cleared', 'Analyst', true],
+      ['full', 'cleared', 'Analyst', true],
+      ['blank-agent', 'important', 'blank', true],
+    ])
+    expect(view.items.find(entry => entry.id === 'expired')?.basis).toEqual({})
+    expect(view.items.find(entry => entry.id === 'expired')?.expiresAt).toBe(NOW.getTime() + 5000)
+    expect(view.items.find(entry => entry.id === 'full')?.basis).toEqual({ trigger: 'feed', triage: 'keep', facts: ['f1'], diff: '-a\n+b' })
+    expect(view.items.find(entry => entry.id === 'later')?.expiresAt).toBeUndefined()
+    expect(view.items.find(entry => entry.id === 'new')?.storedSection).toBe('approval')
+  })
+
+  it('falls back to the id when the registry raises SpaceStateError and rethrows anything else', async () => {
+    const denied = fixture({
+      items: [item('human', { from: { kind: 'human', principal: OTHER } }), item('agent')],
+      principalError: named('SpaceStateError'),
+    })
+    expect((await denied.controller.list(signal())).items.map(entry => entry.from)).toEqual([OTHER, 'Analyst'])
+    const agentDenied = fixture({ items: [item('agent')], residentError: named('SpaceStateError') })
+    expect((await agentDenied.controller.list(signal())).items[0]?.from).toBe('res-1')
+    const broken = fixture({ items: [item('agent')], residentError: new Error('registry offline') })
+    await expect(broken.controller.list(signal())).rejects.toThrow('registry offline')
+  })
+
+  it('uses a blank human name as the id', async () => {
+    const { controller } = fixture({
+      items: [item('human', { from: { kind: 'human', principal: OTHER } })],
+      principals: { [OTHER]: { displayName: '  ' } },
+    })
+    expect((await controller.list(signal())).items[0]?.from).toBe(OTHER)
+  })
+
+  it('reads page by page and marks a scan that stops before the end', async () => {
+    const items = Array.from({ length: 250 }, (_unused, index) => item(`a${String(index)}`, { createdAt: NOW.getTime() - index }))
+    const full = fixture({ items })
+    expect((await full.controller.list(signal())).items).toHaveLength(250)
+    expect(full.list.mock.calls.map(call => [call[2].offset, call[2].limit])).toEqual([[0, 100], [100, 100], [200, 100]])
+    const capped = fixture({ items, scanLimit: 150 })
+    const view = await capped.controller.list(signal())
+    expect(view.truncated).toBe(true)
+    expect(view.items).toHaveLength(150)
+    expect(capped.list.mock.calls.map(call => [call[2].offset, call[2].limit])).toEqual([[0, 100], [100, 50]])
+  })
+})
+
+describe('decide', () => {
+  it('writes an approval into the audit log through humanInbox.decide', async () => {
+    const { controller, decide, audit } = fixture({ items: [item('a1', { title: 'Buy paper' })] })
+    const report = await controller.decide({ ids: ['a1'], decision: 'approved', note: '  ship it  ' }, signal())
+    expect(report).toEqual({ settled: ['a1'], failed: [] })
+    expect(decide).toHaveBeenCalledWith('a1', 'approved', { kind: 'human', principal: ME }, 'ship it')
+    expect(audit('a1')).toEqual([{
+      seq: 1, itemId: 'a1', action: 'approved', actor: { kind: 'human', principal: ME }, at: NOW.getTime(), note: 'ship it',
+    }])
+  })
+
+  it('omits a blank note and records done for an acknowledgement', async () => {
+    const { controller, decide, audit } = fixture({ items: [item('m1', { kind: 'mention', section: 'mention' })] })
+    await controller.decide({ ids: ['m1'], decision: 'done', note: '   ' }, signal())
+    expect(decide.mock.calls[0]?.[3]).toBeUndefined()
+    expect(audit('m1')[0]).toMatchObject({ action: 'done' })
+    expect(audit('m1')[0]).not.toHaveProperty('note')
+  })
+
+  it('continues a batch after a refusal and leaves the refused id out of the audit log', async () => {
+    const { controller, audit } = fixture({ items: [item('ok'), item('shut', { state: 'done' })] })
+    const report = await controller.decide({ ids: ['missing', 'ok', 'shut'], decision: 'approved' }, signal())
+    expect(report.settled).toEqual(['ok'])
+    expect(report.failed).toEqual([
+      { id: 'missing', code: 'not-found' },
+      { id: 'shut', code: 'not-open' },
+    ])
+    expect(audit('ok')).toHaveLength(1)
+    expect(audit('missing')).toEqual([])
+    expect(audit('shut')).toEqual([])
+  })
+
+  it('reports a forbidden, invalid, or closed decision without an audit row', async () => {
+    const forbidden = fixture({ items: [item('theirs', { to: [OTHER] })] })
+    const refused = await forbidden.controller.decide({ ids: ['theirs'], decision: 'rejected' }, signal())
+    expect(refused).toMatchObject({ failed: [{ code: 'forbidden' }] })
+    const invalid = fixture({ items: [item('note', { kind: 'brief' })] })
+    const invalidReport = await invalid.controller.decide({ ids: ['note'], decision: 'approved' }, signal())
+    expect(invalidReport.failed).toEqual([{ id: 'note', code: 'invalid' }])
+    const closed = fixture({ items: [item('a1')] })
+    closed.decide.mockRejectedValueOnce(named('InboxClosed'))
+    expect((await closed.controller.decide({ ids: ['a1'], decision: 'approved' }, signal())).failed[0]?.code).toBe('closed')
+    expect(closed.audit('a1')).toEqual([])
+  })
+
+  it('rethrows an unexpected failure and a non-error', async () => {
+    const broken = fixture({ items: [item('a1')] })
+    broken.decide.mockRejectedValueOnce(new Error('disk'))
+    await expect(broken.controller.decide({ ids: ['a1'], decision: 'approved' }, signal())).rejects.toThrow('disk')
+    const odd = fixture({ items: [item('a1')] })
+    odd.decide.mockRejectedValueOnce('boom')
+    await expect(odd.controller.decide({ ids: ['a1'], decision: 'approved' }, signal())).rejects.toBe('boom')
+  })
+
+  it('rejects an empty, blank, duplicate, oversized, or unknown decision before calling the inbox', async () => {
+    const { controller, decide } = fixture({ items: [item('a1')] })
+    await expect(controller.decide({ ids: [], decision: 'approved' }, signal())).rejects.toMatchObject({ code: 'inbox/invalid-request' })
+    await expect(controller.decide({ ids: [' '], decision: 'approved' }, signal())).rejects.toMatchObject({ details: { reason: 'ids' } })
+    const duplicate = controller.decide({ ids: ['a1', 'a1'], decision: 'approved' }, signal())
+    await expect(duplicate).rejects.toMatchObject({ details: { reason: 'ids' } })
+    const oversized = Array.from({ length: 101 }, (_unused, index) => String(index))
+    const tooMany = controller.decide({ ids: oversized, decision: 'approved' }, signal())
+    await expect(tooMany).rejects.toMatchObject({ details: { reason: 'ids' } })
+    const unknown = controller.decide({ ids: ['a1'], decision: 'snooze' as InboxDecisionName }, signal())
+    await expect(unknown).rejects.toMatchObject({ details: { reason: 'decision' } })
+    expect(decide).not.toHaveBeenCalled()
+  })
+
+  it('stops before the next id when the call aborts, and keeps the audit row already written', async () => {
+    const early = new AbortController()
+    early.abort()
+    const { controller: first, decide: none } = fixture({ items: [item('a1')] })
+    await expect(first.decide({ ids: ['a1'], decision: 'approved' }, early.signal)).rejects.toBeDefined()
+    expect(none).not.toHaveBeenCalled()
+    const later = new AbortController()
+    const { controller, decide, audit } = fixture({
+      items: [item('a1'), item('a2')],
+      onDecided: (id) => { if (id === 'a1') later.abort() },
+    })
+    await expect(controller.decide({ ids: ['a1', 'a2'], decision: 'approved' }, later.signal)).rejects.toBeDefined()
+    expect(decide).toHaveBeenCalledTimes(1)
+    expect(audit('a1')).toEqual([expect.objectContaining({ action: 'approved' })])
+    expect(audit('a2')).toEqual([])
+  })
+})

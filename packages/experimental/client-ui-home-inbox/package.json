@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-home-inbox",
-  "description": "Web Home page with today's tasks, pending acceptances, the latest brief, and resident status with daily budget",
+  "description": "Web Home and Inbox: today's tasks, resident status, and inbox decisions audited by the human inbox",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"

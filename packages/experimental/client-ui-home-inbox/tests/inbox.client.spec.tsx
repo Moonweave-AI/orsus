@@ -1,0 +1,418 @@
+// @vitest-environment jsdom
+/** Inbox page: one reading column, sections, detail, batch decisions, and keyboard. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { Inbox } from '../src/inbox/Inbox.tsx'
+import { en, zh } from '../src/inbox/locales.ts'
+import type { InboxPort } from '../src/inbox/port.ts'
+import type { InboxRow, InboxView } from '../src/inbox/types.ts'
+import { GENERATED_AT, fail, ok } from './support.client.ts'
+import { formatTime } from '../src/home/model.ts'
+
+afterEach(cleanup)
+
+function row(patch: Omit<Partial<InboxRow>, 'expiresAt'> & { readonly expiresAt?: number | undefined } = {}): InboxRow {
+  const { expiresAt: given, ...rest } = patch
+  const expiresAt = 'expiresAt' in patch ? given : GENERATED_AT + 3_600_000
+  const item: InboxRow = {
+    id: 'a1', kind: 'approval', title: 'Approve the purchase', body: 'Line one\nLine two\nLine three',
+    section: 'important', storedSection: 'approval', state: 'open', from: 'Analyst', fromAgent: true,
+    createdAt: GENERATED_AT - 1000,
+    basis: { trigger: 'feed:1', triage: 'act', facts: ['f1', 'f2'], diff: '-a\n+b' },
+    ...rest,
+  }
+  return expiresAt === undefined ? item : { ...item, expiresAt }
+}
+
+function view(items: readonly InboxRow[], truncated = false): InboxView {
+  return { generatedAt: GENERATED_AT, items, truncated }
+}
+
+function port(patch: Partial<InboxPort> = {}, items: readonly InboxRow[] = [row()]): InboxPort {
+  return {
+    list: vi.fn<InboxPort['list']>(patch.list ?? (() => Promise.resolve(ok(view(items))))),
+    decide: vi.fn<InboxPort['decide']>(patch.decide ?? (() => Promise.resolve(ok({ settled: items.map(item => item.id), failed: [] })))),
+  }
+}
+
+async function open(scripted: InboxPort = port(), locale: typeof en | typeof zh = en) {
+  const rendered = render(<Inbox port={scripted} t={makeTranslate(locale)} />)
+  await screen.findByRole('tab', { name: /Important|重要/ })
+  return rendered
+}
+
+const unauthenticated = () => fail(new RemoteError('inbox/unauthenticated', 'sign in', { reason: 'no peer' }))
+const invalid = () => fail(new RemoteError('inbox/invalid-request', 'no', { reason: 'ids' }))
+const internal = () => fail(new RemoteError('gateway/internal', 'boom', {}))
+
+describe('reading', () => {
+  const items = [
+    row(),
+    row({
+      id: 'd1', kind: 'draft', title: 'Draft the reply', body: '   ', from: ' ', fromAgent: false,
+      basis: {}, expiresAt: undefined, section: 'important',
+    }),
+    row({
+      id: 'm1', kind: 'mention', title: 'You were mentioned', section: 'other',
+      storedSection: 'mention', basis: {}, expiresAt: undefined,
+    }),
+    row({ id: 'l1', kind: 'approval', title: 'Read later', section: 'later', storedSection: 'later', basis: {}, expiresAt: undefined }),
+    row({ id: 'c1', kind: 'approval', title: 'Already decided', section: 'cleared', state: 'approved', basis: {}, expiresAt: undefined }),
+    row({ id: 'u1', kind: 'custom', title: 'Unknown kind', section: 'other', state: 'rejected', basis: {}, expiresAt: undefined }),
+  ]
+
+  it('shows the section, avatar, title, two-line body, time, and the selected item', async () => {
+    const scripted = port({}, items)
+    await open(scripted)
+    expect(scripted.list).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('heading', { name: 'Inbox' })).toBeNull()
+    expect(screen.getByRole('tab', { name: /Important/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getAllByText('Approve the purchase').length).toBeGreaterThan(0)
+    expect(document.querySelector('[class*="summary"]')?.textContent).toContain('Line one')
+    expect(document.querySelector('[class*="body"]')?.textContent).toContain('Line three')
+    expect(screen.getAllByText(formatTime(GENERATED_AT - 1000, GENERATED_AT)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(en['kind.approval']).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Approve the purchase')
+    expect(screen.getByText(en['detail.from'].replace('{from}', 'Analyst'))).toBeTruthy()
+    expect(screen.getByText(en['detail.expires'].replace('{time}', formatTime(GENERATED_AT + 3_600_000, GENERATED_AT)))).toBeTruthy()
+    expect(screen.getByText('feed:1')).toBeTruthy()
+    expect(screen.getByText('act')).toBeTruthy()
+    expect(screen.getByText('f1')).toBeTruthy()
+    expect(screen.getByText('f2')).toBeTruthy()
+    expect(document.querySelector('pre')?.textContent).toBe('-a\n+b')
+    expect(screen.getByRole('button', { name: en['action.approve'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['action.reject'] })).toBeTruthy()
+    const avatar = document.querySelector('[data-from="agent"]')
+    expect(avatar?.textContent).toBe('A')
+  })
+
+  it('shows an empty body, a person with no name, and no basis', async () => {
+    await open(port({}, [row({ body: '  ', from: '  ', fromAgent: false, basis: {}, expiresAt: undefined })]))
+    expect(screen.getAllByText(en['list.summaryEmpty']).length).toBeGreaterThan(1)
+    expect(screen.getByText(en['basis.empty'])).toBeTruthy()
+    expect(document.querySelector('[data-from="human"] svg')).not.toBeNull()
+  })
+
+  it('shows only the basis fields that were recorded', async () => {
+    await open(port({}, [row({ basis: { trigger: 'only-trigger' }, expiresAt: undefined })]))
+    expect(screen.getByText('only-trigger')).toBeTruthy()
+    expect(screen.queryByText(en['basis.triage'])).toBeNull()
+    expect(screen.queryByText(en['basis.facts'])).toBeNull()
+    expect(screen.queryByText(en['basis.diff'])).toBeNull()
+    cleanup()
+    await open(port({}, [row({ basis: { triage: 'only-triage' }, expiresAt: undefined })]))
+    expect(screen.getByText('only-triage')).toBeTruthy()
+    expect(screen.queryByText(en['basis.trigger'])).toBeNull()
+    expect(screen.queryByText(en['detail.expires'].replace('{time}', ''))).toBeNull()
+  })
+
+  it('lists Other, Later, and Cleared, and says Later cannot be written', async () => {
+    await open(port({}, items))
+    fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
+    expect(screen.getAllByText('You were mentioned').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: en['action.done'] })).toBeTruthy()
+    expect(screen.getByText(en['state.rejected'])).toBeTruthy()
+    expect(screen.getByText(en['kind.unknown'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Later/ }))
+    expect(screen.getByText(en['later.note'])).toBeTruthy()
+    expect(screen.getAllByText('Read later').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('tab', { name: /Cleared/ }))
+    expect(screen.getAllByText(en['state.approved']).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: en['action.approve'] })).toBeNull()
+    expect(screen.queryByLabelText(en['note.label'])).toBeNull()
+  })
+
+  it('uses one sentence when a section is empty and names a truncated scan', async () => {
+    const scripted = port({ list: () => Promise.resolve(ok(view([], true))) })
+    await open(scripted)
+    expect(screen.getByText(en['section.empty'])).toBeTruthy()
+    expect(screen.getByText(en['truncated'])).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+  })
+
+  it('renders the section labels in Chinese', async () => {
+    await open(port(), zh)
+    expect(screen.getByRole('tab', { name: /重要/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /已清除/ })).toBeTruthy()
+    expect(screen.getByText(zh['keys.hint'])).toBeTruthy()
+  })
+})
+
+describe('decisions', () => {
+  it('approves the focused item with its note and reloads', async () => {
+    const items = [row(), row({ id: 'a2', title: 'Second' })]
+    let calls = 0
+    const scripted = port({
+      list: () => {
+        calls += 1
+        return Promise.resolve(ok(view(calls === 1 ? items : [items[1] as InboxRow])))
+      },
+      decide: () => Promise.resolve(ok({ settled: ['a1'], failed: [] })),
+    })
+    await open(scripted)
+    fireEvent.change(screen.getByLabelText(en['note.label']), { target: { value: '  ship it  ' } })
+    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    await waitFor(() => { expect(scripted.list).toHaveBeenCalledTimes(2) })
+    expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved', note: 'ship it' }, expect.any(AbortSignal))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+  })
+
+  it('sends no note when the field is blank', async () => {
+    const scripted = port()
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['action.reject'] }))
+    await waitFor(() => { expect(scripted.decide).toHaveBeenCalledTimes(1) })
+    expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'rejected' }, expect.any(AbortSignal))
+  })
+
+  it('keeps the note and the failed id when one of a batch is refused', async () => {
+    const items = [row(), row({ id: 'm1', kind: 'mention', title: 'Ping', section: 'important' })]
+    const scripted = port({
+      decide: () => Promise.resolve(ok({ settled: ['a1'], failed: [{ id: 'm1', code: 'invalid' }] })),
+    }, items)
+    await open(scripted)
+    fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['batch.reject'] }))
+    await waitFor(() => { expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'rejected' }, expect.any(AbortSignal)) })
+    fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['batch.approve'] }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not decide 1 items')
+    expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved' }, expect.any(AbortSignal))
+  })
+
+  it('marks done for an acknowledgement and skips approve', async () => {
+    const scripted = port({}, [row({ kind: 'mention', section: 'other' })])
+    await open(scripted)
+    fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: en['list.select'].replace('{title}', 'Approve the purchase') }))
+    expect((screen.getByRole('button', { name: en['batch.approve'] }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: en['batch.done'] }) as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: en['batch.done'] }))
+    await waitFor(() => { expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'done' }, expect.any(AbortSignal)) })
+  })
+
+  it('shows a refused decision and a rejected call, and retries', async () => {
+    const refused = port({ decide: () => Promise.resolve(invalid()) })
+    await open(refused)
+    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.invalid'])
+    const rejected = port({ decide: () => Promise.reject(new Error('down')) })
+    cleanup()
+    await open(rejected)
+    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+  })
+
+  it('selects one row, then all, then none', async () => {
+    const items = [row(), row({ id: 'a2', title: 'Second' })]
+    await open(port({}, items))
+    fireEvent.click(screen.getByRole('button', { name: /Second, from/ }))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    const all = screen.getByRole('checkbox', { name: en['list.selectAll'] }) as HTMLInputElement
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Approve the purchase' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Approve the purchase' }))
+    expect(screen.queryByText('1 selected')).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Approve the purchase' }))
+    expect(all.indeterminate).toBe(true)
+    expect(screen.getByText('1 selected')).toBeTruthy()
+    fireEvent.click(all)
+    expect(all.checked).toBe(true)
+    expect(all.indeterminate).toBe(false)
+    fireEvent.click(all)
+    expect(all.checked).toBe(false)
+    expect(screen.queryByText(/selected/)).toBeNull()
+  })
+
+  it('moves with j and k, approves with a, and ignores keys while typing or modified', async () => {
+    const items = [row(), row({ id: 'a2', title: 'Second', kind: 'mention' })]
+    const scripted = port({}, items)
+    await open(scripted)
+    const article = screen.getByRole('article')
+    fireEvent.keyDown(article, { key: 'x' })
+    fireEvent.keyDown(article, { key: 'j', repeat: true })
+    fireEvent.keyDown(article, { key: 'j', metaKey: true })
+    fireEvent.keyDown(article, { key: 'j', ctrlKey: true })
+    fireEvent.keyDown(article, { key: 'j', altKey: true })
+    fireEvent.change(screen.getByLabelText(en['note.label']), { target: { value: 'keep' } })
+    fireEvent.keyDown(screen.getByLabelText(en['note.label']), { key: 'j' })
+    expect((screen.getByLabelText(en['note.label']) as HTMLTextAreaElement).value).toBe('keep')
+    fireEvent.keyDown(article, { key: 'j' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    fireEvent.keyDown(article, { key: 'j' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    fireEvent.keyDown(article, { key: 'a' })
+    expect(scripted.decide).not.toHaveBeenCalled()
+    fireEvent.keyDown(article, { key: 'k' })
+    fireEvent.keyDown(article, { key: 'e' })
+    expect(scripted.decide).not.toHaveBeenCalled()
+    fireEvent.keyDown(article, { key: 'a' })
+    await waitFor(() => { expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved' }, expect.any(AbortSignal)) })
+  })
+
+  it('does nothing with a when the section is empty', async () => {
+    const scripted = port({ list: () => Promise.resolve(ok(view([]))) })
+    await open(scripted)
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'a' })
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'k' })
+    expect(scripted.decide).not.toHaveBeenCalled()
+  })
+
+  it('ignores a decision key while a decision is in flight', async () => {
+    const pending = Promise.withResolvers<ReturnType<typeof ok<{ settled: string[]; failed: [] }>>>()
+    const scripted = port({ decide: () => pending.promise })
+    await open(scripted)
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'a' })
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'j' })
+    expect(scripted.decide).toHaveBeenCalledTimes(1)
+    pending.resolve(ok({ settled: ['a1'], failed: [] }))
+    await waitFor(() => { expect(scripted.list).toHaveBeenCalledTimes(2) })
+  })
+})
+
+describe('loading and failure', () => {
+  it('centers a signed-out failure in the same stage as the first load', async () => {
+    const pending = Promise.withResolvers<never>()
+    const loading = render(<Inbox port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
+    const stage = loading.getByRole('status').className
+    loading.unmount()
+    render(<Inbox port={port({ list: () => Promise.resolve(unauthenticated()) })} t={makeTranslate(en)} />)
+    const alert = await screen.findByRole('alert')
+    expect(alert.parentElement?.parentElement?.className).toBe(stage)
+  })
+
+  it('centers a spinner and no loading sentence', () => {
+    const pending = Promise.withResolvers<never>()
+    render(<Inbox port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
+    const status = screen.getByRole('status')
+    expect(status.getAttribute('aria-label')).toBe(en['page.loading'])
+    expect(status.textContent).toBe('')
+  })
+
+  it.each([
+    ['unauthenticated', unauthenticated, en['error.unauthenticated']],
+    ['invalid', invalid, en['error.invalid']],
+    ['internal', internal, en['error.generic']],
+  ])('keeps a column for a %s failure and retries', async (_name, failure, message) => {
+    let attempts = 0
+    const scripted = port({ list: () => Promise.resolve(attempts++ === 0 ? failure() : ok(view([row()]))) })
+    render(<Inbox port={scripted} t={makeTranslate(en)} />)
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
+    expect(await screen.findByRole('tab', { name: /Important/ })).toBeTruthy()
+    expect(scripted.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the loaded column when a refresh fails, then retries', async () => {
+    let attempts = 0
+    const scripted = port({ list: () => Promise.resolve(attempts++ === 1 ? internal() : ok(view([row()]))) })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect(screen.getAllByText('Approve the purchase').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
+    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+  })
+
+  it('keeps the loaded column when a refresh rejects', async () => {
+    let attempts = 0
+    const scripted = port({ list: () => attempts++ === 0 ? Promise.resolve(ok(view([row()]))) : Promise.reject(new Error('down')) })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect(screen.getAllByText('Approve the purchase').length).toBeGreaterThan(0)
+  })
+
+  it('reports a rejected first read as a generic failure', async () => {
+    render(<Inbox port={port({ list: () => Promise.reject(new Error('down')) })} t={makeTranslate(en)} />)
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+  })
+
+  it('reloads on Refresh and cancels the previous read', async () => {
+    const second = Promise.withResolvers<ReturnType<typeof ok<InboxView>>>()
+    let attempts = 0
+    const scripted = port({ list: () => {
+      attempts += 1
+      return attempts === 1 ? Promise.resolve(ok(view([row()]))) : second.promise
+    } })
+    await open(scripted)
+    const first = vi.mocked(scripted.list).mock.calls[0]?.[0]
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    await waitFor(() => { expect(scripted.list).toHaveBeenCalledTimes(2) })
+    expect(first?.aborted).toBe(true)
+    expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(true)
+    second.resolve(ok(view([row()])))
+    await waitFor(() => { expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(false) })
+  })
+
+  it('ignores an answer that arrives after the page unmounts', async () => {
+    const pending = Promise.withResolvers<ReturnType<typeof ok<InboxView>>>()
+    const scripted = port({ list: () => pending.promise })
+    const { unmount } = render(<Inbox port={scripted} t={makeTranslate(en)} />)
+    unmount()
+    pending.resolve(ok(view([row()])))
+    await pending.promise
+    expect(vi.mocked(scripted.list).mock.calls[0]?.[0]?.aborted).toBe(true)
+  })
+
+  it('ignores a rejection after the page unmounts', async () => {
+    const pending = Promise.withResolvers<never>()
+    const { unmount } = render(<Inbox port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
+    unmount()
+    pending.reject(new Error('aborted'))
+    await expect(pending.promise).rejects.toThrow('aborted')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('ignores a decision that settles after the page unmounts', async () => {
+    const pending = Promise.withResolvers<ReturnType<typeof ok<{ settled: string[]; failed: [] }>>>()
+    const scripted = port({ decide: () => pending.promise })
+    const { unmount } = await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    unmount()
+    pending.resolve(ok({ settled: ['a1'], failed: [] }))
+    await pending.promise
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('ignores a decision that rejects after the page unmounts', async () => {
+    const pending = Promise.withResolvers<never>()
+    const scripted = port({ decide: () => pending.promise })
+    const { unmount } = await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    unmount()
+    pending.reject(new Error('aborted'))
+    await expect(pending.promise).rejects.toThrow('aborted')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('column stylesheet', () => {
+  const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/inbox/Inbox.module.css'), 'utf8')
+
+  it('uses one column, a two-line summary, the chat bubble, and the 76px macOS entry offset', () => {
+    const block = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(stylesheet)?.[1] ?? ''
+    const column = block('column')
+    expect(column).toContain('width: min(720px, 100%)')
+    expect(column).toContain('max-width: 100%')
+    expect(column).toContain('min-width: 0')
+    expect(column).toContain('padding-inline: 40px')
+    expect(stylesheet).toContain('padding-inline: 20px')
+    expect(stylesheet).toContain('-webkit-line-clamp: 2')
+    expect(block('detail')).toContain('background: var(--dsw-specific-bubble)')
+    expect(block('detail')).toContain('border-radius: var(--dsw-radius-xl)')
+    expect(block('row')).toContain('border: 0')
+    expect(block('diff')).toContain('overflow-x: auto')
+    expect(block('diff')).toContain('max-width: 100%')
+    expect(stylesheet).toContain('padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px))')
+    expect(stylesheet).toContain('.row:hover')
+    expect(stylesheet).not.toMatch(/white-space:\s*nowrap/)
+    expect(stylesheet).not.toMatch(/font-weight:\s*(?:[6-9]00|[1-9]\d{3})/)
+    expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
+    expect(stylesheet).not.toMatch(/repeat\(auto-fill/)
+  })
+})

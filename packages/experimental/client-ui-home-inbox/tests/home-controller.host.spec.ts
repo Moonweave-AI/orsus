@@ -8,6 +8,7 @@ import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import * as plugin from '../src/index.ts'
+import { InboxController } from '../src/inbox/controller.ts'
 import { Config, HomeController, type HomeControllerConfigInput } from '../src/home/controller.ts'
 
 vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
@@ -38,22 +39,27 @@ interface TaskInput {
   readonly agent?: string | null
   readonly acceptanceReason?: string
   readonly verificationFor?: string
+  readonly recheck?: boolean
+  readonly omitMeta?: boolean
+  readonly owner?: string
 }
 
-function snapshotOf(tasks: readonly TaskInput[]) {
+function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | 'principalKinds'> = {}) {
+  const kinds = extra.principalKinds ?? { [ME]: 'local-user', [OTHER]: 'local-user' }
   return {
     pages: tasks.map(task => ({
       id: task.id, kind: 'task', lifecycle: 'active', status: task.status ?? 'queued', title: `Task ${task.id}`,
       assigneeAgentId: task.agent ?? null, dueAt: task.dueAt, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z',
     })),
-    taskMeta: tasks.map(task => ({
+    taskMeta: tasks.filter(task => task.omitMeta !== true).map(task => ({
       pageId: task.id,
-      ownerPrincipalId: task.assignee ?? ME,
+      ownerPrincipalId: task.owner ?? task.assignee ?? ME,
       ...(task.acceptanceReason === undefined ? {} : { currentAcceptance: { reason: task.acceptanceReason } }),
       ...(task.verificationFor === undefined ? {} : { verificationFor: task.verificationFor }),
+      ...(task.recheck === true ? { recheckRequired: true } : {}),
     })),
-    runs: [],
-    principals: [{ id: ME, kind: 'local-user' }, { id: OTHER, kind: 'local-user' }],
+    runs: extra.runs ?? [],
+    principals: Object.entries(kinds).map(([id, kind]) => ({ id, kind })),
   }
 }
 
@@ -89,6 +95,8 @@ interface Options {
   readonly running?: readonly string[]
   readonly threads?: Record<string, readonly { sessionId: string; lastActivityAt: number }[]>
   readonly ledger?: Record<string, readonly LedgerInput[]>
+  readonly runs?: readonly { readonly taskPageId: string }[]
+  readonly principalKinds?: Readonly<Record<string, string>>
   readonly invocation?: object | undefined
   readonly deniedPersona?: readonly string[]
   readonly missingPersona?: readonly string[]
@@ -106,7 +114,7 @@ function fixture(options: Options = {}) {
     if (options.deniedPersona?.some(id => pageId === `persona-${id}`) === true) throw new SpaceStateError('page/forbidden', 'denied')
     if (options.missingPersona?.some(id => pageId === `persona-${id}`) === true) throw new SpaceStateError('page/not-found', 'missing')
   })
-  const snapshot = vi.fn(() => snapshotOf(options.tasks ?? []))
+  const snapshot = vi.fn(() => snapshotOf(options.tasks ?? [], options))
   const getPrincipal = (id: string) => principals[id]
   ctx.provide('spaceRegistry', { snapshot, assertPageAction, getPrincipal } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
@@ -186,6 +194,26 @@ describe('due tasks', () => {
     expect(view.dueTasks.map(task => [task.id, task.overdue])).toEqual([['overdue', true], ['unaccepted', false], ['soon', false], ['edge', false]])
     expect(view.dueTasks[0]).toMatchObject({ title: 'Task overdue', dueAt: NOW.getTime() - 3 * hour })
     expect(view.generatedAt).toBe(NOW.getTime())
+  })
+
+  it('keeps a recheck for an account owner and skips an agent owner, a running task, and a missing principal', async () => {
+    const due = new Date(NOW.getTime() + hour).toISOString()
+    const kept = fixture({
+      tasks: [
+        { id: 'recheck', dueAt: due, status: 'done', recheck: true },
+        { id: 'nometa', dueAt: due, status: 'done', omitMeta: true },
+        { id: 'bot', dueAt: due, owner: 'bot' },
+        { id: 'busy', dueAt: due },
+      ],
+      runs: [{ taskPageId: 'busy' }],
+      principalKinds: { [ME]: 'account', bot: 'agent' },
+    })
+    expect((await kept.controller.getToday(signal())).dueTasks.map(entry => entry.id)).toEqual(['recheck'])
+    const missing = fixture({
+      tasks: [{ id: 'ghost', dueAt: due }],
+      principalKinds: { stranger: 'local-user' },
+    })
+    expect((await missing.controller.getToday(signal())).dueTasks).toEqual([])
   })
 
   it('applies the configured window and list limit', async () => {
@@ -388,5 +416,6 @@ describe('plugin', () => {
     root.accessor('invocation', { get: () => undefined })
     await root.plugin(plugin, Config({}))
     expect(root.get('home')).toBeInstanceOf(HomeController)
+    expect(root.get('inbox')).toBeInstanceOf(InboxController)
   })
 })

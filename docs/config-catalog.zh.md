@@ -1194,7 +1194,7 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
 
-- `source`: [`packages/experimental/client-ui-home-inbox/src/home/controller.ts:49`](../packages/experimental/client-ui-home-inbox/src/home/controller.ts)
+- `source`: [`packages/experimental/client-ui-home-inbox/src/home/controller.ts:48`](../packages/experimental/client-ui-home-inbox/src/home/controller.ts)
 
 ```ts config-catalog
 /** Plugin configuration after defaults are applied. */
