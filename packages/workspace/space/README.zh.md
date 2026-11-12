@@ -132,7 +132,7 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 `recordTeamActivity` 可接受可选的末尾参数 `origin`，形如 `{ kind: 'resident-ledger', entryId, sessionId, eventId }`，指明引发某次 Agent 操作的常驻值守账本条目和 Session 事件。审计行将其保存为可选字段，因此未带该字段写入的行仍然有效，`space` 存储域版本不变。目前没有任何包记录来源：值守包不依赖此注册表，待其存在后由生产方在调用 `recordTeamActivity` 时传入。
 
-`teamActivity` 仅在通过 `registerActivityOriginAccess(reader)` 注册的读取方于读取时接受该查看者时，才在 `TeamActivity` 上返回 `origin`。读取方收到已存储的来源以及查看的 Space 与成员，并负责检查查看者能否读取账本条目及其 Session。未注册读取方时一律省略来源；注册多个时，任一接受即可。读取方抛出错误会使活动读取失败。活动读取仍要求当前 Space 成员身份和目标页面过滤，`activity` 远程方法返回相同的行。
+`teamActivity` 仅在通过 `registerActivityOriginAccess(reader)` 注册的读取方于读取时接受该查看者时，才在 `TeamActivity` 上返回 `origin`。读取方收到已存储的来源以及查看的 Space 与成员，并负责检查查看者能否读取账本条目及其 Session。未注册读取方时一律省略来源；注册多个时，任一接受即可。读取方抛出错误时，每次读取只记录一次日志，并仅对该行视为拒绝。读取方对每一行同步运行，因此必须开销很小，生产方应在 `ctx.effect()` 内注册。读取方和使用方收到的是已存储来源的冻结副本。活动读取仍要求当前 Space 成员身份和目标页面过滤，`activity` 远程方法返回相同的行。
 
 <a id="saved-view-kinds"></a>
 ## 已保存视图类型

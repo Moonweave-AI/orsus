@@ -5704,7 +5704,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'registerActivityOriginAccess(reader: ActivityOriginAccess): () => void',
-        description: 'Register the read-time check that lets activity rows expose their resident ledger entry and Session event. Without a registered reader every origin is omitted; with several, one acceptance suffices. A reader that throws fails the activity read.',
+        description: 'Register the read-time check that lets activity rows expose their resident ledger entry and Session event. Without a registered reader every origin is omitted; with several, one acceptance suffices. A reader that throws is treated as a rejection for that row only, so other rows and callers are unaffected. Readers run synchronously for every row of every activity read and must be cheap. A producer registers inside `ctx.effect()` so the disposer runs with its plugin.',
         parameters: [{ name: 'reader', description: 'access check owned by the ledger producer.' }],
         returns: 'disposer that removes the reader.',
       },

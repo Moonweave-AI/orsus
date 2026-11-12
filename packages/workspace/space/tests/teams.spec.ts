@@ -174,6 +174,31 @@ it('exposes an activity origin only to viewers accepted by a registered reader a
   dispose()
 })
 
+it('treats a throwing activity origin reader as a rejection for its row and logs once per read', async () => {
+  const { ctx, registry } = await open(new MemoryMediaPool())
+  const space = await registry.createSpace('Reader failure')
+  const origin = { kind: 'resident-ledger' as const, entryId: 'ledger-1', sessionId: null, eventId: null }
+  await registry.recordTeamActivity(space.id, 'owner', 'first', null, 'First', origin)
+  await registry.recordTeamActivity(space.id, 'owner', 'second', null, 'Second', { ...origin, entryId: 'ledger-2' })
+  await registry.recordTeamActivity(space.id, 'owner', 'plain', null, 'Plain')
+  const logged = vi.spyOn(ctx.logger, 'error').mockImplementation(() => undefined)
+  const seen: object[] = []
+  registry.registerActivityOriginAccess(() => { throw new Error('reader unavailable') })
+  registry.registerActivityOriginAccess((candidate) => {
+    seen.push(candidate)
+    return candidate.entryId === 'ledger-2'
+  })
+  const items = registry.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 10, cursor: null }).items
+  expect(items).toHaveLength(3)
+  expect(items.find(item => item.action === 'first')).not.toHaveProperty('origin')
+  expect(items.find(item => item.action === 'second')?.origin).toEqual({ ...origin, entryId: 'ledger-2' })
+  expect(Object.isFrozen(items.find(item => item.action === 'second')?.origin)).toBe(true)
+  expect(Object.isFrozen(seen[0])).toBe(true)
+  expect(logged).toHaveBeenCalledTimes(1)
+  expect(registry.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 10, cursor: null }).items).toHaveLength(3)
+  expect(logged).toHaveBeenCalledTimes(2)
+})
+
 it('cancels an authorized draft with no saved agreement and retains its reason after reopening storage', async () => {
   const pool = new MemoryMediaPool()
   const { ctx, registry } = await open(pool)

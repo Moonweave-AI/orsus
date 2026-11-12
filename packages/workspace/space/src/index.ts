@@ -1869,17 +1869,41 @@ export default class SpaceRegistry extends Service {
       .toSorted((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
     const start = request.cursor === null ? 0 : Math.max(0, rows.findIndex(row => row.id === request.cursor) + 1)
     const page = rows.slice(start, start + request.limit)
+    const viewer = { spaceId: request.spaceId, actorId: request.actorId }
+    const readerFailure = { logged: false }
     const items = page.map((row) => {
       const target = row.pageId === null ? undefined : allowed.get(row.pageId)
-      const viewer = { spaceId: request.spaceId, actorId: request.actorId }
-      const stored = row.origin
-      const origin = stored !== undefined && [...this.activityOriginReaders].some(read => read(stored, viewer)) ? { origin: stored } : {}
+      const readable = row.origin === undefined ? undefined : this.readableActivityOrigin(row.origin, viewer, readerFailure)
+      const origin = readable === undefined ? {} : { origin: readable }
       return { ...origin, id: row.id, actorId: row.actorId, actorName: principals.get(row.actorId) ?? row.actorId,
         action: row.action, at: row.at, detail: row.detail,
         target: target === undefined ? null : { pageId: target.id, title: target.title,
           kind: target.bodyKind === 'mount-file' ? 'project-file' as const : 'page' as const, relativePath: target.mountRelativePath } }
     })
     return { items, nextCursor: start + page.length < rows.length ? page.at(-1)?.id ?? null : null }
+  }
+
+  /**
+   * Resolve the origin a viewer may see on one activity row.
+   * A reader that throws counts as a rejection for this row only; the first such failure of a read is logged.
+   * @param stored - origin stored on the audit row.
+   * @param viewer - Space and active member reading the activity.
+   * @param failure - per-read marker that limits reader-failure logging to one entry.
+   * @returns a frozen copy of the origin when a reader accepts the viewer, otherwise undefined.
+   */
+  private readableActivityOrigin(
+    stored: ActivityOrigin, viewer: { readonly spaceId: string; readonly actorId: string }, failure: { logged: boolean },
+  ): ActivityOrigin | undefined {
+    const copy = Object.freeze({ ...stored })
+    for (const read of this.activityOriginReaders) {
+      try {
+        if (read(copy, viewer)) return copy
+      } catch (error) {
+        if (!failure.logged) this.ctx.logger.error('An activity origin reader failed; its origins are omitted for this read.', error)
+        failure.logged = true
+      }
+    }
+    return undefined
   }
 
   /**
@@ -5005,7 +5029,9 @@ export default class SpaceRegistry extends Service {
   /**
    * Register the read-time check that lets activity rows expose their resident ledger entry and Session event.
    * Without a registered reader every origin is omitted; with several, one acceptance suffices.
-   * A reader that throws fails the activity read.
+   * A reader that throws is treated as a rejection for that row only, so other rows and callers are unaffected.
+   * Readers run synchronously for every row of every activity read and must be cheap. A producer registers inside
+   * `ctx.effect()` so the disposer runs with its plugin.
    * @param reader - access check owned by the ledger producer.
    * @returns disposer that removes the reader.
    */
