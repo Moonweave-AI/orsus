@@ -1189,6 +1189,38 @@ export interface CotTranslationPreferences {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-cot-translation -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
+<a id="moonweaveaidsh-experimental-client-ui-home-inbox"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
+
+- `source`: [`packages/experimental/client-ui-home-inbox/src/home/controller.ts:49`](../packages/experimental/client-ui-home-inbox/src/home/controller.ts)
+
+```ts config-catalog
+/** Plugin configuration after defaults are applied. */
+export interface HomeControllerConfig {
+  /** Home page data tunables. */
+  readonly home: HomeConfig
+}
+
+/** Tunables of the Home page data, set under `home` in the plugin configuration. */
+export interface HomeConfig {
+  /** Tasks due within this many hours, and overdue tasks, count as due. */
+  dueWindowHours: number
+  /** Most due tasks returned. */
+  dueTaskLimit: number
+  /** Most awaiting items returned; `awaitingTotal` still counts all. */
+  awaitingLimit: number
+  /** Most inbox items read per scan of the viewer's inbox; older items are not considered. */
+  inboxScanLimit: number
+  /** Most duty ledger records read per resident for today's activations and cost. */
+  ledgerReadLimit: number
+  /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
+  budgetNearPercent: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp -->
 <a id="moonweaveaidsh-experimental-computer-use-cua-driver-mcp"></a>
 
