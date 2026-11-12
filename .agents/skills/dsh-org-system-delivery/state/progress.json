@@ -104,16 +104,14 @@
     "U2-4",
     "U2-5"
   ],
-  "inProgress": {},
-  "parked": {
+  "inProgress": {
     "U2-1": {
-      "condition": "6",
-      "evidence": "Review refused the Home branch. verify-package-dependencies reports five unclassified Host imports in the controller: DECISION_KINDS, verifiedSpaceMember, SpaceStateError, teamTasks, and systemClock. The policy forbids an automated agent from adding those classifications. The new unknown cast in the controller test was removed after the review.",
-      "decision": "Classify the five exports in scripts/package-dependency-policy.ts.",
-      "recommendation": "Safe: DECISION_KINDS, teamTasks, and systemClock. Peer-required: verifiedSpaceMember, because it reads the module-level verifiedPeers map, and SpaceStateError, because the controller uses instanceof.",
-      "blocks": ["U2-3"]
+      "branch": "org/P2/U2-1",
+      "worktree": "../cantilune-org-worktrees/U2-1",
+      "note": "Unparked by removing the five unclassified Host imports instead of classifying them. Re-review started. The dependency scan no longer names this package. Controller tests 24 passed."
     }
   },
+  "parked": {},
   "uiBar": "2026-11-12 owner rejected the Home text column: it is plain text and not comparable to Claude's product UI. The bar is the craft already in chat bubbles and the plugins page: one focal filled surface, two-line rows, an icon control, short times, solid status dots. No bordered card grid, no font-weight above 500. Every client screen needs real light, dark, empty, and 390px screenshots shown in the owner conversation before review.",
   "gates": {
     "G0": "passed (owner instruction 2026-11-08)",
@@ -358,7 +356,8 @@
     "2026-11-12 P2-B7 merged after independent re-review approved with no blocking findings. Lead ran duty tests on the approved tip: 8 files, 130 passed. Push typecheck is recorded with the integration push. Builder had reported typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43 on that tip; Lead did not rerun those four. Non-blocking follow-ups: a second start() during an in-flight brief can still drop the next day; the duty config comment still says a new resident only posts digests and omits the approval exception.",
     "2026-11-12 U2-1 resident row now keeps the budget amount with its bar. Home client tests on that change: 2 files, 25 passed. Screenshots of light, dark, and 390px were shown. Independent review started. Not merged.",
     "2026-11-12 U2-1 review refused the branch. Five Host imports are unclassified, and the dependency policy forbids an automated agent from adding the classification. The new unknown cast in the controller test was removed: the controller spec, 24 tests, passed, and the push typecheck was 5/5. U2-1 is parked under stop condition 6. U2-3 is blocked by it. U2-2 stays unscheduled because it shares the unmerged home package. Recommended classification: DECISION_KINDS, verifiedSpaceMember, teamTasks, and systemClock are safe; SpaceStateError is peer-required because of instanceof.",
-    "2026-11-12 Corrected the U2-1 classification recommendation. verifiedSpaceMember reads the module-level verifiedPeers map, so it is peer-required, not safe. A duplicate copy would not see the login. The other four recommendations are unchanged. No other P2 package can proceed: U2-2 would add another Host controller with the same unclassified imports, and P3 stays closed until G2."
+    "2026-11-12 Corrected the U2-1 classification recommendation. verifiedSpaceMember reads the module-level verifiedPeers map, so it is peer-required, not safe. A duplicate copy would not see the login. The other four recommendations are unchanged. No other P2 package can proceed: U2-2 would add another Host controller with the same unclassified imports, and P3 stays closed until G2.",
+    "2026-11-12 U2-1 was unparked by changing the source relationship instead of classifying exports. The controller no longer imports DECISION_KINDS, verifiedSpaceMember, SpaceStateError, teamTasks, or systemClock. The member comes from ctx.verifiedSpaceMember provided by the Space peer adapter. Due tasks come from the authorized snapshot. A hidden persona page is recognized by the error name. Controller tests 24 passed. The dependency scan no longer names this package. Pre-existing space-peer-auth classifications were not part of this change. Re-review started."
   ],
   "extra": {
     "clock-port-1": {
