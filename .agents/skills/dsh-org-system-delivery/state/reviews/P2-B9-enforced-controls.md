@@ -7,3 +7,5 @@ Give each effect one durable owner. Resident owns freezing the exact bound threa
 Human Inbox accepts an attributed system alert for the Watchdog incident id. Resident incidents use current authorized charter escalation recipients. A Host-wide incident uses explicitly configured authorized operators. Incident delivery is idempotent and a retry cannot duplicate its inbox item. Keep the incident if delivery fails and report it as pending. A control acknowledges success only after its owner confirms durable enforcement or delivery.
 
 Acceptance covers concurrent control or revocation, stale observations, pending input retention, restart and plugin loss, and a real unread alert for an authorized human. Budget enforcement remains dependent on actual measurement-time cost records.
+
+The owner approved this scope on 2026-11-10.

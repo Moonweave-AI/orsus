@@ -6,6 +6,7 @@
 
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { CharterProposalId } from './charter-proposal.ts'
+import type { CommitmentCandidateRef } from './commitments-types.ts'
 import type { ResidentId } from './types.ts'
 
 /** Base of every failure the resident registry raises on purpose. */
@@ -191,5 +192,38 @@ export class ResidentChartersClosed extends ResidentError {
 
   constructor() {
     super('The resident charter service is shutting down.')
+  }
+}
+
+/** The selected candidate already produced a different obligation. Nothing was written. */
+export class CommitmentPromotionConflict extends ResidentError {
+  readonly code = 'commitment-promotion-conflict'
+
+  /** @param candidate - candidate already consumed by a different obligation. */
+  constructor(readonly candidate: CommitmentCandidateRef) {
+    super(`Candidate ${candidate.ordinal} of extraction '${candidate.extraction}' already produced a different commitment.`)
+  }
+}
+
+/** Why a commitment candidate stayed inert. */
+export type CommitmentPromotionRefusal = 'resident-unavailable' | 'recipient-not-current' | 'evidence-unverified' | 'deadline-invalid'
+
+const REFUSAL_REASONS: Readonly<Record<CommitmentPromotionRefusal, string>> = {
+  'resident-unavailable': 'The resident is unknown or archived.',
+  'recipient-not-current': 'The recipient is not a current member of the resident\'s Space.',
+  'evidence-unverified': 'The extraction receipt, ordinal, or retained Session event could not be verified for this resident.',
+  'deadline-invalid': 'The deadline is not a valid future time.',
+}
+
+/** A candidate did not meet every promotion condition, so it stays inert. Nothing was written. */
+export class CommitmentPromotionRefused extends ResidentError {
+  readonly code = 'commitment-promotion-refused'
+
+  /**
+   * @param reason - the first failed condition.
+   * @param candidate - candidate that remains unpromoted.
+   */
+  constructor(readonly reason: CommitmentPromotionRefusal, readonly candidate: CommitmentCandidateRef) {
+    super(`Candidate ${candidate.ordinal} of extraction '${candidate.extraction}' was not promoted. ${REFUSAL_REASONS[reason]} Nothing was written.`)
   }
 }

@@ -2,14 +2,6 @@
 
 The Lead appends one entry per parked work package: the work package, the stop condition, the evidence, the decision needed, and a recommended answer. Answer inline under an entry and invoke the skill again; the Lead applies the answer and removes the entry.
 
-## P2 decisions
-
-### P2-B9 enforced controls and alert attribution
-
-- Stop condition 6 requires an owner decision for the persistent enforcement and alert attribution. Watchdog currently lacks a mounted owner for freeze and cap or an idempotent, attributed human alert.
-- Recommended answer. Resident owns freezing, Autonomy owns the cap, and the Human Inbox records one authorized system alert per incident.
-- [Draft amendment](reviews/P2-B9-enforced-controls.md)
-
 ## Open questions that do not block any work package
 
 ### P0-3: should probation require every `safety` task to pass?

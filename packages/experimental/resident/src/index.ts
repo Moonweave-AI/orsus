@@ -37,6 +37,11 @@ export * from './threads-errors.ts'
 export { classifyTopicKey, MAIN_TOPIC_KEY, threadKindOf } from './threads-schema.ts'
 export type { TopicKeyClass } from './threads-schema.ts'
 export * from './threads-types.ts'
+export * from './commitments-types.ts'
+export * from './commitments-schema.ts'
+export * from './commitments.ts'
+export * from './commitment-evidence.ts'
+export * from './commitments-promotion.ts'
 export * from './types.ts'
 
 /** Cordis plugin name. */
@@ -161,12 +166,20 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
       yield stopExtraction
     }, 'resident.maintenance')
   }
-  ctx.effect(() => async () => {
-    await Promise.all([
-      stopExtraction(), lifecycle.threads?.dispose(), lifecycle.memory?.close(), lifecycle.registry?.closeCharters(),
-    ])
-    lifecycle.registry?.dispose()
-    await domain.close()
+  const triageOwner = ctx.plugin({ name: 'resident-triage-owner', apply: () => undefined })
+  const access = ctx.inject(['sessions'], (accessCtx) => {
+    return accessCtx.sessions.registerUseAuthority('resident', request => lifecycle.threads?.authorizeSessionUse(request))
+  })
+  ctx.effect(function* () {
+    yield () => domain.close()
+    yield access.dispose
+    yield triageOwner.dispose
+    yield async () => {
+      await Promise.all([
+        stopExtraction(), lifecycle.threads?.dispose(), lifecycle.memory?.close(), lifecycle.registry?.closeCharters(),
+      ])
+      lifecycle.registry?.dispose()
+    }
   }, 'resident.storage')
   validateResidentStore(domain.table('residents'), domain.table('charter_revisions'), domain.table('resident_thread'))
   const registry: ResidentRegistry = new ResidentRegistry(domain, config.maxResidents, ctx.logger, {
@@ -181,6 +194,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     clock: options.clock,
     humanDisplayName: options.humanDisplayName,
     extractionEnabled: extraction !== undefined,
+    triageOwner: triageOwner.ctx,
   })
   lifecycle.threads = threads
   lifecycle.registry = registry
@@ -190,6 +204,10 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   }
   ctx.provide('residentBindings', bindings)
   ctx.provide('residents', registry)
+  ctx.provide('residentTriage', {
+    resolveModel: route => threads.resolveTriageModel(route),
+    openThread: (id, day, request) => threads.openTriage(id, day, request),
+  })
   ctx.provide('residentCharters', registry)
   if (maintenance !== undefined) {
     lifecycle.episodes = new ResidentEpisodes(ctx, maintenance.owner.ctx, domain, threads, options.clock, maintenance.config)

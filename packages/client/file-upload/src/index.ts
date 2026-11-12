@@ -54,7 +54,7 @@ class PromptFileBindingGuard implements PromptFileBinding {
 
 /** Host service owning upload storage and receipts keyed by each receiving Agent's exact Session. */
 export class FileUploads extends TypertRemoteService {
-  static inject = ['agents', 'attachments', 'commands', 'connection']
+  static inject = ['agents', 'attachments', 'commands', 'connection', 'sessions']
 
   private readonly stagedFiles = new WeakMap<Session, Map<FileUploadReceiptId, StagedFileUpload>>()
   private agentResolver: AgentResolver | undefined
@@ -199,6 +199,7 @@ export class FileUploads extends TypertRemoteService {
         { sessionId: agent.id },
       )
     }
+    this.assertOrdinaryAgent(agent)
     let staged = this.stagedFiles.get(agent.session)
     if (staged === undefined) {
       staged = new Map()
@@ -220,6 +221,8 @@ export class FileUploads extends TypertRemoteService {
   }
 
   private assertOrdinaryAgent(agent: Agent): void {
+    const denied = this.ctx.sessions.checkUse(agent.id, 'open')
+    if (denied !== undefined) throw new RemoteError('gateway/bad-request', denied.message, {}, { cause: denied })
     if (agent.session.header.origin === 'subagent') {
       throw new RemoteError(
         'subagent/attachment-invalid' as never,
