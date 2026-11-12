@@ -1,0 +1,26 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/index.ts",
+    "src/home/controller.ts",
+    "src/home/types.ts"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../core/agent" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/time" },
+    { "path": "../../workspace/space" },
+    { "path": "../duty" },
+    { "path": "../human-inbox" },
+    { "path": "../resident" },
+    { "path": "../space-peer-auth/tsconfig.host.json" }
+  ]
+}

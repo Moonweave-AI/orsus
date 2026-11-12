@@ -1,0 +1,81 @@
+/** Home page Web dictionaries. */
+
+/** Locale namespace owned by the Home page. */
+export const NS = 'home'
+
+/** Simplified Chinese dictionary and key source. */
+export const zh = {
+  'panel': '首页',
+  'pluginSummary': '查看今天的任务、待你决定的事项、最新简报和智能体状态。',
+  'page.loading': '正在加载首页',
+  'page.retry': '重试',
+  'page.refresh': '刷新',
+  'today.empty': '没有到期的任务，也没有等你决定的事项',
+  'today.overdue': '已逾期',
+  'today.due': '{time} 到期',
+  'today.awaitingMore': '还有 {count} 项，请在收件箱中查看',
+  'today.awaitingFrom': '来自 {from}',
+  'kind.task': '任务',
+  'kind.approval': '审批',
+  'kind.draft': '草稿',
+  'kind.requisition': '编制申请',
+  'kind.proposal': '方案',
+  'brief.title': '晨间简报',
+  'brief.empty': '还没有简报',
+  'brief.unread': '未读',
+  'brief.posted': '发布于 {time}',
+  'agents.title': '智能体',
+  'agents.empty': '没有你可以查看的智能体',
+  'agents.heartbeat.running': '运行中',
+  'agents.heartbeat.idle': '空闲',
+  'agents.heartbeat.warning': '需要关注',
+  'agents.warning.paused': '已暂停',
+  'agents.warning.budget-exceeded': '已超支',
+  'agents.warning.budget-near': '将超支',
+  'budget.label': '今日预算',
+  'budget.used': '{spent}/{limit}',
+  'budget.usedOnly': '{spent}',
+  'budget.tokens': '{limit}',
+  'error.unauthenticated': '请先以空间成员身份登录',
+  'error.generic': '无法加载首页，请稍后重试',
+} satisfies Record<string, string>
+
+/** Home page locale key union. */
+export type HomeKey = keyof typeof zh
+
+/** English dictionary checked against the Chinese key set. */
+export const en = {
+  'panel': 'Home',
+  'pluginSummary': 'See today\'s tasks, decisions waiting for you, the latest brief, and agent status.',
+  'page.loading': 'Loading Home',
+  'page.retry': 'Retry',
+  'page.refresh': 'Refresh',
+  'today.empty': 'Nothing is due, and nothing is waiting for your decision.',
+  'today.overdue': 'Overdue',
+  'today.due': 'Due {time}',
+  'today.awaitingMore': '{count} more in the Inbox',
+  'today.awaitingFrom': 'From {from}',
+  'kind.task': 'Task',
+  'kind.approval': 'Approval',
+  'kind.draft': 'Draft',
+  'kind.requisition': 'Requisition',
+  'kind.proposal': 'Proposal',
+  'brief.title': 'Morning brief',
+  'brief.empty': 'No brief yet.',
+  'brief.unread': 'Unread',
+  'brief.posted': 'Posted {time}',
+  'agents.title': 'Agents',
+  'agents.empty': 'No agents you can view.',
+  'agents.heartbeat.running': 'Running',
+  'agents.heartbeat.idle': 'Idle',
+  'agents.heartbeat.warning': 'Needs attention',
+  'agents.warning.paused': 'Paused',
+  'agents.warning.budget-exceeded': 'Over budget',
+  'agents.warning.budget-near': 'Near budget',
+  'budget.label': 'Budget today',
+  'budget.used': '{spent}/{limit}',
+  'budget.usedOnly': '{spent}',
+  'budget.tokens': '{limit}',
+  'error.unauthenticated': 'Sign in as a Space member first.',
+  'error.generic': 'Could not load Home. Try again later',
+} satisfies Record<HomeKey, string>

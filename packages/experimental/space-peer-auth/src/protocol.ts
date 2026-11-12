@@ -14,7 +14,7 @@ export const residentProfileEndpoints = [
 export const spaceMemberSearchEndpoint = 'spaceMemberSearch/search'
 
 /** Exact unary routes that can carry a verified Space proof. */
-export const spacePeerUnaryEndpoints = [...residentProfileEndpoints, spaceMemberSearchEndpoint] as const
+export const spacePeerUnaryEndpoints = [...residentProfileEndpoints, spaceMemberSearchEndpoint, 'home/getToday'] as const
 
 /** Maximum query size measured in UTF-16 code units. */
 export const spaceMemberSearchQueryLimit = 500
