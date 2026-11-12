@@ -107,7 +107,7 @@
     "P2-B7": {
       "branch": "org/P2/P2-B7",
       "worktree": "../cantilune-org-worktrees/P2-B7",
-      "note": "Builder restarted 2026-11-12 on an unfinished worktree: interruption sources and tests are uncommitted."
+      "note": "Pushed on org/P2/P2-B7. Independent review started 2026-11-12. Builder gates reported: duty tests 129 passed at 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, doc-sync 43/43. Not merged. Host wiring of the gate is part of the review, not accepted yet."
     },
     "U2-1": {
       "branch": "org/P2/U2-1",
@@ -351,7 +351,8 @@
     "2026-11-12 Owner set a standing client UI bar. A screen is not done until it has been compared with top product frontends and revised until it holds up beside them. Home, Inbox, and Planner use ClickUp Home as the Agent Note product target, Linear list density, and Notion Home single-column hierarchy. A functional card grid, an invented palette, or a font weight above 500 is a blocking defect. The bar applies to U2-1 now and to every later client package. Already merged U2-4 and U2-5 are not reopened in this pass. Follow dsh-client-ui-ux, dsh-responsive-ui, and docs/web-styling.md.",
     "2026-11-12 Owner directed the run to continue at the current quality bar through P6, including U5-1, after each phase gate passes. Do not stop for phase-end approval. P3 stays closed until G2 passes, except the P2-Q1 trial may run while P3 proceeds. P2-B7 and U2-1 are still uncommitted with live builders. U2-2 waits until U2-1 commits the shared client-ui-home-inbox package files.",
     "2026-11-12 U2-1 returned the Home column redesign uncommitted. Focused client tests passed 55, verify-client-ui-i18n passed 1207 files, and the README translation pair was consistent. build:artifacts, typecheck, build:check, doc-sync, and the client catalog were not run. Lead authorized one extra path: add home/getToday to spacePeerUnaryEndpoints so a signed-in member can reach the controller. No other space-peer-auth behavior changes. GIF remains parked because ffmpeg is not installed. Sent the same builder back to merge, finish those gates, commit, and push. Not ready for review.",
-    "2026-11-12 Owner requires a real screenshot for every client design, not a prose description. Lead rendered the current Home component with the real theme CSS and sample data, in light, dark, empty, narrow, and signed-out failure. The pictures are not a passing design: budget amounts wrap onto a second line, times include seconds, the running state uses the page-load spinner, and the first-load failure sits at the top of a blank page. U2-1 was sent back to fix those before commit. Later client packages must attach the same four screenshots before review."
+    "2026-11-12 Owner requires a real screenshot for every client design, not a prose description. Lead rendered the current Home component with the real theme CSS and sample data, in light, dark, empty, narrow, and signed-out failure. The pictures are not a passing design: budget amounts wrap onto a second line, times include seconds, the running state uses the page-load spinner, and the first-load failure sits at the top of a blank page. U2-1 was sent back to fix those before commit. Later client packages must attach the same four screenshots before review.",
+    "2026-11-12 P2-B7 builder pushed org/P2/P2-B7. Builder reported duty tests 129 passed with 100% package coverage, typecheck 5/5, build:artifacts 7/7, build:check 2/2, and doc-sync 43/43. Independent review started. Not merged. The review must decide whether the gate has to run before a human inbox post inside this package."
   ],
   "extra": {
     "clock-port-1": {
