@@ -4,6 +4,13 @@ The Lead appends one entry per parked work package: the work package, the stop c
 
 ## Waiting
 
+### P3-B1: recording a bus_envelope Session snapshot would spend money
+
+- Work package: P3-B1. Stop condition 4, snapshot only.
+- Evidence: a new user/message source kind `bus_envelope` is persisted at the current Session format. `test:snapshot:record` is a live API recording. The keyless path only replays or refreshes an existing scenario, so it cannot write the first session for this source. TypeScript and Python SDK expected outputs that need that session are therefore missing.
+- Decision needed: authorize a live recording, or accept unit coverage and the persistence acknowledgement without a recorded session until a keyless authoring path exists.
+- Recommended answer: keep the recording parked. Do not treat a simulated log as the snapshot.
+
 ### P2-Q1: the 14-day trial would spend money
 
 - Work package: P2-Q1. Stop condition 4.

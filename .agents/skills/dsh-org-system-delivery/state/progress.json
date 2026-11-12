@@ -111,7 +111,7 @@
     "P3-B1": {
       "branch": "org/P3/P3-B1",
       "worktree": "../cantilune-org-worktrees/P3-B1",
-      "note": "Uncommitted. Host compiler later passed. Host aggregate still fails on bus_envelope SessionEvent typing and tool-agent-bus test types. Catalogs are uncommitted."
+      "note": "Pushed 0c1feeb4. Independent review started. Session snapshot recording stays parked: test:snapshot:record is a live API and would spend money."
     },
     "P3-B2": {
       "branch": "org/P3/P3-B2",
@@ -126,7 +126,7 @@
     "U3-3": {
       "branch": "org/P3/U3-3",
       "worktree": "../cantilune-org-worktrees/U3-3",
-      "note": "Gantt is pushed. The client catalog lists GanttView. Independent review started. GIF parked. Screenshots are not shown yet."
+      "note": "Review refused. Dark bars match the schedule fill, off-window arrows are dropped, and a failed due write still claims dates were kept. Fix started. GIF parked."
     }
   },
   "parked": {
@@ -400,7 +400,9 @@
     "2026-11-12 P3 code starts while P2-Q1 stays parked. The unit, snapshot, and adversarial checks passed. The trial cannot start without spend and an external send, so G2 is not marked passed and no trial result is invented. The protocol says the trial runs while later work continues and that its result is checked before G3. This run is authorized through P6 and cannot grant the spend, so waiting would stop the run. Started P3-B1, P3-B2, P3-B3, and U3-3. G3 stays closed. Veto inline to stop those branches.",
     "2026-11-12 U3-3 Gantt is pushed. The builder reported 30 Gantt and dispatch tests at 100% on the new files and the client entry, 61 list board and activity tests, verify-client-ui-i18n 1207 files, build:artifacts 7/7, and build:check 2/2. doc-sync failed on the client catalog and a summary that was then shortened. The Lead regenerated the client catalog, which added the GanttView occupant, verified that check, and pushed. Pre-push typecheck was 5/5. Independent review started. Screenshots are not shown yet. GIF remains parked. Not merged.",
     "2026-11-12 P3-B2 org is pushed at 2382bef5. Builder reported 15 tests at 100% package coverage, build:artifacts 7/7, build:check 2/2 after two test type fixes, and the config, Cordis, module, persistence, and graph catalogs. Independent review started. Not merged.",
-    "2026-11-12 P3-B3 budget is pushed at a1433f06. Builder reported 22 tests at 100% package coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Duty was not edited. Independent review started. Not merged. P3-B1 is still uncommitted: host aggregate fails on bus_envelope SessionEvent typing and tool-agent-bus tests; verify-package-dependencies named the pre-existing space-peer-auth imports; verify-no-unknown-casts named duty.spec.ts which is outside this package."
+    "2026-11-12 P3-B3 budget is pushed at a1433f06. Builder reported 22 tests at 100% package coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Duty was not edited. Independent review started. Not merged. P3-B1 is still uncommitted: host aggregate fails on bus_envelope SessionEvent typing and tool-agent-bus tests; verify-package-dependencies named the pre-existing space-peer-auth imports; verify-no-unknown-casts named duty.spec.ts which is outside this package.",
+    "2026-11-12 U3-3 review refused. Dark ordinary bars share the schedule fill, arrows whose ends leave the render window are dropped, and a failed due write still claims the previous dates are kept. Fix started. Not merged. GIF remains parked.",
+    "2026-11-12 P3-B1 bus is pushed at 0c1feeb4. Builder reported 4 files and 23 tests at 100% new source coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Independent review started. Session snapshot recording is not started because test:snapshot:record is a live API and would spend money. SDK expected outputs that need that recording are likewise deferred. Not merged."
   ],
   "extra": {
     "clock-port-1": {
