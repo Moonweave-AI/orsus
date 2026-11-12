@@ -109,7 +109,7 @@
     "U2-2": {
       "branch": "org/P2/U2-2",
       "worktree": "../cantilune-org-worktrees/U2-2",
-      "note": "Inbox page is pushed. Lead authorized adding inbox/list and inbox/decide to spacePeerUnaryEndpoints, the same ruling as home/getToday. That fix is in progress. Not ready for review until those routes are on the allowlist. GIF parked."
+      "note": "inbox/list and inbox/decide are on the unary allowlist. Independent review started. Screenshots of light, dark, empty, 390px, and signed-out were shown. GIF parked."
     }
   },
   "parked": {},
@@ -362,7 +362,8 @@
     "2026-11-12 U2-1 re-review blocked the handwritten due-task filter. It dropped done tasks whose acceptance is not current, and it kept verification tasks. The filter now derives review from the acceptance reason and skips verificationFor. Controller tests 24 passed. Re-review started.",
     "2026-11-12 U2-1 merged after the due-task re-review approved with no blocking findings. Lead ran the home package tests, 4 files and 57 passed, and verify-client-ui-i18n, 1207 files. Push typecheck is recorded with the integration push. GIF remains parked because ffmpeg is not installed. The page is not in the default Web profile until configuration enables it.",
     "2026-11-12 Started U2-2 on org/P2/U2-2 from the integration tip that contains the home package. It may edit inbox sources and the package index only. It must not add dependency classifications.",
-    "2026-11-12 U2-2 returned the inbox page. Builder reported 112 home-inbox tests passed, typecheck, build:artifacts, build:check, and doc-sync 43/43. The dependency scan did not name this package. Signed-in members cannot call the controller until inbox/list and inbox/decide are on the unary allowlist. Lead authorized those two routes only, the same ruling as home/getToday. Review waits for that fix. GIF remains parked."
+    "2026-11-12 U2-2 returned the inbox page. Builder reported 112 home-inbox tests passed, typecheck, build:artifacts, build:check, and doc-sync 43/43. The dependency scan did not name this package. Signed-in members cannot call the controller until inbox/list and inbox/decide are on the unary allowlist. Lead authorized those two routes only, the same ruling as home/getToday. Review waits for that fix. GIF remains parked.",
+    "2026-11-12 U2-2 added inbox/list and inbox/decide beside home/getToday. Builder reported inbox and space-peer-auth tests, 9 files and 133 passed, and typecheck passed. Lead showed light, dark, empty, 390px, and signed-out screenshots. Independent review started. Not merged. GIF remains parked."
   ],
   "extra": {
     "clock-port-1": {
