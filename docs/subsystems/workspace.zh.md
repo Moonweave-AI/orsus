@@ -2621,9 +2621,10 @@ async notifyTeamMember(spaceId: string, senderId: string, recipientId: string, p
  * @param action - stable operation name.
  * @param pageId - affected page, or null for member configuration.
  * @param detail - concrete operation details.
- * @param origin - resident ledger entry and Session event that caused an Agent action; readers see it only through a registered {@link ActivityOriginAccess}.
+ * @param origin - resident ledger entry and Session event that caused an Agent action;
+ *   readers see it only through a registered {@link ActivityOriginAccess}.
  */
-async recordTeamActivity(spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin): Promise<void>
+async recordTeamActivity( spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin, ): Promise<void>
 
 /**
  * Reserve one committed Send and reject reuse of its id with different message contents.
@@ -3470,7 +3471,8 @@ registerAcceptanceBaseline(resolver: TaskAcceptanceBaselineResolver): () => void
 
 /**
  * Register the read-time check that lets activity rows expose their resident ledger entry and Session event.
- * Without a registered reader every origin is omitted; with several, one acceptance suffices. A reader that throws fails the activity read.
+ * Without a registered reader every origin is omitted; with several, one acceptance suffices.
+ * A reader that throws fails the activity read.
  * @param reader - access check owned by the ledger producer.
  * @returns disposer that removes the reader.
  */

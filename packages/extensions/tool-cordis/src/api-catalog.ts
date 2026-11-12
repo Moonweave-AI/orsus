@@ -5105,7 +5105,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'spaceId', description: 'shared space.' }, { name: 'senderId', description: 'AI collaborator.' }, { name: 'recipientId', description: 'existing active human member.' }, { name: 'pageId', description: 'task or member page providing the discussion location.' }, { name: 'text', description: 'model-authored message text.' }],
       },
       {
-        signature: 'async recordTeamActivity(spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin): Promise<void>',
+        signature: 'async recordTeamActivity( spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin, ): Promise<void>',
         description: 'Record an operation after its owning implementation establishes the resulting state.',
         parameters: [{ name: 'spaceId', description: 'current space.' }, { name: 'actorId', description: 'principal performing the operation.' }, { name: 'action', description: 'stable operation name.' }, { name: 'pageId', description: 'affected page, or null for member configuration.' }, { name: 'detail', description: 'concrete operation details.' }, { name: 'origin', description: 'resident ledger entry and Session event that caused an Agent action; readers see it only through a registered {@link ActivityOriginAccess}.' }],
       },
