@@ -17,6 +17,7 @@ import {
   type FreezeThreadParams,
   type LowerAutonomyParams,
   type NotifyParams,
+  type RecordedAck,
   type PauseAdmissionsParams,
   type ResidentSpendRate,
   type WatchdogHostService,
@@ -109,19 +110,19 @@ export class WatchdogHostController extends TypertRemoteService {
   }
 
   /**
-   * Freeze a thread.
+   * Record a thread freeze request.
    * @param request - thread and reason.
-   * @returns acknowledgement.
+   * @returns a recorded-only acknowledgement.
    */
   @Remote('freezeThread')
-  async freezeThread(request: FreezeThreadParams): Promise<ControlAck> {
+  async freezeThread(request: FreezeThreadParams): Promise<RecordedAck> {
     this.requireWatchdog()
     return this.service.freezeThread(parseRequest(freezeThreadRequest, request))
   }
 
   /**
-   * Pause duty admissions.
-   * @param request - target and reason.
+   * Pause duty admissions for one resident.
+   * @param request - resident and reason.
    * @returns acknowledgement.
    */
   @Remote('pauseAdmissions')
@@ -133,21 +134,21 @@ export class WatchdogHostController extends TypertRemoteService {
   /**
    * Clamp a resident's autonomy to level 1.
    * @param request - resident and reason.
-   * @returns acknowledgement and effective level.
+   * @returns a recorded-only acknowledgement.
    */
   @Remote('lowerAutonomy')
-  async lowerAutonomy(request: LowerAutonomyParams): Promise<ControlAck & { level: 1 }> {
+  async lowerAutonomy(request: LowerAutonomyParams): Promise<RecordedAck> {
     this.requireWatchdog()
     return this.service.lowerAutonomy(parseRequest(lowerAutonomyRequest, request))
   }
 
   /**
-   * Record an incident and raise an alert.
+   * Store an incident and emit an alert event.
    * @param request - notification.
-   * @returns incident id.
+   * @returns a recorded-only acknowledgement with the incident id.
    */
   @Remote('notify')
-  async notify(request: NotifyParams): Promise<ControlAck & { incidentId: WatchdogIncidentId }> {
+  async notify(request: NotifyParams): Promise<RecordedAck & { incidentId: WatchdogIncidentId }> {
     this.requireWatchdog()
     return this.service.notify(parseRequest(notifyRequest, request))
   }

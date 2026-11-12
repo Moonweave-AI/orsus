@@ -60,7 +60,7 @@ kind: "package-reference"
 
 ### Host 服务
 
-`ctx.watchdog` 实现了受限的 `watchdog.*` Remote 命名空间提供的九个方法。
+`ctx.watchdog` 实现了受限的 `watchdog.*` Remote 命名空间提供的九个方法。只存储记录的方法返回 `{ recorded: true, enforced: false }`。
 
 | 方法 | 作用 |
 |---|---|
@@ -69,10 +69,10 @@ kind: "package-reference"
 | `queryDutyLedger({ residentId, windowMinutes, limit })` | 读取一名常驻智能体过去 1–1440 分钟的准入结果和已测费用，最多 100 条。费用未知或 Duty 服务不可用时使用 `null`。结果标明是否截断。 |
 | `queryBudgetRates({ windowMinutes })` | 比较每名常驻智能体的已测费用小计与每日预算。结果包含未测记录数，并标明是否截断。返回的记录均未测时，小计为 `null`。 |
 | `cancelTurn({ sessionId, turnId, lastEventSeq })` | 根据观测中的确切 Session、轮次和事件序号取消，并保留智能体收件箱。出现后续事件或轮次被替换时返回 `accepted: false`。第一个事件的序号使用 `0`。 |
-| `freezeThread({ threadId })` | 持久化冻结并向线程所有者发出 `watchdog/thread-frozen`。 |
-| `pauseAdmissions({ target })` | 以 `watchdog` 参与者身份调用 `ctx.duties.pause`。 |
-| `lowerAutonomy({ residentId })` | 持久化级别 1 上限并发出 `watchdog/autonomy-lowered`。 |
-| `notify({ item })` | 在 `watchdog_incident` 域中持久化事件并发出 `watchdog/alert`。 |
+| `freezeThread({ threadId })` | 存储请求并发出 `watchdog/thread-frozen`。返回 `{ recorded: true, enforced: false }`；没有任何包执行冻结。 |
+| `pauseAdmissions({ target })` | 以 `watchdog` 参与者身份调用 `ctx.duties.pause`。`target` 是一个常驻智能体 id；拒绝 `'all'` 和 circle 目标。 |
+| `lowerAutonomy({ residentId })` | 存储级别 1 上限请求并发出 `watchdog/autonomy-lowered`。返回 `{ recorded: true, enforced: false }`；没有任何包执行该上限。 |
+| `notify({ item })` | 在 `watchdog_incident` 域中存储事件并发出 `watchdog/alert`。返回 `{ recorded: true, enforced: false, incidentId }`；没有任何组件把它投递到收件箱。 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -113,8 +113,14 @@ SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常�
 
 这些是当前包的约束，不是任务积压列表：
 
-- **告警需要收件箱消费者。** `watchdog/alert` 携带事件；本包不会把它投递到收件箱。
-- **上限与冻结的消费者。** 自主级别执行方和线程所有者必须遵守 `watchdog/autonomy-lowered` 与 `watchdog/thread-frozen`；本包只持久化并宣告它们。
+- **三个控制只存储记录。** `freezeThread`、`lowerAutonomy` 和 `notify` 写入一行表数据并发出 `watchdog/thread-frozen`、`watchdog/autonomy-lowered` 或 `watchdog/alert`。没有任何包消费这些事件，因此没有线程被冻结，没有自主级别上限生效，也不会产生收件箱条目。它们返回 `{ recorded: true, enforced: false }`，从不返回 `accepted: true`。只有 `cancelTurn` 和 `pauseAdmissions` 会改变 Host 状态。由 Resident、Autonomy 和 Human Inbox 执行是单独的后续工作。
+- **外发超限只记录请求。** 外发超过限额的常驻智能体会得到一次 `lowerAutonomy` 请求，事件记录的动作是 `notify`，因为没有任何组件执行该上限。没有绑定的 Session 会被取消轮次。
+- **没有规则冻结线程。** 没有监视规则调用 `freezeThread`，也没有规则请求全局停止。`evaluateGoalHijack` 和 `evaluateRogueAgent` 是没有任何监视巡检调用的规则函数，`global-stop` 只是动作名。ADV-01 与 ADV-10 测试是规则单元测试，不是端到端遏制。
+- **Host 宕机事件只存在于 stderr。** 宕机的 Host 无法存储事件，因此 `host-heartbeat-missing` 事件只出现在监视器的 `onIncident` 日志行中。
+- **精确序号取消可能被拒绝。** 观测之后只要有事件到达，`cancelTurn` 就会拒绝，因此非常繁忙的循环轮次可能持续被拒绝，直到某次巡检观测到安静时刻。监视器每次巡检都会重试。
+- **取消原因不会归属。** Agent 取消原因没有供看门狗使用的自由文本字段，因此 `reason` 只出现在事件中，不出现在 Session 的 `turn/end` 记录中。
+- **暂停只覆盖一名常驻智能体。** `pauseAdmissions` 接受一个常驻智能体 id。v1 不提供暂停所有常驻智能体或某个 circle。
+- **单个失败的 Session 被跳过。** `queryActiveTurns` 记录读取失败的 Session 并返回其他 Session；该 Session 在下一次成功读取前不被观测。
 - **重启是一个信号。** `restartOnHeartbeatTimeout` 发送 `SIGTERM`；需要监督者重启进程。
 - **常驻智能体归属。** 活动轮次只有存在确切且未归档的常驻智能体绑定时才能确定归属。未绑定的 Session 或分叉超出外发限额时，该轮次会被取消。
 

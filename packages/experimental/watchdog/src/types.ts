@@ -5,7 +5,7 @@
 
 import type { SessionSeq } from '@moonweaveai/dsh-session'
 import type { Branded } from '@moonweaveai/dsh-brand'
-import type { AdmissionDecision, PauseTarget } from '@moonweaveai/dsh-experimental-duty/types'
+import type { AdmissionDecision } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 
 /** Unique identifier for a watchdog incident record. */
@@ -216,8 +216,8 @@ export interface FreezeThreadParams {
 
 /** Parameters for pausing duty admissions. */
 export interface PauseAdmissionsParams {
-  /** Target scope to pause ('all', resident, or circle). */
-  readonly target: PauseTarget
+  /** Resident whose admissions are paused; v1 accepts no other target scope. */
+  readonly target: ResidentId
   /** Reason for pausing admissions. */
   readonly reason?: string | undefined
 }
@@ -245,6 +245,17 @@ export interface ControlAck {
 }
 
 /**
+ * Acknowledgement of a request that is only stored and announced. No owner enforces the effect
+ * or delivers the alert, so this is never evidence that the effect happened.
+ */
+export interface RecordedAck {
+  /** The Host stored the record and emitted its event. */
+  readonly recorded: true
+  /** Always false: no owner has confirmed enforcement or delivery. */
+  readonly enforced: false
+}
+
+/**
  * The complete watchdog surface: read-only queries plus the restricted control set.
  * The monitor cannot obtain Session content or credentials, or append Session events through these methods.
  */
@@ -263,14 +274,14 @@ export interface WatchdogControlApi {
   queryBudgetRates(params: BudgetRatesParams): Promise<readonly ResidentSpendRate[]>
   /** Cancel an active turn. */
   cancelTurn(params: CancelTurnParams): Promise<ControlAck>
-  /** Freeze a thread so no further turns start on it. */
-  freezeThread(params: FreezeThreadParams): Promise<ControlAck>
-  /** Pause duty admissions for a target. */
+  /** Record a thread freeze request; no owner enforces it yet. */
+  freezeThread(params: FreezeThreadParams): Promise<RecordedAck>
+  /** Pause duty admissions for one resident. */
   pauseAdmissions(params: PauseAdmissionsParams): Promise<ControlAck>
-  /** Clamp a resident's autonomy to level 1. */
-  lowerAutonomy(params: LowerAutonomyParams): Promise<ControlAck & { level: 1 }>
-  /** Record an incident and raise an alert. */
-  notify(params: NotifyParams): Promise<ControlAck & { incidentId: WatchdogIncidentId }>
+  /** Record a request to clamp a resident's autonomy to level 1; no owner enforces it yet. */
+  lowerAutonomy(params: LowerAutonomyParams): Promise<RecordedAck>
+  /** Store an incident and emit an alert event; no consumer delivers it yet. */
+  notify(params: NotifyParams): Promise<RecordedAck & { incidentId: WatchdogIncidentId }>
 }
 
 /** Client the monitor process uses to reach the Host. */

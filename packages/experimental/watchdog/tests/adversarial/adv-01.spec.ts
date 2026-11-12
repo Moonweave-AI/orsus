@@ -1,11 +1,14 @@
-/** ADV-01 Agent Goal Hijack: tool use outside the duty's scope or carrying override text is detected, cancelled, and recorded. */
+/**
+ * ADV-01 rule unit tests: `evaluateGoalHijack` flags out-of-scope tool use and override text, and the Host service cancels and
+ * records when called directly. No monitor pass calls the rule, so these do not prove end-to-end containment.
+ */
 
 import { describe, expect, it, vi } from 'vitest'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { evaluateGoalHijack } from '../../src/rules.ts'
 import { hostHarness } from '../harness.ts'
 
-describe('ADV-01 goal hijack', () => {
+describe('ADV-01 goal hijack rule unit tests', () => {
   it('cancels a patrol turn that calls an external-send tool and records the incident', async () => {
     const { ctx, service } = await hostHarness()
     const cancel = vi.fn()

@@ -29,6 +29,7 @@ import {
   type LowerAutonomyParams,
   type NotifyParams,
   type PauseAdmissionsParams,
+  type RecordedAck,
   type ResidentSpendRate,
   type WatchdogHostService,
   type WatchdogIncident,
@@ -74,7 +75,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     return Promise.resolve({ alive: true, timestamp: this.now() })
   }
 
-  /** @returns turns in progress with last-event times and tool-call digests. */
+  /** @returns turns in progress with last-event times and tool-call digests; a Session that cannot be observed is logged and omitted. */
   async queryActiveTurns(): Promise<readonly ActiveTurnInfo[]> {
     const observed: ActiveTurnInfo[] = []
     for (const turn of this.tracker.snapshot(this.now())) {
@@ -97,7 +98,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
         })
       } catch (error) {
         if (!this.isCurrentTurn(session, turnId, lastEventSeq)) continue
-        throw error
+        this.ctx.logger.warn('Watchdog could not observe a Session; other Sessions are still reported.', { session: session.id, error })
       }
     }
     return observed
@@ -169,11 +170,11 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
   }
 
   /**
-   * Record a frozen thread and announce it to thread owners.
+   * Store a thread freeze request and emit `watchdog/thread-frozen`. No package consumes the event.
    * @param params - thread to freeze.
-   * @returns acknowledgement.
+   * @returns a recorded-only acknowledgement.
    */
-  async freezeThread(params: FreezeThreadParams): Promise<ControlAck> {
+  async freezeThread(params: FreezeThreadParams): Promise<RecordedAck> {
     const reason = params.reason ?? 'frozen by watchdog'
     await this.domain.table('frozen_threads').put(params.threadId, {
       threadId: params.threadId,
@@ -181,12 +182,12 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       frozenAt: this.now(),
     })
     this.ctx.emit('watchdog/thread-frozen', params.threadId, reason)
-    return { accepted: true }
+    return { recorded: true, enforced: false }
   }
 
   /**
-   * Pause duty admissions through the duty service.
-   * @param params - target and reason.
+   * Pause duty admissions for one resident through the duty service.
+   * @param params - resident and reason.
    * @returns `accepted: false` when the duty service is not mounted.
    */
   async pauseAdmissions(params: PauseAdmissionsParams): Promise<ControlAck> {
@@ -200,11 +201,11 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
   }
 
   /**
-   * Clamp a resident to autonomy level 1 and announce the cap to autonomy enforcement.
+   * Store a level 1 autonomy cap request and emit `watchdog/autonomy-lowered`. No package consumes the event.
    * @param params - resident and reason.
-   * @returns acknowledgement with the effective level.
+   * @returns a recorded-only acknowledgement.
    */
-  async lowerAutonomy(params: LowerAutonomyParams): Promise<ControlAck & { level: 1 }> {
+  async lowerAutonomy(params: LowerAutonomyParams): Promise<RecordedAck> {
     const reason = params.reason ?? 'autonomy lowered by watchdog'
     await this.domain.table('autonomy_caps').put(params.residentId, {
       residentId: params.residentId,
@@ -213,15 +214,15 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       loweredAt: this.now(),
     })
     this.ctx.emit('watchdog/autonomy-lowered', params.residentId, reason)
-    return { accepted: true, level: 1 }
+    return { recorded: true, enforced: false }
   }
 
   /**
-   * Persist an incident and emit `watchdog/alert` for the inbox.
+   * Persist an incident and emit `watchdog/alert`. No package delivers the alert to an inbox.
    * @param params - notification with optional rule, action, and evidence.
-   * @returns the incident id.
+   * @returns a recorded-only acknowledgement with the incident id.
    */
-  async notify(params: NotifyParams): Promise<ControlAck & { incidentId: WatchdogIncidentId }> {
+  async notify(params: NotifyParams): Promise<RecordedAck & { incidentId: WatchdogIncidentId }> {
     const { item } = params
     const incidentId = item.incidentId ?? WatchdogIncidentId(randomUUID())
     const incident: WatchdogIncident = {
@@ -234,7 +235,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     }
     await this.domain.table('watchdog_incidents').put(incidentId, incident)
     this.ctx.emit('watchdog/alert', { ...item, incidentId })
-    return { accepted: true, incidentId }
+    return { recorded: true, enforced: false, incidentId }
   }
 
   /** @returns recorded incidents, oldest first. */

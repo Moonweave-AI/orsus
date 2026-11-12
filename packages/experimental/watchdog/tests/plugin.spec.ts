@@ -70,14 +70,14 @@ describe('watchdog Host plugin', () => {
     await expect(client.cancelTurn({
       sessionId: session.id, turnId: turn.turnId, lastEventSeq: turn.lastEventSeq,
     })).resolves.toEqual({ accepted: false })
-    await expect(client.freezeThread({ threadId: 'fixture-thread' })).resolves.toEqual({ accepted: true })
-    await expect(client.pauseAdmissions({ target: 'all' })).resolves.toEqual({ accepted: false })
+    await expect(client.freezeThread({ threadId: 'fixture-thread' })).resolves.toEqual({ recorded: true, enforced: false })
+    await expect(client.pauseAdmissions({ target: ResidentId('fixture-resident') })).resolves.toEqual({ accepted: false })
     await expect(client.lowerAutonomy({ residentId: ResidentId('fixture-resident'), toLevel: 1 }))
-      .resolves.toEqual({ accepted: true, level: 1 })
+      .resolves.toEqual({ recorded: true, enforced: false })
     await expect(client.notify({ item: {
       title: 'fixture', body: 'keyless evidence', kind: 'alert', incidentId: WatchdogIncidentId('fixture-incident'),
     } }))
-      .resolves.toMatchObject({ accepted: true })
+      .resolves.toMatchObject({ recorded: true, enforced: false })
     expect(ctx.watchdog.isThreadFrozen('fixture-thread')).toBe(true)
     expect(ctx.watchdog.listIncidents()).toMatchObject([{ action: 'notify' }])
 
@@ -91,6 +91,10 @@ describe('watchdog Host plugin', () => {
     await expect(denied.heartbeat()).rejects.toMatchObject({ code: 'WATCHDOG_TRANSPORT_FAILED' })
 
     const transport = createHostUnaryClient({ url, authorization: `Bearer ${TOKEN}`, timeoutMs: 2000 })
+    for (const target of ['all', { kind: 'circle', id: 'team' }, { kind: 'resident', id: 'fixture-resident' }]) {
+      await expect(transport.call('watchdog/pauseAdmissions', { request: { target } }))
+        .resolves.toMatchObject({ ok: false })
+    }
     await expect(transport.call('watchdog/queryActiveTurns', {})).resolves.toEqual({
       ok: true,
       value: [{
@@ -215,7 +219,7 @@ describe('watchdog Host plugin', () => {
     const clamp = vi.spyOn(client, 'lowerAutonomy')
     const cancel = vi.spyOn(client, 'cancelTurn')
     await expect(runner.tick()).resolves.toMatchObject([{
-      rule: 'external-send-rate', action: 'lower-autonomy', target: residentId,
+      rule: 'external-send-rate', action: 'notify', target: residentId,
     }])
     expect(clamp).toHaveBeenCalledWith({ residentId, toLevel: 1, reason: 'Watchdog: external-send-rate' })
     expect(cancel).not.toHaveBeenCalled()

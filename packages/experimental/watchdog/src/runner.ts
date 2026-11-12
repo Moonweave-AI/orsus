@@ -15,7 +15,7 @@ import {
   type TargetedRuleResult,
 } from './rules.ts'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ActiveTurnInfo, ControlAck, WatchdogHostClient, WatchdogNotificationItem } from './types.ts'
+import type { ActiveTurnInfo, ControlAck, RecordedAck, WatchdogHostClient, WatchdogNotificationItem } from './types.ts'
 
 function turnKey(turn: ActiveTurnInfo): string {
   return turn.turnId
@@ -132,7 +132,10 @@ export class WatchdogRunner {
         const result: TargetedRuleResult = residentId === undefined
           ? { ...sends, action: 'cancel-turn', target: turn.sessionId }
           : { ...sends, target: residentId }
-        await this.intervene(turn, result, 'External sends above rate limit', tripped, () => residentId === undefined
+        const title = residentId === undefined
+          ? 'External sends above rate limit'
+          : 'External sends above rate limit; autonomy cap recorded, not enforced'
+        await this.intervene(turn, result, title, tripped, () => residentId === undefined
           ? this.cancelRequest(turn, result)
           : this.client.lowerAutonomy({ residentId, toLevel: 1, reason: `Watchdog: ${sends.rule}` }))
       }
@@ -150,14 +153,16 @@ export class WatchdogRunner {
     result: TargetedRuleResult,
     title: string,
     tripped: RuleEvaluationResult[],
-    request: () => Promise<ControlAck>,
+    request: () => Promise<ControlAck | RecordedAck>,
   ): Promise<void> {
     const rules = this.handledTurns.get(turnKey(turn)) ?? new Set<string>()
     if (rules.has(result.rule)) return
-    if ((await this.guarded(request))?.accepted !== true) return
+    const ack = await this.guarded(request)
+    if (ack === undefined || ('accepted' in ack && !ack.accepted)) return
     rules.add(result.rule)
     this.handledTurns.set(turnKey(turn), rules)
-    await this.record(result, title, tripped)
+    // A recorded-only request had no effect, so the incident must not claim the remediation.
+    await this.record('recorded' in ack ? { ...result, action: 'notify' } : result, title, tripped)
   }
 
   private async checkSpend(tripped: RuleEvaluationResult[]): Promise<void> {

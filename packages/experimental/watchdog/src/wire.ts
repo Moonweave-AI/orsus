@@ -23,16 +23,12 @@ import {
 } from './types.ts'
 
 const residentId = z.string().min(1).transform(value => ResidentId(value))
+// The Duty pause API reads the string 'all' as every resident, so it is never a valid resident target.
+const pausedResident = residentId.refine(value => value !== 'all')
 const lastEventSeq = z.number().int().nonnegative().refine(value => !Object.is(value, -0)).transform(SessionSeq)
 const turnId = z.uuid().transform(value => WatchdogTurnId(value))
 const reason = z.string().max(2000).optional()
 
-const pauseTarget = z.union([
-  z.literal('all'),
-  residentId,
-  z.object({ kind: z.literal('resident'), id: residentId }),
-  z.object({ kind: z.literal('circle'), id: z.string().min(1) }),
-])
 
 const evidenceValue = z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.string())])
 
@@ -61,13 +57,14 @@ export const cancelTurnRequest: z.ZodType<CancelTurnParams> = z.object({ session
 /** Request schema of `freezeThread`. */
 export const freezeThreadRequest: z.ZodType<FreezeThreadParams> = z.object({ threadId: z.string().min(1), reason })
 /** Request schema of `pauseAdmissions`. */
-export const pauseAdmissionsRequest: z.ZodType<PauseAdmissionsParams> = z.object({ target: pauseTarget, reason })
+export const pauseAdmissionsRequest: z.ZodType<PauseAdmissionsParams> = z.object({ target: pausedResident, reason })
 /** Request schema of `lowerAutonomy`. */
 export const lowerAutonomyRequest: z.ZodType<LowerAutonomyParams> = z.object({ residentId, toLevel: z.literal(1).optional(), reason })
 /** Request schema of `notify`. */
 export const notifyRequest: z.ZodType<NotifyParams> = z.object({ item: notificationItem })
 
 const ack = z.object({ accepted: z.boolean() })
+const recorded = z.object({ recorded: z.literal(true), enforced: z.literal(false) })
 
 const turn = z.object({
   sessionId: z.string(),
@@ -100,8 +97,8 @@ export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaite
     dailyBudget: z.number(),
   })),
   cancelTurn: ack,
-  freezeThread: ack,
+  freezeThread: recorded,
   pauseAdmissions: ack,
-  lowerAutonomy: ack.extend({ level: z.literal(1) }),
-  notify: ack.extend({ incidentId: z.string().min(1).transform(value => WatchdogIncidentId(value)) }),
+  lowerAutonomy: recorded,
+  notify: recorded.extend({ incidentId: z.string().min(1).transform(value => WatchdogIncidentId(value)) }),
 }

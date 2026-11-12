@@ -10,7 +10,7 @@ The monitor authenticates with a dedicated, revocable bearer credential on loopb
 
 ## Incidents
 
-`notify` stores a `WatchdogIncident` in the `watchdog_incident` domain and emits `watchdog/alert`. `freezeThread` and `lowerAutonomy` store their records and emit `watchdog/thread-frozen` and `watchdog/autonomy-lowered`; other packages decide how to enforce them. `pauseAdmissions` calls `ctx.duties.pause` as the `watchdog` actor.
+`notify` stores a `WatchdogIncident` in the `watchdog_incident` domain and emits `watchdog/alert`. `freezeThread` and `lowerAutonomy` store their records and emit `watchdog/thread-frozen` and `watchdog/autonomy-lowered`; no package consumes those events yet, so these three methods return `{ recorded: true, enforced: false }` and change nothing else. `pauseAdmissions` accepts one resident id and calls `ctx.duties.pause` as the `watchdog` actor; it and `cancelTurn` are the only methods that change Host state.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

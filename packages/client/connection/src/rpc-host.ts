@@ -184,7 +184,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
     return {
       peer: scope.peer,
       handler: {
-        requestBodyMode: interceptor.fetchHandler.requestBodyMode,
+        requestBodyMode: request => interceptor.fetchHandler.requestBodyMode(request),
         async fetch(request) {
           const response = await interceptor.fetchHandler.fetch(request, scope.peer, scope)
           response.headers.set('cache-control', 'no-store')

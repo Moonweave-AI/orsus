@@ -28,10 +28,10 @@ function setup(overrides: Partial<WatchdogRunnerOptions> = {}) {
     queryDutyLedger: vi.fn(async () => null),
     queryBudgetRates: vi.fn(async () => state.rates),
     cancelTurn: vi.fn(async () => ({ accepted: true })),
-    freezeThread: vi.fn(async () => ({ accepted: true })),
+    freezeThread: vi.fn(async () => ({ recorded: true as const, enforced: false as const })),
     pauseAdmissions: vi.fn(async () => ({ accepted: true })),
-    lowerAutonomy: vi.fn(async () => ({ accepted: true, level: 1 as const })),
-    notify: vi.fn(async (_params: NotifyParams) => ({ accepted: true, incidentId: WatchdogIncidentId('i') })),
+    lowerAutonomy: vi.fn(async () => ({ recorded: true as const, enforced: false as const })),
+    notify: vi.fn(async (_params: NotifyParams) => ({ recorded: true as const, enforced: false as const, incidentId: WatchdogIncidentId('i') })),
   } satisfies WatchdogHostClient
   const onIncident = vi.fn()
   const onError = vi.fn()
@@ -165,9 +165,10 @@ describe('WatchdogRunner turns', () => {
     ]
     const tripped = await runner.tick()
     expect(tripped).toMatchObject([
-      { rule: 'external-send-rate', action: 'lower-autonomy', target: resident },
+      { rule: 'external-send-rate', action: 'notify', target: resident },
       { rule: 'external-send-rate', action: 'cancel-turn', target: 'b' },
     ])
+    expect(client.notify.mock.calls[0]?.[0].item).toMatchObject({ action: 'notify', target: resident })
     expect(client.notify.mock.calls[1]?.[0].item).toMatchObject({ action: 'cancel-turn', target: 'b' })
     expect(client.lowerAutonomy).toHaveBeenCalledWith({ residentId: resident, toLevel: 1, reason: 'Watchdog: external-send-rate' })
     expect(client.cancelTurn).toHaveBeenCalledWith({ sessionId: 'b', turnId: WatchdogTurnId('b-1'), lastEventSeq: SessionSeq(1), reason: 'Watchdog: external-send-rate' })

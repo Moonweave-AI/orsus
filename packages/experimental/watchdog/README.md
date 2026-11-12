@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses admissions for an over-spending resident, requests an autonomy cap after too many external sends, and records accepted interventions as `watchdog_incident` entries. The Host side, `ctx.watchdog`, offers read-only queries and five control operations. The monitor receives Session identifiers, timing, and tool digests. It cannot read message content, access credentials, or append Session events through this service.
+The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses admissions for an over-spending resident, requests an autonomy cap after too many external sends, and records interventions as `watchdog_incident` entries. The Host side, `ctx.watchdog`, offers read-only queries and five control operations. The monitor receives Session identifiers, timing, and tool digests. It cannot read message content, access credentials, or append Session events through this service.
 
 ## Table of Contents
 
@@ -60,7 +60,7 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 
 ### Host service
 
-`ctx.watchdog` implements the nine methods exposed by the restricted `watchdog.*` Remote namespace.
+`ctx.watchdog` implements the nine methods exposed by the restricted `watchdog.*` Remote namespace. Methods that only store a record return `{ recorded: true, enforced: false }`.
 
 | Method | Effect |
 |---|---|
@@ -69,10 +69,10 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | `queryDutyLedger({ residentId, windowMinutes, limit })` | Read one resident’s admission outcomes and measured costs for the last 1–1440 minutes, with at most 100 rows. Unknown costs and an unavailable Duty service use `null`. The result marks truncation. |
 | `queryBudgetRates({ windowMinutes })` | Compare the measured subtotal against the daily budget for each resident. The result counts unmeasured records and flags truncation. If all returned records are unmeasured, the subtotal is `null`. |
 | `cancelTurn({ sessionId, turnId, lastEventSeq })` | Cancel the exact observed Session, turn, and event sequence while keeping the Agent inbox. A later event or replaced turn returns `accepted: false`. Use `0` as the first sequence. |
-| `freezeThread({ threadId })` | Persist the freeze and emit `watchdog/thread-frozen` for thread owners. |
-| `pauseAdmissions({ target })` | Call `ctx.duties.pause` as the `watchdog` actor. |
-| `lowerAutonomy({ residentId })` | Persist a level-1 cap and emit `watchdog/autonomy-lowered`. |
-| `notify({ item })` | Persist an incident in the `watchdog_incident` domain and emit `watchdog/alert`. |
+| `freezeThread({ threadId })` | Store the request and emit `watchdog/thread-frozen`. Returns `{ recorded: true, enforced: false }`; no package enforces the freeze. |
+| `pauseAdmissions({ target })` | Call `ctx.duties.pause` as the `watchdog` actor. `target` is one resident id; `'all'` and circle targets are refused. |
+| `lowerAutonomy({ residentId })` | Store a level-1 cap request and emit `watchdog/autonomy-lowered`. Returns `{ recorded: true, enforced: false }`; no package enforces the cap. |
+| `notify({ item })` | Store an incident in the `watchdog_incident` domain and emit `watchdog/alert`. Returns `{ recorded: true, enforced: false, incidentId }`; nothing delivers it to an inbox. |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -113,8 +113,14 @@ The package adds no request tokens, so it neither extends nor invalidates a reus
 
 These are current package constraints, not a task backlog:
 
-- **Alerts need an inbox consumer.** `watchdog/alert` carries the incident; nothing in this package posts it to an inbox.
-- **Cap and freeze consumers.** Autonomy enforcement and thread owners must honor `watchdog/autonomy-lowered` and `watchdog/thread-frozen`; this package persists and announces them.
+- **Three controls only store a record.** `freezeThread`, `lowerAutonomy`, and `notify` write a table row and emit `watchdog/thread-frozen`, `watchdog/autonomy-lowered`, or `watchdog/alert`. No package consumes those events, so no thread is frozen, no autonomy cap applies, and no inbox item exists. They return `{ recorded: true, enforced: false }`, never `accepted: true`. Only `cancelTurn` and `pauseAdmissions` change Host state. Enforcement by Resident, Autonomy, and Human Inbox is separate follow-up work.
+- **External sends record a request only.** A resident over the external-send limit gets a `lowerAutonomy` request, and the incident records action `notify` because nothing enforced the cap. A bound-less Session has its turn cancelled.
+- **No rule freezes a thread.** No monitor rule calls `freezeThread`, and no rule requests a global stop. `evaluateGoalHijack` and `evaluateRogueAgent` are rule functions that no monitor pass calls, and `global-stop` is only an action name. The ADV-01 and ADV-10 tests are rule unit tests, not end-to-end containment.
+- **Host-outage incidents exist only on stderr.** A down Host cannot store an incident, so the `host-heartbeat-missing` incident appears only in the monitor's `onIncident` log line.
+- **Exact-sequence cancel can be declined.** `cancelTurn` refuses when any event arrived after the observation, so a very busy looping turn may keep declining until a pass observes a quiet moment. The monitor retries each pass.
+- **Cancel reason is not attributed.** The Agent cancel cause has no free-text reason for a watchdog, so `reason` appears only in the incident, not in the Session `turn/end` record.
+- **Pause covers one resident.** `pauseAdmissions` accepts one resident id. Pausing every resident or a circle is not available in v1.
+- **One failing Session is skipped.** `queryActiveTurns` logs a Session whose read fails and reports the others; that Session is unobserved until its next successful read.
 - **Restart is a signal.** `restartOnHeartbeatTimeout` sends `SIGTERM`; a supervisor must restart the process.
 - **Resident attribution.** Only an exact, non-archived resident binding identifies the owner of a live turn. An external-send breach on an unbound Session or fork cancels that turn.
 

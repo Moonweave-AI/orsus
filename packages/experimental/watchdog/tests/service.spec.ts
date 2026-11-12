@@ -101,19 +101,29 @@ describe('WatchdogHostServiceImpl', () => {
     await expect(service.queryActiveTurns()).resolves.toHaveLength(1)
   })
 
-  it('contains a lost Session read but reports a query failure for a still-live turn', async () => {
+  it('contains a lost Session read and isolates a failing read to its own Session', async () => {
     const { ctx, service } = await hostHarness()
+    const healthy = ctx.sessions.create()
+    healthy.append('turn/start', { turn: 1 })
     const session = ctx.sessions.prepare(SessionId('detaching'))
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 1 })
     const read = ctx.sessionQuery.observeSession.bind(ctx.sessionQuery)
     const error = new Error('fixture read failure')
-    vi.spyOn(ctx.sessionQuery, 'observeSession')
-      .mockRejectedValueOnce(error)
-      .mockImplementationOnce((sessionId, options) => { detach(); return read(sessionId, options) })
-    await expect(service.queryActiveTurns()).rejects.toBe(error)
-    await expect(service.queryActiveTurns()).resolves.toEqual([])
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    let lose = false
+    vi.spyOn(ctx.sessionQuery, 'observeSession').mockImplementation(async (sessionId, options) => {
+      if (sessionId === healthy.id) return read(sessionId, options)
+      if (lose) detach()
+      throw error
+    })
+    await expect(service.queryActiveTurns()).resolves.toMatchObject([{ sessionId: healthy.id }])
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { session: 'detaching', error })
+    lose = true
+    warn.mockClear()
+    await expect(service.queryActiveTurns()).resolves.toMatchObject([{ sessionId: healthy.id }])
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it('sums ledger cost in the window for residents with a daily cost budget', async () => {
@@ -175,7 +185,7 @@ describe('WatchdogHostServiceImpl', () => {
     const heard = vi.fn()
     ctx.on('watchdog/thread-frozen', heard)
     expect(service.isThreadFrozen('t')).toBe(false)
-    expect(await service.freezeThread({ threadId: 't' })).toEqual({ accepted: true })
+    expect(await service.freezeThread({ threadId: 't' })).toEqual({ recorded: true, enforced: false })
     expect(service.isThreadFrozen('t')).toBe(true)
     expect(heard).toHaveBeenCalledWith('t', 'frozen by watchdog')
     await service.freezeThread({ threadId: 'u', reason: 'loop' })
@@ -184,11 +194,11 @@ describe('WatchdogHostServiceImpl', () => {
 
   it('pauses admissions through the duty service as the watchdog actor', async () => {
     const { ctx, service } = await hostHarness()
-    expect(await service.pauseAdmissions({ target: 'all' })).toEqual({ accepted: false })
+    expect(await service.pauseAdmissions({ target: ResidentId('r') })).toEqual({ accepted: false })
     const pause = vi.fn(async () => {})
     ctx.provide('duties', { pause } as never)
-    expect(await service.pauseAdmissions({ target: 'all' })).toEqual({ accepted: true })
-    expect(pause).toHaveBeenCalledWith('all', 'paused by watchdog', { kind: 'agent', resident: ResidentId('watchdog') })
+    expect(await service.pauseAdmissions({ target: ResidentId('r') })).toEqual({ accepted: true })
+    expect(pause).toHaveBeenCalledWith('r', 'paused by watchdog', { kind: 'agent', resident: ResidentId('watchdog') })
     await service.pauseAdmissions({ target: ResidentId('r'), reason: 'spend' })
     expect(pause).toHaveBeenLastCalledWith('r', 'spend', { kind: 'agent', resident: ResidentId('watchdog') })
   })
@@ -199,11 +209,17 @@ describe('WatchdogHostServiceImpl', () => {
     ctx.on('watchdog/autonomy-lowered', heard)
     const id = ResidentId('r')
     expect(service.loweredAutonomy(id)).toBeUndefined()
-    expect(await service.lowerAutonomy({ residentId: id })).toEqual({ accepted: true, level: 1 })
+    expect(await service.lowerAutonomy({ residentId: id })).toEqual({ recorded: true, enforced: false })
     expect(service.loweredAutonomy(id)).toBe(1)
     expect(heard).toHaveBeenCalledWith(id, 'autonomy lowered by watchdog')
     await service.lowerAutonomy({ residentId: id, toLevel: 1, reason: 'sends' })
     expect(heard).toHaveBeenLastCalledWith(id, 'sends')
+  })
+
+  it('acknowledges a stored incident as recorded, not delivered', async () => {
+    const { service } = await hostHarness()
+    await expect(service.notify({ item: { title: 'a', body: 'b', kind: 'alert' } }))
+      .resolves.toMatchObject({ recorded: true, enforced: false })
   })
 
   it('persists incidents oldest first and emits the alert with the incident id', async () => {

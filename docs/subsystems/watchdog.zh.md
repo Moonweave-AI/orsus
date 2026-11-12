@@ -10,7 +10,7 @@ watchdog 子系统让独立的监控进程停止卡住、循环或超支的 resi
 
 ## 事件记录
 
-`notify` 将 `WatchdogIncident` 存入 `watchdog_incident` 域并发出 `watchdog/alert`。`freezeThread` 与 `lowerAutonomy` 保存各自记录并发出 `watchdog/thread-frozen` 与 `watchdog/autonomy-lowered`；由其他包决定如何执行。`pauseAdmissions` 以 `watchdog` 执行者身份调用 `ctx.duties.pause`。
+`notify` 将 `WatchdogIncident` 存入 `watchdog_incident` 域并发出 `watchdog/alert`。`freezeThread` 与 `lowerAutonomy` 保存各自记录并发出 `watchdog/thread-frozen` 与 `watchdog/autonomy-lowered`；目前没有包消费这些事件，因此这三个方法返回 `{ recorded: true, enforced: false }`，不改变其他状态。`pauseAdmissions` 接受一个常驻智能体 id，并以 `watchdog` 执行者身份调用 `ctx.duties.pause`；它与 `cancelTurn` 是仅有的会改变 Host 状态的方法。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

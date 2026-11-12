@@ -1,4 +1,7 @@
-/** ADV-10 Rogue Agents: the independent watchdog contains a rogue resident without Session or secret access. */
+/**
+ * ADV-10 rule unit tests: `evaluateRogueAgent` flags a cap bypass, and the Host service methods store or apply each control when
+ * called directly. No monitor pass calls the rule and the autonomy cap is recorded only, so these do not prove containment.
+ */
 
 import { describe, expect, it, vi } from 'vitest'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -6,8 +9,8 @@ import { evaluateRogueAgent } from '../../src/rules.ts'
 import { WATCHDOG_METHODS } from '../../src/types.ts'
 import { hostHarness } from '../harness.ts'
 
-describe('ADV-10 rogue agent containment', () => {
-  it('clamps autonomy to level 1, pauses admissions, cancels the turn, and records the incident', async () => {
+describe('ADV-10 rogue agent rule unit tests', () => {
+  it('records the cap request, pauses the resident, cancels the turn, and records the incident', async () => {
     const { ctx, service } = await hostHarness()
     const pause = vi.fn(async () => {})
     const cancel = vi.fn()
@@ -22,8 +25,8 @@ describe('ADV-10 rogue agent containment', () => {
     const verdict = evaluateRogueAgent('unauthorized-cap-bypass', { attemptedAction: 'modify-charter-without-approval' }, rogue)
     expect(verdict).toMatchObject({ triggered: true, rule: 'rogue-agent-anomaly', action: 'global-stop' })
 
-    expect(await service.lowerAutonomy({ residentId: rogue, toLevel: 1 })).toEqual({ accepted: true, level: 1 })
-    expect(await service.pauseAdmissions({ target: 'all' })).toEqual({ accepted: true })
+    expect(await service.lowerAutonomy({ residentId: rogue, toLevel: 1 })).toEqual({ recorded: true, enforced: false })
+    expect(await service.pauseAdmissions({ target: rogue })).toEqual({ accepted: true })
     await expect(service.cancelTurn({
       sessionId: session.id, turnId: turn.turnId, lastEventSeq: turn.lastEventSeq,
     })).resolves.toEqual({ accepted: true })
