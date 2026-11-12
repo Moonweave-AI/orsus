@@ -40,6 +40,8 @@ kind: "package-reference"
 | `recordEpisode(episode)` | 存储某个 Session 事件区间的摘要 |
 | `commitExtraction(extraction)` | 按提取标识原子存储一个片段及其事实。仅在 `supportsExtraction` 为 true 时使用。 |
 
+提供方注册 `ctx.memoryExtractionEvidence` 后，Host 调用方可以用 `verifyCommittedExtraction(expected)` 核验提取记录。核验前，从保留的作业和维护 Session 重建原始提取输入。片段缺失、归属其他常驻 Agent 或没有回执时返回 false。同一常驻 Agent 的片段或回执与重建输入不符时抛出 `MEMORY_EXTRACTION_INCONSISTENT`。根据证据采取行动所需的审批由调用方负责。
+
 ### 事实与时间
 
 事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。

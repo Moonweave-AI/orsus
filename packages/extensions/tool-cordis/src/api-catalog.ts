@@ -265,12 +265,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create and publish a new agent through the registered factory. Distinct from register (which records an already-constructed agent): this constructs the agent and its session. Rejects if no factory is registered or creation/setup fails. The resolved AgentHandle lets the owner tear down exactly this agent.',
         parameters: [{ name: 'options', description: 'shared identity, optional live parent, session seed/metadata, and agent options.' }],
         returns: 'the handle after setup, rollback-covered publication, and loop start complete.',
+        throws: ['SessionUseDenied when a Host policy rejects the identity or fork source.'],
       },
       {
         signature: 'async resume(options: ResumeAgentOptions): Promise<AgentHandle>',
         description: 'Load a persisted session and resume an agent on it through the registered factory. Rejects if no factory is registered; the factory rejects if session persistence is not configured or persistence/setup fails.',
         parameters: [{ name: 'options', description: 'persisted identity, optional live parent, configuration, and setup.' }],
         returns: 'the handle after setup, rollback-covered publication, and loop start complete.',
+        throws: ['SessionUseDenied when a Host policy rejects the identity.'],
       },
       {
         signature: 'register(agent: Agent): ReturnType<Context[\'effect\']>',
@@ -1265,6 +1267,52 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'duties',
+    summary: 'Public service interface provided at `ctx.duties`.',
+    description: 'Public service interface provided at `ctx.duties`.',
+    methods: [
+      {
+        signature: 'registerSource(source: TriggerSource): () => void',
+        description: 'Register a trigger source as an effect.',
+        parameters: [{ name: 'source', description: 'source instance to start and observe.' }],
+        returns: 'unregister disposer that stops the source.',
+      },
+      {
+        signature: 'deliver(event: TriggerEvent): Promise<AdmissionDecision>',
+        description: 'Submit an event to the admission pipeline.',
+        parameters: [{ name: 'event', description: 'incoming trigger event.' }],
+        returns: 'final admission decision.',
+      },
+      {
+        signature: 'ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>',
+        description: 'Read duty ledger records for a resident within a date range.',
+        parameters: [{ name: 'resident', description: 'resident whose ledger to query.' }, { name: 'range', description: 'optional time bounds and result limit.' }],
+        returns: 'matching ledger records, ordered newest first.',
+      },
+      {
+        signature: 'pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void>',
+        description: 'Pause admissions for a target.',
+        parameters: [{ name: 'target', description: 'resident, circle, or \'all\'.' }, { name: 'reason', description: 'human-readable pause reason.' }, { name: 'actor', description: 'member who commanded the pause.' }],
+      },
+      {
+        signature: 'resume(target: PauseTarget, actor: MemberRef): Promise<void>',
+        description: 'Resume admissions for a paused target.',
+        parameters: [{ name: 'target', description: 'resident, circle, or \'all\'.' }, { name: 'actor', description: 'member who commanded the resume.' }],
+      },
+      {
+        signature: 'isPaused(target: ResidentId): boolean',
+        description: 'Check whether admissions are paused for a resident.',
+        parameters: [{ name: 'target', description: 'resident to check.' }],
+        returns: 'true if paused individually or via \'all\'.',
+      },
+      {
+        signature: 'setTriageHandler(handler?: TriageHandler): void',
+        description: 'Configure an optional triage handler (expanded in P2-B2).',
+        parameters: [{ name: 'handler', description: 'custom triage evaluation function, or undefined for default pass-through.' }],
+      },
+    ],
+  },
+  {
     key: 'feedController',
     summary: 'Serve the catalog and coalesce bounded reads of the same public stream.',
     description: 'Serve the catalog and coalesce bounded reads of the same public stream.',
@@ -1926,6 +1974,51 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'humanInbox',
+    summary: 'Human inbox Service Definition.',
+    description: 'Human inbox Service Definition. Providers store items and the audit log; consumers post items on behalf of agents and read or decide them on behalf of humans.',
+    methods: [
+      {
+        signature: 'post(item: NewInboxItem): Promise<HumanInboxItem>',
+        description: 'Queue an item for its recipients and append a `posted` audit entry in the same transaction.',
+        parameters: [{ name: 'item', description: 'the item to queue.' }],
+        returns: 'the stored open item.',
+        throws: ['InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.', 'InboxUrgencyRejected when an `approval` item\'s title or body contains a configured urgency phrase.'],
+      },
+      {
+        signature: 'decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem>',
+        description: 'Settle an open item and append its audit entry in the same transaction. Agents can never decide; the actor must be a human the item is addressed to.',
+        parameters: [{ name: 'id', description: 'item to settle.' }, { name: 'decision', description: '`approved` or `rejected` for decision kinds, `done` for the others.' }, { name: 'actor', description: 'the deciding member.' }, { name: 'note', description: 'optional explanation recorded in the audit entry.' }],
+        returns: 'the settled item.',
+        throws: ['InboxItemNotFound when no item has that id.', 'InboxDecisionForbidden when the actor is an agent or not a recipient.', 'InboxDecisionInvalid when the decision does not apply to the item kind.', 'InboxItemNotOpen when the item is already final, including by expiry.'],
+      },
+      {
+        signature: 'get(id: InboxItemId): HumanInboxItem | undefined',
+        description: 'Read one item for trusted Host code. A caller serving a human must verify they are a recipient before disclosure.',
+        parameters: [{ name: 'id', description: 'item to read.' }],
+        returns: 'the item, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'list(principal: PrincipalId, section: string | undefined, page: InboxPage): InboxPageResult',
+        description: 'List the items addressed to a human, newest first.',
+        parameters: [{ name: 'principal', description: 'verified recipient identity when serving a human.' }, { name: 'section', description: 'section to list, or `undefined` for all sections.' }, { name: 'page', description: 'paging and state selection.' }],
+        returns: 'the requested page and the unpaged total.',
+      },
+      {
+        signature: 'audit(id: InboxItemId): readonly InboxAuditEntry[]',
+        description: 'Read the audit entries of one item in append order for trusted Host code. Verify recipient access before disclosure.',
+        parameters: [{ name: 'id', description: 'item whose entries to read.' }],
+        returns: 'every entry for the item; empty when it has none.',
+      },
+      {
+        signature: 'onChange(listener: InboxChangeListener): () => void',
+        description: 'Observe all committed changes for trusted Host code. Verify recipient access before forwarding a change. A listener that throws is logged and skipped.',
+        parameters: [{ name: 'listener', description: 'receives each change after it is stored.' }],
+        returns: 'disposer that removes the listener.',
+      },
+    ],
+  },
+  {
     key: 'inspector',
     summary: 'Shared Host/Client service façade over the realm\'s source publisher.',
     description: 'Shared Host/Client service façade over the realm\'s source publisher.',
@@ -2239,6 +2332,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'extraction', description: 'the validated source range, episode and facts.' }],
         returns: 'the original or newly committed receipt.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.'],
+      },
+    ],
+  },
+  {
+    key: 'memoryExtractionEvidence',
+    summary: 'Host-only verification of extraction evidence reconstructed from durable source records.',
+    description: 'Host-only verification of extraction evidence reconstructed from durable source records. A positive result verifies storage, while the caller remains responsible for approving any action.',
+    methods: [
+      {
+        signature: 'verifyCommittedExtraction(expected: MemoryExtraction): Promise<boolean>',
+        description: 'Verify the exact episode and atomic receipt for a previously committed extraction.',
+        parameters: [{ name: 'expected', description: 'original extraction reconstructed from the retained maintenance Session and job.' }],
+        returns: 'whether the resident\'s exact extraction is durably stored. Missing, foreign, and unreceipted episodes return false.',
+        throws: ['{MemoryError} `MEMORY_EXTRACTION_INCONSISTENT` when a same-resident episode and receipt disagree with the expected extraction or are malformed.'],
       },
     ],
   },
@@ -2953,6 +3060,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentBindings',
+    summary: 'Read the exact stored resident thread binding.',
+    description: 'Read the exact stored resident thread binding.',
+    methods: [
+      {
+        signature: 'boundResidentId(session: SessionId): ResidentId | undefined',
+        description: 'Read the binding independently of the resident\'s current state or presence.',
+        parameters: [{ name: 'session', description: 'trusted Session id. Forks and parent Sessions are never followed.' }],
+        returns: 'the recorded resident id, or undefined when the Session has no thread binding.',
+      },
+    ],
+  },
+  {
     key: 'residentCharters',
     summary: 'Session-bound charter reads, durable draft creation, and human-approved application.',
     description: 'Session-bound charter reads, durable draft creation, and human-approved application.',
@@ -3069,6 +3189,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Subscribe to durable resident changes.',
         parameters: [{ name: 'listener', description: 'called once per change, in commit order.' }],
         returns: 'a function that removes the subscription; calling it again has no effect.',
+      },
+    ],
+  },
+  {
+    key: 'residentTriage',
+    summary: 'Host-only facility for the restricted Agent on a resident\'s daily triage Session.',
+    description: 'Host-only facility for the restricted Agent on a resident\'s daily triage Session.',
+    methods: [
+      {
+        signature: 'resolveModel(route: { readonly provider?: string; readonly model: string }): Promise<LlmCallConfig>',
+        description: 'Resolve a configured model before Duty starts accepting trigger events.',
+        parameters: [{ name: 'route', description: 'configured model and optional provider. A bare model uses the current default provider.' }],
+        returns: 'the exact provider and model resolved by the LLM runtime.',
+      },
+      {
+        signature: 'openThread(residentId: ResidentId, day: string, request: ResidentTriageRequest): Promise<AgentHandle>',
+        description: 'Open or resume the same daily Session without mounting the ordinary Agent preset.',
+        parameters: [{ name: 'residentId', description: 'resident owning the daily thread.' }, { name: 'day', description: 'calendar date of the triage batch in UTC.' }, { name: 'request', description: 'cancellation, route, and worker setup for the restricted Agent.' }],
+        returns: 'a restricted Agent handle. The caller releases it after the batch.',
       },
     ],
   },
@@ -3262,7 +3401,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the accepted title and durable event sequence.',
       },
       {
-        signature: '@Remote(\'fork\') async fork(request: SessionForkRequest): Promise<SessionForkValue>',
+        signature: '@Remote(\'fork\') fork(request: SessionForkRequest): Promise<SessionForkValue>',
         description: 'Fork one cold-readable exact event prefix into a new Session. An omitted boundary selects the latest completed-turn prefix; an open cut receives synthetic fork closers.',
         parameters: [{ name: 'request', description: 'source Session, optional exact inclusive event boundary, and migration preflight choice.' }],
         returns: 'the new Session identity.',
@@ -3323,7 +3462,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Host Remote through which a product surface records a Session-level remark.',
     methods: [
       {
-        signature: '@Remote(\'record\') record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult>',
+        signature: '@Remote(\'record\') async record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult>',
         description: 'Record one remark on a live Session.',
         parameters: [{ name: 'request', description: 'target Session plus the optional text and category.' }],
         returns: 'the recorded postcondition, or `session-not-found` when no live Session carries the id.',
@@ -3637,11 +3776,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['when another definition already owns this event type.'],
       },
       {
+        signature: 'registerUsePolicy(policy: SessionUsePolicy): () => Promise<void>',
+        description: 'Contribute an independent veto on opening or forking a Session. Read-only inspection remains available through the Session query service.',
+        parameters: [{ name: 'policy', description: 'synchronous Host-owned access policy.' }],
+        returns: 'disposer that withdraws only this registration.',
+      },
+      {
+        signature: 'registerUseAuthority(namespace: ManagedSessionNamespace, authority: SessionUseAuthority): () => Promise<void>',
+        description: 'Install the authority for a reserved Session identity family. A managed identity requires an exact claim before mutable access; read-only observation never asks for one.',
+        parameters: [{ name: 'namespace', description: 'reserved family whose owner supplies the binding.' }, { name: 'authority', description: 'synchronous lookup of exact bindings and their permissions.' }],
+        returns: 'disposer withdrawing the authority and closing access to its reserved family.',
+        throws: ['when an authority already owns the family.'],
+      },
+      {
+        signature: 'checkUse(sessionId: SessionId, operation: \'open\' | \'fork\'): SessionUseDenied | undefined',
+        description: 'Evaluate access for the calling fiber before taking ownership or copying history.',
+        parameters: [{ name: 'sessionId', description: 'exact Session identity being opened or forked.' }, { name: 'operation', description: 'requested use of that Session.' }],
+        returns: 'the first veto, or undefined when no policy denies access.',
+      },
+      {
+        signature: 'assertUse(sessionId: SessionId, operation: \'open\' | \'fork\'): void',
+        description: 'Reject a denied operation before starting its side effects.',
+        parameters: [{ name: 'sessionId', description: 'exact Session identity being opened or forked.' }, { name: 'operation', description: 'requested use of that Session.' }],
+        throws: ['SessionUseDenied when a policy rejects the operation.'],
+      },
+      {
+        signature: 'async withPersistenceWrite<T>( sessionId: SessionId, operation: SessionWriteOperation, run: () => Promise<T>, ): Promise<T>',
+        description: 'Carry one exact write authorization from an Agent registry caller to its persistence provider. The provider rechecks current ownership before I/O.',
+        parameters: [{ name: 'sessionId', description: 'exact Session identity.' }, { name: 'operation', description: 'whether the factory creates or resumes it.' }, { name: 'run', description: 'factory operation that may claim the writer.' }],
+        returns: 'the factory\'s result.',
+        throws: ['SessionUseDenied when the caller cannot acquire the Session.'],
+      },
+      {
+        signature: 'assertPersistenceWrite(sessionId: SessionId, operation: SessionWriteOperation): void',
+        description: 'Recheck write ownership before touching persistence. One matching factory call consumes its grant. Direct calls use the provider\'s caller fiber.',
+        parameters: [{ name: 'sessionId', description: 'exact Session identity.' }, { name: 'operation', description: 'whether the provider creates or opens a writer.' }],
+        throws: ['SessionUseDenied when the active caller cannot acquire the writer.'],
+      },
+      {
         signature: 'create(id?: SessionId, options?: CreateSessionOptions): Session',
         description: 'Create a session owned by the calling fiber: disposing that fiber stops event notification and removes the session from the store. `options.seed` populates the session with a copy of those events (replay/fork); `options.meta` attaches creation metadata (validated absolute `cwd`, seed and parent lineage, and delegation depth) as the immutable SessionHeader (the store fills `version`/`id`/`createdAt`).\n\nFor an agent whose session must be torn down IN ORDER with its loop (so the loop\'s final events are published before the store attachment ends), do NOT use this — fold the session lifecycle into the agent\'s own effect via prepare + enter + announce (see `dsh-agent-loop`\'s creation transaction).',
         parameters: [{ name: 'id', description: 'the session id; omitted, the store mints `session-<n>`.' }, { name: 'options', description: 'seed events and/or creation metadata for the header.' }],
         returns: 'the live session, already entered and announced.',
-        throws: ['if a session with `id` already exists, metadata is not a plain lossless-JSON record with valid scalar fields, or `meta.cwd` is a non-absolute path (storage backends key directories off it).'],
+        throws: ['if a session with `id` already exists, metadata is not a plain lossless-JSON record with valid scalar fields, or `meta.cwd` is a non-absolute path (storage backends key directories off it).', 'SessionUseDenied when a Host policy rejects the explicit identity.'],
       },
       {
         signature: 'prepare(id?: SessionId, options?: PrepareSessionOptions): Session',
@@ -3655,7 +3832,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Enter a prepared session into the store: install the module-private append publication hooks and add it to the store. Returns the DETACH disposer (hooks + store removal). Does NOT emit `session/created` — the caller yields this disposer inside its effect and THEN calls announce, so a throwing `session/created` listener rolls the attach back instead of leaking it.\n\nRe-checks the id for a duplicate: `prepare` and `enter` are public cross-package primitives and a caller may interleave arbitrary work (or another create) between them, so a stale prepared session must NOT overwrite a live store entry of the same id — its detach disposer would later delete the REAL session. The create convenience and the agent factory call the two back-to-back so they never trip this, but the public API cannot assume that.',
         parameters: [{ name: 'session', description: 'a {@link prepare}d session not yet in the store.' }],
         returns: 'the detach disposer (publication hooks + store removal). When called from a synchronous `session/created` listener, removal and disposal wait until that creation dispatch unwinds.',
-        throws: ['if a session with this id is already in the store.'],
+        throws: ['if a session with this id is already in the store or a Host policy rejects publication.'],
       },
       {
         signature: 'announce(session: Session): void',
@@ -3687,6 +3864,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create a live child session from an exact prefix of a live source. `boundary` is an inclusive source event seq; omitted means the source\'s current last event. An open tail receives synthetic tool results and step/turn closers with the forked cause. Closed steps and turns remain unchanged, including any failed tool calls already missing results. `inheritedEventCount` counts only copied source events, excluding these closers.',
         parameters: [{ name: 'source', description: 'Live source session object or id.' }, { name: 'boundary', description: 'Inclusive source event seq to fork through; omitted means the source\'s current last event, and omitted on an empty source forks an empty child.' }, { name: 'childSessionId', description: 'Optional child session id; omitted delegates to `SessionStore`\'s id policy.' }],
         returns: 'The created live child session.',
+        throws: ['SessionUseDenied when a Host policy rejects the source or explicit child identity.'],
       },
     ],
   },
@@ -8119,12 +8297,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ActionClass = (typeof ACTION_CLASSES)[number];',
   },
   {
+    name: 'ActivatedDecision',
+    declaration: 'export interface ActivatedDecision {\n    readonly decision: \'activated\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
   {
     name: 'AddCommentInput',
     declaration: 'export interface AddCommentInput {\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly anchor: string;\n    readonly anchorUnit?: CommentRecord[\'anchorUnit\'];\n    readonly body: string;\n    readonly authorId: string;\n    readonly parentId?: string | null;\n    readonly attachments?: readonly CommentRecord[\'attachments\'][number][];\n    readonly mentionedPrincipalIds?: readonly string[];\n    readonly selection?: {\n        readonly quote: string;\n        readonly ranges: readonly {\n            readonly blockId: string;\n            readonly start: number;\n            readonly end: number;\n        }[];\n    } | null | undefined;\n}',
+  },
+  {
+    name: 'AdmissionDecision',
+    declaration: 'export type AdmissionDecision = ActivatedDecision | CoalescedDecision | DeferredDecision | DroppedDecision;',
   },
   {
     name: 'AdmittedPromptContentPart',
@@ -8549,6 +8735,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ClientArtifactBaseline',
     declaration: 'export interface ClientArtifactBaseline {\n    readonly path: string;\n    readonly mtimeMs: number;\n    readonly ctimeMs: number;\n    readonly size: number;\n}',
+  },
+  {
+    name: 'CoalescedDecision',
+    declaration: 'export interface CoalescedDecision {\n    readonly decision: \'coalesced\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
   },
   {
     name: 'CollectedOutput',
@@ -9015,6 +9205,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DataVersion {\n    readonly versionId: string;\n    readonly target: DataTarget;\n    readonly createdAt: number;\n    readonly availability: \'readable\' | \'metadata-only\' | \'unavailable\';\n    readonly retention: \'source\' | \'retained\' | \'observed\';\n    readonly digest?: string | undefined;\n    readonly byteLength?: number | undefined;\n    readonly parentVersionId?: string | undefined;\n}',
   },
   {
+    name: 'DeferredDecision',
+    declaration: 'export interface DeferredDecision {\n    readonly decision: \'deferred\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly until: Date;\n    readonly reason: \'quiet-hours\';\n}',
+  },
+  {
     name: 'DeliveryAcceptanceId',
     declaration: 'export type DeliveryAcceptanceId = Branded<\'DeliveryAcceptanceId\'>;',
   },
@@ -9171,6 +9365,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DoubanNativeConnection {\n    account: string;\n    actor: string;\n}',
   },
   {
+    name: 'DroppedDecision',
+    declaration: 'export interface DroppedDecision {\n    readonly decision: \'dropped\';\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly reason: DropReason;\n    readonly message?: string | undefined;\n}',
+  },
+  {
+    name: 'DropReason',
+    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\';',
+  },
+  {
     name: 'DshEnvironment',
     declaration: 'export type DshEnvironment = Readonly<Record<DshEnvironmentKey, string>>;',
   },
@@ -9185,6 +9387,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DutyKind',
     declaration: 'export type DutyKind = (typeof DUTY_KINDS)[number];',
+  },
+  {
+    name: 'DutyLedgerRange',
+    declaration: 'export interface DutyLedgerRange {\n    readonly since?: Date | undefined;\n    readonly until?: Date | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'DutyLedgerRecord',
+    declaration: 'export interface DutyLedgerRecord {\n    readonly id: string;\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly occurredAt: number;\n    readonly stageOutcomes: Readonly<Record<string, StageRecord>>;\n    readonly timings: {\n        readonly receivedAt: number;\n        readonly completedAt: number;\n        readonly durationMs: number;\n    };\n    readonly triageRef?: string | undefined;\n    readonly decision: AdmissionDecision;\n    readonly cost?: number | undefined;\n    readonly createdAt: number;\n}',
   },
   {
     name: 'DutyOutput',
@@ -9539,6 +9749,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n}',
   },
   {
+    name: 'HumanInboxItem',
+    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly expiresAt?: number | undefined;\n}',
+  },
+  {
     name: 'ImageAttachmentLimits',
     declaration: 'export interface ImageAttachmentLimits {\n    maxImageBytes: number;\n    maxImagesPerMessage: number;\n    maxMessageImageBytes: number;\n    maxImagePixels: number;\n    maxImageDimension: number;\n    mediaTypes: readonly ImageMediaType[];\n}',
   },
@@ -9561,6 +9775,54 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ImageVariantId',
     declaration: 'export type ImageVariantId = Branded<\'ImageVariantId\'>;',
+  },
+  {
+    name: 'InboxAuditAction',
+    declaration: 'export type InboxAuditAction = (typeof INBOX_AUDIT_ACTIONS)[number];',
+  },
+  {
+    name: 'InboxAuditActor',
+    declaration: 'export type InboxAuditActor = MemberRef | {\n    readonly kind: \'system\';\n};',
+  },
+  {
+    name: 'InboxAuditEntry',
+    declaration: 'export interface InboxAuditEntry {\n    readonly seq: number;\n    readonly itemId: InboxItemId;\n    readonly action: InboxAuditAction;\n    readonly actor: InboxAuditActor;\n    readonly at: number;\n    readonly note?: string | undefined;\n}',
+  },
+  {
+    name: 'InboxBasis',
+    declaration: 'export interface InboxBasis {\n    readonly trigger?: string | undefined;\n    readonly triage?: string | undefined;\n    readonly facts?: readonly FactId[] | undefined;\n    readonly diff?: string | undefined;\n}',
+  },
+  {
+    name: 'InboxChange',
+    declaration: 'export interface InboxChange {\n    readonly type: \'posted\' | \'decided\' | \'expired\';\n    readonly item: HumanInboxItem;\n}',
+  },
+  {
+    name: 'InboxChangeListener',
+    declaration: 'export type InboxChangeListener = (change: InboxChange) => void;',
+  },
+  {
+    name: 'InboxDecision',
+    declaration: 'export type InboxDecision = (typeof INBOX_DECISIONS)[number];',
+  },
+  {
+    name: 'InboxItemId',
+    declaration: 'export type InboxItemId = Branded<\'InboxItemId\'>;',
+  },
+  {
+    name: 'InboxItemKind',
+    declaration: 'export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];',
+  },
+  {
+    name: 'InboxItemState',
+    declaration: 'export type InboxItemState = (typeof INBOX_ITEM_STATES)[number];',
+  },
+  {
+    name: 'InboxPage',
+    declaration: 'export interface InboxPage {\n    readonly offset?: number | undefined;\n    readonly limit: number;\n    readonly states?: readonly InboxItemState[] | undefined;\n}',
+  },
+  {
+    name: 'InboxPageResult',
+    declaration: 'export interface InboxPageResult {\n    readonly items: readonly HumanInboxItem[];\n    readonly total: number;\n}',
   },
   {
     name: 'IncompatiblePlugin',
@@ -9983,6 +10245,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MaimaiNativeConnection {\n    account: string;\n}',
   },
   {
+    name: 'ManagedSessionNamespace',
+    declaration: 'export type ManagedSessionNamespace = typeof managedSessionNamespaces[number][\'name\'];',
+  },
+  {
     name: 'ManagementError',
     declaration: 'export interface ManagementError {\n    code: ReadOnlyReason | \'unknown-plugin\' | \'invalid-spec\' | \'already-installed\' | \'ambiguous-install\' | \'not-bundle\' | \'not-removable\' | \'stop-profile\' | \'bundle-in-use\' | \'stale-approval\' | \'incompatible-version\' | \'operation-error\';\n    diagnostic?: string;\n    incompatible?: IncompatiblePlugin[];\n}',
   },
@@ -10367,6 +10633,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NativeReviewRequest {\n    readonly taskId: string;\n    readonly reviewerAgentId: string;\n    readonly requestId: string;\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly toolPreset: string;\n    readonly projectId?: string;\n    readonly authorizationId?: string;\n    readonly sourceRunId?: string;\n    readonly candidateId?: TaskEvidenceCandidateId;\n    readonly evidence?: \'selected\' | \'working\';\n    readonly expectedCandidateId?: TaskEvidenceCandidateId;\n}',
   },
   {
+    name: 'NewInboxItem',
+    declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n}',
+  },
+  {
     name: 'NotFutureError',
     declaration: 'export interface NotFutureError {\n    readonly code: \'not_future\';\n    readonly message: string;\n}',
   },
@@ -10473,6 +10743,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PathMembership',
     declaration: 'export interface PathMembership {\n    readonly relativePath: string;\n    readonly pageId: string | null;\n}',
+  },
+  {
+    name: 'PauseTarget',
+    declaration: 'export type PauseTarget = \'all\' | ResidentId | {\n    readonly kind: \'resident\';\n    readonly id: ResidentId;\n} | {\n    readonly kind: \'circle\';\n    readonly id: string;\n};',
   },
   {
     name: 'PeerAdmission',
@@ -11185,6 +11459,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResidentThreadRecord',
     declaration: 'export interface ResidentThreadRecord {\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n    readonly kind: ThreadKind;\n    readonly state: ThreadState;\n    readonly lastActivityAt: number;\n}',
+  },
+  {
+    name: 'ResidentTriageRequest',
+    declaration: 'export interface ResidentTriageRequest {\n    readonly model: AgentOptions;\n    readonly signal: AbortSignal;\n    readonly setup: AgentSetup;\n}',
   },
   {
     name: 'ResidentView',
@@ -11983,6 +12261,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionUpdateQueueValue {\n    readonly accepted: true;\n}',
   },
   {
+    name: 'SessionUseAuthority',
+    declaration: 'export type SessionUseAuthority = (request: SessionUseRequest) => SessionUseClaim | undefined;',
+  },
+  {
+    name: 'SessionUseClaim',
+    declaration: 'export type SessionUseClaim = {\n    readonly allowed: true;\n} | {\n    readonly allowed: false;\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'SessionUseDenied',
+    declaration: 'export class SessionUseDenied extends Error {\n    constructor(readonly request: Pick<SessionUseRequest, \'sessionId\' | \'operation\'>, message: string);\n}',
+  },
+  {
+    name: 'SessionUsePolicy',
+    declaration: 'export type SessionUsePolicy = (request: SessionUseRequest) => string | undefined;',
+  },
+  {
+    name: 'SessionUseRequest',
+    declaration: 'export type SessionUseRequest = {\n    readonly sessionId: SessionId;\n    readonly requester: Context[\'fiber\'];\n} & ({\n    readonly operation: \'open\' | \'fork\';\n} | {\n    readonly operation: \'publish\';\n    readonly session: Session;\n});',
+  },
+  {
     name: 'SessionWireEvent',
     declaration: 'export interface SessionWireEvent {\n    readonly type: string;\n    readonly seq: number;\n    readonly time: number;\n    readonly data: JsonValue;\n    readonly ignorable?: true;\n    readonly sourceEventSeqs?: JsonValue;\n    readonly surfaceOp?: JsonValue;\n}',
   },
@@ -11993,6 +12291,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionWorkspacePathApplication',
     declaration: 'export type SessionWorkspacePathApplication = NativeFileApplication;',
+  },
+  {
+    name: 'SessionWriteOperation',
+    declaration: 'export type SessionWriteOperation = \'create\' | \'resume\';',
   },
   {
     name: 'SettingsDescribeOptions',
@@ -12497,6 +12799,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SshStreamEndpoint',
     declaration: 'export type SshStreamEndpoint = z.infer<typeof streamEndpointSchema>;',
+  },
+  {
+    name: 'StageRecord',
+    declaration: 'export interface StageRecord {\n    readonly status: StageStatus;\n    readonly detail?: string | undefined;\n}',
+  },
+  {
+    name: 'StageStatus',
+    declaration: 'export type StageStatus = \'pass\' | \'skip\' | \'drop\' | \'defer\' | \'coalesce\';',
   },
   {
     name: 'StorageBackend',
@@ -13225,6 +13535,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TranslationSpec',
     declaration: 'export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec;',
+  },
+  {
+    name: 'TriageCandidate',
+    declaration: 'export interface TriageCandidate {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly event: TriggerEvent;\n}',
+  },
+  {
+    name: 'TriageDecision',
+    declaration: 'export interface TriageDecision {\n    readonly eventId: TriggerEventId;\n    readonly act: boolean;\n    readonly dutyId: DutyId;\n    readonly priority?: \'low\' | \'normal\' | \'high\' | \'urgent\' | undefined;\n    readonly topicKey?: TopicKey | undefined;\n    readonly reason?: string | undefined;\n    readonly triageRef?: string | undefined;\n}',
+  },
+  {
+    name: 'TriageHandler',
+    declaration: 'export type TriageHandler = (candidates: readonly TriageCandidate[]) => Promise<readonly TriageDecision[]>;',
+  },
+  {
+    name: 'TriggerEventId',
+    declaration: 'export type TriggerEventId = Branded<\'TriggerEventId\'>;',
   },
   {
     name: 'TriggerSpec',

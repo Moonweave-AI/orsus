@@ -961,7 +961,7 @@ async openAuthorizedWorkspacePath( request: SessionOpenWorkspacePathRequest, sig
  * @param request - source Session, optional exact inclusive event boundary, and migration preflight choice.
  * @returns the new Session identity.
  */
-@Remote('fork') async fork(request: SessionForkRequest): Promise<SessionForkValue>
+@Remote('fork') fork(request: SessionForkRequest): Promise<SessionForkValue>
 
 /**
  * Admit one prompt after explicitly resuming its Session.
@@ -1048,6 +1048,61 @@ Persistence is intentionally not implemented here — the agent lifecycle attach
 registerMessageProjection(projection: SessionMessageProjection): () => Promise<void>
 
 /**
+ * Contribute an independent veto on opening or forking a Session. Read-only
+ * inspection remains available through the Session query service.
+ * @param policy - synchronous Host-owned access policy.
+ * @returns disposer that withdraws only this registration.
+ */
+registerUsePolicy(policy: SessionUsePolicy): () => Promise<void>
+
+/**
+ * Install the authority for a reserved Session identity family. A managed
+ * identity requires an exact claim before mutable access; read-only
+ * observation never asks for one.
+ * @param namespace - reserved family whose owner supplies the binding.
+ * @param authority - synchronous lookup of exact bindings and their permissions.
+ * @returns disposer withdrawing the authority and closing access to its reserved family.
+ * @throws when an authority already owns the family.
+ */
+registerUseAuthority(namespace: ManagedSessionNamespace, authority: SessionUseAuthority): () => Promise<void>
+
+/**
+ * Evaluate access for the calling fiber before taking ownership or copying history.
+ * @param sessionId - exact Session identity being opened or forked.
+ * @param operation - requested use of that Session.
+ * @returns the first veto, or undefined when no policy denies access.
+ */
+checkUse(sessionId: SessionId, operation: 'open' | 'fork'): SessionUseDenied | undefined
+
+/**
+ * Reject a denied operation before starting its side effects.
+ * @param sessionId - exact Session identity being opened or forked.
+ * @param operation - requested use of that Session.
+ * @throws SessionUseDenied when a policy rejects the operation.
+ */
+assertUse(sessionId: SessionId, operation: 'open' | 'fork'): void
+
+/**
+ * Carry one exact write authorization from an Agent registry caller to its
+ * persistence provider. The provider rechecks current ownership before I/O.
+ * @param sessionId - exact Session identity.
+ * @param operation - whether the factory creates or resumes it.
+ * @param run - factory operation that may claim the writer.
+ * @returns the factory's result.
+ * @throws SessionUseDenied when the caller cannot acquire the Session.
+ */
+async withPersistenceWrite<T>( sessionId: SessionId, operation: SessionWriteOperation, run: () => Promise<T>, ): Promise<T>
+
+/**
+ * Recheck write ownership before touching persistence. One matching factory
+ * call consumes its grant. Direct calls use the provider's caller fiber.
+ * @param sessionId - exact Session identity.
+ * @param operation - whether the provider creates or opens a writer.
+ * @throws SessionUseDenied when the active caller cannot acquire the writer.
+ */
+assertPersistenceWrite(sessionId: SessionId, operation: SessionWriteOperation): void
+
+/**
  * Create a session owned by the calling fiber: disposing that fiber stops
  * event notification and removes the session from the store. `options.seed`
  * populates the session with a copy of those events (replay/fork);
@@ -1067,6 +1122,7 @@ registerMessageProjection(projection: SessionMessageProjection): () => Promise<v
  * @throws if a session with `id` already exists, metadata is not a plain
  *   lossless-JSON record with valid scalar fields, or `meta.cwd` is a
  *   non-absolute path (storage backends key directories off it).
+ * @throws SessionUseDenied when a Host policy rejects the explicit identity.
  */
 create(id?: SessionId, options?: CreateSessionOptions): Session
 
@@ -1111,7 +1167,7 @@ prepare(id?: SessionId, options?: PrepareSessionOptions): Session
  * @returns the detach disposer (publication hooks + store removal). When called from
  *   a synchronous `session/created` listener, removal and disposal wait until
  *   that creation dispatch unwinds.
- * @throws if a session with this id is already in the store.
+ * @throws if a session with this id is already in the store or a Host policy rejects publication.
  */
 enter(session: Session): () => void
 
@@ -1167,11 +1223,12 @@ list(): Session[]
  * @param childSessionId - Optional child session id; omitted delegates to
  *   `SessionStore`'s id policy.
  * @returns The created live child session.
+ * @throws SessionUseDenied when a Host policy rejects the source or explicit child identity.
  */
 fork(source: SessionForkSource, boundary?: SessionSeq, childSessionId?: SessionId): Session
 ```
 
-Types: [CreateSessionOptions](persistence.md) · [PrepareSessionOptions](persistence.md) · [SessionId](core.md)
+Types: [CreateSessionOptions](persistence.md) · [ManagedSessionNamespace](core.md) · [PrepareSessionOptions](persistence.md) · [SessionId](core.md) · [SessionUseAuthority](core.md) · [SessionUseDenied](core.md) · [SessionUsePolicy](core.md) · [SessionWriteOperation](core.md)
 
 Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/index.ts)
 

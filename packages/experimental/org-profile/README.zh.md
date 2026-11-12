@@ -1,5 +1,5 @@
 ---
-description: "实验性 profile 层，添加常驻 agent、长期记忆、章程与记忆工具，以及常驻 agent 档案控制器。"
+description: "提供常驻 agent、长期记忆、人类审批和常驻 agent 档案的实验性 profile 层。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-profile` 通过一个组合包挂载常驻 agent 全套组件：带章程和工作线程的持久[常驻 agent](../resident/README.zh.md) 身份、[SQLite 长期记忆](../memory-sqlite/README.zh.md)、记忆与章程工具，以及[经 Space 认证的档案控制器](../resident-profile-controller/README.zh.md)。将它应用到 Web profile，即可让 agent 拥有持久身份、记忆召回和面向成员的档案。随附的 profile 都不会启用它；请将其添加到已初始化的 profile。
+`dsh-experimental-org-profile` 为 agent 提供持久的[常驻身份](../resident/README.zh.md)、[SQLite 长期记忆](../memory-sqlite/README.zh.md)和处理审批请求的[人类收件箱](../human-inbox/README.zh.md)。将组合包应用到已初始化的 Web profile 后，即可使用记忆与章程工具以及[经 Space 认证的常驻 agent 档案](../resident-profile-controller/README.zh.md)。
 
 ## 目录
 
@@ -41,6 +41,7 @@ profile 必须已包含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`�
 | 配置行 | 包 | 作用 |
 |---|---|---|
 | `resident` | [`resident`](../resident/README.zh.md) | 常驻 agent 注册表、带修订号的章程，以及每个工作线程一个 Agent。限制：`maxResidents`（24）和 `threadIdleCloseMinutes`（120）。 |
+| `human-inbox` | [`human-inbox`](../human-inbox/README.zh.md) | 为常驻 agent 保存人类审批队列与审计记录。 |
 | `memory-sqlite` | [`memory-sqlite`](../memory-sqlite/README.zh.md) | 提供带有效时间事实和夜间整合的 `ctx.memory`。设置：`consolidationCron`（`0 3 * * *`）和 `untrustedRecallWeight`（0.3）。 |
 | `tool-memory` | [`tool-memory`](../tool-memory/README.zh.md) | 面向模型的常驻记忆工具。 |
 | `tool-resident` | [`tool-resident`](../tool-resident/README.zh.md) | 章程读取与提议工具。 |
@@ -57,13 +58,13 @@ profile 必须已包含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`�
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。它在 `dsh-base` 之后应用，插入上述六行，不禁用任何行。`space-peer-auth` 和 `resident-profile-controller` 等待 Space 与 Connection；缺少它们的 profile（如 `headless`）会在启动时报告这两行处于等待状态，并在没有面向成员的档案的情况下运行。常驻线程通过 profile 的 agent 预设注册表创建 Agent，因此章程的 `presetId` 必须是已注册的预设。
+本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。它在 `dsh-base` 之后应用，添加上表所列的插件。`space-peer-auth` 和 `resident-profile-controller` 等待 Space 与 Connection。缺少这些服务的 profile（如 `headless`）会在启动时报告这两个插件处于等待状态，并在没有面向成员的档案的情况下运行。常驻线程通过 profile 的 agent 预设注册表创建 Agent，因此章程的 `presetId` 必须是已注册的预设。
 
 | 文件 | 作用 |
 |---|---|
 | [`cordis.patch.yml`](cordis.patch.yml) | 作用于 `dsh-base` 的有序 patch |
 | [`src/index.ts`](src/index.ts) | 空模块入口；patch 即运行时内容 |
-| [`tests/loader-smoke.e2e.ts`](tests/loader-smoke.e2e.ts) | 用该 patch 启动 `dsh --profile headless`，无需模型密钥即可为已预置的常驻 agent 创建 Agent |
+| [`tests/loader-smoke.e2e.ts`](tests/loader-smoke.e2e.ts) | 用该 patch 启动 `dsh --profile headless`，无需模型密钥即可验证审批决定已持久化 |
 
 </details>
 

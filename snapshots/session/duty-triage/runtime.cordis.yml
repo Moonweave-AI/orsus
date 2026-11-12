@@ -1,0 +1,3 @@
+- insert:
+    - id: duty-triage-fixture
+      name: './duty-triage.fixture.ts'

@@ -33,6 +33,8 @@ export function installTurnArchiveAdmission(ctx: Context, lookup: (sessionId: Se
   })
   ctx.on('workspace/session-stop', ({ sessionId }) => {
     const agent = lookup(sessionId)
-    if (agent?.status === 'running') agent.cancel({ kind: 'user' })
+    if (agent?.status !== 'running') return
+    ctx.get('sessions')?.assertUse(sessionId, 'open')
+    agent.cancel({ kind: 'user' })
   })
 }

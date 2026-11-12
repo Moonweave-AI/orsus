@@ -275,6 +275,7 @@ flowchart TD
     pkg_experimental_cot_translation_bundle["experimental-cot-translation-bundle"]
     pkg_experimental_cua_macos["experimental-cua-macos"]
     pkg_experimental_duty["experimental-duty"]
+    pkg_experimental_human_inbox["experimental-human-inbox"]
     pkg_experimental_inspector["experimental-inspector"]
     pkg_experimental_inspector_profile["experimental-inspector-profile"]
     pkg_experimental_memory["experimental-memory"]
@@ -1298,6 +1299,10 @@ flowchart TD
   pkg_experimental_duty --> pkg_llm
   pkg_experimental_duty --> pkg_session
   pkg_experimental_duty --> pkg_storage_domain
+  pkg_experimental_human_inbox --> pkg_experimental_memory
+  pkg_experimental_human_inbox --> pkg_experimental_resident
+  pkg_experimental_human_inbox --> pkg_storage_domain
+  pkg_experimental_human_inbox --> pkg_user_approval
   pkg_experimental_resident_profile_controller --> pkg_brand
   pkg_experimental_resident_profile_controller --> pkg_experimental_memory
   pkg_experimental_resident_profile_controller --> pkg_experimental_resident
@@ -1904,6 +1909,7 @@ flowchart TD
 | [`experimental-browser-use-runtime`](../packages/experimental/browser-use-runtime) | `experimental` | [`agent`](../packages/core/agent), [`browser-use`](../packages/browser-use/browser-use), [`mcp-client`](../packages/mcp/mcp-client), [`scope`](../packages/core/scope), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
 | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | `experimental` | [`agent`](../packages/core/agent), [`commands`](../packages/interaction/commands), [`fs`](../packages/fs/fs), [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`storage-domain`](../packages/storage/storage-domain), [`subprocess`](../packages/subprocess/subprocess), [`token-meter`](../packages/llm/token-meter), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`user-questions`](../packages/interaction/user-questions), [`working-directory`](../packages/session/working-directory) |
 | [`experimental-duty`](../packages/experimental/duty) | `experimental` | [`agent`](../packages/core/agent), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain) |
+| [`experimental-human-inbox`](../packages/experimental/human-inbox) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`storage-domain`](../packages/storage/storage-domain), [`user-approval`](../packages/interaction/user-approval) |
 | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | `experimental` | [`brand`](../packages/util/brand), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-tool-memory`](../packages/experimental/tool-memory) | `experimental` | [`agent`](../packages/core/agent), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`tools`](../packages/core/tools), [`util-values`](../packages/util/values) |
 | [`experimental-tool-resident`](../packages/experimental/tool-resident) | `experimental` | [`experimental-resident`](../packages/experimental/resident), [`tools`](../packages/core/tools) |

@@ -1,0 +1,139 @@
+# Duty admission
+
+English | [中文](duty.zh.md)
+
+The duty subsystem decides whether an event wakes a resident agent. `ctx.duties` accepts `TriggerEvent`s from registered `TriggerSource`s or direct callers, runs each through a six-stage admission pipeline, and records its decision in `duty_ledger` before returning it. The [resident Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) records the design, and the [package contract](../../packages/experimental/duty/README.md) records configuration and limits. The duties come from the [resident](resident.md) charter, and activation opens a resident work thread.
+
+## Events and sources
+
+`TriggerEventId` is a string [brand](core.md#branded-ids). A `TriggerEvent` carries a `kind`, the producing `origin` (`source` and optional `ref`), a `trust` level (`verified`, `internal`, or `untrusted`), a `dedupeKey`, the `occurredAt` instant, and a `payload` of content blocks. Optional `targets` name the residents to evaluate, and `topicHint` feeds the thread topic key. Intake validates `trust`.
+
+A `TriggerSource` has a `kind`, a `describe()` text, and `start(emit)`, which returns the function that stops it. `registerSource` starts the source at once, forwards every emitted event to `deliver` without waiting for the decision, and returns a disposer. The registration is also a Cordis effect, so disposing the plugin stops the source. Registering the same source object twice throws `DutyError` with code `DUTY_SOURCE_EXISTS`.
+
+## Admission pipeline
+
+`deliver(event)` runs the stages in order and stops at the first drop or deferral. It collects `StageRecord` outcomes (`pass`, `skip`, `drop`, `defer`, or `coalesce`) by stage name (`normalize`, `route`, `rule-filter`, `triage`, `admission`, `execute`) and writes them with the decision.
+
+1. **normalize.** An event without an id, kind, origin source, valid trust level, string `dedupeKey`, valid `occurredAt` date, or array payload is dropped with `invalid-event`.
+2. **route.** With non-empty `targets`, only those residents are considered; otherwise every non-archived resident is. A duty is a candidate when one of its trigger specs has `kind` equal to the event kind and every `source`, `ref`, and `topicHint` key in the spec's `config` equals the event's origin source, origin ref, and topic hint. Other `config` keys are ignored. No candidate drops the event with `no-route`. The pipeline evaluates only the first candidate; later candidates get no stage records and no ledger entry.
+3. **rule-filter.** For the (resident, duty) pair, in order: the same `dedupeKey` admitted within the duty's `cooldownMs` drops with `duplicate`; any admission within `cooldownMs` drops with `cooldown`; an instant inside a charter quiet-hours window defers; `maxActivationsPerDay` and the configured `globalDailyActivationCap` drop with `daily-cap`. A zero limit disables that check. Days are UTC dates.
+4. **triage.** Without a handler registered through `setTriageHandler` the stage is `skip`. Otherwise the handler receives one `TriageCandidate`, and the service reads the first returned `TriageDecision`. `act: false`, or a handler that throws, drops with `triage-noop`. A returned `topicKey` replaces the duty's template key.
+5. **admission.** In order: a stored pause for `'all'` or for the resident drops with `paused`; a charter `budget.dailyTokenLimit` already used up drops with `token-cap`; as many open work threads as `maxConcurrentThreads` drops with `concurrency-limit`. The service never records token use, so `token-cap` is not produced.
+6. **execute.** The topic key is the triage key or the duty's `topicKey.template` with `{dutyId}`, `{kind}`, `{topicHint}`, and `{dedupeKey}` substituted. `openThread` opens or resumes the thread. When that Agent is idle and `ctx.memory` is available, the service recalls up to `memoryRecallLimit` facts for the concatenated text blocks of the payload and injects them as one user message that starts with `[resident:memory]`. A recall failure is ignored and is not recorded. The service queues the [framed trigger](../../packages/experimental/duty/README.md#trigger-framing) with `followup`. A running Agent yields `coalesced`; an idle one yields `activated`. Both record the dedupe time and the activation counts that stage 3 reads.
+
+<a id="trigger-message"></a>
+
+Duty admission derives `eventId` and the admitted `dutyId` from the decision inputs, copies the producer `source` and optional `ref` from the event origin, and records the validated `trust`. Historical messages can omit these fields and still display as user messages. Older producers copied the entire origin, which could supply arbitrary fields. A consumer making trust decisions must verify that the metadata came from current Duty admission and treat unverifiable messages as untrusted.
+
+A deferred decision also arms an in-memory timer that calls `deliver` again with the same event at the end of the quiet-hours window. Timers, dedupe times, and activation counts live in memory only; a restart clears them.
+
+## Decisions
+
+`AdmissionDecision` is a union discriminated on `decision`:
+
+| `decision` | Fields beyond `eventId` | Meaning |
+|---|---|---|
+| `activated` | `residentId`, `dutyId`, `topicKey`, `sessionId` | The trigger message went to an idle thread. |
+| `coalesced` | same as `activated` | The trigger message went to a thread that was already running. |
+| `deferred` | `residentId`, `dutyId`, `until`, `reason: 'quiet-hours'` | Delivery repeats at `until`. |
+| `dropped` | `reason: DropReason`, optional `residentId`, `dutyId`, `message` | No thread was touched. |
+
+`DropReason` is `invalid-event`, `no-route`, `duplicate`, `cooldown`, `daily-cap`, `token-cap`, `concurrency-limit`, `paused`, or `triage-noop`.
+
+## Ledger
+
+The `duty_ledger` domain (version 1) has a `ledger` table keyed by record id and a `paused_targets` table keyed by target. A call that returns an admission decision appends one `DutyLedgerRecord` with the event id, the resident and duty when routed, `occurredAt`, stage outcomes, timings, and the decision. If opening the work thread or queuing its message throws, `deliver` rejects before writing a record. A storage failure can reject the call after the message is queued. The optional `triageRef` and `cost` fields are unset. A record write also prunes entries older than `ledgerRetentionDays` by `createdAt`.
+
+`ledger(resident, range)` returns that resident's records newest first, bounded by optional `since`, `until`, and `limit` (default 100). A record without a resident, such as an `invalid-event` or `no-route` drop, is returned by no resident query.
+
+## Pause and resume
+
+`pause(target, reason, actor)` stores a `StoredPauseRecord` under the target key, and `resume(target, actor)` deletes it. A `PauseTarget` is `'all'`, a `ResidentId`, `{ kind: 'resident', id }`, or `{ kind: 'circle', id }`. `isPaused(resident)` is true when `'all'` or that resident has a record. Circle records are stored but never consulted. The `actor` is a `MemberRef`, defined by the [resident](resident.md) types; `pause` stores it and `resume` ignores it.
+
+## Failures
+
+`DutyError` carries a `code` and the optional `resident`, `duty`, and `event` it concerns. The codes are `DUTY_INVALID_EVENT`, `DUTY_NOT_FOUND`, `DUTY_RESIDENT_NOT_FOUND`, `DUTY_STORE_INVALID`, and `DUTY_SOURCE_EXISTS`; only `DUTY_SOURCE_EXISTS` is raised by the service today.
+
+## Configuration
+
+| Field | Default | Meaning |
+|---|---|---|
+| `triageModel` | required | Low-cost model route; validated at load. No stage reads it. |
+| `heartbeatMinutes` | `30` | Validated; no stage reads it. |
+| `heartbeatJitterMinutes` | `5` | Validated; no stage reads it. |
+| `globalDailyActivationCap` | `400` | Admissions per UTC day across all duties. |
+| `digestOnlyDays` | `14` | Validated; no stage reads it. |
+| `maxConcurrentThreads` | `2` | Open work threads per resident. |
+| `ledgerRetentionDays` | `90` | Ledger retention. |
+| `memoryRecallLimit` | `10` | Facts recalled on cold activation. |
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxduties--dutyservice"></a>
+
+### `ctx.duties` — `DutyService`
+
+Public service interface provided at `ctx.duties`.
+
+```ts cordis-catalog
+/**
+ * Register a trigger source as an effect.
+ * @param source - source instance to start and observe.
+ * @returns unregister disposer that stops the source.
+ */
+registerSource(source: TriggerSource): () => void
+
+/**
+ * Submit an event to the admission pipeline.
+ * @param event - incoming trigger event.
+ * @returns final admission decision.
+ */
+deliver(event: TriggerEvent): Promise<AdmissionDecision>
+
+/**
+ * Read duty ledger records for a resident within a date range.
+ * @param resident - resident whose ledger to query.
+ * @param range - optional time bounds and result limit.
+ * @returns matching ledger records, ordered newest first.
+ */
+ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>
+
+/**
+ * Pause admissions for a target.
+ * @param target - resident, circle, or 'all'.
+ * @param reason - human-readable pause reason.
+ * @param actor - member who commanded the pause.
+ */
+pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void>
+
+/**
+ * Resume admissions for a paused target.
+ * @param target - resident, circle, or 'all'.
+ * @param actor - member who commanded the resume.
+ */
+resume(target: PauseTarget, actor: MemberRef): Promise<void>
+
+/**
+ * Check whether admissions are paused for a resident.
+ * @param target - resident to check.
+ * @returns true if paused individually or via 'all'.
+ */
+isPaused(target: ResidentId): boolean
+
+/**
+ * Configure an optional triage handler (expanded in P2-B2).
+ * @param handler - custom triage evaluation function, or undefined for default pass-through.
+ */
+setTriageHandler(handler?: TriageHandler): void
+```
+
+Types: [MemberRef](resident.md) · [ResidentId](resident.md)
+
+Source: [`packages/experimental/duty/src/types.ts`](../../packages/experimental/duty/src/types.ts)
+<!-- END GENERATED cordis-surface -->

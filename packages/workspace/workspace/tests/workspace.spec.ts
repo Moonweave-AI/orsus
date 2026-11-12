@@ -65,6 +65,7 @@ async function harness(options: HarnessOptions = {}) {
     ctx.provide('sessions', {
       get: (id: SessionId) => live.get(id),
       list: () => [...live.values()],
+      assertUse: () => undefined,
     } as never)
   }
 
@@ -1090,6 +1091,20 @@ describe('registry-global session archive', () => {
     await expect(result.registry.archiveSession(SessionId('ghost')))
       .rejects.toThrow(/cannot archive session 'ghost'/)
     expect(storedState(result.pool).archivedSessionIds).toEqual(['stray', 'live-only'])
+  })
+
+  it('denies archiving a protected unattached Session before changing display or work', async () => {
+    const result = await harness({ sessionStore: true })
+    const id = SessionId('protected-unattached')
+    result.ctx.sessions.create(id)
+    result.ctx.sessions.registerUsePolicy(request => request.sessionId === id ? 'Duty owns this Session.' : undefined)
+    const stop = vi.fn()
+    result.ctx.on('workspace/session-stop', stop)
+
+    await expect(result.registry.archiveSession(id, { stopActivity: true }))
+      .rejects.toMatchObject({ message: 'Duty owns this Session.' })
+    expect(storedState(result.pool).archivedSessionIds).toEqual([])
+    expect(stop).not.toHaveBeenCalled()
   })
 
   it('propagates a persistence-listing failure instead of reporting an unknown session', async () => {

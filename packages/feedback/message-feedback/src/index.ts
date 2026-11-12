@@ -223,6 +223,7 @@ export class MessageFeedbackService extends TypertRemoteService {
     write: boolean,
     operation: (events: readonly SessionEvent[], append: Append) => T | Promise<T>,
   ): Promise<T | MissingSession> {
+    if (write) this.ctx.sessions.assertUse(sessionId, 'open')
     if (this.ctx.sessions.get(sessionId) === undefined
       && await this.ctx.sessionPersistence.stat(sessionId) === undefined
       && this.ctx.sessions.get(sessionId) === undefined) {
@@ -232,6 +233,7 @@ export class MessageFeedbackService extends TypertRemoteService {
     if (live !== undefined) {
       // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
       return operation(live.snapshotEvents(), async (event) => {
+        this.ctx.sessions.assertUse(sessionId, 'open')
         if (event !== undefined) {
           live.append(event.type, event.data)
         }
@@ -262,6 +264,7 @@ export class MessageFeedbackService extends TypertRemoteService {
     try {
       const { events } = await handle.read()
       return await operation(events, async (event) => {
+        this.ctx.sessions.assertUse(sessionId, 'open')
         const entry: FeedbackEvent | undefined = event === undefined ? undefined
           : { ...event, seq: SessionSeq(events.length), time: Date.now() }
         if (entry !== undefined) await handle.append([entry])

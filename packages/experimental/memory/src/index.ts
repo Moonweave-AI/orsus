@@ -38,9 +38,26 @@ export {
   selectRecall,
 } from './semantics.ts'
 
+/**
+ * Host-only verification of extraction evidence reconstructed from durable source records.
+ * A positive result verifies storage, while the caller remains responsible for approving any action.
+ */
+export interface MemoryExtractionEvidence {
+  /**
+   * Verify the exact episode and atomic receipt for a previously committed extraction.
+   * @param expected - original extraction reconstructed from the retained maintenance Session and job.
+   * @returns whether the resident's exact extraction is durably stored. Missing, foreign, and unreceipted
+   * episodes return false.
+   * @throws {MemoryError} `MEMORY_EXTRACTION_INCONSISTENT` when a same-resident episode and receipt disagree
+   * with the expected extraction or are malformed.
+   */
+  verifyCommittedExtraction(expected: MemoryExtraction): Promise<boolean>
+}
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     memory: MemoryService
+    memoryExtractionEvidence: MemoryExtractionEvidence
   }
 }
 

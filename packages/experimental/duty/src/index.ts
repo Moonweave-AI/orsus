@@ -8,9 +8,10 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-experimental-resident'
 import { dutyDomainSpec } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
+import { DutyTriage } from './triage.ts'
 import type { DutyService } from './types.ts'
 
 export * from './types.ts'
@@ -22,6 +23,7 @@ export * from './rule-filter.ts'
 export * from './admission.ts'
 export * from './execution.ts'
 export * from './service.ts'
+export * from './triage.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -34,7 +36,7 @@ declare module '@moonweaveai/cordis' {
 export const name = 'duty'
 
 /** Cordis injected services. */
-export const inject = ['storageDomain', 'residents']
+export const inject = ['storageDomain', 'residents', 'residentTriage', 'sessions', 'sessionPersistence']
 
 /** Configuration schema for the duty admission plugin. */
 export interface Config {
@@ -44,6 +46,10 @@ export interface Config {
   heartbeatJitterMinutes: number
   /** Low-cost model route for stage 4 triage; required. */
   triageModel: string
+  /** Maximum candidates in one triage turn. */
+  triageBatchSize: number
+  /** Maximum queued and active triage candidates across residents. */
+  triagePendingLimit: number
   /** Maximum activations permitted globally per day across all duties. */
   globalDailyActivationCap: number
   /** Days after creation during which a new resident only posts digests. */
@@ -65,7 +71,9 @@ export type ConfigInput = Partial<Omit<Config, 'triageModel'>> & {
 export const Config: z<ConfigInput, Config> = z.object({
   heartbeatMinutes: z.number().step(1).min(1).default(30),
   heartbeatJitterMinutes: z.number().step(1).min(0).default(5),
-  triageModel: z.string().min(1).required(),
+  triageModel: z.string().pattern(/^[^/\s]+(?:\/[^/\s]+)*$/).required(),
+  triageBatchSize: z.number().step(1).min(1).default(5),
+  triagePendingLimit: z.number().step(1).min(1).default(100),
   globalDailyActivationCap: z.number().step(1).min(1).default(400),
   digestOnlyDays: z.number().step(1).min(0).default(14),
   maxConcurrentThreads: z.number().step(1).min(1).default(2),
@@ -113,22 +121,34 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 
 async function start(ctx: Context, config: Config, options: DutyPluginOptions): Promise<void> {
+  const slash = config.triageModel.indexOf('/')
+  const model = await ctx.residentTriage.resolveModel(slash === -1 ? { model: config.triageModel } : {
+    provider: config.triageModel.slice(0, slash), model: config.triageModel.slice(slash + 1),
+  })
   const domain = await ctx.storageDomain.open(dutyDomainSpec)
-  const residents = ctx.get('residents') as ResidentService
-  const memory = ctx.get('memory')
-
-  const service = new DutyServiceImpl(ctx, domain, residents, {
-    clock: options.clock,
-    globalDailyActivationCap: config.globalDailyActivationCap,
-    maxConcurrentThreads: config.maxConcurrentThreads,
-    memoryRecallLimit: config.memoryRecallLimit,
-    ledgerRetentionDays: config.ledgerRetentionDays,
-  }, memory)
-
-  ctx.effect(() => async () => {
-    service.dispose()
-    await domain.close()
+  ctx.effect(function* () {
+    yield () => domain.close()
+    const residents = ctx.residents
+    const memory = ctx.get('memory')
+    const triage = new DutyTriage(ctx, residents, ctx.residentTriage, {
+      clock: options.clock,
+      model,
+      batchSize: config.triageBatchSize,
+      pendingLimit: config.triagePendingLimit,
+    })
+    yield triage.disposeListeners
+    const service = new DutyServiceImpl(ctx, domain, residents, {
+      clock: options.clock,
+      globalDailyActivationCap: config.globalDailyActivationCap,
+      maxConcurrentThreads: config.maxConcurrentThreads,
+      memoryRecallLimit: config.memoryRecallLimit,
+      ledgerRetentionDays: config.ledgerRetentionDays,
+    }, memory, triage.handle)
+    yield ctx.provide('duties', service)
+    yield async () => {
+      service.dispose()
+      await triage.close()
+      await service.drain()
+    }
   }, 'duty.service')
-
-  ctx.provide('duties', service)
 }

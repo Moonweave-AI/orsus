@@ -1,4 +1,4 @@
-/** Boot `dsh --profile headless` with the organization bundle and create a seeded resident's Agent without a model key. */
+/** Boot `dsh --profile headless` with the organization bundle and persist a resident's approval decisions without a model key. */
 
 import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -38,7 +38,7 @@ async function seedResident(cwd: string): Promise<void> {
   }
 }
 
-it('starts a headless profile with the bundle and creates a resident Agent', async () => {
+it('starts a headless profile with the bundle and persists both resident approval outcomes', async () => {
   const cwd = await realpath(await mkdtemp(join(tmpdir(), 'dsh-org-profile-smoke-')))
   try {
     const patchDirectory = join(cwd, '.patches')
@@ -58,9 +58,24 @@ it('starts a headless profile with the bundle and creates a resident Agent', asy
       'space-peer-auth (@moonweaveai/dsh-experimental-space-peer-auth): pending (waiting for services: connection, spaceRegistry)',
       'resident-profile-controller (@moonweaveai/dsh-experimental-resident-profile-controller): pending (waiting for service: spaceRegistry)',
     ])
-    const created = JSON.parse(await readFile(join(cwd, 'resident-agent.json'), 'utf8')) as { resident: string; session: string; memory: string }
+    const created = JSON.parse(await readFile(join(cwd, 'resident-agent.json'), 'utf8')) as {
+      resident: string
+      session: string
+      memory: string
+      approvals: { type: string; id: string }[]
+    }
     expect(created).toMatchObject({ resident, memory: 'SqliteMemory' })
     expect(created.session).not.toBe('')
+    const [first, , second] = created.approvals
+    expect(first?.id).toEqual(expect.any(String))
+    expect(second?.id).toEqual(expect.any(String))
+    expect(first?.id).not.toBe(second?.id)
+    expect(created.approvals).toEqual([
+      { type: 'approval/asked', id: first?.id, toolName: 'send_report' },
+      { type: 'approval/decided', id: first?.id, outcome: 'allowed-once' },
+      { type: 'approval/asked', id: second?.id, toolName: 'delete_report' },
+      { type: 'approval/decided', id: second?.id, outcome: 'rejected' },
+    ])
   } finally {
     await rm(cwd, { recursive: true, force: true })
   }

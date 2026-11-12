@@ -23,11 +23,11 @@ describe('organization profile bundle', () => {
     expect(parsed).toHaveLength(1)
     const inserted = parsed[0]!.insert!
     expect(inserted.map(entry => entry.id)).toEqual([
-      'resident', 'memory-sqlite', 'tool-memory', 'tool-resident', 'space-peer-auth', 'resident-profile-controller',
+      'resident', 'human-inbox', 'memory-sqlite', 'tool-memory', 'tool-resident', 'space-peer-auth', 'resident-profile-controller',
     ])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual(inserted.map(entry => entry.name).sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
     expect(inserted[0]!.config).toEqual({ maxResidents: 24, threadIdleCloseMinutes: 120 })
-    expect(inserted[1]!.config).toEqual({ consolidationCron: '0 3 * * *', untrustedRecallWeight: 0.3 })
+    expect(inserted.find(entry => entry.id === 'memory-sqlite')?.config).toEqual({ consolidationCron: '0 3 * * *', untrustedRecallWeight: 0.3 })
   })
 })

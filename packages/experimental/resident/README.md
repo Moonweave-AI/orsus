@@ -60,6 +60,8 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
 
+`ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately.
+
 `ctx.residentCharters` is the `ResidentCharterService` owned by the registry.
 
 | Call | Result |
@@ -98,7 +100,9 @@ A thread is one Agent and Session that works one topic key for one resident. The
 
 `openThread` returns the live Agent of the thread for the key; otherwise it resumes the thread's stored Session; otherwise it stores a new open thread and creates its Agent with the charter's `presetId`, bound through `agentPresets`, and the `agentDefaultModel` selection. Calls for one key run one at a time, so concurrent callers receive the same Agent. Without `agents`, `agentPresets`, or `agentDefaultModel` the call rejects with `ResidentThreadsUnavailable`, whose `missing` names the absent services. The record is written before its Agent exists: when creation fails, the record stays open and the next call creates the Session under the same id.
 
-A work thread closes after `threadIdleCloseMinutes` without an `openThread` call while its Agent is idle; a running Agent counts as active, and becoming idle restarts the idle time. Closing disposes the Agent if this package created it, then marks the record `closed`. The next call for the key reopens the thread on the same Session. `main`, `triage`, and `maintenance` threads never close idle. A failed close is logged and retried after another idle period.
+Duty opens each daily triage Session through a restricted Agent with no tools. Ordinary open, resume, and fork reject those Session IDs. Mutable access to managed resident IDs requires the Resident owner in the current profile. See the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.md) for existing callers.
+
+A work thread closes after `threadIdleCloseMinutes` without an `openThread` call while its Agent is idle; a running Agent counts as active, and becoming idle restarts the idle time. Closing disposes the Agent if this package created it, then marks the record `closed`. The next call for the key reopens the thread on the same Session. The work-thread timer applies only to work threads. Duty releases its triage Agent after a batch and keeps the Session for the next batch. A failed close is logged and retried after another idle period.
 
 During unload, new and queued opens reject with `ResidentThreadsClosed`. The plugin drains thread operations already in flight before it closes storage. The Agents it owns stop. After a Host restart the next call resumes the stored Session, and an Agent that never wrote an event, which has no stored Session, is created again under its id. Open work threads found at load keep their idle deadline, so a stale one closes right after load.
 
@@ -113,6 +117,8 @@ A Host or test that needs another time source loads `createResidentPlugin({ cloc
 <summary>Implementation internals — click to expand</summary>
 
 The `resident` domain keeps residents, charter revisions, Session thread bindings, and pending forget requests in one storage unit. The atomic migration to version 2 marks existing charter revisions as applied and preserves their keys, approvals, and timestamps, plus thread bindings and forget requests. A charter amendment writes the revision and updates the resident record in one transaction.
+
+The separate `commitment` domain stores authorized obligations with a member reference, deadline, and Session event. Promotion writes the obligation and its extraction key and candidate ordinal in the same transaction. Episode extraction stores candidates only.
 
 Every write validates its complete records against the stored schemas before staging them, so data the registry writes always loads again. Loading checks that each resident's revisions 1 through current exist, that each revision belongs to a stored resident, and that each key matches the id inside its record. Any inconsistency fails the plugin load with `ResidentStoreInvalid`, which lists every issue. Thread records must then carry their key as Session id, name a stored resident, have the kind their topic key names, be the only record of their resident and key, and not be a closed `main` thread; a violation fails the load with `ThreadStoreInvalid`. Nothing is repaired or deleted, and the domain is released.
 
