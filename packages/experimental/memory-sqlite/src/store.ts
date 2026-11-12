@@ -82,6 +82,12 @@ function toFact(row: Row): MemoryFact {
   }
 }
 
+function encodeEpisodeCommitments(commitments: MemoryEpisode['commitments']): string {
+  return JSON.stringify(commitments.map(({ to, what, due }) => ({
+    to, what, ...(due === undefined ? {} : { due: due.toISOString() }),
+  })))
+}
+
 /** The SQL statements behind {@link MemoryService}; it holds no policy beyond the validity rules of invalidation. */
 export class MemoryStore {
   /** @param db - open, migrated connection owned by the provider. */
@@ -100,7 +106,7 @@ export class MemoryStore {
    * nothing is stored or invalidated.
    */
   insertFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
-    runInTransaction(this.db, () => this.writeFact(id, write, createdAt, vector))
+    runInTransaction(this.db, () => { this.writeFact(id, write, createdAt, vector) })
   }
 
   private writeFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
@@ -318,16 +324,46 @@ export class MemoryStore {
    * @param createdAt - recording time in epoch milliseconds.
    */
   insertEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
-    runInTransaction(this.db, () => this.writeEpisode(id, episode, createdAt))
+    runInTransaction(this.db, () => { this.writeEpisode(id, episode, createdAt) })
   }
 
   private writeEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
-    const commitments = episode.commitments.map(({ to, what, due }) => ({
-      to, what, ...(due === undefined ? {} : { due: due.toISOString() }),
-    }))
+    const commitments = encodeEpisodeCommitments(episode.commitments)
     this.db.prepare(`INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at, commitments)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, JSON.stringify(commitments))
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, commitments)
     this.db.prepare('INSERT INTO episodes_fts (summary, episode_id) VALUES (?, ?)').run(episode.summary, id)
+  }
+
+  /**
+   * Verify the stored episode and its receipt in one scoped read.
+   * @param expected - extraction reconstructed from retained source evidence.
+   * @param digest - canonical hash of the expected extraction.
+   * @returns false when the resident has no receipted episode under this id, true when both records agree.
+   * @throws {MemoryError} `MEMORY_EXTRACTION_INCONSISTENT` for a contradictory same-resident episode or receipt.
+   */
+  verifyCommittedExtraction(expected: MemoryExtraction, digest: string): boolean {
+    const { episode } = expected
+    const row = this.db.prepare(`SELECT (
+      r.input_hash = ? AND e.session = ? AND e.from_seq = ? AND e.to_seq = ?
+      AND e.summary = ? AND e.commitments = ?
+      AND CASE WHEN json_valid(r.fact_ids) THEN
+        json_type(r.fact_ids) = 'array' AND json_array_length(r.fact_ids) = ?
+        AND (
+          SELECT COUNT(DISTINCT value) FROM json_each(r.fact_ids) WHERE type = 'text' AND value <> ''
+        ) = ?
+      ELSE 0 END
+    ) AS matches
+    FROM episodes e JOIN extraction_receipts r ON r.id = e.id
+    WHERE e.resident = ? AND e.id = ?`).get(
+      digest, episode.session, episode.fromSeq, episode.toSeq, episode.summary,
+      encodeEpisodeCommitments(episode.commitments), expected.facts.length, expected.facts.length, episode.resident, expected.id,
+    )
+    if (row === undefined) return false
+    if (row['matches'] !== 1) {
+      throw new MemoryError(`memory-sqlite: committed extraction "${expected.id}" disagrees with its retained evidence`,
+        'MEMORY_EXTRACTION_INCONSISTENT')
+    }
+    return true
   }
 
   /**

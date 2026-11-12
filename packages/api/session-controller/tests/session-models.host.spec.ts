@@ -647,6 +647,32 @@ describe('Web session model selection', () => {
     expect(saves).toHaveLength(2)
   })
 
+  it('rechecks Session ownership after resolving the requested model', async () => {
+    const { ctx, sessionId } = await harness()
+    const started = Promise.withResolvers<undefined>()
+    const resolved = Promise.withResolvers<Awaited<ReturnType<typeof ctx.llm.resolveCallConfig>>>()
+    vi.spyOn(ctx.llm, 'resolveCallConfig').mockImplementationOnce(() => {
+      started.resolve(undefined)
+      return resolved.promise
+    })
+    const save = vi.fn(() => Promise.resolve())
+    const remote = createSessionTestRemote(ctx, {
+      defaultModelSelection: () => ({ provider: 'cantilune-official', model: 'deepseek-chat' }),
+      saveDefaultModelSelection: save,
+      cwd: '/tmp',
+    })
+    const selecting = remote.selectModel({ sessionId, provider: 'cantilune-official', model: 'deepseek-reasoner' })
+    await started.promise
+    ctx.sessions.registerUsePolicy(request => request.sessionId === sessionId ? 'Host ownership changed.' : undefined)
+    const adapterConfig = await ctx.llm.resolveCallConfig({ provider: 'cantilune-official', model: 'deepseek-reasoner' })
+    resolved.resolve(adapterConfig)
+
+    await expect(selecting).resolves.toMatchObject({
+      ok: false, error: { code: 'session/agent-busy', details: { reason: 'Host ownership changed.' } },
+    })
+    expect(save).not.toHaveBeenCalled()
+  })
+
   it('saves an accepted selection as the default and survives a storage failure', async () => {
     const { ctx, sessionId } = await harness()
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})

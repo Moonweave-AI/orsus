@@ -4,8 +4,8 @@
  * @module @moonweaveai/dsh-experimental-duty/admission
  */
 
-import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ResidentService, ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident'
+import type { Charter, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 
 /** Result of admission check evaluation. */
 export type AdmissionCheckResult =
@@ -21,6 +21,7 @@ export type AdmissionCheckResult =
  * @param residents - resident service to inspect active threads.
  * @param maxConcurrentThreads - maximum concurrent open work threads allowed per resident.
  * @param tokensUsedToday - token count consumed by this resident today.
+ * @param work - prospective work topic and other work topics being opened for this resident.
  * @returns admission check result.
  */
 export function evaluateAdmissionCheck(
@@ -30,6 +31,7 @@ export function evaluateAdmissionCheck(
   residents: ResidentService,
   maxConcurrentThreads: number,
   tokensUsedToday = 0,
+  work?: { readonly topicKey: TopicKey; readonly pendingTopics: Iterable<TopicKey> },
 ): AdmissionCheckResult {
   // 1. Paused check
   if (isPaused(residentId)) {
@@ -48,9 +50,12 @@ export function evaluateAdmissionCheck(
   }
 
   // 3. Concurrency check (open work threads)
-  const threads = residents.threads(residentId)
-  const openWorkThreads = threads.filter((t: ResidentThreadRecord) => t.state === 'open' && t.kind === 'work').length
-  if (maxConcurrentThreads > 0 && openWorkThreads >= maxConcurrentThreads) {
+  const openTopics = new Set(work?.pendingTopics)
+  for (const thread of residents.threads(residentId)) {
+    if (thread.state === 'open' && thread.kind === 'work') openTopics.add(thread.topicKey)
+  }
+  const addsThread = work === undefined || !openTopics.has(work.topicKey)
+  if (addsThread && maxConcurrentThreads > 0 && openTopics.size >= maxConcurrentThreads) {
     return {
       outcome: 'drop',
       reason: 'concurrency-limit',

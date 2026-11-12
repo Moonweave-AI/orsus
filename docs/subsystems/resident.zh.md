@@ -55,6 +55,25 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxresidentbindings--residentbindingservice"></a>
+
+### `ctx.residentBindings` — `ResidentBindingService`
+
+Read the exact stored resident thread binding.
+
+```ts cordis-catalog
+/**
+ * Read the binding independently of the resident's current state or presence.
+ * @param session - trusted Session id. Forks and parent Sessions are never followed.
+ * @returns the recorded resident id, or undefined when the Session has no thread binding.
+ */
+boundResidentId(session: SessionId): ResidentId | undefined
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/experimental/resident/src/binding.ts`](../../packages/experimental/resident/src/binding.ts)
+
 <a id="ctxresidentcharters--residentcharterservice"></a>
 
 ### `ctx.residentCharters` — `ResidentCharterService`
@@ -259,6 +278,34 @@ onChange(listener: ResidentChangeListener): () => void
 ```
 
 Types: [Agent](core.zh.md)
+
+Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
+
+<a id="ctxresidenttriage--residenttriageservice"></a>
+
+### `ctx.residentTriage` — `ResidentTriageService`
+
+Host-only facility for the restricted Agent on a resident's daily triage Session.
+
+```ts cordis-catalog
+/**
+ * Resolve a configured model before Duty starts accepting trigger events.
+ * @param route - configured model and optional provider. A bare model uses the current default provider.
+ * @returns the exact provider and model resolved by the LLM runtime.
+ */
+resolveModel(route: { readonly provider?: string; readonly model: string }): Promise<LlmCallConfig>
+
+/**
+ * Open or resume the same daily Session without mounting the ordinary Agent preset.
+ * @param residentId - resident owning the daily thread.
+ * @param day - calendar date of the triage batch in UTC.
+ * @param request - cancellation, route, and worker setup for the restricted Agent.
+ * @returns a restricted Agent handle. The caller releases it after the batch.
+ */
+openThread(residentId: ResidentId, day: string, request: ResidentTriageRequest): Promise<AgentHandle>
+```
+
+Types: [AgentHandle](core.zh.md) · [LlmCallConfig](llm-streaming.zh.md)
 
 Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
 <!-- END GENERATED cordis-surface -->

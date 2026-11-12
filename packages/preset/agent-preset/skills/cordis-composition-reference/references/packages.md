@@ -207,6 +207,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | no | Experimental computer-use provider embedding the Cua Driver native npm SDK |
 | `@moonweaveai/dsh-experimental-cua-macos` | yes | macOS native provider for shared Computer Use application and window objects |
 | `@moonweaveai/dsh-experimental-duty` | yes | Duty admission pipeline, trigger sources, and admission ledger for resident agents |
+| `@moonweaveai/dsh-experimental-human-inbox` | yes | Human inbox queue, decision audit, and approval bridge for resident agents |
 | `@moonweaveai/dsh-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
 | `@moonweaveai/dsh-experimental-memory-sqlite` | yes | Experimental SQLite provider for ctx.memory: valid-time facts, entities, episodes, FTS5 recall, and an optional vector index |
 | `@moonweaveai/dsh-experimental-messages` | yes | Experimental local message stream: authorized import, durable journal, and read-only query tools |

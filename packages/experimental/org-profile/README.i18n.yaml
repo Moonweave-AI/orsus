@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/org-profile/README.md
 /:
-  en: 7981958d88050dec
-  zh: 6897a4f178403234
+  en: 24479abee128ebd7
+  zh: 3ebf778fe46c9b6c
 /moonweaveai-dsh-experimental-org-profile:
   en: 30910be4c86ad5fc
   zh: e9052614b63a2552
 /moonweaveai-dsh-experimental-org-profile/summary:
-  en: b8e1a90d0b3412bf
-  zh: 1f9d467a7a041ee3
+  en: c6e3224afcc25a91
+  zh: bd680c46cc1af8e0
 /moonweaveai-dsh-experimental-org-profile/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -21,11 +21,11 @@
   en: bc07ac691548e65e
   zh: 47899002dd41e183
 /moonweaveai-dsh-experimental-org-profile/use-this-package/what-you-get:
-  en: 5ed4f5b67169580b
-  zh: 54fcbc1feb4dce18
+  en: b00df4e5d0f61fa1
+  zh: a1484a58d8972d41
 /moonweaveai-dsh-experimental-org-profile/understand-the-implementation:
-  en: d21d3f42ebf91a15
-  zh: 593de2cf42308c9c
+  en: 3810215c7fadc3b9
+  zh: 8d7038e9bccdb5ee
 /moonweaveai-dsh-experimental-org-profile/further-exploration:
   en: 6c02be6b09116185
   zh: b50010976459bac8

@@ -1,4 +1,4 @@
-/** Keyless adapter that creates the seeded resident's main Agent during the turn and records its Session id. */
+/** Keyless adapter that exercises a seeded resident's approvals through the shipped profile layer. */
 
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,7 +7,37 @@ import { LlmAdapter } from '@moonweaveai/dsh-llm'
 /** Cordis plugin name. */
 export const name = 'org-profile-fixture'
 /** Services the fixture drives. */
-export const inject = ['llm', 'residents', 'memory']
+export const inject = ['llm', 'residents', 'memory', 'humanInbox', 'approval', 'sessionPersistence']
+
+async function decideApproval(ctx, agent, toolName, decision, signal) {
+  const posted = Promise.withResolvers()
+  const stop = ctx.humanInbox.onChange((change) => {
+    if (change.type === 'posted' && change.item.kind === 'approval') posted.resolve(change.item)
+  })
+  try {
+    const pending = ctx.approval.request({ agent, toolName, signal })
+    const item = await Promise.race([
+      posted.promise,
+      pending.then((outcome) => { throw new Error(`Approval ended before posting: ${outcome}`) }),
+    ])
+    await ctx.humanInbox.decide(item.id, decision, { kind: 'human', principal: 'principal-owner' })
+    await pending
+  } finally {
+    stop()
+  }
+}
+
+async function persistedApprovals(ctx, session) {
+  await ctx.sessionPersistence.flush()
+  const handle = await ctx.sessionPersistence.open(session, 'read')
+  try {
+    const { events } = await handle.read()
+    return events.filter(event => event.type === 'approval/asked' || event.type === 'approval/decided')
+      .map(({ type, data }) => ({ type, ...data }))
+  } finally {
+    await handle.close()
+  }
+}
 
 /** Register the adapter on the shipped default provider route. */
 export function apply(ctx) {
@@ -15,8 +45,13 @@ export function apply(ctx) {
     async * stream(options) {
       const [resident] = ctx.residents.list()
       const agent = await ctx.residents.openThread(resident.id, 'main')
+      agent.session.append('turn/start', { turn: 1 })
+      await decideApproval(ctx, agent, 'send_report', 'approved', options.signal)
+      await decideApproval(ctx, agent, 'delete_report', 'rejected', options.signal)
+      agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
       writeFileSync(join(process.cwd(), 'resident-agent.json'), JSON.stringify({
         resident: resident.id, session: agent.session.id, memory: ctx.memory.constructor.name,
+        approvals: await persistedApprovals(ctx, agent.session.id),
       }))
       options.signal?.throwIfAborted()
       const text = 'ORG_PROFILE_OK'

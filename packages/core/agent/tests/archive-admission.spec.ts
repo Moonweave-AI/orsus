@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
 import AgentRegistry from '@moonweaveai/dsh-agent'
 import type { Agent, AgentCancelCause, AgentStatus, CancelOptions } from '@moonweaveai/dsh-agent'
 import type { SessionActivity } from '@moonweaveai/dsh-workspace'
@@ -70,6 +70,17 @@ describe('Turn archive admission', () => {
     await stop(ctx, SessionId('nobody'))
     expect(running.cancels).toEqual([[{ kind: 'user' }, undefined]])
     expect(idle.cancels).toEqual([])
+  })
+
+  it('does not cancel a protected running Agent through an archive stop', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(AgentRegistry)
+    const running = await liveAgent(ctx, 'protected-running', 'running')
+    ctx.sessions.registerUsePolicy(request => request.sessionId === running.id ? 'Duty owns this Session.' : undefined)
+    await expect(stop(ctx, running.id)).rejects.toBeInstanceOf(AggregateError)
+    expect(running.cancels).toEqual([])
+    await ctx.fiber.dispose()
   })
 
   it('stops answering once the registry fiber is disposed', async () => {

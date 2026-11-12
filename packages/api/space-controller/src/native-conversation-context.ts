@@ -84,6 +84,8 @@ export function selectNativeConversationContext(ctx: Context, registry: SpaceReg
     if (selectedPage !== null) registry.assertPageAction(selectedPage, 'owner', 'read')
   }
   if (state.spaceId === spaceId && state.projectId === selected && state.pageId === selectedPage) return
+  const denied = ctx.get('sessions')?.checkUse(agent.id, 'open')
+  if (denied !== undefined) throw new SpaceStateError('page/forbidden', denied.message)
   const text = `Cantilune scope selection: ${JSON.stringify({ spaceId, projectId: selected, pageId: selectedPage })}. This selection grants no additional access.`
   agent.inject(createUserMessage({ content: [{ type: 'text', text }],
     source: { kind: 'native-context', form: 'snapshot', spaceId, projectId: selected, pageId: selectedPage,

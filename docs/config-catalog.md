@@ -1210,8 +1210,8 @@ export type Config = CuaConfig
 
 ## `@moonweaveai/dsh-experimental-duty`
 
-- `inject`: `storageDomain` · `residents`
-- `source`: [`packages/experimental/duty/src/index.ts:40`](../packages/experimental/duty/src/index.ts)
+- `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
+- `source`: [`packages/experimental/duty/src/index.ts:42`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -1222,6 +1222,10 @@ export interface Config {
   heartbeatJitterMinutes: number
   /** Low-cost model route for stage 4 triage; required. */
   triageModel: string
+  /** Maximum candidates in one triage turn. */
+  triageBatchSize: number
+  /** Maximum queued and active triage candidates across residents. */
+  triagePendingLimit: number
   /** Maximum activations permitted globally per day across all duties. */
   globalDailyActivationCap: number
   /** Days after creation during which a new resident only posts digests. */
@@ -1235,6 +1239,29 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-duty -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
+<a id="moonweaveaidsh-experimental-human-inbox"></a>
+
+## `@moonweaveai/dsh-experimental-human-inbox`
+
+- `inject`: `storageDomain` · `residents` · `residentBindings`
+- `source`: [`packages/experimental/human-inbox/src/index.ts:41`](../packages/experimental/human-inbox/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the human inbox plugin. */
+export interface Config {
+  /** Phrases (case-insensitive) that make an `approval` item be rejected at post. */
+  urgencyPhrases: string[]
+  /** Minutes after which an unanswered approval from the answerer expires and is rejected. */
+  approvalTtlMinutes: number
+  /** Seconds between expiry sweeps of open items. */
+  expirySweepSeconds: number
+  /** Principals that receive approvals of a resident whose charter escalation names no human. */
+  fallbackApprovers: string[]
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-inspector -->
 <a id="moonweaveaidsh-experimental-inspector"></a>
@@ -1619,7 +1646,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:47`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:54`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -5175,7 +5202,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-browser-use` | — | [`packages/browser-use/browser-use/src/index.ts`](../packages/browser-use/browser-use/src/index.ts) |
 | `@moonweaveai/dsh-cantilune-llm-api-extensions` | — | [`packages/llm/cantilune-llm-api-extensions/src/index.ts`](../packages/llm/cantilune-llm-api-extensions/src/index.ts) |
 | `@moonweaveai/dsh-cantilune-tools` | `tools` · `systemPrompt` | [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts) |
-| `@moonweaveai/dsh-client-file-upload` | `agents` · `attachments` · `commands` · `connection` | [`packages/client/file-upload/src/index.ts`](../packages/client/file-upload/src/index.ts) |
+| `@moonweaveai/dsh-client-file-upload` | `agents` · `attachments` · `commands` · `connection` · `sessions` | [`packages/client/file-upload/src/index.ts`](../packages/client/file-upload/src/index.ts) |
 | `@moonweaveai/dsh-client-locale` | — | [`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts) |
 | `@moonweaveai/dsh-client-modules` | `loader` | [`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts) |
 | `@moonweaveai/dsh-client-resources` | — | [`packages/client/resources/src/index.ts`](../packages/client/resources/src/index.ts) |
@@ -5232,7 +5259,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-client-ui-workflow-run` | — | [`packages/client/ui-workflow-run/src/index.ts`](../packages/client/ui-workflow-run/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-workspace` | — | [`packages/client/ui-workspace/src/index.ts`](../packages/client/ui-workspace/src/index.ts) |
 | `@moonweaveai/dsh-command-compact` | `commands` · `compaction` | [`packages/compaction/command-compact/src/index.ts`](../packages/compaction/command-compact/src/index.ts) |
-| `@moonweaveai/dsh-command-feedback` | `commands` | [`packages/feedback/command-feedback/src/index.ts`](../packages/feedback/command-feedback/src/index.ts) |
+| `@moonweaveai/dsh-command-feedback` | `commands` · `sessions` | [`packages/feedback/command-feedback/src/index.ts`](../packages/feedback/command-feedback/src/index.ts) |
 | `@moonweaveai/dsh-command-goal` | `commands` · `goals` | [`packages/goal/command-goal/src/index.ts`](../packages/goal/command-goal/src/index.ts) |
 | `@moonweaveai/dsh-commands` | — | [`packages/interaction/commands/src/index.ts`](../packages/interaction/commands/src/index.ts) |
 | `@moonweaveai/dsh-compaction-image-offload` | `agents` · `sessions` | [`packages/compaction/compaction-image-offload/src/index.ts`](../packages/compaction/compaction-image-offload/src/index.ts) |
