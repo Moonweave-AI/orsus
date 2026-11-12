@@ -86,7 +86,7 @@ describe('Space peer Client authentication', () => {
     const bound = await binding.bind(firstToken, active.signal)
     expect(bound.signal.aborted).toBe(false)
     await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({ ok: true })
-    const request = transport.mock.calls.find(([path]) => path.endsWith(profileEndpoint))
+    const request = transport.mock.calls.find(([path]) => String(path).endsWith(profileEndpoint))
     expect(new Headers(request?.[1].headers).get('authorization')).toBeNull()
     expect(new Headers(request?.[1].headers).get(spacePeerProofHeader)).toBe(firstProof)
     expect(JSON.stringify(request?.[1].body)).not.toContain(firstToken)

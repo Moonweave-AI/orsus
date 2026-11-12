@@ -184,7 +184,7 @@ describe('palette contribution activation', () => {
     })
     expect(command.paletteCommands()).toEqual([])
     const main = sessions.retainFor(b.ctx, sid('s1'), { source: 'mainView' })
-    const consumed = vi.fn(() => true)
+    const consumed = vi.fn(() => true as const)
     main.binding.ctx.on('slash/input-consume-token', consumed)
     expect(command.paletteCommands()).toEqual([
       { name: 'local', label: 'Local command', description: 'Client action', kind: 'action', sessionId: sid('s1') },
@@ -213,7 +213,7 @@ describe('palette contribution activation', () => {
   it('opens the existing popup and settles it without touching the composer draft', async () => {
     const b = await bench()
     const main = b.sessions.retainFor(b.ctx, sid('s1'), { source: 'mainView' })
-    const consume = vi.fn(() => true)
+    const consume = vi.fn(() => true as const)
     main.binding.ctx.on('slash/input-consume-token', consume)
     const onSelect = vi.fn()
     b.command.register({ name: 'theme', available: () => true, ui: themeUi({ onSelect }) })

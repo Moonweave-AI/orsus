@@ -98,7 +98,7 @@ describe('CommandPaletteService', () => {
     ])
     expect(rows.find(r => r.id === 'create:session')?.keys).toEqual(['⌘', 'N'])
     expect(rows.find(r => r.id === 'command:sidebar')?.keys).toEqual([])
-    expect(rows[0].keys).toEqual([])
+    expect(rows[0]?.keys).toEqual([])
     service.open()
     for (const index of [0, 1, 2, 3]) {
       service.open()
@@ -113,7 +113,7 @@ describe('CommandPaletteService', () => {
     const bare = await serviceWith({ selectPanel: () => {} })
     expect(bare.service.getRows().map(r => r.id)).toEqual(['navigate:conversation'])
     service.registerItem({ ...item('k', 'create'), shortcutId: 'x' as never })
-    expect(service.getRows()[0].keys).toEqual([])
+    expect(service.getRows()[0]?.keys).toEqual([])
   })
 
   it('lets registrations replace built-ins and be disposed individually', async () => {
@@ -122,10 +122,10 @@ describe('CommandPaletteService', () => {
     service.registerItem(mine)()
     expect(service.getRows()).toEqual([expect.objectContaining({ title: 'New session' })])
     const off = service.registerItem(mine)
-    expect(service.getRows()[0].title).toBe('Mine')
+    expect(service.getRows()[0]?.title).toBe('Mine')
     service.registerItem({ ...item('create:session', 'create'), title: 'Later' })
     off()
-    expect(service.getRows()[0].title).toBe('Later')
+    expect(service.getRows()[0]?.title).toBe('Later')
     const offProvider = service.registerProvider(() => [item('p', 'commands')])
     expect(service.getRows().some(r => r.id === 'p')).toBe(true)
     offProvider()
@@ -157,7 +157,7 @@ describe('CommandPaletteService', () => {
     off()
     service.open({ query: 'plan' })
     expect(service.getSnapshot().searching).toBe(false)
-    expect(seen[0].aborted).toBe(true)
+    expect(seen[0]?.aborted).toBe(true)
     service.setQuery('')
     expect(service.getRows().some(r => r.section === 'search')).toBe(false)
   })
@@ -179,8 +179,8 @@ describe('CommandPaletteService', () => {
     service.open()
     service.setQuery('a')
     service.setQuery('ab')
-    pending[0]([item('stale', 'navigate')])
-    pending[1]([item('fresh', 'navigate')])
+    pending[0]!([item('stale', 'navigate')])
+    pending[1]!([item('fresh', 'navigate')])
     await vi.waitFor(() => { expect(service.getSnapshot().searching).toBe(false) })
     expect(service.getSnapshot().failedSources).toBe(1)
     expect(service.getRows().map(r => r.id)).toEqual(['fresh'])
@@ -192,13 +192,13 @@ describe('CommandPaletteService', () => {
     const pending: Array<(items: PaletteItem[]) => void> = []
     service.registerSearchSource({ search: () => new Promise((resolve) => { pending.push(resolve) }) })
     service.open({ query: 'old' })
-    pending[0]([item('old', 'search', staleAction)])
+    pending[0]!([item('old', 'search', staleAction)])
     await vi.waitFor(() => { expect(service.getSnapshot().rows[0]?.id).toBe('old') })
     service.setQuery('new')
     expect(service.getSnapshot().rows).toEqual([])
     await service.selectItem('old')
     expect(staleAction).not.toHaveBeenCalled()
-    pending[1]([])
+    pending[1]!([])
   })
 
   it('keeps a new palette open when an earlier action fails', async () => {
@@ -346,11 +346,11 @@ describe('CommandPalette dialog', () => {
     const { service } = await mounted()
     act(() => { service.open() })
     const options = screen.getAllByRole('option')
-    fireEvent.pointerMove(options[2])
+    fireEvent.pointerMove(options[2]!)
     expect(service.getSnapshot().selectedIndex).toBe(2)
     const listener = vi.fn()
     service.subscribe(listener)
-    fireEvent.pointerMove(screen.getAllByRole('option')[2])
+    fireEvent.pointerMove(screen.getAllByRole('option')[2]!)
     expect(listener).not.toHaveBeenCalled()
   })
 
@@ -592,7 +592,7 @@ describe('Browser entry', () => {
     search.mockReturnValueOnce(pending.promise)
     const service = runtime.ctx.commandPalette
     service.open({ query: 'message' })
-    const signal = search.mock.calls[0][1]
+    const signal = search.mock.calls[0]![1]
     runtime.ctx.emit('connection/reset')
     expect(signal.aborted).toBe(true)
     expect(service.isOpen()).toBe(false)
@@ -685,7 +685,7 @@ describe('Browser entry', () => {
 
   it('registers the /palette action and the shell overlay, and removes the overlay on dispose', async () => {
     const { runtime, handle, commands } = await setup()
-    const command = commands[0]
+    const command = commands[0]!
     expect(command.name).toBe('palette')
     expect(command.label?.()).toBe('Command palette')
     expect(command.description?.()).toBe('Jump, create, run a command, or search')
