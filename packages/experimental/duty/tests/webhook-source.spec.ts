@@ -110,7 +110,7 @@ describe('duty webhook source', () => {
     const deliver = vi.fn(async (event: TriggerEvent) => dropped(event))
     const rule = createDutyWebhookRule({ deliver }, { ...options, maxEventBytes: 20 })
     const wide = { ...delivery, event: { text: '\u00e9'.repeat(10) } }
-    const error = await rule.run(wide, new AbortController().signal).catch((reason: unknown) => reason)
+    const error = await Promise.resolve(rule.run(wide, new AbortController().signal)).catch((reason: unknown) => reason)
     expect(error).toBeInstanceOf(DutyWebhookEventTooLargeError)
     const bytes = Buffer.byteLength(JSON.stringify(wide.event))
     expect(error).toMatchObject({ source, deliveryId: delivery.deliveryId, bytes, limit: 20 })
