@@ -11,6 +11,7 @@ import type { HumanInboxItem, InboxItemState, MemberRef } from '@moonweaveai/dsh
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import type {
