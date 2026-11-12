@@ -1,0 +1,410 @@
+/**
+ * Budget ledger service: accounts, usage rows, and derived breakers.
+ * @module @moonweaveai/dsh-experimental-budget/service
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { lastAssistantStreamChunk, type TokenUsage } from '@moonweaveai/dsh-llm'
+import type {} from '@moonweaveai/dsh-llm-retry/types'
+import type {} from '@moonweaveai/dsh-session-projection'
+import type {} from '@moonweaveai/dsh-token-meter'
+import type { ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { Clock } from '@moonweaveai/dsh-util-time'
+import { BudgetError } from './errors.ts'
+import { limitState, ownerKey } from './ledger.ts'
+import { humanResetKey, modelUsageKey, type budgetAccountDomainSpec, type budgetEntryDomainSpec } from './schema.ts'
+import type {
+  BudgetAccount, BudgetAccountId, BudgetAccountInput, BudgetAttribution, BudgetEntry, BudgetLimitState,
+  BudgetOwner, BudgetService, BudgetUsage,
+} from './types.ts'
+import { beginTurn, noteRetry, noteSample, turnCharge, type OpenTurn, type UsageTotals } from './usage.ts'
+
+/** Where a missing token-usage projection or a rejected turn is reported. */
+export interface BudgetLog {
+  /**
+   * Report one ledger failure. The turn that produced it is already logged.
+   * @param message - what was not recorded and which account or session it concerns.
+   */
+  error(message: string): void
+}
+
+/** Same-process dependencies of {@link BudgetServiceImpl}. */
+export interface BudgetServiceDeps {
+  /** Clock for `isTripped`, `state`, and `reset` when the caller omits `at`. */
+  readonly clock: Pick<Clock, 'now'>
+  /** Breaker window in minutes. The plugin checks this before construction. */
+  readonly breakerWindowMinutes: number
+  /**
+   * Cumulative provider tokens. Omitted, reads the token meter's `tokenUsage` projection.
+   * @param session - session whose totals to read.
+   * @returns totals, or `undefined` when the projection is not registered.
+   */
+  totalsOf?: ((session: Session) => UsageTotals | undefined) | undefined
+  /** Failure log. Omitted, uses `ctx.logger`. */
+  log?: BudgetLog | undefined
+}
+
+/**
+ * `ctx.budget`. Charges write `budget_entry` only. `isTripped` sums those rows.
+ */
+export class BudgetServiceImpl implements BudgetService {
+  private readonly windowMs: number
+  private readonly clock: Pick<Clock, 'now'>
+  private readonly totalsOf: (session: Session) => UsageTotals | undefined
+  private readonly log: BudgetLog
+  private readonly turns = new Map<string, OpenTurn>()
+  private readonly sources: BudgetAttribution[] = []
+  private readonly pending = new Set<Promise<void>>()
+  private closed = false
+
+  /**
+   * @param ctx - host context. The token-usage projection is read from it unless `deps.totalsOf` is set.
+   * @param accounts - open `budget_account` domain.
+   * @param entries - open `budget_entry` domain.
+   * @param bindings - resident session ownership.
+   * @param deps - clock, window, and optional test replacements for totals and logging.
+   */
+  constructor(
+    private readonly ctx: Context,
+    private readonly accountDomain: Domain<typeof budgetAccountDomainSpec>,
+    private readonly entryDomain: Domain<typeof budgetEntryDomainSpec>,
+    private readonly bindings: ResidentBindingService,
+    deps: BudgetServiceDeps,
+  ) {
+    this.clock = deps.clock
+    this.windowMs = deps.breakerWindowMinutes * 60_000
+    this.totalsOf = deps.totalsOf ?? (session =>
+      this.ctx.sessionProjections.snapshot(session, ['tokenUsage']).values.tokenUsage)
+    this.log = deps.log ?? { error: (message) => { this.ctx.logger.error(message) } }
+  }
+
+  /** Stop intake. In-flight writes stay the caller's to drain. */
+  close(): void {
+    this.closed = true
+  }
+
+  /**
+   * Wait for usage writes started before {@link close}.
+   * @returns after those writes settle. A write that failed has already been logged.
+   */
+  async drain(): Promise<void> {
+    await Promise.allSettled(this.pending)
+  }
+
+  /**
+   * Fold one committed session event. Resident sessions charge on `turn/end`
+   * when this process saw that turn's `turn/start`. Other sessions are ignored.
+   * A recording failure is logged and does not reject the caller.
+   * @param session - session that committed the event.
+   * @param event - committed event.
+   * @returns after a charge write settles, or immediately when the event records nothing.
+   */
+  observe(session: Session, event: SessionEvent): Promise<void> {
+    if (this.closed) return Promise.resolve()
+    const residentId = this.bindings.boundResidentId(session.id)
+    if (residentId === undefined) return Promise.resolve()
+    switch (event.type) {
+      case 'turn/start':
+        return this.openTurn(session, event.data.turn)
+      case 'turn/end':
+        return this.closeTurn(session, residentId, event)
+      case 'llm/retry-started':
+        return this.retry(session.id, event.data.turn, event.data.step)
+      case 'assistant/message':
+      case 'assistant/attempt':
+        return this.sample(session.id, event)
+      default:
+        return Promise.resolve()
+    }
+  }
+
+  /** @inheritdoc */
+  async createAccount(input: BudgetAccountInput): Promise<BudgetAccount> {
+    this.assertOpen()
+    requireText(input.id, 'account id')
+    requireText(input.owner.ref, 'owner ref')
+    requireCount(input.daily, 'daily')
+    requireCount(input.monthly, 'monthly')
+    requireCount(input.breakerRate, 'breakerRate')
+    const key = ownerKey(input.owner)
+    const table = this.accountDomain.table('accounts')
+    if (table.get(input.id) !== undefined) {
+      throw new BudgetError(`budget account '${input.id}' already exists`, 'BUDGET_ACCOUNT_EXISTS')
+    }
+    for (const account of table.entries()) {
+      if (ownerKey(account[1].owner) === key) {
+        throw new BudgetError(
+          `budget account for ${input.owner.kind} '${input.owner.ref}' already exists`,
+          'BUDGET_ACCOUNT_EXISTS',
+        )
+      }
+    }
+    const stored: BudgetAccount = {
+      id: input.id,
+      owner: input.owner,
+      daily: input.daily,
+      monthly: input.monthly,
+      breakerRate: input.breakerRate,
+    }
+    await table.put(input.id, stored)
+    return stored
+  }
+
+  /** @inheritdoc */
+  getAccount(id: BudgetAccountId): BudgetAccount | undefined {
+    this.assertOpen()
+    return this.accountDomain.table('accounts').get(id)
+  }
+
+  /** @inheritdoc */
+  accountFor(owner: BudgetOwner): BudgetAccount | undefined {
+    this.assertOpen()
+    const key = ownerKey(owner)
+    for (const [, account] of this.accountDomain.table('accounts').entries()) {
+      if (ownerKey(account.owner) === key) return account
+    }
+    return undefined
+  }
+
+  /** @inheritdoc */
+  isTripped(id: BudgetAccountId, at: Date = this.clock.now()): boolean {
+    return this.evaluate(id, at).tripped
+  }
+
+  /** @inheritdoc */
+  state(id: BudgetAccountId, at: Date = this.clock.now()): BudgetLimitState {
+    return this.evaluate(id, at)
+  }
+
+  /** @inheritdoc */
+  async reset(id: BudgetAccountId, actor: string, sessionId: SessionId, at: Date = this.clock.now()): Promise<BudgetEntry> {
+    this.assertOpen()
+    if (this.getAccount(id) === undefined) throw missing(id)
+    requireText(actor, 'actor')
+    requireText(sessionId, 'session id')
+    const entry: BudgetEntry = {
+      accountId: id,
+      at: requireEpoch(at, 'reset time'),
+      tokensIn: 0,
+      tokensOut: 0,
+      costMicros: 0,
+      sessionId,
+      reason: 'human-reset',
+    }
+    await this.entryDomain.table('entries').put(humanResetKey(id, entry.at), entry)
+    return entry
+  }
+
+  /** @inheritdoc */
+  async recordUsage(usage: BudgetUsage): Promise<readonly BudgetEntry[]> {
+    this.assertOpen()
+    requireText(usage.residentId, 'resident id')
+    requireText(usage.sessionId, 'session id')
+    requireCount(usage.turn, 'turn')
+    requireCount(usage.at, 'usage time')
+    requireCount(usage.tokensIn, 'tokensIn')
+    requireCount(usage.tokensOut, 'tokensOut')
+    requireCount(usage.costMicros, 'costMicros')
+    const owners = this.ownersFor(usage)
+    const found: BudgetAccount[] = []
+    for (const owner of owners) {
+      const account = this.accountFor(owner)
+      if (account === undefined) {
+        this.log.error(`budget: no ${owner.kind} account for '${owner.ref}'; that share was not recorded`)
+      } else {
+        found.push(account)
+      }
+    }
+    if (found.length === 0) return []
+    const rows = found.map(account => ({
+      key: modelUsageKey(account.id, usage.sessionId, usage.turn),
+      entry: {
+        accountId: account.id,
+        at: usage.at,
+        tokensIn: usage.tokensIn,
+        tokensOut: usage.tokensOut,
+        costMicros: usage.costMicros,
+        sessionId: usage.sessionId,
+        reason: 'model-usage' as const,
+      },
+    }))
+    await this.entryDomain.transaction((tx) => {
+      const table = tx.table('entries')
+      for (const row of rows) table.put(row.key, row.entry)
+    })
+    return rows.map(row => row.entry)
+  }
+
+  /** @inheritdoc */
+  registerAttribution(source: BudgetAttribution): () => void {
+    this.assertOpen()
+    this.sources.push(source)
+    let active = true
+    return () => {
+      if (!active) return
+      active = false
+      const index = this.sources.lastIndexOf(source)
+      /* v8 ignore next -- a live registration is still in the source list. */
+      if (index !== -1) this.sources.splice(index, 1)
+    }
+  }
+
+  /** @inheritdoc */
+  entries(id: BudgetAccountId): readonly BudgetEntry[] {
+    this.assertOpen()
+    return this.entriesOf(id).sort((left, right) => left.at - right.at || left.reason.localeCompare(right.reason))
+  }
+
+  private openTurn(session: Session, turn: number): Promise<void> {
+    const baseline = this.totalsOf(session)
+    if (baseline === undefined) {
+      this.log.error('budget: token usage projection is not registered; resident usage was not recorded')
+      this.turns.delete(session.id)
+      return Promise.resolve()
+    }
+    this.turns.set(session.id, beginTurn(turn, baseline))
+    return Promise.resolve()
+  }
+
+  private closeTurn(session: Session, residentId: ResidentId, event: SessionEvent<'turn/end'>): Promise<void> {
+    const state = this.turns.get(session.id)
+    if (state === undefined || state.turn !== event.data.turn) return Promise.resolve()
+    this.turns.delete(session.id)
+    if (!Number.isSafeInteger(event.time) || event.time < 0) {
+      this.log.error(`budget: session '${session.id}' turn ${state.turn} has no usable event time and was not recorded`)
+      return Promise.resolve()
+    }
+    const task = this.finishTurn(session, residentId, event.time, state).catch((error: unknown) => {
+      this.log.error(`budget: recording session '${session.id}' turn ${state.turn} failed: ${String(error)}`)
+    })
+    this.pending.add(task)
+    void task.finally(() => { this.pending.delete(task) })
+    return task
+  }
+
+  private async finishTurn(session: Session, residentId: ResidentId, at: number, state: OpenTurn): Promise<void> {
+    const current = this.totalsOf(session)
+    if (current === undefined) {
+      this.log.error('budget: token usage projection is not registered; resident usage was not recorded')
+      return
+    }
+    const result = turnCharge(state, current)
+    switch (result.kind) {
+      case 'empty':
+        return
+      case 'invalid':
+        this.log.error(`budget: session '${session.id}' turn ${state.turn} usage was not recorded because a provider fee was invalid`)
+        return
+      case 'regressed':
+        this.log.error(`budget: session '${session.id}' turn ${state.turn} usage was not recorded because token totals moved backwards`)
+        return
+      case 'charge':
+        await this.recordUsage({
+          residentId,
+          sessionId: session.id,
+          turn: state.turn,
+          at,
+          tokensIn: result.tokensIn,
+          tokensOut: result.tokensOut,
+          costMicros: result.costMicros,
+        })
+        return
+      /* v8 ignore start -- TurnCharge.kind is empty|invalid|regressed|charge. */
+      default:
+        return assertNever(result)
+      /* v8 ignore stop */
+    }
+  }
+
+  private retry(sessionId: string, turn: number, step: number): Promise<void> {
+    const state = this.turns.get(sessionId)
+    if (state === undefined) return Promise.resolve()
+    this.turns.set(sessionId, noteRetry(state, turn, step))
+    return Promise.resolve()
+  }
+
+  private sample(sessionId: string, event: SessionEvent<'assistant/message' | 'assistant/attempt'>): Promise<void> {
+    const usage = usageOf(event)
+    if (usage === undefined) return Promise.resolve()
+    const state = this.turns.get(sessionId)
+    if (state === undefined) return Promise.resolve()
+    this.turns.set(sessionId, noteSample(state, event.data.turn, event.data.step, usage))
+    return Promise.resolve()
+  }
+
+  private evaluate(id: BudgetAccountId, at: Date): BudgetLimitState {
+    this.assertOpen()
+    const account = this.getAccount(id)
+    if (account === undefined) throw missing(id)
+    return limitState({
+      entries: this.entriesOf(id),
+      at: requireEpoch(at, 'query time'),
+      windowMs: this.windowMs,
+      daily: account.daily,
+      monthly: account.monthly,
+      breakerRate: account.breakerRate,
+    })
+  }
+
+  private entriesOf(id: BudgetAccountId): BudgetEntry[] {
+    const rows: BudgetEntry[] = []
+    for (const [, entry] of this.entryDomain.table('entries').entries()) {
+      if (entry.accountId === id) rows.push(entry)
+    }
+    return rows
+  }
+
+  private ownersFor(usage: BudgetUsage): BudgetOwner[] {
+    const owners: BudgetOwner[] = [{ kind: 'resident', ref: usage.residentId }]
+    const circle = this.firstRef(source => source.circleOf(usage.residentId))
+    if (circle !== undefined) owners.push({ kind: 'circle', ref: circle })
+    const project = this.firstRef(source => source.projectOf(usage.sessionId, usage.turn))
+    if (project !== undefined) owners.push({ kind: 'project', ref: project })
+    return owners
+  }
+
+  private firstRef(read: (source: BudgetAttribution) => string | undefined): string | undefined {
+    for (const source of this.sources) {
+      const value = read(source)
+      if (value !== undefined && value.length > 0) return value
+    }
+    return undefined
+  }
+
+  private assertOpen(): void {
+    if (this.closed) throw new BudgetError('budget service is closed', 'BUDGET_CLOSED')
+  }
+}
+
+function missing(id: BudgetAccountId): BudgetError {
+  return new BudgetError(`budget account '${id}' does not exist`, 'BUDGET_ACCOUNT_NOT_FOUND')
+}
+
+function requireCount(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new BudgetError(`${label} must be a non-negative safe integer`, 'BUDGET_INPUT_INVALID')
+  }
+}
+
+function requireText(value: string, label: string): void {
+  if (value.length === 0) throw new BudgetError(`${label} must not be empty`, 'BUDGET_INPUT_INVALID')
+}
+
+function requireEpoch(at: Date, label: string): number {
+  const ms = at.getTime()
+  if (!Number.isSafeInteger(ms) || ms < 0) {
+    throw new BudgetError(`${label} must be a valid time`, 'BUDGET_INPUT_INVALID')
+  }
+  return ms
+}
+
+function usageOf(event: SessionEvent<'assistant/message' | 'assistant/attempt'>): TokenUsage | undefined {
+  if (event.type === 'assistant/message') {
+    return event.data.usage ?? lastAssistantStreamChunk(event.data.stream, 'usage')?.usage
+  }
+  return lastAssistantStreamChunk(event.data.stream, 'usage')?.usage
+}

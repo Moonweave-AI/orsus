@@ -331,6 +331,8 @@ flowchart LR
   svc_residentTriage["ctx.residentTriage<br/>Restricted resident triage Sessions"]
   pkg_experimental_duty["experimental-duty"]
   svc_duties["ctx.duties<br/>Duty admission service"]
+  pkg_experimental_budget["experimental-budget"]
+  svc_budget["ctx.budget<br/>Budget ledger"]
   pkg_experimental_watchdog["experimental-watchdog"]
   svc_watchdog["ctx.watchdog<br/>Watchdog control service"]
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
@@ -403,6 +405,7 @@ flowchart LR
   pkg_experimental_browser_use_chrome_devtools_mcp --> svc_browserUse
   pkg_experimental_browser_use_playwright_mcp --> svc_browserUse
   pkg_experimental_browser_use_stagehand_native --> svc_browserUse
+  pkg_experimental_budget --> svc_budget
   pkg_experimental_claude_code_mods --> svc_claudeCodeMods
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
@@ -835,6 +838,7 @@ flowchart LR
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | Reads the exact stored resident binding even when the resident is archived, so Host consumers can check current authority separately. |
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | Resolves the configured model and opens the same daily Resident Session under an Agent with no tools. |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain. |
+| `ctx.budget` | `core` | [`experimental-budget`](../packages/experimental/budget) | - | - | - | Records resident model spend on budget_entry, charges the resident and any attributed circle and project, and reports a tripped breaker only for that account. |
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps. |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |

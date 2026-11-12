@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import TokenMeter from '@moonweaveai/dsh-token-meter'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { systemClock } from '@moonweaveai/dsh-util-time'
+import {
+  apply, Config, MAX_BREAKER_WINDOW_MINUTES, budgetAccountDomainSpec, budgetEntryDomainSpec,
+  createBudgetPlugin, inject, name,
+} from '../src/index.ts'
+import { appendUsageTurn, mountBudget, stop } from './harness.ts'
+
+describe('budget plugin', () => {
+  it('rejects a window that is not a positive safe minute count', () => {
+    expect(name).toBe('budget')
+    expect(inject).toEqual(['storageDomain', 'residentBindings', 'tokenMeter', 'sessionProjections'])
+    expect(Config({})).toEqual({ breakerWindowMinutes: 15 })
+    expect(Config({ breakerWindowMinutes: MAX_BREAKER_WINDOW_MINUTES }).breakerWindowMinutes)
+      .toBe(MAX_BREAKER_WINDOW_MINUTES)
+    expect(() => Config({ breakerWindowMinutes: 0 })).toThrow()
+    expect(() => Config({ breakerWindowMinutes: 1.5 })).toThrow()
+    expect(() => Config({ breakerWindowMinutes: MAX_BREAKER_WINDOW_MINUTES + 1 })).toThrow()
+  })
+
+  it('starts through the default clock and stops cleanly', async () => {
+    const mounted = await mountBudget()
+    const ctx = new Context()
+    try {
+      expect(mounted.ctx.budget).toBeDefined()
+      await stop(mounted.ctx)
+      expect(mounted.ctx.get('budget')).toBeUndefined()
+      await mountMemoryStorageDomain(ctx)
+      await ctx.plugin(SessionProjectionRegistry)
+      await ctx.plugin(TokenMeter)
+      await ctx.plugin({
+        name: 'test-resident-bindings',
+        apply(inner: Context) {
+          inner.provide('residentBindings', { boundResidentId: () => undefined })
+        },
+      })
+      await apply(ctx, Config({}))
+      expect(ctx.budget).toBeDefined()
+    } finally {
+      await stop(ctx)
+    }
+  })
+
+  it('closes the account domain when the entry domain is already open', async () => {
+    const ctx = new Context()
+    try {
+      await mountMemoryStorageDomain(ctx)
+      await ctx.plugin(SessionProjectionRegistry)
+      await ctx.plugin(TokenMeter)
+      await ctx.plugin({
+        name: 'test-resident-bindings',
+        apply(inner: Context) {
+          inner.provide('residentBindings', { boundResidentId: () => undefined })
+        },
+      })
+      await ctx.storageDomain.open(budgetEntryDomainSpec)
+      await expect(ctx.plugin(createBudgetPlugin({ clock: systemClock }), {})).rejects.toThrow(/already open/)
+      const accounts = await ctx.storageDomain.open(budgetAccountDomainSpec)
+      expect(accounts.name).toBe('budget_account')
+    } finally {
+      await stop(ctx)
+    }
+  })
+
+  it('reports a resident turn that has no account through the service log', async () => {
+    const mounted = await mountBudget()
+    const errors: string[] = []
+    const spy = vi.spyOn(mounted.ctx.logger, 'error').mockImplementation((message) => {
+      errors.push(String(message))
+    })
+    try {
+      const session = mounted.ctx.sessions.create(SessionId('missing-account'))
+      mounted.bindings.set(session.id, ResidentId('resident-missing'))
+      appendUsageTurn(session, { inputTokens: 2, outputTokens: 1, costUsd: 0.000001 })
+      expect(errors.join('\n')).toContain("no resident account for 'resident-missing'")
+    } finally {
+      spy.mockRestore()
+      await stop(mounted.ctx)
+    }
+  })
+})

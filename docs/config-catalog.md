@@ -1132,6 +1132,23 @@ export interface StagehandModelConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-stagehand-native -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-budget -->
+<a id="moonweaveaidsh-experimental-budget"></a>
+
+## `@moonweaveai/dsh-experimental-budget`
+
+- `inject`: `storageDomain` · `residentBindings` · `tokenMeter` · `sessionProjections`
+- `source`: [`packages/experimental/budget/src/index.ts:42`](../packages/experimental/budget/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the budget ledger. */
+export interface Config {
+  /** Minutes of spend compared with each account's `breakerRate`. */
+  breakerWindowMinutes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-budget -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-claude-code-mods -->
 <a id="moonweaveaidsh-experimental-claude-code-mods"></a>
 

@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record for budget.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/budget.md
+/budget-ledger:
+  en: 66310c3e3f322471
+  zh: c2e95a681234d53e

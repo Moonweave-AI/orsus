@@ -1048,6 +1048,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain.',
   },
   {
+    key: 'budget',
+    pkg: 'experimental-budget',
+    title: 'Budget ledger',
+    mode: 'core',
+    note: 'Records resident model spend on budget_entry, charges the resident and any attributed circle and project, and reports a tripped breaker only for that account.',
+  },
+  {
     key: 'watchdog',
     pkg: 'experimental-watchdog',
     title: 'Watchdog control service',

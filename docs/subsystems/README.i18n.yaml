@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/README.md
 /subsystems:
-  en: 5dded703d5ea8e1d
-  zh: f7e738771af9f260
+  en: 8eec85149cec3a20
+  zh: daf0e6ef968584f1

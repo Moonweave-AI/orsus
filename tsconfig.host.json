@@ -531,6 +531,7 @@
     { "path": "./packages/experimental/agent-team-profile" },
     { "path": "./packages/experimental/resident" },
     { "path": "./packages/experimental/duty" },
+    { "path": "./packages/experimental/budget" },
     { "path": "./packages/experimental/watchdog" },
     { "path": "./packages/experimental/watchdog-profile" },
     { "path": "./packages/experimental/human-inbox" },
