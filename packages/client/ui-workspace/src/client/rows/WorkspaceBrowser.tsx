@@ -935,9 +935,9 @@ export function WorkspaceBrowser({
 }: WorkspaceBrowserProps) {
   const home = useHostInfo(info => info.home)
   const shortcuts = useShortcuts(rows => rows)
-  const searchShortcut = shortcuts.find(row => row.id === 'session.search')
   const addShortcut = shortcuts.find(row => row.id === 'workspace.add')
   const shortcutState = useWorkspaceShortcuts(state => state)
+  const searchShortcut = shortcutState.delegatedSearch ? undefined : shortcuts.find(row => row.id === 'session.search')
   // Ordering remains live while the rail or search replaces the list body.
   const rawList = useSessions(state => state)
   const hierarchy = useSessionHierarchy(state => state)

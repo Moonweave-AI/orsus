@@ -1,0 +1,16 @@
+# Independent watchdog monitor. Apply on `sdk-minimal`, which supplies the process shell and
+# needs no Host services. The monitor reads the bearer token from the DSH_WATCHDOG_TOKEN
+# environment variable and reaches the Host Gateway at hostUrl.
+
+- insert:
+    - id: watchdog
+      name: '@moonweaveai/dsh-experimental-watchdog/monitor'
+      config:
+        hostUrl: http://127.0.0.1:3080
+        hostHeartbeatTimeoutSeconds: 60
+        stuckTurnMinutes: 30
+        loopRepeatThreshold: 4
+        breakerWindowMinutes: 15
+        externalSendRateLimit: 5
+        checkIntervalSeconds: 5
+        restartOnHeartbeatTimeout: false

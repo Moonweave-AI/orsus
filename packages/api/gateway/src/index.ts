@@ -795,6 +795,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
       if (request.uplink !== undefined) releaseUplink(request.uplink)
       throw restrictedPeerDenied(endpoint)
     }
+    if (isCurrent !== undefined && !isCurrent()) throw remoteCancelled(endpoint, request.signal?.reason)
     const descriptor = this.resolveDescriptor(request.namespace, request.method, endpoint)
     if (restriction !== undefined && descriptor.mode !== undefined) throw restrictedPeerDenied(endpoint)
     assertExactArguments(request.args, descriptor, endpoint)

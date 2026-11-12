@@ -31,7 +31,7 @@ Mount it beside the resident profile controller in a Host composition that provi
 - name: '@moonweaveai/dsh-experimental-space-peer-auth'
 ```
 
-In the Client, call `bindSpacePeer(connection, token, signal)` from `@moonweaveai/dsh-experimental-space-peer-auth/client` with the token returned by Space sign-in. Keep the signal tied to the selected identity. Abort it on sign-out, identity switch, or disposal. The returned asynchronous function also releases the binding. If release cannot reach the Host, Client authorization ends locally and Host authorization still expires with its source login.
+With the Space UI mounted, password and SAML sign-in use this package’s optional Client provider to exchange the Host login. The Client keeps the binding only for the current Space, member, and Connection generation. A new sign-in, sign-out, Space switch, disconnect, or plugin unload ends local authorization and clears the selected member. If the release request cannot reach the Host, the binding still expires with the original login.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -39,7 +39,7 @@ In the Client, call `bindSpacePeer(connection, token, signal)` from `@moonweavea
 <details>
 <summary>Implementation internals</summary>
 
-The [Host adapter](src/index.ts) exchanges the login for an independent Peer and a connection proof. The Host keeps proof and login hashes. The [Client adapter](src/client/index.ts) retains the proof in memory for its active identity and sends it only in exact-route or profile RPC headers. Profile method payloads carry business arguments. The controller reads the active Space member with `verifiedSpaceMember(invocation.peer)` and applies current persona-page permissions. The Host associates this identity with the exact Peer in memory. Session principals use their existing declared types.
+The [Host adapter](src/index.ts) exchanges the login for an independent Peer and a connection proof. The Host keeps proof and login hashes. The [Client adapter](src/client/index.ts) retains the proof in memory for its active identity and sends it only in exact-route or profile RPC headers. Profile method payloads carry business arguments. Space search accepts one query and returns up to eight ordinary page identities under the bound member’s current permissions. The Host uses the Space registry’s existing search, which reads the current authorized revision for each member body match. The controller reads the active Space member with `verifiedSpaceMember(invocation.peer)` and applies current persona-page permissions. The Host associates this identity with the exact Peer in memory. Session principals use their existing declared types.
 
 The Host Network Inspector observes outbound Fetch. The native Web bridge and browser Worker tunnel deliver these requests through their inbound adapters. Browser developer tools can display the browser's own requests.
 

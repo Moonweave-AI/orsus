@@ -34,6 +34,8 @@ import { SpacePage, TurnFiles } from './SpacePage.tsx'
 import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './SpaceConversationIdentity.tsx'
 import { en, zh, type SpaceKey } from './locales.ts'
 import { SpaceScreenStore } from './store.ts'
+import { createSpacePaletteSearch, type UiSpaceSearch } from './palette-search.ts'
+import type { SpaceMemberPeerBinding } from './member-peer.ts'
 import { createSpaceActions } from './space-actions.ts'
 import type { InjectFace } from '@moonweaveai/dsh-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
@@ -49,6 +51,18 @@ import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
+
+export type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
+export type { SpacePalettePage, UiSpaceSearch } from './palette-search.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Authorized page titles in the active Space. */
+    uiSpaceSearch: UiSpaceSearch
+    /** Optional connection exchange for Space sign-in. */
+    spaceMemberPeerBinding: SpaceMemberPeerBinding
+  }
+}
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -72,7 +86,21 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-space: dictionaries')
   const t = ctx.locale.bind(NS)
   const permissionLabel = ctx.locale.bind('permission.access')
-  const store = new SpaceScreenStore(ctx.remote.space)
+  const store = new SpaceScreenStore(ctx.remote.space, {
+    binding: () => ctx.get('spaceMemberPeerBinding'),
+    bindingFailureMessage: () => t('member.peerBindingFailed'),
+  })
+  ctx.effect(() => () => { store.clearMemberSignIn() }, 'ui-space: Space sign-in')
+  const openPage = (pageId: string): void => {
+    store.navigate('page')
+    void store.selectPage(pageId)
+    ctx.layout.selectPanel(PANEL_ID)
+  }
+  ctx.effect(() => {
+    const search = createSpacePaletteSearch(store, openPage)
+    const unprovide = ctx.provide('uiSpaceSearch', search.source)
+    return () => { unprovide(); search.dispose() }
+  }, 'ui-space: authorized page search')
   const teamAssistant = createSnapshotStore<TeamAssistantSelection | null>(null)
   const selectConversationContext = async (sessionId: SessionId, associate = false): Promise<void> => {
     const screen = store.getSnapshot()
@@ -158,6 +186,7 @@ export function apply(ctx: ClientContext): void {
       store.invalidateReferenceAccess(reason)
       refresh()
     }), ctx.on('connection/reset', () => {
+      store.clearMemberSignIn()
       store.invalidateReferenceAccess(null)
       refresh()
     })]
@@ -309,11 +338,7 @@ export function apply(ctx: ClientContext): void {
       if (!result.ok) throw new Error(result.error.message)
       return result.value
     },
-    openPage: (pageId: string) => {
-      store.navigate('page')
-      void store.selectPage(pageId)
-      ctx.layout.selectPanel(PANEL_ID)
-    },
+    openPage,
     openSession,
     openTeamCollaboration: (sessionId?: string): Promise<void> =>
       ctx.sidebarRight.openAssistant(sessionId as SessionId | undefined),

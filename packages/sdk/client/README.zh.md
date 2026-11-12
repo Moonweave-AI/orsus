@@ -61,6 +61,8 @@ console.log(result.finalResponse)
 
 -----
 
+如果本地已运行的回环 Host 为某项服务显式保留了独立一元端点，可用 `createHostUnaryClient({ url, authorization, timeoutMs })` 调用。调用方仅通过 Authorization 请求头发送服务凭据，拒绝重定向，并返回 Gateway 的结果信封。它不管理子进程或 WebSocket。签发凭据的服务定义授权端点和到期时间。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

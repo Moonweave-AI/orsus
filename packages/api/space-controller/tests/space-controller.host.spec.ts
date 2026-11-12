@@ -1861,3 +1861,17 @@ it('reads graph projections without rebuilding workspace snapshots for each perm
   await expect(controller.graphOverview({ spaceId: workspace.id, projectId: project.projectId }))
     .rejects.toMatchObject({ code: 'data/forbidden' })
 })
+
+it('returns the stored activity origin through the activity remote only after a registered reader accepts the viewer', async () => {
+  const { ctx, space } = await boot()
+  const workspace = await space.createSpace('Origin activity')
+  const origin = { kind: 'resident-ledger' as const, entryId: 'ledger-1', sessionId: 'session-1', eventId: 'event-3' }
+  await space.recordTeamActivity(workspace.id, 'owner', 'resident-action', null, 'Agent action', origin)
+  const read = () => ctx.teamController.activity({ spaceId: workspace.id, actorId: 'owner' }).items
+    .find(item => item.action === 'resident-action')
+  expect(read()).not.toHaveProperty('origin')
+  const dispose = space.registerActivityOriginAccess((seen, viewer) => seen.entryId === 'ledger-1' && viewer.spaceId === workspace.id)
+  expect(read()?.origin).toEqual(origin)
+  dispose()
+  expect(read()).not.toHaveProperty('origin')
+})

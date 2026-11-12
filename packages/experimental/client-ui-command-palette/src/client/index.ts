@@ -1,0 +1,173 @@
+/** Browser entry point for the command palette plugin. */
+
+import type { Context as ClientContext } from '@moonweaveai/cordis'
+import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
+import type {} from '@moonweaveai/dsh-client-ui-commands/client'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import { CommandPalette } from './CommandPalette.tsx'
+import { en, NS, zh, type CommandPaletteKey } from './locales.ts'
+import { CommandPaletteService, paletteOverlay } from './service.ts'
+import type { PaletteHost, PaletteItem } from './types.ts'
+
+export type {
+  OpenPaletteOptions,
+  PaletteFilter,
+  PaletteItem,
+  PaletteItemProvider,
+  PaletteSearchSource,
+  PaletteSection,
+} from './types.ts'
+
+declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    /** Command palette dialog copy. */
+    'command-palette': CommandPaletteKey
+  }
+}
+
+/** Injected browser services. */
+export const inject = ['locale', 'slots', 'shortcuts', 'layout', 'sessions', 'uiWorkspace']
+
+/** Sidebar panel list slot owned by `ui-sidebar`; copied because client packages cannot import another plugin's values. */
+const PANEL_LIST_SLOT = 'sidebar.panellist'
+/** Session search request limit in UTF-16 code units. */
+const SESSION_SEARCH_QUERY_LIMIT = 500
+const SESSION_CONTENT_RESULT_LIMIT = 8
+
+/** Whether a query fits the Host content-search limits shared by Session and Space body search. */
+const searchable = (query: string): boolean => query.length <= SESSION_SEARCH_QUERY_LIMIT && !query.includes('\0')
+
+/**
+ * Register dictionaries, the palette service, the open shortcut, the shell overlay and the `/palette` command.
+ * @param ctx - plugin-owned client context.
+ */
+export function apply(ctx: ClientContext): void {
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'command-palette: dictionaries')
+  const t = ctx.locale.bind(NS)
+  const list = ctx.sessions.list
+  const hierarchy = ctx.uiWorkspace.sessionHierarchy
+  type SessionList = ReturnType<typeof list.getSnapshot>
+  type SessionId = SessionList['ids'][number]
+  const visibleSession = (id: SessionId, rows: SessionList['byId'], hidden: ReadonlySet<SessionId>) => {
+    const row = rows[id]
+    return row !== undefined && !hidden.has(id) && row.origin !== 'subagent' && !row.blank ? row : undefined
+  }
+  const currentSession = (id: SessionId) => {
+    const { byId, ids } = list.getSnapshot()
+    const row = visibleSession(id, byId, hierarchy.getSnapshot().hidden)
+    return ids.includes(id) ? row : undefined
+  }
+  const host: PaletteHost = {
+    panels: () => ctx.slots.entriesOfSlot(PANEL_LIST_SLOT)
+      .map(({ options }) => ({
+        id: String(options.id),
+        label: resolveSlotLabel(options.label) ?? String(options.id),
+        order: options.order ?? 0,
+      }))
+      .sort((a, b) => a.order - b.order),
+    selectPanel: (id) => { ctx.layout.selectPanel(id === null ? null : id as Parameters<typeof ctx.layout.selectPanel>[0]) },
+    startSession: () => { ctx.uiWorkspace.startSession() },
+    toggleSidebar: () => { ctx.layout.toggleSidebar() },
+    sessions: () => {
+      const { byId, ids } = list.getSnapshot()
+      const { hidden } = hierarchy.getSnapshot()
+      return ids.flatMap((id) => {
+        const title = visibleSession(id, byId, hidden)?.title?.trim()
+        return title === undefined || title === '' ? [] : [{ id, title }]
+      })
+    },
+    openSession: (id) => { ctx.uiWorkspace.openSession(id as Parameters<typeof ctx.uiWorkspace.openSession>[0]) },
+    shortcutKeys: id => ctx.shortcuts.catalog.getSnapshot().find(row => row.id === id)?.keys ?? [],
+  }
+  const service = new CommandPaletteService(ctx, host)
+  const overlay = paletteOverlay(service)
+  const refresh = (): void => { service.refreshRows() }
+  ctx.effect(() => ctx.locale.subscribe(refresh), 'command-palette: locale')
+  ctx.effect(() => ctx.slots.subscribe(PANEL_LIST_SLOT, refresh), 'command-palette: sidebar panels')
+  ctx.effect(() => list.subscribe(refresh), 'command-palette: Session list')
+  ctx.effect(() => hierarchy.subscribe(refresh), 'command-palette: Session access')
+  ctx.effect(() => ctx.shortcuts.catalog.subscribe(refresh), 'command-palette: shortcut catalog')
+  ctx.on('connection/reset', () => { service.close() })
+
+  ctx.effect(() => service.registerSearchSource({
+    search: async (query, signal) => {
+      if (!searchable(query)) return []
+      const result = await ctx.sessions.search(query, signal)
+      if (!result.ok) throw result.error
+      const matches: PaletteItem[] = []
+      for (const { sessionId, snippet } of result.value.items) {
+        const session = currentSession(sessionId)
+        if (session === undefined) continue
+        const title = session.title?.trim()
+        matches.push({
+          id: `search:session:${sessionId}`,
+          title: title ? title : t('item.search.session.desc'),
+          description: snippet,
+          section: 'search',
+          available: () => currentSession(sessionId) !== undefined,
+          onSelect: () => { ctx.uiWorkspace.openSession(sessionId) },
+        })
+        if (matches.length === SESSION_CONTENT_RESULT_LIMIT) break
+      }
+      return matches
+    },
+  }), 'command-palette: Session content search')
+
+  ctx.effect(() => ctx.uiWorkspace.registerSearchLauncher(() => {
+    if (service.isOpen()) service.close()
+    else service.open()
+  }), 'command-palette: shortcut launcher')
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'command-palette', locale: NS, inject: () => overlay,
+  }, CommandPalette))
+
+  ctx.inject(['uiSpaceSearch'], (scope: ClientContext) => {
+    const spaceSearch = scope.uiSpaceSearch
+    scope.effect(() => spaceSearch.subscribe(() => { service.refreshSearch() }), 'command-palette: Space access')
+    const item = (page: ReturnType<typeof spaceSearch.pages>[number]): PaletteItem => ({
+      id: `search:${page.key}`,
+      title: page.title,
+      section: 'search',
+      available: () => spaceSearch.pages().includes(page),
+      onSelect: () => {
+        if (!page.open()) throw new Error('Space page is unavailable')
+      },
+    })
+    scope.effect(() => service.registerProvider(() => spaceSearch.pages().map(item)), 'command-palette: Space titles')
+    scope.effect(() => service.registerSearchSource({
+      search: async (query, signal) => searchable(query) ? (await spaceSearch.search(query, signal)).map(item) : [],
+    }), 'command-palette: Space body matches')
+  })
+
+  ctx.inject(['commandUi'], (scope: ClientContext) => {
+    const commandUi = scope.commandUi
+    scope.effect(() => commandUi.subscribeContributions(refresh), 'command-palette: client command changes')
+    scope.effect(() => service.registerProvider(() => commandUi.paletteCommands().flatMap((command) => {
+      if (command.name === 'palette' || hierarchy.getSnapshot().hidden.has(command.sessionId)) return []
+      return [{
+        id: `command:client:${command.sessionId}:${command.name}`,
+        title: command.label,
+        ...(command.description === undefined ? {} : { description: command.description }),
+        keywords: [`/${command.name}`],
+        section: 'commands',
+        onSelect: () => {
+          if (!commandUi.runPaletteCommand(command.name, command.sessionId)) throw new Error('Client command is unavailable')
+          if (command.kind === 'popupSelect') ctx.layout.selectPanel(null)
+        },
+      }]
+    })), 'command-palette: client commands')
+    scope.effect(() => scope.commandUi.register({
+      name: 'palette',
+      label: () => t('command.palette.label'),
+      description: () => t('command.palette.description'),
+      available: () => true,
+      ui: { kind: 'action', run: () => { service.open() } },
+    }), 'command-palette: /palette command')
+  })
+}

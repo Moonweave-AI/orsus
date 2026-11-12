@@ -177,3 +177,73 @@ test('refuses aborted and former-reader picker requests and reports a denied con
   await expect.poll(error).toBe(en['reference.openFailed'])
   expect(closed).toHaveBeenCalledExactlyOnceWith(SessionId(sessionRef.sessionId), messageRef.seq)
 }, 60_000)
+
+test('uses the composed member connection provider and reports an exchange refusal in the Space screen', async ({ mock, start }) => {
+  const host = await api()
+  onTestFinished(host.dispose)
+  const space = await host.space.createSpace('Sign-in library')
+  const member = await host.space.inviteMember(space.id, 'owner', 'Reader', 'member', 'fixture-reader')
+  const loginBarrier: { pending?: Promise<undefined> } = {}
+  const loginWaiting = Promise.withResolvers<undefined>()
+  const snapshot = vi.fn(host.api.snapshot)
+  mock.load({ unary: {
+    'space/listSpaces': host.api.listSpaces,
+    'space/watchMount': ok({ changed: 0 }),
+    'space/snapshot': snapshot,
+    'space/login': async (request: Parameters<typeof host.api.login>[0]) => {
+      const result = await host.api.login(request)
+      if (loginBarrier.pending !== undefined) {
+        loginWaiting.resolve(undefined)
+        await loginBarrier.pending
+      }
+      return result
+    },
+  } })
+  const client = await start()
+  const panel = mainPanel(client)
+  const screen = getHookSnapshot(panel.hooks, 'space')
+  await expect.poll(screen).toMatchObject({ status: 'ready', spaceId: space.id })
+  const actions = panel.actions
+  if (typeof actions !== 'object' || actions === null || !('login' in actions) || typeof actions.login !== 'function'
+    || !('signOut' in actions) || typeof actions.signOut !== 'function') throw new Error('Space did not expose sign-in actions')
+  const generation = new AbortController()
+  const bind = vi.fn(async (token: string, signal: AbortSignal) => {
+    expect(host.space.whoami(token)?.principalId).toBe(member.principalId)
+    expect(signal.aborted).toBe(false)
+    return { signal: AbortSignal.any([signal, generation.signal]), search: async () => new Set<string>() }
+  })
+  bind.mockRejectedValueOnce(new Error('private exchange error'))
+  client.ctx.provide('spaceMemberPeerBinding', { bind })
+  await actions.login('Reader', 'fixture-reader')
+  expect(screen()).toMatchObject({ actorId: null, error: en['member.peerBindingFailed'] })
+  await actions.login('Reader', 'fixture-reader')
+  expect(screen()).toMatchObject({ actorId: member.principalId, memberName: 'Reader' })
+  const active = bind.mock.calls.at(-1)?.[1]
+  snapshot.mockClear()
+  client.ctx.emit('connection/reset')
+  expect(active?.aborted).toBe(true)
+  expect(screen()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
+  await expect.poll(screen).toMatchObject({ status: 'ready', actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
+
+  await actions.login('Reader', 'fixture-reader')
+  expect(screen()).toMatchObject({ actorId: member.principalId })
+  snapshot.mockClear()
+  generation.abort()
+  expect(screen()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
+  await expect.poll(screen).toMatchObject({ status: 'ready', actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
+
+  const resume = Promise.withResolvers<undefined>()
+  loginBarrier.pending = resume.promise
+  const pending = actions.login('Reader', 'fixture-reader')
+  await loginWaiting.promise
+  try {
+    client.ctx.emit('connection/reset')
+  } finally {
+    resume.resolve(undefined)
+    await pending
+  }
+  expect(bind).toHaveBeenCalledTimes(3)
+  expect(screen()).toMatchObject({ actorId: null })
+}, 60_000)

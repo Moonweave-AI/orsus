@@ -81,6 +81,7 @@ import {
   type NoticeRecord,
   type SearchIndexRecord,
   type AuditRecord,
+  type ActivityOrigin,
   type LeaseRecord,
   type AssignmentRecord,
   type BlockStyleRecord,
@@ -101,7 +102,7 @@ import { databaseSystemFields } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
-  PageRevisionsPage, TeamMessageRequest, TeamActivityPage, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
+  PageRevisionsPage, TeamMessageRequest, TeamActivityPage, ActivityOriginAccess, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
 
 export type { AgentAvatar, AgentRecord, BlobRecord, CommentRecord, GrantRecord, MemberRecord, PageRecord, RevisionRecord,
   SpaceRecord } from './spec.ts'
@@ -405,6 +406,7 @@ export default class SpaceRegistry extends Service {
   private runs?: KvTable<string, RunRecord>
   private acceptances?: KvTable<string, AcceptanceRecord>
   private readonly acceptanceBaselines = new Set<TaskAcceptanceBaselineResolver>()
+  private readonly activityOriginReaders = new Set<ActivityOriginAccess>()
   private readonly viewKinds = new ViewKindRegistry()
   private planItems?: KvTable<string, PlanItemRecord>
   private dependencies?: KvTable<string, DependencyRecord>
@@ -1867,14 +1869,41 @@ export default class SpaceRegistry extends Service {
       .toSorted((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
     const start = request.cursor === null ? 0 : Math.max(0, rows.findIndex(row => row.id === request.cursor) + 1)
     const page = rows.slice(start, start + request.limit)
+    const viewer = { spaceId: request.spaceId, actorId: request.actorId }
+    const readerFailure = { logged: false }
     const items = page.map((row) => {
       const target = row.pageId === null ? undefined : allowed.get(row.pageId)
-      return { id: row.id, actorId: row.actorId, actorName: principals.get(row.actorId) ?? row.actorId,
+      const readable = row.origin === undefined ? undefined : this.readableActivityOrigin(row.origin, viewer, readerFailure)
+      const origin = readable === undefined ? {} : { origin: readable }
+      return { ...origin, id: row.id, actorId: row.actorId, actorName: principals.get(row.actorId) ?? row.actorId,
         action: row.action, at: row.at, detail: row.detail,
         target: target === undefined ? null : { pageId: target.id, title: target.title,
           kind: target.bodyKind === 'mount-file' ? 'project-file' as const : 'page' as const, relativePath: target.mountRelativePath } }
     })
     return { items, nextCursor: start + page.length < rows.length ? page.at(-1)?.id ?? null : null }
+  }
+
+  /**
+   * Resolve the origin a viewer may see on one activity row.
+   * A reader that throws counts as a rejection for this row only; the first such failure of a read is logged.
+   * @param stored - origin stored on the audit row.
+   * @param viewer - Space and active member reading the activity.
+   * @param failure - per-read marker that limits reader-failure logging to one entry.
+   * @returns a frozen copy of the origin when a reader accepts the viewer, otherwise undefined.
+   */
+  private readableActivityOrigin(
+    stored: ActivityOrigin, viewer: { readonly spaceId: string; readonly actorId: string }, failure: { logged: boolean },
+  ): ActivityOrigin | undefined {
+    const copy = Object.freeze({ ...stored })
+    for (const read of this.activityOriginReaders) {
+      try {
+        if (read(copy, viewer)) return copy
+      } catch (error) {
+        if (!failure.logged) this.ctx.logger.error('An activity origin reader failed; its origins are omitted for this read.', error)
+        failure.logged = true
+      }
+    }
+    return undefined
   }
 
   /**
@@ -1898,11 +1927,17 @@ export default class SpaceRegistry extends Service {
    * @param action - stable operation name.
    * @param pageId - affected page, or null for member configuration.
    * @param detail - concrete operation details.
+   * @param origin - resident ledger entry and Session event that caused an Agent action;
+   *   readers see it only through a registered {@link ActivityOriginAccess}.
    */
-  async recordTeamActivity(spaceId: string, actorId: string, action: string, pageId: string | null, detail: string): Promise<void> {
+  async recordTeamActivity(
+    spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin,
+  ): Promise<void> {
     this.requireSpace(spaceId)
     if (pageId !== null && this.requirePage(pageId).spaceId !== spaceId) throw new SpaceStateError('page/forbidden', 'activity target belongs to another space')
-    await this.requireAudits().put(randomUUID(), { spaceId, actorId, action, pageId, detail, at: new Date().toISOString() })
+    await this.requireAudits().put(randomUUID(), {
+      spaceId, actorId, action, pageId, detail, at: new Date().toISOString(), ...origin === undefined ? {} : { origin },
+    })
     this.changed(spaceId, 'team-activity')
   }
 
@@ -4989,6 +5024,20 @@ export default class SpaceRegistry extends Service {
       this.acceptanceBaselines.delete(resolver)
       for (const [spaceId] of this.requireSpaces().entries()) this.changed(spaceId, 'acceptance-baseline')
     }
+  }
+
+  /**
+   * Register the read-time check that lets activity rows expose their resident ledger entry and Session event.
+   * Without a registered reader every origin is omitted; with several, one acceptance suffices.
+   * A reader that throws is treated as a rejection for that row only, so other rows and callers are unaffected.
+   * Readers run synchronously for every row of every activity read and must be cheap. A producer registers inside
+   * `ctx.effect()` so the disposer runs with its plugin.
+   * @param reader - access check owned by the ledger producer.
+   * @returns disposer that removes the reader.
+   */
+  registerActivityOriginAccess(reader: ActivityOriginAccess): () => void {
+    this.activityOriginReaders.add(reader)
+    return () => { this.activityOriginReaders.delete(reader) }
   }
 
   /**

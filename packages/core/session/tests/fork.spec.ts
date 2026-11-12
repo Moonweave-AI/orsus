@@ -128,6 +128,29 @@ describe('SessionStore.fork', () => {
     }
   })
 
+  it('requires the exact live managed generation at tool invocation', async () => {
+    const { ctx, sessions } = await setup()
+    try {
+      const id = SessionId('resident-11111111-1111-4111-8111-111111111111')
+      const first = sessions.prepare(id)
+      const stop = sessions.registerUseAuthority('resident', request =>
+        request.sessionId === id ? { allowed: true } : undefined)
+      expect(() => sessions.assertToolUse(id, first)).toThrow('no longer the live managed Session')
+      const detach = sessions.enter(first)
+      expect(() => sessions.assertToolUse(id, first)).not.toThrow()
+      detach()
+      const replacement = sessions.create(id)
+      expect(() => sessions.assertToolUse(id, first)).toThrow('no longer the live managed Session')
+      expect(() => sessions.assertToolUse(id, replacement)).not.toThrow()
+      await stop()
+      expect(() => sessions.assertToolUse(id, replacement)).toThrow('requires its resident owner')
+      const ordinary = sessions.prepare(SessionId('ordinary'))
+      expect(() => sessions.assertToolUse(ordinary.id, ordinary)).not.toThrow()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('checks exact source ownership before reading a fork seed and releases a disposed policy', async () => {
     const { ctx, sessions } = await setup()
     try {

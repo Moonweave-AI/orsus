@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { installConnection, type ClientTransportHooks, type ConnectionHandle, type RpcFetch } from '@moonweaveai/dsh-client-connection/client'
-import { bindSpacePeer } from '../src/client/index.ts'
+import { apply, bindSpacePeer, inject } from '../src/client/index.ts'
 import { spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
+
+const contribution = vi.hoisted(() => ({ package: 'fixture-space-peer', descriptors: [] }))
+vi.mock('@moonweaveai/dsh-experimental-space-peer-auth/remote', () => ({ default: contribution }))
 
 const profileEndpoint = 'residentProfile/getProfile'
 const clientConnectionKey: string = 'connection'
@@ -13,13 +16,17 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function client(transport: ClientTransportHooks): ConnectionHandle {
+function clientRoot(transport: ClientTransportHooks): { ctx: Context; connection: ConnectionHandle } {
   const ctx = new Context()
   roots.push(ctx)
   installConnection(ctx, { transport })
   const handle: ConnectionHandle | undefined = ctx.get(clientConnectionKey)
   if (handle === undefined) throw new Error('fixture requires a Client Connection')
-  return handle
+  return { ctx, connection: handle }
+}
+
+function client(transport: ClientTransportHooks): ConnectionHandle {
+  return clientRoot(transport).connection
 }
 
 const firstProof = 'a'.repeat(64)
@@ -48,6 +55,57 @@ function fixture() {
 }
 
 describe('Space peer Client authentication', () => {
+  it('provides the optional sign-in exchange and withdraws its exact route on Connection loss', async () => {
+    const { transport, released } = fixture()
+    const { ctx, connection } = clientRoot({ fetch: transport })
+    type SearchResult = { ok: false; error: Error } | { ok: true; value: { pageIds: string[] } }
+    const search = vi.fn<(request: { query: string }, signal: AbortSignal) => Promise<SearchResult>>(
+      async () => ({ ok: false, error: new Error('member search refused') }),
+    )
+    const unmount = vi.fn(async () => {})
+    ctx.provide('remote', {
+      $mount: async (value: typeof contribution) => { expect(value).toBe(contribution); return unmount },
+      spaceMemberSearch: { search },
+    })
+    const plugin = ctx.plugin({ inject, apply })
+    await plugin.await()
+    const binding = ctx.get('spaceMemberPeerBinding')
+    if (binding === undefined) throw new Error('Space sign-in provider was not installed')
+    const active = new AbortController()
+    await expect(binding.bind(firstToken, active.signal)).rejects.toMatchObject({ code: 'connection-unavailable' })
+
+    connection.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => { resolve() }, { once: true })
+      ready({ home: '/space' })
+    }))
+    const connected = Promise.withResolvers<undefined>()
+    const loop = connection.start({ onConnected: () => { connected.resolve(undefined) } })
+    await connected.promise
+    transport.mockResolvedValueOnce(new Response(null, { status: 401 }))
+    await expect(binding.bind(firstToken, active.signal)).rejects.toMatchObject({ code: 'bind-refused' })
+    const bound = await binding.bind(firstToken, active.signal)
+    expect(bound.signal.aborted).toBe(false)
+    await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({ ok: true })
+    const request = transport.mock.calls.find(([path]) => String(path).endsWith(profileEndpoint))
+    expect(new Headers(request?.[1].headers).get('authorization')).toBeNull()
+    expect(new Headers(request?.[1].headers).get(spacePeerProofHeader)).toBe(firstProof)
+    expect(JSON.stringify(request?.[1].body)).not.toContain(firstToken)
+    await expect(bound.search('body match', active.signal)).rejects.toThrow('member search refused')
+    search.mockResolvedValueOnce({ ok: true, value: { pageIds: ['first', 'second'] } })
+    await expect(bound.search('body match', active.signal)).resolves.toEqual(new Set(['space:first', 'space:second']))
+    expect(search).toHaveBeenLastCalledWith({ query: 'body match' }, expect.any(AbortSignal))
+    const cancelled = new AbortController()
+    cancelled.abort(new Error('superseded search'))
+    await expect(bound.search('late', cancelled.signal)).rejects.toThrow('superseded search')
+    expect(search).toHaveBeenCalledTimes(2)
+    loop.stop()
+    expect(bound.signal.aborted).toBe(true)
+    await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
+    await vi.waitFor(() => { expect(released).toContain(firstProof) })
+    await plugin.dispose()
+    expect(unmount).toHaveBeenCalledOnce()
+  })
+
   it('releases an obsolete login response without replacing the new Client identity', async () => {
     const { transport, released } = fixture()
     const obsolete = Promise.withResolvers<Response>()

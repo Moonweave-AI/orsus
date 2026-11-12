@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Command Palette",
+    "description": "Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions."
+  }
+}

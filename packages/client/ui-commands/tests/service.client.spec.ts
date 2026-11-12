@@ -167,6 +167,71 @@ async function bench(opts: BenchOptions = {}) {
   }
 }
 
+describe('palette contribution activation', () => {
+  it('projects eligible client commands and rechecks Session, availability, and registration before running', async () => {
+    const b = await bench()
+    const { command, sessions } = b
+    const changed = vi.fn()
+    const offChanged = command.subscribeContributions(changed)
+    const run = vi.fn()
+    let available = true
+    const off = command.register({
+      name: 'local',
+      label: () => 'Local command',
+      description: () => 'Client action',
+      available: session => available && session.sessionId === sid('s1'),
+      ui: { kind: 'action', run },
+    })
+    expect(command.paletteCommands()).toEqual([])
+    const main = sessions.retainFor(b.ctx, sid('s1'), { source: 'mainView' })
+    const consumed = vi.fn(() => true as const)
+    main.binding.ctx.on('slash/input-consume-token', consumed)
+    expect(command.paletteCommands()).toEqual([
+      { name: 'local', label: 'Local command', description: 'Client action', kind: 'action', sessionId: sid('s1') },
+    ])
+    expect(command.runPaletteCommand('local', sid('s2'))).toBe(false)
+    const replacing = sessions.retainFor(b.ctx, sid('s2'), { source: 'mainView' })
+    expect(command.runPaletteCommand('local', sid('s1'))).toBe(false)
+    expect(command.paletteCommands()).toEqual([])
+    replacing.release()
+    available = false
+    expect(command.runPaletteCommand('local', sid('s1'))).toBe(false)
+    expect(run).not.toHaveBeenCalled()
+    available = true
+    expect(command.runPaletteCommand('local', sid('s1'))).toBe(true)
+    expect(run).toHaveBeenCalledWith(proj('s1'))
+    expect(consumed).not.toHaveBeenCalled()
+    off()
+    expect(changed).toHaveBeenCalledTimes(2)
+    expect(command.runPaletteCommand('local', sid('s1'))).toBe(false)
+    expect(command.paletteCommands()).toEqual([])
+    offChanged()
+    main.release()
+    expect(command.paletteCommands()).toEqual([])
+  })
+
+  it('opens the existing popup and settles it without touching the composer draft', async () => {
+    const b = await bench()
+    const main = b.sessions.retainFor(b.ctx, sid('s1'), { source: 'mainView' })
+    const consume = vi.fn(() => true as const)
+    main.binding.ctx.on('slash/input-consume-token', consume)
+    const onSelect = vi.fn()
+    b.command.register({ name: 'theme', available: () => true, ui: themeUi({ onSelect }) })
+    await b.warm(proj('s1'))
+    b.command.register({ name: 'goal', available: () => true, ui: themeUi() })
+    expect(b.command.paletteCommands()).toEqual([{ name: 'theme', label: 'theme', kind: 'popupSelect', sessionId: sid('s1') }])
+    expect(b.command.runPaletteCommand('goal', sid('s1'))).toBe(false)
+    expect(b.command.runPaletteCommand('theme', sid('s1'))).toBe(true)
+    const popup = b.command.popupFor(main.binding.ctx)
+    await vi.waitFor(() => { expect(popup.state.getSnapshot().status).toBe('ready') })
+    await popup.select(0)
+    expect(onSelect).toHaveBeenCalledWith({ id: 'dark', label: 'Dark' }, proj('s1'))
+    expect(consume).not.toHaveBeenCalled()
+    expect(popup.state.getSnapshot().open).toBe(false)
+    expect(b.executeCalls).toEqual([])
+  })
+})
+
 function menuPick(source: InputTriggerSource, name: string, session: ClientSessionContext, end?: number) {
   const pick: InputTriggerPick = {
     candidate: { name },

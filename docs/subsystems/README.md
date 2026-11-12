@@ -31,6 +31,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [tools.md](tools.md) | `ToolDefinition` full fields, the schema DSL, `ToolExecution`/`ToolResult`, tool-presentation UI types, and the guarded execution pipeline |
 | [mcp.md](mcp.md) | external MCP connections, scoped tools and resources, server instructions, protocol results, and configuration ownership |
 | [user-questions.md](user-questions.md) | the UI-backed human question/answer seam: `AskUserQuestionRequest`, answer/options vocabulary, provider API, error taxonomy |
+| [autonomy.md](autonomy.md) | resident tool authorization: action classes, effective autonomy level, inbox drafts and reports, `AutonomyService` |
 | [approval.md](approval.md) | the one-shot user-approval seam: `ApprovalRequest`, `ApprovalOutcome`, per-session policy, audit events, and answerer contracts |
 | [office-to-pdf.md](office-to-pdf.md) | authorized Office-to-PDF conversion, native/WASM engines, and bounded shared reuse |
 | [attachment.md](attachment.md) | durable image identity and metadata, validation inputs, verified reads, and the `AttachmentStore` seam |
@@ -63,6 +64,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [webhook.md](webhook.md) | authenticated provider deliveries, arbitrary programmatic rules, and fire-and-forget Workspace Session creation |
 | [resident.md](resident.md) | resident agent identities: branded ids, `Charter` revisions, `ResidentView`, compare-and-set amendment, `ResidentService` |
 | [duty.md](duty.md) | duty admission: `TriggerEvent`/`TriggerSource`, the six-stage pipeline, `AdmissionDecision`, the `duty_ledger` domain, pause and resume |
+| [watchdog.md](watchdog.md) | the restricted monitor control interface: `watchdog.*` methods, incidents, thread freezes and autonomy clamps |
 | [storage.md](storage.md) | the storage subsystem: the backend contract (`StorageBackend`), `StorageForms`, `DomainSpec`/`Domain`, `domain/changed` |
 | [workspace.md](workspace.md) | the workspace registry: `Workspace`/`WorkspaceId`, registration and resolution, the session `cwd` relationship |
 | [web-client.md](web-client.md) | the browser architecture: boot, Remote communication, paired Client models, UI adapters, Conversation assembly, Slots, and reconnect semantics |

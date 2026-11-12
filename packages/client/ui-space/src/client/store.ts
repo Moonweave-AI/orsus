@@ -12,6 +12,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/dsh-space/types'
 import { contentReferenceAccessChanged } from './reference-access.ts'
+import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 import { slashBlock, unitForMedia } from './store-helpers.ts'
 
 export type {
@@ -85,6 +86,17 @@ const EMPTY: SpaceScreen = {
   confirmation: null,
 }
 
+interface MemberPeerOptions {
+  binding(): SpaceMemberPeerBinding | undefined
+  bindingFailureMessage(): string
+}
+
+interface MemberSignIn {
+  readonly spaceId: string
+  readonly signal: AbortSignal
+  readonly withdrewMember: boolean
+}
+
 /**
  * Owns the space screen and refreshes it after each durable command.
  */
@@ -94,6 +106,8 @@ export class SpaceScreenStore {
   private revisionDetailGeneration = 0
   private readonly revisionDetails = new Map<string, number>()
   private identityGeneration = 0
+  private memberSignIn: AbortController | undefined
+  private memberPeerLease: SpaceMemberPeerLease | undefined
   private projectFileNoticeSerial = 0
   private contentNavigationGeneration = 0
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
@@ -122,8 +136,9 @@ export class SpaceScreenStore {
   /**
  * Identify a project reference or editor scope.
  * @param api - host space Remote.
+ * @param memberPeer - optional connection binding and its localized failure notice.
  */
-  constructor(private readonly api: SpaceApi) {}
+  constructor(private readonly api: SpaceApi, private readonly memberPeer?: MemberPeerOptions) {}
 
   /**
    * Read the current immutable screen value.
@@ -251,7 +266,8 @@ export class SpaceScreenStore {
         resources: { ...resources, ...this.screen.resources },
         hits: this.screen.hits,
         actorId: this.screen.actorId,
-        memberName: this.screen.memberName,
+        memberName: this.screen.memberName
+          ?? snapshot.value.principals.find(principal => principal.id === this.screen.actorId)?.displayName ?? null,
         confirmation: this.screen.confirmation,
       })
     } catch (error) {
@@ -273,7 +289,8 @@ export class SpaceScreenStore {
       this.fail(created.error.message)
       return false
     }
-    this.screen = { ...this.screen, spaceId: created.value.space.id, pageId: null }
+    this.clearMemberSignIn()
+    this.replace({ ...this.screen, spaceId: created.value.space.id, pageId: null })
     await this.refresh()
     return true
   }
@@ -288,7 +305,8 @@ export class SpaceScreenStore {
   }
 
   private async loadReferenceSelectSpace(spaceId: string): Promise<void> {
-    this.screen = { ...this.screen, spaceId, pageId: null, hits: null, resources: {} }
+    if (spaceId !== this.screen.spaceId) this.clearMemberSignIn()
+    this.replace({ ...this.screen, spaceId, pageId: null, hits: null, resources: {} })
     await this.refresh()
   }
 
@@ -2028,17 +2046,80 @@ export class SpaceScreenStore {
    * @param password - password.
    */
   async login(name: string, password: string): Promise<void> {
-    const spaceId = this.screen.spaceId
-    if (spaceId === null) return
-    const identity = this.identityGeneration
-    const saved = await this.api.login({ spaceId, name, password })
-    if (identity !== this.identityGeneration) return
+    const attempt = this.beginMemberSignIn()
+    if (attempt === undefined) return
+    const saved = await this.api.login({ spaceId: attempt.spaceId, name, password })
+    if (attempt.signal.aborted) return
     if (!saved.ok) {
-      this.fail(saved.error.message)
+      await this.failMemberSignIn(attempt, saved.error.message)
       return
     }
-    this.selectActor(saved.value.principalId, saved.value.name)
+    await this.acceptMemberSignIn(attempt, saved.value, saved.value.name)
+  }
+
+  private beginMemberSignIn(): MemberSignIn | undefined {
+    const spaceId = this.screen.spaceId
+    if (spaceId === null) return
+    const withdrewMember = this.memberPeerLease !== undefined
+    this.clearMemberSignIn()
+    this.memberSignIn = new AbortController()
+    return { spaceId, signal: this.memberSignIn.signal, withdrewMember }
+  }
+
+  private async failMemberSignIn(attempt: MemberSignIn, message: string): Promise<void> {
+    if (attempt.signal.aborted) return
+    if (attempt.withdrewMember) await this.refresh()
+    if (!attempt.signal.aborted) this.fail(message)
+  }
+
+  private async acceptMemberSignIn(
+    attempt: MemberSignIn,
+    member: { readonly token: string; readonly principalId: string },
+    name: string | null,
+  ): Promise<void> {
+    const peer = this.memberPeer
+    const binding = peer?.binding()
+    if (peer !== undefined && binding !== undefined) {
+      try {
+        const bound = await binding.bind(member.token, attempt.signal)
+        if (attempt.signal.aborted) return
+        bound.signal.throwIfAborted()
+        bound.signal.addEventListener('abort', () => {
+          if (attempt.signal.aborted) return
+          this.clearMemberSignIn()
+          void this.refresh()
+        }, { once: true })
+        this.memberPeerLease = bound
+      } catch {
+        await this.failMemberSignIn(attempt, peer.bindingFailureMessage())
+        return
+      }
+    }
+    if (attempt.signal.aborted) return
+    this.selectActor(member.principalId, name)
     await this.refresh()
+  }
+
+  /**
+   * Find pages through the active member connection.
+   * @param query - search terms.
+   * @param signal - cancellation for a superseded query.
+   * @returns display keys for matching pages, empty without a bound member.
+   */
+  async searchMemberPages(query: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
+    return await this.memberPeerLease?.search(query, signal) ?? new Set()
+  }
+
+  /** Withdraw pending sign-in and clear any member selected through a bound connection. */
+  clearMemberSignIn(): void {
+    const previous = this.memberSignIn
+    this.memberSignIn = undefined
+    if (this.memberPeerLease === undefined) {
+      previous?.abort()
+      return
+    }
+    this.memberPeerLease = undefined
+    this.selectActor(null, null, () => { previous?.abort() })
   }
 
   /**
@@ -2340,17 +2421,21 @@ export class SpaceScreenStore {
 
   /** Forget the signed-in member. The host owner remains. */
   signOut(): void {
+    this.clearMemberSignIn()
     this.selectActor(null, null)
     void this.refresh()
   }
 
-  private selectActor(actorId: string | null, memberName: string | null): void {
-    if ((actorId ?? 'owner') === (this.screen.actorId ?? 'owner')) return
+  private selectActor(actorId: string | null, memberName: string | null, beforeNotify?: () => void): void {
+    if ((actorId ?? 'owner') === (this.screen.actorId ?? 'owner')) {
+      beforeNotify?.()
+      return
+    }
     ++this.identityGeneration
     ++this.refreshGeneration
-    this.abandonConfirmations()
+    const documentDrafts = this.abandonConfirmations()
     this.actorDrafts.set(this.screen.actorId ?? 'owner', {
-      documentDrafts: Object.fromEntries(Object.entries(this.screen.documentDrafts).map(([id, draft]) =>
+      documentDrafts: Object.fromEntries(Object.entries(documentDrafts).map(([id, draft]) =>
         [id, draft.status === 'saving' ? { ...draft, status: 'error' as const } : draft])),
       titleDrafts: Object.fromEntries(Object.entries(this.screen.titleDrafts).map(([id, draft]) =>
         [id, draft.status === 'saving' ? { ...draft, status: 'error' as const } : draft])),
@@ -2364,7 +2449,7 @@ export class SpaceScreenStore {
     const drafts = this.actorDrafts.get(actorId ?? 'owner')
     this.replace({ ...EMPTY, ...drafts, managedSessionIds: this.screen.managedSessionIds, actorId, memberName, spaceId: this.screen.spaceId,
       memberDrafts: this.screen.memberDrafts, projectWorkspaces: this.screen.projectWorkspaces ?? {},
-      teamWorkbenches: this.screen.teamWorkbenches ?? {}, teamProjectDrafts: this.screen.teamProjectDrafts ?? {}, status: 'loading' })
+      teamWorkbenches: this.screen.teamWorkbenches ?? {}, teamProjectDrafts: this.screen.teamProjectDrafts ?? {}, status: 'loading' }, beforeNotify)
   }
 
   /**
@@ -3098,7 +3183,7 @@ export class SpaceScreenStore {
     await task
   }
 
-  private abandonConfirmations(): void {
+  private abandonConfirmations(): SpaceScreen['documentDrafts'] {
     this.executionGeneration++
     for (const operation of this.confirmations.values()) operation.cancel?.()
     const documentDrafts = { ...this.screen.documentDrafts }
@@ -3108,8 +3193,7 @@ export class SpaceScreenStore {
     this.documentActors.clear()
     this.confirmations.clear()
     this.executionTaskId = null
-    this.replace({ ...this.screen, documentDrafts, confirmation: null, executionPageId: null, executionCreatedPageId: null,
-      executionSelection: null, resources: {} })
+    return documentDrafts
   }
 
   /** Dismiss a pending host confirmation. */
@@ -3354,14 +3438,15 @@ export class SpaceScreenStore {
    * @param samlResponse - signed response.
    */
   async loginSaml(samlResponse: string): Promise<void> {
-    const spaceId = this.screen.spaceId
-    if (spaceId === null) return
-    const saved = await this.api.loginSaml({ spaceId, samlResponse })
+    const attempt = this.beginMemberSignIn()
+    if (attempt === undefined) return
+    const saved = await this.api.loginSaml({ spaceId: attempt.spaceId, samlResponse })
+    if (attempt.signal.aborted) return
     if (!saved.ok) {
-      this.fail(saved.error.message)
+      await this.failMemberSignIn(attempt, saved.error.message)
       return
     }
-    await this.refresh()
+    await this.acceptMemberSignIn(attempt, saved.value, null)
   }
 
   /** Pull the space directory. */
@@ -3599,11 +3684,12 @@ export class SpaceScreenStore {
     this.replace({ ...this.screen, status: 'error', error: message })
   }
 
-  private replace(screen: SpaceScreen): void {
+  private replace(screen: SpaceScreen, beforeNotify?: () => void): void {
     this.screen = screen
+    beforeNotify?.()
     for (const listener of this.listeners) listener()
   }
 }
 
 /** Plain commands injected into the space presentation. */
-export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess'>
+export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'>

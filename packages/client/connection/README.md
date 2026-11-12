@@ -54,6 +54,8 @@ Authenticated shared HTTP requests pass through the `connection/request` waterfa
 
 Host features can require a scoped Peer on exact shared unary endpoints. Creating a Peer with `restrictedUnary` fixes its endpoint list and disables event participation. The shared Fetch dispatcher admits such a Peer only as a resolver result. A refused resolution returns HTTP 401. An admitted request uses the scoped Peer's identity and ends with either the request or that Peer. The Fetch-backed Client carrier exposes exact-route Fetch and endpoint-specific unary request headers through `connection.http`.
 
+A Host plugin may reserve exact `POST /api` endpoints with `ctx.connection.rpc.scopeStandaloneUnaryPeer`. The carrier applies the Host/Origin checks and requires a loopback socket before it resolves the service credential. It dispatches only the registered unary Gateway endpoints with a restricted Peer and a currentness check. The route consumes the Authorization header before forwarding the request. Ordinary owner-cookie admission, WebSockets, and generic channels use separate paths.
+
 <a id="connection-generation"></a>
 ## Connection generation
 

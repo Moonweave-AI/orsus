@@ -15,6 +15,7 @@
     "packages/client/ui-space/src/client/space-actions.ts",
     "packages/client/ui-space/src/client/project.ts",
     "packages/client/ui-space/src/client/navigation.ts",
+    "packages/client/ui-space/src/client/member-peer.ts",
     "packages/client/ui-space/src/client/reference-access.ts"
   ],
   "include": [
@@ -530,7 +531,10 @@
     { "path": "./packages/experimental/agent-team-profile" },
     { "path": "./packages/experimental/resident" },
     { "path": "./packages/experimental/duty" },
+    { "path": "./packages/experimental/watchdog" },
+    { "path": "./packages/experimental/watchdog-profile" },
     { "path": "./packages/experimental/human-inbox" },
+    { "path": "./packages/experimental/autonomy" },
     { "path": "./packages/experimental/resident-profile-controller" },
     { "path": "./packages/experimental/space-peer-auth/tsconfig.host.json" },
     { "path": "./packages/experimental/inspector-profile" },

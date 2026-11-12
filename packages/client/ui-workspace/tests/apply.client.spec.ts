@@ -223,6 +223,29 @@ describe('ui-workspace apply', () => {
     ])
   })
 
+  it('delegates the search key without handing off the workspace search button', async () => {
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    declare(b.slots, 'sidebar.workspaces')
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
+    const run = () => {
+      const resolution = b.commands.get('session.search')!.resolve({ region: 'page', modal: null, target: null })
+      if (resolution.status !== 'handled') throw new Error('expected Session search to be available')
+      resolution.run()
+    }
+    const launch = vi.fn()
+    const dispose = b.ctx.uiWorkspace.registerSearchLauncher(launch)
+    run()
+    expect(launch).toHaveBeenCalledOnce()
+    expect(browser.hooks.workspaceShortcuts.getSnapshot()).toMatchObject({ searchRequest: 0, delegatedSearch: true })
+    browser.requestSearch()
+    expect(browser.hooks.workspaceShortcuts.getSnapshot().searchRequest).toBe(1)
+    dispose()
+    run()
+    expect(browser.hooks.workspaceShortcuts.getSnapshot()).toMatchObject({ searchRequest: 2, delegatedSearch: false })
+  })
+
   it('publishes the Workspace access Hook over the remoteAccess service', async () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())

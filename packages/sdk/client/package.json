@@ -26,7 +26,8 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh": "workspace:*"
+    "@moonweaveai/dsh": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/dsh-llm": "workspace:*",

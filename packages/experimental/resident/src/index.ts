@@ -20,8 +20,10 @@ import { ResidentRegistry } from './registry.ts'
 import { residentDomainSpec } from './schema.ts'
 import type {} from './service.ts'
 import { ResidentThreads } from './threads.ts'
+import { ResidentToolPolicySeat } from './tool-policy.ts'
 
 export type { ResidentBindingService } from './binding.ts'
+export { ResidentToolPolicySeat, type ResidentToolGuard, type ResidentToolPolicy } from './tool-policy.ts'
 export * from './charter-errors.ts'
 export { CharterProposalId } from './charter-proposal.ts'
 export { charterPatchSchema } from './schema.ts'
@@ -56,6 +58,8 @@ export interface Config {
   maxResidents: number
   /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
+  /** Require a mounted tool policy before bound resident calls can run. */
+  requireToolPolicy: boolean
   /** Enable bounded automatic episode extraction with a dedicated model route. */
   episodeExtraction?: EpisodeExtractionConfig | undefined
 }
@@ -69,6 +73,7 @@ export type ConfigInput = Partial<Omit<Config, 'episodeExtraction'>> & {
 export const Config: z<ConfigInput, Config> = z.object({
   maxResidents: z.number().step(1).min(1).default(24),
   threadIdleCloseMinutes: z.number().step(1).min(1).default(120),
+  requireToolPolicy: z.boolean().default(false),
   episodeExtraction: z.union([z.object({
     provider: z.string().min(1).required(),
     model: z.string().min(1).required(),
@@ -134,6 +139,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 
 async function start(ctx: Context, config: Config, options: ResidentPluginOptions): Promise<void> {
+  const policyTools = config.requireToolPolicy ? ctx.get('tools') : undefined
+  if (config.requireToolPolicy && (policyTools === undefined || ctx.get('sessions') === undefined)) {
+    throw new Error('Resident tool policy requires ctx.tools and ctx.sessions.')
+  }
   const extraction = config.episodeExtraction
   if (extraction !== undefined) {
     const llm = ctx.get('llm')
@@ -167,8 +176,15 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     }, 'resident.maintenance')
   }
   const triageOwner = ctx.plugin({ name: 'resident-triage-owner', apply: () => undefined })
+  let toolPolicy: ResidentToolPolicySeat | undefined
   const access = ctx.inject(['sessions'], (accessCtx) => {
-    return accessCtx.sessions.registerUseAuthority('resident', request => lifecycle.threads?.authorizeSessionUse(request))
+    return accessCtx.sessions.registerUseAuthority('resident', (request) => {
+      const claim = lifecycle.threads?.authorizeSessionUse(request)
+      if (request.operation === 'execute-tool' && claim?.allowed === true && config.requireToolPolicy && toolPolicy?.active !== true) {
+        return { allowed: false, reason: 'Resident tool policy is unavailable.' }
+      }
+      return claim
+    })
   })
   ctx.effect(function* () {
     yield () => domain.close()
@@ -201,6 +217,15 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
   const bindings: ResidentBindingService = {
     boundResidentId: session => domain.table('resident_thread').get(session)?.residentId,
+  }
+  if (policyTools !== undefined) {
+    const seat = new ResidentToolPolicySeat(bindings)
+    toolPolicy = seat
+    ctx.effect(function* () {
+      yield policyTools.guardBody(seat.guard)
+      yield seat.activate()
+    }, 'resident.toolPolicy')
+    ctx.provide('residentToolPolicy', seat)
   }
   ctx.provide('residentBindings', bindings)
   ctx.provide('residents', registry)
