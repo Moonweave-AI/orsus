@@ -4,7 +4,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-experimental-space-peer-auth/remote'
 import type { TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
-import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from '@moonweaveai/dsh-client-ui-space/client'
+import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from '@moonweaveai/dsh-client-ui-space/src/client/member-peer.ts'
 import type { ConnectionHandle, ConnectionHttp } from '@moonweaveai/dsh-client-connection/client'
 import {
   spacePeerUnaryEndpoints,

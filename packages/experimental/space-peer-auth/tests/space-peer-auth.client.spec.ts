@@ -58,7 +58,10 @@ describe('Space peer Client authentication', () => {
   it('provides the optional sign-in exchange and withdraws its exact route on Connection loss', async () => {
     const { transport, released } = fixture()
     const { ctx, connection } = clientRoot({ fetch: transport })
-    const search = vi.fn(async () => ({ ok: false as const, error: new Error('member search refused') }))
+    type SearchResult = { ok: false; error: Error } | { ok: true; value: { pageIds: string[] } }
+    const search = vi.fn<(request: { query: string }, signal: AbortSignal) => Promise<SearchResult>>(
+      async () => ({ ok: false, error: new Error('member search refused') }),
+    )
     const unmount = vi.fn(async () => {})
     ctx.provide('remote', {
       $mount: async (value: typeof contribution) => { expect(value).toBe(contribution); return unmount },
@@ -88,6 +91,13 @@ describe('Space peer Client authentication', () => {
     expect(new Headers(request?.[1].headers).get(spacePeerProofHeader)).toBe(firstProof)
     expect(JSON.stringify(request?.[1].body)).not.toContain(firstToken)
     await expect(bound.search('body match', active.signal)).rejects.toThrow('member search refused')
+    search.mockResolvedValueOnce({ ok: true, value: { pageIds: ['first', 'second'] } })
+    await expect(bound.search('body match', active.signal)).resolves.toEqual(new Set(['space:first', 'space:second']))
+    expect(search).toHaveBeenLastCalledWith({ query: 'body match' }, expect.any(AbortSignal))
+    const cancelled = new AbortController()
+    cancelled.abort(new Error('superseded search'))
+    await expect(bound.search('late', cancelled.signal)).rejects.toThrow('superseded search')
+    expect(search).toHaveBeenCalledTimes(2)
     loop.stop()
     expect(bound.signal.aborted).toBe(true)
     await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
