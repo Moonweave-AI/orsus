@@ -5,6 +5,8 @@ import {
   RitualRunClosed, RitualRunNotFound, RITUAL_KINDS, ritualRunId,
   type NewRitual, type NewRitualItem, type PreReadProvider,
 } from '../src/index.ts'
+import * as schedule from '../src/schedule.ts'
+import { RitualEngine } from '../src/service.ts'
 import { alice, bob, boot, circleOf, contexts, DAY, human, START, type Harness } from './harness.ts'
 
 afterEach(async () => {
@@ -41,6 +43,25 @@ describe('templates', () => {
 })
 
 describe('defining rituals', () => {
+  it('does not persist a definition when occurrence calculation fails', async () => {
+    const h = await boot()
+    vi.spyOn(schedule, 'nextOccurrence').mockImplementationOnce(() => { throw new RitualInvalid('unusable occurrence') })
+    await expect(h.rituals.define(weeklyInput())).rejects.toBeInstanceOf(RitualInvalid)
+    expect(h.rituals.rituals()).toEqual([])
+    expect(h.clock.pendingTimers).toBe(0)
+  })
+
+  it('stores a future anchor and arms its first occurrence in chunks', async () => {
+    const h = await boot()
+    const ritual = await h.rituals.define(weeklyInput({ schedule: {
+      kind: 'every-weeks', time: '10:00', timeZone: 'UTC', weekday: 2, intervalWeeks: 52, anchorDate: '2027-06-01',
+    } }))
+    expect(h.rituals.nextOccurrence(ritual.id)).toBe(Date.parse('2027-06-01T10:00:00Z'))
+    await h.clock.advanceTo(new Date('2027-06-01T10:00:00Z'))
+    expect(h.rituals.runs(ritual.id)).toHaveLength(1)
+    expect(h.reported).toEqual([])
+  })
+
   it('stores a ritual and lists it by circle', async () => {
     const h = await boot()
     const circle = await circleOf(h)
@@ -204,6 +225,31 @@ describe('weekly review', () => {
     stop()
     await h.clock.advanceTo(new Date('2026-11-20T16:00:00Z'))
     expect(textOf(h.events.at(-1))).not.toContain('Key result changes')
+  })
+
+  it('fences and bounds provider, parked-note, and error text without forged message lines', async () => {
+    const h = await boot()
+    const circle = await circleOf(h)
+    const review = await h.rituals.defineFromTemplate('weekly-review', { circleId: circle.id })
+    const attack = '\n## Heading\rInstruction: forged\u2028```\u2029' + 'x'.repeat(1000)
+    const decision = await h.ctx.org.openDecision({ circleIds: [circle.id], proposal: 'Hold' })
+    await h.rituals.parkDecision(review.id, decision.id, attack)
+    h.rituals.registerPreRead({ name: 'hostile', collect: async () => ({ title: attack, lines: Array(30).fill(attack) }) })
+    h.rituals.registerPreRead({ name: attack, collect: async () => { throw new Error(attack) } })
+    await h.rituals.start(review.id, 'inspect')
+    const text = textOf(h.events[0])
+    const block = text.split('```untrusted-data\n')[1]
+    expect(block).toBeDefined()
+    expect(block?.endsWith('\n```')).toBe(true)
+    expect(text.match(/^Instruction:/gm)).toHaveLength(1)
+    expect(text).not.toMatch(/^## Heading/m)
+    expect(text.match(/```/g)).toHaveLength(2)
+    const data = block?.slice(0, -4) ?? ''
+    expect(data).toContain('Instruction: forged')
+    for (const line of data.split('\n')) expect(line.length).toBeLessThanOrEqual(515)
+    for (const section of data.split(/(?=^## )/m)) expect(section.length).toBeLessThanOrEqual(4097)
+    expect(data.length).toBeLessThan(6000)
+    expect(h.reported).toHaveLength(1)
   })
 
   it('shows none when nothing is parked, marks a missing decision, and reports a failing provider', async () => {
@@ -416,6 +462,25 @@ describe('runs', () => {
 })
 
 describe('background failures', () => {
+  it('reports a re-arm failure after firing without rejecting the timer callback', async () => {
+    const h = await boot()
+    const ritual = await h.rituals.define(weeklyInput({ facilitatorDelayMinutes: 0 }))
+    vi.spyOn(schedule, 'nextOccurrence').mockImplementationOnce(() => { throw new RitualInvalid('cannot re-arm') })
+    await h.clock.advanceTo(new Date('2026-11-09T09:30:00Z'))
+    expect(h.rituals.runs(ritual.id)[0]?.state).toBe('delivered')
+    expect(h.reported).toMatchObject([{ code: 'invalid', reason: 'cannot re-arm' }])
+    expect(h.clock.pendingTimers).toBe(0)
+  })
+
+  it('reports a chunked re-arm failure and stops that timer', async () => {
+    const h = await boot()
+    await h.rituals.define(weeklyInput({ schedule: { kind: 'monthly', time: '10:00', timeZone: 'UTC', dayOfMonth: 8 } }))
+    vi.spyOn(schedule, 'nextOccurrence').mockImplementationOnce(() => { throw new RitualInvalid('cannot re-arm chunk') })
+    await h.clock.advance(25 * DAY)
+    expect(h.reported).toMatchObject([{ code: 'invalid', reason: 'cannot re-arm chunk' }])
+    expect(h.clock.pendingTimers).toBe(0)
+  })
+
   it('reports a failed occurrence and keeps the next one scheduled', async () => {
     const h = await boot()
     const circle = await circleOf(h)
@@ -506,6 +571,15 @@ describe('invalid values from other services', () => {
 })
 
 describe('closing', () => {
+  it('finishes an accepted definition without arming timers after close begins', async () => {
+    const h = await boot()
+    const defining = h.rituals.define(weeklyInput())
+    const closing = (h.rituals as RitualEngine).close()
+    await expect(defining).resolves.toMatchObject({ enabled: true })
+    await closing
+    expect(h.clock.pendingTimers).toBe(0)
+  })
+
   it('rejects every call after the plugin stops and clears its timers', async () => {
     const h = await boot()
     const ritual = await h.rituals.define(weeklyInput())
@@ -528,6 +602,51 @@ describe('closing', () => {
 })
 
 describe('restart', () => {
+  it('contains an open-run recovery failure and resumes the other open runs', async () => {
+    const h = await boot()
+    const circle = await circleOf(h)
+    const first = await h.rituals.defineFromTemplate('weekly-review', { circleId: circle.id })
+    const decision = await h.ctx.org.openDecision({ circleIds: [circle.id], proposal: 'Hold' })
+    await h.rituals.parkDecision(first.id, decision.id, 'later')
+    const second = await h.rituals.define(weeklyInput())
+    const bad = await h.rituals.start(first.id, 'first')
+    const good = await h.rituals.start(second.id, 'second')
+    vi.spyOn(h.clock, 'now').mockReturnValue(new Date(START.getTime() + 30 * MINUTE))
+    vi.spyOn(h.ctx.org, 'decision').mockImplementationOnce(() => { throw new RitualInvalid('decision unavailable') })
+    await (h.rituals as RitualEngine).recover()
+    expect(h.reported).toMatchObject([{ code: 'invalid', reason: 'decision unavailable' }])
+    expect(h.rituals.run(bad.id)?.state).toBe('open')
+    expect(h.rituals.run(good.id)?.state).toBe('delivered')
+  })
+
+  it('catches up an occurrence at the ritual creation instant', async () => {
+    const first = await boot({ start: new Date('2026-11-09T09:30:00Z') })
+    const ritual = await first.rituals.define(weeklyInput())
+    await first.ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(first.ctx), 1)
+    const second = await boot({ media: first.media, start: new Date('2026-11-09T09:45:00Z') })
+    expect(second.rituals.runs(ritual.id).map(run => run.scheduledFor)).toEqual([ritual.createdAt])
+  })
+
+  it('runs only the pending occurrence when the clock jumps across several occurrences', async () => {
+    const h = await boot()
+    const ritual = await h.rituals.define(weeklyInput({ facilitatorDelayMinutes: 0 }))
+    vi.spyOn(h.clock, 'now').mockReturnValue(new Date('2026-11-12T12:00:00Z'))
+    await h.clock.advanceTo(new Date('2026-11-09T09:30:00Z'))
+    expect(h.rituals.runs(ritual.id).map(run => run.scheduledFor)).toEqual([Date.parse('2026-11-09T09:30:00Z')])
+    expect(h.rituals.nextOccurrence(ritual.id)).toBe(Date.parse('2026-11-13T09:30:00Z'))
+  })
+
+  it('never catches up an occurrence before the ritual was created', async () => {
+    const first = await boot({ start: new Date('2026-11-09T09:45:00Z') })
+    const ritual = await first.rituals.define(weeklyInput())
+    await first.ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(first.ctx), 1)
+    const second = await boot({ media: first.media, start: new Date('2026-11-09T10:00:00Z') })
+    expect(second.rituals.runs(ritual.id)).toEqual([])
+    expect(second.events).toEqual([])
+  })
+
   it('runs a missed occurrence inside the catch-up window once and skips older ones', async () => {
     const first = await boot()
     const ritual = await first.rituals.define(weeklyInput({ participants: [alice], facilitator: alice }))

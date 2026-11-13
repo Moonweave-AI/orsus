@@ -179,7 +179,7 @@ Source: [`packages/experimental/org/src/types.ts`](../../packages/experimental/o
 
 ### `ctx.rituals` — `RitualService`
 
-Ritual engine. The provider stores definitions, runs, and parked decisions in one domain, schedules occurrences on the configured clock, and delivers each phase through duty admission and the human inbox.
+Ritual engine. The provider stores definitions, runs, and parked decisions in one domain, schedules occurrences on the configured clock, and delivers each phase through duty admission and the human inbox. This is an in-process capability for trusted Host plugins; no caller identity is checked.
 
 ```ts cordis-catalog
 /**
@@ -196,7 +196,8 @@ templates(): readonly RitualTemplate[]
 template(kind: RitualKind): RitualTemplate
 
 /**
- * Store a ritual and schedule its next occurrence.
+ * Store a ritual and schedule its next occurrence. Validation and occurrence calculation finish before the write.
+ * Callers are trusted Host plugins; no caller identity is checked.
  * @param input - ritual fields.
  * @returns the stored ritual.
  * @throws RitualInvalid when a field breaks its rule or a participant resident does not exist.
@@ -207,6 +208,7 @@ define(input: NewRitual): Promise<Ritual>
 
 /**
  * Store a ritual built from its kind's template.
+ * Callers are trusted Host plugins; no caller identity is checked.
  * @param kind - ritual kind.
  * @param options - circle, members, and optional replacements for the template fields.
  * @returns the stored ritual.
@@ -234,6 +236,7 @@ rituals(circleId?: CircleId): readonly Ritual[]
 
 /**
  * Enable or disable scheduling of a ritual. A disabled ritual starts only through {@link start}.
+ * Callers are trusted Host plugins; no caller identity is checked.
  * @param id - ritual id.
  * @param enabled - the new setting.
  * @returns the stored ritual.
@@ -243,7 +246,8 @@ rituals(circleId?: CircleId): readonly Ritual[]
 setEnabled(id: RitualId, enabled: boolean): Promise<Ritual>
 
 /**
- * Delete a ritual with its parked decisions and cancel its timers. Runs stay stored.
+ * Delete a ritual with its parked decisions, close its open runs, and cancel its timers. Runs stay stored.
+ * Callers are trusted Host plugins; no caller identity is checked.
  * @param id - ritual id.
  * @throws RitualNotFound when no ritual has that id.
  * @throws RitualClosed when the engine is shutting down.
@@ -343,6 +347,7 @@ registerPreRead(provider: PreReadProvider): () => void
 
 /**
  * Register the sink that turns items into tasks or charter proposals. One sink at a time.
+ * Callers are trusted Host plugins; no caller identity is checked.
  * @param sink - the sink.
  * @returns disposer that unregisters it.
  * @throws RitualInvalid when a sink is already registered.

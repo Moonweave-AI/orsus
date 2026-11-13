@@ -33,7 +33,7 @@ const schedule = z.discriminatedUnion('kind', [
     time,
     timeZone: z.string().min(1),
     weekday,
-    intervalWeeks: z.number().int().min(1),
+    intervalWeeks: z.number().int().min(1).max(52),
     anchorDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   }),
   z.object({ kind: z.literal('monthly'), time, timeZone: z.string().min(1), dayOfMonth: z.number().int().min(1).max(28) }),

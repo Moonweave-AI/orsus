@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { Config as OrgConfig, createOrgPlugin } from '@moonweaveai/dsh-experimental-org'
+import { RitualEngine } from '../src/service.ts'
 import { ritualDomainSpec } from '../src/schema.ts'
-import { Config, RitualInvalid, apply, createRitualsPlugin, inject, name } from '../src/index.ts'
+import { Config, RitualId, RitualInvalid, apply, createRitualsPlugin, inject, name } from '../src/index.ts'
 import { boot, contexts, START } from './harness.ts'
 
 afterEach(async () => {
@@ -82,6 +83,58 @@ describe('plugin wiring', () => {
     })
     const clock = createFakeClock(START)
     await expect(ctx.plugin(createRitualsPlugin({ clock }), Config({ ownerPrincipal: 'owner' }))).rejects.toMatchObject({ code: 'atomic-unsupported' })
+    const domain = await ctx.storageDomain.open(ritualDomainSpec)
+    await domain.close()
+  })
+
+  it('reports an invalid stored ritual and starts the other rituals', async () => {
+    const ctx = await bare()
+    const clock = createFakeClock(START)
+    const domain = await ctx.storageDomain.open(ritualDomainSpec)
+    const base = {
+      kind: 'standup' as const, participants: [{ kind: 'human' as const, principal: 'ada' }],
+      facilitator: { kind: 'human' as const, principal: 'ada' }, pageTemplate: 'x',
+      facilitatorDelayMinutes: 0, enabled: true, createdAt: START.getTime(),
+    }
+    const bad = RitualId('bad')
+    const good = RitualId('good')
+    await domain.transaction((tx) => {
+      tx.table('rituals').put(bad, { ...base, id: bad, schedule: {
+        kind: 'every-weeks', time: '09:30', timeZone: 'UTC', weekday: 1, intervalWeeks: 2, anchorDate: '2026-02-30',
+      } })
+      tx.table('rituals').put(good, { ...base, id: good, schedule: {
+        kind: 'weekly', time: '09:30', timeZone: 'UTC', weekdays: [1],
+      } })
+    })
+    await domain.close()
+    const report = vi.spyOn(ctx.logger, 'error').mockImplementation(() => undefined)
+    await ctx.plugin(createRitualsPlugin({ clock }), Config({ ownerPrincipal: 'owner' }))
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'invalid' }))
+    expect(clock.pendingTimers).toBe(1)
+    await clock.advanceTo(new Date('2026-11-09T09:30:00Z'))
+    expect(ctx.rituals.runs(good)[0]?.state).toBe('delivered')
+    expect(ctx.rituals.runs(bad)).toEqual([])
+    expect(ctx.rituals.ritual(bad)).toBeDefined()
+  })
+
+  it('closes an engine and its armed timers when recovery fails during start', async () => {
+    const ctx = await bare()
+    const clock = createFakeClock(START)
+    const recover = RitualEngine.prototype.recover
+    vi.spyOn(RitualEngine.prototype, 'recover').mockImplementationOnce(async function (this: RitualEngine) {
+      await this.define({
+        kind: 'standup', schedule: { kind: 'weekly', time: '09:30', timeZone: 'UTC', weekdays: [1] },
+        participants: [{ kind: 'human', principal: 'ada' }], facilitator: { kind: 'human', principal: 'ada' }, pageTemplate: 'x',
+      })
+      await recover.call(this)
+      expect(clock.pendingTimers).toBe(1)
+      throw new RitualInvalid('recovery interrupted')
+    })
+    await expect(ctx.plugin(createRitualsPlugin({ clock }), Config({ ownerPrincipal: 'owner' })))
+      .rejects.toBeInstanceOf(RitualInvalid)
+    expect(clock.pendingTimers).toBe(0)
+    await clock.advanceTo(new Date('2026-11-09T10:00:00Z'))
+    expect(ctx.humanInbox.post).not.toHaveBeenCalled()
     const domain = await ctx.storageDomain.open(ritualDomainSpec)
     await domain.close()
   })

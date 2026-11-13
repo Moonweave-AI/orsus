@@ -101,6 +101,10 @@ describe('stored schemas', () => {
       { kind: 'monthly', time: '10:00', timeZone: 'UTC', dayOfMonth: 8 },
       { kind: 'manual' },
     ]) expect(ritualSchema.safeParse({ ...ritual, schedule }).success).toBe(true)
+    for (const intervalWeeks of [0, 53, 100000]) {
+      const schedule = { kind: 'every-weeks', time: '10:00', timeZone: 'UTC', weekday: 1, intervalWeeks, anchorDate: '2026-11-09' }
+      expect(ritualSchema.safeParse({ ...ritual, schedule }).success).toBe(false)
+    }
     expect(ritualSchema.safeParse({ ...ritual, schedule: { kind: 'weekly', time: '9', timeZone: 'UTC', weekdays: [1] } }).success).toBe(false)
   })
 

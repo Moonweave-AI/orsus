@@ -32,6 +32,8 @@ describe('validateSchedule', () => {
 
   it('rejects a malformed every-weeks or monthly rule', () => {
     expect(() => validateSchedule(every({ weekday: 8 }))).toThrow(/weekday/)
+    expect(() => validateSchedule(every({ intervalWeeks: 53 }))).toThrow(/intervalWeeks/)
+    expect(() => validateSchedule(every({ intervalWeeks: 100000 }))).toThrow(/intervalWeeks/)
     expect(() => validateSchedule(every({ intervalWeeks: 0 }))).toThrow(/intervalWeeks/)
     expect(() => validateSchedule(every({ intervalWeeks: 1.5 }))).toThrow(/intervalWeeks/)
     expect(() => validateSchedule(every({ anchorDate: '2026-1-9' }))).toThrow(/YYYY-MM-DD/)
@@ -71,6 +73,15 @@ describe('nextOccurrence', () => {
   it('finds the first day of the next month and wraps the year', () => {
     expect(nextOccurrence(monthly(), at('2026-11-12T00:00:00Z'))).toBe(at('2026-12-01T10:00:00Z'))
     expect(nextOccurrence(monthly({ dayOfMonth: 28 }), at('2026-12-28T10:00:00Z'))).toBe(at('2027-01-28T10:00:00Z'))
+  })
+
+  it('starts at a distant future anchor and bounds the largest interval', () => {
+    const future = every({ anchorDate: '2027-06-01', weekday: 2, intervalWeeks: 52 })
+    validateSchedule(future)
+    expect(nextOccurrence(future, at('2026-11-13T00:00:00Z'))).toBe(at('2027-06-01T10:00:00Z'))
+    expect(nextOccurrence(future, at('2027-06-01T10:00:00Z'))).toBe(at('2028-05-30T10:00:00Z'))
+    const monday = every({ anchorDate: '2027-06-01', intervalWeeks: 2 })
+    expect(nextOccurrence(monday, at('2026-11-13T00:00:00Z'))).toBe(at('2027-06-14T10:00:00Z'))
   })
 
   it('counts every-weeks from the anchor week and never runs before the anchor', () => {

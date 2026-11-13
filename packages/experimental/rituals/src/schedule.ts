@@ -58,8 +58,8 @@ export function validateSchedule(schedule: RitualSchedule): void {
       checkedTime(schedule.time)
       checkedZone(schedule.timeZone)
       checkedWeekday(schedule.weekday, 'weekday')
-      if (!Number.isInteger(schedule.intervalWeeks) || schedule.intervalWeeks < 1) {
-        throw new RitualInvalid('intervalWeeks must be an integer of at least 1')
+      if (!Number.isInteger(schedule.intervalWeeks) || schedule.intervalWeeks < 1 || schedule.intervalWeeks > 52) {
+        throw new RitualInvalid('intervalWeeks must be an integer from 1 to 52')
       }
       anchor(schedule.anchorDate)
       return
@@ -109,7 +109,11 @@ function at(date: Temporal.PlainDate, time: string, timeZone: string): number {
  */
 export function nextOccurrence(schedule: RitualSchedule, after: number): number | undefined {
   if (schedule.kind === 'manual') return undefined
-  const start = Temporal.Instant.fromEpochMilliseconds(after).toZonedDateTimeISO(schedule.timeZone).toPlainDate()
+  let start = Temporal.Instant.fromEpochMilliseconds(after).toZonedDateTimeISO(schedule.timeZone).toPlainDate()
+  if (schedule.kind === 'every-weeks') {
+    const origin = anchor(schedule.anchorDate)
+    if (Temporal.PlainDate.compare(start, origin) < 0) start = origin
+  }
   for (let offset = 0; offset <= HORIZON_DAYS + 7 * (schedule.kind === 'every-weeks' ? schedule.intervalWeeks : 0); offset += 1) {
     const date = start.add({ days: offset })
     if (!matches(schedule, date)) continue
@@ -128,7 +132,7 @@ function matches(schedule: Exclude<RitualSchedule, { kind: 'manual' }>, date: Te
       return date.day === schedule.dayOfMonth
     case 'every-weeks': {
       const origin = anchor(schedule.anchorDate)
-      if (Temporal.PlainDate.compare(date, origin) < 0 || date.dayOfWeek !== schedule.weekday) return false
+      if (date.dayOfWeek !== schedule.weekday) return false
       const weeks = Math.floor(origin.subtract({ days: origin.dayOfWeek - 1 }).until(date, { largestUnit: 'days' }).days / 7)
       return weeks % schedule.intervalWeeks === 0
     }

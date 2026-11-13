@@ -80,7 +80,7 @@ export interface EveryWeeksSchedule {
   readonly timeZone: string
   /** ISO weekday, Monday 1 through Sunday 7. */
   readonly weekday: number
-  /** Whole weeks between occurrences, at least 1. */
+  /** Whole weeks between occurrences, from 1 to 52. */
   readonly intervalWeeks: number
   /** Local date `YYYY-MM-DD` in `timeZone`. No occurrence falls before it. */
   readonly anchorDate: string
@@ -293,6 +293,7 @@ export interface RitualPorts {
 /**
  * Ritual engine. The provider stores definitions, runs, and parked decisions in one domain, schedules
  * occurrences on the configured clock, and delivers each phase through duty admission and the human inbox.
+ * This is an in-process capability for trusted Host plugins; no caller identity is checked.
  */
 export interface RitualService {
   /**
@@ -309,7 +310,8 @@ export interface RitualService {
   template(kind: RitualKind): RitualTemplate
 
   /**
-   * Store a ritual and schedule its next occurrence.
+   * Store a ritual and schedule its next occurrence. Validation and occurrence calculation finish before the write.
+   * Callers are trusted Host plugins; no caller identity is checked.
    * @param input - ritual fields.
    * @returns the stored ritual.
    * @throws RitualInvalid when a field breaks its rule or a participant resident does not exist.
@@ -320,6 +322,7 @@ export interface RitualService {
 
   /**
    * Store a ritual built from its kind's template.
+   * Callers are trusted Host plugins; no caller identity is checked.
    * @param kind - ritual kind.
    * @param options - circle, members, and optional replacements for the template fields.
    * @returns the stored ritual.
@@ -347,6 +350,7 @@ export interface RitualService {
 
   /**
    * Enable or disable scheduling of a ritual. A disabled ritual starts only through {@link start}.
+   * Callers are trusted Host plugins; no caller identity is checked.
    * @param id - ritual id.
    * @param enabled - the new setting.
    * @returns the stored ritual.
@@ -356,7 +360,8 @@ export interface RitualService {
   setEnabled(id: RitualId, enabled: boolean): Promise<Ritual>
 
   /**
-   * Delete a ritual with its parked decisions and cancel its timers. Runs stay stored.
+   * Delete a ritual with its parked decisions, close its open runs, and cancel its timers. Runs stay stored.
+   * Callers are trusted Host plugins; no caller identity is checked.
    * @param id - ritual id.
    * @throws RitualNotFound when no ritual has that id.
    * @throws RitualClosed when the engine is shutting down.
@@ -456,6 +461,7 @@ export interface RitualService {
 
   /**
    * Register the sink that turns items into tasks or charter proposals. One sink at a time.
+   * Callers are trusted Host plugins; no caller identity is checked.
    * @param sink - the sink.
    * @returns disposer that unregisters it.
    * @throws RitualInvalid when a sink is already registered.

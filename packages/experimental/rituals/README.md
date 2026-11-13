@@ -57,20 +57,22 @@ The plugin needs `storageDomain`, `humanInbox`, `duties`, `org`, and `residents`
 
 ### Using the service
 
-`defineFromTemplate(kind, { circleId })` stores a ritual from the kind's template. Participants default to the current assignees of the circle's roles, and the facilitator to `ctx.org.coordinatorOf`. `define` stores a fully specified ritual. Both validate the schedule, the page template, and every member before writing.
+`defineFromTemplate(kind, { circleId })` stores a ritual from the kind's template. Participants default to the current assignees of the circle's roles, and the facilitator to `ctx.org.coordinatorOf`. `define` stores a fully specified ritual. Both validate the schedule, the page template, and every member, and compute the first occurrence before writing. A schedule calculation failure leaves no definition stored.
+
+The service is an in-process capability for trusted Host plugins. `define`, `defineFromTemplate`, `setEnabled`, `remove`, and `registerActionSink` accept no actor and check no caller identity. Callers own authorization before exposing these operations to users.
 
 | Member | Purpose |
 |---|---|
 | `templates` / `template` | Read the default schedule, page, and phases of each kind. Sprint schedules anchor at the date of the call. |
 | `define` / `defineFromTemplate` / `ritual` / `rituals` | Store and read ritual definitions. |
-| `setEnabled` / `remove` / `nextOccurrence` | Pause scheduling, delete a ritual and close its open runs, or read the next scheduled instant. |
+| `setEnabled` / `remove` / `nextOccurrence` | Pause scheduling, delete a ritual and its parked decisions and close its open runs, or read the next scheduled instant. |
 | `start(id, reason)` | Open a run now. This is how a war room starts, and it works for any kind. |
 | `run` / `runs` | Read one run or a ritual's runs, oldest first. |
 | `parkDecision` / `logDecision` | Hold an `org` decision for the next review, or record a decision taken in a run. |
 | `recordItem` / `closeRun` | Route a blocker or retrospective action item through the action sink, or close a run. |
 | `registerPreRead` / `registerActionSink` | Let other packages add pre-read sections and turn items into tasks or charter proposals. |
 
-Schedules are `weekly` (ISO weekdays), `every-weeks` (one weekday, counted from the week of `anchorDate`), `monthly` (day 1 to 28), or `manual`. Times are `HH:mm` in an explicit IANA zone. A time inside a daylight-saving gap runs at the next valid instant, and an ambiguous time uses the earlier one.
+Schedules are `weekly` (ISO weekdays), `every-weeks` (one weekday, counted from the week of `anchorDate`), `monthly` (day 1 to 28), or `manual`. `every-weeks` accepts `intervalWeeks` from 1 to 52 and never runs before its anchor date, including a future anchor. Times are `HH:mm` in an explicit IANA zone. A time inside a daylight-saving gap runs at the next valid instant, and an ambiguous time uses the earlier one.
 
 Page templates may use `{{date}}`, `{{ritual}}`, `{{circle}}`, `{{lines}}`, `{{participants}}`, and `{{facilitator}}`. An unknown placeholder fails at `define`.
 
@@ -91,7 +93,7 @@ Each kind has two phases. The offset is from the occurrence.
 | `incident` | at 0: join and write what is known | at 0: open the page, assign roles, post the first update |
 | `retro` | at 0: write notes under the MAST headings | after the delay: record action items as tasks or charter proposals |
 
-The weekly and monthly pre-read lists the ritual's parked decisions that `ctx.org` has not accepted or rejected, then one section per registered provider. A provider that throws appears as an `unavailable` line, and the failure is logged. Humans receive the pre-read as an inbox `brief`; stand-up and other human items are `reminder`, and war room items are `alert`.
+The weekly and monthly pre-read lists the ritual's parked decisions that `ctx.org` has not accepted or rejected, then one section per registered provider. A provider that throws appears as an `unavailable` line, and the failure is logged. Pre-read text is fenced as `untrusted-data`: newlines are flattened, backticks escaped, each title or data line is capped at 512 characters, and each section at 4096 characters including heading and list markers. Humans receive the pre-read as an inbox `brief`; stand-up and other human items are `reminder`, and war room items are `alert`.
 
 ### Storage
 
@@ -99,9 +101,9 @@ The `ritual` domain holds three tables: `rituals`, `runs`, and `parked`. A run i
 
 ### Delivery and failure
 
-Resident deliveries go through `ctx.duties.deliver` as a `TriggerEvent` of kind `routine`, trust `internal`, origin source `rituals`, aimed at one resident, with a dedupe key from the run, phase, and resident. An admission that activates or coalesces counts as delivered; `deferred` is recorded as such; `dropped` and a thrown error are recorded and alert `ownerPrincipal` through the inbox. One failing member never stops the others. An alert that cannot be posted is logged.
+Resident deliveries go through `ctx.duties.deliver` as a `TriggerEvent` of kind `routine`, trust `internal`, origin source `rituals`, aimed at one resident, with a dedupe key from the run, phase, and resident. An admission that activates or coalesces counts as delivered; `deferred` is recorded, the phase is marked delivered, and that delivery is never retried; `dropped` and a thrown error are recorded and alert `ownerPrincipal` through the inbox. One failing member never stops the others. An alert that cannot be posted is logged.
 
-On start the engine runs occurrences missed within `catchUpMinutes`, resumes open runs (a phase that is already due is delivered, a later one is timed), and arms every enabled ritual. Timers longer than the clock's maximum delay are re-armed in chunks. Writes run one at a time, and a phase delivery holds the queue while admission runs.
+On start the engine runs occurrences missed within `catchUpMinutes` that fall on or after the ritual's creation, resumes open runs (a phase that is already due is delivered, a later one is timed), and arms every enabled ritual. Recovery reports a failed ritual or open run and continues with the others; the failed record stays stored for repair or the next restart. A failed re-arm is logged and leaves that ritual unscheduled until restart or re-enabling. A clock jump over several occurrences runs only the next pending occurrence; remaining missed occurrences wait for restart catch-up. Timers longer than the clock's maximum delay are re-armed in chunks. Writes run one at a time, and a phase delivery holds the queue while admission runs.
 
 ### Retrospective items
 
@@ -137,7 +139,7 @@ Each message is appended to the resident thread of the ritual's `topicHint`, so 
 - Nothing registers an action sink or a pre-read provider yet. Items cannot be recorded, and the weekly pre-read holds only parked decisions, until key results, signals, and a task source provide them.
 - A war room delivers once at start. Periodic status updates are not scheduled.
 - There is no holiday calendar. A stand-up runs on every weekday of its schedule.
-- A phase that was delivered before a stop and not yet written can be delivered twice after restart; the dedupe key lets duty admission drop the second within its cooldown window.
+- A stop between delivery and the phase write can produce a duplicate human inbox post after restart. Resident deliveries use `dedupeKey`, so duty admission drops the second within its cooldown window.
 - `start` fails when two starts of one ritual share the same millisecond.
 
 ### Dev Note

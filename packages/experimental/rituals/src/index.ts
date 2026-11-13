@@ -147,9 +147,10 @@ async function start(ctx: Context, config: Config, options: RitualsPluginOptions
   const anchorDate = options.clock.now().toISOString().slice(0, 10)
   for (const template of buildTemplates({ ...settings, anchorDate })) validateSchedule(template.schedule)
   const domain = await ctx.storageDomain.open(ritualDomainSpec)
+  let engine: RitualEngine | undefined
   try {
     await domain.transaction(() => undefined)
-    const engine = new RitualEngine(domain, {
+    engine = new RitualEngine(domain, {
       clock: options.clock,
       ids: options.ids ?? randomUUID,
       ports: { inbox: ctx.humanInbox, duties: ctx.duties, org: ctx.org, residents: ctx.residents },
@@ -160,14 +161,16 @@ async function start(ctx: Context, config: Config, options: RitualsPluginOptions
       report: (error) => { ctx.logger.error(error) },
     })
     await engine.recover()
+    const activeEngine = engine
     ctx.effect(function* () {
       yield async () => {
-        await engine.close()
+        await activeEngine.close()
         await domain.close()
       }
-      yield ctx.provide('rituals', engine)
+      yield ctx.provide('rituals', activeEngine)
     }, 'rituals.service')
   } catch (error) {
+    await engine?.close()
     await domain.close()
     throw error
   }

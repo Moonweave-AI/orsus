@@ -51,6 +51,9 @@ export interface RitualEngineOptions {
 /** Largest facilitator delay, in minutes. */
 const MAX_DELAY_MINUTES = 24 * 60
 const MINUTE_MS = 60_000
+/** Fixed safety bounds for untrusted pre-read text sent to residents. */
+const PRE_READ_LINE_LIMIT = 512
+const PRE_READ_SECTION_LIMIT = 4096
 
 /** Stores rituals and runs, schedules occurrences, and delivers phases. */
 export class RitualEngine implements RitualService {
@@ -69,7 +72,8 @@ export class RitualEngine implements RitualService {
 
   /**
    * Run missed occurrences inside the catch-up window, resume open runs, and arm every enabled ritual.
-   * Call it once before the service is provided.
+   * Call it once before the service is provided. Catch-up never precedes creation.
+   * A failed ritual or open run is reported and left for repair or the next restart; other records continue.
    * @throws RitualClosed when the engine is closed.
    */
   recover(): Promise<void> {
@@ -78,10 +82,23 @@ export class RitualEngine implements RitualService {
       const from = now - this.options.catchUpMinutes * MINUTE_MS
       for (const [, ritual] of this.domain.table('rituals').entries()) {
         if (!ritual.enabled) continue
-        for (const scheduledFor of occurrencesBetween(ritual.schedule, from, now)) await this.openRun(ritual, scheduledFor, undefined)
-        this.arm(ritual.id)
+        try {
+          validateSchedule(ritual.schedule)
+          const start = Math.max(from, ritual.createdAt - 1)
+          for (const scheduledFor of occurrencesBetween(ritual.schedule, start, now)) await this.openRun(ritual, scheduledFor, undefined)
+          this.arm(ritual.id)
+        } catch (error) {
+          this.options.report(error)
+        }
       }
-      for (const [, run] of this.domain.table('runs').entries()) if (run.state === 'open') await this.pump(run.id)
+      for (const [, run] of this.domain.table('runs').entries()) {
+        if (run.state !== 'open') continue
+        try {
+          await this.pump(run.id)
+        } catch (error) {
+          this.options.report(error)
+        }
+      }
     })
   }
 
@@ -356,11 +373,12 @@ export class RitualEngine implements RitualService {
       enabled: true,
       createdAt: this.now(),
     }
+    const next = nextOccurrence(ritual.schedule, ritual.createdAt)
     await this.domain.transaction((tx) => {
       if (tx.table('rituals').get(id) !== undefined) throw new RitualInvalid(`ritual '${id}' already exists`)
       tx.table('rituals').put(id, ritual)
     })
-    this.arm(id)
+    this.armAt(id, next)
     return structuredClone(ritual)
   }
 
@@ -397,12 +415,15 @@ export class RitualEngine implements RitualService {
     if (this.closed) return
     const ritual = this.domain.table('rituals').get(id)
     if (ritual === undefined || !ritual.enabled) return
-    const next = nextOccurrence(ritual.schedule, this.now())
-    if (next === undefined) return
+    this.armAt(id, nextOccurrence(ritual.schedule, this.now()))
+  }
+
+  private armAt(id: RitualId, next: number | undefined): void {
+    if (next === undefined || this.closed) return
     const delay = next - this.now()
     const chunked = delay > MAX_CLOCK_DELAY_MS
     this.timers.set(id, this.options.clock.setTimeout(
-      chunked ? () => { this.arm(id) } : () => this.fire(id, next),
+      chunked ? () => { this.rearm(id) } : () => this.fire(id, next),
       Math.min(delay, MAX_CLOCK_DELAY_MS),
     ))
   }
@@ -418,7 +439,15 @@ export class RitualEngine implements RitualService {
     } catch (error) {
       this.options.report(error)
     } finally {
+      this.rearm(id)
+    }
+  }
+
+  private rearm(id: RitualId): void {
+    try {
       this.arm(id)
+    } catch (error) {
+      this.options.report(error)
     }
   }
 
@@ -568,7 +597,19 @@ export class RitualEngine implements RitualService {
         sections.push({ title: provider.name, lines: [`unavailable: ${error instanceof Error ? error.message : String(error)}`] })
       }
     }
-    return sections.map(section => [`## ${section.title}`, ...section.lines.map(line => `- ${line}`)].join('\n')).join('\n')
+    const blocks = sections.map((section) => {
+      const title = `## ${preReadLine(section.title)}`
+      const lines = [title]
+      let length = title.length
+      for (const line of section.lines) {
+        const entry = `- ${preReadLine(line)}`
+        if (length + entry.length + 1 > PRE_READ_SECTION_LIMIT) break
+        lines.push(entry)
+        length += entry.length + 1
+      }
+      return lines.join('\n')
+    })
+    return ['```untrusted-data', ...blocks, '```'].join('\n')
   }
 
   private parkedSection(id: RitualId): PreReadSection {
@@ -700,4 +741,8 @@ function deliveryOf(member: MemberRef, decision: AdmissionDecision): RitualDeliv
     default:
       return assertNever(decision, 'admission decision')
   }
+}
+
+function preReadLine(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]/g, ' ').replace(/`/g, '\\u0060').slice(0, PRE_READ_LINE_LIMIT)
 }

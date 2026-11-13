@@ -3567,7 +3567,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'rituals',
     summary: 'Ritual engine.',
-    description: 'Ritual engine. The provider stores definitions, runs, and parked decisions in one domain, schedules occurrences on the configured clock, and delivers each phase through duty admission and the human inbox.',
+    description: 'Ritual engine. The provider stores definitions, runs, and parked decisions in one domain, schedules occurrences on the configured clock, and delivers each phase through duty admission and the human inbox. This is an in-process capability for trusted Host plugins; no caller identity is checked.',
     methods: [
       {
         signature: 'templates(): readonly RitualTemplate[]',
@@ -3583,14 +3583,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'define(input: NewRitual): Promise<Ritual>',
-        description: 'Store a ritual and schedule its next occurrence.',
+        description: 'Store a ritual and schedule its next occurrence. Validation and occurrence calculation finish before the write. Callers are trusted Host plugins; no caller identity is checked.',
         parameters: [{ name: 'input', description: 'ritual fields.' }],
         returns: 'the stored ritual.',
         throws: ['RitualInvalid when a field breaks its rule or a participant resident does not exist.', 'RitualCircleNotFound when `circleId` names no circle.', 'RitualClosed when the engine is shutting down.'],
       },
       {
         signature: 'defineFromTemplate(kind: RitualKind, options?: TemplateOptions): Promise<Ritual>',
-        description: 'Store a ritual built from its kind\'s template.',
+        description: 'Store a ritual built from its kind\'s template. Callers are trusted Host plugins; no caller identity is checked.',
         parameters: [{ name: 'kind', description: 'ritual kind.' }, { name: 'options', description: 'circle, members, and optional replacements for the template fields.' }],
         returns: 'the stored ritual.',
         throws: ['RitualInvalid when the members cannot be resolved or a field breaks its rule.', 'RitualCircleNotFound when `circleId` names no circle.', 'RitualClosed when the engine is shutting down.'],
@@ -3611,14 +3611,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'setEnabled(id: RitualId, enabled: boolean): Promise<Ritual>',
-        description: 'Enable or disable scheduling of a ritual. A disabled ritual starts only through start.',
+        description: 'Enable or disable scheduling of a ritual. A disabled ritual starts only through start. Callers are trusted Host plugins; no caller identity is checked.',
         parameters: [{ name: 'id', description: 'ritual id.' }, { name: 'enabled', description: 'the new setting.' }],
         returns: 'the stored ritual.',
         throws: ['RitualNotFound when no ritual has that id.', 'RitualClosed when the engine is shutting down.'],
       },
       {
         signature: 'remove(id: RitualId): Promise<void>',
-        description: 'Delete a ritual with its parked decisions and cancel its timers. Runs stay stored.',
+        description: 'Delete a ritual with its parked decisions, close its open runs, and cancel its timers. Runs stay stored. Callers are trusted Host plugins; no caller identity is checked.',
         parameters: [{ name: 'id', description: 'ritual id.' }],
         throws: ['RitualNotFound when no ritual has that id.', 'RitualClosed when the engine is shutting down.'],
       },
@@ -3686,7 +3686,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'registerActionSink(sink: RitualActionSink): () => void',
-        description: 'Register the sink that turns items into tasks or charter proposals. One sink at a time.',
+        description: 'Register the sink that turns items into tasks or charter proposals. One sink at a time. Callers are trusted Host plugins; no caller identity is checked.',
         parameters: [{ name: 'sink', description: 'the sink.' }],
         returns: 'disposer that unregisters it.',
         throws: ['RitualInvalid when a sink is already registered.'],
