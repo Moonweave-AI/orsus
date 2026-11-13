@@ -3594,6 +3594,135 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'rituals',
+    summary: 'Ritual engine.',
+    description: 'Ritual engine. The provider stores definitions, runs, and parked decisions in one domain, schedules occurrences on the configured clock, and delivers each phase through duty admission and the human inbox. This is an in-process capability for trusted Host plugins; no caller identity is checked.',
+    methods: [
+      {
+        signature: 'templates(): readonly RitualTemplate[]',
+        description: 'Kind templates in RITUAL_KINDS order, with configured schedule overrides applied.',
+        parameters: [],
+        returns: 'one template per kind.',
+      },
+      {
+        signature: 'template(kind: RitualKind): RitualTemplate',
+        description: 'Read the template of one kind.',
+        parameters: [{ name: 'kind', description: 'ritual kind.' }],
+        returns: 'the template.',
+      },
+      {
+        signature: 'define(input: NewRitual): Promise<Ritual>',
+        description: 'Store a ritual and schedule its next occurrence. Validation and occurrence calculation finish before the write. Callers are trusted Host plugins; no caller identity is checked.',
+        parameters: [{ name: 'input', description: 'ritual fields.' }],
+        returns: 'the stored ritual.',
+        throws: ['RitualInvalid when a field breaks its rule or a participant resident does not exist.', 'RitualCircleNotFound when `circleId` names no circle.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'defineFromTemplate(kind: RitualKind, options?: TemplateOptions): Promise<Ritual>',
+        description: 'Store a ritual built from its kind\'s template. Callers are trusted Host plugins; no caller identity is checked.',
+        parameters: [{ name: 'kind', description: 'ritual kind.' }, { name: 'options', description: 'circle, members, and optional replacements for the template fields.' }],
+        returns: 'the stored ritual.',
+        throws: ['RitualInvalid when the members cannot be resolved or a field breaks its rule.', 'RitualCircleNotFound when `circleId` names no circle.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'ritual(id: RitualId): Ritual | undefined',
+        description: 'Read one ritual.',
+        parameters: [{ name: 'id', description: 'ritual id.' }],
+        returns: 'the ritual, or `undefined` when none has that id.',
+        throws: ['RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'rituals(circleId?: CircleId): readonly Ritual[]',
+        description: 'Read rituals in definition order.',
+        parameters: [{ name: 'circleId', description: 'read only this circle\'s rituals.' }],
+        returns: 'the stored rituals.',
+        throws: ['RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'setEnabled(id: RitualId, enabled: boolean): Promise<Ritual>',
+        description: 'Enable or disable scheduling of a ritual. A disabled ritual starts only through start. Callers are trusted Host plugins; no caller identity is checked.',
+        parameters: [{ name: 'id', description: 'ritual id.' }, { name: 'enabled', description: 'the new setting.' }],
+        returns: 'the stored ritual.',
+        throws: ['RitualNotFound when no ritual has that id.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'remove(id: RitualId): Promise<void>',
+        description: 'Delete a ritual with its parked decisions, close its open runs, and cancel its timers. Runs stay stored. Callers are trusted Host plugins; no caller identity is checked.',
+        parameters: [{ name: 'id', description: 'ritual id.' }],
+        throws: ['RitualNotFound when no ritual has that id.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'nextOccurrence(id: RitualId): number | undefined',
+        description: 'Next scheduled instant of an enabled ritual.',
+        parameters: [{ name: 'id', description: 'ritual id.' }],
+        returns: 'epoch milliseconds, or `undefined` for a manual or disabled ritual.',
+        throws: ['RitualNotFound when no ritual has that id.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'start(id: RitualId, reason: string): Promise<RitualRun>',
+        description: 'Open a run now, for a war room or an extra meeting.',
+        parameters: [{ name: 'id', description: 'ritual id.' }, { name: 'reason', description: 'why the run starts. Required and shown to recipients.' }],
+        returns: 'the new run with its first due phases delivered.',
+        throws: ['RitualNotFound when no ritual has that id.', 'RitualInvalid when `reason` is blank.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'run(id: RitualRunId): RitualRun | undefined',
+        description: 'Read one run.',
+        parameters: [{ name: 'id', description: 'run id.' }],
+        returns: 'the run, or `undefined` when none has that id.',
+        throws: ['RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'runs(id: RitualId): readonly RitualRun[]',
+        description: 'Read the runs of one ritual, oldest first.',
+        parameters: [{ name: 'id', description: 'ritual id.' }],
+        returns: 'the stored runs.',
+        throws: ['RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'parkDecision(id: RitualId, decision: DecisionRecordId, note: string): Promise<ParkedDecision>',
+        description: 'Hold a decision for the next review of a ritual.',
+        parameters: [{ name: 'id', description: 'ritual id.' }, { name: 'decision', description: 'decision record that is not yet accepted or rejected.' }, { name: 'note', description: 'why it is parked.' }],
+        returns: 'the parked decision.',
+        throws: ['RitualNotFound when no ritual has that id.', 'RitualInvalid when the decision does not exist, is already accepted or rejected, or `note` is blank.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'logDecision(run: RitualRunId, decision: DecisionRecordId, summary: string): Promise<RitualRun>',
+        description: 'Add a decision taken in a run to its decision log.',
+        parameters: [{ name: 'run', description: 'run id.' }, { name: 'decision', description: 'decision record.' }, { name: 'summary', description: 'one-line outcome.' }],
+        returns: 'the run.',
+        throws: ['RitualRunNotFound when no run has that id.', 'RitualRunClosed when the run is closed.', 'RitualInvalid when the decision does not exist or `summary` is blank.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'recordItem(run: RitualRunId, item: NewRitualItem): Promise<RitualRun>',
+        description: 'Route an item through the registered action sink and store it on the run.',
+        parameters: [{ name: 'run', description: 'run id.' }, { name: 'item', description: 'the blocker or action item.' }],
+        returns: 'the run.',
+        throws: ['RitualRunNotFound when no run has that id.', 'RitualRunClosed when the run is closed.', 'RitualInvalid when the item breaks its rule.', 'RitualNoActionSink when no sink is registered.', 'RitualActionFailed when the sink rejects the item. Nothing is stored.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'closeRun(run: RitualRunId): Promise<RitualRun>',
+        description: 'Close a run so that it accepts no further decisions or items.',
+        parameters: [{ name: 'run', description: 'run id.' }],
+        returns: 'the run.',
+        throws: ['RitualRunNotFound when no run has that id.', 'RitualClosed when the engine is shutting down.'],
+      },
+      {
+        signature: 'registerPreRead(provider: PreReadProvider): () => void',
+        description: 'Register a pre-read provider for weekly and monthly reviews.',
+        parameters: [{ name: 'provider', description: 'section provider.' }],
+        returns: 'disposer that unregisters it.',
+      },
+      {
+        signature: 'registerActionSink(sink: RitualActionSink): () => void',
+        description: 'Register the sink that turns items into tasks or charter proposals. One sink at a time. Callers are trusted Host plugins; no caller identity is checked.',
+        parameters: [{ name: 'sink', description: 'the sink.' }],
+        returns: 'disposer that unregisters it.',
+        throws: ['RitualInvalid when a sink is already registered.'],
+      },
+    ],
+  },
+  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',
@@ -10020,6 +10149,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DecisionEntry {\n    readonly member: MemberRef;\n    readonly text: string;\n    readonly resolved?: boolean | undefined;\n}',
   },
   {
+    name: 'DecisionLogEntry',
+    declaration: 'export interface DecisionLogEntry {\n    readonly decision: DecisionRecordId;\n    readonly summary: string;\n    readonly at: number;\n}',
+  },
+  {
     name: 'DecisionOutcome',
     declaration: 'export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];',
   },
@@ -10318,6 +10451,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EveryScheduleRecord',
     declaration: 'export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'every\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}',
+  },
+  {
+    name: 'EveryWeeksSchedule',
+    declaration: 'export interface EveryWeeksSchedule {\n    readonly kind: \'every-weeks\';\n    readonly time: string;\n    readonly timeZone: string;\n    readonly weekday: number;\n    readonly intervalWeeks: number;\n    readonly anchorDate: string;\n}',
   },
   {
     name: 'ExecutionSession',
@@ -10784,6 +10921,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type IssuerProviderId = \'github\' | \'codeberg\' | \'spotify\' | \'vimeo\' | \'google\' | \'jira\' | \'slack\' | \'microsoft\' | \'zoho\' | \'notion\' | \'linear\' | \'asana\' | \'bluesky\' | \'tumblr\' | \'disqus\' | \'stocktwits\' | \'roboflow\' | \'blockworks\' | \'clickup\' | \'feishu\' | \'ebay\' | \'wordpress\' | \'eventbrite\' | \'confluence\' | \'producthunt\' | \'discord\' | \'aliexpress\' | \'vk\' | \'nextdoor\' | \'soundcloud\' | \'myanimelist\' | \'deviantart\' | \'nexusmods\' | \'outlook\' | \'pleroma\' | \'plurk\' | \'kugou\';',
   },
   {
+    name: 'ItemDisposition',
+    declaration: 'export type ItemDisposition = \'task\' | \'charter-proposal\';',
+  },
+  {
     name: 'JobAppendOptions',
     declaration: 'export interface JobAppendOptions {\n    channel?: JobChannel;\n    gapBefore?: true;\n}',
   },
@@ -11120,6 +11261,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ManualCompactAgentContext extends CompactionAgentContext {\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n}',
   },
   {
+    name: 'ManualSchedule',
+    declaration: 'export interface ManualSchedule {\n    readonly kind: \'manual\';\n}',
+  },
+  {
     name: 'MarketCompatibility',
     declaration: 'export type MarketCompatibility = {\n    readonly compatible: true;\n} | {\n    readonly compatible: false;\n    readonly runtimeVersion: string;\n    readonly requirements: Readonly<Record<string, string>>;\n    readonly exempted: boolean;\n};',
   },
@@ -11194,6 +11339,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MarketVersion',
     declaration: 'export interface MarketVersion {\n    readonly version: string;\n    readonly publishTimestamp: number;\n    readonly source: MarketSource;\n    readonly engines: MarketEngines;\n}',
+  },
+  {
+    name: 'MastCategory',
+    declaration: 'export type MastCategory = (typeof MAST_CATEGORIES)[number];',
   },
   {
     name: 'MastodonAttemptId',
@@ -11436,6 +11585,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ModTier = \'prepend\' | \'user\' | \'append\' | \'builtin\' | \'core\';',
   },
   {
+    name: 'MonthlySchedule',
+    declaration: 'export interface MonthlySchedule {\n    readonly kind: \'monthly\';\n    readonly time: string;\n    readonly timeZone: string;\n    readonly dayOfMonth: number;\n}',
+  },
+  {
     name: 'MountRecord',
     declaration: 'export type MountRecord = z.infer<typeof mountRecord>;',
   },
@@ -11506,6 +11659,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NewInboxItem',
     declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n}',
+  },
+  {
+    name: 'NewRitual',
+    declaration: 'export interface NewRitual {\n    readonly kind: RitualKind;\n    readonly circleId?: CircleId | undefined;\n    readonly schedule: RitualSchedule;\n    readonly participants: readonly MemberRef[];\n    readonly facilitator: MemberRef;\n    readonly pageTemplate: string;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
+  },
+  {
+    name: 'NewRitualItem',
+    declaration: 'export interface NewRitualItem {\n    readonly text: string;\n    readonly disposition: ItemDisposition;\n    readonly category?: MastCategory | undefined;\n    readonly owner?: MemberRef | undefined;\n}',
   },
   {
     name: 'NewRole',
@@ -11616,6 +11777,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PaneOpenResult {\n    id: string;\n    isPlaced: boolean;\n    reason?: string;\n}',
   },
   {
+    name: 'ParkedDecision',
+    declaration: 'export interface ParkedDecision {\n    readonly ritualId: RitualId;\n    readonly decision: DecisionRecordId;\n    readonly note: string;\n    readonly at: number;\n}',
+  },
+  {
     name: 'ParsedFeedItem',
     declaration: 'export interface ParsedFeedItem {\n    id: string;\n    title: string;\n    url?: string;\n    publishedAt?: string;\n    summary?: string;\n    ref?: FeedItemRef;\n    content?: FeedItemBody;\n}',
   },
@@ -11650,6 +11815,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PermissionCatalog',
     declaration: 'export interface PermissionCatalog {\n    options: PresetOption[];\n    defaultOptions: PresetOption[];\n    defaultPreset: string;\n}',
+  },
+  {
+    name: 'PhaseAudience',
+    declaration: 'export type PhaseAudience = \'participants\' | \'facilitator\';',
   },
   {
     name: 'PlanApplyRequest',
@@ -11766,6 +11935,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PrepareSessionOptions',
     declaration: 'export type PrepareSessionOptions = (CreateSessionOptions & {\n    readonly eventState?: undefined;\n}) | RestoredSessionOptions;',
+  },
+  {
+    name: 'PreReadProvider',
+    declaration: 'export interface PreReadProvider {\n    readonly name: string;\n    collect(ritual: Ritual, now: Date): Promise<PreReadSection | undefined>;\n}',
+  },
+  {
+    name: 'PreReadSection',
+    declaration: 'export interface PreReadSection {\n    readonly title: string;\n    readonly lines: readonly string[];\n}',
   },
   {
     name: 'PresetDefinition',
@@ -12416,6 +12593,50 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
   },
   {
+    name: 'Ritual',
+    declaration: 'export interface Ritual {\n    readonly id: RitualId;\n    readonly kind: RitualKind;\n    readonly circleId?: CircleId | undefined;\n    readonly schedule: RitualSchedule;\n    readonly participants: readonly MemberRef[];\n    readonly facilitator: MemberRef;\n    readonly pageTemplate: string;\n    readonly facilitatorDelayMinutes: number;\n    readonly enabled: boolean;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'RitualActionSink',
+    declaration: 'export interface RitualActionSink {\n    accept(item: NewRitualItem, run: RitualRun): Promise<string>;\n}',
+  },
+  {
+    name: 'RitualDelivery',
+    declaration: 'export type RitualDelivery = {\n    readonly member: MemberRef;\n    readonly outcome: \'delivered\';\n} | {\n    readonly member: MemberRef;\n    readonly outcome: \'deferred\' | \'dropped\' | \'failed\';\n    readonly detail: string;\n};',
+  },
+  {
+    name: 'RitualId',
+    declaration: 'export type RitualId = Branded<\'RitualId\'>;',
+  },
+  {
+    name: 'RitualItem',
+    declaration: 'export interface RitualItem extends NewRitualItem {\n    readonly ref: string;\n    readonly at: number;\n}',
+  },
+  {
+    name: 'RitualKind',
+    declaration: 'export type RitualKind = (typeof RITUAL_KINDS)[number];',
+  },
+  {
+    name: 'RitualPhaseSpec',
+    declaration: 'export interface RitualPhaseSpec {\n    readonly name: string;\n    readonly audience: PhaseAudience;\n    readonly offsetMinutes: number;\n    readonly instruction: string;\n}',
+  },
+  {
+    name: 'RitualRun',
+    declaration: 'export interface RitualRun {\n    readonly id: RitualRunId;\n    readonly ritualId: RitualId;\n    readonly scheduledFor: number;\n    readonly startedAt: number;\n    readonly reason?: string | undefined;\n    readonly page: string;\n    readonly state: RunState;\n    readonly phases: readonly RunPhase[];\n    readonly decisionLog: readonly DecisionLogEntry[];\n    readonly items: readonly RitualItem[];\n}',
+  },
+  {
+    name: 'RitualRunId',
+    declaration: 'export type RitualRunId = Branded<\'RitualRunId\'>;',
+  },
+  {
+    name: 'RitualSchedule',
+    declaration: 'export type RitualSchedule = WeeklySchedule | EveryWeeksSchedule | MonthlySchedule | ManualSchedule;',
+  },
+  {
+    name: 'RitualTemplate',
+    declaration: 'export interface RitualTemplate {\n    readonly kind: RitualKind;\n    readonly title: string;\n    readonly schedule: RitualSchedule;\n    readonly pageTemplate: string;\n    readonly phases: readonly RitualPhaseSpec[];\n}',
+  },
+  {
     name: 'Role',
     declaration: 'export interface Role {\n    readonly id: RoleId;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n}',
   },
@@ -12448,12 +12669,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RunnerFailureRule {\n    allowedExitCodes?: readonly number[];\n    fatalSignatures: readonly string[];\n    informationalLines?: readonly string[];\n}',
   },
   {
+    name: 'RunPhase',
+    declaration: 'export interface RunPhase {\n    readonly name: string;\n    readonly audience: PhaseAudience;\n    readonly dueAt: number;\n    readonly deliveredAt?: number | undefined;\n    readonly deliveries: readonly RitualDelivery[];\n}',
+  },
+  {
     name: 'RunRecord',
     declaration: 'export type RunRecord = z.infer<typeof runRecord>;',
   },
   {
     name: 'RunRevalidationPreconditions',
     declaration: 'export interface RunRevalidationPreconditions extends RunWritePreconditions {\n    readonly artifacts: readonly RunArtifactRecord[];\n    readonly expectedAcceptanceDecisionId: string | null;\n}',
+  },
+  {
+    name: 'RunState',
+    declaration: 'export type RunState = \'open\' | \'delivered\' | \'closed\';',
   },
   {
     name: 'RunWritePreconditions',
@@ -14184,6 +14413,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TeamWaitResult {\n    readonly timedOut: boolean;\n}',
   },
   {
+    name: 'TemplateOptions',
+    declaration: 'export interface TemplateOptions {\n    readonly circleId?: CircleId | undefined;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly facilitator?: MemberRef | undefined;\n    readonly schedule?: RitualSchedule | undefined;\n    readonly pageTemplate?: string | undefined;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
+  },
+  {
     name: 'TerminalBackend',
     declaration: 'export interface TerminalBackend {\n    readonly type: string;\n    spawn(spec: TerminalBackendSpawnSpec): Promise<TerminalBackendSession>;\n}',
   },
@@ -14974,6 +15207,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WeeklyInput',
     declaration: 'export interface WeeklyInput {\n    readonly time: string;\n    readonly time_zone: string;\n    readonly weekdays: number[];\n}',
+  },
+  {
+    name: 'WeeklySchedule',
+    declaration: 'export interface WeeklySchedule {\n    readonly kind: \'weekly\';\n    readonly time: string;\n    readonly timeZone: string;\n    readonly weekdays: readonly number[];\n}',
   },
   {
     name: 'WeeklyScheduleRecord',

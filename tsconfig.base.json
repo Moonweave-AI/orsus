@@ -424,6 +424,8 @@
       "@moonweaveai/dsh-experimental-org/types": ["./packages/experimental/org/src/types.ts"],
       "@moonweaveai/dsh-experimental-task-market": ["./packages/experimental/task-market/src"],
       "@moonweaveai/dsh-experimental-task-market/types": ["./packages/experimental/task-market/src/types.ts"],
+      "@moonweaveai/dsh-experimental-rituals": ["./packages/experimental/rituals/src"],
+      "@moonweaveai/dsh-experimental-rituals/types": ["./packages/experimental/rituals/src/types.ts"],
       "@moonweaveai/dsh-experimental-resident-profile-controller": ["./packages/experimental/resident-profile-controller/src"],
       "@moonweaveai/dsh-experimental-resident-profile-controller/types": ["./packages/experimental/resident-profile-controller/src/types.ts"],
       "@moonweaveai/dsh-experimental-space-peer-auth": ["./packages/experimental/space-peer-auth/src"],

@@ -1099,6 +1099,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores task calls, records bid envelopes, awards the highest-scoring bid, and compare-and-set the single task owner on the project graph.',
   },
   {
+    key: 'rituals',
+    pkg: 'experimental-rituals',
+    title: 'Ritual scheduling service',
+    mode: 'core',
+    note: 'Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox.',
+  },
+  {
     key: 'spaceMemberSearch',
     pkg: 'experimental-space-peer-auth',
     title: 'Space member search',

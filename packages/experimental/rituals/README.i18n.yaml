@@ -1,0 +1,67 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/rituals/README.md
+/:
+  en: 7b026745a4209ee0
+  zh: 202b1a9d701e89c9
+/moonweaveai-dsh-experimental-rituals:
+  en: 291299f3f421f51a
+  zh: 3fe635b56dbc1bfb
+/moonweaveai-dsh-experimental-rituals/summary:
+  en: 396c3b21e67340f6
+  zh: 99c2b9cb10bb4473
+/moonweaveai-dsh-experimental-rituals/table-of-contents:
+  en: b563e4ec4727d0de
+  zh: f009bdd6b0122ac6
+/moonweaveai-dsh-experimental-rituals/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-rituals/use-this-package/when-to-choose-it:
+  en: e3cb3c7c2c6c761a
+  zh: 007aabe673bd1759
+/moonweaveai-dsh-experimental-rituals/use-this-package/minimal-configuration:
+  en: 510518dfc029c40e
+  zh: 3f771e9418a10001
+/moonweaveai-dsh-experimental-rituals/use-this-package/using-the-service:
+  en: 3831b33f669997f0
+  zh: 5d329209353b8ac8
+/moonweaveai-dsh-experimental-rituals/understand-the-implementation:
+  en: ee4615a04fa6503d
+  zh: ee2c5fb2204a43cf
+/moonweaveai-dsh-experimental-rituals/understand-the-implementation/phases:
+  en: 7537f04a805f5577
+  zh: 21ca9de5d1e9d894
+/moonweaveai-dsh-experimental-rituals/understand-the-implementation/storage:
+  en: c35b7d063039a0b8
+  zh: 9946dda16ad475dd
+/moonweaveai-dsh-experimental-rituals/understand-the-implementation/delivery-and-failure:
+  en: c423daf9d06af613
+  zh: 3688998b96359b3a
+/moonweaveai-dsh-experimental-rituals/understand-the-implementation/retrospective-items:
+  en: e169d580c493c533
+  zh: b2b83cba399a4eac
+/moonweaveai-dsh-experimental-rituals/further-exploration:
+  en: 1faf86382872cabd
+  zh: 7ce74f6747b9de23
+/moonweaveai-dsh-experimental-rituals/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-rituals/model-experience/ritual-triggers:
+  en: a5c1be07f3bcc258
+  zh: cab855890ec9a0d0
+/moonweaveai-dsh-experimental-rituals/model-experience/ritual-triggers/what-the-model-sees:
+  en: a2575a8e7a4c2fcc
+  zh: 5fc9656ead0b5600
+/moonweaveai-dsh-experimental-rituals/model-experience/ritual-triggers/token-effect:
+  en: a22446885f837564
+  zh: a8935d2acab82f1d
+/moonweaveai-dsh-experimental-rituals/model-experience/ritual-triggers/kv-cache-effect:
+  en: f4e3cb91d068c94d
+  zh: a7296859501eb574
+/moonweaveai-dsh-experimental-rituals/known-limitations-and-deferred-work:
+  en: 5752c77b89ac84ba
+  zh: 67c0c74cd880503f
+/moonweaveai-dsh-experimental-rituals/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 4acf4ab225bd5b3a
