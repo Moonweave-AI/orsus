@@ -109,23 +109,15 @@
     "P3-B1",
     "P3-B2",
     "P3-B3",
-    "P3-B7"
+    "P3-B7",
+    "U3-3",
+    "U3-2"
   ],
   "inProgress": {
-    "U3-3": {
-      "branch": "org/P3/U3-3",
-      "worktree": "../cantilune-org-worktrees/U3-3",
-      "note": "Fixes pushed (). Branch reattached after it was checked out the P3-B6 worktree. Staged uncommitted gantt-view.client.spec.tsx type on the cell saver mock. Independent re-review started. GIF parked (no ffmpeg)."
-    },
     "P3-B6": {
       "branch": "org/P3/P3-B6",
       "worktree": "../cantilune-org-worktrees/P3-B6",
-      "note": "Branch pushed. Awaiting independent review. Snapshot recording and SDK expected output for the chat source are owner debt (spends money)."
-    },
-    "U3-2": {
-      "branch": "org/P3/U3-2",
-      "worktree": "../cantilune-org-worktrees/U3-2",
-      "note": "Org chart client. P3-B2 merged. GIF parked if ffmpeg is missing; still need light/dark/empty/390px screenshots."
+      "note": "Review requested changes (duty admission bypass, authorization, partial failure). Fix builder running."
     },
     "P3-B4": {
       "branch": "org/P3/P3-B4",
@@ -416,7 +408,8 @@
     "2026-11-12 P3-B4 builder died before commit. Uncommitted task-market and project-graph files remain on org/P3/P3-B4. A new builder resumed that work.",
     "2026-11-12 Owner required a single main conversation. Sole Lead is -a4a5-4e9d-af0b-. Other chats running the same goal must stop.",
     "2026-11-12 Owner handed full Lead authority to conversation  (replaces the earlier sole-Lead entry). Reconciled: no live subagents from earlier conversations; stale pre-push and tsc processes from them were still running. P3 packages progress with no live builder: U3-3, P3-B6, P3-B7, P3-B1-token-charge-fix, U3-2, P3-B4. P2-Q1 stays parked (14-day trial spends money).",
-    "2026-11-12 Merged P3-B7, the token-charge fix, doc-sync fixes and the families spec fix. Checks on the merged tip: typecheck 5/5, doc-sync 43/43, agent-bus and watchdog vitest 137 pass. Owner answers: trial stays off, embeddings preferred (follow-up to replace the token cosine), ffmpeg installed."
+    "2026-11-12 Merged P3-B7, the token-charge fix, doc-sync fixes and the families spec fix. Checks on the merged tip: typecheck 5/5, doc-sync 43/43, agent-bus and watchdog vitest 137 pass. Owner answers: trial stays off, embeddings preferred (follow-up to replace the token cosine), ffmpeg installed.",
+    "2026-11-12 Merged U3-3 and U3-2 after independent approval. P3-B6 review requested changes; fix builder started. Parked decision: space-peer-auth dependency classification."
   ],
   "extra": {
     "clock-port-1": {
