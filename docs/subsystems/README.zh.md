@@ -67,6 +67,7 @@
 | [agent-bus.md](agent-bus.zh.md) | 智能体总线：信封、线程、`bus_envelope` 投递、跳数、成对速率和 token 预算 |
 | [space-platform.md](space-platform.zh.md) | Space 聊天：频道、`chat` 投递、总线投影、卡片操作、转为任务 |
 | [org.md](org.zh.md) | 组织注册表：圈子、角色、任命，以及 `ctx.org` 上的整合决策 |
+| [signals.md](signals.zh.md) | 信号管道：信息流、消息、webhook、Space 与 A2A 输入聚类为已评分的故事，每个关注职责一份简报 |
 | [budget.md](budget.zh.md) | 预算账本：`budget_account` 与 `budget_entry`、按账户生效的花费速率熔断，以及 `ctx.budget.isTripped` |
 | [watchdog.md](watchdog.zh.md) | 受限监控控制接口：`watchdog.*` 方法、事件记录、线程冻结与自主性下调 |
 | [storage.md](storage.zh.md) | 存储子系统：后端约定（`StorageBackend`）、`StorageForms`、`DomainSpec`/`Domain`、`domain/changed` |

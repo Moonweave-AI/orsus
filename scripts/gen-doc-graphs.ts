@@ -1106,6 +1106,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox.',
   },
   {
+    key: 'signals',
+    pkg: 'experimental-signals',
+    title: 'Signal pipeline',
+    mode: 'core',
+    note: 'Normalizes feed, message, webhook, Space, and A2A inputs into stories and delivers one framed signal brief per matching watch duty.',
+  },
+  {
     key: 'spaceMemberSearch',
     pkg: 'experimental-space-peer-auth',
     title: 'Space member search',

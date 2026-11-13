@@ -1901,6 +1901,64 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-rituals -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-signals -->
+<a id="moonweaveaidsh-experimental-signals"></a>
+
+## `@moonweaveai/dsh-experimental-signals`
+
+- `inject`: `storageDomain` · `duties` · `residents`
+- `source`: [`packages/experimental/signals/src/index.ts:48`](../packages/experimental/signals/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings. Every field is a tunable with a validated default. */
+export interface Config {
+  /** Hours. A story's published-time span cannot grow past this. */
+  storyWindowHours: number
+  /** Days of other stories that reduce novelty. */
+  noveltyWindowDays: number
+  /** Stories at or above this relevance are delivered to matching watch duties. */
+  relevanceThreshold: number
+  /**
+   * Minimum overlap coefficient against a story's anchor entities.
+   * `1` means the smaller entity set is contained in the larger one.
+   */
+  entityOverlapMin: number
+  /** Minimum cosine of the local token embedding. */
+  embeddingSimilarityMin: number
+  /** Width of the local token-hash embedding. Changing it rebuilds centroids as signals join. */
+  embeddingDimensions: number
+  /** Flattened body cap, in code points. */
+  maxBodyChars: number
+  /** Flattened title cap, in code points. */
+  maxTitleChars: number
+  /** Raw title-plus-body cap, in code points. Larger items are rejected. */
+  maxSignalChars: number
+  /** URL cap, in code points. */
+  maxUrlChars: number
+  /** Dedupe key cap. Longer keys are stored as a sha256 digest. */
+  maxDedupeChars: number
+  /** Most entity tags stored on a signal or story. */
+  maxEntities: number
+  /** Most signal ids stored on one story. Further matches increment `overflow` and are not stored. */
+  maxSignalsPerStory: number
+  /** Source string cap, in code points. */
+  maxSourceChars: number
+  /** Credibility used when `sourceCredibility` has no row for a source. */
+  defaultCredibility: number
+  /** Exact source string to credibility weight, in `[0, 1]`. */
+  sourceCredibility: SourceCredibility[]
+}
+
+/** One credibility row in {@link Config.sourceCredibility}. */
+export interface SourceCredibility {
+  /** Exact source string the weight applies to. */
+  source: string
+  /** Credibility weight in `[0, 1]`. */
+  weight: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-signals -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
 <a id="moonweaveaidsh-experimental-space-chat"></a>
 

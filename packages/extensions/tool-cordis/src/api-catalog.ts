@@ -4588,6 +4588,85 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'signals',
+    summary: 'Signal pipeline provided at `ctx.signals`.',
+    description: 'Signal pipeline provided at `ctx.signals`. Feed, message, webhook, Space, and A2A inputs are normalized, clustered, scored, and optionally delivered as one `signal` trigger per matching watch duty.',
+    methods: [
+      {
+        signature: 'ingestFeed(input: FeedSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one feed item, or return the row for its dedupe key.',
+        parameters: [{ name: 'input', description: 'a fetched feed item.' }, { name: 'context', description: 'descriptions for the relevance cosine. Omission uses an empty set.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestMessage(input: MessageSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one message observation when a charter grant allows it.',
+        parameters: [{ name: 'input', description: 'a read-only message observation.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestWebhook(input: WebhookSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one webhook delivery.',
+        parameters: [{ name: 'input', description: 'an authenticated delivery.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestSpace(input: SpaceSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one Space event as an internal signal.',
+        parameters: [{ name: 'input', description: 'a Space change reduced to text.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestA2a(input: A2aSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one A2A task as an untrusted signal.',
+        parameters: [{ name: 'input', description: 'an external task reduced to text.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'signal(id: SignalId): SignalRecord | undefined',
+        description: 'Read one stored signal.',
+        parameters: [{ name: 'id', description: 'signal id.' }],
+        returns: 'the signal, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'signals(): readonly SignalRecord[]',
+        description: 'Read every stored signal.',
+        parameters: [],
+        returns: 'signals ordered by `publishedAt`, then id.',
+      },
+      {
+        signature: 'story(id: StoryId): SignalStory | undefined',
+        description: 'Read one story.',
+        parameters: [{ name: 'id', description: 'story id.' }],
+        returns: 'the story, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'stories(): readonly SignalStory[]',
+        description: 'Read every story.',
+        parameters: [],
+        returns: 'stories ordered by `firstSeen`, then id.',
+      },
+      {
+        signature: 'route(id: StoryId, descriptions?: readonly ScoreDescription[]): Promise<RouteResult>',
+        description: 'Rescore a story and deliver a `signal` trigger to each matching watch duty that has not yet received one for this story.',
+        parameters: [{ name: 'id', description: 'story to route.' }, { name: 'descriptions', description: 'description texts. Omission uses an empty set and a cosine of 0.' }],
+        returns: 'the stored score and the deliveries attempted on this call.',
+      },
+      {
+        signature: 'recover(): Promise<number>',
+        description: 'Attach every stored signal that no story lists. A story write can fail after the signal write because the two domains commit separately. This call scores those signals with no descriptions.',
+        parameters: [],
+        returns: 'how many signals were attached.',
+      },
+      {
+        signature: 'close(): Promise<void>',
+        description: 'Reject later calls. The caller closes the domains after this resolves.',
+        parameters: [],
+        returns: 'when queued work has finished.',
+      },
+    ],
+  },
+  {
     key: 'skills',
     summary: 'Layered registry of skill providers, the host+per-scope shape the tools registry established.',
     description: 'Layered registry of skill providers, the host+per-scope shape the tools registry established. A registration files into the layer of its calling context\'s scope (scopeOf): host rows and repository plugins land in the global layer, while a plugin mounted by an agent preset\'s standing composition lands in that preset\'s layer. A read merges the global layer with the viewing scope\'s chain — the nearest layer\'s entry wins a duplicate name outright, and the rank order decides duplicates only within one layer. It exposes sorted invocation-neutral summaries and loads full skill bodies on demand.',
@@ -8953,6 +9032,10 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'A2aSignalInput',
+    declaration: 'export interface A2aSignalInput {\n    readonly taskId: string;\n    readonly title: string;\n    readonly body: string;\n    readonly url?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'AcceptanceConsumerId',
     declaration: 'export type AcceptanceConsumerId = Branded<\'AcceptanceConsumerId\'>;',
   },
@@ -10213,6 +10296,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DeliveryState = (typeof DELIVERY_STATES)[number];',
   },
   {
+    name: 'DescriptionKind',
+    declaration: 'export type DescriptionKind = (typeof DESCRIPTION_KINDS)[number];',
+  },
+  {
     name: 'DesktopFeedDetailItem',
     declaration: 'export type DesktopFeedDetailItem = Pick<ParsedFeedItem, \'id\' | \'url\'>;',
   },
@@ -10529,6 +10616,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type FeedSearchResult = {\n    status: \'ok\';\n    mode: FeedSearchRequest[\'mode\'];\n    items: FeedSearchHit[];\n    truncated: boolean;\n    partial?: true;\n} | {\n    status: \'unavailable\';\n    reason?: \'web-provider\' | \'web-site\';\n} | {\n    status: \'failed\';\n    reason?: \'web-upstream\';\n};',
   },
   {
+    name: 'FeedSignalInput',
+    declaration: 'export interface FeedSignalInput {\n    readonly sourceId: string;\n    readonly id: string;\n    readonly title: string;\n    readonly url?: string;\n    readonly publishedAt?: string | number;\n    readonly summary?: string;\n    readonly contentText?: string;\n    readonly trust?: TriggerTrust;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'FeedSource',
     declaration: 'export interface FeedSource {\n    id: FeedSourceId;\n    name: string;\n    category: string;\n    flows: FeedFlow[];\n    available: FeedFlow[];\n    capabilities?: {\n        collectedSearch: boolean;\n        collectedRead: boolean;\n        nativeSearch: boolean;\n        nativeRead?: boolean;\n        publicArticleRead?: boolean;\n    };\n    nativeSearchFlows?: FeedFlow[];\n    nativeSearchInputByFlow?: Partial<Record<FeedFlow, FeedInputKind>>;\n    webSearch?: \'fixed\' | \'site\';\n    indexSearch?: FeedIndexProvider;\n    indexRead?: FeedIndexProvider;\n    unavailableReasons?: Partial<Record<FeedFlow, FeedUnavailableReason>>;\n    input?: FeedInputKind;\n    inputFlows?: FeedFlow[];\n    fixedFlows?: FeedFlow[];\n    inputByFlow?: Partial<Record<FeedFlow, FeedInputKind>>;\n    ephemeralFlows?: FeedFlow[];\n    accountFlows?: FeedFlow[];\n    nativeMaimaiFlows?: FeedFlow[];\n    nativeBeRealFlows?: FeedFlow[];\n    nativeYangshipinFlows?: FeedFlow[];\n    nativeDoubanFlows?: FeedFlow[];\n    nativeLizhiFlows?: FeedFlow[];\n    nativeAppleNewsCacheFlows?: FeedFlow[];\n    nativeAppleNewsFollowingCacheFlows?: FeedFlow[];\n    nativeAppleNewsEditorialCacheFlows?: FeedFlow[];\n    nativeAccount?: \'maimai\' | \'apple-news-local\' | \'bereal\' | \'yangshipin\' | \'douban\' | \'lizhi\';\n    localWechatSetup?: true;\n    issuer?: IssuerProviderId;\n    issuerHint?: \'handle\';\n    issuerSites?: readonly string[];\n    mailbox?: true;\n    mailboxProvider?: MailboxProviderId;\n    mastodon?: true;\n}',
   },
@@ -10835,6 +10926,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InferArgs',
     declaration: 'export type InferArgs<S> = InferProperties<S, [\n]>;',
+  },
+  {
+    name: 'IngestDisposition',
+    declaration: 'export type IngestDisposition = \'created\' | \'clustered\' | \'duplicate\' | \'suppressed\';',
+  },
+  {
+    name: 'IngestResult',
+    declaration: 'export interface IngestResult {\n    readonly signal?: SignalRecord;\n    readonly story: SignalStory;\n    readonly disposition: IngestDisposition;\n    readonly score: StoredScore;\n    readonly routed: readonly RouteReceipt[];\n    readonly routeFailures: readonly RouteFailure[];\n}',
   },
   {
     name: 'InputTrust',
@@ -11515,6 +11614,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MessageRoleMap',
     declaration: 'export interface MessageRoleMap {\n    system: SystemMessage;\n    developer: DeveloperMessage;\n    user: UserMessage;\n    assistant: AssistantMessage;\n    tool: ToolResultMessage;\n}',
+  },
+  {
+    name: 'MessageSignalInput',
+    declaration: 'export interface MessageSignalInput {\n    readonly platform: string;\n    readonly accountId: string;\n    readonly conversationId: string;\n    readonly nativeId: string;\n    readonly senderId: string;\n    readonly occurredAt: string;\n    readonly content: string;\n    readonly sourceEventKey: string;\n    readonly entities?: readonly string[];\n}',
   },
   {
     name: 'MessageSourceMap',
@@ -12649,6 +12752,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
   },
   {
+    name: 'RouteFailure',
+    declaration: 'export interface RouteFailure {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'RouteReceipt',
+    declaration: 'export interface RouteReceipt {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly eventId: string;\n    readonly decision: \'activated\' | \'coalesced\' | \'deferred\' | \'dropped\';\n}',
+  },
+  {
+    name: 'RouteResult',
+    declaration: 'export interface RouteResult {\n    readonly story: SignalStory;\n    readonly score: StoredScore;\n    readonly routed: readonly RouteReceipt[];\n    readonly routeFailures: readonly RouteFailure[];\n}',
+  },
+  {
     name: 'RpcId',
     declaration: 'export type RpcId = Branded<\'rpc-id\'>;',
   },
@@ -12819,6 +12934,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeViolation',
     declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'ScoreContext',
+    declaration: 'export interface ScoreContext {\n    readonly descriptions?: readonly ScoreDescription[];\n}',
+  },
+  {
+    name: 'ScoreDescription',
+    declaration: 'export interface ScoreDescription {\n    readonly id: string;\n    readonly kind: DescriptionKind;\n    readonly text: string;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -13525,6 +13648,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
   },
   {
+    name: 'SignalId',
+    declaration: 'export type SignalId = Branded<\'SignalId\'>;',
+  },
+  {
+    name: 'SignalRecord',
+    declaration: 'export interface SignalRecord {\n    readonly id: SignalId;\n    readonly source: string;\n    readonly url?: string;\n    readonly title: string;\n    readonly body: string;\n    readonly publishedAt: number;\n    readonly trust: TriggerTrust;\n    readonly dedupeKey: string;\n    readonly entities: readonly string[];\n    readonly embedding: readonly number[];\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'SignalStory',
+    declaration: 'export interface SignalStory {\n    readonly id: StoryId;\n    readonly title: string;\n    readonly signals: readonly SignalId[];\n    readonly firstSeen: number;\n    readonly lastSeen: number;\n    readonly anchorEntities: readonly string[];\n    readonly entities: readonly string[];\n    readonly embedding: readonly number[];\n    readonly embeddingCount: number;\n    readonly overflow: number;\n    readonly trust: TriggerTrust;\n    readonly sources: readonly string[];\n    readonly score: StoredScore;\n    readonly routedDuties: readonly string[];\n}',
+  },
+  {
     name: 'SignInAttemptId',
     declaration: 'export type SignInAttemptId = Branded<\'SignInAttemptId\'>;',
   },
@@ -13845,6 +13980,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceSearchValue {\n    readonly hits: {\n        readonly pageId: string;\n        readonly title: string;\n        readonly inTitle: boolean;\n    }[];\n}',
   },
   {
+    name: 'SpaceSignalInput',
+    declaration: 'export interface SpaceSignalInput {\n    readonly spaceId: string;\n    readonly reason: string;\n    readonly title: string;\n    readonly body: string;\n    readonly pageId?: string;\n    readonly eventId?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'SpaceSnapshot',
     declaration: 'export interface SpaceSnapshot {\n    readonly taskOutputs?: readonly TaskOutputView[];\n    readonly projects: readonly ProjectOverview[];\n    readonly structuredPlans: readonly StructuredPlanState[];\n    readonly taskRelations: readonly TaskRelations[];\n    readonly space: SpaceRecord & {\n        readonly id: string;\n    };\n    readonly pages: (PageRecord & {\n        readonly id: string;\n    })[];\n    readonly navigationPageIds?: readonly string[];\n    readonly revisions: (RevisionRecord & {\n        readonly id: string;\n    })[];\n    readonly agents: (AgentRecord & {\n        readonly id: string;\n    })[];\n    readonly comments: (CommentRecord & {\n        readonly id: string;\n    })[];\n    readonly references: ReferenceView[];\n    readonly referenceSources?: readonly ReferenceSourceGroup[];\n    readonly grants: (GrantRecord & {\n        readonly id: string;\n    })[];\n    readonly members: MemberRecord[];\n    readonly progress: TaskProgress;\n    readonly buckets: TaskBuckets;\n    readonly receipts: (ReceiptRecord & {\n        readonly id: string;\n    })[];\n    readonly runs: (RunRecord & {\n        readonly id: string;\n    })[];\n    readonly acceptances: (AcceptanceRecord & {\n        readonly id: string;\n    })[];\n    readonly workSets: (WorkSetRecord & {\n        readonly id: string;\n    })[];\n    readonly citations: (CitationRecord & {\n        readonly id: string;\n    })[];\n    readonly databases: DatabaseRecord[];\n    readonly views: (ViewRecord & {\n        readonly id: string;\n /* …truncated — full shape in source */',
   },
@@ -13991,6 +14130,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StoredImageAttachment',
     declaration: 'export interface StoredImageAttachment {\n    ref: ImageAttachmentRef;\n    data: Uint8Array;\n}',
+  },
+  {
+    name: 'StoredScore',
+    declaration: 'export interface StoredScore {\n    readonly relevance: number;\n    readonly cosine: number;\n    readonly credibility: number;\n    readonly novelty: number;\n    readonly credibilitySource: string;\n    readonly matchedDescriptionIds: readonly string[];\n    readonly scoredAt: number;\n}',
+  },
+  {
+    name: 'StoryId',
+    declaration: 'export type StoryId = Branded<\'StoryId\'>;',
   },
   {
     name: 'StreamChunk',
@@ -15131,6 +15278,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WebhookSessionRequest',
     declaration: 'export interface WebhookSessionRequest {\n    readonly workspacePath: string;\n    readonly title: string;\n    readonly prompt: string;\n    readonly agentPreset: string;\n    readonly permissionPreset: string;\n    readonly model?: WebhookModelSelection;\n}',
+  },
+  {
+    name: 'WebhookSignalInput',
+    declaration: 'export interface WebhookSignalInput {\n    readonly kind: string;\n    readonly source: string;\n    readonly deliveryId: string;\n    readonly event: JsonValue;\n    readonly receivedAt: number;\n    readonly entities?: readonly string[];\n}',
   },
   {
     name: 'WebhookSourceId',
