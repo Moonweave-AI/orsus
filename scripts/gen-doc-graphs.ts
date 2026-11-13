@@ -1077,6 +1077,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval.',
   },
   {
+    key: 'org',
+    pkg: 'experimental-org',
+    title: 'Organization registry',
+    mode: 'core',
+    note: 'Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox.',
+  },
+  {
     key: 'spaceMemberSearch',
     pkg: 'experimental-space-peer-auth',
     title: 'Space member search',

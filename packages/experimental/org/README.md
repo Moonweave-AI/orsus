@@ -1,0 +1,114 @@
+---
+description: "Organization registry of circles, roles, assignments, and integrative decision records."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-org
+
+English | [中文](README.zh.md)
+
+## Summary
+
+`ctx.org` stores circles, the roles inside them, who fills each role, and integrative decisions. A circle names a purpose, responsibility labels, an optional parent, and a coordinator role. Two unresolved objection rounds are posted to the configured owner through `ctx.humanInbox`. Choose it when several residents share work by circle and a decision needs a recorded proposal, rounds, and an escalation.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### When to choose it
+
+Choose it when residents are grouped into circles with a coordinator, or when a proposal that affects one or more circles must keep its rounds and escalate to the owner after two unresolved objection rounds. Other packages call the service. This package does not register model tools.
+
+### Minimal configuration
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-org'
+  config:
+    ownerPrincipal: owner
+```
+
+The plugin needs `storageDomain` and `humanInbox`. `ownerPrincipal` has no default; a missing or empty value fails when the plugin loads.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `ownerPrincipal` | required | Human principal who receives the inbox `proposal` after two unresolved objection rounds. |
+
+### Using the service
+
+Create a circle, then store its coordinator role with the minted id, then assign a member. `coordinatorOf` reads those three records and returns the member on the open assignment.
+
+| Member | Purpose |
+|---|---|
+| `createCircle` / `circle` / `circles` | Store a circle. The returned `coordinatorRole` is an id only; the role row is a later `createRole`. |
+| `createRole` / `role` / `roles` | Store a role in an existing circle. Pass the circle's `coordinatorRole` as `id` for that role. |
+| `assign` / `endAssignment` / `assignments` | Open an assignment, or set `until` on the open one. A new assignment closes the previous open assignment of that role. |
+| `coordinatorOf(circleId)` | Return the member who currently fills the circle's coordinator role. |
+| `openDecision` / `addRound` / `resolve` / `decision` | Open a proposal, append a `clarify`, `react`, `amend`, or `object` round, and record `accepted` or `rejected`. |
+
+An objection round is unresolved when one entry is not marked `resolved: true`. An objection round with no such entry, including an empty round, is consent and the unresolved count returns to zero. Clarify, react, and amend rounds do not change the count. The round that makes the count two is delivered to `ownerPrincipal` as an inbox `proposal`, and the decision becomes `escalated`.
+
+`resolve('accepted')` requires a zero count. `resolve('rejected')` is refused once the count is already two.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+### Storage
+
+Four domains each hold one `records` table: `circle`, `role`, `assignment`, and `decision_record`. A write uses a transaction of that domain only. Creating a circle does not write the role domain; it stores the minted coordinator role id on the circle. Assignment history for one role stays in the assignment domain, keyed by role id and `since`.
+
+The storage route for each domain must support atomic batches, as SQLite and single-document JSON do. The plugin fails to load on an unsupported route and closes any domain it had already opened.
+
+### Escalation
+
+`addRound` appends the round in the decision domain, then posts to `ctx.humanInbox` when two objection rounds stand. The post uses kind `proposal`, section `decisions`, and `from` set to the first standing entry of the latest standing objection round. `escalatedTo` is `{ kind: 'human', principal: ownerPrincipal }` and is written only after the inbox accepts the item.
+
+If the post fails, the decision stays `open` and the round remains stored. The next `addRound` retries the post and does not append another round. A stop after the inbox accepts the item and before `escalatedTo` is stored can post a second item on retry.
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [`human-inbox`](../human-inbox/README.md) receives the escalated proposal.
+- [`resident`](../resident/README.md) defines `MemberRef`, the member stored on an assignment.
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Organization records
+
+#### What the model sees
+
+This package adds no prompt text, tool declaration, or Session event. Host code calls `ctx.org`.
+
+#### Token effect
+
+No model request gains tokens from this package. Escalation posts one `proposal` item through `ctx.humanInbox`.
+
+#### KV Cache effect
+
+This package does not change a model request, so it leaves an already reusable prompt prefix unchanged.
+
+## Known Limitations and Deferred Work
+
+- Circle and role fields stay as written at creation. Parent, purpose, and accountabilities have no later edit.
+- The owner's inbox decision does not write `accepted` or `rejected` back onto the decision record.
+- A failed inbox post leaves the decision `open`. The following `addRound` retries delivery and drops the round it was given.
+- A stop after the inbox accepts the item and before the decision is marked `escalated` can post a second item on retry.
+- `coordinatorOf` reads the circle, the role, and the assignment as three separate lookups.
+
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

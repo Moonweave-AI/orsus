@@ -66,6 +66,7 @@
 | [duty.md](duty.zh.md) | duty 准入：`TriggerEvent`/`TriggerSource`、六阶段管线、`AdmissionDecision`、`duty_ledger` 领域、暂停与恢复 |
 | [agent-bus.md](agent-bus.zh.md) | 智能体总线：信封、线程、`bus_envelope` 投递、跳数、成对速率和 token 预算 |
 | [space-platform.md](space-platform.zh.md) | Space 聊天：频道、`chat` 投递、总线投影、卡片操作、转为任务 |
+| [org.md](org.zh.md) | 组织注册表：圈子、角色、任命，以及 `ctx.org` 上的整合决策 |
 | [watchdog.md](watchdog.zh.md) | 受限监控控制接口：`watchdog.*` 方法、事件记录、线程冻结与自主性下调 |
 | [storage.md](storage.zh.md) | 存储子系统：后端约定（`StorageBackend`）、`StorageForms`、`DomainSpec`/`Domain`、`domain/changed` |
 | [workspace.md](workspace.zh.md) | 工作区注册表：`Workspace`/`WorkspaceId`、注册与解析、与会话 `cwd` 的关系 |

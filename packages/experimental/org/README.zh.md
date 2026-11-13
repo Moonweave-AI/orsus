@@ -1,0 +1,119 @@
+---
+description: "组织注册表：圈子、角色、任命与整合决策记录。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-org
+
+[English](README.md) | 中文
+
+## 概述
+
+`ctx.org` 保存圈子、圈内角色、角色的任职者，以及整合决策。圈子包含目的、职责标签、可选的上级圈子，以及协调者角色。两轮未解决的异议会通过 `ctx.humanInbox` 投递给配置的所有者。当多名常驻成员按圈子分担工作，且一项决策需要留下提案、轮次和升级记录时，选用本包。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+### 何时使用
+
+当常驻成员按圈子组织并设有协调者，或一项影响一个或多个圈子的提案必须保留轮次、并在两轮异议仍未解决时升级给所有者时，选用本包。其他包调用该服务。本包不注册模型工具。
+
+### 最小配置
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-org'
+  config:
+    ownerPrincipal: owner
+```
+
+插件需要 `storageDomain` 和 `humanInbox`。`ownerPrincipal` 没有默认值；缺失或空白会在插件加载时失败。
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `ownerPrincipal` | 必填 | 两轮异议仍未解决后，接收收件箱 `proposal` 的人类主体。 |
+
+### 使用服务
+
+先创建圈子，再用铸出的 id 写入它的协调者角色，然后任命成员。`coordinatorOf` 读取这三项记录，返回该角色当前开放任命上的成员。
+
+| 成员 | 作用 |
+|---|---|
+| `createCircle` / `circle` / `circles` | 保存圈子。返回的 `coordinatorRole` 只是 id；角色行要稍后用 `createRole` 写入。 |
+| `createRole` / `role` / `roles` | 在已有圈子中保存角色。该圈子的协调者角色要把 `coordinatorRole` 作为 `id` 传入。 |
+| `assign` / `endAssignment` / `assignments` | 开放一项任命，或给当前开放任命写上 `until`。同一角色的新任命会在同一次写入中结束上一项开放任命。 |
+| `coordinatorOf(circleId)` | 返回当前担任该圈子协调者角色的成员。 |
+| `openDecision` / `addRound` / `resolve` / `decision` | 打开提案，追加 `clarify`、`react`、`amend` 或 `object` 轮次，并记录 `accepted` 或 `rejected`。 |
+
+异议轮在其中有一条未标记 `resolved: true` 时视为未解决。没有任何这样条目的异议轮，包括空轮，视为同意，未解决计数回到零。澄清、反应和修正轮不改变计数。使计数达到二的那一轮会作为收件箱 `proposal` 投递给 `ownerPrincipal`，决策变为 `escalated`。
+
+`resolve('accepted')` 要求计数为零。计数已经达到二时，`resolve('rejected')` 会被拒绝。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+### 存储
+
+四个领域各自有一张 `records` 表：`circle`、`role`、`assignment` 和 `decision_record`。一次写入只使用该领域自己的事务。创建圈子不会写入角色领域；它把铸出的协调者角色 id 存在圈子上。同一角色的任命历史留在任命领域中，键为角色 id 和 `since`。
+
+每个领域的存储路由都必须支持原子批次，SQLite 和单文档 JSON 都支持。路由不支持时插件拒绝加载，并关闭已经打开的领域。
+
+### 升级
+
+当两轮异议仍未解决时，`addRound` 先在决策领域追加该轮，再向 `ctx.humanInbox` 投递。投递使用种类 `proposal`、分区 `decisions`，`from` 取最近一轮仍未解决异议中的第一条未撤回条目。`escalatedTo` 为 `{ kind: 'human', principal: ownerPrincipal }`，只在收件箱接受该条目之后写入。
+
+投递失败时，决策保持 `open`，该轮仍然保存。下一次 `addRound` 会重试投递，不再追加新的一轮。若进程在收件箱已接受条目、而 `escalatedTo` 尚未写入时停止，重试可能再投递一条。
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+- [`human-inbox`](../human-inbox/README.zh.md) 接收被升级的提案。
+- [`resident`](../resident/README.zh.md) 定义任命上保存的 `MemberRef`。
+
+<a id="model-experience"></a>
+## 模型体验
+
+<a id="organization-records"></a>
+### 组织记录
+
+<a id="what-the-model-sees"></a>
+#### 模型看到的内容
+
+本包不增加提示文本、工具声明或 Session 事件。宿主代码调用 `ctx.org`。
+
+<a id="token-effect"></a>
+#### 词元影响
+
+模型请求不会因为本包增加词元。升级会通过 `ctx.humanInbox` 投递一条 `proposal`。
+
+<a id="kv-cache-effect"></a>
+#### KV 缓存影响
+
+本包不改变模型请求，因此不会改动已经可以复用的提示前缀。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与延期工作
+
+- 圈子和角色的字段在创建时确定。上级圈子、目的和问责没有后续修改。
+- 所有者在收件箱中的决定不会把 `accepted` 或 `rejected` 写回决策记录。
+- 收件箱投递失败时决策保持 `open`。随后的 `addRound` 会重试投递，并丢弃这次调用带来的轮次。
+- 若进程在收件箱已接受条目、而决策尚未标成 `escalated` 时停止，重试可能再投递一条。
+- `coordinatorOf` 分三次读取圈子、角色和任命。
+
+### 开发者注记
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+无。
+
+</details>

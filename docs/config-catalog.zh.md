@@ -1664,6 +1664,23 @@ export interface QQMediaConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-messages -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-org -->
+<a id="moonweaveaidsh-experimental-org"></a>
+
+## `@moonweaveai/dsh-experimental-org`
+
+- `inject`: `storageDomain` · `humanInbox`
+- `source`: [`packages/experimental/org/src/index.ts:42`](../packages/experimental/org/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the organization registry. */
+export interface Config {
+  /** Human principal who receives a decision after two unresolved objection rounds. */
+  ownerPrincipal: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-org -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-ptc-runtime-python -->
 <a id="moonweaveaidsh-experimental-ptc-runtime-python"></a>
 
