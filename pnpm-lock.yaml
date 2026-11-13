@@ -11212,6 +11212,9 @@ importers:
       '@moonweaveai/dsh-client-connection':
         specifier: workspace:*
         version: link:../../client/connection
+      '@moonweaveai/dsh-experimental-agent-bus':
+        specifier: workspace:*
+        version: link:../agent-bus
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty

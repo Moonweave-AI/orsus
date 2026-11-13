@@ -24,6 +24,7 @@ export * from './service.ts'
 export * from './tracker.ts'
 export * from './controller.ts'
 export * from './runner.ts'
+export * from './loops.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

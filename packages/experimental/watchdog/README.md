@@ -43,7 +43,26 @@ Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. S
 
 ### Host-side bus loop detector
 
-`installBusLoopDetector(ctx, options)` listens on `ctx.agentBus.onEnvelope`. Within `windowMinutes` (default 15), a causal chain (`causedBy`) on one thread whose consecutive envelope bodies meet `similarityThreshold` (default 0.85) at least `loopRepeatThreshold` (default 4) times is frozen with `ctx.agentBus.freeze` as human principal `watchdog` and reason `bus-loop-repeat`. When `ctx.watchdog` is present, the detector also records `freezeThread` and `notify` (`bus-loop-repeat`). This is cosine similarity of token and character-trigram counts, not a paid embedding route and not the bus exact directed-edge freeze. The Host plugin `apply` does not call the installer; a composition that already has `ctx.agentBus` must invoke it.
+`installBusLoopDetector(ctx, options)` is exported from the package root. The Host plugin `apply` does not call it: a composition that already provides `ctx.agentBus` installs it from its own plugin, for example `installBusLoopDetector(ctx, { report: failure => ctx.logger.error(failure) })`. It returns `{ dispose, idle }` and disposes with the calling fiber.
+
+On each reply envelope it reads the causal chain (`causedBy`) of that envelope, limited to the last `maxChainEnvelopes` (default 32) inside `windowMinutes` (default 15). Every envelope whose body is at least `minContentLength` characters (default 12) and whose similarity to some other such envelope in the window reaches `similarityThreshold` (default 0.85) counts, whoever sent it and in whatever order. When the count reaches `loopRepeatThreshold` (default 4), the detector calls `ctx.agentBus.freeze` as human principal `watchdog` with reason `bus-loop-repeat`. Alternating senders that vary their wording, and one dissimilar envelope in the middle of a chain, do not reset the count. After a human unfreezes the thread, only envelopes newer than the detector's own freeze count.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `report` | required | Receives every failure the detector cannot recover from: `{ stage, threadId, error, outcome }`. Route it to a logger or the operator; it must not throw. |
+| `loopRepeatThreshold` | `4` | Similar envelopes that trip the rule. Minimum 2. |
+| `windowMinutes` | `15` | Window of envelope `createdAt`. |
+| `similarityThreshold` | `0.85` | Inclusive similarity in `(0, 1]`. |
+| `minContentLength` | `12` | Trimmed body length below which an envelope is never compared. |
+| `maxChainEnvelopes` | `32` | Most recent chain envelopes compared pairwise. |
+| `failureBackoffSeconds` | `60` | Envelope-clock seconds before a thread whose check failed is checked again. |
+| `maxTrackedThreads` | `1024` | Threads whose backoff and last freeze time are remembered; the oldest is dropped. |
+| `contentSimilarity` | token cosine | Custom similarity. A result that is NaN or outside `[0, 1]` fails the check and is reported. |
+| `freezeActor` | human `watchdog` | Actor passed to `agentBus.freeze`. |
+
+Failures are visible, not silent. A freeze the bus refuses (for example `freeze-forbidden`) is reported and leaves the thread open; the detector does not repeat the freeze, thread, or read calls for that thread until the backoff passes. A `watchdog.freezeThread` or `watchdog.notify` rejection after the freeze is reported with the freeze result and the note that the alert state is unknown; the alert is not retried. The detector alerts through `ctx.watchdog.notify` when `ctx.watchdog` exists. The alert title says `frozen` only when the bus freeze succeeded; a thread the bus reports as already frozen or closed gets a different title.
+
+The bus has its own protections: an exact repeated directed edge and an exhausted thread token budget both freeze a thread before this detector sees it. This detector adds a content-similarity signal over whole chains and does not replace either.
 
 ### Run the monitor
 
@@ -119,6 +138,8 @@ The package adds no request tokens, so it neither extends nor invalidates a reus
 These are current package constraints, not a task backlog:
 
 - **Three controls only store a record.** `freezeThread`, `lowerAutonomy`, and `notify` write a table row and emit `watchdog/thread-frozen`, `watchdog/autonomy-lowered`, or `watchdog/alert`. No package consumes those events, so no thread is frozen, no autonomy cap applies, and no inbox item exists. They return `{ recorded: true, enforced: false }`, never `accepted: true`. Only `cancelTurn` and `pauseAdmissions` change Host state. Enforcement by Resident, Autonomy, and Human Inbox is separate follow-up work.
+- **Bus loop detection is lexical and chain-local.** The default similarity is cosine over token and character-trigram counts, not a content embedding; the design called for embeddings, but this tree has no embedding that avoids a paid model route. Paraphrases that share few words are missed; supply `contentSimilarity` to change that. Only one `causedBy` chain per tip is compared: a loop spread across sibling branches, or restarted with new root envelopes in the same thread, is not counted. The detector reads the whole thread transcript on each reply envelope because the bus has no narrower read.
+- **Only `agentBus.freeze` enforces a bus freeze.** The detector's `watchdog.freezeThread` and `notify` calls are recorded-only (`enforced: false`). If the bus refuses the freeze, the thread keeps running and only `report` shows it. The detector's tunables are passed to the installer, not read from `cordis.yml`; a plugin Config wrapper is deferred.
 - **External sends record a request only.** A resident over the external-send limit gets a `lowerAutonomy` request, and the incident records action `notify` because nothing enforced the cap. A bound-less Session has its turn cancelled.
 - **Monitor rules still do not freeze a thread.** No monitor pass calls `freezeThread` or requests a global stop. Host-side `installBusLoopDetector` freezes through `ctx.agentBus` when installed; the Host plugin `apply` does not install it. `evaluateGoalHijack` and `evaluateRogueAgent` are rule functions that no monitor pass calls, and `global-stop` is only an action name. The ADV-01 and ADV-10 tests are rule unit tests, not end-to-end containment.
 - **Host-outage incidents exist only on stderr.** A down Host cannot store an incident, so the `host-heartbeat-missing` incident appears only in the monitor's `onIncident` log line.
