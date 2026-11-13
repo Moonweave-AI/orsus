@@ -5,6 +5,7 @@ import { registerSpaceViews } from './mount.ts'
 import { registerListView } from '../list/mount.ts'
 import { registerBoardView } from '../board/mount.ts'
 import { registerActivityView } from '../activity/mount.ts'
+import { registerGanttView } from '../gantt/mount.ts'
 
 export { inject } from './mount.ts'
 export type { SpaceViewOwnerProps, SpaceViewRow } from './slots.ts'
@@ -16,6 +17,9 @@ export type { MemberAvatarProps } from '../member/MemberAvatar.tsx'
 export { registerListView } from '../list/mount.ts'
 export { registerBoardView, BOARD_VIEW_KIND } from '../board/mount.ts'
 export { BoardView, type BoardViewProps, type BoardCellSaver } from '../board/BoardView.tsx'
+export { registerGanttView, GANTT_VIEW_KIND } from '../gantt/mount.ts'
+export { GanttView, type GanttViewProps, type GanttCellSaver } from '../gantt/GanttView.tsx'
+export type { GanttBlocker } from '../gantt/model.ts'
 
 /**
  * Register the Space views dictionaries and the saved-view dispatch slot on the Client Context.
@@ -26,4 +30,5 @@ export function apply(ctx: ClientContext): void {
   registerListView(ctx)
   registerBoardView(ctx)
   registerActivityView(ctx)
+  registerGanttView(ctx)
 }

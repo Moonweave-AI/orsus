@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-space-views/README.md
 /:
-  en: 20728e849dcea7ba
-  zh: 13edd0702a9fdbee
+  en: ac627cfec3c0864a
+  zh: 49f4e4c30aac4ec1
 /moonweaveai-dsh-experimental-client-ui-space-views:
   en: 32f191e30eb8b59b
   zh: af0bff4eb32f97aa
 /moonweaveai-dsh-experimental-client-ui-space-views/summary:
-  en: 870db58714890e75
-  zh: e52518d7b0c2db93
+  en: 11bfad29455859cd
+  zh: 0490d1b3eb2c446c
 /moonweaveai-dsh-experimental-client-ui-space-views/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -29,6 +29,9 @@
 /moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/board-view:
   en: 3e0aadaeec7da0c7
   zh: eb42726e332370b5
+/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/gantt-view:
+  en: 54f675e8f1e52240
+  zh: 508154de6dc3971c
 /moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/activity-view:
   en: 31f19f5a423881d2
   zh: 8725884c2b6aa22c
@@ -36,8 +39,8 @@
   en: 51487d1cb97c91e7
   zh: 87d9488c27349a6a
 /moonweaveai-dsh-experimental-client-ui-space-views/understand-the-implementation:
-  en: 87674c7bc961c27c
-  zh: 39477bd7d8d33fb7
+  en: fb5b64a85e05fdb6
+  zh: fff6c6f8550ffa3c
 /moonweaveai-dsh-experimental-client-ui-space-views/further-exploration:
   en: 7e6914065d1c7a47
   zh: 06a42d70686cf000
@@ -48,8 +51,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-space-views/known-limitations-and-deferred-work:
-  en: 8067a4ea753ef773
-  zh: 5d35ebc9ed8abe22
+  en: 8e2a85d56e0eebb3
+  zh: eda5b52dca18eb17
 /moonweaveai-dsh-experimental-client-ui-space-views/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

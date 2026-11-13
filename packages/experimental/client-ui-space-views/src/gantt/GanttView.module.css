@@ -1,0 +1,296 @@
+/* Embedded in the database page, so the page inset applies and this view does not add frame clearance. */
+
+.gantt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-brand-accent);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.iconButton,
+.dismiss {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+}
+
+.iconButton:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.iconButton:focus-visible,
+.dismiss:focus-visible,
+.title:focus-visible,
+.bar:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 1px;
+}
+
+.icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.schedule {
+  position: relative;
+  min-width: 0;
+  max-height: min(70vh, 720px);
+  overflow: auto;
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-specific-bubble);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.noticeText {
+  min-width: 0;
+}
+
+.empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.canvas {
+  position: relative;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+}
+
+.barCell {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  height: 36px;
+  background: var(--dsw-specific-bubble);
+}
+
+.tick {
+  position: absolute;
+  top: 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.today {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--dsw-alias-brand-accent);
+  pointer-events: none;
+}
+
+.row {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  height: 56px;
+}
+
+.label {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  width: var(--gantt-label);
+  min-width: var(--gantt-label);
+  height: 100%;
+  padding: 8px 12px;
+  background: var(--dsw-specific-bubble);
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.dates {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar {
+  position: absolute;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 0;
+  /* The overlay fill is 2.6:1 on the dark bubble and 1.1:1 on the light one, so the border carries the 3:1 graphics contrast. */
+  border: 1px solid var(--dsw-alias-label-tertiary);
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-overlay);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.bar[data-critical='true'] {
+  border-color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-brand-accent);
+}
+
+.bar[data-pending='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.bar:active {
+  cursor: grabbing;
+}
+
+.links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
+}
+
+.links path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1;
+}
+
+.links path[data-critical='true'] {
+  color: var(--dsw-alias-brand-accent);
+}
+
+@media (hover: hover) {
+  .iconButton:hover:not(:disabled),
+  .dismiss:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .bar:hover:not([data-pending='true']) {
+    background: var(--dsw-specific-bubble-highlight);
+  }
+
+  .bar[data-critical='true']:hover:not([data-pending='true']) {
+    background: var(--dsw-alias-brand-accent);
+    opacity: 0.85;
+  }
+}

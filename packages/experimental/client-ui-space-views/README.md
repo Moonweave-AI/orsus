@@ -1,5 +1,5 @@
 ---
-description: "Show Space saved views through per-kind renderers registered in a slot, draw list, board, and activity views, and show an install notice for kinds no plugin renders."
+description: "Show Space saved views through per-kind renderers registered in a slot, draw list, board, gantt, and activity views, and show an install notice for kinds no plugin renders."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when registered; other kinds show an install notice pointing to the Plugins page. The package renders the `list` kind with grouping and inline status editing, and the `board` kind with status columns, optional swimlanes, WIP limits, card drag-and-drop, and agent member assignment requiring manual confirmation. The `activity` kind draws the current viewer’s Space activity. The package also exports member picker and avatar components. Other renderers come in follow-on packages.
+This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when registered; other kinds show an install notice pointing to the Plugins page. List rows group and edit status inline. Board columns support swimlanes, WIP limits, and drag-and-drop. Gantt draws start and due bars, dependencies, the critical path, and today. Activity shows the current viewer’s Space activity. The package also exports member picker and avatar components. Other renderers come in follow-on packages.
 
 ## Table of Contents
 
@@ -60,6 +60,19 @@ The `board` renderer registers under the key `board` with the `space-board` dict
 | WIP limits | Per-column limits configured in `config.wipLimits`. Exceeding a WIP limit displays an overflow visual indicator and warning badge on the column header. |
 | Drag-and-drop assignment | Dragging a card onto a member avatar in the assignment shelf assigns that member to the card via `onCell`. Assigning a resident agent never starts execution automatically; the card displays an execution notice awaiting explicit user confirmation. |
 
+### Gantt view
+
+The `gantt` renderer registers under the key `gantt` with the `space-gantt` dictionary. Bars use the saved `config.start` and `config.due` properties. A bar requires a `YYYY-MM-DD` prefix on both values; other text stays on the row without a bar. Dependencies are finish-to-start. `config.dependencies` is `project-graph`, which reads the optional `blockedBy` prop, or a property whose cell text lists blocker page ids separated by commas. The critical path is the bars with zero slack after dependency cycles are dropped. A vertical line marks today. Dragging a bar moves its start and due by the same number of days. When the new dates break a finish-to-start link, the chart shows an in-place warning. Only rows near the viewport are rendered, and dependency curves are recomputed only when the rendered rows, zoom, or schedule change, so a 2,000-row schedule stays limited to the visible rows ([benchmark](../../../benchmarks/space-views/README.md)). A dependency that crosses those rows still draws its curve. A dragged bar stays at its new position while the save runs and returns to the stored dates when the save fails. Save and dependency notices sit above the schedule and do not scroll away. Bars set `touch-action: none` for touch dragging, and a cancelled pointer discards the drag. Each bar is a button in a grid cell described by a hint that names the arrow keys, which move it one day. The critical-path walk keeps its own stack, so a long dependency chain does not overflow the call stack. Bars carry a 1 px border so they reach 3:1 contrast against the schedule in light and dark themes. Zoom and “go to today” are icon buttons. The schedule scrolls inside the view.
+
+| Part | Behavior |
+|---|---|
+| Bars | One row per database row, including descendants. Dated rows are ordered by start, due, title, then id. Undated rows follow them. |
+| Dependencies | `project-graph` uses `blockedBy`, each page and the pages that block it. A property reference uses that cell. A removed property draws no arrows. Self-links and unknown ids are ignored. |
+| Critical path | Inclusive durations feed a finish-to-start walk. Zero-slack bars use the accent fill. A cycle is reported and its back edge is omitted from that walk. |
+| Today | The marker uses the optional `today` day number, or the viewer’s local date. The scale always includes that day. |
+| Drag | The bar moves by whole days and calls optional `onCell` for the start and due properties. Without `onCell`, the chart warns and keeps the stored dates. A failed due write restores the previous start. If that restore fails, the notice says the start date was saved and the due date was not. |
+| Window | Row height is 56 px. Rows outside the viewport plus a small overscan are not rendered. A dependency that crosses the viewport still draws its curve. |
+
 ### Activity view
 
 Choose **Activity** when adding a database view. The timeline lists Space activity the current viewer can read, newest first. Open an affected page from its row or choose **More** to load older entries. The new view starts with all actions and actors. Expand **Activity filters** to select actions and all actors, humans, agents, or specific Space members. **Save** applies the filters to the view. The filters are stored as `config.actions` and `config.actors`. The renderer passes them, and any host `openOrigin` handler, to the Space UI through `space.activity.timeline`. Agent rows with a resident-ledger origin show a “Why” item; rows without an origin show none.
@@ -98,6 +111,11 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | [`src/board/model.ts`](src/board/model.ts) | Pure board model: column derivation, swimlanes, member extraction, WIP check |
 | [`src/board/window.ts`](src/board/window.ts) | Column and card virtualization windowing |
 | [`src/board/locales.ts`](src/board/locales.ts) | English and Chinese board copy |
+| [`src/gantt/mount.ts`](src/gantt/mount.ts) | `registerGanttView`: `gantt` renderer and `space-gantt` dictionary |
+| [`src/gantt/GanttView.tsx`](src/gantt/GanttView.tsx) | Gantt rows, bars, today marker, drag, and dependency warning |
+| [`src/gantt/model.ts`](src/gantt/model.ts) | Pure schedule: dates, blockers, critical path, and date writes |
+| [`src/gantt/window.ts`](src/gantt/window.ts) | Row window, day scale, and dependency curves |
+| [`src/gantt/locales.ts`](src/gantt/locales.ts) | English and Chinese Gantt copy |
 
 </details>
 
@@ -125,7 +143,9 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Other view kinds** — a `gantt`, `workload`, `calendar`, `form`, or plugin-registered view shows the install notice until a renderer is installed.
+- **Other view kinds** — a `workload`, `calendar`, `form`, or plugin-registered view shows the install notice until a renderer is installed.
+- **Project-graph blockers** — the database page does not yet pass `blockedBy`, so a Gantt whose `config.dependencies` is `project-graph` draws bars and the today marker only: no dependency arrows, critical path, or dependency warnings until the host supplies `blockedBy`. A Gantt whose `config.dependencies` names a property reads blockers from stored cell text and draws bars, the today marker, arrows, the critical path, and dependency warnings.
+- **Reschedule writes** — the database page does not yet pass `onCell` to the Gantt either. Dragging a bar or pressing an arrow key calls optional `onCell`; without it the move shows the dependency warning or a read-only notice and does not change stored dates. Wiring `blockedBy` and `onCell` into the page is follow-up work outside this package.
 - **List data from the page** — the slot owner props carry no member list or cell-saving callback yet, so `members` and `onCell` are optional: until the database page supplies them, people cells show stored ids and status cells are read-only.
 - **Formulas** — a formula cell shows its stored expression, not its evaluated result.
 - **List choices are not saved** — grouping, columns, and collapsed groups reset when the view changes or reloads.
