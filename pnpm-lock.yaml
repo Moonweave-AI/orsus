@@ -9891,6 +9891,9 @@ importers:
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-experimental-signals':
+        specifier: workspace:*
+        version: link:../signals
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm

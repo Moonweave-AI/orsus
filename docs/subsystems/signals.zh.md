@@ -6,19 +6,19 @@
 
 ## 适配器
 
-每个适配器写入一条草稿，包含 `source`、可选 `url`、`title`、`body`、`publishedAt`、`trust`、`dedupeKey`、`entities`，以及本地词元向量。信息流的信任取调用方给出的值，缺省为 `untrusted`。消息、webhook 和 A2A 的信任是 `untrusted`。Space 的信任是 `internal`。只有非归档常驻成员的范围授权 id 等于账号 id 或会话 id 时，消息才会被存储。`read` 和 `write` 都允许。
+每个适配器产生来源文本、正文提取的实体标签、本地嵌入、时间戳与去重键。消息还保留含 `accountId` 与 `conversationId` 的 `messageScope`；投递要求接收者当前拥有读写授权。缺少该范围的旧消息记录不能路由。信息流、消息、webhook 与 A2A 文本不受信任；Space 文本为内部来源。
 
 扁平化先去掉控制字符和 HTML 标签，再解码一小部分 HTML 实体，因此编码后的 `<` 仍是文本。`frameUntrusted` 把剩余的每个 `<` 换成全角小于号，使来源文本无法闭合 `<untrusted-source>` 框。导语在框外；故事信任为 `untrusted` 时，导语会标明这些文字不受信任。
 
 ## 故事
 
-一条信号并入现有故事中最合适的一个：加入后发布时间跨度仍在 `storyWindowHours` 以内，并且锚点重合度不低于 `entityOverlapMin`，或质心余弦不低于 `embeddingSimilarityMin`。锚点是第一条信号的实体，之后不再增长。并列时优先更高的重合度，其次更高的余弦，然后是更小的故事 id。故事已有 `maxSignalsPerStory` 条信号时，只增加 `overflow`，不再存储。已经存在的两个故事不会合并。
+故事成员条件同时要求至少两个共同正文标签、达到配置阈值的锚点重叠与质心余弦，以及受限的发布时间跨度。私有范围保持分离。[包参考](../../packages/experimental/signals/README.zh.md#understand-the-implementation)定义并列处理、来源上限、时间戳夹取和保留策略。
 
 ## 评分与投递
 
-`relevance = cosine * credibility * novelty`。余弦是与调用方提供的描述文本的最大余弦；描述为空时余弦为 0。可信度是故事各来源在 `sourceCredibility` 中的最大权重，没有对应行时用 `defaultCredibility`。新颖度是 `1` 减去与另一故事的最大余弦，该故事的 `lastSeen` 须落在流水线时钟的 `noveltyWindowDays` 以内。存储的分数保留每一个分量。
+`relevance = cosine * credibility * novelty`。可信度属于简报正文所属的首个来源；后续来源不能提高其权重。已存分数保留各分量和匹配的描述 id。
 
-关注职责用种类为 `signal` 的触发订阅，配置为 `{ entities?: string[], objectives?: string[] }`。未知键或非字符串列表会被记入日志，该触发被跳过。相关度达到 `relevanceThreshold` 的故事，对每个匹配职责只投递一次。职责键先写入 `routedDuties`，然后调用 `duties.deliver`。被拒绝的投递不会重试。
+关注职责用 `signal` 及 `{ entities?: string[], objectives?: string[] }` 订阅。无效订阅会被报告并跳过。事件指定一个常驻成员与 `targetDutyId`。只有精确职责接纳后才标记 `routedDuties`；重复入库与 `recover()` 重试未完成的路由。恢复保留已存分数。投递与标记分别提交，因此两者之间的崩溃可能重复简报。
 
 ## 失败
 
@@ -115,9 +115,9 @@ stories(): readonly SignalStory[]
 route(id: StoryId, descriptions?: readonly ScoreDescription[]): Promise<RouteResult>
 
 /**
- * Attach every stored signal that no story lists.
- * A story write can fail after the signal write because the two domains
- * commit separately. This call scores those signals with no descriptions.
+ * Prune expired records, attach orphan signals, and retry unfinished duty routes.
+ * Signal and story writes commit separately. Orphans are scored with no descriptions;
+ * existing stories keep their stored scores during routing recovery.
  * @returns how many signals were attached.
  */
 recover(): Promise<number>

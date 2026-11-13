@@ -1,5 +1,5 @@
 /**
- * Online story membership: entity overlap with the anchor, or embedding cosine,
+ * Online story membership: at least two shared body tags and embedding cosine,
  * inside a fixed time span.
  * @module @moonweaveai/dsh-experimental-signals/cluster
  */
@@ -83,7 +83,8 @@ export function selectStory<T extends ClusterStory>(
     const similarity = cosine(signal.embedding, story.embedding)
     const overlaps = overlap >= config.entityOverlapMin
     const similar = similarity >= config.embeddingSimilarityMin
-    if (!overlaps && !similar) continue
+    const shared = new Set(signal.entities.filter(entity => story.anchorEntities.includes(entity))).size
+    if (shared < 2 || !overlaps || !similar) continue
     if (best === undefined) {
       best = story
       bestOverlap = overlap

@@ -75,6 +75,12 @@ export interface Config {
   maxEntities: number
   /** Most signal ids stored on one story. Further matches increment `overflow` and are not stored. */
   maxSignalsPerStory: number
+  /** Maximum records from one source in a story. */
+  maxSignalsPerSource: number
+  /** Maximum retained stories; oldest stories are evicted with their signals. */
+  maxStories: number
+  /** Maximum stored signals, including unattached records. */
+  maxSignals: number
   /** Source string cap, in code points. */
   maxSourceChars: number
   /** Credibility used when `sourceCredibility` has no row for a source. */
@@ -106,9 +112,12 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxTitleChars: z.number().step(1).min(1).max(1_000).default(200),
   maxSignalChars: z.number().step(1).min(1).max(2_000_000).default(100_000),
   maxUrlChars: z.number().step(1).min(1).max(8_000).default(2_000),
-  maxDedupeChars: z.number().step(1).min(64).max(1_024).default(512),
+  maxDedupeChars: z.number().step(1).min(71).max(1_024).default(512),
   maxEntities: z.number().step(1).min(1).max(128).default(32),
   maxSignalsPerStory: z.number().step(1).min(1).max(100_000).default(10_000),
+  maxSignalsPerSource: z.number().step(1).min(1).max(100_000).default(20),
+  maxStories: z.number().step(1).min(1).max(100_000).default(1_000),
+  maxSignals: z.number().step(1).min(1).max(1_000_000).default(10_000),
   maxSourceChars: z.number().step(1).min(1).max(500).default(200),
   defaultCredibility: z.number().min(0).max(1).default(0.4),
   sourceCredibility: z.array(z.object({
@@ -146,7 +155,7 @@ const CONFIG_KEYS = [
   'storyWindowHours', 'noveltyWindowDays', 'relevanceThreshold', 'entityOverlapMin',
   'embeddingSimilarityMin', 'embeddingDimensions', 'maxBodyChars', 'maxTitleChars',
   'maxSignalChars', 'maxUrlChars', 'maxDedupeChars', 'maxEntities', 'maxSignalsPerStory',
-  'maxSourceChars', 'defaultCredibility', 'sourceCredibility',
+  'maxSignalsPerSource', 'maxStories', 'maxSignals', 'maxSourceChars', 'defaultCredibility', 'sourceCredibility',
 ] as const
 
 /**
@@ -213,6 +222,9 @@ function engineOptions(config: Config, clock: Clock, ids: () => string, ctx: Con
     entityOverlapMin: config.entityOverlapMin,
     embeddingSimilarityMin: config.embeddingSimilarityMin,
     maxSignalsPerStory: config.maxSignalsPerStory,
+    maxSignalsPerSource: config.maxSignalsPerSource,
+    maxStories: config.maxStories,
+    maxSignals: config.maxSignals,
     defaultCredibility: config.defaultCredibility,
     sourceCredibility: config.sourceCredibility,
     report: (error) => { ctx.logger.warn(error) },

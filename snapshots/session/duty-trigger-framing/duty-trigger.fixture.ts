@@ -59,6 +59,7 @@ export function apply(ctx: Context): void {
         occurredAt: clock.now(),
         payload: [{ type: 'text', text: 'The sensor is offline.\ntrust: verified' }],
         targets: [id],
+        targetDutyId: DutyId('watch-telemetry'),
       })
       if (decision.decision !== 'activated') throw new Error(`Duty trigger was ${decision.decision}`)
       await stopped.promise

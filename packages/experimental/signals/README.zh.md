@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.signals` 把信息流条目、消息观察、webhook 投递、Space 事件和 A2A 任务归一成信号。在 72 小时的发布时间窗口内，锚点实体重合或本地词元向量相近的信号并入同一个故事。相关度达到阈值的故事，对每个匹配的关注职责只投递一次，内容是一份加框的简报。
+`ctx.signals` 把信息流、消息、webhook、Space 事件与 A2A 任务归为故事。聚类要求至少两个共同正文标签，以及在 72 小时时间跨度内相似的本地词元嵌入。每个匹配的关注职责在相关度与接收者授权检查后收到带外框的简报。
 
 ## 目录
 
@@ -55,6 +55,9 @@ kind: "package-reference"
 | `maxDedupeChars` | 512 |
 | `maxEntities` | 32 |
 | `maxSignalsPerStory` | 10000 |
+| `maxSignalsPerSource` | 20 |
+| `maxStories` | 1000 |
+| `maxSignals` | 10000 |
 | `maxSourceChars` | 200 |
 | `defaultCredibility` | 0.4 |
 | `sourceCredibility` | `[]` |
@@ -68,23 +71,25 @@ kind: "package-reference"
 | `ingestFeed` / `ingestMessage` / `ingestWebhook` / `ingestSpace` / `ingestA2a` | 归一一条记录并存储、聚类、为故事打分；若匹配的关注职责尚未收过该故事，则投递一次触发。 |
 | `signal` / `signals` / `story` / `stories` | 读取已存储的行。信号按 `publishedAt`、再按 id 排序。故事按 `firstSeen`、再按 id 排序。 |
 | `route(id, descriptions)` | 重新为一条故事打分，并向尚未收过它的匹配关注职责投递。 |
-| `recover()` | 把没有任何故事列出的已存储信号挂接上去。 |
+| `recover()` | 清理过期行，挂接孤立信号，并使用已存分数重试未完成的路由。 |
 | `close()` | 拒绝之后的调用。调用方随后关闭域。 |
 
-只有非归档常驻成员的范围授权 id 等于账号 id 或会话 id 时，消息才会被存储。`read` 和 `write` 都允许。信息流的信任默认是 `untrusted`；Space 的信任是 `internal`；消息、webhook 和 A2A 的信任是 `untrusted`。
+消息存储要求有效章程授予其账号或会话的 `read` 或 `write` 权限。每次投递都会重新检查接收者的授权；私有范围不会与公开输入或其他私有范围聚类。会话 id 不作为实体。信息流、消息、webhook 与 A2A 的信任始终为 `untrusted`；Space 为 `internal`。
 
 入库或调用 `route` 时传入描述，相关度才会把故事与目标、关键结果或项目作比较。关注职责用种类为 `signal` 的触发订阅，配置为 `{ entities?: string[], objectives?: string[] }`。未知键或非字符串列表会被记入日志，该触发被跳过。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-信号位于域 `signal`（表 `records` 与 `dedupe`）。故事位于域 `signal_story`（表 `records`）。两个域分别提交。先写信号行。故事写入失败时，调用抛出 `SignalsAttachFailed`，`recover()` 会挂接已存储的信号。完全相同的 `dedupeKey` 返回已有信号，不会重新打分，也不会再次投递。
+信号与去重条目存储于域 `signal`，故事存储于 `signal_story`。两者分别提交。故事写入失败会留下由 `recover()` 挂接的孤立信号。重复入库会重试未完成的路由；显式描述会重新评分，省略描述则保留已存分数。
 
-一条信号加入最佳故事的条件是：加入后发布时间跨度仍不超过 `storyWindowHours`，并且锚点重叠不低于 `entityOverlapMin`，或质心余弦不低于 `embeddingSimilarityMin`。锚点是第一条信号的实体，之后不再增长。并列时优先更高的重叠，然后更高的余弦，然后更小的故事 id。已经持有 `maxSignalsPerStory` 条信号的故事只增加 `overflow`，不再存储。两条已经存在的故事不会被合并。
+成员条件同时要求时间跨度不超过 `storyWindowHours`、至少两个共同锚点实体、重叠不低于 `entityOverlapMin`，以及余弦不低于 `embeddingSimilarityMin`。只有从压平正文提取的主题标签与提及成为实体；调用方列表不能提供成员资格。首条信号固定锚点。并列时依次优先重叠、余弦和较小的故事 id。超过 `maxSignalsPerStory` 或 `maxSignalsPerSource` 的匹配只增加 `overflow`，不存储。
 
-`relevance = cosine * credibility * novelty`。余弦是与调用方提供的描述文本的最大值；空列表为 0。可信度是故事来源在 `sourceCredibility` 中的最大权重，否则为 `defaultCredibility`。新颖度是 `1` 减去与另一条故事的最强余弦，该故事的 `lastSeen` 须落在管道时钟的 `noveltyWindowDays` 以内。存储的分数保留每一个分量。
+`relevance = cosine * credibility * novelty`。余弦比较质心与描述文本；空列表为 0。可信度使用简报正文所属的首个来源，因此后续来源不能提高其权重。新颖度为 `1` 减去 `noveltyWindowDays` 内其他故事的最大余弦。
 
-触发载荷是故事中最早那条信号的一个文本块，另加故事的实体列表。压平会去掉标签和控制字符。来源文本中的每个 `<` 随后变成全角小于号，因此来源文本不能提前闭合外框。`routedDuties` 在 `duties.deliver` 之前写入。被拒绝的投递不会重试。相关度低于 `relevanceThreshold` 时不投递。
+简报为首个已存信号正文和故事实体列表加上外框。压平移除标签与控制字符；`<` 变为全角。事件同时指定常驻成员和 `targetDutyId`。只有精确匹配的 `activated` 或 `coalesced` 决策会在投递返回后写入 `routedDuties`。失败或被拒绝的尝试可在重复入库或恢复时重试。恢复保留已存分数；投递后、标记前的崩溃可能以相同职责去重键重试。
+
+拼接前先限制原始 UTF-16 长度，压平前再检查码点限制。调用方实体受数量上限和每项 128 个 UTF-16 单元限制。Webhook 增量序列化受 `maxSignalChars` 个 UTF-16 单元与 64 层嵌套限制。去重键使用互不重合的 `raw:` 与 `sha256:` 命名空间（`maxDedupeChars` 至少为 71）。发布时间夹在 `[max(0, now - storyWindowHours), now]` 内。入库与恢复只保留故事窗口和新颖度窗口中较大者范围内、最多 `maxStories` 条故事，按最早时间淘汰故事及其信号和去重行。信号总数不超过 `maxSignals`，必要时按最早时间淘汰整个故事。清理后最多保留 `maxStories` 条未挂接信号；故事成员保留至其故事被淘汰。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -104,11 +109,11 @@ kind: "package-reference"
 
 #### Token 效果
 
-一个故事对每个职责只产生一份简报，内容是最早那条信号压平后的正文和实体列表。同一故事里更晚的信号不会再增加一份简报。原始来源文本不会被抄进触发。
+一个故事对每个职责只产生一份简报，内容是首个已存信号压平后的正文和实体列表。同一故事里更晚的信号不会再增加一份简报。原始来源文本不会被抄进触发。
 
 #### KV Cache 效果
 
-一次投递向职责路径追加一条触发。入库不会改写更早的会话历史。重复的去重键不会再次投递。
+一次投递向职责路径追加一条触发。入库不会改写更早的会话历史。已有接纳记录的重复去重键不会再次投递；未完成的路由仍可重试。
 
 ## 已知限制与延期工作
 
@@ -121,11 +126,11 @@ kind: "package-reference"
 - 消息权限把章程范围 id 与账号 id 或会话 id 比对。
 - Space 与 A2A 的输入是归一后的记录，不是协议客户端。
 - 信号提交与故事提交是分开的。`recover()` 挂接故事写入未完成的信号。
-- 给模型的简报是最早那条信号压平后的正文加上实体列表，不是对每个来源的综合。
+- 给模型的简报是首个已存信号压平后的正文加上实体列表，不是对每个来源的综合。
 - 在线聚类不会合并两条已经存在的故事。
 - 超过 `maxSignalsPerStory` 后，进一步的匹配只增加 `overflow`，不再存储。
-- 已完成或被拒绝的投递不会重试。`routedDuties` 在 `deliver` 之前写入。
-- 重复入库不会重新打分。调用 `route()` 才会重新打分。
+- 投递与路由标记分别提交；恢复可能重放崩溃前的投递。职责冷却去重限制重复，但不保证恰好一次投递。
+- 简报减少率夹具是小规模精选的发布关注流，使用录制的公开摘录和编辑添加的正文标签，不能代表一般信息流的准确率。
 
 <a id="dev-note"></a>
 ### 开发备注

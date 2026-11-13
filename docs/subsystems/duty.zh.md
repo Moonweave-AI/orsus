@@ -27,7 +27,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 `deliver(event)` 按顺序运行各阶段，并在第一次丢弃或推迟时停止。它按阶段名（`normalize`、`route`、`rule-filter`、`triage`、`admission`、`execute`）收集 `StageRecord` 结果（`pass`、`skip`、`drop`、`defer` 或 `coalesce`），并将其与决定一同写入账本。
 
 1. **normalize。** 缺少 id、kind、origin source、有效 trust 级别、字符串 `dedupeKey`、有效 `occurredAt` 日期或数组 payload 的事件，以 `invalid-event` 丢弃。
-2. **route。** `targets` 非空时只考虑这些常驻 agent；否则考虑所有未归档的常驻 agent。当 duty 的某个触发规格的 `kind` 等于事件 kind，且规格 `config` 中的每个 `source`、`ref` 与 `topicHint` 键分别等于事件的 origin source、origin ref 与 topic hint 时，该 duty 成为候选。`config` 的其他键被忽略。没有候选则以 `no-route` 丢弃事件。管线只评估第一个候选；其余候选没有阶段记录，也没有账本条目。
+2. **route。** `targets` 非空时只考虑这些常驻 agent；否则考虑所有未归档的常驻 agent。当 duty 的某个触发规格的 `kind` 等于事件 kind，且规格 `config` 中的每个 `source`、`ref` 与 `topicHint` 键分别等于事件的 origin source、origin ref 与 topic hint 时，该 duty 成为候选。`config` 的其他键被忽略。没有候选则以 `no-route` 丢弃事件。管线只评估第一个候选；其余候选没有阶段记录，也没有账本条目。 `targetDutyId` 要求 `targets` 显式指定且仅指定一个常驻成员，并把准入限制在该职责。职责缺失或不匹配时返回 `no-route`，不会回退到其他职责。
 3. **rule-filter。** 对（常驻 agent，duty）这一对依次检查：同一 `dedupeKey` 在 duty 的 `cooldownMs` 内已被准入，以 `duplicate` 丢弃；任何准入发生在 `cooldownMs` 内，以 `cooldown` 丢弃；时刻落在章程静默时段窗口内，则推迟；`maxActivationsPerDay` 与已配置的 `globalDailyActivationCap` 以 `daily-cap` 丢弃。上限为 0 表示关闭该检查。日期按 UTC 日期计算。
 4. **triage。** 没有通过 `setTriageHandler` 注册处理器时，该阶段为 `skip`。否则处理器收到一个 `TriageCandidate`，服务读取返回的第一个 `TriageDecision`。`act: false`，或处理器抛出异常，以 `triage-noop` 丢弃。返回的 `topicKey` 取代 duty 模板生成的键。
 5. **admission。** 依次检查：`'all'` 或该常驻 agent 存在已存储的暂停记录，以 `paused` 丢弃；章程 `budget.dailyTokenLimit` 已用尽，以 `token-cap` 丢弃；打开的工作线程数已达 `maxConcurrentThreads`，以 `concurrency-limit` 丢弃。服务从不记录 token 用量，因此不会产生 `token-cap`。

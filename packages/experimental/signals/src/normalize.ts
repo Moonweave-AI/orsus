@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import type { TriggerTrust } from '@moonweaveai/dsh-experimental-duty'
 import { SignalsInvalid } from './errors.ts'
 
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g
 // A tag starts with a letter. `a < b </untrusted-source>` keeps the bare `<` and still drops the closer.
 const TAG = /<\/?[A-Za-z][^<>]*>/g
 const TOKEN = /[\p{L}\p{N}]+/gu
@@ -33,7 +33,9 @@ export interface NormalizeLimits {
  * @returns the number of Unicode code points.
  */
 export function textLength(value: string): number {
-  return [...value].length
+  let count = 0
+  for (const _char of value) count += 1
+  return count
 }
 
 /**
@@ -55,7 +57,7 @@ export function flattenText(input: string, maxChars: number): string {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&amp;/gi, '&')
   const flat = decoded.replace(/\s+/g, ' ').trim()
-  const chars = [...flat]
+  const chars = Array.from(flat)
   if (chars.length <= maxChars) return flat
   return chars.slice(0, maxChars).join('')
 }
@@ -69,6 +71,7 @@ export function flattenText(input: string, maxChars: number): string {
 export function normalizeEntities(values: readonly string[], max: number): string[] {
   const seen = new Set<string>()
   for (const value of values) {
+    if (value.length > 128) throw new SignalsInvalid('entity exceeds 128 UTF-16 units')
     const next = value.normalize('NFC').trim().toLowerCase()
     if (next.length > 0) seen.add(next)
   }
@@ -90,21 +93,19 @@ export function extractEntities(text: string): string[] {
 function collectMarked(text: string, pattern: RegExp, found: string[]): void {
   for (const match of text.matchAll(pattern)) {
     const token = match[0]
-    /* v8 ignore next -- matchAll yields a match whose first element is the text */
-    if (token === undefined) continue
     found.push(token.slice(1))
   }
 }
 
 /**
- * Keep a dedupe key within the storage cap. Longer keys become a sha256 hex digest.
+ * Keep a dedupe key within the storage cap. Raw keys use `raw:`; longer keys use a `sha256:` digest.
  * @param value - proposed key.
- * @param maxChars - configured cap, at least 64 so a digest fits.
- * @returns the original key or its digest.
+ * @param maxChars - configured cap, at least 71 so a prefixed digest fits.
+ * @returns the namespaced key or digest.
  */
 export function boundedKey(value: string, maxChars: number): string {
-  if (value.length <= maxChars) return value
-  return createHash('sha256').update(value).digest('hex')
+  if (value.length + 4 <= maxChars) return `raw:${value}`
+  return 'sha256:' + createHash('sha256').update(value).digest('hex')
 }
 
 /**
@@ -150,8 +151,6 @@ export function embed(text: string, dimensions: number): number[] {
   const buckets = Array.from({ length: dimensions }, () => 0)
   for (const match of text.toLowerCase().matchAll(TOKEN)) {
     const token = match[0]
-    /* v8 ignore next -- matchAll yields a match whose first element is the text */
-    if (token === undefined) continue
     if (token.length < 2) continue
     const index = hashToken(token) % dimensions
     const current = buckets[index]
@@ -224,7 +223,7 @@ export interface FrameMeta {
 }
 
 function escapeAttribute(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/\s+/g, ' ')
+  return value.replace(CONTROL, '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/\s+/g, ' ')
 }
 
 /**

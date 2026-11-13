@@ -13,10 +13,10 @@ function textWithCosine(base: string, dimensions: number, accept: (value: number
 }
 
 describe('story score', () => {
-  it('uses the maximum source weight', () => {
+  it('uses the primary source weight', () => {
     expect(storyCredibility([], () => 1)).toEqual({ value: 0, source: '' })
     const higherLater = storyCredibility(['a', 'b'], source => (source === 'b' ? 0.9 : 0.2))
-    expect(higherLater).toEqual({ value: 0.9, source: 'b' })
+    expect(higherLater).toEqual({ value: 0.2, source: 'a' })
     const higherFirst = storyCredibility(['a', 'b'], source => (source === 'a' ? 0.9 : 0.2))
     expect(higherFirst).toEqual({ value: 0.9, source: 'a' })
   })
@@ -61,8 +61,8 @@ describe('story score', () => {
       credibilityOf: source => (source === 'feed:beta' ? 0.9 : 0.2),
     })
     expect(score.cosine).toBe(0)
-    expect(score.credibility).toBe(0.9)
-    expect(score.credibilitySource).toBe('feed:beta')
+    expect(score.credibility).toBe(0.2)
+    expect(score.credibilitySource).toBe('feed:alpha')
     expect(score.novelty).toBe(0)
     expect(score.relevance).toBe(0)
     expect(score.matchedDescriptionIds).toEqual([])

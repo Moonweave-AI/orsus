@@ -54,16 +54,16 @@ describe('feed adapter', () => {
       url: 'https://example.com/a',
       publishedAt: '2026-11-13T00:00:00.000Z',
       trust: 'verified',
-      entities: ['Beta', 'gamma', 'delta', 'epsilon', 'zeta'],
+      entities: ['Beta', 'gamma'],
     }, limits, now)
     expect(draft.source).toBe(`feed:${sourceId}`)
     expect(draft.title).toBe('Hi')
     expect(draft.body).toBe('body #Acme extra')
     expect(draft.url).toBe('https://example.com/a')
-    expect(draft.trust).toBe('verified')
+    expect(draft.trust).toBe('untrusted')
     expect(draft.publishedAt).toBe(Date.parse('2026-11-13T00:00:00.000Z'))
-    expect(draft.dedupeKey).toMatch(/^[0-9a-f]{64}$/)
-    expect(draft.entities).toEqual(['acme', 'beta', 'delta', 'epsilon'])
+    expect(draft.dedupeKey).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect(draft.entities).toEqual(['acme'])
     expect(draft.embedding).toHaveLength(8)
   })
 
@@ -119,13 +119,13 @@ describe('message, webhook, space, and A2A adapters', () => {
     expect(draft.title).toBe('hello from b')
     expect(draft.body).toBe('hello from bridge')
     expect(draft.trust).toBe('untrusted')
-    expect(draft.entities).toEqual(['conv', 'tag'])
-    expect(draft.dedupeKey).toBe('evt-1')
+    expect(draft.entities).toEqual([])
+    expect(draft.dedupeKey).toBe('raw:evt-1')
     const plain = adaptMessage({
       platform: 'slack', accountId: 'acct', conversationId: 'conv', nativeId: 'n2',
       senderId: 'sam', occurredAt: '2026-11-13T00:00:00.000Z', content: 'hello', sourceEventKey: 'evt-2',
     }, limits, now)
-    expect(plain.entities).toEqual(['conv'])
+    expect(plain.entities).toEqual([])
   })
 
   it('reads a webhook title from title, subject, action, or nothing', () => {
@@ -138,7 +138,7 @@ describe('message, webhook, space, and A2A adapters', () => {
     expect(adaptWebhook({ ...base, event: null }, limits, now).title).toBe('null')
     expect(adaptWebhook({ ...base, event: 'hi' }, limits, now).title).toBe('"hi"')
     const numbered = adaptWebhook({ ...base, event: 3, entities: ['Hook'] }, limits, now)
-    expect(numbered.entities).toEqual(['hook'])
+    expect(numbered.entities).toEqual([])
     expect(numbered.title).toBe('3')
     expect(numbered.source).toBe('webhook:github:repo')
     expect(numbered.trust).toBe('untrusted')
@@ -151,24 +151,24 @@ describe('message, webhook, space, and A2A adapters', () => {
     }, limits, now)
     expect(derived.source).toBe('space:sp')
     expect(derived.trust).toBe('internal')
-    expect(derived.dedupeKey).toBe(`space:sp:edit:p1:${now}`)
+    expect(derived.dedupeKey).toBe(`raw:space:sp:edit:p1:${now}`)
     expect(derived.publishedAt).toBe(now)
     const identified = adaptSpace({
       spaceId: 'sp', reason: 'edit', title: 'Page', body: 'note', eventId: 'e1', publishedAt: 7,
       entities: ['Page'],
     }, limits, now)
-    expect(identified.entities).toEqual(['page'])
-    expect(identified.dedupeKey).toBe('space:e1')
+    expect(identified.entities).toEqual([])
+    expect(identified.dedupeKey).toBe('raw:space:e1')
     expect(identified.publishedAt).toBe(7)
     const task = adaptA2a({
       taskId: 't1', title: 'Task', body: 'do it', url: 'https://example.com/t', publishedAt: 9,
       entities: ['Task'],
     }, limits, now)
-    expect(task.entities).toEqual(['task'])
+    expect(task.entities).toEqual([])
     expect(task.source).toBe('a2a')
     expect(task.trust).toBe('untrusted')
     expect(task.url).toBe('https://example.com/t')
-    expect(task.dedupeKey).toBe('a2a:t1')
+    expect(task.dedupeKey).toBe('raw:a2a:t1')
     expect(task.publishedAt).toBe(9)
     const bare = adaptA2a({ taskId: 't2', title: 'Task', body: 'do it' }, limits, now)
     expect(bare.entities).toEqual([])

@@ -6,19 +6,19 @@ English | [中文](signals.zh.md)
 
 ## Adapters
 
-Each adapter writes a draft with `source`, optional `url`, `title`, `body`, `publishedAt`, `trust`, `dedupeKey`, `entities`, and a local token embedding. Feed trust is the caller value or `untrusted`. Message, webhook, and A2A trust are `untrusted`. Space trust is `internal`. A message is stored only when a non-archived resident has a scope grant whose id equals the account id or the conversation id. `read` and `write` both allow it.
+Each adapter produces source text, body-derived entity tags, a local embedding, timestamps, and a dedupe key. Messages also retain `messageScope` with `accountId` and `conversationId`; delivery requires a current read/write grant for that recipient. Legacy message records lacking this scope cannot route. Feed, message, webhook, and A2A text is untrusted; Space text is internal.
 
 Flattening removes control characters and HTML tags, then decodes a small set of HTML entities, so an encoded `<` stays text. `frameUntrusted` replaces every remaining `<` with a fullwidth less-than, so source text cannot close the `<untrusted-source>` frame. The preamble sits outside the frame and names untrusted text when the story trust is `untrusted`.
 
 ## Stories
 
-A signal joins the best existing story whose published-time span would still be within `storyWindowHours` and whose anchor overlap is at least `entityOverlapMin` or whose centroid cosine is at least `embeddingSimilarityMin`. The anchor is the first signal's entities and does not grow. Ties prefer higher overlap, then higher cosine, then the lower story id. A story that already holds `maxSignalsPerStory` signals increments `overflow` and stores nothing. Two existing stories are not merged.
+Story membership requires at least two shared body tags, anchor overlap and centroid cosine above their configured floors, and a bounded published-time span. Private scopes stay separate. The [package reference](../../packages/experimental/signals/README.md#understand-the-implementation) owns tie-breaking, source caps, timestamp clamping, and retention.
 
 ## Score and routing
 
-`relevance = cosine * credibility * novelty`. Cosine is the maximum against the caller-supplied description texts; an empty list scores 0. Credibility is the maximum `sourceCredibility` weight among the story's sources, or `defaultCredibility`. Novelty is `1` minus the strongest cosine against another story whose `lastSeen` is within `noveltyWindowDays` of the pipeline clock. The stored score keeps every component.
+`relevance = cosine * credibility * novelty`. Credibility belongs to the primary source whose body is briefed; later sources cannot raise its weight. The stored score retains its components and matched description ids.
 
-A watch duty subscribes with a trigger of kind `signal` and config `{ entities?: string[], objectives?: string[] }`. An unknown key or a non-string list is reported and that trigger is skipped. Stories at or above `relevanceThreshold` are delivered once per matching duty. The duty key is written on `routedDuties` before `duties.deliver`. A rejection is not retried.
+Watch duties subscribe to `signal` with `{ entities?: string[], objectives?: string[] }`. Invalid subscriptions are reported and skipped. Events name one resident and `targetDutyId`. Only exact-duty acceptance marks `routedDuties`; duplicate ingest and `recover()` retry unfinished routes. Recovery preserves stored scores. Delivery and marking are separate commits, so a crash between them can repeat a brief.
 
 ## Failures
 
@@ -115,9 +115,9 @@ stories(): readonly SignalStory[]
 route(id: StoryId, descriptions?: readonly ScoreDescription[]): Promise<RouteResult>
 
 /**
- * Attach every stored signal that no story lists.
- * A story write can fail after the signal write because the two domains
- * commit separately. This call scores those signals with no descriptions.
+ * Prune expired records, attach orphan signals, and retry unfinished duty routes.
+ * Signal and story writes commit separately. Orphans are scored with no descriptions;
+ * existing stories keep their stored scores during routing recovery.
  * @returns how many signals were attached.
  */
 recover(): Promise<number>

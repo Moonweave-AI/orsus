@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.signals` turns feed items, message observations, webhook deliveries, Space events, and A2A tasks into normalized signals. Signals that share anchor entities, or whose local token embeddings are similar, join one story while their published times stay inside a 72-hour window. A story at or above the relevance threshold is delivered once to each matching watch duty as a single framed brief.
+`ctx.signals` turns feed items, messages, webhooks, Space events, and A2A tasks into stories. Clustering requires at least two shared body tags and similar local token embeddings within a 72-hour span. Each matching watch duty receives a framed brief after relevance and recipient authorization checks.
 
 ## Table of Contents
 
@@ -55,6 +55,9 @@ The plugin needs `storageDomain`, `duties`, and `residents`. Every tunable has a
 | `maxDedupeChars` | 512 |
 | `maxEntities` | 32 |
 | `maxSignalsPerStory` | 10000 |
+| `maxSignalsPerSource` | 20 |
+| `maxStories` | 1000 |
+| `maxSignals` | 10000 |
 | `maxSourceChars` | 200 |
 | `defaultCredibility` | 0.4 |
 | `sourceCredibility` | `[]` |
@@ -68,23 +71,25 @@ The plugin needs `storageDomain`, `duties`, and `residents`. Every tunable has a
 | `ingestFeed` / `ingestMessage` / `ingestWebhook` / `ingestSpace` / `ingestA2a` | Normalize one record, store it, cluster it, score the story, and deliver a trigger when the story is new to a matching watch duty. |
 | `signal` / `signals` / `story` / `stories` | Read stored rows. Signals are ordered by `publishedAt`, then id. Stories are ordered by `firstSeen`, then id. |
 | `route(id, descriptions)` | Rescore one story and deliver it to matching watch duties that have not yet received it. |
-| `recover()` | Attach every stored signal that no story lists. |
+| `recover()` | Prune expired rows, attach orphan signals, and retry unfinished routes using stored scores. |
 | `close()` | Reject later calls. The caller then closes the domains. |
 
-A message is stored only when a non-archived resident has a scope grant whose id equals the account id or the conversation id. `read` and `write` both allow it. Feed trust defaults to `untrusted`; Space trust is `internal`; message, webhook, and A2A trust are `untrusted`.
+Message storage requires a live charter grant with `read` or `write` access to its account or conversation. Every delivery rechecks that grant for the recipient; private scopes never cluster with public input or another private scope. Conversation ids are not entities. Feed, message, webhook, and A2A trust is always `untrusted`; Space trust is `internal`.
 
 Pass descriptions on ingest or `route` when relevance should compare the story with an objective, a key result, or a project. A watch duty subscribes with a trigger of kind `signal` and config `{ entities?: string[], objectives?: string[] }`. An unknown key or a non-string list is logged and that trigger is skipped.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-Signals live in domain `signal` (tables `records` and `dedupe`). Stories live in domain `signal_story` (table `records`). The two domains commit separately. The signal row is written first. If the story write fails, the call throws `SignalsAttachFailed` and `recover()` attaches the stored signal. An exact `dedupeKey` returns the existing signal and does not rescore or deliver again.
+Signals and dedupe entries live in domain `signal`; stories live in `signal_story`. Their commits are separate. A story write failure leaves an orphan signal for `recover()`. Duplicate ingest retries unfinished routes; explicit descriptions rescore the story, while omission preserves its stored score.
 
-A signal joins the best story whose published-time span would still be within `storyWindowHours` and whose anchor overlap is at least `entityOverlapMin` or whose centroid cosine is at least `embeddingSimilarityMin`. The anchor is the first signal's entities and does not grow. Ties prefer higher overlap, then higher cosine, then the lower story id. A story that already holds `maxSignalsPerStory` signals increments `overflow` and stores nothing. Two existing stories are not merged.
+Membership requires a span within `storyWindowHours`, at least two shared anchor entities, overlap at least `entityOverlapMin`, and cosine at least `embeddingSimilarityMin`. Only hashtags and mentions extracted from the flattened body become entities; caller lists cannot supply membership. The first signal fixes the anchor. Ties prefer overlap, cosine, then lower story id. Matches beyond `maxSignalsPerStory` or `maxSignalsPerSource` increment `overflow` without storage.
 
-`relevance = cosine * credibility * novelty`. Cosine is the maximum against the caller-supplied description texts; an empty list scores 0. Credibility is the maximum `sourceCredibility` weight among the story's sources, or `defaultCredibility`. Novelty is `1` minus the strongest cosine against another story whose `lastSeen` is within `noveltyWindowDays` of the pipeline clock. The stored score keeps every component.
+`relevance = cosine * credibility * novelty`. Cosine compares the centroid with description texts; an empty list scores 0. Credibility uses the first source, whose body appears in the brief, so later sources cannot increase its weight. Novelty is `1` minus the strongest cosine against another story inside `noveltyWindowDays`.
 
-The trigger payload is one framed text block from the earliest signal in the story, plus the story's entity list. Flattening strips tags and control characters. Every `<` in the source then becomes a fullwidth less-than, so the source cannot close the frame. The duty is recorded on `routedDuties` before `duties.deliver`. A rejection is not retried. Relevance below `relevanceThreshold` delivers nothing.
+The brief frames the first stored signal body and the story entity list. Flattening strips tags and control characters; `<` becomes fullwidth. Events name both the resident and `targetDutyId`. Only an exact `activated` or `coalesced` decision writes `routedDuties`, after delivery returns. Failed or rejected attempts remain retryable on duplicate ingest or recovery. Recovery preserves stored scores; delivery followed by a crash before marking may be retried with the same duty dedupe key.
+
+Before concatenation, raw UTF-16 length is bounded; code-point limits apply before flattening. Caller entities are capped by count and 128 UTF-16 units each. Webhook serialization is incremental, capped by `maxSignalChars` UTF-16 units and 64 nesting levels. Dedupe keys use disjoint `raw:` and `sha256:` namespaces (`maxDedupeChars` must be at least 71). Published times are clamped to `[max(0, now - storyWindowHours), now]`. Ingest and recovery retain stories within the larger story/novelty window and at most `maxStories`, evicting oldest stories with their signals and dedupe rows. The combined signal count never exceeds `maxSignals`, evicting whole oldest stories when needed. At most `maxStories` unattached signals survive pruning; story members remain until their story is evicted.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -104,11 +109,11 @@ A matching watch duty receives one trigger of kind `signal`. The payload is a si
 
 #### Token effect
 
-One story produces one brief per duty, including the flattened body of the earliest signal and the entity list. Later signals in that story do not add another brief. The raw source text is not copied into the trigger.
+One story produces one brief per duty, including the flattened body of the first stored signal and the entity list. Later signals in that story do not add another brief. The raw source text is not copied into the trigger.
 
 #### KV Cache effect
 
-A delivery appends one trigger to the duty path. Ingest does not rewrite earlier Session history. A duplicate dedupe key does not deliver again.
+A delivery appends one trigger to the duty path. Ingest does not rewrite earlier Session history. A duplicate with an accepted route does not deliver again; unfinished routes remain retryable.
 
 ## Known Limitations and Deferred Work
 
@@ -121,11 +126,11 @@ A delivery appends one trigger to the duty path. Ingest does not rewrite earlier
 - Message permission matches a charter scope id to the account id or the conversation id.
 - Space and A2A inputs are normalized records, not protocol clients.
 - The signal commit and the story commit are separate. `recover()` attaches a signal whose story write did not finish.
-- The model brief is the earliest signal's flattened body plus the entity list, not a synthesis of every source.
+- The model brief is the first stored signal's flattened body plus the entity list, not a synthesis of every source.
 - Online clustering does not merge two stories that already exist.
 - Past `maxSignalsPerStory`, a further match increments `overflow` and is not stored.
-- A resolved or rejected delivery is not retried. `routedDuties` is written before `deliver`.
-- A duplicate ingest does not rescore the story. Call `route()` to rescore.
+- Delivery and route marking are separate commits; recovery can repeat a delivery after a crash. Duty cooldown dedupe limits repeats but does not guarantee exactly-once delivery.
+- The reduction fixture is a small curated release-watch feed of recorded public excerpts with editorial body tags, not a general-feed accuracy estimate.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -1941,6 +1941,12 @@ export interface Config {
   maxEntities: number
   /** Most signal ids stored on one story. Further matches increment `overflow` and are not stored. */
   maxSignalsPerStory: number
+  /** Maximum records from one source in a story. */
+  maxSignalsPerSource: number
+  /** Maximum retained stories; oldest stories are evicted with their signals. */
+  maxStories: number
+  /** Maximum stored signals, including unattached records. */
+  maxSignals: number
   /** Source string cap, in code points. */
   maxSourceChars: number
   /** Credibility used when `sourceCredibility` has no row for a source. */

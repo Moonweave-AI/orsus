@@ -57,7 +57,9 @@ export interface TriggerEvent {
   readonly occurredAt: Date
   /** Message blocks carried by this trigger event. */
   readonly payload: readonly ContentBlock[]
-  /** Optional explicit recipient residents; when omitted, routed by subscriptions and duties. */
+  /** Exact duty to evaluate. Requires exactly one explicit resident target; other duties are excluded. */
+  readonly targetDutyId?: DutyId
+  /** Optional explicit recipient residents; omission routes by subscriptions and duties. */
   readonly targets?: readonly ResidentId[] | undefined
   /** Optional hint used when deriving thread topic keys. */
   readonly topicHint?: string | undefined

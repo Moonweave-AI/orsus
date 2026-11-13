@@ -51,13 +51,14 @@ export function adaptFeed(input: FeedSignalInput, limits: NormalizeLimits, now: 
   const publishedAt = epochOf(input.publishedAt, now)
   const summary = input.summary ?? ''
   const content = input.contentText ?? ''
+  checkSize(input.title.length + summary.length + content.length + 2, 2 * limits.maxSignalChars)
   return draft({
     source: `feed:${sourceId}`,
     ...(url === undefined ? {} : { url }),
     title: input.title,
     body: `${summary} ${content}`.trim(),
     publishedAt,
-    trust: input.trust ?? 'untrusted',
+    trust: 'untrusted',
     dedupeKey: boundedKey(`feed:${sourceId}:${itemId}`, limits.maxDedupeChars),
     entities: input.entities ?? [],
     limits,
@@ -86,7 +87,8 @@ export function adaptMessage(input: MessageSignalInput, limits: NormalizeLimits,
     publishedAt,
     trust: 'untrusted',
     dedupeKey: boundedKey(key, limits.maxDedupeChars),
-    entities: [...(input.entities ?? []), conversationId],
+    entities: input.entities ?? [],
+    messageScope: { accountId, conversationId },
     limits,
   })
 }
@@ -106,7 +108,7 @@ export function adaptWebhook(input: WebhookSignalInput, limits: NormalizeLimits,
   return draft({
     source: `webhook:${kind}:${source}`,
     title: eventTitle(input.event),
-    body: JSON.stringify(input.event),
+    body: boundedJson(input.event, limits.maxSignalChars),
     publishedAt,
     trust: 'untrusted',
     dedupeKey: boundedKey(`webhook:${kind}:${source}:${deliveryId}`, limits.maxDedupeChars),
@@ -178,9 +180,13 @@ interface DraftParts {
   readonly dedupeKey: string
   readonly entities: readonly string[]
   readonly limits: NormalizeLimits
+  readonly messageScope?: { readonly accountId: string; readonly conversationId: string }
 }
 
 function draft(parts: DraftParts): SignalDraft {
+  checkSize(parts.title.length + parts.body.length + 1, 2 * parts.limits.maxSignalChars)
+  if (parts.entities.length > parts.limits.maxEntities) throw new SignalsInvalid('too many entities')
+  normalizeEntities(parts.entities, parts.limits.maxEntities)
   const raw = `${parts.title}\n${parts.body}`
   const chars = textLength(raw)
   if (chars > parts.limits.maxSignalChars) throw new SignalsPayloadTooLarge(chars, parts.limits.maxSignalChars)
@@ -188,11 +194,12 @@ function draft(parts: DraftParts): SignalDraft {
   const body = flattenText(parts.body, parts.limits.maxBodyChars)
   if (title.length === 0 && body.length === 0) throw new SignalsInvalid('signal text is empty')
   const entities = normalizeEntities(
-    [...parts.entities, ...extractEntities(`${title} ${body}`)],
+    extractEntities(body),
     parts.limits.maxEntities,
   )
   return {
     source: parts.source,
+    ...(parts.messageScope === undefined ? {} : { messageScope: parts.messageScope }),
     ...(parts.url === undefined ? {} : { url: parts.url }),
     title: title.length === 0 ? body.slice(0, parts.limits.maxTitleChars) : title,
     body,
@@ -205,6 +212,7 @@ function draft(parts: DraftParts): SignalDraft {
 }
 
 function token(value: string, label: string, max: number): string {
+  checkSize(value.length, 2 * max)
   // Control characters are rejected on the raw value, including a newline that trim would drop.
   if (CONTROL_TEST.test(value)) throw new SignalsInvalid(`${label} contains a control character`)
   const trimmed = value.trim()
@@ -213,7 +221,7 @@ function token(value: string, label: string, max: number): string {
   return trimmed
 }
 
-const CONTROL_TEST = /[\u0000-\u001F\u007F]/
+const CONTROL_TEST = /[\u0000-\u001F\u007F\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/
 
 function optionalUrl(value: string | undefined, max: number): string | undefined {
   if (value === undefined) return undefined
@@ -245,4 +253,51 @@ function eventTitle(event: JsonValue): string {
   if (typeof event.subject === 'string') return event.subject
   if (typeof event.action === 'string') return event.action
   return ''
+}
+
+function checkSize(size: number, max: number): void {
+  if (size > max) throw new SignalsPayloadTooLarge(size, max)
+}
+
+function boundedJson(value: JsonValue, max: number): string {
+  const chunks: string[] = []
+  let size = 0
+  function append(text: string): void {
+    size += text.length
+    checkSize(size, max)
+    chunks.push(text)
+  }
+  function visit(item: JsonValue, depth: number): void {
+    if (depth > 64) throw new SignalsInvalid('webhook JSON nesting exceeds 64')
+    if (typeof item === 'string') {
+      checkSize(item.length, max - size)
+      append(JSON.stringify(item))
+    } else if (item === null || typeof item !== 'object') {
+      append(JSON.stringify(item))
+    } else if (Array.isArray(item)) {
+      append('[')
+      let separator = ''
+      for (const child of item) {
+        append(separator)
+        visit(child, depth + 1)
+        separator = ','
+      }
+      append(']')
+    } else {
+      append('{')
+      let separator = ''
+      for (const key in item) {
+        if (!Object.hasOwn(item, key)) continue
+        append(separator)
+        checkSize(key.length, max - size)
+        append(JSON.stringify(key))
+        append(':')
+        visit(item[key] as JsonValue, depth + 1)
+        separator = ','
+      }
+      append('}')
+    }
+  }
+  visit(value, 0)
+  return chunks.join('')
 }

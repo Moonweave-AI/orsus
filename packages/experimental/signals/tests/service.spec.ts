@@ -15,7 +15,7 @@ afterEach(async () => {
 })
 
 const HOUR = 3_600_000
-const phrase = 'Acme storage release Acme shipped the storage release'
+const phrase = 'Acme storage release Acme shipped the storage release #acme #storage'
 
 function textOf(event: TriggerEvent | undefined): string {
   const block = event?.payload[0]
@@ -39,8 +39,8 @@ function distinctTitle(base: string): string {
 
 describe('ingest', () => {
   it('stores a feed item, sorts by time, and treats a repeated dedupe key as a duplicate', async () => {
-    const h = await boot({ config: { embeddingSimilarityMin: 1 } })
-    const created = await h.signals.ingestFeed(feed('a', { publishedAt: 200 }))
+    const h = await boot({ start: new Date(200 + 72 * HOUR + 1), config: { embeddingSimilarityMin: 1 } })
+    const created = await h.signals.ingestFeed(feed('a', { publishedAt: 201 }))
     expect(created.disposition).toBe('created')
     expect(created.score.credibility).toBe(0.4)
     expect(created.score.novelty).toBe(1)
@@ -48,48 +48,51 @@ describe('ingest', () => {
     expect(h.signals.signal(signalId(created))?.source).toBe('feed:alpha')
     expect(h.signals.signal(SignalId('missing'))).toBeUndefined()
     expect(h.signals.story(StoryId('missing'))).toBeUndefined()
-    const duplicate = await h.signals.ingestFeed(feed('a', { publishedAt: 200 }))
+    const duplicate = await h.signals.ingestFeed(feed('a', { publishedAt: 201 }))
     expect(duplicate.disposition).toBe('duplicate')
     expect(duplicate.signal?.id).toBe(signalId(created))
     const other = distinctTitle(phrase)
     await h.signals.ingestFeed(feed('b', {
-      title: other, summary: other, entities: ['beta'], publishedAt: 200,
+      title: other, summary: other, entities: ['beta'], publishedAt: 201,
     }))
     await h.signals.ingestFeed(feed('c', { publishedAt: 200 + 72 * HOUR + 1 }))
     const signals = h.signals.signals()
-    expect(signals.map(item => item.publishedAt)).toEqual([200, 200, 200 + 72 * HOUR + 1])
+    expect(signals.map(item => item.publishedAt)).toEqual([201, 201, 200 + 72 * HOUR + 1])
     expect(signals[0]?.id.localeCompare(signals[1]?.id ?? '')).toBeLessThanOrEqual(0)
     const stories = h.signals.stories()
-    expect(stories).toHaveLength(3)
+    expect(stories).toHaveLength(2)
     expect(stories[0]?.firstSeen).toBe(stories[1]?.firstSeen)
-    expect((stories[2]?.firstSeen ?? 0) > (stories[0]?.firstSeen ?? 0)).toBe(true)
+    expect(stories[1]?.firstSeen).toBe(201)
     expect(await h.signals.recover()).toBe(0)
     await expect(h.signals.route(StoryId('missing'))).rejects.toBeInstanceOf(SignalsNotFound)
   })
 
   it('joins inside the window and leaves a later item in a new story', async () => {
-    const h = await boot()
-    const start = 1_000
+    const clock = movableClock(300_000_000)
+    const h = await boot({ clock })
+    const start = 300_000_000 - 72 * HOUR
     await h.signals.ingestFeed(feed('a', { publishedAt: start }))
     const joined = await h.signals.ingestFeed(feed('b', { publishedAt: start + 72 * HOUR }))
     expect(joined.disposition).toBe('clustered')
     expect(joined.story.signals).toHaveLength(2)
     expect(joined.story.embeddingCount).toBe(2)
+    clock.set(300_000_001)
     await h.signals.ingestFeed(feed('c', { publishedAt: start + 72 * HOUR + 1 }))
     expect(h.signals.stories()).toHaveLength(2)
     expect(h.signals.signals()).toHaveLength(3)
   })
 
-  it('joins on the embedding when the item has no entities', async () => {
+  it('keeps identical text separate when it has no body tags', async () => {
     const h = await boot()
     await h.signals.ingestFeed(feed('a', { entities: [], title: 'quartz', summary: 'quartz' }))
     const joined = await h.signals.ingestFeed(feed('b', { entities: [], title: 'quartz', summary: 'quartz' }))
-    expect(joined.disposition).toBe('clustered')
-    expect(h.signals.stories()).toHaveLength(1)
+    expect(joined.disposition).toBe('created')
+    expect(h.signals.stories()).toHaveLength(2)
   })
 
-  it('keeps the anchor, the stronger credibility, and the weaker trust', async () => {
+  it('keeps primary credibility and untrusted feed status', async () => {
     const h = await boot({
+      start: new Date(1000),
       config: {
         relevanceThreshold: 1,
         sourceCredibility: [
@@ -106,13 +109,13 @@ describe('ingest', () => {
     expect(again.disposition).toBe('clustered')
     expect(again.story.firstSeen).toBe(500)
     expect(again.story.lastSeen).toBe(1_000)
-    expect(again.story.anchorEntities).toEqual(['acme'])
-    expect(again.story.entities).toEqual(['acme', 'beta'])
+    expect(again.story.anchorEntities).toEqual(['acme', 'storage'])
+    expect(again.story.entities).toEqual(['acme', 'storage'])
     expect(again.story.sources).toEqual(['feed:alpha', 'feed:beta'])
     expect(again.story.trust).toBe('untrusted')
     expect(again.story.embeddingCount).toBe(3)
-    expect(again.story.score.credibility).toBe(0.9)
-    expect(again.story.score.credibilitySource).toBe('feed:beta')
+    expect(again.story.score.credibility).toBe(0.2)
+    expect(again.story.score.credibilitySource).toBe('feed:alpha')
     expect(joined.story.id).toBe(again.story.id)
   })
 
@@ -151,7 +154,7 @@ describe('ingest', () => {
     const stored = await allowed.signals.ingestMessage(message)
     expect(stored.signal?.source).toBe('messages:slack:acct')
     expect(stored.signal?.trust).toBe('untrusted')
-    expect(stored.signal?.entities).toContain('conv')
+    expect(stored.signal?.entities).not.toContain('conv')
   })
 
   it('ingests webhook, Space, and A2A records', async () => {
@@ -168,7 +171,7 @@ describe('ingest', () => {
     expect(task.signal?.source).toBe('a2a')
     expect(task.signal?.trust).toBe('untrusted')
     const space = await h.signals.ingestSpace({
-      spaceId: 'sp', reason: 'edit', title: 'Page', body: 'note', entities: ['space'], eventId: 'e1',
+      spaceId: 'sp', reason: 'edit', title: 'Page', body: 'note #space', entities: ['space'], eventId: 'e1',
     })
     expect(space.signal?.trust).toBe('internal')
     expect(space.story.trust).toBe('internal')
@@ -244,7 +247,7 @@ describe('routing', () => {
     expect(reported.message).toContain('was ignored')
   })
 
-  it('marks a duty before delivery and does not retry a rejection', async () => {
+  it('leaves failed deliveries unmarked and retries them', async () => {
     const h = await boot({
       config: { relevanceThreshold: 0 },
       residents: [
@@ -259,10 +262,10 @@ describe('routing', () => {
     const created = await h.signals.ingestFeed(feed('a'))
     expect(created.routed).toEqual([])
     expect(created.routeFailures.map(failure => failure.message)).toEqual(['down', 'story write failed'])
-    expect(created.story.routedDuties).toHaveLength(2)
+    expect(created.story.routedDuties).toHaveLength(0)
     const again = await h.signals.ingestFeed(feed('b'))
-    expect(again.routeFailures).toEqual([])
-    expect(h.events).toHaveLength(2)
+    expect(again.routeFailures).toHaveLength(2)
+    expect(h.events).toHaveLength(4)
   })
 })
 
@@ -346,7 +349,7 @@ describe('failures', () => {
     await expect(h.signals.ingestFeed(feed('a'))).rejects.toThrow(/has no signal/)
   })
 
-  it('replaces a centroid whose width no longer matches', async () => {
+  it('starts a new story when centroid width no longer matches', async () => {
     const h = await boot()
     const created = await h.signals.ingestFeed(feed('a'))
     await openDomain(h.ctx, 'signal_story').table('records').put(created.story.id, {

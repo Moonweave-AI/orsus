@@ -9,8 +9,8 @@
   en: a5c058f0e5b40b95
   zh: 1daf39d73f118d0c
 /moonweaveai-dsh-experimental-signals/summary:
-  en: cb4850405b9f8c21
-  zh: 2796eb5585f722e1
+  en: a296f11c73b2ff94
+  zh: 2714f5027d14ea8c
 /moonweaveai-dsh-experimental-signals/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -21,14 +21,14 @@
   en: 53c8c82a0c49b7fe
   zh: e035e03843b3ba1a
 /moonweaveai-dsh-experimental-signals/use-this-package/minimal-configuration:
-  en: 6917bfb01f3deed3
-  zh: 42dd9085c41974ad
+  en: 6d2cb7f45164f81e
+  zh: 9e16e2e122146b14
 /moonweaveai-dsh-experimental-signals/use-this-package/using-the-service:
-  en: ba81781431c8b6ac
-  zh: a1545b6307d52e65
+  en: f461216e5bc098d5
+  zh: ba81f4ea5e1222c8
 /moonweaveai-dsh-experimental-signals/understand-the-implementation:
-  en: 1df316da051bef74
-  zh: e21d749cbb69c3b1
+  en: d06d0476d1b3b348
+  zh: 695aabff92200532
 /moonweaveai-dsh-experimental-signals/further-exploration:
   en: d77d6c02ad5084f4
   zh: 5d86073c61f63222
@@ -42,14 +42,14 @@
   en: 6ec3883ba92bd45f
   zh: 209d4023f4fe9a81
 /moonweaveai-dsh-experimental-signals/model-experience/signal-brief/token-effect:
-  en: a81e28c4bf6aeb65
-  zh: 2aff24f841caf49e
+  en: e3266c67dfba2e6e
+  zh: eda4d89846ccde5f
 /moonweaveai-dsh-experimental-signals/model-experience/signal-brief/kv-cache-effect:
-  en: a9be0ad749887e97
-  zh: 6c3b1a99de9b47e4
+  en: 8a4636c74f0c5ccd
+  zh: e5374d832259eca4
 /moonweaveai-dsh-experimental-signals/known-limitations-and-deferred-work:
-  en: bcdee02bbee57cf2
-  zh: 6c561e13b18b3584
+  en: 82e53a413379f574
+  zh: 2e1cb5b8f3c7251d
 /moonweaveai-dsh-experimental-signals/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

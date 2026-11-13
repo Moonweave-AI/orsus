@@ -8,7 +8,7 @@ function story(id: string, extra: Partial<ClusterStory> = {}): ClusterStory {
     id,
     firstSeen: 0,
     lastSeen: 0,
-    anchorEntities: ['acme'],
+    anchorEntities: ['acme', 'beta', 'gamma'],
     embedding: [1, 0],
     ...extra,
   }
@@ -25,7 +25,7 @@ describe('story membership', () => {
   })
 
   it('picks the highest overlap, then cosine, then the lowest id', () => {
-    const signal = { publishedAt: 0, entities: ['acme', 'beta'], embedding: [1, 0] }
+    const signal = { publishedAt: 0, entities: ['acme', 'beta', 'gamma'], embedding: [1, 0] }
     expect(selectStory(signal, [], config)).toBeUndefined()
     expect(selectStory({ ...signal, publishedAt: 101 }, [story('a')], config)).toBeUndefined()
     expect(selectStory(
@@ -34,8 +34,8 @@ describe('story membership', () => {
       config,
     )).toBeUndefined()
     expect(selectStory(signal, [story('only')], config)?.id).toBe('only')
-    const partial = story('partial', { anchorEntities: ['acme', 'other'], embedding: [1, 0] })
-    const full = story('full', { anchorEntities: ['acme', 'beta'], embedding: [0, 1] })
+    const partial = story('partial', { anchorEntities: ['acme', 'beta', 'other'], embedding: [1, 0] })
+    const full = story('full', { anchorEntities: ['acme', 'beta', 'gamma'], embedding: [1, 0] })
     expect(selectStory(signal, [partial, full], config)?.id).toBe('full')
     const far = story('far', { embedding: [1, 1] })
     const near = story('near', { embedding: [1, 0] })

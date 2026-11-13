@@ -50,6 +50,12 @@ export interface SignalsEngineOptions {
   readonly entityOverlapMin: number
   readonly embeddingSimilarityMin: number
   readonly maxSignalsPerStory: number
+  /** Maximum records from one source in a story. */
+  readonly maxSignalsPerSource: number
+  /** Maximum retained stories; oldest stories are evicted with their signals. */
+  readonly maxStories: number
+  /** Maximum stored signals, including unattached records. */
+  readonly maxSignals: number
   readonly defaultCredibility: number
   readonly sourceCredibility: readonly { readonly source: string; readonly weight: number }[]
   /**
@@ -146,12 +152,14 @@ export class SignalsEngine implements SignalsService {
   /** @inheritDoc */
   recover(): Promise<number> {
     return this.enqueue(async () => {
+      await this.prune()
       let attached = 0
       for (const [, signal] of [...this.signalDomain.table('records').entries()]) {
         if (this.storyContaining(signal.id) !== undefined) continue
         await this.attachExisting(signal, [])
         attached += 1
       }
+      for (const story of this.storyList()) await this.routeStory(story, [], true)
       return attached
     })
   }
@@ -178,17 +186,22 @@ export class SignalsEngine implements SignalsService {
   }
 
   private async accept(draft: SignalDraft, descriptions: readonly ScoreDescription[]): Promise<IngestResult> {
+    await this.prune()
+    draft = { ...draft, publishedAt: Math.max(0, this.now() - this.options.storyWindowMs, Math.min(this.now(), draft.publishedAt)) }
     const existing = this.signalDomain.table('dedupe').get(draft.dedupeKey)
     if (existing !== undefined) return this.finishExisting(existing.signalId, descriptions)
+    await this.prune(this.options.maxStories, 1)
     const signalId = SignalId(this.mint('sig-'))
     if (this.signalDomain.table('records').get(signalId) !== undefined) {
       throw new SignalsInvalid(`id '${signalId}' is already a signal`)
     }
-    const match = selectStory(draft, this.storyList(), this.clusterConfig())
-    if (match !== undefined && match.signals.length >= this.options.maxSignalsPerStory) {
+    const match = selectStory(draft, this.compatibleStories(draft), this.clusterConfig())
+    if (match !== undefined && (match.signals.length >= this.options.maxSignalsPerStory
+      || this.sourceCount(match, draft.source) >= this.options.maxSignalsPerSource)) {
       const story = await this.bumpOverflow(match.id)
       return { story, disposition: 'suppressed', score: story.score, routed: [], routeFailures: [] }
     }
+    if (match === undefined) await this.prune(this.options.maxStories - 1)
     const storyId = this.storyIdFor(match)
     const record: SignalRecord = { ...draft, id: signalId, receivedAt: this.now() }
     await this.signalDomain.transaction((tx) => {
@@ -209,13 +222,24 @@ export class SignalsEngine implements SignalsService {
     if (signal === undefined) throw new SignalsInvalid(`dedupe entry '${signalId}' has no signal`)
     const story = this.storyContaining(signal.id)
     if (story !== undefined) {
-      return { signal, story, disposition: 'duplicate', score: story.score, routed: [], routeFailures: [] }
+      const result = await this.routeStory(story, descriptions, descriptions.length === 0)
+      return { signal, ...result, disposition: 'duplicate' }
     }
     return this.attachExisting(signal, descriptions)
   }
 
   private async attachExisting(signal: SignalRecord, descriptions: readonly ScoreDescription[]): Promise<IngestResult> {
-    const match = selectStory(signal, this.storyList(), this.clusterConfig())
+    const match = selectStory(signal, this.compatibleStories(signal), this.clusterConfig())
+    if (match !== undefined && (match.signals.length >= this.options.maxSignalsPerStory
+      || this.sourceCount(match, signal.source) >= this.options.maxSignalsPerSource)) {
+      const story = await this.bumpOverflow(match.id)
+      await this.signalDomain.transaction((tx) => {
+        tx.table('records').delete(signal.id)
+        tx.table('dedupe').delete(signal.dedupeKey)
+      })
+      return { story, disposition: 'suppressed', score: story.score, routed: [], routeFailures: [] }
+    }
+    if (match === undefined) await this.prune(this.options.maxStories - 1)
     return this.attach(signal, this.storyIdFor(match), match !== undefined, descriptions, 'clustered')
   }
 
@@ -273,8 +297,7 @@ export class SignalsEngine implements SignalsService {
   }
 
   private joinedStory(current: SignalStory, record: SignalRecord, descriptions: readonly ScoreDescription[]): SignalStory {
-    const sameWidth = current.embedding.length === record.embedding.length
-    const embedding = blendEmbeddings(current.embedding, sameWidth ? current.embeddingCount : 0, record.embedding)
+    const embedding = blendEmbeddings(current.embedding, current.embeddingCount, record.embedding)
     const sources = current.sources.includes(record.source) ? current.sources : [...current.sources, record.source]
     return {
       ...current,
@@ -283,15 +306,17 @@ export class SignalsEngine implements SignalsService {
       lastSeen: Math.max(current.lastSeen, record.publishedAt),
       entities: normalizeEntities([...current.entities, ...record.entities], this.options.limits.maxEntities),
       embedding,
-      embeddingCount: sameWidth ? current.embeddingCount + 1 : 1,
+      embeddingCount: current.embeddingCount + 1,
       trust: weakerTrust(current.trust, record.trust),
       sources,
       score: this.scoreFor(current.id, embedding, sources, descriptions),
     }
   }
 
-  private async routeStory(story: SignalStory, descriptions: readonly ScoreDescription[]): Promise<RouteResult> {
-    const score = this.scoreFor(story.id, story.embedding, story.sources, descriptions)
+  private async routeStory(
+    story: SignalStory, descriptions: readonly ScoreDescription[], preserveScore = false,
+  ): Promise<RouteResult> {
+    const score = preserveScore ? story.score : this.scoreFor(story.id, story.embedding, story.sources, descriptions)
     let saved = await this.putStory({ ...story, score })
     const scan = scanSubscriptions(this.options.residents.list())
     for (const item of scan.invalid) {
@@ -302,15 +327,14 @@ export class SignalsEngine implements SignalsService {
     if (score.relevance < this.options.relevanceThreshold) {
       return { story: saved, score, routed: [], routeFailures: [] }
     }
+    const text = this.brief(saved)
     const fresh = scan.subscriptions.filter((subscription) => {
       const key = dutyKey(subscription.residentId, subscription.dutyId)
-      return !saved.routedDuties.includes(key)
+      return this.canReadStory(subscription.residentId, saved)
+        && !saved.routedDuties.includes(key)
         && subscriptionMatches(subscription, saved.entities, score.matchedDescriptionIds)
     })
     if (fresh.length === 0) return { story: saved, score, routed: [], routeFailures: [] }
-    const text = this.brief(saved)
-    const keys = fresh.map(subscription => dutyKey(subscription.residentId, subscription.dutyId))
-    saved = await this.putStory({ ...saved, routedDuties: [...saved.routedDuties, ...keys] })
     const routed: RouteReceipt[] = []
     const routeFailures: RouteFailure[] = []
     for (const subscription of fresh) {
@@ -325,8 +349,15 @@ export class SignalsEngine implements SignalsService {
           occurredAt: new Date(saved.lastSeen),
           payload: [{ type: 'text', text }],
           targets: [subscription.residentId],
+          targetDutyId: subscription.dutyId,
           topicHint: saved.id,
         })
+        if ((decision.decision === 'activated' || decision.decision === 'coalesced')
+          && decision.residentId === subscription.residentId && decision.dutyId === subscription.dutyId) {
+          saved = await this.putStory({
+            ...saved, routedDuties: [...saved.routedDuties, dutyKey(subscription.residentId, subscription.dutyId)],
+          })
+        }
         routed.push({
           residentId: subscription.residentId,
           dutyId: subscription.dutyId,
@@ -376,6 +407,65 @@ export class SignalsEngine implements SignalsService {
       dimensions: this.options.limits.embeddingDimensions,
       similarityMin: this.options.embeddingSimilarityMin,
       credibilityOf: source => this.credibility(source),
+    })
+  }
+
+  private sourceCount(story: SignalStory, source: string): number {
+    return story.signals.filter(id => this.signalDomain.table('records').get(id)?.source === source).length
+  }
+
+  private compatibleStories(signal: SignalDraft): SignalStory[] {
+    return this.storyList().filter(story => story.signals.every((id) => {
+      const member = this.signalDomain.table('records').get(id)
+      return member !== undefined && JSON.stringify(member.messageScope) === JSON.stringify(signal.messageScope)
+        && member.source.startsWith('messages:') === signal.source.startsWith('messages:')
+    }))
+  }
+
+  private canReadStory(residentId: string, story: SignalStory): boolean {
+    return story.signals.every((id) => {
+      const signal = this.signalDomain.table('records').get(id)
+      if (signal === undefined) return false
+      if (!signal.source.startsWith('messages:')) return true
+      if (signal.messageScope === undefined) return false
+      return messageAllowed(signal.messageScope, this.options.residents.list().filter(item => item.id === residentId))
+    })
+  }
+
+  private async prune(cap = this.options.maxStories, reserveSignals = 0): Promise<void> {
+    const cutoff = this.now() - Math.max(this.options.storyWindowMs, this.options.noveltyWindowMs)
+    const stories = this.storyList()
+    const keep = stories.filter(story => story.lastSeen >= cutoff).slice(-Math.max(1, cap))
+    const retained = cap === 0 ? [] : keep
+    let memberCount = retained.reduce((count, story) => count + story.signals.length, 0)
+    let evicted = 0
+    for (const story of retained) {
+      if (memberCount + reserveSignals <= this.options.maxSignals) break
+      memberCount -= story.signals.length
+      evicted += 1
+    }
+    retained.splice(0, evicted)
+    const ids = new Set(retained.map(story => story.id))
+    const removedSignals = new Set<SignalId>()
+    if (stories.some(story => !ids.has(story.id))) await this.storyDomain.transaction((tx) => {
+      for (const story of stories) {
+        if (ids.has(story.id)) continue
+        tx.table('records').delete(story.id)
+        for (const id of story.signals) removedSignals.add(id)
+      }
+    })
+    const records = [...this.signalDomain.table('records').entries()]
+    const attached = new Set(retained.flatMap(story => story.signals))
+    const orphans = records.filter(([id]) => !attached.has(id) && !removedSignals.has(id))
+    const orphanCap = Math.min(this.options.maxStories, this.options.maxSignals - memberCount - reserveSignals)
+    const excess = new Set(orphans.slice(0, Math.max(0, orphans.length - orphanCap)).map(([id]) => id))
+    if (removedSignals.size > 0 || excess.size > 0
+      || orphans.some(([, signal]) => signal.receivedAt < cutoff)) await this.signalDomain.transaction((tx) => {
+      for (const [id, signal] of records) {
+        if (attached.has(id) || (!removedSignals.has(id) && !excess.has(id) && signal.receivedAt >= cutoff)) continue
+        tx.table('records').delete(id)
+        tx.table('dedupe').delete(signal.dedupeKey)
+      }
     })
   }
 

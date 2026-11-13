@@ -71,9 +71,9 @@ export interface FeedSignalInput {
   readonly publishedAt?: string | number
   readonly summary?: string
   readonly contentText?: string
-  /** Omission stores `untrusted`. */
+  /** Ignored: feed content is always untrusted. */
   readonly trust?: TriggerTrust
-  /** Caller tags. Hashtags and mentions in the text are added. */
+  /** Validated for size; only body hashtags and mentions become entities. */
   readonly entities?: readonly string[]
 }
 
@@ -133,6 +133,8 @@ export interface A2aSignalInput {
 
 /** Normalized signal fields before an id is assigned. */
 export interface SignalDraft {
+  /** Message authorization scope; absent on other sources. Missing scope on messages denies delivery. */
+  readonly messageScope?: { readonly accountId: string; readonly conversationId: string }
   readonly source: string
   readonly url?: string
   readonly title: string
@@ -146,6 +148,8 @@ export interface SignalDraft {
 
 /** One stored signal in domain `signal`. */
 export interface SignalRecord {
+  /** Required for message delivery; legacy message records without it cannot route. */
+  readonly messageScope?: { readonly accountId: string; readonly conversationId: string }
   readonly id: SignalId
   readonly source: string
   readonly url?: string
@@ -171,7 +175,7 @@ export interface StoredScore {
   readonly cosine: number
   readonly credibility: number
   readonly novelty: number
-  /** Source whose credibility weight was the maximum on the story. */
+  /** Primary source whose body appears in the brief. */
   readonly credibilitySource: string
   /** Description ids that achieved the max cosine, plus any at least the similarity floor. */
   readonly matchedDescriptionIds: readonly string[]
@@ -324,9 +328,9 @@ export interface SignalsService {
   route(id: StoryId, descriptions?: readonly ScoreDescription[]): Promise<RouteResult>
 
   /**
-   * Attach every stored signal that no story lists.
-   * A story write can fail after the signal write because the two domains
-   * commit separately. This call scores those signals with no descriptions.
+   * Prune expired records, attach orphan signals, and retry unfinished duty routes.
+   * Signal and story writes commit separately. Orphans are scored with no descriptions;
+   * existing stories keep their stored scores during routing recovery.
    * @returns how many signals were attached.
    */
   recover(): Promise<number>

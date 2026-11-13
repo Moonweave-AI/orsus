@@ -4654,7 +4654,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'recover(): Promise<number>',
-        description: 'Attach every stored signal that no story lists. A story write can fail after the signal write because the two domains commit separately. This call scores those signals with no descriptions.',
+        description: 'Prune expired records, attach orphan signals, and retry unfinished duty routes. Signal and story writes commit separately. Orphans are scored with no descriptions; existing stories keep their stored scores during routing recovery.',
         parameters: [],
         returns: 'how many signals were attached.',
       },
@@ -13653,7 +13653,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SignalRecord',
-    declaration: 'export interface SignalRecord {\n    readonly id: SignalId;\n    readonly source: string;\n    readonly url?: string;\n    readonly title: string;\n    readonly body: string;\n    readonly publishedAt: number;\n    readonly trust: TriggerTrust;\n    readonly dedupeKey: string;\n    readonly entities: readonly string[];\n    readonly embedding: readonly number[];\n    readonly receivedAt: number;\n}',
+    declaration: 'export interface SignalRecord {\n    readonly messageScope?: {\n        readonly accountId: string;\n        readonly conversationId: string;\n    };\n    readonly id: SignalId;\n    readonly source: string;\n    readonly url?: string;\n    readonly title: string;\n    readonly body: string;\n    readonly publishedAt: number;\n    readonly trust: TriggerTrust;\n    readonly dedupeKey: string;\n    readonly entities: readonly string[];\n    readonly embedding: readonly number[];\n    readonly receivedAt: number;\n}',
   },
   {
     name: 'SignalStory',

@@ -10,12 +10,12 @@ import { SignalId, StoryId } from './types.ts'
 import type { DedupeRow, SignalRecord, SignalStory, StoredScore } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
-const unit = z.number().finite().min(0).max(1)
+const unit = z.number().min(0).max(1)
 const signalId = z.string().min(1).transform(value => SignalId(value))
 const storyId = z.string().min(1).transform(value => StoryId(value))
 const trust = z.enum(['verified', 'internal', 'untrusted'])
-const embedding = z.array(z.number().finite()).min(1).max(512)
-const entities = z.array(z.string().min(1)).max(128)
+const embedding = z.array(z.number()).min(1).max(512)
+const entities = z.array(z.string().min(1).max(128)).max(128)
 
 /** Schema of a stored {@link StoredScore}. */
 export const storedScoreSchema: z.ZodType<StoredScore> = z.object({
@@ -32,6 +32,7 @@ export const storedScoreSchema: z.ZodType<StoredScore> = z.object({
 export const signalSchema: z.ZodType<SignalRecord> = z.object({
   id: signalId,
   source: z.string().min(1).max(500),
+  messageScope: z.object({ accountId: z.string().max(500), conversationId: z.string().max(500) }).optional(),
   url: z.string().min(1).max(8000).optional(),
   title: z.string().max(1000),
   body: z.string().max(100_000),
@@ -41,7 +42,8 @@ export const signalSchema: z.ZodType<SignalRecord> = z.object({
   entities,
   embedding,
   receivedAt: epochMs,
-}).transform(({ url, ...record }) => ({
+}).transform(({ url, messageScope, ...record }) => ({
+  ...(messageScope === undefined ? {} : { messageScope }),
   ...record,
   ...(url === undefined ? {} : { url }),
 }))

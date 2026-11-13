@@ -98,7 +98,7 @@ Duty also exports the check that decides whether an item from a resident reaches
 ### Admission Pipeline Stages
 
 1. **Normalize:** Events with missing or invalid fields drop with `invalid-event`.
-2. **Route:** Events match explicit targets, or all non-archived residents, by duty trigger kind. Only the first candidate is evaluated.
+2. **Route:** Events match explicit targets, or all non-archived residents, by duty trigger kind. Only the first candidate is evaluated. `targetDutyId` requires exactly one explicit resident in `targets` and restricts admission to that duty. A missing or nonmatching duty returns `no-route`; there is no fallback to another duty.
 3. **Rule Filter:** Applies deduplication, cooldown, quiet hours (deferred to the window end), and duty and global daily activation caps.
 4. **Triage.** The resident's restricted daily Session receives a batch of candidates and returns a decision for each exact event and duty. An invalid response gets one retry. An unavailable response, exhausted retry, or full queue drops the candidate with `triage-noop`. The ledger links to the recorded assistant event when one is available.
 5. **Admission check.** Applies pauses and the open work-thread limit. See [Known Limitations and Deferred Work](#known-limitations-and-deferred-work) for token accounting.

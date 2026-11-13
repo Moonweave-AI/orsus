@@ -38,7 +38,7 @@ export interface ScoreRequest {
 }
 
 /**
- * Credibility of a story is the maximum weight among its sources.
+ * Credibility follows the primary source whose text is used in the brief.
  * @param sources - source ids on the story. The first is the fallback name.
  * @param credibilityOf - weight lookup.
  * @returns the winning weight and the source that produced it.
@@ -47,18 +47,8 @@ export function storyCredibility(
   sources: readonly string[],
   credibilityOf: (source: string) => number,
 ): { readonly value: number; readonly source: string } {
-  let value = 0
-  let source = sources[0] ?? ''
-  let seen = false
-  for (const candidate of sources) {
-    const weight = credibilityOf(candidate)
-    if (!seen || weight > value) {
-      value = weight
-      source = candidate
-      seen = true
-    }
-  }
-  return { value, source }
+  const source = sources[0] ?? ''
+  return { value: source === '' ? 0 : credibilityOf(source), source }
 }
 
 /**
