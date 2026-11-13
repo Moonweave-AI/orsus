@@ -6,6 +6,7 @@ import { registerListView } from '../list/mount.ts'
 import { registerBoardView } from '../board/mount.ts'
 import { registerActivityView } from '../activity/mount.ts'
 import { registerGanttView } from '../gantt/mount.ts'
+import { registerWorkloadView } from '../workload/mount.ts'
 
 export { inject } from './mount.ts'
 export type { SpaceViewOwnerProps, SpaceViewRow } from './slots.ts'
@@ -20,6 +21,13 @@ export { BoardView, type BoardViewProps, type BoardCellSaver } from '../board/Bo
 export { registerGanttView, GANTT_VIEW_KIND } from '../gantt/mount.ts'
 export { GanttView, type GanttViewProps, type GanttCellSaver } from '../gantt/GanttView.tsx'
 export type { GanttBlocker } from '../gantt/model.ts'
+export { registerWorkloadView, WORKLOAD_VIEW_KIND } from '../workload/mount.ts'
+export {
+  WorkloadView,
+  type WorkloadViewProps,
+  type WorkloadAgent,
+  type WorkloadPerson,
+} from '../workload/WorkloadView.tsx'
 
 /**
  * Register the Space views dictionaries and the saved-view dispatch slot on the Client Context.
@@ -31,4 +39,5 @@ export function apply(ctx: ClientContext): void {
   registerBoardView(ctx)
   registerActivityView(ctx)
   registerGanttView(ctx)
+  registerWorkloadView(ctx)
 }
