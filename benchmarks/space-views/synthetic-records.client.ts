@@ -65,3 +65,46 @@ export function syntheticData(): SyntheticData {
     values,
   }
 }
+
+/** Property ids of the Gantt benchmark database. */
+export const GANTT_PROPERTIES = { start: 'start', due: 'due', dependencies: 'deps' } as const
+/** Calendar day of the first Gantt bar, as `YYYY-MM-DD`. */
+const GANTT_FIRST_DAY = Date.UTC(2026, 0, 1) / 86_400_000
+
+function dayText(day: number): string {
+  const date = new Date(day * 86_400_000)
+  return `${String(date.getUTCFullYear())}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
+}
+
+/**
+ * Build the fixed Gantt database: 2,000 dated rows spread over about eight months with durations of two to ten days,
+ * and a finish-to-start dependency on the previous row for two of every three rows, plus a dependency on an arbitrary
+ * earlier row for every third row so that links cross the viewport.
+ * @returns properties, rows, and stored date and dependency cells. Dependencies only point at earlier rows, so the graph has no cycle.
+ */
+export function syntheticGanttData(): SyntheticData {
+  const rows: SpaceViewRow[] = []
+  const values: SyntheticData['values'] = []
+  for (let index = 0; index < RECORD_COUNT; index += 1) {
+    const id = `g${String(index).padStart(4, '0')}`
+    rows.push({
+      id, spaceId: 's', parentId: 'db', title: `Task ${String(index)}`, status: null, assigneeAgentId: null, createdBy: null,
+      createdAt: '', updatedAt: '', lifecycle: 'active',
+    } as SpaceViewRow)
+    const start = GANTT_FIRST_DAY + (index * 7) % 240
+    const due = start + 1 + (index % 9)
+    const blocker = index % 3 === 0 ? (index * 37) % Math.max(index, 1) : index - 1
+    values.push({ id: `s${index}`, pageId: id, propertyId: GANTT_PROPERTIES.start, text: dayText(start) } as SyntheticData['values'][number])
+    values.push({ id: `d${index}`, pageId: id, propertyId: GANTT_PROPERTIES.due, text: dayText(due) } as SyntheticData['values'][number])
+    if (index > 0) values.push({ id: `b${index}`, pageId: id, propertyId: GANTT_PROPERTIES.dependencies, text: `g${String(blocker).padStart(4, '0')}` } as SyntheticData['values'][number])
+  }
+  return {
+    properties: [
+      { id: GANTT_PROPERTIES.start, name: 'Start', type: 'date' },
+      { id: GANTT_PROPERTIES.due, name: 'Due', type: 'date' },
+      { id: GANTT_PROPERTIES.dependencies, name: 'Blocked by', type: 'relation' },
+    ],
+    rows,
+    values,
+  }
+}

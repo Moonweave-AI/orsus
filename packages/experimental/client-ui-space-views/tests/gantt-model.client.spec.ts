@@ -116,6 +116,15 @@ describe('critical path', () => {
     const links = Array.from({ length: 1999 }, (_, index) => ({ fromId: `t${index}`, toId: `t${index + 1}` }))
     expect(criticalIds(bars, links).ids.size).toBe(2000)
   })
+
+  it('walks a 60,000-bar chain with a closing cycle without overflowing the call stack', () => {
+    const bars = Array.from({ length: 60_000 }, (_, index) => ({ id: `t${index}`, start: 0, due: 0 }))
+    const links = Array.from({ length: 59_999 }, (_, index) => ({ fromId: `t${index}`, toId: `t${index + 1}` }))
+    links.push({ fromId: 't59999', toId: 't0' })
+    const walked = criticalIds(bars, links)
+    expect(walked.cycle).toBe(true)
+    expect(walked.ids.size).toBe(60_000)
+  })
 })
 
 describe('dependency conflicts and writes', () => {

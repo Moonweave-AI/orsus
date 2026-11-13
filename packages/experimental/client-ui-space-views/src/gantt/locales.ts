@@ -27,6 +27,7 @@ export const zh = {
   'gantt.savePartial': '开始日期已保存，结束日期未保存',
   'gantt.saveDismiss': '关闭',
   'gantt.readOnly': '此视图不能保存改期',
+  'gantt.keyboardHint': '聚焦任务条后按左右方向键，可将其前后移动一天',
 } satisfies Record<string, string>
 
 /** Space Gantt view locale key union. */
@@ -56,4 +57,5 @@ export const en = {
   'gantt.savePartial': 'The start date was saved. The due date was not.',
   'gantt.saveDismiss': 'Dismiss',
   'gantt.readOnly': 'This view cannot save a reschedule.',
+  'gantt.keyboardHint': 'Focus a bar and press the left or right arrow key to move it one day.',
 } satisfies Record<SpaceGanttKey, string>

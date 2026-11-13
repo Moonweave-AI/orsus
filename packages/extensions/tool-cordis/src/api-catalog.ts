@@ -9178,10 +9178,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Circle {\n    readonly id: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly domains: readonly string[];\n    readonly parent?: CircleId | undefined;\n    readonly coordinatorRole: RoleId;\n}',
   },
   {
-    name: 'CircleId',
-    declaration: 'export type CircleId = Branded<\'CircleId\'>;',
-  },
-  {
     name: 'CitationRecord',
     declaration: 'export type CitationRecord = z.infer<typeof citationRecord>;',
   },

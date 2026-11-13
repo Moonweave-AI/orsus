@@ -181,6 +181,21 @@ export function linkCurve(x1: number, y1: number, x2: number, y2: number): strin
   return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`
 }
 
+const spanIndexes = new WeakMap<readonly GanttSpan[], ReadonlyMap<string, GanttSpan>>()
+
+/**
+ * Look up spans by id, building the lookup once per span list so a scroll tick does not rebuild it.
+ * @param spans - dated bars; the list must not change after the first call.
+ * @returns a map from bar id to span.
+ */
+function spanIndex(spans: readonly GanttSpan[]): ReadonlyMap<string, GanttSpan> {
+  const cached = spanIndexes.get(spans)
+  if (cached !== undefined) return cached
+  const built = new Map(spans.map(span => [span.id, span]))
+  spanIndexes.set(spans, built)
+  return built
+}
+
 /**
  * Dependency curves that cross the rendered row range.
  * A missing end is omitted. A link whose two bars sit entirely above or below the range is omitted.
@@ -199,7 +214,7 @@ export function linkPaths(
   rangeStart: number,
   dayWidth: number,
 ): GanttLinkPath[] {
-  const byId = new Map(spans.map(span => [span.id, span]))
+  const byId = spanIndex(spans)
   const paths: GanttLinkPath[] = []
   const top = GANTT_HEADER_HEIGHT + range.start * GANTT_ROW_HEIGHT
   const bottom = GANTT_HEADER_HEIGHT + range.end * GANTT_ROW_HEIGHT

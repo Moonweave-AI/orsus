@@ -102,10 +102,6 @@
 }
 
 .notice {
-  position: absolute;
-  z-index: 5;
-  inset-block-start: 8px;
-  inset-inline: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -132,6 +128,28 @@
 
 .canvas {
   position: relative;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+}
+
+.barCell {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .head {
@@ -216,14 +234,19 @@
 .bar {
   position: absolute;
   height: 20px;
+  box-sizing: border-box;
   padding: 0;
-  border: 0;
+  /* The overlay fill is 2.6:1 on the dark bubble and 1.1:1 on the light one, so the border carries the 3:1 graphics contrast. */
+  border: 1px solid var(--dsw-alias-label-tertiary);
   border-radius: var(--dsw-radius-xs);
   background: var(--dsw-alias-bg-overlay);
   cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
 }
 
 .bar[data-critical='true'] {
+  border-color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-brand-accent);
 }
 

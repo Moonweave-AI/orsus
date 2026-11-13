@@ -247,6 +247,7 @@ interface CriticalWalk {
 /**
  * Bars with zero total slack on the finish-to-start graph.
  * A back edge is dropped and reported as a cycle so the walk finishes.
+ * The cycle walk keeps its own stack, so a dependency chain of any length does not overflow the call stack.
  * Slack uses each bar's inclusive duration, not its calendar position.
  * @param bars - dated bars.
  * @param links - blocker-to-blocked links. Unknown ends and self-links are ignored.
@@ -267,20 +268,28 @@ export function criticalIds(
   const color = new Map<string, number>(ids.map(id => [id, 0]))
   const dropped = new Set<string>()
   let cycle = false
-  const visit = (id: string): void => {
-    color.set(id, 1)
-    for (const next of listed(adjacent.get(id))) {
-      const state = storedNumber(color.get(next), 0)
-      if (state === 1) {
-        cycle = true
-        dropped.add(`${id}${SEPARATOR}${next}`)
+  const walk = (root: string): void => {
+    const stack: { readonly id: string; next: number }[] = [{ id: root, next: 0 }]
+    color.set(root, 1)
+    for (let frame = stack.at(-1); frame !== undefined; frame = stack.at(-1)) {
+      const target = listed(adjacent.get(frame.id))[frame.next]
+      if (target === undefined) {
+        color.set(frame.id, 2)
+        stack.pop()
         continue
       }
-      if (state === 0) visit(next)
+      frame.next += 1
+      const state = storedNumber(color.get(target), 0)
+      if (state === 1) {
+        cycle = true
+        dropped.add(`${frame.id}${SEPARATOR}${target}`)
+      } else if (state === 0) {
+        color.set(target, 1)
+        stack.push({ id: target, next: 0 })
+      }
     }
-    color.set(id, 2)
   }
-  for (const id of ids) if (storedNumber(color.get(id), 0) === 0) visit(id)
+  for (const id of ids) if (storedNumber(color.get(id), 0) === 0) walk(id)
 
   const succ = new Map<string, string[]>(ids.map(id => [id, []]))
   const pred = new Map<string, string[]>(ids.map(id => [id, []]))

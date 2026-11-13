@@ -1,6 +1,6 @@
 /** Saved Gantt view: date bars, critical path, today, and dependency warnings when a bar is dragged. */
 
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
 import { GANTT_NS } from './locales.ts'
@@ -118,16 +118,18 @@ function GanttBody({
     return () => { observer.disconnect() }
   }, [scroller])
 
+  const hintId = useId()
   const range = ganttWindow(model.rows.length, scrollTop, viewport)
+  const { start: rangeFirst, end: rangeLast } = range
   const visible = model.rows.slice(range.start, range.end)
   const spans = useMemo(() => model.rows.flatMap((row, index): GanttSpan[] => (
     row.dated ? [{ index, id: row.id, start: row.start, due: row.due, critical: row.critical }] : []
   )), [model.rows])
   const paths = useMemo(
-    () => linkPaths(spans, model.links, range, model.rangeStart, dayWidth),
-    [spans, model.links, range, model.rangeStart, dayWidth],
+    () => linkPaths(spans, model.links, { start: rangeFirst, end: rangeLast }, model.rangeStart, dayWidth),
+    [spans, model.links, rangeFirst, rangeLast, model.rangeStart, dayWidth],
   )
-  const ticks = dayTicks(model.rangeStart, model.rangeEnd, dayWidth)
+  const ticks = useMemo(() => dayTicks(model.rangeStart, model.rangeEnd, dayWidth), [model.rangeStart, model.rangeEnd, dayWidth])
   const dated = model.rows.some(row => row.dated)
   const wider = nextDayWidth(dayWidth, 1)
   const narrower = nextDayWidth(dayWidth, -1)
@@ -149,12 +151,13 @@ function GanttBody({
       for (const item of model.rows) if (item.id === other.otherId) conflictName = displayTitle(item.title, t)
     }
     setWarning(other === undefined ? null : t('gantt.dependencyWarning', { name: conflictName }))
-    setDraft(null)
     if (onCell === undefined) {
+      setDraft(null)
       setReadOnly(true)
       setSaveNotice(null)
       return
     }
+    setDraft({ id: origin.id, start, due })
     setReadOnly(false)
     setPendingId(origin.id)
     try {
@@ -168,6 +171,7 @@ function GanttBody({
       // The saver reports why through its own surface. Restored dates use the unchanged-dates notice.
       setSaveNotice('failed')
     } finally {
+      setDraft(null)
       setPendingId(null)
     }
   }
@@ -190,6 +194,13 @@ function GanttBody({
       return
     }
     setDraft({ id: origin.id, start: origin.start + delta, due: origin.due + delta })
+  }
+
+  const onPointerAbort = (event: PointerEvent<HTMLButtonElement>): void => {
+    const origin = drag.current
+    if (origin === null || origin.pointerId !== event.pointerId) return
+    drag.current = null
+    setDraft(null)
   }
 
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>): void => {
@@ -256,6 +267,16 @@ function GanttBody({
           </button>
         </div>
       </div>
+      {notice !== null
+        ? (
+          <div className={css.notice} role="alert">
+            <span className={css.noticeText}>{notice}</span>
+            <button type="button" className={css.dismiss} aria-label={t('gantt.saveDismiss')} onClick={() => { setWarning(null); setSaveNotice(null); setReadOnly(false) }}>
+              <IconClose />
+            </button>
+          </div>
+        )
+        : null}
       {blocked !== null
         ? null
         : (
@@ -265,26 +286,12 @@ function GanttBody({
             data-today={model.today}
             onScroll={(event) => { setScrollTop(event.currentTarget.scrollTop) }}
           >
-            {notice !== null
-              ? (
-                <div className={css.notice} role="alert">
-                  <span className={css.noticeText}>{notice}</span>
-                  <button type="button" className={css.dismiss} aria-label={t('gantt.saveDismiss')} onClick={() => { setWarning(null); setSaveNotice(null); setReadOnly(false) }}>
-                    <IconClose />
-                  </button>
-                </div>
-              )
-              : null}
             {model.rows.length === 0
               ? <p className={css.empty} role="status">{t('gantt.empty')}</p>
               : (
-                <div
-                  className={css.canvas}
-                  role="grid"
-                  aria-rowcount={model.rows.length}
-                  style={{ width: canvasWidth, height: canvasHeight }}
-                >
-                  <div className={css.head}>
+                <div className={css.canvas} style={{ width: canvasWidth, height: canvasHeight }}>
+                  <p id={hintId} className={css.hint}>{t('gantt.keyboardHint')}</p>
+                  <div className={css.head} aria-hidden="true">
                     {ticks.map((day) => {
                       const offset = GANTT_LABEL_WIDTH + (day - model.rangeStart) * dayWidth
                       return (
@@ -300,42 +307,48 @@ function GanttBody({
                       <path key={`${path.fromId}-${path.toId}`} d={path.d} data-from={path.fromId} data-to={path.toId} data-critical={path.critical ? 'true' : 'false'} />
                     ))}
                   </svg>
-                  {visible.map((row, offset) => {
-                    const index = range.start + offset
-                    const name = displayTitle(row.title, t)
-                    const placed = draft !== null && draft.id === row.id ? draft : null
-                    return (
-                      <div key={row.id} className={css.row} role="row" aria-rowindex={index + 1} style={{ top: GANTT_HEADER_HEIGHT + index * GANTT_ROW_HEIGHT }}>
-                        <div className={css.label} role="gridcell">
-                          <button type="button" className={css.title} onClick={() => { onOpen(row.id) }}>{name}</button>
-                          <p className={css.dates}>
-                            {row.dated ? t('gantt.span', { start: row.startText, due: row.dueText }) : t('gantt.undated')}
-                          </p>
+                  <div className={css.grid} role="grid" aria-label={t('gantt.label')} aria-rowcount={model.rows.length}>
+                    {visible.map((row, offset) => {
+                      const index = range.start + offset
+                      const name = displayTitle(row.title, t)
+                      const placed = draft !== null && draft.id === row.id ? draft : null
+                      return (
+                        <div key={row.id} className={css.row} role="row" aria-rowindex={index + 1} style={{ top: GANTT_HEADER_HEIGHT + index * GANTT_ROW_HEIGHT }}>
+                          <div className={css.label} role="gridcell">
+                            <button type="button" className={css.title} onClick={() => { onOpen(row.id) }}>{name}</button>
+                            <p className={css.dates}>
+                              {row.dated ? t('gantt.span', { start: row.startText, due: row.dueText }) : t('gantt.undated')}
+                            </p>
+                          </div>
+                          {row.dated
+                            ? (
+                              <div className={css.barCell} role="gridcell" aria-busy={pendingId === row.id}>
+                                <Bar
+                                  describedBy={hintId}
+                                  label={t('gantt.bar', {
+                                    name,
+                                    start: formatDay(placed === null ? row.start : placed.start),
+                                    due: formatDay(placed === null ? row.due : placed.due),
+                                  })}
+                                  start={placed === null ? row.start : placed.start}
+                                  due={placed === null ? row.due : placed.due}
+                                  rangeStart={model.rangeStart}
+                                  dayWidth={dayWidth}
+                                  critical={row.critical}
+                                  pending={pendingId === row.id}
+                                  onPointerDown={(event) => { onPointerDown(event, row) }}
+                                  onPointerMove={onPointerMove}
+                                  onPointerUp={onPointerUp}
+                                  onPointerAbort={onPointerAbort}
+                                  onKeyDown={(event) => { onKeyDown(event, row) }}
+                                />
+                              </div>
+                            )
+                            : null}
                         </div>
-                        {row.dated
-                          ? (
-                            <Bar
-                              label={t('gantt.bar', {
-                                name,
-                                start: formatDay(placed === null ? row.start : placed.start),
-                                due: formatDay(placed === null ? row.due : placed.due),
-                              })}
-                              start={placed === null ? row.start : placed.start}
-                              due={placed === null ? row.due : placed.due}
-                              rangeStart={model.rangeStart}
-                              dayWidth={dayWidth}
-                              critical={row.critical}
-                              pending={pendingId === row.id}
-                              onPointerDown={(event) => { onPointerDown(event, row) }}
-                              onPointerMove={onPointerMove}
-                              onPointerUp={onPointerUp}
-                              onKeyDown={(event) => { onKeyDown(event, row) }}
-                            />
-                          )
-                          : null}
-                      </div>
-                    )
-                  })}
+                      )
+                    })}
+                  </div>
                 </div>
               )}
           </div>
@@ -345,9 +358,11 @@ function GanttBody({
 }
 
 function Bar({
-  label, start, due, rangeStart, dayWidth, critical, pending, onPointerDown, onPointerMove, onPointerUp, onKeyDown,
+  label, describedBy, start, due, rangeStart, dayWidth, critical, pending,
+  onPointerDown, onPointerMove, onPointerUp, onPointerAbort, onKeyDown,
 }: {
   readonly label: string
+  readonly describedBy: string
   readonly start: number
   readonly due: number
   readonly rangeStart: number
@@ -357,6 +372,7 @@ function Bar({
   readonly onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void
   readonly onPointerMove: (event: PointerEvent<HTMLButtonElement>) => void
   readonly onPointerUp: (event: PointerEvent<HTMLButtonElement>) => void
+  readonly onPointerAbort: (event: PointerEvent<HTMLButtonElement>) => void
   readonly onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
 }): ReactNode {
   const frame = barFrame(start, due, rangeStart, dayWidth)
@@ -367,11 +383,13 @@ function Bar({
       aria-label={label}
       data-critical={critical ? 'true' : 'false'}
       data-pending={pending ? 'true' : 'false'}
-      aria-disabled={pending}
+      aria-describedby={describedBy}
       style={{ insetInlineStart: GANTT_LABEL_WIDTH + frame.x, width: frame.width, top: GANTT_BAR_TOP, height: GANTT_BAR_HEIGHT }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerAbort}
+      onLostPointerCapture={onPointerAbort}
       onKeyDown={onKeyDown}
     />
   )
