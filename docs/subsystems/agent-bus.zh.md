@@ -140,6 +140,8 @@ registerDirectory(directory: BusDirectory): () => void
 /**
  * Record one committed session event. The plugin registers this on `session/event`.
  * Token charges apply when the turn's user message source is `bus_envelope`.
+ * An envelope observed while no turn is open, or while the open turn already has a charged envelope,
+ * is charged from the next `turn/start`. Turns whose user message is not a bus envelope are not charged.
  * @param session - session that appended the event.
  * @param event - the appended event.
  */
