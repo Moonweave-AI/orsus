@@ -114,20 +114,11 @@
     "U3-2",
     "U3-5",
     "P3-B6",
-    "P3-B4"
+    "P3-B4",
+    "U3-1",
+    "P3-B5"
   ],
-  "inProgress": {
-    "P3-B5": {
-      "branch": "org/P3/P3-B5",
-      "worktree": "../cantilune-org-worktrees/P3-B5",
-      "note": "Catalog registration done and pushed; independent review running."
-    },
-    "U3-1": {
-      "branch": "org/P3/U3-1",
-      "worktree": "../cantilune-org-worktrees/U3-1",
-      "note": "Space chat client; builder started"
-    }
-  },
+  "inProgress": {},
   "parked": {
     "P2-Q1": {
       "condition": "4",
@@ -416,7 +407,8 @@
     "2026-11-12 Claude usage limit hit by two fix builders; fixes for P3-B6 and P3-B4 handed to Codex with written briefs. P3-B5 and U3-5 started.",
     "2026-11-12 Merged U3-5 after independent approval. Checks on merged tip: typecheck 5/5, doc-sync 43/43. Database page must still supply people, agents, windowWeeks to the workload view.",
     "2026-11-12 Merged P3-B6 after Codex fixes and independent approval. Checks on the merged tip: build:artifacts 7/7, typecheck 5/5, build:check 2/2, doc-sync 43/43 (the last after resolving generated-doc conflicts). Owner debt for P3-B6: no recorded snapshot or SDK expected output for the chat message source; duty-path chat framing follow-up.",
-    "2026-11-13 Merged P3-B4 after Codex fixes and independent approval. Checks on the merged tip: typecheck 5/5, build:check 2/2, doc-sync 43/43. Follow-ups: rejected bids reach only the log, not the bidder; owner write committed before a storage failure leaves the call failed (documented)."
+    "2026-11-13 Merged P3-B4 after Codex fixes and independent approval. Checks on the merged tip: typecheck 5/5, build:check 2/2, doc-sync 43/43. Follow-ups: rejected bids reach only the log, not the bidder; owner write committed before a storage failure leaves the call failed (documented).",
+    "2026-11-13 Merged U3-1 and P3-B5 after Codex and builder fixes and independent approval. Checks on the merged tip: build:artifacts, typecheck 5/5, build:check 2/2, doc-sync 43/43. Follow-ups: U3-1 rejected-post notice after channel switch and non-idempotent post on remount; no screenshots or GIFs for U3-1, U3-2, U3-3, U3-5 (ffmpeg now installed); rituals pre-read providers and action sink not registered by any package yet."
   ],
   "extra": {
     "clock-port-1": {
