@@ -13,6 +13,7 @@ import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@m
 import { dutyDomainSpec } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
 import { DutyTriage } from './triage.ts'
+import { flushScheduledTrigger } from './schedule-persistence.ts'
 import type { DutyService } from './types.ts'
 import { registerDutySchedules, type DutyScheduleEntry } from './sources/schedule.ts'
 
@@ -187,11 +188,7 @@ function startSchedules(ctx: Context, service: DutyService, residents: ResidentS
     register: source => ctx.scheduleDispatch.register(source),
   }, {
     owner: 'duty',
-    flush: async (id) => {
-      const session = ctx.sessions.get(id)
-      if (session === undefined) throw new Error(`Duty Session ${id} is unavailable for persistence`)
-      if (!await ctx.sessions.flush(session)) throw new Error('Session persistence did not acknowledge the duty trigger')
-    },
+    flush: (id, eventId, signal) => flushScheduledTrigger(ctx, id, eventId, signal),
     entries: () => residents.list().filter(resident => resident.state !== 'archived').flatMap(resident =>
       resident.charter.duties.flatMap(duty => duty.triggers.map((trigger, index): DutyScheduleEntry => ({
         resident: resident.id, duty: duty.id, index, trigger,

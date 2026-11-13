@@ -1375,7 +1375,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:54`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:55`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */

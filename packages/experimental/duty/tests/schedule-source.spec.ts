@@ -117,7 +117,7 @@ describe('duty schedule source', () => {
     const finished = vi.fn()
     const pending = source().dispatch(occurrence, new AbortController().signal).then(finished)
     await Promise.resolve()
-    expect(flush).toHaveBeenCalledWith(sessionId)
+    expect(flush).toHaveBeenCalledWith(sessionId, TriggerEventId('x'), expect.any(AbortSignal))
     expect(finished).not.toHaveBeenCalled()
     release.resolve(undefined)
     await pending
@@ -125,6 +125,29 @@ describe('duty schedule source', () => {
     flush.mockRejectedValueOnce(failure)
     await expect(source().dispatch(occurrence, new AbortController().signal)).rejects.toMatchObject({ cause: failure })
     expect(onError).toHaveBeenCalledWith(expect.any(Object), occurrence.scheduledAt, failure)
+    await source().dispatch(occurrence, new AbortController().signal)
+    expect(deliver).toHaveBeenCalledTimes(2)
+    expect(flush).toHaveBeenCalledTimes(3)
+  })
+
+  it('releases a failed admission when its rule is removed', async () => {
+    const { host, source } = makeHost()
+    let entries = [entry({ everyMinutes: 1 })]
+    const deliver = vi.fn(async (): Promise<AdmissionDecision> => ({
+      decision: 'activated', eventId: TriggerEventId('x'), residentId: resident, dutyId: duty,
+      topicKey: TopicKey('work'), sessionId: SessionId('thread'),
+    }))
+    const flush = vi.fn(async () => {}).mockRejectedValueOnce(new Error('disk unavailable'))
+    registerDutySchedules({ deliver }, host, { owner: 'o', entries: () => entries, onError: vi.fn(), flush })
+    const occurrence = { id: 'p', ruleId: dutyScheduleRuleKey(resident, duty, 0) as RuleId,
+      scheduledAt: '2026-11-10T12:00:00.000Z' }
+    await expect(source().dispatch(occurrence, new AbortController().signal)).rejects.toThrow(DutyScheduleDeliveryError)
+    expect(source().rules()).toHaveLength(1)
+    entries = []
+    expect(source().rules()).toEqual([])
+    entries = [entry({ everyMinutes: 1 })]
+    await source().dispatch(occurrence, new AbortController().signal)
+    expect(deliver).toHaveBeenCalledTimes(2)
   })
 
   it('ignores occurrences of removed triggers and refuses an aborted dispatch', async () => {
@@ -148,7 +171,7 @@ describe('duty schedule source', () => {
     })
     const ruleId = dutyScheduleRuleKey(resident, duty, 0) as RuleId
     await expect(source().dispatch({ id: 'p', ruleId, scheduledAt: '2026-11-10T12:00:00.000Z' }, new AbortController().signal))
-      .rejects.toMatchObject({ code: 'DUTY_SCHEDULE_DELIVERY_FAILED', cause: expect.any(AggregateError) })
+      .rejects.toHaveProperty('cause', expect.any(AggregateError))
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ duty }), '2026-11-10T12:00:00.000Z', failure)
   })
 

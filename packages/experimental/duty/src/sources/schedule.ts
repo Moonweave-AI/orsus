@@ -3,7 +3,7 @@
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { DutyId, ResidentId, TriggerSpec } from '@moonweaveai/dsh-experimental-resident/types'
-import { TriggerEventId, type DutyService } from '../types.ts'
+import { TriggerEventId, type DutyService, type ActivatedDecision, type CoalescedDecision } from '../types.ts'
 
 /** Named timing source of one scheduled trigger. */
 export interface DutyScheduleEntry {
@@ -40,7 +40,7 @@ export interface DutyDispatchRegistration {
   /** Reconcile durable timing with the current entries and arm the timer. */
   refresh(): Promise<void>
   /** Stop dispatch and drain in-flight work. */
-  dispose(): Promise<void>
+  dispose(this: void): Promise<void>
 }
 
 /**
@@ -69,11 +69,13 @@ export interface DutyScheduleOptions {
   /** Stable owner id for this registration, unique among Host dispatch owners. */
   readonly owner: string
   /**
-   * Persist the admitted Session inbox; reject if persistence does not acknowledge it.
+   * Wait for the trigger in the Session log, then persist it; reject if persistence does not acknowledge it.
    * @param sessionId - Session that received the trigger.
-   * @returns Completion after the inbox is durable.
+   * @param eventId - Stable identity of the admitted trigger message.
+   * @param signal - Cancels the wait when dispatch unloads.
+   * @returns Completion after the trigger message is durable.
    */
-  flush(sessionId: SessionId): Promise<void>
+  flush(sessionId: SessionId, eventId: TriggerEventId, signal: AbortSignal): Promise<void>
   /** Complete current schedule triggers of all duties; read on every refresh and every occurrence. */
   entries(): readonly DutyScheduleEntry[]
   /**
@@ -154,7 +156,8 @@ function parseTiming(entry: DutyScheduleEntry): DutyDispatchRule<string>['timing
  * The Host provider keeps the timing durable across restarts, delivers only the latest missed occurrence per rule,
  * and redelivers an unacknowledged occurrence; the `dedupeKey` is stable per duty trigger and nominal occurrence.
  * Quiet-hours decisions leave the nominal occurrence pending; Host owns the durable retry without a Duty timer.
- * Activated and coalesced decisions acknowledge only after the Session inbox is flushed.
+ * Activated and coalesced decisions acknowledge only after their trigger message is logged and flushed.
+ * Failed flushes retain the admitted decision so redelivery retries persistence without repeating admission.
  * @param duties - admission service that records the decision.
  * @param host - Host recurring dispatch service.
  * @param options - owner id, the live entry list, and the delivery failure sink.
@@ -169,23 +172,30 @@ export function registerDutySchedules<Owner extends string, RuleId extends strin
   const lookup = (): Map<string, DutyScheduleEntry> => new Map(options.entries()
     .filter(entry => entry.trigger.kind === 'schedule')
     .map(entry => [dutyScheduleRuleKey(entry.resident, entry.duty, entry.index), entry]))
+  const pending = new Map<string, { readonly ruleId: RuleId; readonly decision: ActivatedDecision | CoalescedDecision }>()
   return host.register({
     owner: host.owner(options.owner),
-    rules: () => [...lookup()].map(([key, entry]) => {
-      const { jitterMinutes = 0 } = entry.trigger.config
-      return {
-        id: host.ruleId(key),
-        timing: parseTiming(entry),
-        jitterMinutes: requireInteger(entry, 'jitterMinutes', jitterMinutes, 0),
+    rules: () => {
+      const entries = lookup()
+      for (const [id, admission] of pending) {
+        if (!entries.has(admission.ruleId)) pending.delete(id)
       }
-    }),
+      return [...entries].map(([key, entry]) => {
+        const { jitterMinutes = 0 } = entry.trigger.config
+        return {
+          id: host.ruleId(key),
+          timing: parseTiming(entry),
+          jitterMinutes: requireInteger(entry, 'jitterMinutes', jitterMinutes, 0),
+        }
+      })
+    },
     async dispatch(occurrence, signal) {
       signal.throwIfAborted()
       const entry = lookup().get(occurrence.ruleId)
       if (entry === undefined) return
       const dedupeKey = JSON.stringify([entry.resident, entry.duty, entry.index, occurrence.scheduledAt])
       try {
-        const decision = await duties.deliver({
+        const decision = pending.get(occurrence.id)?.decision ?? await duties.deliver({
           id: TriggerEventId(`schedule:${dedupeKey}`),
           kind: 'schedule',
           origin: { source: 'schedule', ref: occurrence.ruleId },
@@ -200,7 +210,9 @@ export function registerDutySchedules<Owner extends string, RuleId extends strin
           case 'deferred': return { retryAt: decision.until.toISOString() }
           case 'activated':
           case 'coalesced':
-            await options.flush(decision.sessionId)
+            pending.set(occurrence.id, { ruleId: occurrence.ruleId, decision })
+            await options.flush(decision.sessionId, decision.eventId, signal)
+            pending.delete(occurrence.id)
             return
           case 'dropped': return
           /* v8 ignore next -- AdmissionDecision is a closed union; all decisions are handled above. */

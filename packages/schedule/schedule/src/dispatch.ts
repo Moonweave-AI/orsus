@@ -61,7 +61,8 @@ export interface RecurringDispatchSource {
    * Accept one latest eligible occurrence and wait for the consumer's durable decision.
    * @param occurrence - Rule and nominal target identities.
    * @param signal - Aborts when the registration or service unloads.
-   * @returns Nothing for a settled occurrence, or a future UTC retry time that keeps this nominal occurrence pending.
+   * @returns Nothing for a settled occurrence, or a UTC retry time that keeps this nominal occurrence pending.
+   * Elapsed retry times run on the next timer tick.
    */
   dispatch(occurrence: RecurringDispatchOccurrence, signal: AbortSignal): Promise<void | { readonly retryAt: string }>
 }
@@ -238,14 +239,15 @@ class DispatchRegistration {
       if (plan.occurrence === undefined) continue
       const { occurrenceAt, nextScheduledAt } = plan.occurrence
       try {
+        await table.put(key, { ...rule, scheduledAt: occurrenceAt, retryAt: rule.retryAt ?? occurrenceAt })
         const result = await this.ctx.agents.withoutInitiator(() => this.source.dispatch({
           id: JSON.stringify([key, occurrenceAt]) as ScheduleDispatchOccurrenceId,
           ruleId: rule.id,
           scheduledAt: occurrenceAt,
         }, signal))
         if (result !== undefined) {
-          if (!Number.isFinite(Date.parse(result.retryAt)) || Date.parse(result.retryAt) <= Date.now()) {
-            throw new ScheduleInputError('invalid_rule', 'schedule dispatch retryAt must be a future UTC instant')
+          if (!Number.isFinite(Date.parse(result.retryAt))) {
+            throw new ScheduleInputError('invalid_rule', 'schedule dispatch retryAt must be a UTC instant')
           }
           await table.put(key, { ...rule, scheduledAt: occurrenceAt, retryAt: result.retryAt, lastFailure: undefined })
           continue
@@ -261,6 +263,7 @@ class DispatchRegistration {
         // A fenced domain must stop the entire drive before it uses another cached rule.
         table.get(key)
         this.failed.add(key)
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- Dispatch awaits can abort the registration.
         if (error !== signal.reason || !signal.aborted) {
           this.ctx.logger.warn(
             `Schedule dispatch ${key} was not acknowledged; it remains pending and may have reached its consumer. `
@@ -270,6 +273,7 @@ class DispatchRegistration {
           await table.put(key, {
             ...rule,
             scheduledAt: occurrenceAt,
+            retryAt: rule.retryAt ?? occurrenceAt,
             lastFailure: { scheduledAt: occurrenceAt, failedAt: new Date().toISOString(), code: 'dispatch_failed' },
           })
         }

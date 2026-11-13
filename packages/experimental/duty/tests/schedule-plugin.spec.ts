@@ -1,11 +1,15 @@
 /** Duty-owned Host scheduling over the resident registry and durable storage. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Service } from '@moonweaveai/cordis'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
 import Include from '@moonweaveai/cordis-plugin-include'
 import { ScheduleDispatchService } from '@moonweaveai/dsh-schedule'
 import { DutyId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
+import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { flushScheduledTrigger } from '../src/schedule-persistence.ts'
 import { Config, createDutyPlugin, TriggerEventId, type AdmissionDecision, type TriggerEvent } from '../src/index.ts'
 
 const start = Date.parse('2026-11-10T10:00:00.000Z')
@@ -103,6 +107,9 @@ describe('duty plugin schedule ownership', () => {
       decision: 'activated', eventId: TriggerEventId('x'), residentId: host.resident.id,
       dutyId: host.duty.id, topicKey: TopicKey('scheduled'), sessionId: agent.id,
     })
+    agent.session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Scheduled trigger' }], source: { kind: 'duty-trigger', eventId: 'x' },
+    }), { surfaceOp: 'append' })
     const flush = vi.spyOn(host.ctx.sessions, 'flush')
     if (result === 'throw') flush.mockRejectedValueOnce(new Error('disk unavailable'))
     else if (result === false) flush.mockResolvedValueOnce(false)
@@ -126,6 +133,9 @@ describe('duty plugin schedule ownership', () => {
     })
     const entered = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<boolean>()
+    agent.session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Scheduled trigger' }], source: { kind: 'duty-trigger', eventId: 'x' },
+    }), { surfaceOp: 'append' })
     const flush = vi.spyOn(host.ctx.sessions, 'flush').mockImplementationOnce(async (session) => {
       expect(session).toBe(agent.session)
       entered.resolve(undefined)
@@ -148,6 +158,138 @@ describe('duty plugin schedule ownership', () => {
       flush.mockRestore()
       await stopHost(host.ctx)
     }
+  })
+
+  it('keeps a coalesced occurrence pending until its matching message is logged', async () => {
+    const host = await boot(true)
+    const agent = await host.ctx.residents.openThread(host.resident.id, TopicKey('scheduled'))
+    const other = await host.ctx.agents.create({ sessionId: SessionId('other') })
+    const deliver = vi.spyOn(host.ctx.duties, 'deliver').mockResolvedValue({
+      decision: 'coalesced', eventId: TriggerEventId('queued'), residentId: host.resident.id,
+      dutyId: host.duty.id, topicKey: TopicKey('scheduled'), sessionId: agent.id,
+    })
+    const original = host.ctx.sessions.flush.bind(host.ctx.sessions)
+    const flush = vi.spyOn(host.ctx.sessions, 'flush')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(deliver).toHaveBeenCalledOnce()
+    expect(flush).not.toHaveBeenCalled()
+    agent.session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Unrelated' }], source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    agent.session.append('user/message', createUserMessage({
+      content: [], source: { kind: 'duty-trigger', eventId: 'different' },
+    }), { surfaceOp: 'append' })
+    const message = createUserMessage({ content: [], source: { kind: 'duty-trigger', eventId: 'queued' } })
+    other.agent.session.append('user/message', message, { surfaceOp: 'append' })
+    await other.dispose()
+    await Promise.resolve()
+    expect(flush).not.toHaveBeenCalled()
+    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+      scheduledAt: '2026-11-10T10:01:00.000Z', retryAt: '2026-11-10T10:01:00.000Z',
+    }])
+    const flushed = Promise.withResolvers<undefined>()
+    flush.mockImplementation(async (session) => {
+      const result = await original(session)
+      flushed.resolve(undefined)
+      return result
+    })
+    agent.session.append('user/message', message, { surfaceOp: 'append' })
+    await flushed.promise
+    // Disposal drains the dispatch, including its durable cursor write.
+    await host.plugin.dispose()
+    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+      scheduledAt: '2026-11-10T10:02:00.000Z',
+    }])
+    const stored = await host.ctx.sessionPersistence.open(agent.id, 'read')
+    try {
+      expect((await stored.read()).events.some(event => event.type === 'user/message'
+        && event.data.source.kind === 'duty-trigger' && event.data.source.eventId === 'queued')).toBe(true)
+    } finally { await stored.close() }
+    await stopHost(host.ctx)
+  })
+
+  it('keeps a real running thread occurrence pending until the loop logs its queued trigger', async () => {
+    const host = await boot(true)
+    host.ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: true, reason: 'Scheduled work',
+    }))))
+    const agent = await host.ctx.residents.openThread(host.resident.id, TopicKey('digest:{week}'))
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    vi.spyOn(host.adapter, 'stream').mockImplementationOnce(async function* () {
+      entered.resolve(undefined)
+      await release.promise
+      yield* textResponse('Initial work finished.')
+    })
+    try {
+      agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Start work' }], source: { kind: 'user' } }))
+      await entered.promise
+      const deliver = vi.spyOn(host.ctx.duties, 'deliver')
+      const flush = vi.spyOn(host.ctx.sessions, 'flush')
+      await host.clock.advance(60_000)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'coalesced' })
+      expect(flush).not.toHaveBeenCalled()
+      expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+        scheduledAt: '2026-11-10T10:01:00.000Z', retryAt: '2026-11-10T10:01:00.000Z',
+      }])
+      release.resolve(undefined)
+      await agent.whenIdle()
+      await host.plugin.dispose()
+      expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+        scheduledAt: '2026-11-10T10:02:00.000Z',
+      }])
+      const stored = await host.ctx.sessionPersistence.open(agent.id, 'read')
+      try {
+        expect((await stored.read()).events.some(event => event.type === 'user/message'
+          && event.data.source.kind === 'duty-trigger')).toBe(true)
+      } finally { await stored.close() }
+    } finally {
+      release.resolve(undefined)
+      await stopHost(host.ctx)
+    }
+  })
+
+  it.each(['unload', 'session', 'already-aborted'] as const)('cancels an unlogged trigger on %s', async (mode) => {
+    const host = await boot()
+    const controller = new AbortController()
+    if (mode === 'already-aborted') controller.abort(new Error('stopped'))
+    const handle = await host.ctx.agents.create({ sessionId: SessionId('unlogged') })
+    const pending = flushScheduledTrigger(host.ctx, handle.agent.id, TriggerEventId('unlogged'), controller.signal)
+    const rejected = expect(pending).rejects.toThrow(mode === 'session' ? 'closed before logging' : 'stopped')
+    if (mode === 'session') await handle.dispose()
+    else controller.abort(new Error('stopped'))
+    await rejected
+    await stopHost(host.ctx)
+  })
+
+  it.each([false, 'throw'] as const)('retries persistence after %s without consuming the daily cap again', async (failure) => {
+    const host = await boot()
+    await host.ctx.residents.amendCharter(host.resident.id, {
+      duties: [{ ...host.duty, cooldownMs: 3_600_000 }],
+    }, 1)
+    host.ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: true, reason: 'Scheduled work',
+    }))))
+    const deliver = vi.spyOn(host.ctx.duties, 'deliver')
+    const flush = vi.spyOn(host.ctx.sessions, 'flush')
+    if (failure === false) flush.mockResolvedValueOnce(false)
+    else flush.mockRejectedValueOnce(new Error('disk unavailable'))
+    await host.clock.advance(60_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+    const agent = await host.ctx.residents.openThread(host.resident.id, TopicKey('digest:{week}'))
+    await agent.whenIdle()
+    // Refresh drains the failed attempt before queuing its redelivery.
+    await host.ctx.residents.amendCharter(host.resident.id, { role: { title: 'Refreshed scheduler' } }, 2)
+    await vi.advanceTimersByTimeAsync(1)
+    await host.plugin.dispose()
+    expect(deliver).toHaveBeenCalledOnce()
+    expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'activated' })
+    expect(flush).toHaveBeenCalledTimes(2)
+    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+      scheduledAt: '2026-11-10T10:02:00.000Z',
+    }])
+    await stopHost(host.ctx)
   })
 
   it('starts charter schedules automatically and reconciles changes and archiving', async () => {
