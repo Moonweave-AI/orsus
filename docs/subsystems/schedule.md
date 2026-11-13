@@ -437,6 +437,16 @@ Plugin-sourced `followup()` synchronously appends the message to the Session inb
 
 A failure to resolve the Session, enqueue the message, or confirm persistence leaves the task stored and reports a Host warning. A later management change or Host restart retries it. Session persistence and the task put are not atomic across stores. A crash after inbox persistence but before the task put can repeat delivery; the receipt does not close this gap. Schedule provides no model-result acknowledgement, execution cancellation, or external notification channel.
 
+<a id="recurring-plugin-dispatch"></a>
+
+## Recurring plugin dispatch
+
+`ScheduleDispatchService` (`ctx.scheduleDispatch`) gives trusted local plugins recurring timing that targets no Session. It stores rules in its own `schedule_dispatch` domain and reuses the Every and Cron occurrence resolvers, so catch-up delivers only the latest occurrence due at the decision time.
+
+`RecurringDispatchSource` is the owner registration: a unique `owner`, a synchronous `rules()` snapshot of `{ id, timing, jitterMinutes }` (timing is `{ kind: 'every', everySeconds }` or `{ kind: 'cron', cron }`), and `dispatch(occurrence, signal)`, which resolves only after the consumer durably accepted the occurrence. `RecurringDispatchRegistration` has `refresh()`, which reconciles stored timing with `rules()` and rejects on invalid timing or storage failure, and `dispose()`, which stops dispatch and drains an in-flight callback.
+
+A rejected `dispatch` leaves the occurrence pending and logs a warning. Jitter is a fixed offset in `[0, jitterMinutes]` derived from the rule key and the pending nominal target.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -528,6 +538,24 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 Types: [SessionId](core.md)
 
 Source: [`packages/schedule/schedule/src/index.ts`](../../packages/schedule/schedule/src/index.ts)
+
+<a id="ctxscheduledispatch--scheduledispatchservice"></a>
+
+### `ctx.scheduleDispatch` — `ScheduleDispatchService`
+
+Schedule-owned Host service for recurring dispatch to trusted local consumers. A crash between consumer acceptance and timing acknowledgement can repeat an occurrence.
+
+```ts cordis-catalog
+/**
+ * Register a unique owner without changing its durable schedule until refresh.
+ * Consumers register their cleanup with their own plugin effect and refresh after source changes.
+ * @param source - Live rule reader and dispatch callback for an exact owner.
+ * @returns The owner's refresh and awaitable unregister operations.
+ */
+register(source: RecurringDispatchSource): RecurringDispatchRegistration
+```
+
+Source: [`packages/schedule/schedule/src/dispatch.ts`](../../packages/schedule/schedule/src/dispatch.ts)
 
 <a id="schedule-events"></a>
 

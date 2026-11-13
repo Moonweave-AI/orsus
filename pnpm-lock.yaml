@@ -9876,6 +9876,9 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/cordis-plugin-include':
+        specifier: workspace:~
+        version: link:../../../vendor/include
       '@moonweaveai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
@@ -9894,6 +9897,9 @@ importers:
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-schedule':
+        specifier: workspace:*
+        version: link:../../schedule/schedule
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session

@@ -754,6 +754,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores tasks independently of Session activation and queues due messages in the original Session.',
   },
   {
+    key: 'scheduleDispatch',
+    pkg: 'schedule',
+    title: 'Recurring dispatch to local consumers',
+    mode: 'core',
+    consumers: ['experimental-duty'],
+    note: 'Arms recurring rules for trusted local consumers and acknowledges each occurrence after the consumer accepts it.',
+  },
+  {
     key: 'goals',
     pkg: 'goal',
     title: 'Same-session goal domain',

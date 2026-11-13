@@ -1,0 +1,144 @@
+/** Duty-owned Host scheduling over the resident registry and durable storage. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Service } from '@moonweaveai/cordis'
+import Include from '@moonweaveai/cordis-plugin-include'
+import { ScheduleDispatchService } from '@moonweaveai/dsh-schedule'
+import { DutyId } from '@moonweaveai/dsh-experimental-resident/types'
+import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
+import { bootHost, makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
+import { Config, createDutyPlugin, TriggerEventId, type AdmissionDecision, type TriggerEvent } from '../src/index.ts'
+
+const start = Date.parse('2026-11-10T10:00:00.000Z')
+const dropped: AdmissionDecision = { decision: 'dropped', eventId: TriggerEventId('x'), reason: 'no-route' }
+
+beforeEach(() => { vi.useFakeTimers({ now: start, toFake: ['Date', 'setTimeout', 'clearTimeout'] }) })
+afterEach(() => { vi.useRealTimers() })
+
+async function boot(throughLoader = false) {
+  const disk = await makeDisk()
+  const host = await bootHost(disk, { start: new Date(start) })
+  const charter = charterDraft({ quietHours: [] })
+  const duty = { ...charter.duties[0]!, id: DutyId('scheduled'), triggers: [{ kind: 'schedule', config: { everyMinutes: 1 } }] }
+  const resident = await host.ctx.residents.provision(provisionRequest('Scheduler', {
+    charter: { ...charter, duties: [duty] },
+  }), approval)
+  const dutyPlugin = createDutyPlugin({ clock: host.clock })
+  const plugin = throughLoader
+    ? await host.ctx.plugin({
+      name: 'duty-schedule-fixture',
+      inject: ['loader'],
+      async apply(ctx) {
+        ctx.loader.builtins['schedule-duty'] = dutyPlugin
+        const tree = new Include(ctx, { path: new URL('./fixtures/schedule.cordis.yml', import.meta.url).href })
+        await ctx.effect(() => tree[Service.init]())
+        await tree.await()
+        await tree.resolve('duty').fiber!.await()
+      },
+    })
+    : await host.ctx.plugin(dutyPlugin, Config({ triageModel: 'mock/mock' }))
+  return { ...host, plugin, resident, duty }
+}
+
+describe('duty plugin schedule ownership', () => {
+  it('recovers one latest occurrence and releases its owner while retaining an external Host provider', async () => {
+    const host = await boot()
+    await host.plugin.dispose()
+    await host.ctx.plugin(ScheduleDispatchService)
+    vi.setSystemTime(start + 10.5 * 60_000)
+    const plugin = await host.ctx.plugin(createDutyPlugin({ clock: host.clock }), Config({ triageModel: 'mock/mock' }))
+    const deliver = vi.spyOn(host.ctx.duties, 'deliver').mockResolvedValue(dropped)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(deliver).toHaveBeenCalledOnce()
+    expect(deliver.mock.calls[0]?.[0].occurredAt.toISOString()).toBe('2026-11-10T10:10:00.000Z')
+    await plugin.dispose()
+    await vi.advanceTimersByTimeAsync(180_000)
+    expect(deliver).toHaveBeenCalledOnce()
+    expect(host.ctx.get('scheduleDispatch')).toBeDefined()
+    await stopHost(host.ctx)
+  })
+
+  it('records and reports an automatically scheduled delivery failure', async () => {
+    const host = await boot()
+    vi.spyOn(host.ctx.duties, 'deliver').mockRejectedValue(new Error('admission unavailable'))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toEqual([
+      expect.objectContaining({ lastFailure: expect.objectContaining({ code: 'dispatch_failed' }) }),
+    ])
+    expect(host.warn).toHaveBeenCalledWith(expect.stringContaining('schedule delivery failed'), expect.any(Error))
+    await stopHost(host.ctx)
+  })
+
+  it('starts charter schedules automatically and reconciles changes and archiving', async () => {
+    const host = await boot(true)
+    const deliver = vi.spyOn(host.ctx.duties, 'deliver').mockResolvedValue(dropped)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(deliver).toHaveBeenCalledOnce()
+    expect(deliver.mock.calls[0]?.[0]).toMatchObject({ kind: 'schedule', trust: 'internal', targets: [host.resident.id] })
+
+    await host.ctx.residents.amendCharter(host.resident.id, {
+      duties: [{ ...host.duty, triggers: [{ kind: 'schedule', config: { everyMinutes: 2 } }] }],
+    }, 1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(deliver).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(deliver).toHaveBeenCalledTimes(2)
+    await host.ctx.residents.archive(host.resident.id, approval)
+    await vi.advanceTimersByTimeAsync(180_000)
+    expect(deliver).toHaveBeenCalledTimes(2)
+    expect(host.disk.media.records('schedule_dispatch', 'rules')).toEqual({})
+    await stopHost(host.ctx)
+  })
+
+  it('drains a delivery before closing the duty ledger and removes the registration on unload', async () => {
+    const host = await boot()
+    host.ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: false, reason: 'No work needed.',
+    }))))
+    const original = host.ctx.duties.deliver.bind(host.ctx.duties)
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const deliver = vi.spyOn(host.ctx.duties, 'deliver').mockImplementation(async (event: TriggerEvent) => {
+      entered.resolve()
+      await release.promise
+      return original(event)
+    })
+    const advancing = vi.advanceTimersByTimeAsync(60_000)
+    try {
+      await entered.promise
+      const finished = vi.fn()
+      const disposing = host.plugin.dispose().then(finished)
+      await Promise.resolve()
+      expect(finished).not.toHaveBeenCalled()
+      release.resolve()
+      await disposing
+      await advancing
+      expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'dropped', reason: 'triage-noop', message: 'No work needed.' })
+      expect(Object.values(host.disk.media.records('duty_ledger', 'ledger'))).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(180_000)
+      expect(deliver).toHaveBeenCalledOnce()
+      expect(host.ctx.get('scheduleDispatch')).toBeUndefined()
+    } finally {
+      release.resolve()
+      await advancing
+      await stopHost(host.ctx)
+    }
+  })
+
+  it('fails startup for invalid schedule config and reports invalid charter amendments', async () => {
+    const host = await boot()
+    const reported = Promise.withResolvers<undefined>()
+    const report = vi.spyOn(host.ctx.logger, 'error').mockImplementation(() => { reported.resolve() })
+    await host.ctx.residents.amendCharter(host.resident.id, {
+      duties: [{ ...host.duty, triggers: [{ kind: 'schedule', config: { everyMinutes: 0 } }] }],
+    }, 1)
+    await reported.promise
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('Duty schedules stopped'), expect.any(Error))
+    await vi.advanceTimersByTimeAsync(120_000)
+    const records = host.disk.media.records('duty_ledger', 'ledger')
+    expect(records).toEqual({})
+    await host.plugin.dispose()
+    await expect(host.ctx.plugin(createDutyPlugin({ clock: host.clock }), Config({ triageModel: 'mock/mock' })))
+      .rejects.toMatchObject({ name: 'DutyScheduleTriggerError', field: 'everyMinutes' })
+    await stopHost(host.ctx)
+  })
+})

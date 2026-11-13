@@ -437,6 +437,16 @@ type ScheduleDeliveryHistoryResult =
 
 Session 获取、消息入队或持久化确认失败时，任务继续保存在存储中，并报告宿主警告。后续管理变更或宿主重启会重试。Session 持久化与任务 put 不具有跨存储原子性。收件箱已持久化、任务尚未 put 时发生崩溃，可能重复投递；回执并未消除这一间隔。Schedule 不提供模型结果回执、执行取消或外部通知渠道。
 
+<a id="recurring-plugin-dispatch"></a>
+
+## 插件循环派发
+
+`ScheduleDispatchService`（`ctx.scheduleDispatch`）为受信本地插件提供不指向任何 Session 的循环计时。它把规则存入自己的 `schedule_dispatch` domain，并复用 Every 与 Cron 的发生解析器，因此补发只投递决策时刻已到期的最近一次发生。
+
+`RecurringDispatchSource` 是所有者注册：唯一的 `owner`，同步返回 `{ id, timing, jitterMinutes }` 快照的 `rules()`（timing 为 `{ kind: 'every', everySeconds }` 或 `{ kind: 'cron', cron }`），以及 `dispatch(occurrence, signal)`，它仅在消费者持久接受该发生后才解析。`RecurringDispatchRegistration` 含 `refresh()`（按 `rules()` 调和已存计时，无效计时或存储失败时拒绝）与 `dispose()`（停止派发并等待进行中的回调结束）。
+
+`dispatch` 被拒绝时该发生保持待处理并记录警告。抖动是由规则键与待处理名义目标推导出的固定偏移，范围为 `[0, jitterMinutes]`。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -528,6 +538,24 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 Types: [SessionId](core.zh.md)
 
 Source: [`packages/schedule/schedule/src/index.ts`](../../packages/schedule/schedule/src/index.ts)
+
+<a id="ctxscheduledispatch--scheduledispatchservice"></a>
+
+### `ctx.scheduleDispatch` — `ScheduleDispatchService`
+
+Schedule-owned Host service for recurring dispatch to trusted local consumers. A crash between consumer acceptance and timing acknowledgement can repeat an occurrence.
+
+```ts cordis-catalog
+/**
+ * Register a unique owner without changing its durable schedule until refresh.
+ * Consumers register their cleanup with their own plugin effect and refresh after source changes.
+ * @param source - Live rule reader and dispatch callback for an exact owner.
+ * @returns The owner's refresh and awaitable unregister operations.
+ */
+register(source: RecurringDispatchSource): RecurringDispatchRegistration
+```
+
+Source: [`packages/schedule/schedule/src/dispatch.ts`](../../packages/schedule/schedule/src/dispatch.ts)
 
 <a id="schedule-events"></a>
 

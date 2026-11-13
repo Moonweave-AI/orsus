@@ -1101,7 +1101,10 @@ function latestCronOccurrence(
  * @param acceptedAt - Explicit wall-clock decision time, at or after the committed target.
  * @returns Latest actual due occurrence and the first future occurrence.
  */
-export function resolveCronOccurrence(record: CronScheduleRecord, acceptedAt: number): RecurringOccurrence {
+export function resolveCronOccurrence(
+  record: Pick<CronScheduleRecord, 'expression' | 'timeZone' | 'scheduledAt'>,
+  acceptedAt: number,
+): RecurringOccurrence {
   const decision = acceptedDecision('cron', acceptedAt)
   const savedTarget = Date.parse(record.scheduledAt)
   if (decision < savedTarget) throw new ScheduleLogError('cron dispatch cannot precede the active scheduledAt')
@@ -1345,6 +1348,30 @@ export function parseAtInput(at: AtInput): number {
   return target
 }
 
+/** Validate the duration before calculating a fixed-rate anchor. */
+function validatedEveryInterval(everySeconds: number): number {
+  if (!Number.isSafeInteger(everySeconds)) {
+    throw new ScheduleInputError('invalid_rule', 'every_seconds must be a safe integer.')
+  }
+  if (everySeconds < MIN_EVERY_INTERVAL_SECONDS) {
+    throw new ScheduleInputError(
+      'frequency_too_high',
+      `every_seconds must be at least ${MIN_EVERY_INTERVAL_SECONDS}.`,
+    )
+  }
+  return everySeconds * 1_000
+}
+
+/**
+ * Compute the first target of a fixed-rate rule independent of its consumer.
+ * @param everySeconds - Requested fixed interval, at least one minute.
+ * @param now - Rule acceptance time in epoch milliseconds.
+ * @returns The first strictly future UTC target.
+ */
+export function firstEveryScheduleTarget(everySeconds: number, now: number): string {
+  return futureInstant(now + validatedEveryInterval(everySeconds), now)
+}
+
 /**
  * Validate a fixed-rate selector and compute the first target of a new interval anchor.
  * @param id - Already allocated task id.
@@ -1365,17 +1392,7 @@ export function createEveryScheduleRecord(
   if (normalizedPrompt.length === 0) {
     throw new ScheduleInputError('invalid_prompt', 'prompt must be non-empty after trimming.')
   }
-  if (!Number.isSafeInteger(everySeconds)) {
-    throw new ScheduleInputError('invalid_rule', 'every_seconds must be a safe integer.')
-  }
-  if (everySeconds < MIN_EVERY_INTERVAL_SECONDS) {
-    throw new ScheduleInputError(
-      'frequency_too_high',
-      `every_seconds must be at least ${MIN_EVERY_INTERVAL_SECONDS}.`,
-    )
-  }
-  const interval = everySeconds * 1_000
-  const target = now + interval
+  const target = now + validatedEveryInterval(everySeconds)
   return Object.freeze({
     id,
     kind: 'every',
@@ -1474,6 +1491,24 @@ export function createWeeklyScheduleRecord(
 }
 
 /**
+ * Compute the first target of a normalized cron rule independent of its consumer.
+ * @param expression - Canonical cron expression.
+ * @param timeZone - Canonical UTC or IANA time zone.
+ * @param now - Rule acceptance time in epoch milliseconds.
+ * @returns The first strictly future UTC target.
+ */
+export function firstCronScheduleTarget(expression: string, timeZone: string, now: number): string {
+  if (!Number.isSafeInteger(now) || now < MIN_FOUR_DIGIT_YEAR_MS || now > MAX_FOUR_DIGIT_YEAR_MS) {
+    throw new ScheduleInputError('time_out_of_range', 'Cron creation time must be a representable four-digit-year UTC instant.')
+  }
+  const scheduledAt = nextCronTarget(parseCronExpression(expression), timeZone, now)
+  if (scheduledAt === undefined) {
+    throw new ScheduleInputError('time_out_of_range', 'No future cron occurrence is representable as a four-digit-year UTC instant.')
+  }
+  return scheduledAt
+}
+
+/**
  * Create a cron wall-clock rule with a strictly future committed UTC target.
  * @param id - Already allocated task identity.
  * @param prompt - Reminder content supplied at creation.
@@ -1494,13 +1529,7 @@ export function createCronScheduleRecord(
     throw new ScheduleInputError('invalid_prompt', 'prompt must be non-empty after trimming.')
   }
   const { expression, timeZone } = parseCronInput(cron)
-  if (!Number.isSafeInteger(now) || now < MIN_FOUR_DIGIT_YEAR_MS || now > MAX_FOUR_DIGIT_YEAR_MS) {
-    throw new ScheduleInputError('time_out_of_range', 'Cron creation time must be a representable four-digit-year UTC instant.')
-  }
-  const scheduledAt = nextCronTarget(parseCronExpression(expression), timeZone, now)
-  if (scheduledAt === undefined) {
-    throw new ScheduleInputError('time_out_of_range', 'No future cron occurrence is representable as a four-digit-year UTC instant.')
-  }
+  const scheduledAt = firstCronScheduleTarget(expression, timeZone, now)
   return Object.freeze({
     id, kind: 'cron', title: scheduleTitle(title), prompt: normalizedPrompt, expression, timeZone, scheduledAt,
   })

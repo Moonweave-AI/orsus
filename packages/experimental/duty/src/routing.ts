@@ -6,6 +6,7 @@
 
 import type { DutySpec, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { dutyScheduleRuleKey } from './sources/schedule.ts'
 import type { TriggerEvent } from './types.ts'
 
 /** One candidate resident and duty matched for an event. */
@@ -25,6 +26,17 @@ function matchesTriggerConfig(
     if (key === 'topicHint' && event.topicHint !== expected) return false
   }
   return true
+}
+
+/**
+ * Check whether any trigger of a duty accepts the event.
+ * A Host `schedule` source event is accepted only by the trigger whose rule key is the event's `origin.ref`,
+ * so one resident's several schedule duties are activated separately.
+ */
+function dutyAccepts(residentId: ResidentId, duty: DutySpec, event: TriggerEvent): boolean {
+  return duty.triggers.some((trigger, index) => trigger.kind === event.kind && matchesTriggerConfig(trigger.config, event)
+    && (event.kind !== 'schedule' || event.origin.source !== 'schedule'
+      || event.origin.ref === dutyScheduleRuleKey(residentId, duty.id, index)))
 }
 
 /**
@@ -55,10 +67,7 @@ export function routeTriggerEvent(
       if (!resident || resident.state === 'archived') continue
 
       for (const duty of resident.charter.duties) {
-        const matchesKind = duty.triggers.some(
-          t => t.kind === event.kind && matchesTriggerConfig(t.config, event),
-        )
-        if (matchesKind) {
+        if (dutyAccepts(resident.id, duty, event)) {
           candidates.push({ residentId: resident.id, duty })
         }
       }
@@ -70,10 +79,7 @@ export function routeTriggerEvent(
   for (const resident of residents.list()) {
     if (resident.state === 'archived') continue
     for (const duty of resident.charter.duties) {
-      const matchesKind = duty.triggers.some(
-        t => t.kind === event.kind && matchesTriggerConfig(t.config, event),
-      )
-      if (matchesKind) {
+      if (dutyAccepts(resident.id, duty, event)) {
         candidates.push({ residentId: resident.id, duty })
       }
     }

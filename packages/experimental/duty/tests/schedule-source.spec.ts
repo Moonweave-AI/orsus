@@ -1,0 +1,200 @@
+import { DutyId, ResidentId, type DutySpec, type ResidentView, type TriggerSpec } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  DutyScheduleDeliveryError, DutyScheduleTriggerError, dutyScheduleRuleKey, registerDutySchedules, routeTriggerEvent,
+  type DutyDispatchOccurrence, type DutyDispatchRegistration, type DutyDispatchRule, type DutyScheduleEntry,
+  type DutyScheduleHost,
+} from '../src/index.ts'
+import { TriggerEventId, type AdmissionDecision, type TriggerEvent } from '../src/types.ts'
+
+type Owner = string & { readonly __brand: 'Owner' }
+type RuleId = string & { readonly __brand: 'RuleId' }
+
+interface Source {
+  readonly owner: Owner
+  rules(): readonly DutyDispatchRule<RuleId>[]
+  dispatch(occurrence: DutyDispatchOccurrence<RuleId>, signal: AbortSignal): Promise<void>
+}
+
+function makeHost() {
+  const registration: DutyDispatchRegistration = { refresh: vi.fn(async () => {}), dispose: vi.fn(async () => {}) }
+  let source: Source | undefined
+  const host: DutyScheduleHost<Owner, RuleId> = {
+    owner: value => value as Owner,
+    ruleId: value => value as RuleId,
+    register(registered) {
+      source = registered
+      return registration
+    },
+  }
+  return { host, registration, source: () => source as Source }
+}
+
+const resident = ResidentId('alice')
+const duty = DutyId('standup')
+const entry = (config: TriggerSpec['config'], index = 0): DutyScheduleEntry => ({
+  resident, duty, index, trigger: { kind: 'schedule', config },
+})
+const dropped: AdmissionDecision = { decision: 'dropped', eventId: TriggerEventId('x'), reason: 'no-route' }
+
+describe('duty schedule source', () => {
+  it('resolves omitted cron timeZone and jitterMinutes to UTC and zero', () => {
+    const { host, source } = makeHost()
+    registerDutySchedules({ deliver: vi.fn() }, host, {
+      owner: 'o', entries: () => [entry({ cron: '0 9 * * 1' })], onError: vi.fn(),
+    })
+    expect(source().rules()[0]).toMatchObject({
+      timing: { kind: 'cron', cron: { expression: '0 9 * * 1', time_zone: 'UTC' } }, jitterMinutes: 0,
+    })
+  })
+
+  it('maps every-interval and cron triggers to Host rules and ignores other trigger kinds', () => {
+    const { host, source, registration } = makeHost()
+    const other: DutyScheduleEntry = { ...entry({}), trigger: { kind: 'webhook', config: {} } }
+    const result = registerDutySchedules({ deliver: vi.fn() }, host, {
+      owner: 'duty-schedules',
+      entries: () => [entry({ everyMinutes: 60, jitterMinutes: 5 }), entry({ cron: '0 9 * * 1', timeZone: 'Asia/Shanghai' }, 1), other],
+      onError: vi.fn(),
+    })
+    expect(result).toBe(registration)
+    expect(source().owner).toBe('duty-schedules')
+    expect(source().rules()).toEqual([
+      { id: dutyScheduleRuleKey(resident, duty, 0), timing: { kind: 'every', everySeconds: 3600 }, jitterMinutes: 5 },
+      {
+        id: dutyScheduleRuleKey(resident, duty, 1),
+        timing: { kind: 'cron', cron: { expression: '0 9 * * 1', time_zone: 'Asia/Shanghai' } },
+        jitterMinutes: 0,
+      },
+    ])
+  })
+
+  it('delivers an internal event with a dedupeKey per duty trigger and occurrence', async () => {
+    const { host, source } = makeHost()
+    const deliver = vi.fn(async (_event: TriggerEvent) => dropped)
+    registerDutySchedules({ deliver }, host, { owner: 'o', entries: () => [entry({ everyMinutes: 15 })], onError: vi.fn() })
+    const ruleId = dutyScheduleRuleKey(resident, duty, 0) as RuleId
+    const signal = new AbortController().signal
+    await source().dispatch({ id: 'p1', ruleId, scheduledAt: '2026-11-10T12:00:00.000Z' }, signal)
+    await source().dispatch({ id: 'p2', ruleId, scheduledAt: '2026-11-10T12:15:00.000Z' }, signal)
+    const [first, second] = deliver.mock.calls.map(([event]) => event)
+    expect(first).toMatchObject({
+      kind: 'schedule', trust: 'internal', origin: { source: 'schedule', ref: ruleId },
+      occurredAt: new Date('2026-11-10T12:00:00.000Z'), targets: [resident], topicHint: duty,
+      payload: [{ type: 'text', text: JSON.stringify({ duty, scheduledAt: '2026-11-10T12:00:00.000Z' }) }],
+    })
+    expect(first?.dedupeKey).toBe(JSON.stringify([resident, duty, 0, '2026-11-10T12:00:00.000Z']))
+    expect(second?.dedupeKey).not.toBe(first?.dedupeKey)
+  })
+
+  it('ignores occurrences of removed triggers and refuses an aborted dispatch', async () => {
+    const { host, source } = makeHost()
+    const deliver = vi.fn()
+    registerDutySchedules({ deliver }, host, { owner: 'o', entries: () => [], onError: vi.fn() })
+    const occurrence = { id: 'o', ruleId: 'gone' as RuleId, scheduledAt: '2026-11-10T12:00:00.000Z' }
+    await source().dispatch(occurrence, new AbortController().signal)
+    const aborted = new AbortController()
+    aborted.abort(new Error('cancelled'))
+    await expect(source().dispatch(occurrence, aborted.signal)).rejects.toThrow('cancelled')
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('records a failed delivery through onError and rethrows it, even when the sink throws', async () => {
+    const { host, source } = makeHost()
+    const failure = new Error('admission down')
+    const onError = vi.fn(() => { throw new Error('sink down') })
+    registerDutySchedules({ deliver: vi.fn(async () => { throw failure }) }, host, {
+      owner: 'o', entries: () => [entry({ everyMinutes: 1 })], onError,
+    })
+    const ruleId = dutyScheduleRuleKey(resident, duty, 0) as RuleId
+    await expect(source().dispatch({ id: 'p', ruleId, scheduledAt: '2026-11-10T12:00:00.000Z' }, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'DUTY_SCHEDULE_DELIVERY_FAILED', cause: expect.any(AggregateError) })
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ duty }), '2026-11-10T12:00:00.000Z', failure)
+  })
+
+  it('preserves the admission failure when the recording sink succeeds', async () => {
+    const { host, source } = makeHost()
+    const failure = new Error('admission down')
+    registerDutySchedules({ deliver: vi.fn(async () => { throw failure }) }, host, {
+      owner: 'o', entries: () => [entry({ everyMinutes: 1 })], onError: vi.fn(async () => {}),
+    })
+    const occurrence = { id: 'p', ruleId: dutyScheduleRuleKey(resident, duty, 0) as RuleId,
+      scheduledAt: '2026-11-10T12:00:00.000Z' }
+    const rejected = source().dispatch(occurrence, new AbortController().signal)
+    await expect(rejected).rejects.toBeInstanceOf(DutyScheduleDeliveryError)
+    await expect(rejected).rejects.toMatchObject({ cause: failure })
+  })
+
+  it.each([
+    [{}, 'everyMinutes'],
+    [{ cron: '0 0 * * *', timeZone: 'UTC', everyMinutes: 10 }, 'cron'],
+    [{ everyMinutes: Number.MAX_SAFE_INTEGER }, 'everyMinutes'],
+    [{ everyMinutes: 10, jitterMinutes: Number.MAX_SAFE_INTEGER }, 'jitterMinutes'],
+    [{ everyMinutes: 0 }, 'everyMinutes'],
+    [{ everyMinutes: '10' }, 'everyMinutes'],
+    [{ cron: 123, timeZone: 'UTC' }, 'cron'],
+    [{ cron: '0 0 * * *', timeZone: 123 }, 'timeZone'],
+    [{ everyMinutes: 10, jitterMinutes: -1 }, 'jitterMinutes'],
+    [{ everyMinutes: 10, jitterMinutes: null }, 'jitterMinutes'],
+    [{ everyMinutes: 10, jitterMinutes: 1.5 }, 'jitterMinutes'],
+  ])('rejects invalid trigger config %j with a typed error naming %s', (config, field) => {
+    const { host, source } = makeHost()
+    registerDutySchedules({ deliver: vi.fn() }, host, { owner: 'o', entries: () => [entry(config)], onError: vi.fn() })
+    let caught: unknown
+    try {
+      source().rules()
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(DutyScheduleTriggerError)
+    expect(caught).toMatchObject({ field, name: 'DutyScheduleTriggerError' })
+  })
+})
+
+describe('schedule event routing', () => {
+  const spec = (id: string, triggers: TriggerSpec[]): DutySpec => ({
+    id: DutyId(id), kind: 'routine', triggers, procedure: 'Run scheduled duty', output: 'message', autonomy: 2,
+    topicKey: { template: 'duty:{dutyId}' }, cooldownMs: 0, maxActivationsPerDay: 10,
+  })
+  const duties = [
+    spec('standup', [{ kind: 'webhook', config: {} }, { kind: 'schedule', config: { everyMinutes: 5 } }]),
+    spec('report', [{ kind: 'schedule', config: { everyMinutes: 5 } }]),
+  ]
+  const view: ResidentView = {
+    id: resident, name: 'Alice', state: 'active', charterRevision: 1, createdAt: 0,
+    charter: {
+      residentId: resident, revision: 1, role: { title: 'Scheduler' }, purpose: 'Run scheduled duties',
+      domains: [], accountabilities: [], duties,
+      autonomy: {
+        read: 4, 'write-domain': 2, task: 2, 'message-agent': 2, 'message-human': 2,
+        'external-send': 0, 'merge-deploy': 0, spend: 0, workforce: 0,
+      },
+      budget: {}, scopes: [], escalation: [], quietHours: [], presetId: 'default',
+      personaPage: { spaceId: 'space', pageId: 'alice' }, kpis: [],
+    },
+  }
+  const unused = () => { throw new Error('Unexpected resident service call') }
+  const residents: ResidentService = {
+    get: () => view,
+    list: () => [view],
+    provision: unused,
+    amendCharter: unused,
+    openThread: unused,
+    threads: unused,
+    archive: unused,
+    registerCharterResolver: unused,
+    onChange: unused,
+  }
+  const event = (ref: string, targets?: ResidentId[]): TriggerEvent => ({
+    id: TriggerEventId('e'), kind: 'schedule', origin: { source: 'schedule', ref }, trust: 'internal', dedupeKey: 'k',
+    occurredAt: new Date(0), payload: [], targets,
+  })
+
+  it('activates only the duty trigger that owns the rule key', () => {
+    const ref = dutyScheduleRuleKey(resident, DutyId('standup'), 1)
+    expect(routeTriggerEvent(event(ref, [resident]), residents).map(c => c.duty.id)).toEqual(['standup'])
+    expect(routeTriggerEvent(event(ref), residents).map(c => c.duty.id)).toEqual(['standup'])
+    expect(routeTriggerEvent(event(dutyScheduleRuleKey(resident, DutyId('standup'), 0), [resident]), residents)).toEqual([])
+    expect(routeTriggerEvent(event(dutyScheduleRuleKey(resident, DutyId('report'), 0)), residents).map(c => c.duty.id)).toEqual(['report'])
+  })
+})

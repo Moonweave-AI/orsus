@@ -2,15 +2,23 @@
 
 English | [中文](writing-a-trigger-source.zh.md)
 
-A trigger source turns an external occurrence into a `TriggerEvent` for [duty admission](../subsystems/duty.md). The three adapters in `packages/experimental/duty/src/sources` (heartbeat, webhook, and space-event) are the reference implementations. Scheduled triggers are not available yet.
+A trigger source turns an external occurrence into a `TriggerEvent` for [duty admission](../subsystems/duty.md). The four adapters in `packages/experimental/duty/src/sources` (heartbeat, schedule, webhook, and space-event) are the reference implementations.
 
 ## Choose the seam
 
 | Occurrence | Seam | Example |
 |---|---|---|
 | Timer owned by the source | `TriggerSource` registered with `ctx.duties.registerSource` | `createDutyHeartbeatSource` |
+| Durable cron or fixed-rate timing | Host `scheduleDispatch` owner that calls `ctx.duties.deliver` | `registerDutySchedules` |
 | Host event | `TriggerSource` that subscribes in `start` and returns the unsubscribe disposer | `createDutySpaceEventSource` |
 | Authenticated provider delivery | Trusted webhook rule that calls `ctx.duties.deliver` | `createDutyWebhookRule` |
+
+## Configure duty schedules
+
+1. Mount the duty plugin alongside its documented Host prerequisites. It owns the schedule registration and mounts the Host dispatch provider when needed.
+2. Give each duty trigger exactly one of `cron` or `everyMinutes`, and optional `jitterMinutes` (default 0). Cron uses `timeZone` (default UTC). Minutes must be integers; the interval must be positive and jitter nonnegative.
+3. Provision, amend, or archive residents through `ctx.residents`; the duty plugin refreshes schedules through its change subscription. Invalid startup config rejects loading; an invalid amendment disarms dispatch and logs an error until corrected.
+4. Verify restart catch-up and delivery failures using the schedule tests in the duty package. A failed delivery retains a pending occurrence and durable failure metadata and reports a warning; inspect admission before refreshing or restarting.
 
 ## Event rules
 

@@ -3809,6 +3809,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'scheduleDispatch',
+    summary: 'Schedule-owned Host service for recurring dispatch to trusted local consumers.',
+    description: 'Schedule-owned Host service for recurring dispatch to trusted local consumers. A crash between consumer acceptance and timing acknowledgement can repeat an occurrence.',
+    methods: [
+      {
+        signature: 'register(source: RecurringDispatchSource): RecurringDispatchRegistration',
+        description: 'Register a unique owner without changing its durable schedule until refresh. Consumers register their cleanup with their own plugin effect and refresh after source changes.',
+        parameters: [{ name: 'source', description: 'Live rule reader and dispatch callback for an exact owner.' }],
+        returns: 'The owner\'s refresh and awaitable unregister operations.',
+      },
+    ],
+  },
+  {
     key: 'sessionController',
     summary: 'Host service backing the generated `ctx.remote.session` namespace.',
     description: 'Host service backing the generated `ctx.remote.session` namespace.',
@@ -12345,6 +12358,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RecordRunReview {\n    executionRoot: {\n        pageId: string;\n        title: string;\n    } | null;\n    command: {\n        mountId: string;\n        command: string;\n    } | null;\n    title: string;\n    agentId: string;\n    agentName: string;\n    instruction: string;\n    inputs: {\n        pageId: string;\n        revisionId: string;\n        title: string;\n        mediaType: string;\n    }[];\n    sessionId: string | null;\n}',
   },
   {
+    name: 'RecurringDispatchOccurrence',
+    declaration: 'export interface RecurringDispatchOccurrence {\n    readonly id: ScheduleDispatchOccurrenceId;\n    readonly ruleId: ScheduleId;\n    readonly scheduledAt: string;\n}',
+  },
+  {
+    name: 'RecurringDispatchRegistration',
+    declaration: 'export interface RecurringDispatchRegistration {\n    refresh(): Promise<void>;\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'RecurringDispatchRule',
+    declaration: 'export interface RecurringDispatchRule {\n    readonly id: ScheduleId;\n    readonly timing: {\n        readonly kind: \'every\';\n        readonly everySeconds: number;\n    } | {\n        readonly kind: \'cron\';\n        readonly cron: CronInput;\n    };\n    readonly jitterMinutes: number;\n}',
+  },
+  {
+    name: 'RecurringDispatchSource',
+    declaration: 'export interface RecurringDispatchSource {\n    readonly owner: ScheduleDispatchOwnerId;\n    rules(): readonly RecurringDispatchRule[];\n    dispatch(occurrence: RecurringDispatchOccurrence, signal: AbortSignal): Promise<void>;\n}',
+  },
+  {
     name: 'RecurringScheduleRecord',
     declaration: 'export type RecurringScheduleRecord = EveryScheduleRecord | DailyScheduleRecord | WeeklyScheduleRecord | CronScheduleRecord;',
   },
@@ -12755,6 +12784,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScheduleDeliveryRecord',
     declaration: 'export interface ScheduleDeliveryRecord extends ScheduleDeliveryReceipt {\n    readonly prompt?: string;\n}',
+  },
+  {
+    name: 'ScheduleDispatchOccurrenceId',
+    declaration: 'export type ScheduleDispatchOccurrenceId = Branded<\'ScheduleDispatchOccurrenceId\'>;',
+  },
+  {
+    name: 'ScheduleDispatchOwnerId',
+    declaration: 'export type ScheduleDispatchOwnerId = Branded<\'ScheduleDispatchOwnerId\'>;',
   },
   {
     name: 'ScheduledToolDispatch',

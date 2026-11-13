@@ -8,11 +8,13 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/dsh-schedule'
 import { dutyDomainSpec } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
 import { DutyTriage } from './triage.ts'
 import type { DutyService } from './types.ts'
+import { registerDutySchedules, type DutyScheduleEntry } from './sources/schedule.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -25,6 +27,7 @@ export * from './execution.ts'
 export * from './service.ts'
 export * from './triage.ts'
 export * from './sources/heartbeat.ts'
+export * from './sources/schedule.ts'
 export * from './sources/space-event.ts'
 export * from './sources/webhook.ts'
 export * from './interruption-types.ts'
@@ -135,6 +138,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
     provider: config.triageModel.slice(0, slash), model: config.triageModel.slice(slash + 1),
   })
   const domain = await ctx.storageDomain.open(dutyDomainSpec)
+  let schedulesReady = Promise.resolve()
   ctx.effect(function* () {
     yield () => domain.close()
     const residents = ctx.residents
@@ -159,5 +163,49 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       await triage.close()
       await service.drain()
     }
+    let dispatchReady = Promise.resolve()
+    if (ctx.get('scheduleDispatch') === undefined) {
+      const scheduler = ctx.plugin(ScheduleDispatchService)
+      yield scheduler.dispose
+      dispatchReady = Promise.resolve(scheduler).then(() => undefined)
+    }
+    const schedules = ctx.plugin({
+      name: 'duty-schedules',
+      inject: ['scheduleDispatch'],
+      apply: scope => startSchedules(scope, service, residents),
+    })
+    yield schedules.dispose
+    schedulesReady = dispatchReady.then(async () => { await schedules.await() })
   }, 'duty.service')
+  await schedulesReady
+}
+
+function startSchedules(ctx: Context, service: DutyService, residents: ResidentService): Promise<void> {
+  const registration = registerDutySchedules(service, {
+    owner: ScheduleDispatchOwnerId,
+    ruleId: ScheduleId,
+    register: source => ctx.scheduleDispatch.register(source),
+  }, {
+    owner: 'duty',
+    entries: () => residents.list().filter(resident => resident.state !== 'archived').flatMap(resident =>
+      resident.charter.duties.flatMap(duty => duty.triggers.map((trigger, index): DutyScheduleEntry => ({
+        resident: resident.id, duty: duty.id, index, trigger,
+      })))),
+    onError: (entry, scheduledAt, error) => {
+      ctx.logger.warn(`Duty ${JSON.stringify(entry.duty)} schedule delivery failed at ${scheduledAt}.`, error)
+    },
+  })
+  ctx.effect(function* () {
+    yield registration.dispose
+    yield ctx.effect(() => residents.onChange(async () => {
+      try {
+        await registration.refresh()
+      } catch (error) {
+        ctx.logger.error(
+          'Duty schedules stopped after a resident change. Correct the schedule configuration before restarting duty.', error,
+        )
+      }
+    }), 'duty.scheduleChanges')
+  }, 'duty.schedules')
+  return registration.refresh()
 }
