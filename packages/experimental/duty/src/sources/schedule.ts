@@ -69,11 +69,11 @@ export interface DutyScheduleOptions {
   /** Stable owner id for this registration, unique among Host dispatch owners. */
   readonly owner: string
   /**
-   * Wait for the trigger in the Session log, then persist it; reject if persistence does not acknowledge it.
+   * Flush the current Session state after admission; reject if persistence does not acknowledge it.
    * @param sessionId - Session that received the trigger.
    * @param eventId - Stable identity of the admitted trigger message.
-   * @param signal - Cancels the wait when dispatch unloads.
-   * @returns Completion after the trigger message is durable.
+   * @param signal - Cancels dispatch when the registration unloads.
+   * @returns Completion after the current Session state is flushed.
    */
   flush(sessionId: SessionId, eventId: TriggerEventId, signal: AbortSignal): Promise<void>
   /** Complete current schedule triggers of all duties; read on every refresh and every occurrence. */
@@ -149,6 +149,19 @@ function parseTiming(entry: DutyScheduleEntry): DutyDispatchRule<string>['timing
   return { kind: 'cron', cron: { expression: cron, time_zone: timeZone } }
 }
 
+/** Cancel the dispatch wait while its service retains ownership of the underlying operation. */
+async function abortable<T>(signal: AbortSignal, work: () => T | Promise<T>): Promise<T> {
+  signal.throwIfAborted()
+  const cancelled = Promise.withResolvers<never>()
+  const abort = () => { cancelled.reject(signal.reason) }
+  signal.addEventListener('abort', abort, { once: true })
+  try {
+    return await Promise.race([work(), cancelled.promise])
+  } finally {
+    signal.removeEventListener('abort', abort)
+  }
+}
+
 /**
  * Register duty schedule triggers as a recurring Host dispatch owner.
  * Each occurrence becomes an internal-trust `schedule` event targeted at the owning resident whose
@@ -156,7 +169,7 @@ function parseTiming(entry: DutyScheduleEntry): DutyDispatchRule<string>['timing
  * The Host provider keeps the timing durable across restarts, delivers only the latest missed occurrence per rule,
  * and redelivers an unacknowledged occurrence; the `dedupeKey` is stable per duty trigger and nominal occurrence.
  * Quiet-hours decisions leave the nominal occurrence pending; Host owns the durable retry without a Duty timer.
- * Activated and coalesced decisions acknowledge only after their trigger message is logged and flushed.
+ * Activated and coalesced decisions acknowledge after flushing the current Session state, without waiting for message logging.
  * Failed flushes retain the admitted decision so redelivery retries persistence without repeating admission.
  * @param duties - admission service that records the decision.
  * @param host - Host recurring dispatch service.
@@ -195,7 +208,7 @@ export function registerDutySchedules<Owner extends string, RuleId extends strin
       if (entry === undefined) return
       const dedupeKey = JSON.stringify([entry.resident, entry.duty, entry.index, occurrence.scheduledAt])
       try {
-        const decision = pending.get(occurrence.id)?.decision ?? await duties.deliver({
+        const decision = pending.get(occurrence.id)?.decision ?? await abortable(signal, () => duties.deliver({
           id: TriggerEventId(`schedule:${dedupeKey}`),
           kind: 'schedule',
           origin: { source: 'schedule', ref: occurrence.ruleId },
@@ -205,13 +218,13 @@ export function registerDutySchedules<Owner extends string, RuleId extends strin
           payload: [{ type: 'text', text: JSON.stringify({ duty: entry.duty, scheduledAt: occurrence.scheduledAt }) }],
           targets: [entry.resident],
           topicHint: entry.duty,
-        }, { deferredRedelivery: 'caller' })
+        }, { deferredRedelivery: 'caller' }))
         switch (decision.decision) {
           case 'deferred': return { retryAt: decision.until.toISOString() }
           case 'activated':
           case 'coalesced':
             pending.set(occurrence.id, { ruleId: occurrence.ruleId, decision })
-            await options.flush(decision.sessionId, decision.eventId, signal)
+            await abortable(signal, () => options.flush(decision.sessionId, decision.eventId, signal))
             pending.delete(occurrence.id)
             return
           case 'dropped': return
@@ -220,7 +233,7 @@ export function registerDutySchedules<Owner extends string, RuleId extends strin
         }
       } catch (error) {
         try {
-          await options.onError(entry, occurrence.scheduledAt, error)
+          await abortable(signal, () => options.onError(entry, occurrence.scheduledAt, error))
         } catch (sinkError) {
           throw new DutyScheduleDeliveryError(entry, occurrence.scheduledAt, new AggregateError([error, sinkError]))
         }

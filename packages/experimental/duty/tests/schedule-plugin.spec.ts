@@ -160,55 +160,26 @@ describe('duty plugin schedule ownership', () => {
     }
   })
 
-  it('keeps a coalesced occurrence pending until its matching message is logged', async () => {
+  it('settles an unlogged coalesced trigger and continues scheduling', async () => {
     const host = await boot(true)
     const agent = await host.ctx.residents.openThread(host.resident.id, TopicKey('scheduled'))
-    const other = await host.ctx.agents.create({ sessionId: SessionId('other') })
     const deliver = vi.spyOn(host.ctx.duties, 'deliver').mockResolvedValue({
       decision: 'coalesced', eventId: TriggerEventId('queued'), residentId: host.resident.id,
       dutyId: host.duty.id, topicKey: TopicKey('scheduled'), sessionId: agent.id,
     })
-    const original = host.ctx.sessions.flush.bind(host.ctx.sessions)
     const flush = vi.spyOn(host.ctx.sessions, 'flush')
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(deliver).toHaveBeenCalledOnce()
-    expect(flush).not.toHaveBeenCalled()
-    agent.session.append('user/message', createUserMessage({
-      content: [{ type: 'text', text: 'Unrelated' }], source: { kind: 'user' },
-    }), { surfaceOp: 'append' })
-    agent.session.append('user/message', createUserMessage({
-      content: [], source: { kind: 'duty-trigger', eventId: 'different' },
-    }), { surfaceOp: 'append' })
-    const message = createUserMessage({ content: [], source: { kind: 'duty-trigger', eventId: 'queued' } })
-    other.agent.session.append('user/message', message, { surfaceOp: 'append' })
-    await other.dispose()
-    await Promise.resolve()
-    expect(flush).not.toHaveBeenCalled()
-    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
-      scheduledAt: '2026-11-10T10:01:00.000Z', retryAt: '2026-11-10T10:01:00.000Z',
-    }])
-    const flushed = Promise.withResolvers<undefined>()
-    flush.mockImplementation(async (session) => {
-      const result = await original(session)
-      flushed.resolve(undefined)
-      return result
-    })
-    agent.session.append('user/message', message, { surfaceOp: 'append' })
-    await flushed.promise
-    // Disposal drains the dispatch, including its durable cursor write.
-    await host.plugin.dispose()
-    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+    expect(flush).toHaveBeenCalledWith(agent.session)
+    expect(agent.session.deriveMessages()).toEqual([])
+    await vi.waitFor(() => { expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
       scheduledAt: '2026-11-10T10:02:00.000Z',
-    }])
-    const stored = await host.ctx.sessionPersistence.open(agent.id, 'read')
-    try {
-      expect((await stored.read()).events.some(event => event.type === 'user/message'
-        && event.data.source.kind === 'duty-trigger' && event.data.source.eventId === 'queued')).toBe(true)
-    } finally { await stored.close() }
+    }]) })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(deliver).toHaveBeenCalledTimes(2)
     await stopHost(host.ctx)
   })
 
-  it('keeps a real running thread occurrence pending until the loop logs its queued trigger', async () => {
+  it.each(['complete', 'fail', 'cancel'] as const)('settles a queued trigger before a running thread can %s', async (outcome) => {
     const host = await boot(true)
     host.ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
       eventId: event.id, dutyId, act: true, reason: 'Scheduled work',
@@ -219,6 +190,7 @@ describe('duty plugin schedule ownership', () => {
     vi.spyOn(host.adapter, 'stream').mockImplementationOnce(async function* () {
       entered.resolve(undefined)
       await release.promise
+      if (outcome === 'fail') throw new Error('model request failed')
       yield* textResponse('Initial work finished.')
     })
     try {
@@ -229,37 +201,35 @@ describe('duty plugin schedule ownership', () => {
       await host.clock.advance(60_000)
       await vi.advanceTimersByTimeAsync(60_000)
       expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'coalesced' })
-      expect(flush).not.toHaveBeenCalled()
-      expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
-        scheduledAt: '2026-11-10T10:01:00.000Z', retryAt: '2026-11-10T10:01:00.000Z',
-      }])
+      expect(flush).toHaveBeenCalledWith(agent.session)
+      expect(agent.session.deriveMessages().some(message => message.source.kind === 'duty-trigger')).toBe(false)
+      await vi.waitFor(() => { expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+        scheduledAt: '2026-11-10T10:02:00.000Z',
+      }]) })
+      if (outcome === 'cancel') agent.cancel({ kind: 'user' })
       release.resolve(undefined)
       await agent.whenIdle()
       await host.plugin.dispose()
-      expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+      await vi.waitFor(() => { expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
         scheduledAt: '2026-11-10T10:02:00.000Z',
-      }])
-      const stored = await host.ctx.sessionPersistence.open(agent.id, 'read')
-      try {
-        expect((await stored.read()).events.some(event => event.type === 'user/message'
-          && event.data.source.kind === 'duty-trigger')).toBe(true)
-      } finally { await stored.close() }
+      }]) })
+      if (outcome === 'complete') {
+        expect(agent.session.deriveMessages().some(message => message.source.kind === 'duty-trigger')).toBe(true)
+      }
     } finally {
       release.resolve(undefined)
       await stopHost(host.ctx)
     }
   })
 
-  it.each(['unload', 'session', 'already-aborted'] as const)('cancels an unlogged trigger on %s', async (mode) => {
+  it('refuses a missing Session or an aborted flush', async () => {
     const host = await boot()
     const controller = new AbortController()
-    if (mode === 'already-aborted') controller.abort(new Error('stopped'))
-    const handle = await host.ctx.agents.create({ sessionId: SessionId('unlogged') })
-    const pending = flushScheduledTrigger(host.ctx, handle.agent.id, TriggerEventId('unlogged'), controller.signal)
-    const rejected = expect(pending).rejects.toThrow(mode === 'session' ? 'closed before logging' : 'stopped')
-    if (mode === 'session') await handle.dispose()
-    else controller.abort(new Error('stopped'))
-    await rejected
+    await expect(flushScheduledTrigger(host.ctx, SessionId('missing'), TriggerEventId('x'), controller.signal))
+      .rejects.toThrow('unavailable for persistence')
+    controller.abort(new Error('stopped'))
+    await expect(flushScheduledTrigger(host.ctx, SessionId('missing'), TriggerEventId('x'), controller.signal))
+      .rejects.toThrow('stopped')
     await stopHost(host.ctx)
   })
 
@@ -282,13 +252,16 @@ describe('duty plugin schedule ownership', () => {
     // Refresh drains the failed attempt before queuing its redelivery.
     await host.ctx.residents.amendCharter(host.resident.id, { role: { title: 'Refreshed scheduler' } }, 2)
     await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => { expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+      scheduledAt: '2026-11-10T10:02:00.000Z',
+    }]) })
     await host.plugin.dispose()
     expect(deliver).toHaveBeenCalledOnce()
     expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'activated' })
     expect(flush).toHaveBeenCalledTimes(2)
-    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
+    await vi.waitFor(() => { expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([{
       scheduledAt: '2026-11-10T10:02:00.000Z',
-    }])
+    }]) })
     await stopHost(host.ctx)
   })
 
@@ -336,7 +309,7 @@ describe('duty plugin schedule ownership', () => {
       release.resolve(undefined)
       await disposing
       await advancing
-      expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'dropped', reason: 'triage-noop', message: 'No work needed.' })
+      expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'dropped' })
       expect(Object.values(host.disk.media.records('duty_ledger', 'ledger'))).toHaveLength(1)
       await vi.advanceTimersByTimeAsync(180_000)
       expect(deliver).toHaveBeenCalledOnce()

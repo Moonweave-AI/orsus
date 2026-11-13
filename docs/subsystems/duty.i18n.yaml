@@ -9,8 +9,8 @@
   en: bec385fe64f2567a
   zh: 01548f4988022815
 /duty-admission/trigger-source-adapters:
-  en: 3afadfabd0482e1a
-  zh: 3ff7e231b76602bf
+  en: e1d680dee18efedb
+  zh: 06acd4b9a80e7e1b
 /duty-admission/admission-pipeline:
   en: 02703a6f154d9755
   zh: 2a779c5478b829b4
@@ -32,3 +32,6 @@
 /duty-admission/configuration:
   en: f8a92e885e1882dd
   zh: 09b44851a92c21de
+/duty-admission/known-limitations-and-deferred-work:
+  en: 9fe585f918f2e2b8
+  zh: 68b7ffaece85e70d

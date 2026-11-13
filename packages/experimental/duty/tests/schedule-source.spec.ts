@@ -116,7 +116,7 @@ describe('duty schedule source', () => {
       scheduledAt: '2026-11-10T12:00:00.000Z' }
     const finished = vi.fn()
     const pending = source().dispatch(occurrence, new AbortController().signal).then(finished)
-    await Promise.resolve()
+    await vi.waitFor(() => { expect(flush).toHaveBeenCalled() })
     expect(flush).toHaveBeenCalledWith(sessionId, TriggerEventId('x'), expect.any(AbortSignal))
     expect(finished).not.toHaveBeenCalled()
     release.resolve(undefined)
@@ -128,6 +128,34 @@ describe('duty schedule source', () => {
     await source().dispatch(occurrence, new AbortController().signal)
     expect(deliver).toHaveBeenCalledTimes(2)
     expect(flush).toHaveBeenCalledTimes(3)
+  })
+
+  it.each(['admission', 'flush', 'error sink'] as const)('aborts a stalled %s without retaining abort listeners', async (stage) => {
+    const { host, source } = makeHost()
+    const entered = Promise.withResolvers<undefined>()
+    const stalled = () => { entered.resolve(undefined); return new Promise<never>(() => {}) }
+    const decision: AdmissionDecision = {
+      decision: 'activated', eventId: TriggerEventId('x'), residentId: resident, dutyId: duty,
+      topicKey: TopicKey('work'), sessionId: SessionId('thread'),
+    }
+    const deliver = stage === 'admission' ? vi.fn(stalled) : vi.fn(async () => decision)
+    const flush = stage === 'flush' ? vi.fn(stalled) : vi.fn(async () => {
+      if (stage === 'error sink') throw new Error('disk unavailable')
+    })
+    registerDutySchedules({ deliver }, host, {
+      owner: 'o', entries: () => [entry({ everyMinutes: 1 })], flush,
+      onError: stage === 'error sink' ? stalled : vi.fn(),
+    })
+    const controller = new AbortController()
+    const add = vi.spyOn(controller.signal, 'addEventListener')
+    const remove = vi.spyOn(controller.signal, 'removeEventListener')
+    const pending = source().dispatch({ id: 'p', ruleId: dutyScheduleRuleKey(resident, duty, 0) as RuleId,
+      scheduledAt: '2026-11-10T12:00:00.000Z' }, controller.signal)
+    const rejected = expect(pending).rejects.toThrow(DutyScheduleDeliveryError)
+    await entered.promise
+    controller.abort(new Error('stopped'))
+    await rejected
+    expect(remove.mock.calls).toEqual(add.mock.calls.map(([name, listener]) => [name, listener]))
   })
 
   it('releases a failed admission when its rule is removed', async () => {
