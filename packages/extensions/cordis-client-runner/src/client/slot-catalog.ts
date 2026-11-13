@@ -5060,6 +5060,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'experimental-client-ui-space-views BoardView',
       'experimental-client-ui-space-views GanttView',
       'experimental-client-ui-space-views ListView',
+      'experimental-client-ui-space-views WorkloadView',
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'space.view\', () => ctx.slots.register(\n      { name: \'space.view\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
