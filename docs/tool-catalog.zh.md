@@ -53,6 +53,7 @@
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 仅通过显式实验组合加载。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | 仅通过显式实验组合加载。三个工具读写调用方 resident 自己的事实：`memory_remember` 以 `internal` 可信等级存入，并引用调用方 Session 中由模型请求的 `tool/call` 事件；`memory_request_forget` 只记录待处理请求，不使事实失效。不属于任何 resident 的 Session 会被拒绝。 |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_propose`, `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `charter proposal records`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程，并保存草案供人工审核。 |
+| `@moonweaveai/dsh-experimental-tool-workforce` | `workforce_draft_requisition`, `workforce_propose_offboarding`, `workforce_read` | `ctx.tools`, `ctx.workforce`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `requisition records`, `workforce proposals`, `human inbox items`, `tool/result` | - | 通过显式实验组合加载。起草需求单或离职提议供所有者决定，并读取劳动力状态。没有决定操作。 |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
@@ -7738,6 +7739,229 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 来源：[`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
 
 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程，并保存草案供人工审核。
+
+<a id="moonweaveaidsh-experimental-tool-workforce"></a>
+
+## `@moonweaveai/dsh-experimental-tool-workforce`
+
+### `workforce_draft_requisition`
+
+起草新常驻成员的需求单并发送给所有者审批。你不能批准它，你所请求的常驻成员也不能持有你自己没有的权限。下一步等待决定。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "string",
+      "description": "Role title the new resident will fill."
+    },
+    "circleId": {
+      "type": "string",
+      "description": "Circle the resident joins."
+    },
+    "purpose": {
+      "type": "string"
+    },
+    "accountabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scopes": {
+      "type": "array",
+      "description": "Access the resident needs. Each grant must be within your own charter scopes.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "space-page",
+                  "project-object"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ]
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "access"
+        ]
+      }
+    },
+    "kpis": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "metric": {
+            "type": "string"
+          },
+          "target": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric"
+        ]
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dailyCostLimitUsd": {
+          "type": "number"
+        },
+        "dailyTokenLimit": {
+          "type": "integer"
+        }
+      }
+    },
+    "justification": {
+      "type": "string",
+      "description": "Why existing members cannot take the work."
+    },
+    "kind": {
+      "type": "string",
+      "description": "standing needs the owner; temporary may be approved by the circle coordinator.",
+      "enum": [
+        "standing",
+        "temporary"
+      ]
+    },
+    "expiresAt": {
+      "type": "string",
+      "description": "Temporary only: ISO 8601 UTC end of the engagement. Temporary requisitions are limited to read-only scopes, a short term, and a small daily cost limit; omit for standing."
+    },
+    "reviewer": {
+      "type": "string",
+      "description": "Resident id that reviews the new resident's work."
+    },
+    "signalId": {
+      "type": "string",
+      "description": "Signal from workforce_read that this requisition answers."
+    }
+  },
+  "required": [
+    "role",
+    "circleId",
+    "purpose",
+    "accountabilities",
+    "skills",
+    "tools",
+    "scopes",
+    "kpis",
+    "budget",
+    "justification",
+    "kind"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-workforce/src/index.ts`](../packages/experimental/tool-workforce/src/index.ts)
+
+### `workforce_propose_offboarding`
+
+请所有者批准某个常驻成员离职。所有者批准前该成员保持原位。你不能让审核你工作的常驻成员离职。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "residentId": {
+      "type": "string",
+      "description": "Resident to offboard."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "dormancy-expired",
+        "failed-improvement",
+        "role-removed",
+        "other"
+      ]
+    },
+    "detail": {
+      "type": "string",
+      "description": "Reason shown to the owner who decides."
+    }
+  },
+  "required": [
+    "residentId",
+    "kind",
+    "detail"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-workforce/src/index.ts`](../packages/experimental/tool-workforce/src/index.ts)
+
+### `workforce_read`
+
+读取需求单、起草信号或某个常驻成员的生命周期记录。列表最多显示 20 项。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "view": {
+      "type": "string",
+      "description": "requisitions: newest first; signals: gaps and overloads awaiting a requisition; record: one resident's lifecycle.",
+      "enum": [
+        "requisitions",
+        "signals",
+        "record"
+      ]
+    },
+    "residentId": {
+      "type": "string",
+      "description": "Resident whose record to read; required for the record view."
+    }
+  },
+  "required": [
+    "view"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-workforce/src/index.ts`](../packages/experimental/tool-workforce/src/index.ts)
+
+通过显式实验组合加载。起草需求单或离职提议供所有者决定，并读取劳动力状态。没有决定操作。
 
 <a id="moonweaveaidsh-experimental-tool-agent-bus"></a>
 

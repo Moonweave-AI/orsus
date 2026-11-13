@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for workforce.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/workforce.md
+/workforce:
+  en: 8d9ceee474f59290
+  zh: 79a6d48981e95ae3
+/workforce/identities:
+  en: f3c62e01135f7ba3
+  zh: 7f06cf97aa126826
+/workforce/states:
+  en: 5a6aeeeb44178040
+  zh: 05871598900361c0
+/workforce/requisitions:
+  en: 72abdcaeea439f53
+  zh: 817123e96935ccc3
+/workforce/approval:
+  en: cf441494e1acb1d4
+  zh: 08088a4da8418a67
+/workforce/guards:
+  en: 01c2a83fa2a8fcb4
+  zh: cae85339fe35bc58
+/workforce/signals:
+  en: bc36c3fad12fcf43
+  zh: 5edff59cb42ef1bc
+/workforce/provider-seams:
+  en: aa7dadb84d79f964
+  zh: 12a054d67048e4f2

@@ -1,0 +1,76 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-workforce/README.md
+/:
+  en: 6f43aec280c5a996
+  zh: bed1596301cf6364
+/moonweaveai-dsh-experimental-tool-workforce:
+  en: 5a64230cb2fb6154
+  zh: d7c3fef3c96fade6
+/moonweaveai-dsh-experimental-tool-workforce/summary:
+  en: cdcc1368a4fff2eb
+  zh: 5c34713592973412
+/moonweaveai-dsh-experimental-tool-workforce/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-tool-workforce/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-tool-workforce/use-this-package/when-to-choose-it:
+  en: fb88c4390b3d9b39
+  zh: 7c8e11feae6ec21b
+/moonweaveai-dsh-experimental-tool-workforce/use-this-package/minimal-configuration:
+  en: dd52b3850ccf1746
+  zh: c1c834d351ceb54e
+/moonweaveai-dsh-experimental-tool-workforce/understand-the-implementation:
+  en: 6688772fcd836d4b
+  zh: 63213e40b326657f
+/moonweaveai-dsh-experimental-tool-workforce/further-exploration:
+  en: 724583f8b8d95d45
+  zh: 6b4f3d4316f71d29
+/moonweaveai-dsh-experimental-tool-workforce/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/draft-tool:
+  en: 883253ca67797357
+  zh: 18e56e9d9521eec6
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/draft-tool/what-the-model-sees:
+  en: 0d66ca6796248db5
+  zh: 96dd34c597433b4c
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/draft-tool/token-effect:
+  en: 2a4027ed3960230b
+  zh: 32cd0f07de006999
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/draft-tool/kv-cache-effect:
+  en: 56739721fe755c98
+  zh: e9ed593c2e6bd3db
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/offboarding-tool:
+  en: d312b909748470d5
+  zh: 9a374572807b6b8a
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/offboarding-tool/what-the-model-sees:
+  en: 4bc1110a77cd5711
+  zh: 49192106a0f6bf22
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/offboarding-tool/token-effect:
+  en: 2a4027ed3960230b
+  zh: 32cd0f07de006999
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/offboarding-tool/kv-cache-effect:
+  en: 56739721fe755c98
+  zh: e9ed593c2e6bd3db
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/read-tool:
+  en: 8df035dd07450082
+  zh: 0e1f555952d76688
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/read-tool/what-the-model-sees:
+  en: 771800e855e3c594
+  zh: ed41da256266bc76
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/read-tool/token-effect:
+  en: 52952cfdd1a108f7
+  zh: 7e263f157d2e3aad
+/moonweaveai-dsh-experimental-tool-workforce/model-experience/read-tool/kv-cache-effect:
+  en: 56739721fe755c98
+  zh: e9ed593c2e6bd3db
+/moonweaveai-dsh-experimental-tool-workforce/known-limitations-and-deferred-work:
+  en: 64a9d0f98f4b8bfc
+  zh: 38bbc9b77416a592
+/moonweaveai-dsh-experimental-tool-workforce/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

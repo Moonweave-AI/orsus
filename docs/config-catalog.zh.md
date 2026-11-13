@@ -2115,6 +2115,41 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
+<a id="moonweaveaidsh-experimental-workforce"></a>
+
+## `@moonweaveai/dsh-experimental-workforce`
+
+- `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
+- `source`: [`packages/experimental/workforce/src/index.ts:41`](../packages/experimental/workforce/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the workforce plugin. */
+export interface Config {
+  /** Human principal who decides standing requisitions and every offboarding and rehire. */
+  ownerPrincipal: string
+  /** Days a resident may stay dormant before offboarding for dormancy is due. */
+  dormancyRetentionDays: number
+  /** Longest engagement of a temporary resident, in days. */
+  temporaryMaxDays: number
+  /** Highest daily cost limit a temporary requisition may request, in US dollars. */
+  temporaryMaxDailyCostUsd: number
+  /** Lowest probation pass rate, from 0 to 1, that activates a resident. */
+  probationPassRate: number
+  /** Hires and rehires allowed in any 7 days. */
+  maxHiresPerWeek: number
+  /** Non-archived residents allowed in one circle. */
+  maxHeadcountPerCircle: number
+  /** Active threads per member above which a circle counts as loaded for the day. */
+  overloadThreadsPerMember: number
+  /** Consecutive loaded days that raise an overload signal. */
+  overloadDays: number
+  /** Minutes between capability-gap scans when the task market is loaded. */
+  gapScanMinutes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-worktree -->
 <a id="moonweaveaidsh-experimental-worktree"></a>
 
@@ -5554,6 +5589,7 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-space-peer-auth` | `connection` · `spaceRegistry` | [`packages/experimental/space-peer-auth/src/index.ts`](../packages/experimental/space-peer-auth/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |
+| `@moonweaveai/dsh-experimental-tool-workforce` | `tools` · `workforce` · `residentBindings` | [`packages/experimental/tool-workforce/src/index.ts`](../packages/experimental/tool-workforce/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
 | `@moonweaveai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
 | `@moonweaveai/dsh-fs-ssh` | `ssh` · `sandboxPolicy` | [`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts) |

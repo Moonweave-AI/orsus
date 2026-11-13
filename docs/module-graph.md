@@ -310,6 +310,7 @@ flowchart TD
     pkg_experimental_tool_agent_team["experimental-tool-agent-team"]
     pkg_experimental_tool_memory["experimental-tool-memory"]
     pkg_experimental_tool_resident["experimental-tool-resident"]
+    pkg_experimental_tool_workforce["experimental-tool-workforce"]
     pkg_experimental_tool_worktree["experimental-tool-worktree"]
     pkg_experimental_translator["experimental-translator"]
     pkg_experimental_voice_input_bundle["experimental-voice-input-bundle"]
@@ -317,6 +318,7 @@ flowchart TD
     pkg_experimental_watchdog_profile["experimental-watchdog-profile"]
     pkg_experimental_webworker_packer["experimental-webworker-packer"]
     pkg_experimental_webworker_runtime["experimental-webworker-runtime"]
+    pkg_experimental_workforce["experimental-workforce"]
     pkg_experimental_worktree["experimental-worktree"]
     pkg_hook_protocol["hook-protocol"]
     pkg_hooks_claude_code["hooks-claude-code"]
@@ -1653,6 +1655,11 @@ flowchart TD
   pkg_experimental_memory_sqlite --> pkg_schedule
   pkg_experimental_memory_sqlite --> pkg_session
   pkg_experimental_memory_sqlite --> pkg_util_time
+  pkg_experimental_workforce --> pkg_experimental_human_inbox
+  pkg_experimental_workforce --> pkg_experimental_org
+  pkg_experimental_workforce --> pkg_experimental_resident
+  pkg_experimental_workforce --> pkg_experimental_task_market
+  pkg_experimental_workforce --> pkg_storage_domain
   pkg_tool_schedule --> pkg_llm
   pkg_tool_schedule --> pkg_schedule
   pkg_tool_schedule --> pkg_subagent
@@ -1665,6 +1672,12 @@ flowchart TD
   pkg_feed_collector --> pkg_tools
   pkg_feed_collector --> pkg_typert_protocol
   pkg_feed_collector --> pkg_user_approval
+  pkg_experimental_tool_workforce --> pkg_agent
+  pkg_experimental_tool_workforce --> pkg_experimental_autonomy
+  pkg_experimental_tool_workforce --> pkg_experimental_org
+  pkg_experimental_tool_workforce --> pkg_experimental_resident
+  pkg_experimental_tool_workforce --> pkg_experimental_workforce
+  pkg_experimental_tool_workforce --> pkg_tools
 ```
 
 <!-- BEGIN GENERATED module-graph:packages -->
@@ -2052,6 +2065,8 @@ flowchart TD
 | [`subagent-dsh-sdk`](../packages/subagent/subagent-dsh-sdk) | `subagent` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`sdk-client`](../packages/sdk/client), [`session`](../packages/core/session), [`subagent`](../packages/subagent/subagent), [`subprocess`](../packages/subprocess/subprocess) |
 | [`experimental-client-ui-space-chat`](../packages/experimental/client-ui-space-chat) | `experimental` | [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-chat`](../packages/experimental/space-chat), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`home-paths`](../packages/util/home-paths), [`llm`](../packages/llm/llm), [`schedule`](../packages/schedule/schedule), [`session`](../packages/core/session), [`util-time`](../packages/util/time) |
+| [`experimental-workforce`](../packages/experimental/workforce) | `experimental` | [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-task-market`](../packages/experimental/task-market), [`storage-domain`](../packages/storage/storage-domain) |
 | [`tool-schedule`](../packages/schedule/tool-schedule) | `schedule` | [`llm`](../packages/llm/llm), [`schedule`](../packages/schedule/schedule), [`subagent`](../packages/subagent/subagent), [`tools`](../packages/core/tools) |
 | [`feed-collector`](../packages/workspace/feed-collector) | `workspace` | [`agent`](../packages/core/agent), [`api-space-controller`](../packages/api/space-controller), [`brand`](../packages/util/brand), [`credentials`](../packages/credentials/credentials), [`session-projection`](../packages/session/session-projection), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`user-approval`](../packages/interaction/user-approval) |
+| [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | `experimental` | [`agent`](../packages/core/agent), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-workforce`](../packages/experimental/workforce), [`tools`](../packages/core/tools) |
 <!-- END GENERATED module-graph:packages -->

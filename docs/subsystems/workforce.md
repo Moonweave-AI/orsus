@@ -1,0 +1,330 @@
+# Workforce
+
+English | [中文](workforce.zh.md)
+
+The workforce subsystem governs the lifecycle of resident agents: a requisition asks for a new resident, the owner approves it through the human inbox, and the resident then moves through probation, active work, improvement, dormancy, offboarding, and archive, with rehire as the way back. `ctx.workforce` is the service. The [package reference](../../packages/experimental/workforce/README.md) records configuration, guards, and limits, and [tool-workforce](../../packages/experimental/tool-workforce/README.md) exposes drafting and reading to a resident. Requisitions and drafting signals live in domain `requisition`; resident records and proposals live in domain `workforce_record`.
+
+## Identities
+
+`RequisitionId` and `WorkforceProposalId` are string [brands](core.md#branded-ids). A resident is identified by its `ResidentId` from the [resident subsystem](resident.md), and a circle by its `CircleId` from the [organization registry](org.md).
+
+## States
+
+`WorkforceState` is `requisition`, `rejected`, `assembly`, `probation`, `active`, `improvement`, `dormant`, `offboarding`, or `archived`. `WORKFORCE_TRANSITIONS` is the only table of legal moves and `canTransition` reads it. An illegal move throws `IllegalWorkforceTransition` and changes nothing.
+
+| From | To |
+|---|---|
+| `requisition` | `rejected`, `assembly` |
+| `assembly` | `probation` |
+| `probation` | `active`, `archived` (failed probation) |
+| `active` | `improvement`, `dormant`, `offboarding` |
+| `improvement` | `active`, `offboarding` |
+| `dormant` | `active`, `offboarding` |
+| `offboarding` | `archived` |
+| `archived` | `assembly` (rehire) |
+
+A requisition uses the first three rows. A `WorkforceRecord` starts at `assembly` and keeps `history`: one entry per transition with `from`, `to`, time, actor, and the inbox item that authorized it, plus `review` entries between them.
+
+## Requisitions
+
+A `Requisition` holds the role, circle, purpose, accountabilities, skills, tools, scopes, KPIs, budget, justification, and `kind`. A `temporary` requisition also holds `expiresAt` and may ask only for read scopes. `draftRequisition` posts one `requisition` inbox item; `reviseRequisition` raises `revision` and posts another. `request` names the item for the current revision and `approval` records the settlement once decided.
+
+## Approval
+
+A `standing` requisition is decided by the owner. A `temporary` requisition within `temporaryMaxDays`, with read-only scopes and a daily cost limit within `temporaryMaxDailyCostUsd`, may also be decided by the circle coordinator. `decide` carries the revision the decider reviewed; a different current revision raises `StaleApproval`. A human decision goes through the inbox item, and a decision the same human already recorded there is adopted.
+
+Offboarding and rehire use a `WorkforceProposal` and an `ApprovalRef` whose `requestId` is the proposal's inbox item. The inbox must hold it as approved by the owner. A proposal executes once (`ApprovalReplayed`) and only while the record has not changed since the proposal (`StaleApproval`).
+
+## Guards
+
+- The drafter cannot approve its own requisition (`SelfApproval`), except that the owner may approve one the owner drafted.
+- An agent cannot request scopes beyond its own charter (`WorkforceAuthorityWidened`).
+- A resident cannot propose offboarding the resident that reviews it (`ReviewerProtected`).
+- Agents never decide a standing requisition and never approve an offboarding or rehire.
+- `maxHiresPerWeek` and `maxHeadcountPerCircle` refuse an approval and an assembly (`HireLimitReached`).
+
+## Signals
+
+A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) or an `overload` from `recordLoad`. A requisition drafted with `signalId` marks the signal `drafted`.
+
+## Provider seams
+
+`registerAssembler` takes a `WorkforceAssembler` that provisions the resident of an approved requisition and reassembles an archived one. `registerOffboarder` takes `WorkforceOffboarder` steps that run in order after an approved offboarding and before `archived`. `onTransition` reports each committed transition.
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxworkforce--workforceservice"></a>
+
+### `ctx.workforce` — `WorkforceService`
+
+Workforce Service Definition. The provider stores requisitions, workforce records, and proposals, and enforces the transition table and the approval guards; consumers draft, decide, and advance lifecycles.
+
+```ts cordis-catalog
+/**
+ * Store a requisition and request its approval: a `requisition` inbox item for the owner, plus the circle's human
+ * coordinator for a temporary requisition. An agent coordinator decides a temporary requisition through `decide`.
+ * @param by - the drafter.
+ * @param draft - requisition fields.
+ * @returns the stored requisition at revision 1.
+ * @throws RequisitionInvalid when a field violates the stored schema or the temporary limits.
+ * @throws WorkforceAuthorityWidened when an agent drafter requests scopes beyond its own charter.
+ * @throws WorkforceClosed when the service is shutting down.
+ */
+draftRequisition(by: MemberRef, draft: RequisitionDraft): Promise<Requisition>
+
+/**
+ * Replace the content of a pending requisition and request approval again. Earlier approval requests no longer apply.
+ * @param id - requisition to revise.
+ * @param by - the original drafter or a human.
+ * @param draft - the new content.
+ * @returns the requisition at the next revision.
+ * @throws RequisitionNotFound when no requisition has that id.
+ * @throws RequisitionNotPending when the requisition was already decided.
+ * @throws RequisitionInvalid when the content is invalid.
+ * @throws WorkforceAuthorityWidened when an agent requests scopes beyond its own charter.
+ * @throws WorkforceNotAuthorized when `by` is neither the drafter nor a human.
+ */
+reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft): Promise<Requisition>
+
+/**
+ * Settle a pending requisition. A human decides through the inbox item; an agent coordinator may decide a
+ * temporary requisition directly. A decision already recorded in the inbox by the same human is adopted.
+ * @param id - requisition to settle.
+ * @param decision - `approved` or `rejected`.
+ * @param by - the decider.
+ * @param note - optional explanation.
+ * @param expectedRevision - the revision the decider reviewed.
+ * @returns the settled requisition.
+ * @throws RequisitionNotFound when no requisition has that id.
+ * @throws RequisitionNotPending when the requisition was already decided.
+ * @throws StaleApproval when `expectedRevision` is not the current revision or the inbox item no longer matches.
+ * @throws SelfApproval when the drafter approves its own requisition.
+ * @throws WorkforceNotAuthorized when `by` may not decide this requisition.
+ * @throws HireLimitReached when approving would exceed `maxHiresPerWeek` or the circle's headcount cap.
+ */
+decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, note: string | undefined, expectedRevision: number, ): Promise<Requisition>
+
+/**
+ * Provision the resident of an approved requisition and open its record in `assembly`.
+ * @param id - approved requisition.
+ * @returns the new record.
+ * @throws RequisitionNotFound when no requisition has that id.
+ * @throws RequisitionNotApproved when the requisition is not in `assembly`.
+ * @throws RequisitionAlreadyAssembled when a record exists for it.
+ * @throws HireLimitReached when the weekly or circle cap is reached.
+ * @throws AssemblerUnavailable when no assembler is registered.
+ */
+assemble(id: RequisitionId): Promise<WorkforceRecord>
+
+/**
+ * Move an assembled resident to `probation`.
+ * @param residentId - resident in `assembly`.
+ * @returns the updated record.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws IllegalWorkforceTransition when the resident is not in `assembly`.
+ */
+startProbation(residentId: ResidentId): Promise<WorkforceRecord>
+
+/**
+ * Settle probation: pass at or above `probationPassRate` moves to `active`, otherwise to `archived`.
+ * @param residentId - resident in `probation`.
+ * @param result - pass rate and evaluated count.
+ * @returns the updated record.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws IllegalWorkforceTransition when the resident is not in `probation`.
+ * @throws WorkforceInvalid when the pass rate is outside 0 to 1 or nothing was evaluated.
+ */
+completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>
+
+/**
+ * Record a review period. A `meets` outcome returns an `improvement` resident to `active`.
+ * @param residentId - resident in `active` or `improvement`.
+ * @param period - period label and outcome.
+ * @returns the updated record.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws WorkforceReviewNotApplicable when the resident is in another state.
+ */
+review(residentId: ResidentId, period: ReviewPeriod): Promise<WorkforceRecord>
+
+/**
+ * Start an improvement period for an active resident.
+ * @param residentId - resident in `active`.
+ * @param targets - at least one target to reach.
+ * @returns the updated record.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws IllegalWorkforceTransition when the resident is not in `active`.
+ * @throws WorkforceInvalid when `targets` is empty or has a blank entry.
+ */
+startImprovement(residentId: ResidentId, targets: readonly string[]): Promise<WorkforceRecord>
+
+/**
+ * Put an active resident to sleep.
+ * @param residentId - resident in `active`.
+ * @param reason - why the resident is dormant.
+ * @returns the updated record.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws IllegalWorkforceTransition when the resident is not in `active`.
+ */
+markDormant(residentId: ResidentId, reason: string): Promise<WorkforceRecord>
+
+/**
+ * Wake a dormant resident.
+ * @param residentId - resident in `dormant`.
+ * @returns the updated record.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws IllegalWorkforceTransition when the resident is not in `dormant`.
+ */
+wake(residentId: ResidentId): Promise<WorkforceRecord>
+
+/**
+ * Ask the owner to approve offboarding a resident. The record does not change until `offboard`.
+ * @param residentId - resident to offboard.
+ * @param reason - category and explanation.
+ * @param by - the proposer.
+ * @returns the pending proposal.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws IllegalWorkforceTransition when the resident's state cannot move to `offboarding`.
+ * @throws ReviewerProtected when a resident proposes to offboard its own reviewer.
+ * @throws OffboardingNotDue when the reason's precondition does not hold.
+ * @throws WorkforceInvalid when the detail is blank.
+ */
+proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef): Promise<WorkforceProposal>
+
+/**
+ * Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`.
+ * A failing step leaves the resident in `offboarding`; call {@link WorkforceService.resumeOffboarding}.
+ * @param id - the offboarding proposal.
+ * @param approval - the owner's approval, whose `requestId` is the proposal's inbox item.
+ * @returns the archived record.
+ * @throws WorkforceProposalNotFound when no offboarding proposal has that id.
+ * @throws ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.
+ * @throws ApprovalReplayed when the proposal was already executed.
+ * @throws StaleApproval when the resident's record changed after the proposal.
+ * @throws OffboardingIncomplete when an offboarder fails.
+ */
+offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
+
+/**
+ * Re-run the offboarders for a resident left in `offboarding`, then archive it.
+ * @param residentId - resident in `offboarding`.
+ * @returns the archived record.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws IllegalWorkforceTransition when the resident is not in `offboarding`.
+ * @throws OffboardingIncomplete when an offboarder fails.
+ */
+resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>
+
+/**
+ * Ask the owner to approve rehiring an archived resident.
+ * @param residentId - archived resident.
+ * @param detail - why to rehire.
+ * @param by - the proposer.
+ * @returns the pending proposal.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws IllegalWorkforceTransition when the resident is not archived.
+ */
+proposeRehire(residentId: ResidentId, detail: string, by: MemberRef): Promise<WorkforceProposal>
+
+/**
+ * Execute an approved rehire: reassemble and move to `assembly`.
+ * @param residentId - archived resident.
+ * @param approval - the owner's approval of the rehire proposal.
+ * @returns the record in `assembly`.
+ * @throws WorkforceRecordNotFound when the resident has no record.
+ * @throws WorkforceProposalNotFound when no pending rehire proposal matches the approval.
+ * @throws ApprovalInvalid when the inbox did not record the approval.
+ * @throws ApprovalReplayed when the proposal was already executed.
+ * @throws StaleApproval when the record changed after the proposal.
+ * @throws AssemblerUnavailable when no assembler is registered.
+ */
+rehire(residentId: ResidentId, approval: ApprovalRef): Promise<WorkforceRecord>
+
+/**
+ * Read one requisition.
+ * @param id - requisition to read.
+ * @returns the requisition, or `undefined`.
+ */
+requisition(id: RequisitionId): Requisition | undefined
+
+/**
+ * Read requisitions, newest first.
+ * @param filter - optional state and circle filter.
+ * @returns matching requisitions.
+ */
+requisitions(filter?: RequisitionFilter): readonly Requisition[]
+
+/**
+ * Read one resident's lifecycle.
+ * @param residentId - resident to read.
+ * @returns the record, or `undefined` when the resident was never assembled.
+ */
+record(residentId: ResidentId): WorkforceRecord | undefined
+
+/**
+ * Read every record in hire order.
+ * @returns all records.
+ */
+records(): readonly WorkforceRecord[]
+
+/**
+ * Read one proposal.
+ * @param id - proposal to read.
+ * @returns the proposal, or `undefined`.
+ */
+proposal(id: WorkforceProposalId): WorkforceProposal | undefined
+
+/**
+ * Read open and drafted signals, newest first.
+ * @returns stored signals.
+ */
+signals(): readonly WorkforceSignal[]
+
+/**
+ * Record capability gaps from the task market as signals.
+ * @returns the signals this pass stored.
+ */
+scanCapabilityGaps(): Promise<IntakeResult>
+
+/**
+ * Record one day's load of a circle. The third consecutive day above `overloadThreadsPerMember` raises one overload signal per streak.
+ * @param circleId - circle measured.
+ * @param activeThreadsPerMember - active threads divided by members.
+ * @param at - epoch milliseconds of the sample; UTC days are compared.
+ * @returns the signals this sample stored.
+ * @throws WorkforceInvalid when the load is negative or not finite.
+ */
+recordLoad(circleId: CircleId, activeThreadsPerMember: number, at: number): Promise<IntakeResult>
+
+/**
+ * Observe committed transitions.
+ * @param listener - called after each commit.
+ * @returns disposer that removes the listener.
+ */
+onTransition(listener: TransitionListener): () => void
+
+/**
+ * Register the provider of resident provisioning.
+ * @param assembler - the assembler.
+ * @returns disposer that removes it.
+ * @throws WorkforceInvalid when one is already registered.
+ */
+registerAssembler(assembler: WorkforceAssembler): () => void
+
+/**
+ * Register an offboarding step; steps run in registration order.
+ * @param offboarder - the step.
+ * @returns disposer that removes it.
+ */
+registerOffboarder(offboarder: WorkforceOffboarder): () => void
+```
+
+Types: [ApprovalRef](resident.md) · [CircleId](agent-bus.md) · [MemberRef](resident.md) · [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/types.ts`](../../packages/experimental/workforce/src/types.ts)
+<!-- END GENERATED cordis-surface -->

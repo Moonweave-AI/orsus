@@ -1092,6 +1092,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox.',
   },
   {
+    key: 'workforce',
+    pkg: 'experimental-workforce',
+    title: 'Resident lifecycle',
+    mode: 'core',
+    consumers: ['experimental-tool-workforce'],
+    note: 'Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox.',
+  },
+  {
     key: 'taskMarket',
     pkg: 'experimental-task-market',
     title: 'Task market',

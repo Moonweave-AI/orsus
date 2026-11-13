@@ -7984,6 +7984,186 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'workforce',
+    summary: 'Workforce Service Definition.',
+    description: 'Workforce Service Definition. The provider stores requisitions, workforce records, and proposals, and enforces the transition table and the approval guards; consumers draft, decide, and advance lifecycles.',
+    methods: [
+      {
+        signature: 'draftRequisition(by: MemberRef, draft: RequisitionDraft): Promise<Requisition>',
+        description: 'Store a requisition and request its approval: a `requisition` inbox item for the owner, plus the circle\'s human coordinator for a temporary requisition. An agent coordinator decides a temporary requisition through `decide`.',
+        parameters: [{ name: 'by', description: 'the drafter.' }, { name: 'draft', description: 'requisition fields.' }],
+        returns: 'the stored requisition at revision 1.',
+        throws: ['RequisitionInvalid when a field violates the stored schema or the temporary limits.', 'WorkforceAuthorityWidened when an agent drafter requests scopes beyond its own charter.', 'WorkforceClosed when the service is shutting down.'],
+      },
+      {
+        signature: 'reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft): Promise<Requisition>',
+        description: 'Replace the content of a pending requisition and request approval again. Earlier approval requests no longer apply.',
+        parameters: [{ name: 'id', description: 'requisition to revise.' }, { name: 'by', description: 'the original drafter or a human.' }, { name: 'draft', description: 'the new content.' }],
+        returns: 'the requisition at the next revision.',
+        throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotPending when the requisition was already decided.', 'RequisitionInvalid when the content is invalid.', 'WorkforceAuthorityWidened when an agent requests scopes beyond its own charter.', 'WorkforceNotAuthorized when `by` is neither the drafter nor a human.'],
+      },
+      {
+        signature: 'decide( id: RequisitionId, decision: \'approved\' | \'rejected\', by: MemberRef, note: string | undefined, expectedRevision: number, ): Promise<Requisition>',
+        description: 'Settle a pending requisition. A human decides through the inbox item; an agent coordinator may decide a temporary requisition directly. A decision already recorded in the inbox by the same human is adopted.',
+        parameters: [{ name: 'id', description: 'requisition to settle.' }, { name: 'decision', description: '`approved` or `rejected`.' }, { name: 'by', description: 'the decider.' }, { name: 'note', description: 'optional explanation.' }, { name: 'expectedRevision', description: 'the revision the decider reviewed.' }],
+        returns: 'the settled requisition.',
+        throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotPending when the requisition was already decided.', 'StaleApproval when `expectedRevision` is not the current revision or the inbox item no longer matches.', 'SelfApproval when the drafter approves its own requisition.', 'WorkforceNotAuthorized when `by` may not decide this requisition.', 'HireLimitReached when approving would exceed `maxHiresPerWeek` or the circle\'s headcount cap.'],
+      },
+      {
+        signature: 'assemble(id: RequisitionId): Promise<WorkforceRecord>',
+        description: 'Provision the resident of an approved requisition and open its record in `assembly`.',
+        parameters: [{ name: 'id', description: 'approved requisition.' }],
+        returns: 'the new record.',
+        throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotApproved when the requisition is not in `assembly`.', 'RequisitionAlreadyAssembled when a record exists for it.', 'HireLimitReached when the weekly or circle cap is reached.', 'AssemblerUnavailable when no assembler is registered.'],
+      },
+      {
+        signature: 'startProbation(residentId: ResidentId): Promise<WorkforceRecord>',
+        description: 'Move an assembled resident to `probation`.',
+        parameters: [{ name: 'residentId', description: 'resident in `assembly`.' }],
+        returns: 'the updated record.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `assembly`.'],
+      },
+      {
+        signature: 'completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>',
+        description: 'Settle probation: pass at or above `probationPassRate` moves to `active`, otherwise to `archived`.',
+        parameters: [{ name: 'residentId', description: 'resident in `probation`.' }, { name: 'result', description: 'pass rate and evaluated count.' }],
+        returns: 'the updated record.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `probation`.', 'WorkforceInvalid when the pass rate is outside 0 to 1 or nothing was evaluated.'],
+      },
+      {
+        signature: 'review(residentId: ResidentId, period: ReviewPeriod): Promise<WorkforceRecord>',
+        description: 'Record a review period. A `meets` outcome returns an `improvement` resident to `active`.',
+        parameters: [{ name: 'residentId', description: 'resident in `active` or `improvement`.' }, { name: 'period', description: 'period label and outcome.' }],
+        returns: 'the updated record.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'WorkforceReviewNotApplicable when the resident is in another state.'],
+      },
+      {
+        signature: 'startImprovement(residentId: ResidentId, targets: readonly string[]): Promise<WorkforceRecord>',
+        description: 'Start an improvement period for an active resident.',
+        parameters: [{ name: 'residentId', description: 'resident in `active`.' }, { name: 'targets', description: 'at least one target to reach.' }],
+        returns: 'the updated record.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `active`.', 'WorkforceInvalid when `targets` is empty or has a blank entry.'],
+      },
+      {
+        signature: 'markDormant(residentId: ResidentId, reason: string): Promise<WorkforceRecord>',
+        description: 'Put an active resident to sleep.',
+        parameters: [{ name: 'residentId', description: 'resident in `active`.' }, { name: 'reason', description: 'why the resident is dormant.' }],
+        returns: 'the updated record.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `active`.'],
+      },
+      {
+        signature: 'wake(residentId: ResidentId): Promise<WorkforceRecord>',
+        description: 'Wake a dormant resident.',
+        parameters: [{ name: 'residentId', description: 'resident in `dormant`.' }],
+        returns: 'the updated record.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `dormant`.'],
+      },
+      {
+        signature: 'proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef): Promise<WorkforceProposal>',
+        description: 'Ask the owner to approve offboarding a resident. The record does not change until `offboard`.',
+        parameters: [{ name: 'residentId', description: 'resident to offboard.' }, { name: 'reason', description: 'category and explanation.' }, { name: 'by', description: 'the proposer.' }],
+        returns: 'the pending proposal.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident\'s state cannot move to `offboarding`.', 'ReviewerProtected when a resident proposes to offboard its own reviewer.', 'OffboardingNotDue when the reason\'s precondition does not hold.', 'WorkforceInvalid when the detail is blank.'],
+      },
+      {
+        signature: 'offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>',
+        description: 'Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`. A failing step leaves the resident in `offboarding`; call WorkforceService.resumeOffboarding.',
+        parameters: [{ name: 'id', description: 'the offboarding proposal.' }, { name: 'approval', description: 'the owner\'s approval, whose `requestId` is the proposal\'s inbox item.' }],
+        returns: 'the archived record.',
+        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when the proposal was already executed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingIncomplete when an offboarder fails.'],
+      },
+      {
+        signature: 'resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>',
+        description: 'Re-run the offboarders for a resident left in `offboarding`, then archive it.',
+        parameters: [{ name: 'residentId', description: 'resident in `offboarding`.' }],
+        returns: 'the archived record.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `offboarding`.', 'OffboardingIncomplete when an offboarder fails.'],
+      },
+      {
+        signature: 'proposeRehire(residentId: ResidentId, detail: string, by: MemberRef): Promise<WorkforceProposal>',
+        description: 'Ask the owner to approve rehiring an archived resident.',
+        parameters: [{ name: 'residentId', description: 'archived resident.' }, { name: 'detail', description: 'why to rehire.' }, { name: 'by', description: 'the proposer.' }],
+        returns: 'the pending proposal.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not archived.'],
+      },
+      {
+        signature: 'rehire(residentId: ResidentId, approval: ApprovalRef): Promise<WorkforceRecord>',
+        description: 'Execute an approved rehire: reassemble and move to `assembly`.',
+        parameters: [{ name: 'residentId', description: 'archived resident.' }, { name: 'approval', description: 'the owner\'s approval of the rehire proposal.' }],
+        returns: 'the record in `assembly`.',
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'WorkforceProposalNotFound when no pending rehire proposal matches the approval.', 'ApprovalInvalid when the inbox did not record the approval.', 'ApprovalReplayed when the proposal was already executed.', 'StaleApproval when the record changed after the proposal.', 'AssemblerUnavailable when no assembler is registered.'],
+      },
+      {
+        signature: 'requisition(id: RequisitionId): Requisition | undefined',
+        description: 'Read one requisition.',
+        parameters: [{ name: 'id', description: 'requisition to read.' }],
+        returns: 'the requisition, or `undefined`.',
+      },
+      {
+        signature: 'requisitions(filter?: RequisitionFilter): readonly Requisition[]',
+        description: 'Read requisitions, newest first.',
+        parameters: [{ name: 'filter', description: 'optional state and circle filter.' }],
+        returns: 'matching requisitions.',
+      },
+      {
+        signature: 'record(residentId: ResidentId): WorkforceRecord | undefined',
+        description: 'Read one resident\'s lifecycle.',
+        parameters: [{ name: 'residentId', description: 'resident to read.' }],
+        returns: 'the record, or `undefined` when the resident was never assembled.',
+      },
+      {
+        signature: 'records(): readonly WorkforceRecord[]',
+        description: 'Read every record in hire order.',
+        parameters: [],
+        returns: 'all records.',
+      },
+      {
+        signature: 'proposal(id: WorkforceProposalId): WorkforceProposal | undefined',
+        description: 'Read one proposal.',
+        parameters: [{ name: 'id', description: 'proposal to read.' }],
+        returns: 'the proposal, or `undefined`.',
+      },
+      {
+        signature: 'signals(): readonly WorkforceSignal[]',
+        description: 'Read open and drafted signals, newest first.',
+        parameters: [],
+        returns: 'stored signals.',
+      },
+      {
+        signature: 'scanCapabilityGaps(): Promise<IntakeResult>',
+        description: 'Record capability gaps from the task market as signals.',
+        parameters: [],
+        returns: 'the signals this pass stored.',
+      },
+      {
+        signature: 'recordLoad(circleId: CircleId, activeThreadsPerMember: number, at: number): Promise<IntakeResult>',
+        description: 'Record one day\'s load of a circle. The third consecutive day above `overloadThreadsPerMember` raises one overload signal per streak.',
+        parameters: [{ name: 'circleId', description: 'circle measured.' }, { name: 'activeThreadsPerMember', description: 'active threads divided by members.' }, { name: 'at', description: 'epoch milliseconds of the sample; UTC days are compared.' }],
+        returns: 'the signals this sample stored.',
+        throws: ['WorkforceInvalid when the load is negative or not finite.'],
+      },
+      {
+        signature: 'onTransition(listener: TransitionListener): () => void',
+        description: 'Observe committed transitions.',
+        parameters: [{ name: 'listener', description: 'called after each commit.' }],
+        returns: 'disposer that removes the listener.',
+      },
+      {
+        signature: 'registerAssembler(assembler: WorkforceAssembler): () => void',
+        description: 'Register the provider of resident provisioning.',
+        parameters: [{ name: 'assembler', description: 'the assembler.' }],
+        returns: 'disposer that removes it.',
+        throws: ['WorkforceInvalid when one is already registered.'],
+      },
+      {
+        signature: 'registerOffboarder(offboarder: WorkforceOffboarder): () => void',
+        description: 'Register an offboarding step; steps run in registration order.',
+        parameters: [{ name: 'offboarder', description: 'the step.' }],
+        returns: 'disposer that removes it.',
+      },
+    ],
+  },
+  {
     key: 'workingDirectory',
     summary: 'One owner for each Session\'s effective directory and its model-visible changes.',
     description: 'One owner for each Session\'s effective directory and its model-visible changes.',
@@ -9159,10 +9339,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApprovalRef',
     declaration: 'export interface ApprovalRef {\n    readonly kind: \'human\';\n    readonly principal: PrincipalId;\n    readonly at: Date;\n    readonly requestId: string;\n}',
-  },
-  {
-    name: 'ApprovalRequest',
-    declaration: 'export interface ApprovalRequest extends ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'ApprovalRequestEvent',
@@ -10773,6 +10949,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageVariantId = Branded<\'ImageVariantId\'>;',
   },
   {
+    name: 'ImprovementPlan',
+    declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n}',
+  },
+  {
     name: 'InboxAuditAction',
     declaration: 'export type InboxAuditAction = (typeof INBOX_AUDIT_ACTIONS)[number];',
   },
@@ -10867,6 +11047,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InstallSpecKind',
     declaration: 'export type InstallSpecKind = \'registry\' | \'path\' | \'git\' | \'tarball\';',
+  },
+  {
+    name: 'IntakeResult',
+    declaration: 'export interface IntakeResult {\n    readonly recorded: readonly WorkforceSignal[];\n}',
   },
   {
     name: 'InternalScheduleError',
@@ -11681,6 +11865,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ObjectJsonSchema = JsonSchemaNode & {\n    type: \'object\';\n};',
   },
   {
+    name: 'OffboardingReasonKind',
+    declaration: 'export type OffboardingReasonKind = (typeof OFFBOARDING_REASON_KINDS)[number];',
+  },
+  {
     name: 'OfficeExtension',
     declaration: 'export type OfficeExtension = \'doc\' | \'docx\' | \'xls\' | \'xlsx\' | \'ppt\' | \'pptx\';',
   },
@@ -11989,6 +12177,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PrincipalRecord = z.infer<typeof principalRecord>;',
   },
   {
+    name: 'ProbationResult',
+    declaration: 'export interface ProbationResult {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly note?: string | undefined;\n}',
+  },
+  {
+    name: 'ProbationVerdict',
+    declaration: 'export interface ProbationVerdict extends ProbationResult {\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
+  },
+  {
     name: 'ProductEvent',
     declaration: 'export type ProductEvent = {\n    [K in keyof ProductEventMap]: {\n        eventName: K;\n        attributes: ProductEventMap[K];\n        timestamp: number;\n    };\n}[keyof ProductEventMap];',
   },
@@ -12223,6 +12419,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PropertyValueResult',
     declaration: 'export type PropertyValueResult = {\n    readonly previewId: string;\n    readonly stored: false;\n} | {\n    readonly previewId: null;\n    readonly stored: true;\n};',
+  },
+  {
+    name: 'ProposalReason',
+    declaration: 'export interface ProposalReason {\n    readonly kind: OffboardingReasonKind;\n    readonly detail: string;\n}',
+  },
+  {
+    name: 'ProposalState',
+    declaration: 'export type ProposalState = (typeof PROPOSAL_STATES)[number];',
   },
   {
     name: 'ProseBlock',
@@ -12525,6 +12729,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RequestUserInput {\n    readonly role: \'user\';\n    readonly content: UserMessage[\'content\'];\n    readonly id?: never;\n    readonly source?: never;\n}',
   },
   {
+    name: 'Requisition',
+    declaration: 'export type Requisition = (RequisitionFields & {\n    readonly state: \'requisition\';\n    readonly approval?: undefined;\n}) | (RequisitionFields & {\n    readonly state: \'rejected\' | \'assembly\';\n    readonly approval: RequisitionApproval;\n});',
+  },
+  {
+    name: 'RequisitionApproval',
+    declaration: 'export interface RequisitionApproval {\n    readonly decision: \'approved\' | \'rejected\';\n    readonly by: MemberRef;\n    readonly note?: string | undefined;\n    readonly at: number;\n    readonly inboxItemId?: string | undefined;\n    readonly revision: number;\n}',
+  },
+  {
+    name: 'RequisitionDraft',
+    declaration: 'export interface RequisitionDraft {\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly tools: readonly string[];\n    readonly scopes: readonly ScopeGrant[];\n    readonly kpis: readonly KpiBinding[];\n    readonly budget: BudgetPolicy;\n    readonly justification: string;\n    readonly kind: RequisitionKind;\n    readonly expiresAt?: number | undefined;\n    readonly reviewer?: ResidentId | undefined;\n    readonly signalId?: string | undefined;\n}',
+  },
+  {
+    name: 'RequisitionFields',
+    declaration: 'export interface RequisitionFields extends Omit<RequisitionDraft, \'signalId\'> {\n    readonly id: RequisitionId;\n    readonly draftedBy: MemberRef;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly request: ApprovalRequest;\n}',
+  },
+  {
+    name: 'RequisitionFilter',
+    declaration: 'export interface RequisitionFilter {\n    readonly state?: Requisition[\'state\'] | undefined;\n    readonly circleId?: CircleId | undefined;\n}',
+  },
+  {
+    name: 'RequisitionId',
+    declaration: 'export type RequisitionId = Branded<\'RequisitionId\'>;',
+  },
+  {
+    name: 'RequisitionKind',
+    declaration: 'export type RequisitionKind = (typeof REQUISITION_KINDS)[number];',
+  },
+  {
     name: 'ResidentChange',
     declaration: 'export type ResidentChange = {\n    readonly kind: \'provisioned\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'charter-amended\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'archived\';\n    readonly resident: ResidentView;\n};',
   },
@@ -12587,6 +12819,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResumeAgentOptions',
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly parentAgent?: Agent;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
+  },
+  {
+    name: 'ReviewOutcome',
+    declaration: 'export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];',
+  },
+  {
+    name: 'ReviewPeriod',
+    declaration: 'export interface ReviewPeriod {\n    readonly label: string;\n    readonly outcome: ReviewOutcome;\n    readonly note?: string | undefined;\n}',
   },
   {
     name: 'RevisionRecord',
@@ -13523,6 +13763,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ShellSandboxInfo',
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
+  },
+  {
+    name: 'SignalKind',
+    declaration: 'export type SignalKind = (typeof SIGNAL_KINDS)[number];',
   },
   {
     name: 'SignInAttemptId',
@@ -14741,6 +14985,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TranscriptionRequest {\n    readonly audioBase64: string;\n    readonly providerId?: SpeechProviderId;\n    readonly language?: string;\n}',
   },
   {
+    name: 'TransitionListener',
+    declaration: 'export type TransitionListener = (change: WorkforceTransition) => void;',
+  },
+  {
     name: 'TranslationProvider',
     declaration: 'export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider;',
   },
@@ -15263,6 +15511,46 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkflowStopReason',
     declaration: 'export type WorkflowStopReason = \'completed\' | \'cancelled\' | \'error\';',
+  },
+  {
+    name: 'WorkforceActor',
+    declaration: 'export type WorkforceActor = MemberRef | {\n    readonly kind: \'system\';\n};',
+  },
+  {
+    name: 'WorkforceAssembler',
+    declaration: 'export interface WorkforceAssembler {\n    assemble(requisition: Requisition, approval: RequisitionApproval): Promise<ResidentId>;\n    reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>;\n}',
+  },
+  {
+    name: 'WorkforceHistoryEntry',
+    declaration: 'export type WorkforceHistoryEntry = {\n    readonly kind: \'transition\';\n    readonly seq: number;\n    readonly from: WorkforceState;\n    readonly to: WorkforceState;\n    readonly at: number;\n    readonly by: WorkforceActor;\n    readonly note?: string | undefined;\n    readonly approvalRequestId?: string | undefined;\n} | {\n    readonly kind: \'review\';\n    readonly seq: number;\n    readonly period: string;\n    readonly outcome: ReviewOutcome;\n    readonly at: number;\n    readonly note?: string | undefined;\n};',
+  },
+  {
+    name: 'WorkforceOffboarder',
+    declaration: 'export interface WorkforceOffboarder {\n    readonly name: string;\n    run(record: WorkforceRecord): Promise<void>;\n}',
+  },
+  {
+    name: 'WorkforceProposal',
+    declaration: 'export interface WorkforceProposal {\n    readonly id: WorkforceProposalId;\n    readonly type: \'offboarding\' | \'rehire\';\n    readonly residentId: ResidentId;\n    readonly reason: ProposalReason;\n    readonly proposedBy: MemberRef;\n    readonly inboxItemId: string;\n    readonly recordSeq: number;\n    readonly state: ProposalState;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'WorkforceProposalId',
+    declaration: 'export type WorkforceProposalId = Branded<\'WorkforceProposalId\'>;',
+  },
+  {
+    name: 'WorkforceRecord',
+    declaration: 'export interface WorkforceRecord {\n    readonly residentId: ResidentId;\n    readonly state: Exclude<WorkforceState, \'requisition\' | \'rejected\'>;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly kind: RequisitionKind;\n    readonly requisitionId: RequisitionId;\n    readonly reviewer?: ResidentId | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly hiredAt: number;\n    readonly since: number;\n    readonly probation?: ProbationVerdict | undefined;\n    readonly improvement?: ImprovementPlan | undefined;\n    readonly history: readonly WorkforceHistoryEntry[];\n}',
+  },
+  {
+    name: 'WorkforceSignal',
+    declaration: 'export interface WorkforceSignal {\n    readonly id: string;\n    readonly kind: SignalKind;\n    readonly circleId: CircleId;\n    readonly detail: string;\n    readonly at: number;\n    readonly state: \'open\' | \'drafted\';\n    readonly requisitionId?: RequisitionId | undefined;\n}',
+  },
+  {
+    name: 'WorkforceState',
+    declaration: 'export type WorkforceState = (typeof WORKFORCE_STATES)[number];',
+  },
+  {
+    name: 'WorkforceTransition',
+    declaration: 'export interface WorkforceTransition {\n    readonly subject: {\n        readonly kind: \'resident\';\n        readonly id: ResidentId;\n    } | {\n        readonly kind: \'requisition\';\n        readonly id: RequisitionId;\n    };\n    readonly from: WorkforceState;\n    readonly to: WorkforceState;\n}',
   },
   {
     name: 'WorkSetRecord',

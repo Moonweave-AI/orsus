@@ -1,0 +1,203 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Context } from '@moonweaveai/cordis'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import {
+  IllegalWorkforceTransition, WORKFORCE_STATES, WORKFORCE_TRANSITIONS, WorkforceRecordNotFound,
+  WorkforceReviewNotApplicable, canTransition, RequisitionId, WorkforceProposalId, type WorkforceState, type WorkforceTransition,
+} from '../src/index.ts'
+import { activeResident, approvedRequisition, assistant, owner, ownerApproves, setup, standingDraft, type Harness } from './harness.ts'
+
+const contexts: Context[] = []
+const boot = async (...args: Parameters<typeof setup>): Promise<Harness> => {
+  const h = await setup(...args)
+  contexts.push(h.ctx)
+  return h
+}
+
+afterEach(async () => {
+  await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
+})
+
+describe('transition table', () => {
+  const legal: readonly (readonly [WorkforceState, WorkforceState])[] = [
+    ['requisition', 'rejected'], ['requisition', 'assembly'], ['assembly', 'probation'], ['probation', 'active'],
+    ['probation', 'archived'], ['active', 'improvement'], ['improvement', 'active'], ['active', 'dormant'],
+    ['dormant', 'active'], ['active', 'offboarding'], ['improvement', 'offboarding'], ['dormant', 'offboarding'],
+    ['offboarding', 'archived'], ['archived', 'assembly'],
+  ]
+
+  it('allows exactly the listed moves between the nine states', () => {
+    expect(WORKFORCE_STATES).toHaveLength(9)
+    for (const from of WORKFORCE_STATES) {
+      for (const to of WORKFORCE_STATES) {
+        const expected = legal.some(([a, b]) => a === from && b === to)
+        expect(canTransition(from, to), `${from} -> ${to}`).toBe(expected)
+      }
+    }
+    expect(Object.values(WORKFORCE_TRANSITIONS).flat()).toHaveLength(legal.length)
+  })
+
+  it('brands ids without changing them', () => {
+    expect(RequisitionId('r')).toBe('r')
+    expect(WorkforceProposalId('p')).toBe('p')
+  })
+})
+
+describe('lifecycle', () => {
+  it('walks requisition to archived and back to assembly with history for every transition', async () => {
+    const h = await boot()
+    const events: WorkforceTransition[] = []
+    h.workforce.onTransition(change => events.push(change))
+    const requisition = await approvedRequisition(h)
+    const assembled = await h.workforce.assemble(requisition.id)
+    const id = assembled.residentId
+    await h.clock.advance(1000)
+    expect((await h.workforce.startProbation(id)).state).toBe('probation')
+    const active = await h.workforce.completeProbation(id, { passRate: 0.75, evaluated: 30, note: 'ok' })
+    expect(active).toMatchObject({ state: 'active', probation: { passed: true, threshold: 0.75, passRate: 0.75, evaluated: 30, note: 'ok' } })
+    expect((await h.workforce.markDormant(id, 'idle')).state).toBe('dormant')
+    expect((await h.workforce.wake(id)).state).toBe('active')
+    expect((await h.workforce.startImprovement(id, ['accept more first passes'])).improvement?.targets).toEqual(['accept more first passes'])
+    const proposal = await h.workforce.proposeOffboarding(id, { kind: 'failed-improvement', detail: 'targets missed' }, assistant)
+    expect(proposal).toMatchObject({ type: 'offboarding', state: 'pending', residentId: id })
+    const approval = await ownerApproves(h, proposal.inboxItemId)
+    const archived = await h.workforce.offboard(proposal.id, approval)
+    expect(archived.state).toBe('archived')
+    const rehireProposal = await h.workforce.proposeRehire(id, 'needed again', owner)
+    const rehireApproval = await ownerApproves(h, rehireProposal.inboxItemId)
+    const back = await h.workforce.rehire(id, rehireApproval)
+    expect(back).toMatchObject({ state: 'assembly', probation: undefined, improvement: undefined })
+    const transitions = back.history.flatMap(entry => entry.kind === 'transition' ? [`${entry.from}>${entry.to}`] : [])
+    expect(transitions).toEqual([
+      'requisition>assembly', 'assembly>probation', 'probation>active', 'active>dormant', 'dormant>active',
+      'active>improvement', 'improvement>offboarding', 'offboarding>archived', 'archived>assembly',
+    ])
+    expect(back.history.map(entry => entry.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(events.map(event => `${event.from}>${event.to}`)).toEqual([
+      'requisition>assembly', 'requisition>assembly', ...transitions.slice(1),
+    ])
+    expect(h.workforce.record(id)).toEqual(back)
+    expect(h.workforce.records()).toEqual([back])
+  })
+
+  it('archives a resident that fails probation and records the verdict', async () => {
+    const h = await boot()
+    const requisition = await approvedRequisition(h)
+    const { residentId } = await h.workforce.assemble(requisition.id)
+    await h.workforce.startProbation(residentId)
+    const archived = await h.workforce.completeProbation(residentId, { passRate: 0.5, evaluated: 10 })
+    expect(archived).toMatchObject({ state: 'archived', probation: { passed: false, passRate: 0.5, threshold: 0.75 } })
+    const last = archived.history.at(-1)
+    expect(last).toMatchObject({ kind: 'transition', from: 'probation', to: 'archived', note: 'probation failed' })
+  })
+
+  it.each([
+    [{ passRate: -0.1, evaluated: 1 }],
+    [{ passRate: 1.1, evaluated: 1 }],
+    [{ passRate: Number.NaN, evaluated: 1 }],
+    [{ passRate: 0.9, evaluated: 0 }],
+    [{ passRate: 0.9, evaluated: 1.5 }],
+  ])('rejects probation result %j and leaves the resident in probation', async (result) => {
+    const h = await boot()
+    const { residentId } = await h.workforce.assemble((await approvedRequisition(h)).id)
+    await h.workforce.startProbation(residentId)
+    await expect(h.workforce.completeProbation(residentId, result)).rejects.toMatchObject({ code: 'invalid' })
+    expect(h.workforce.record(residentId)?.state).toBe('probation')
+  })
+
+  it('reviews active and improving residents; meeting targets ends improvement', async () => {
+    const h = await boot()
+    const { residentId } = await activeResident(h)
+    const reviewed = await h.workforce.review(residentId, { label: '2026-W46', outcome: 'below', note: 'slow' })
+    expect(reviewed.state).toBe('active')
+    expect(reviewed.history.at(-1)).toMatchObject({ kind: 'review', period: '2026-W46', outcome: 'below', note: 'slow' })
+    await h.workforce.startImprovement(residentId, ['speed'])
+    expect((await h.workforce.review(residentId, { label: '2026-W48', outcome: 'below' })).state).toBe('improvement')
+    const recovered = await h.workforce.review(residentId, { label: '2026-W50', outcome: 'meets' })
+    expect(recovered).toMatchObject({ state: 'active', improvement: undefined })
+    expect(recovered.history.slice(-2).map(entry => entry.kind)).toEqual(['review', 'transition'])
+    expect(recovered.history.at(-1)).toMatchObject({ from: 'improvement', to: 'active', note: 'improvement targets met' })
+    await expect(h.workforce.review(residentId, { label: ' ', outcome: 'meets' })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('refuses a review outside active and improvement', async () => {
+    const h = await boot()
+    const { residentId } = await h.workforce.assemble((await approvedRequisition(h)).id)
+    await expect(h.workforce.review(residentId, { label: 'x', outcome: 'meets' })).rejects.toBeInstanceOf(WorkforceReviewNotApplicable)
+  })
+
+  it('refuses improvement without targets', async () => {
+    const h = await boot()
+    const { residentId } = await activeResident(h)
+    await expect(h.workforce.startImprovement(residentId, [])).rejects.toMatchObject({ code: 'invalid' })
+    await expect(h.workforce.startImprovement(residentId, ['ok', ' '])).rejects.toMatchObject({ code: 'invalid' })
+    expect(h.workforce.record(residentId)?.state).toBe('active')
+  })
+})
+
+describe('illegal transitions are refused and change nothing', () => {
+  async function fresh(): Promise<{ h: Harness; id: ReturnType<typeof ResidentId> }> {
+    const h = await boot()
+    const { residentId } = await activeResident(h)
+    return { h, id: residentId }
+  }
+
+  it.each<[string, (h: Harness, id: ReturnType<typeof ResidentId>) => Promise<unknown>, WorkforceState, WorkforceState]>([
+    ['startProbation from active', (h, id) => h.workforce.startProbation(id), 'active', 'probation'],
+    ['completeProbation from active', (h, id) => h.workforce.completeProbation(id, { passRate: 1, evaluated: 1 }), 'active', 'active'],
+    ['wake from active', (h, id) => h.workforce.wake(id), 'active', 'active'],
+    ['resumeOffboarding from active', (h, id) => h.workforce.resumeOffboarding(id), 'active', 'archived'],
+    ['proposeRehire from active', (h, id) => h.workforce.proposeRehire(id, 'why', owner), 'active', 'assembly'],
+  ])('%s', async (_name, act, from, to) => {
+    const { h, id } = await fresh()
+    const before = h.workforce.record(id)
+    await expect(act(h, id)).rejects.toBeInstanceOf(IllegalWorkforceTransition)
+    await expect(act(h, id)).rejects.toMatchObject({ from, to })
+    expect(h.workforce.record(id)).toEqual(before)
+  })
+
+  it('refuses dormancy, improvement, and offboarding proposals from the wrong states', async () => {
+    const { h, id } = await fresh()
+    await h.workforce.markDormant(id, 'idle')
+    await expect(h.workforce.markDormant(id, 'again')).rejects.toMatchObject({ from: 'dormant', to: 'dormant' })
+    await expect(h.workforce.startImprovement(id, ['x'])).rejects.toMatchObject({ from: 'dormant', to: 'improvement' })
+    const requisition = await approvedRequisition(h)
+    const assembling = await h.workforce.assemble(requisition.id)
+    await expect(h.workforce.proposeOffboarding(assembling.residentId, { kind: 'other', detail: 'x' }, owner))
+      .rejects.toMatchObject({ from: 'assembly', to: 'offboarding' })
+    await expect(h.workforce.completeProbation(assembling.residentId, { passRate: 1, evaluated: 1 }))
+      .rejects.toMatchObject({ from: 'assembly', to: 'active' })
+  })
+
+  it('refuses every operation on a resident with no record', async () => {
+    const h = await boot()
+    const ghost = ResidentId('ghost')
+    const calls = [
+      () => h.workforce.startProbation(ghost),
+      () => h.workforce.completeProbation(ghost, { passRate: 1, evaluated: 1 }),
+      () => h.workforce.review(ghost, { label: 'x', outcome: 'meets' }),
+      () => h.workforce.startImprovement(ghost, ['x']),
+      () => h.workforce.markDormant(ghost, 'x'),
+      () => h.workforce.wake(ghost),
+      () => h.workforce.proposeOffboarding(ghost, { kind: 'other', detail: 'x' }, owner),
+      () => h.workforce.resumeOffboarding(ghost),
+      () => h.workforce.proposeRehire(ghost, 'x', owner),
+      () => h.workforce.rehire(ghost, { kind: 'human', principal: 'owner', at: new Date(), requestId: 'x' }),
+    ]
+    for (const call of calls) await expect(call()).rejects.toBeInstanceOf(WorkforceRecordNotFound)
+    expect(h.workforce.record(ghost)).toBeUndefined()
+    expect(h.workforce.proposal(WorkforceProposalId('none'))).toBeUndefined()
+  })
+})
+
+describe('record order', () => {
+  it('lists records in hire order', async () => {
+    const h = await boot()
+    const first = await approvedRequisition(h, standingDraft())
+    const a = await h.workforce.assemble(first.id)
+    await h.clock.advance(1000)
+    const second = await approvedRequisition(h, standingDraft())
+    const b = await h.workforce.assemble(second.id)
+    expect(h.workforce.records().map(record => record.residentId)).toEqual([a.residentId, b.residentId])
+  })
+})
