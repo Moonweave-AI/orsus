@@ -47,6 +47,8 @@ kind: "package-reference"
 | `expirySweepSeconds` | `30` | 对未决条目做过期清扫的间隔秒数。 |
 | `fallbackApprovers` | `[]` | 常驻 agent 的章程升级对象不含人类时，接收其审批的主体。 |
 
+提供方通过可选只读服务属性 `urgencyPhrases` 公开配置短语的副本，供消费者检查其他条目种类。
+
 ### 使用服务
 
 | 成员 | 作用 |

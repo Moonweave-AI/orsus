@@ -47,6 +47,8 @@ The plugin needs `storageDomain`, `residents`, and `residentBindings`.
 | `expirySweepSeconds` | `30` | Seconds between expiry sweeps of open items. |
 | `fallbackApprovers` | `[]` | Principals that receive approvals of a resident whose charter escalation names no human. |
 
+The provider exposes a copy of its configured phrases through the optional read-only `urgencyPhrases` service property so consumers can check other item kinds.
+
 ### Using the service
 
 | Member | Purpose |

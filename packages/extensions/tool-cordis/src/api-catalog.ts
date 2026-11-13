@@ -2213,6 +2213,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Human inbox Service Definition. Providers store items and the audit log; consumers post items on behalf of agents and read or decide them on behalf of humans.',
     methods: [
       {
+        signature: 'readonly urgencyPhrases?: readonly string[] | undefined',
+        description: 'Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds.',
+        parameters: [],
+      },
+      {
         signature: 'post(item: NewInboxItem): Promise<HumanInboxItem>',
         description: 'Queue an item for its recipients and append a `posted` audit entry in the same transaction.',
         parameters: [{ name: 'item', description: 'the item to queue.' }],
@@ -8011,10 +8016,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'assemble(id: RequisitionId): Promise<WorkforceRecord>',
-        description: 'Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart.',
+        description: 'Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart. An expired temporary requisition without an intent becomes `rejected` with a cancellation reason and releases its slot. Once an intent exists, retries bypass expiry and capacity revalidation so provisioning can complete.',
         parameters: [{ name: 'id', description: 'approved requisition.' }],
         returns: 'the new record.',
-        throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotApproved when the requisition is not in `assembly`.', 'RequisitionAlreadyAssembled when a record exists for it.', 'HireLimitReached when the weekly or circle cap is reached.', 'AssemblerUnavailable when no assembler is registered.'],
+        throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotApproved when the requisition is not in `assembly`.', 'RequisitionAlreadyAssembled when a record exists for it.', 'RequisitionInvalid after cancelling an expired temporary requisition whose assembly has not started.', 'HireLimitReached when the weekly or circle cap is reached.', 'AssemblerUnavailable when no assembler is registered.'],
       },
       {
         signature: 'startProbation(residentId: ResidentId): Promise<WorkforceRecord>',
@@ -12730,7 +12735,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Requisition',
-    declaration: 'export type Requisition = (RequisitionFields & {\n    readonly state: \'requisition\';\n    readonly approval?: undefined;\n}) | (RequisitionFields & {\n    readonly state: \'rejected\' | \'assembly\';\n    readonly approval: RequisitionApproval;\n});',
+    declaration: 'export type Requisition = (RequisitionFields & {\n    readonly state: \'requisition\';\n    readonly approval?: undefined;\n}) | (RequisitionFields & {\n    readonly state: \'rejected\' | \'assembly\';\n    readonly approval: RequisitionApproval;\n    readonly cancellation?: {\n        readonly at: number;\n        readonly reason: string;\n    } | undefined;\n});',
   },
   {
     name: 'RequisitionApproval',

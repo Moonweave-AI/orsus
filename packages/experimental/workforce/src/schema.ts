@@ -75,7 +75,10 @@ const requisitionApproval = z.object({
 /** Schema of a stored {@link Requisition}. */
 export const requisitionSchema: z.ZodType<Requisition> = z.union([
   z.object({ ...requisitionFields, state: z.literal('requisition'), approval: z.undefined().optional() }),
-  z.object({ ...requisitionFields, state: z.enum(['rejected', 'assembly']), approval: requisitionApproval }),
+  z.object({
+    ...requisitionFields, state: z.enum(['rejected', 'assembly']), approval: requisitionApproval,
+    cancellation: z.object({ at: epochMs, reason: text }).optional(),
+  }),
 ]).refine(row => (row.kind === 'temporary') === (row.expiresAt !== undefined), {
   message: 'expiresAt must be present exactly for temporary requisitions',
 })

@@ -10,7 +10,7 @@
 
 ## 状态
 
-`WorkforceState` 为 `requisition`、`rejected`、`assembly`、`probation`、`active`、`improvement`、`dormant`、`offboarding` 或 `archived`。`WORKFORCE_TRANSITIONS` 是唯一的合法转换表，`canTransition` 读取它。非法转换会抛出 `IllegalWorkforceTransition` 且不改变任何内容。
+`WorkforceState` 为 `requisition`、`rejected`、`assembly`、`probation`、`active`、`improvement`、`dormant`、`offboarding` 或 `archived`。`WORKFORCE_TRANSITIONS` 列出常驻成员转换和需求单的初始决定；`canTransition` 读取它。到期取消还会将尚未开始组装的需求单从 `assembly` 移至 `rejected`，但不允许成员记录这样转换。非法转换会抛出 `IllegalWorkforceTransition` 且不改变任何内容。
 
 | 起点 | 终点 |
 |---|---|
@@ -27,7 +27,7 @@
 
 ## 需求单
 
-`Requisition` 保存角色、圈子、目的、职责、技能、工具、范围、KPI、预算、理由和 `kind`。`temporary` 需求单还保存 `expiresAt`，且只能申请读取范围。`draftRequisition` 投递一个 `requisition` 收件箱条目；`reviseRequisition` 提高 `revision` 并再投递一个。`request` 指向当前修订的条目，决定后 `approval` 记录处理结果。
+`Requisition` 保存角色、圈子、目的、职责、技能、工具、范围、KPI、预算、理由和 `kind`。`temporary` 需求单还保存 `expiresAt`，且只能申请读取范围。`draftRequisition` 投递一个 `requisition` 收件箱条目；`reviseRequisition` 提高 `revision` 并再投递一个。`request` 指向当前修订的条目，决定后 `approval` 记录处理结果。可选 `cancellation` 保存组装开始前到期取消的时间和原因，保留原批准并释放预留编制名额。
 
 ## 审批
 
@@ -112,11 +112,14 @@ decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, not
 
 /**
  * Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart.
+ * An expired temporary requisition without an intent becomes `rejected` with a cancellation reason and releases its slot.
+ * Once an intent exists, retries bypass expiry and capacity revalidation so provisioning can complete.
  * @param id - approved requisition.
  * @returns the new record.
  * @throws RequisitionNotFound when no requisition has that id.
  * @throws RequisitionNotApproved when the requisition is not in `assembly`.
  * @throws RequisitionAlreadyAssembled when a record exists for it.
+ * @throws RequisitionInvalid after cancelling an expired temporary requisition whose assembly has not started.
  * @throws HireLimitReached when the weekly or circle cap is reached.
  * @throws AssemblerUnavailable when no assembler is registered.
  */

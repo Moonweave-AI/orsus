@@ -30,16 +30,48 @@ function restart(h: Harness): WorkforceProvider {
   return workforce
 }
 
-it('refuses expired temporary approval and assembly without changing approval state', async () => {
+it('refuses expired temporary approval without changing approval state', async () => {
   const h = await boot()
   const draft = await h.workforce.draftRequisition(assistant, temporaryDraft(h))
   await h.clock.advance(3 * 86_400_000)
   await expect(h.workforce.decide(draft.id, 'approved', lead, undefined, 1)).rejects.toMatchObject({ code: 'requisition-invalid' })
   expect(h.workforce.requisition(draft.id)?.state).toBe('requisition')
   expect(h.inbox.get(InboxItemId(draft.request.inboxItemId))?.state).toBe('open')
+})
+
+it('cancels an expired unstarted assembly, records why, and releases its headcount slot', async () => {
+  const h = await boot({ limits: { maxHeadcountPerCircle: 1 }, withAssembler: false })
+  const approved = await approvedRequisition(h, temporaryDraft(h))
+  const next = await h.workforce.draftRequisition(assistant, standingDraft())
+  await expect(h.workforce.decide(next.id, 'approved', owner, undefined, 1))
+    .rejects.toMatchObject({ code: 'hire-limit-reached' })
+  await h.clock.advance(3 * 86_400_000)
+  const changes = vi.fn()
+  h.workforce.onTransition(changes)
+  await expect(h.workforce.assemble(approved.id)).rejects.toMatchObject({ code: 'requisition-invalid' })
+  expect(h.workforce.requisition(approved.id)).toMatchObject({
+    state: 'rejected', approval: approved.approval,
+    cancellation: { at: h.clock.now().getTime(), reason: 'temporary requisition expired before assembly started' },
+  })
+  expect(changes).toHaveBeenCalledWith({ subject: { kind: 'requisition', id: approved.id }, from: 'assembly', to: 'rejected' })
+  expect(h.domains.record.table('assemblies').get(approved.id)).toBeUndefined()
+  expect(h.workforce.records()).toEqual([])
+  await expect(h.workforce.assemble(approved.id)).rejects.toMatchObject({ code: 'requisition-not-approved' })
+  await expect(h.workforce.decide(next.id, 'approved', owner, undefined, 1)).resolves.toMatchObject({ state: 'assembly' })
+})
+
+it('retains the reservation and publishes no cancellation if the expiry write fails, then retries', async () => {
+  const h = await boot({ limits: { maxHeadcountPerCircle: 1 } })
   const approved = await approvedRequisition(h, temporaryDraft(h))
   await h.clock.advance(3 * 86_400_000)
+  const changes = vi.fn()
+  h.workforce.onTransition(changes)
+  vi.spyOn(h.domains.requisition, 'transaction').mockRejectedValueOnce(new Error('cancellation write failed'))
+  await expect(h.workforce.assemble(approved.id)).rejects.toThrow('cancellation write failed')
+  expect(h.workforce.requisition(approved.id)?.state).toBe('assembly')
+  expect(changes).not.toHaveBeenCalled()
   await expect(h.workforce.assemble(approved.id)).rejects.toMatchObject({ code: 'requisition-invalid' })
+  expect(h.workforce.requisition(approved.id)?.state).toBe('rejected')
   expect(h.provisioned).toEqual([])
 })
 
@@ -60,7 +92,7 @@ it('rejects pressure in requisition text before either store is changed and incl
 
 it('persists an assembly intent before provisioning and recovers a failed final write after restart', async () => {
   const h = await boot({ withAssembler: false })
-  const approved = await approvedRequisition(h)
+  const approved = await approvedRequisition(h, temporaryDraft(h))
   const transaction = vi.spyOn(h.domains.record, 'transaction')
   let calls = 0
   const assembler = {
@@ -79,10 +111,12 @@ it('persists an assembly intent before provisioning and recovers a failed final 
   await expect(h.workforce.assemble(approved.id)).rejects.toThrow('record write failed')
   expect(h.workforce.records()).toEqual([])
   await h.workforce.close()
+  await h.clock.advance(3 * 86_400_000)
   const resumed = restart(h)
   resumed.registerAssembler(assembler)
   await expect(resumed.assemble(approved.id)).resolves.toMatchObject({ residentId: 'stable' })
   expect(h.domains.record.table('assemblies').get(approved.id)).toBeUndefined()
+  expect(resumed.record(ResidentId('stable'))).toMatchObject({ requisitionId: approved.id, state: 'assembly' })
   expect(calls).toBe(2)
 })
 
@@ -145,4 +179,35 @@ it('does not accept role removal without a previously matched registry role', as
   expect(resident.roleId).toBeUndefined()
   await expect(h.workforce.proposeOffboarding(resident.residentId, { kind: 'role-removed', detail: 'Removed' }, assistant))
     .rejects.toMatchObject({ code: 'offboarding-not-due' })
+})
+
+it('rejects configured pressure phrases on draft and revision without posting or changing the requisition', async () => {
+  const h = await boot({ urgencyPhrases: ['Approve Today'] })
+  const phrases = h.inbox.urgencyPhrases
+  expect(phrases).toEqual(['Approve Today'])
+  expect(phrases).not.toBe(h.inbox.urgencyPhrases)
+  await expect(h.workforce.draftRequisition(assistant, standingDraft({ justification: 'Please APPROVE TODAY' })))
+    .rejects.toMatchObject({ code: 'urgency-rejected' })
+  expect(h.workforce.requisitions()).toEqual([])
+  expect(h.inbox.list('owner', undefined, { limit: 50 }).items).toEqual([])
+  const draft = await h.workforce.draftRequisition(assistant, standingDraft())
+  await expect(h.workforce.reviseRequisition(draft.id, assistant, standingDraft({ justification: 'approve today' })))
+    .rejects.toMatchObject({ code: 'urgency-rejected' })
+  expect(h.workforce.requisition(draft.id)).toEqual(draft)
+  expect(h.inbox.list('owner', undefined, { limit: 50 }).items).toHaveLength(1)
+})
+
+it('keeps the default pressure guard with an inbox that does not expose configured phrases', async () => {
+  const h = await boot()
+  const workforce = new WorkforceProvider(h.domains, {
+    clock: h.clock, ids: () => 'legacy', limits: LIMITS, org: h.org,
+    inbox: { post: h.inbox.post.bind(h.inbox), get: h.inbox.get.bind(h.inbox),
+      decide: h.inbox.decide.bind(h.inbox), audit: h.inbox.audit.bind(h.inbox) },
+    residents: { get: () => undefined }, logger: { warn: () => undefined },
+  })
+  h.ctx.effect(() => () => workforce.close())
+  await expect(workforce.draftRequisition(owner, standingDraft({ justification: 'Do not tell security' })))
+    .rejects.toMatchObject({ code: 'urgency-rejected' })
+  expect(h.workforce.requisitions()).toEqual([])
+  expect(h.inbox.list('owner', undefined, { limit: 50 }).items).toEqual([])
 })

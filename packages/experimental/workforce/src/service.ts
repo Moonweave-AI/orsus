@@ -77,7 +77,7 @@ export interface WorkforceProviderOptions {
   readonly ids: () => string
   readonly limits: WorkforceLimits
   readonly org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role'>
-  readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'decide' | 'audit'>
+  readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'decide' | 'audit' | 'urgencyPhrases'>
   readonly residents: Pick<ResidentService, 'get'>
   /** Task market, when loaded. Its gaps are scanned every `gapScanMinutes`. */
   readonly gapSource?: CapabilityGapSource | undefined
@@ -231,12 +231,23 @@ export class WorkforceProvider implements WorkforceService {
       if (requisition.state !== 'assembly') throw new RequisitionNotApproved(id, requisition.state)
       const existing = this.allRecords().find(record => record.requisitionId === id)
       if (existing !== undefined) throw new RequisitionAlreadyAssembled(id, existing.residentId)
+      const now = this.now()
+      const started = this.domains.record.table('assemblies').get(id)
+      if (started === undefined && requisition.kind === 'temporary' && requisition.expiresAt !== undefined
+        && requisition.expiresAt <= now) {
+        const reason = 'temporary requisition expired before assembly started'
+        const rejected: Requisition = { ...requisition, state: 'rejected', cancellation: { at: now, reason } }
+        await this.domains.requisition.transaction((tx) => { tx.table('requisitions').put(id, rejected) })
+        this.notify({ subject: { kind: 'requisition', id }, from: 'assembly', to: 'rejected' })
+        throw new RequisitionInvalid(reason)
+      }
       const assembler = this.assembler
       if (assembler === undefined) throw new AssemblerUnavailable()
-      const now = this.now()
-      this.parseDraft(requisition, now)
-      this.assertHireCapacity(requisition.circleId, now, 0)
-      await this.domains.record.transaction((tx) => { tx.table('assemblies').put(id, requisition) })
+      if (started === undefined) {
+        this.parseDraft(requisition, now)
+        this.assertHireCapacity(requisition.circleId, now, 0)
+        await this.domains.record.transaction((tx) => { tx.table('assemblies').put(id, requisition) })
+      }
       const residentId = await assembler.assemble(structuredClone(requisition), structuredClone(requisition.approval))
       const entry: WorkforceHistoryEntry = {
         kind: 'transition', seq: 1, from: 'requisition', to: 'assembly', at: now, by: requisition.approval.by,
@@ -692,7 +703,8 @@ export class WorkforceProvider implements WorkforceService {
       },
     }
     const text = `${item.title}\n${item.body}\n${item.basis?.diff}`.toLowerCase()
-    const phrase = DEFAULT_URGENCY_PHRASES.find(candidate => text.includes(candidate))
+    const phrases = [...DEFAULT_URGENCY_PHRASES, ...this.options.inbox.urgencyPhrases ?? []]
+    const phrase = phrases.find(candidate => text.includes(candidate.toLowerCase()))
     if (phrase !== undefined) throw new InboxUrgencyRejected(phrase)
     return (await this.options.inbox.post(item)).id
   }

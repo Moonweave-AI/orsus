@@ -49,7 +49,9 @@ export const WORKFORCE_STATES = [
 export type WorkforceState = (typeof WORKFORCE_STATES)[number]
 
 /**
- * The only legal transitions. A requisition moves `requisition` to `rejected` or `assembly`. A resident record starts
+ * Resident transitions and initial requisition decisions. Expiry cancellation also moves an unstarted requisition
+ * from `assembly` to `rejected`; that move never applies to a resident. A requisition moves `requisition` to `rejected`
+ * or `assembly`. A resident record starts
  * at `assembly`. `probation` to `archived` records a failed probation; `archived` to `assembly` is a rehire.
  */
 export const WORKFORCE_TRANSITIONS: Readonly<Record<WorkforceState, readonly WorkforceState[]>> = {
@@ -143,11 +145,17 @@ export interface RequisitionFields extends Omit<RequisitionDraft, 'signalId'> {
 
 /**
  * One stored requisition. It awaits a decision in `requisition`; `rejected` and `assembly` (approved) carry the
- * settlement that decided them.
+ * settlement that decided them. Expiry before assembly starts moves an approved requisition to `rejected` with
+ * `cancellation`, preserving its approval and releasing its reserved headcount.
  */
 export type Requisition =
   | (RequisitionFields & { readonly state: 'requisition'; readonly approval?: undefined })
-  | (RequisitionFields & { readonly state: 'rejected' | 'assembly'; readonly approval: RequisitionApproval })
+  | (RequisitionFields & {
+    readonly state: 'rejected' | 'assembly'
+    readonly approval: RequisitionApproval
+    /** System cancellation after approval, preserving the original human or coordinator decision. */
+    readonly cancellation?: { readonly at: number; readonly reason: string } | undefined
+  })
 
 /** One history entry of a resident's workforce record. */
 export type WorkforceHistoryEntry =
@@ -399,11 +407,14 @@ export interface WorkforceService {
 
   /**
    * Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart.
+   * An expired temporary requisition without an intent becomes `rejected` with a cancellation reason and releases its slot.
+   * Once an intent exists, retries bypass expiry and capacity revalidation so provisioning can complete.
    * @param id - approved requisition.
    * @returns the new record.
    * @throws RequisitionNotFound when no requisition has that id.
    * @throws RequisitionNotApproved when the requisition is not in `assembly`.
    * @throws RequisitionAlreadyAssembled when a record exists for it.
+   * @throws RequisitionInvalid after cancelling an expired temporary requisition whose assembly has not started.
    * @throws HireLimitReached when the weekly or circle cap is reached.
    * @throws AssemblerUnavailable when no assembler is registered.
    */

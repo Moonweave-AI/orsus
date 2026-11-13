@@ -17,6 +17,16 @@ describe('stored schemas', () => {
     expect(requisitionSchema.safeParse({ ...base, state: 'assembly', approval }).success).toBe(true)
   })
 
+  it('preserves an expiry cancellation and rejects invalid cancellation metadata', () => {
+    const row = { ...base, state: 'rejected',
+      approval: { decision: 'approved', by: { kind: 'human', principal: 'o' }, at: 2, revision: 1 },
+      cancellation: { at: 3, reason: 'expired before assembly started' },
+    }
+    expect(requisitionSchema.parse(row)).toEqual(row)
+    expect(requisitionSchema.safeParse({ ...row, cancellation: { at: -1, reason: 'expired' } }).success).toBe(false)
+    expect(requisitionSchema.safeParse({ ...row, cancellation: { at: 3, reason: '' } }).success).toBe(false)
+  })
+
   it('rejects a decided requisition without its approval and a pending one with an approval', () => {
     expect(requisitionSchema.safeParse({ ...base, state: 'assembly' }).success).toBe(false)
     const approval = { decision: 'approved', by: { kind: 'human', principal: 'o' }, at: 2, revision: 1 }

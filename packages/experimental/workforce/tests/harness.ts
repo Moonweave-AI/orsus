@@ -55,6 +55,7 @@ export interface Harness {
 }
 
 export interface SetupOptions {
+  readonly urgencyPhrases?: readonly string[]
   readonly limits?: Partial<WorkforceLimits>
   readonly withGapSource?: boolean
   readonly withAssembler?: boolean
@@ -73,7 +74,9 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
   const provisioned: ResidentId[] = []
   const reassembled: WorkforceRecord[] = []
   const inboxDomain = await ctx.storageDomain.open(inboxItemDomainSpec)
-  const inbox = new HumanInboxProvider(ctx, inboxDomain, { clock, urgencyPhrases: ['urgent'], expirySweepSeconds: 3600 })
+  const inbox = new HumanInboxProvider(ctx, inboxDomain, {
+    clock, urgencyPhrases: options.urgencyPhrases ?? ['urgent'], expirySweepSeconds: 3600,
+  })
   const domains = {
     requisition: await ctx.storageDomain.open(requisitionDomainSpec),
     record: await ctx.storageDomain.open(workforceRecordDomainSpec),
@@ -100,7 +103,8 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
     limits: { ...LIMITS, ...options.limits },
     org,
     inbox: options.inboxPatch === undefined ? inbox : {
-      post: inbox.post.bind(inbox), get: inbox.get.bind(inbox), audit: inbox.audit.bind(inbox), decide: inbox.decide.bind(inbox),
+      urgencyPhrases: inbox.urgencyPhrases, post: inbox.post.bind(inbox), get: inbox.get.bind(inbox),
+      audit: inbox.audit.bind(inbox), decide: inbox.decide.bind(inbox),
       ...options.inboxPatch,
     },
     residents,

@@ -10,7 +10,7 @@ The workforce subsystem governs the lifecycle of resident agents: a requisition 
 
 ## States
 
-`WorkforceState` is `requisition`, `rejected`, `assembly`, `probation`, `active`, `improvement`, `dormant`, `offboarding`, or `archived`. `WORKFORCE_TRANSITIONS` is the only table of legal moves and `canTransition` reads it. An illegal move throws `IllegalWorkforceTransition` and changes nothing.
+`WorkforceState` is `requisition`, `rejected`, `assembly`, `probation`, `active`, `improvement`, `dormant`, `offboarding`, or `archived`. `WORKFORCE_TRANSITIONS` lists resident transitions and initial requisition decisions; `canTransition` reads it. Expiry cancellation also moves an unstarted requisition from `assembly` to `rejected`, without allowing that move for resident records. An illegal move throws `IllegalWorkforceTransition` and changes nothing.
 
 | From | To |
 |---|---|
@@ -27,7 +27,7 @@ A requisition uses the first three rows. A `WorkforceRecord` starts at `assembly
 
 ## Requisitions
 
-A `Requisition` holds the role, circle, purpose, accountabilities, skills, tools, scopes, KPIs, budget, justification, and `kind`. A `temporary` requisition also holds `expiresAt` and may ask only for read scopes. `draftRequisition` posts one `requisition` inbox item; `reviseRequisition` raises `revision` and posts another. `request` names the item for the current revision and `approval` records the settlement once decided.
+A `Requisition` holds the role, circle, purpose, accountabilities, skills, tools, scopes, KPIs, budget, justification, and `kind`. A `temporary` requisition also holds `expiresAt` and may ask only for read scopes. `draftRequisition` posts one `requisition` inbox item; `reviseRequisition` raises `revision` and posts another. `request` names the item for the current revision and `approval` records the settlement once decided. Optional `cancellation` stores the time and reason of expiry before assembly starts, preserves the original approval, and releases the headcount reservation.
 
 ## Approval
 
@@ -112,11 +112,14 @@ decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, not
 
 /**
  * Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart.
+ * An expired temporary requisition without an intent becomes `rejected` with a cancellation reason and releases its slot.
+ * Once an intent exists, retries bypass expiry and capacity revalidation so provisioning can complete.
  * @param id - approved requisition.
  * @returns the new record.
  * @throws RequisitionNotFound when no requisition has that id.
  * @throws RequisitionNotApproved when the requisition is not in `assembly`.
  * @throws RequisitionAlreadyAssembled when a record exists for it.
+ * @throws RequisitionInvalid after cancelling an expired temporary requisition whose assembly has not started.
  * @throws HireLimitReached when the weekly or circle cap is reached.
  * @throws AssemblerUnavailable when no assembler is registered.
  */
