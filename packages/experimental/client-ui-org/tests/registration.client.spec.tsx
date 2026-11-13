@@ -30,7 +30,6 @@ async function setup() {
   await runtime.declare({
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
-    'resident.profile': { kind: 'single', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
   return { runtime, handle, scripted }
@@ -45,7 +44,7 @@ describe('organization chart browser plugin', () => {
     expect(main[0]).toMatchObject({
       component: OrgChart,
       locale: 'org-chart',
-      options: { key: PANEL_ID, children: { 'resident.profile': { kind: 'single', scope: 'root' } } },
+      options: { key: PANEL_ID },
     })
     const sidebar = runtime.slots.entries('sidebar.panellist')
     expect(sidebar).toHaveLength(1)

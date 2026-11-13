@@ -195,7 +195,7 @@ describe('circles', () => {
         'coord-child': [{ member: { kind: 'agent', resident: 'r1' } }],
         empty: [{ member: { kind: 'agent', resident: 'r1' }, until: 10 }],
       },
-      residents: [resident('r1', { autonomy: { read: 1, task: 4 } })],
+      residents: [resident('r1', { autonomy: { read: 1, task: 4 } as ResidentView['charter']['autonomy'] })],
       principals: { ada: 'Ada' },
       threads: { r1: [
         { sessionId: 's0', lastActivityAt: 10 },
@@ -275,7 +275,7 @@ describe('heartbeat warnings', () => {
         d: [{ member: { kind: 'agent', resident: 'idle' } }],
       },
       residents: [
-        resident('paused', { autonomy: {} }),
+        resident('paused', { autonomy: {} as ResidentView['charter']['autonomy'] }),
         resident('over', { budget: { dailyCostLimitUsd: 5 } }),
         resident('near', { budget: { dailyCostLimitUsd: 10 } }),
         resident('idle', { budget: { dailyCostLimitUsd: 0 } }),

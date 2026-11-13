@@ -1,1 +1,0 @@
-GIF parked: `ffmpeg` is not installed. Light, dark, empty, and 390px stills of `preview.html` go under `/tmp/org-chart/shots/`. Re-record a GIF with `record-browser-gif` after the page is mounted in a Web profile.

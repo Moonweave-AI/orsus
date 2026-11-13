@@ -4,10 +4,17 @@ import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai
 import type { OrgChartPort } from '../src/chart/port.ts'
 import type { OrgChartView, OrgCircleView, OrgMemberView } from '../src/chart/types.ts'
 
+/** A patch whose `undefined` values remove the default field. */
+type Patch<T> = { [K in keyof T]?: T[K] | undefined }
+
+function withoutUndefined<T extends object>(value: Patch<T>): T {
+  return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as T
+}
+
 export const GENERATED_AT = 1_700_000_000_000
 
-export function member(patch: Partial<OrgMemberView> = {}): OrgMemberView {
-  return {
+export function member(patch: Patch<OrgMemberView> = {}): OrgMemberView {
+  return withoutUndefined<OrgMemberView>({
     kind: 'agent',
     id: 'res-1',
     name: 'Analyst',
@@ -18,11 +25,11 @@ export function member(patch: Partial<OrgMemberView> = {}): OrgMemberView {
     lastActivityAt: GENERATED_AT - 60_000,
     autonomyLevel: 3,
     ...patch,
-  }
+  })
 }
 
-export function circle(patch: Partial<OrgCircleView> = {}): OrgCircleView {
-  return {
+export function circle(patch: Patch<OrgCircleView> = {}): OrgCircleView {
+  return withoutUndefined<OrgCircleView>({
     id: 'circ-1',
     name: 'Product engineering',
     purpose: 'Ship the product',
@@ -32,7 +39,7 @@ export function circle(patch: Partial<OrgCircleView> = {}): OrgCircleView {
     heartbeat: 'idle',
     autonomyLevel: 3,
     ...patch,
-  }
+  })
 }
 
 export function view(patch: Partial<OrgChartView> = {}): OrgChartView {

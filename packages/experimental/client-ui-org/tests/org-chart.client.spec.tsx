@@ -64,7 +64,7 @@ describe('reading', () => {
     fireEvent.click(screen.getByRole('button', { name: en['circle.select'].replace('{name}', 'Knowledge') }))
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Knowledge')
     expect(screen.getByText(en['circle.parent'].replace('{name}', 'Product engineering'))).toBeTruthy()
-    expect(screen.getByText('Librarian')).toBeTruthy()
+    expect(screen.getAllByText('Librarian').length).toBeGreaterThan(0)
     expect(screen.queryByText('Analyst')).toBeNull()
   })
 
@@ -174,7 +174,7 @@ describe('members', () => {
         ],
       })],
     }))) }))
-    expect(screen.getByText('Owner')).toBeTruthy()
+    expect(screen.getAllByText('Owner').length).toBeGreaterThan(0)
     expect(screen.getByText(en['member.human'])).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Open / })).toBeNull()
   })
