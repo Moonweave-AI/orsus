@@ -18,7 +18,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 |---|---|---|---|
 | `webhook` | `createDutyWebhookRule(duties, { id, kind, source, verified, maxEventBytes })` | `untrusted`；仅当 Host 设置 `verified` 时为 `verified` | 指定适配器实例的每次已认证投递产生一个无目标事件。序列化后的事件超过 `maxEventBytes` 个 UTF-8 字节时抛出 `DutyWebhookEventTooLargeError`，不会进入准入。 |
 | `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | 每个已配置的 `space/changed` reason 产生一个无目标事件（仅限导出的 `SPACE_CHANGE_REASONS` 中的值，其他值在构造时失败）；每个 `space/comment-mentioned` 产生一个以被提及常驻 agent 为目标的事件。 |
-| `schedule` | `registerDutySchedules(duties, host, { owner, entries, onError })` | `internal` | duty 的 `schedule` 触发器（`cron` 加 `timeZone`，或 `everyMinutes`，另有 `jitterMinutes`）每次触发产生一个事件，目标为所属常驻 agent，`origin.ref` 为该触发器的规则键，因此路由只激活该 duty。Host 的 `ScheduleDispatchService` 持久保存计时，重启后每个触发器只投递最近一次错过的发生，按触发器与名义发生时间固定抖动，并重投未确认的发生。`dedupeKey` 为 `[resident, duty, index, scheduledAt]`。投递抛出的错误交给 `onError` 并重新抛出，提供方记录日志并保持该发生待处理。无效的触发器配置会使 `refresh()` 抛出 `DutyScheduleTriggerError`。 |
+| `schedule` | `registerDutySchedules(duties, host, { owner, entries, onError, flush })` | `internal` | duty 的 `schedule` 触发器（`cron` 加 `timeZone`，或 `everyMinutes`，另有 `jitterMinutes`）每次触发产生一个事件，目标为所属常驻 agent，`origin.ref` 为该触发器的规则键，因此路由只激活该 duty。Host 的 `ScheduleDispatchService` 持久保存计时，重启后每个触发器只投递最近一次错过的发生，按触发器与名义发生时间固定抖动，并重投未确认的发生。`dedupeKey` 为 `[resident, duty, index, scheduledAt]`。投递抛出的错误交给 `onError` 并重新抛出，提供方记录日志并保持该发生待处理。无效的触发器配置会使 `refresh()` 抛出 `DutyScheduleTriggerError`。 静默时段推迟会向 Host 返回持久的 `retryAt`，不创建 Duty 定时器；Host 跨重启保留同一名义发生。只有 activated、coalesced 和终止的 dropped 结果才确认该发生。适配器对 activated 或 coalesced 结果先等待 `flush(sessionId)`，再确认；插件解析活动 Session 并等待 `sessions.flush(session)`，将 false 或拒绝视为失败。刷盘失败会保留待处理发生。收件箱持久化后、游标持久化前的崩溃可能导致重复投递。 |
 | `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError })` | `internal` | 每个常驻 agent 每隔 `minutes` ± `jitterMinutes`（默认 30 与 5）一次；仅当代码侧提供方给出的议程非空时产生事件。 |
 
 每个 `space/changed` 事件都有各自的 `dedupeKey`，因此准入不会把同一页面的两次变更合并。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty；准入的冷却与每日上限是唯一的限制。Webhook 调用相互独立，等待分流的投递不会阻塞其他投递。心跳提供方的议程文本可能来自用户编写的记录，属于不可信文本。心跳议程为空时调用 `ledger.recordNoop`，写入 `dropped/triage-noop`，不进入准入也不调用模型。提供方或账本失败会交给 `onError`，跳过该次心跳，下一次心跳仍会被安排；`onError` 抛出的错误会被吞掉。停止后重新启动的源，或在心跳进行中调用 `sync()`，每个常驻 agent 仍只运行一条链。`sync()` 为 `start` 之后创建的常驻 agent 增加心跳。添加触发源的方法见[触发源编写手册](../cookbook/writing-a-trigger-source.zh.md)。
@@ -38,7 +38,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 origin 复制生产方 `source` 和可选的 `ref`，并记录经过校验的 `trust`。历史消息可以缺少这些字段，仍可显示为用户消息。早期生产方复制整个 origin，其中可以包含任意字段。进行信任判断的消费方必须核实元数据来自当前的 Duty 准入逻辑，并将无法核实的消息视为不可信。
 
-推迟的决定还会设置一个内存中的定时器，在静默时段窗口结束时用同一事件再次调用 `deliver`。定时器、去重时间与激活计数只存在于内存中，重启后清空。
+默认情况下，推迟的决定会设置内存定时器，在静默时段结束时再次调用 `deliver`。`deliver(event, { deferredRedelivery: 'caller' })` 将重试交给调用方；定时适配器使用此选项。定时器、去重时间与激活计数只存在于内存中，重启后清空。
 
 ## 决定
 
@@ -113,9 +113,10 @@ registerSource(source: TriggerSource): () => void
 /**
  * Submit an event to the admission pipeline.
  * @param event - incoming trigger event.
+ * @param options - Omit for Duty-owned quiet-hours timers; `deferredRedelivery: caller` leaves retries to the caller.
  * @returns final admission decision.
  */
-deliver(event: TriggerEvent): Promise<AdmissionDecision>
+deliver(event: TriggerEvent, options?: { readonly deferredRedelivery: 'caller' }): Promise<AdmissionDecision>
 
 /**
  * Read duty ledger records for a resident within a date range.

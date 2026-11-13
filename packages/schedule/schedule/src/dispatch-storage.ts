@@ -53,6 +53,7 @@ const dispatchScheduleSchema = z.object({
   jitterMinutes: jitterSchema,
   scheduledAt: z.iso.datetime({ precision: 3 }).refine(value => !value.startsWith('0000-')),
   status: z.enum(['active', 'inactive']),
+  retryAt: z.iso.datetime({ precision: 3 }).optional(),
   lastFailure: z.object({
     scheduledAt: z.iso.datetime({ precision: 3 }),
     failedAt: z.iso.datetime({ precision: 3 }),

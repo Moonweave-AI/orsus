@@ -187,6 +187,11 @@ function startSchedules(ctx: Context, service: DutyService, residents: ResidentS
     register: source => ctx.scheduleDispatch.register(source),
   }, {
     owner: 'duty',
+    flush: async (id) => {
+      const session = ctx.sessions.get(id)
+      if (session === undefined) throw new Error(`Duty Session ${id} is unavailable for persistence`)
+      if (!await ctx.sessions.flush(session)) throw new Error('Session persistence did not acknowledge the duty trigger')
+    },
     entries: () => residents.list().filter(resident => resident.state !== 'archived').flatMap(resident =>
       resident.charter.duties.flatMap(duty => duty.triggers.map((trigger, index): DutyScheduleEntry => ({
         resident: resident.id, duty: duty.id, index, trigger,

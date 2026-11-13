@@ -75,6 +75,46 @@ describe('Schedule recurring Host dispatch', () => {
     ])
   })
 
+  it('persists quiet-window retries without advancing or stacking timers, including across restart', async () => {
+    const media = new MemoryStorageMedia()
+    const first = await host(media)
+    const retryAt = '2026-11-10T10:10:00.000Z'
+    const dispatch = vi.fn(async (_occurrence: RecurringDispatchOccurrence): Promise<undefined | { retryAt: string }> => ({ retryAt }))
+    const sibling = { ...everyMinute, id: ScheduleId('healthy') }
+    const callback = async (occurrence: RecurringDispatchOccurrence) => {
+      if (occurrence.ruleId === everyMinute.id) return dispatch(occurrence)
+    }
+    const registration = first.service.register({ owner, rules: () => [everyMinute, sibling], dispatch: callback })
+    await registration.refresh()
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(dispatch).toHaveBeenCalledOnce()
+    expect(media.records('schedule_dispatch', 'rules')[scheduleDispatchKey(owner, everyMinute.id)]).toMatchObject({
+      scheduledAt: '2026-11-10T10:01:00.000Z', retryAt,
+    })
+    await registration.refresh()
+    await first.ctx.fiber.dispose()
+    const second = await host(media)
+    dispatch.mockResolvedValue(undefined)
+    await second.service.register({ owner, rules: () => [everyMinute, sibling], dispatch: callback }).refresh()
+    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    expect(dispatch).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(dispatch.mock.calls[1]?.[0]).toEqual(dispatch.mock.calls[0]?.[0])
+    expect(media.records('schedule_dispatch', 'rules')[scheduleDispatchKey(owner, everyMinute.id)]).not.toHaveProperty('retryAt')
+  })
+
+  it.each(['invalid', '2026-11-10T10:00:00.000Z'])('retains a pending occurrence for invalid retry time %s', async (retryAt) => {
+    const media = new MemoryStorageMedia()
+    const { service } = await host(media)
+    const dispatch = vi.fn(async () => ({ retryAt }))
+    await service.register({ owner, rules: () => [everyMinute], dispatch }).refresh()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(dispatch).toHaveBeenCalledOnce()
+    expect(media.records('schedule_dispatch', 'rules')[scheduleDispatchKey(owner, everyMinute.id)]).toMatchObject({
+      scheduledAt: '2026-11-10T10:01:00.000Z', lastFailure: { code: 'dispatch_failed' },
+    })
+  })
+
   it('leaves a failed occurrence pending without spinning and redelivers its stable identity', async () => {
     const media = new MemoryStorageMedia()
     const { service, ctx } = await host(media)

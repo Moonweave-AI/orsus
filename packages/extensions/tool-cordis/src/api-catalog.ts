@@ -1512,9 +1512,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'unregister disposer that stops the source.',
       },
       {
-        signature: 'deliver(event: TriggerEvent): Promise<AdmissionDecision>',
+        signature: 'deliver(event: TriggerEvent, options?: { readonly deferredRedelivery: \'caller\' }): Promise<AdmissionDecision>',
         description: 'Submit an event to the admission pipeline.',
-        parameters: [{ name: 'event', description: 'incoming trigger event.' }],
+        parameters: [{ name: 'event', description: 'incoming trigger event.' }, { name: 'options', description: 'Omit for Duty-owned quiet-hours timers; `deferredRedelivery: caller` leaves retries to the caller.' }],
         returns: 'final admission decision.',
       },
       {
@@ -12371,7 +12371,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RecurringDispatchSource',
-    declaration: 'export interface RecurringDispatchSource {\n    readonly owner: ScheduleDispatchOwnerId;\n    rules(): readonly RecurringDispatchRule[];\n    dispatch(occurrence: RecurringDispatchOccurrence, signal: AbortSignal): Promise<void>;\n}',
+    declaration: 'export interface RecurringDispatchSource {\n    readonly owner: ScheduleDispatchOwnerId;\n    rules(): readonly RecurringDispatchRule[];\n    dispatch(occurrence: RecurringDispatchOccurrence, signal: AbortSignal): Promise<void | {\n        readonly retryAt: string;\n    }>;\n}',
   },
   {
     name: 'RecurringScheduleRecord',

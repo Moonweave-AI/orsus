@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Service } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import { ScheduleDispatchService } from '@moonweaveai/dsh-schedule'
-import { DutyId } from '@moonweaveai/dsh-experimental-resident/types'
+import { DutyId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
 import { Config, createDutyPlugin, TriggerEventId, type AdmissionDecision, type TriggerEvent } from '../src/index.ts'
@@ -61,11 +61,93 @@ describe('duty plugin schedule ownership', () => {
     const host = await boot()
     vi.spyOn(host.ctx.duties, 'deliver').mockRejectedValue(new Error('admission unavailable'))
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toEqual([
-      expect.objectContaining({ lastFailure: expect.objectContaining({ code: 'dispatch_failed' }) }),
+    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([
+      { lastFailure: { code: 'dispatch_failed' } },
     ])
     expect(host.warn).toHaveBeenCalledWith(expect.stringContaining('schedule delivery failed'), expect.any(Error))
     await stopHost(host.ctx)
+  })
+
+  it('uses only Host retries during quiet hours and recovers the nominal occurrence after unloading', async () => {
+    const host = await boot()
+    await host.ctx.residents.amendCharter(host.resident.id, {
+      quietHours: [{ cron: '0 10 * * *', durationMinutes: 10, timeZone: 'UTC' }],
+    }, 1)
+    const deliver = vi.spyOn(host.ctx.duties, 'deliver')
+    await host.clock.advance(60_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'deferred' })
+    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toEqual([
+      expect.objectContaining({ scheduledAt: '2026-11-10T10:01:00.000Z', retryAt: '2026-11-10T10:10:00.000Z' }),
+    ])
+    await host.clock.advance(4 * 60_000)
+    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    expect(deliver).toHaveBeenCalledOnce()
+    await host.plugin.dispose()
+    const plugin = await host.ctx.plugin(createDutyPlugin({ clock: host.clock }), Config({ triageModel: 'mock/mock' }))
+    host.ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: false, reason: 'No work needed.',
+    }))))
+    const recovered = vi.spyOn(host.ctx.duties, 'deliver')
+    await host.clock.advance(5 * 60_000)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(recovered.mock.calls[0]?.[0].occurredAt.toISOString()).toBe('2026-11-10T10:01:00.000Z')
+    await plugin.dispose()
+    await stopHost(host.ctx)
+  })
+
+  it.each([false, 'throw', 'missing'] as const)('keeps timing pending when Session persistence returns %s', async (result) => {
+    const host = await boot()
+    const agent = await host.ctx.residents.openThread(host.resident.id, TopicKey('scheduled'))
+    vi.spyOn(host.ctx.duties, 'deliver').mockResolvedValue({
+      decision: 'activated', eventId: TriggerEventId('x'), residentId: host.resident.id,
+      dutyId: host.duty.id, topicKey: TopicKey('scheduled'), sessionId: agent.id,
+    })
+    const flush = vi.spyOn(host.ctx.sessions, 'flush')
+    if (result === 'throw') flush.mockRejectedValueOnce(new Error('disk unavailable'))
+    else if (result === false) flush.mockResolvedValueOnce(false)
+    const get = vi.spyOn(host.ctx.sessions, 'get')
+    if (result === 'missing') get.mockReturnValueOnce(undefined)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toMatchObject([
+      { scheduledAt: '2026-11-10T10:01:00.000Z', lastFailure: { code: 'dispatch_failed' } },
+    ])
+    flush.mockRestore()
+    get.mockRestore()
+    await stopHost(host.ctx)
+  })
+
+  it('awaits the Session flush before writing the next cursor', async () => {
+    const host = await boot()
+    const agent = await host.ctx.residents.openThread(host.resident.id, TopicKey('scheduled'))
+    vi.spyOn(host.ctx.duties, 'deliver').mockResolvedValue({
+      decision: 'coalesced', eventId: TriggerEventId('x'), residentId: host.resident.id,
+      dutyId: host.duty.id, topicKey: TopicKey('scheduled'), sessionId: agent.id,
+    })
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<boolean>()
+    const flush = vi.spyOn(host.ctx.sessions, 'flush').mockImplementationOnce(async (session) => {
+      expect(session).toBe(agent.session)
+      entered.resolve(undefined)
+      return release.promise
+    })
+    const advancing = vi.advanceTimersByTimeAsync(60_000)
+    try {
+      await entered.promise
+      expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toEqual([
+        expect.objectContaining({ scheduledAt: '2026-11-10T10:01:00.000Z' }),
+      ])
+      release.resolve(true)
+      await advancing
+      expect(Object.values(host.disk.media.records('schedule_dispatch', 'rules'))).toEqual([
+        expect.objectContaining({ scheduledAt: '2026-11-10T10:02:00.000Z' }),
+      ])
+    } finally {
+      release.resolve(true)
+      await advancing
+      flush.mockRestore()
+      await stopHost(host.ctx)
+    }
   })
 
   it('starts charter schedules automatically and reconciles changes and archiving', async () => {

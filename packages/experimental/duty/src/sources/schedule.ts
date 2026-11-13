@@ -1,5 +1,7 @@
 /** Deliver a duty's recurring schedule triggers through Host recurring dispatch. */
 
+import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { SessionId } from '@moonweaveai/dsh-session'
 import type { DutyId, ResidentId, TriggerSpec } from '@moonweaveai/dsh-experimental-resident/types'
 import { TriggerEventId, type DutyService } from '../types.ts'
 
@@ -58,7 +60,7 @@ export interface DutyScheduleHost<Owner extends string, RuleId extends string> {
   register(source: {
     readonly owner: Owner
     rules(): readonly DutyDispatchRule<RuleId>[]
-    dispatch(occurrence: DutyDispatchOccurrence<RuleId>, signal: AbortSignal): Promise<void>
+    dispatch(occurrence: DutyDispatchOccurrence<RuleId>, signal: AbortSignal): Promise<void | { readonly retryAt: string }>
   }): DutyDispatchRegistration
 }
 
@@ -66,6 +68,12 @@ export interface DutyScheduleHost<Owner extends string, RuleId extends string> {
 export interface DutyScheduleOptions {
   /** Stable owner id for this registration, unique among Host dispatch owners. */
   readonly owner: string
+  /**
+   * Persist the admitted Session inbox; reject if persistence does not acknowledge it.
+   * @param sessionId - Session that received the trigger.
+   * @returns Completion after the inbox is durable.
+   */
+  flush(sessionId: SessionId): Promise<void>
   /** Complete current schedule triggers of all duties; read on every refresh and every occurrence. */
   entries(): readonly DutyScheduleEntry[]
   /**
@@ -145,6 +153,8 @@ function parseTiming(entry: DutyScheduleEntry): DutyDispatchRule<string>['timing
  * `origin.ref` is the trigger's {@link dutyScheduleRuleKey}, so routing activates only the declaring duty.
  * The Host provider keeps the timing durable across restarts, delivers only the latest missed occurrence per rule,
  * and redelivers an unacknowledged occurrence; the `dedupeKey` is stable per duty trigger and nominal occurrence.
+ * Quiet-hours decisions leave the nominal occurrence pending; Host owns the durable retry without a Duty timer.
+ * Activated and coalesced decisions acknowledge only after the Session inbox is flushed.
  * @param duties - admission service that records the decision.
  * @param host - Host recurring dispatch service.
  * @param options - owner id, the live entry list, and the delivery failure sink.
@@ -175,7 +185,7 @@ export function registerDutySchedules<Owner extends string, RuleId extends strin
       if (entry === undefined) return
       const dedupeKey = JSON.stringify([entry.resident, entry.duty, entry.index, occurrence.scheduledAt])
       try {
-        await duties.deliver({
+        const decision = await duties.deliver({
           id: TriggerEventId(`schedule:${dedupeKey}`),
           kind: 'schedule',
           origin: { source: 'schedule', ref: occurrence.ruleId },
@@ -185,7 +195,17 @@ export function registerDutySchedules<Owner extends string, RuleId extends strin
           payload: [{ type: 'text', text: JSON.stringify({ duty: entry.duty, scheduledAt: occurrence.scheduledAt }) }],
           targets: [entry.resident],
           topicHint: entry.duty,
-        })
+        }, { deferredRedelivery: 'caller' })
+        switch (decision.decision) {
+          case 'deferred': return { retryAt: decision.until.toISOString() }
+          case 'activated':
+          case 'coalesced':
+            await options.flush(decision.sessionId)
+            return
+          case 'dropped': return
+          /* v8 ignore next -- AdmissionDecision is a closed union; all decisions are handled above. */
+          default: return assertNever(decision, 'schedule admission decision')
+        }
       } catch (error) {
         try {
           await options.onError(entry, occurrence.scheduledAt, error)

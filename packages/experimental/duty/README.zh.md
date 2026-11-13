@@ -71,7 +71,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 
 当没有可用的 `scheduleDispatch` 服务时，duty 插件拥有一个 Host `ScheduleDispatchService` 子插件，注册所有未归档常驻智能体的定时触发器，并通过 `residents.onChange` 刷新。定时配置必须在 `cron` 与正整数 `everyMinutes` 中选择一个，并可设置非负整数 `jitterMinutes`（默认 0）。Cron 接受 `timeZone`（默认 UTC）。无效定时配置会拒绝插件启动；无效的章程修订会停止调度并报告错误，直到配置得到修正。卸载 duty 时先取消订阅、停止调度并等待已接受的投递完成，再关闭准入存储。
 
-`registerDutySchedules(duties, host, { owner, entries, onError })` 是底层适配器。`host` 包装 Host 服务的 `register`，并把 `ScheduleId` 与 `ScheduleDispatchOwnerId` 构造器分别作为 `ruleId` 与 `owner`。每次发生都转换为 `internal` 的 `schedule` 事件，`dedupeKey` 按 duty 触发器与名义发生时间保持稳定；规则引用只路由到声明该触发器的 duty。重启后，每个触发器只补发最近一次已具备投递条件的错过发生。投递抛出错误后会等待 `onError`，再抛出 `DutyScheduleDeliveryError`；记录回调失败时会同时保留准入错误。Host 持久保存失败元数据、报告错误，并保留待处理发生，直到刷新或重启。准入完成到计时确认之间的崩溃可能导致重复发生。
+`registerDutySchedules(duties, host, { owner, entries, onError, flush })` 是底层适配器。`host` 包装 Host 服务的 `register`，并把 `ScheduleId` 与 `ScheduleDispatchOwnerId` 构造器分别作为 `ruleId` 与 `owner`。每次发生都转换为 `internal` 的 `schedule` 事件，`dedupeKey` 按 duty 触发器与名义发生时间保持稳定；规则引用只路由到声明该触发器的 duty。重启后，每个触发器只补发最近一次已具备投递条件的错过发生。投递抛出错误后会等待 `onError`，再抛出 `DutyScheduleDeliveryError`；记录回调失败时会同时保留准入错误。Host 持久保存失败元数据、报告错误，并保留待处理发生，直到刷新或重启。准入完成到计时确认之间的崩溃可能导致重复发生。 静默时段推迟会向 Host 返回持久的 `retryAt`，不创建 Duty 定时器；Host 跨重启保留同一名义发生。只有 activated、coalesced 和终止的 dropped 结果才确认该发生。适配器对 activated 或 coalesced 结果先等待 `flush(sessionId)`，再确认；插件解析活动 Session 并等待 `sessions.flush(session)`，将 false 或拒绝视为失败。刷盘失败会保留待处理发生。收件箱持久化后、游标持久化前的崩溃可能导致重复投递。
 
 <a id="interruption-score-and-briefs"></a>
 ### 打扰分与简报

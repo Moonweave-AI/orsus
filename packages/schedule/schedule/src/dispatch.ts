@@ -61,8 +61,9 @@ export interface RecurringDispatchSource {
    * Accept one latest eligible occurrence and wait for the consumer's durable decision.
    * @param occurrence - Rule and nominal target identities.
    * @param signal - Aborts when the registration or service unloads.
+   * @returns Nothing for a settled occurrence, or a future UTC retry time that keeps this nominal occurrence pending.
    */
-  dispatch(occurrence: RecurringDispatchOccurrence, signal: AbortSignal): Promise<void>
+  dispatch(occurrence: RecurringDispatchOccurrence, signal: AbortSignal): Promise<void | { readonly retryAt: string }>
 }
 
 /** Control handle for a live recurring dispatch registration. */
@@ -112,6 +113,10 @@ function resolveOccurrence(rule: DispatchSchedule, at: number) {
 
 /** Latest eligible nominal target; newer jitter-delayed targets remain pending. */
 function dispatchPlan(key: ScheduleDispatchKey, rule: DispatchSchedule, now: number) {
+  if (rule.retryAt !== undefined) {
+    const wakeAt = Date.parse(rule.retryAt)
+    return now < wakeAt ? { wakeAt } : { wakeAt: now, occurrence: resolveOccurrence(rule, Date.parse(rule.scheduledAt)) }
+  }
   const first = Date.parse(rule.scheduledAt)
   if (now < first) return { wakeAt: first }
   let candidate = resolveOccurrence(rule, now)
@@ -233,13 +238,21 @@ class DispatchRegistration {
       if (plan.occurrence === undefined) continue
       const { occurrenceAt, nextScheduledAt } = plan.occurrence
       try {
-        await this.ctx.agents.withoutInitiator(() => this.source.dispatch({
+        const result = await this.ctx.agents.withoutInitiator(() => this.source.dispatch({
           id: JSON.stringify([key, occurrenceAt]) as ScheduleDispatchOccurrenceId,
           ruleId: rule.id,
           scheduledAt: occurrenceAt,
         }, signal))
+        if (result !== undefined) {
+          if (!Number.isFinite(Date.parse(result.retryAt)) || Date.parse(result.retryAt) <= Date.now()) {
+            throw new ScheduleInputError('invalid_rule', 'schedule dispatch retryAt must be a future UTC instant')
+          }
+          await table.put(key, { ...rule, scheduledAt: occurrenceAt, retryAt: result.retryAt, lastFailure: undefined })
+          continue
+        }
         await table.put(key, {
           ...rule,
+          retryAt: undefined,
           scheduledAt: nextScheduledAt ?? occurrenceAt,
           status: nextScheduledAt === undefined ? 'inactive' : 'active',
           lastFailure: undefined,
@@ -256,6 +269,7 @@ class DispatchRegistration {
           )
           await table.put(key, {
             ...rule,
+            scheduledAt: occurrenceAt,
             lastFailure: { scheduledAt: occurrenceAt, failedAt: new Date().toISOString(), code: 'dispatch_failed' },
           })
         }

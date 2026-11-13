@@ -18,7 +18,7 @@ A trigger source turns an external occurrence into a `TriggerEvent` for [duty ad
 1. Mount the duty plugin alongside its documented Host prerequisites. It owns the schedule registration and mounts the Host dispatch provider when needed.
 2. Give each duty trigger exactly one of `cron` or `everyMinutes`, and optional `jitterMinutes` (default 0). Cron uses `timeZone` (default UTC). Minutes must be integers; the interval must be positive and jitter nonnegative.
 3. Provision, amend, or archive residents through `ctx.residents`; the duty plugin refreshes schedules through its change subscription. Invalid startup config rejects loading; an invalid amendment disarms dispatch and logs an error until corrected.
-4. Verify restart catch-up and delivery failures using the schedule tests in the duty package. A failed delivery retains a pending occurrence and durable failure metadata and reports a warning; inspect admission before refreshing or restarting.
+4. Verify restart catch-up and delivery failures using the schedule tests in the duty package. A failed delivery retains a pending occurrence and durable failure metadata and reports a warning; inspect admission before refreshing or restarting. Verify that quiet hours preserve the nominal occurrence and durable wake time across restart without Duty retry timers. For custom adapters, pass `{ deferredRedelivery: 'caller' }` to admission, return `{ retryAt: decision.until.toISOString() }` on deferral, and await Session flush on activated or coalesced outcomes before settling the cursor.
 
 ## Event rules
 

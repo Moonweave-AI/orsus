@@ -3,19 +3,17 @@ import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { describe, expect, it, vi } from 'vitest'
 import {
   DutyScheduleDeliveryError, DutyScheduleTriggerError, dutyScheduleRuleKey, registerDutySchedules, routeTriggerEvent,
-  type DutyDispatchOccurrence, type DutyDispatchRegistration, type DutyDispatchRule, type DutyScheduleEntry,
+  type DutyDispatchRegistration, type DutyScheduleEntry,
   type DutyScheduleHost,
 } from '../src/index.ts'
+import { SessionId } from '@moonweaveai/dsh-session'
+import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import { TriggerEventId, type AdmissionDecision, type TriggerEvent } from '../src/types.ts'
 
 type Owner = string & { readonly __brand: 'Owner' }
 type RuleId = string & { readonly __brand: 'RuleId' }
 
-interface Source {
-  readonly owner: Owner
-  rules(): readonly DutyDispatchRule<RuleId>[]
-  dispatch(occurrence: DutyDispatchOccurrence<RuleId>, signal: AbortSignal): Promise<void>
-}
+type Source = Parameters<DutyScheduleHost<Owner, RuleId>['register']>[0]
 
 function makeHost() {
   const registration: DutyDispatchRegistration = { refresh: vi.fn(async () => {}), dispose: vi.fn(async () => {}) }
@@ -42,7 +40,7 @@ describe('duty schedule source', () => {
   it('resolves omitted cron timeZone and jitterMinutes to UTC and zero', () => {
     const { host, source } = makeHost()
     registerDutySchedules({ deliver: vi.fn() }, host, {
-      owner: 'o', entries: () => [entry({ cron: '0 9 * * 1' })], onError: vi.fn(),
+      flush: vi.fn(async () => {}), owner: 'o', entries: () => [entry({ cron: '0 9 * * 1' })], onError: vi.fn(),
     })
     expect(source().rules()[0]).toMatchObject({
       timing: { kind: 'cron', cron: { expression: '0 9 * * 1', time_zone: 'UTC' } }, jitterMinutes: 0,
@@ -53,7 +51,7 @@ describe('duty schedule source', () => {
     const { host, source, registration } = makeHost()
     const other: DutyScheduleEntry = { ...entry({}), trigger: { kind: 'webhook', config: {} } }
     const result = registerDutySchedules({ deliver: vi.fn() }, host, {
-      owner: 'duty-schedules',
+      flush: vi.fn(async () => {}), owner: 'duty-schedules',
       entries: () => [entry({ everyMinutes: 60, jitterMinutes: 5 }), entry({ cron: '0 9 * * 1', timeZone: 'Asia/Shanghai' }, 1), other],
       onError: vi.fn(),
     })
@@ -72,7 +70,9 @@ describe('duty schedule source', () => {
   it('delivers an internal event with a dedupeKey per duty trigger and occurrence', async () => {
     const { host, source } = makeHost()
     const deliver = vi.fn(async (_event: TriggerEvent) => dropped)
-    registerDutySchedules({ deliver }, host, { owner: 'o', entries: () => [entry({ everyMinutes: 15 })], onError: vi.fn() })
+    registerDutySchedules({ deliver }, host, {
+      flush: vi.fn(async () => {}), owner: 'o', entries: () => [entry({ everyMinutes: 15 })], onError: vi.fn(),
+    })
     const ruleId = dutyScheduleRuleKey(resident, duty, 0) as RuleId
     const signal = new AbortController().signal
     await source().dispatch({ id: 'p1', ruleId, scheduledAt: '2026-11-10T12:00:00.000Z' }, signal)
@@ -87,10 +87,50 @@ describe('duty schedule source', () => {
     expect(second?.dedupeKey).not.toBe(first?.dedupeKey)
   })
 
+  it('returns the quiet-window wake time and assigns redelivery to the Host', async () => {
+    const { host, source } = makeHost()
+    const until = new Date('2026-11-10T13:00:00.000Z')
+    const deliver = vi.fn(async (): Promise<AdmissionDecision> => ({
+      decision: 'deferred', eventId: TriggerEventId('x'), residentId: resident, dutyId: duty, until, reason: 'quiet-hours',
+    }))
+    const flush = vi.fn(async () => {})
+    registerDutySchedules({ deliver }, host, { owner: 'o', entries: () => [entry({ everyMinutes: 1 })], onError: vi.fn(), flush })
+    const occurrence = { id: 'p', ruleId: dutyScheduleRuleKey(resident, duty, 0) as RuleId,
+      scheduledAt: '2026-11-10T12:00:00.000Z' }
+    await expect(source().dispatch(occurrence, new AbortController().signal)).resolves.toEqual({ retryAt: until.toISOString() })
+    expect(deliver).toHaveBeenCalledWith(expect.any(Object), { deferredRedelivery: 'caller' })
+    expect(flush).not.toHaveBeenCalled()
+  })
+
+  it.each(['activated', 'coalesced'] as const)('awaits Session persistence for %s and rejects a flush failure', async (decision) => {
+    const { host, source } = makeHost()
+    const sessionId = SessionId('thread')
+    const deliver = vi.fn(async (): Promise<AdmissionDecision> => ({
+      decision, eventId: TriggerEventId('x'), residentId: resident, dutyId: duty, topicKey: TopicKey('work'), sessionId,
+    }))
+    const release = Promise.withResolvers<undefined>()
+    const flush = vi.fn(() => release.promise)
+    const onError = vi.fn()
+    registerDutySchedules({ deliver }, host, { owner: 'o', entries: () => [entry({ everyMinutes: 1 })], onError, flush })
+    const occurrence = { id: 'p', ruleId: dutyScheduleRuleKey(resident, duty, 0) as RuleId,
+      scheduledAt: '2026-11-10T12:00:00.000Z' }
+    const finished = vi.fn()
+    const pending = source().dispatch(occurrence, new AbortController().signal).then(finished)
+    await Promise.resolve()
+    expect(flush).toHaveBeenCalledWith(sessionId)
+    expect(finished).not.toHaveBeenCalled()
+    release.resolve(undefined)
+    await pending
+    const failure = new Error('flush failed')
+    flush.mockRejectedValueOnce(failure)
+    await expect(source().dispatch(occurrence, new AbortController().signal)).rejects.toMatchObject({ cause: failure })
+    expect(onError).toHaveBeenCalledWith(expect.any(Object), occurrence.scheduledAt, failure)
+  })
+
   it('ignores occurrences of removed triggers and refuses an aborted dispatch', async () => {
     const { host, source } = makeHost()
     const deliver = vi.fn()
-    registerDutySchedules({ deliver }, host, { owner: 'o', entries: () => [], onError: vi.fn() })
+    registerDutySchedules({ deliver }, host, { flush: vi.fn(async () => {}), owner: 'o', entries: () => [], onError: vi.fn() })
     const occurrence = { id: 'o', ruleId: 'gone' as RuleId, scheduledAt: '2026-11-10T12:00:00.000Z' }
     await source().dispatch(occurrence, new AbortController().signal)
     const aborted = new AbortController()
@@ -104,7 +144,7 @@ describe('duty schedule source', () => {
     const failure = new Error('admission down')
     const onError = vi.fn(() => { throw new Error('sink down') })
     registerDutySchedules({ deliver: vi.fn(async () => { throw failure }) }, host, {
-      owner: 'o', entries: () => [entry({ everyMinutes: 1 })], onError,
+      flush: vi.fn(async () => {}), owner: 'o', entries: () => [entry({ everyMinutes: 1 })], onError,
     })
     const ruleId = dutyScheduleRuleKey(resident, duty, 0) as RuleId
     await expect(source().dispatch({ id: 'p', ruleId, scheduledAt: '2026-11-10T12:00:00.000Z' }, new AbortController().signal))
@@ -116,7 +156,7 @@ describe('duty schedule source', () => {
     const { host, source } = makeHost()
     const failure = new Error('admission down')
     registerDutySchedules({ deliver: vi.fn(async () => { throw failure }) }, host, {
-      owner: 'o', entries: () => [entry({ everyMinutes: 1 })], onError: vi.fn(async () => {}),
+      flush: vi.fn(async () => {}), owner: 'o', entries: () => [entry({ everyMinutes: 1 })], onError: vi.fn(async () => {}),
     })
     const occurrence = { id: 'p', ruleId: dutyScheduleRuleKey(resident, duty, 0) as RuleId,
       scheduledAt: '2026-11-10T12:00:00.000Z' }
@@ -139,7 +179,9 @@ describe('duty schedule source', () => {
     [{ everyMinutes: 10, jitterMinutes: 1.5 }, 'jitterMinutes'],
   ])('rejects invalid trigger config %j with a typed error naming %s', (config, field) => {
     const { host, source } = makeHost()
-    registerDutySchedules({ deliver: vi.fn() }, host, { owner: 'o', entries: () => [entry(config)], onError: vi.fn() })
+    registerDutySchedules({ deliver: vi.fn() }, host, {
+      flush: vi.fn(async () => {}), owner: 'o', entries: () => [entry(config)], onError: vi.fn(),
+    })
     let caught: unknown
     try {
       source().rules()
