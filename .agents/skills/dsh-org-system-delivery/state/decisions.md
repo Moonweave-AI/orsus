@@ -84,3 +84,10 @@ Only conversation `495ccc99-8126-41f3-a4d6-2e98a98c8065` (Claude Code desktop se
 - Why it waits: the list in `scripts/package-dependency-policy.ts` says every addition needs explicit human review.
 - Recommended answer: add `MAX_CLOCK_DELAY_MS` and `systemClock` to the safe list (a constant and a stateless clock), and decide `resolvePeerLogin` after reading whether it needs the shared Space instance; if it does, classify it as peer-required and declare `@moonweaveai/dsh-space` as a peer.
 - Effect while open: `verify-package-dependencies` stays red on every branch; `doc-sync` is unaffected.
+
+### P3-Q1: gate G3 needs the trial result and a model-backed drill
+
+- Work package: P3-Q1. Stop conditions 4 (spends money) and the unmet G2 dependency.
+- Evidence: every dependency package of P3-Q1 is merged. G3 requires the G2 trial result, and the owner kept the trial off on 2026-11-12. The drill needs recorded or live model responses; recording spends money.
+- Why it waits: P4 and later phases may start only after G3 passes, so P4 to P6 are blocked behind this entry.
+- Recommended answer: open the 14-day trial in P2-Q1 when the owner is ready, then approve one recorded drill run with the root `.env` key. Until then the Lead keeps finishing P3 follow-up work (U3-4, P2-B4b, P2-B9 stage 3, embeddings similarity, screenshots and GIFs).
