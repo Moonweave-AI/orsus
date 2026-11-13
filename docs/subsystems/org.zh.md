@@ -171,7 +171,7 @@ resolve(id: DecisionRecordId, outcome: DecisionResolution): Promise<DecisionReco
 decision(id: DecisionRecordId): DecisionRecord | undefined
 ```
 
-Types: [MemberRef](resident.zh.md)
+Types: [CircleId](agent-bus.zh.md) · [MemberRef](resident.zh.md)
 
 Source: [`packages/experimental/org/src/types.ts`](../../packages/experimental/org/src/types.ts)
 <!-- END GENERATED cordis-surface -->

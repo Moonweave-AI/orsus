@@ -109,7 +109,7 @@ kind: "package-reference"
 - 若进程在收件箱已接受条目、而决策尚未标成 `escalated` 时停止，重试可能再投递一条。
 - `coordinatorOf` 分三次读取圈子、角色和任命。
 
-### 开发者注记
+### 开发备注
 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
