@@ -120,7 +120,12 @@
     "P3-B5": {
       "branch": "org/P3/P3-B5",
       "worktree": "../cantilune-org-worktrees/P3-B5",
-      "note": "Pushed. Needs catalog classification (gen-cordis-catalog, gen-doc-graphs) by Lead, then independent review."
+      "note": "Catalog registration done and pushed; independent review running."
+    },
+    "U3-1": {
+      "branch": "org/P3/U3-1",
+      "worktree": "../cantilune-org-worktrees/U3-1",
+      "note": "Space chat client; builder started"
     }
   },
   "parked": {
