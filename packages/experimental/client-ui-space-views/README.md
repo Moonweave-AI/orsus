@@ -83,13 +83,13 @@ The page must supply the figures as props, because the database page passes none
 |---|---|
 | `people` | `{ id, name, plannedHours, capacityHours? }` for each human. `capacityHours` is weekly capacity and is read only for a `property` source. |
 | `agents` | `{ id, name, budgetUsed, budgetLimit, running, maxConcurrency, unit? }` for each resident agent. A null limit means none is set. |
-| `windowWeeks` | Optional weeks in the window. |
+| `windowWeeks` | Optional weeks in the window. A value that is not a finite number above zero is ignored and the window default is used. |
 | `loading`, `error`, `onRetry` | Load state. The error notice shows a Retry button only when `onRetry` is passed. Error takes precedence over loading. |
 
 | Part | Behavior |
 |---|---|
-| Rows | People and agents are separate lists, ordered by use (highest first), then name and id. Rows without a limit follow. An agent's use is the higher of its budget and concurrency ratios. |
-| Meters | Each ratio is a `meter` with a name, a value text, and a visible percentage. The bar stops at 100% and the text keeps the real percentage. Over 100% adds the words "Over capacity" and an error-colored fill, so color is never the only signal. |
+| Rows | People and agents are separate lists, ordered by use (highest first), then name and id. Rows without a limit follow. A limit of zero with use above zero ranks first and counts as over; zero use against a zero limit counts as within. An agent's use is the higher of its budget and concurrency ratios. |
+| Meters | Each ratio is a `meter` with a name, a value text, and a visible percentage. The bar stops at 100% and the text keeps the real percentage. Over 100% adds the words "Over capacity" and an error-colored fill, so color is never the only signal. Against a zero limit the view shows the real figures and the words without a percentage. |
 | States | An unreadable configuration, loading, error, and empty lists each show text in the view. |
 | Layout | Rows are cards in a grid that wraps to one column at 390 px. There is no horizontal scroll. |
 

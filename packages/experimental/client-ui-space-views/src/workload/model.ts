@@ -55,7 +55,7 @@ export interface WorkloadAgent {
   readonly unit?: string | undefined
 }
 
-/** One measured value. `ratio` is null when no limit is set. */
+/** One measured value. `ratio` is null when no limit is set, and Infinity when the limit is zero and `used` is above zero. */
 export interface WorkloadMeasure {
   readonly used: number
   readonly limit: number | null
@@ -130,8 +130,8 @@ export function workloadSettings(view: WorkloadSourceView): WorkloadSettings | n
 }
 
 function measure(used: number, limit: number | null): WorkloadMeasure {
-  if (limit === null || limit <= 0) return { used, limit, ratio: null, over: false }
-  const ratio = used / limit
+  if (limit === null) return { used, limit, ratio: null, over: false }
+  const ratio = limit <= 0 ? (used > 0 ? Infinity : 0) : used / limit
   return { used, limit, ratio, over: ratio > 1 }
 }
 
@@ -172,7 +172,8 @@ function ranked<T extends { readonly id: string; readonly name: string }>(
 
 /**
  * Derive the rows of a workload view. Rows are ordered by use, highest first, then name and id; rows without a limit follow.
- * @param input - saved settings, host data, and the number of weeks the window spans.
+ * @param input - saved settings, host data, and the weeks the window spans.
+ *   A `windowWeeks` that is not a finite number above zero falls back to the window default.
  * @returns the people and agent rows the member filter keeps.
  */
 export function buildWorkload(input: {
@@ -186,7 +187,8 @@ export function buildWorkload(input: {
     return { problem: 'invalid', window: 'week', showPeople: false, showAgents: false, people: [], agents: [] }
   }
   const { capacity, members } = settings
-  const weeks = input.windowWeeks ?? WORKLOAD_DEFAULT_WEEKS[settings.window]
+  const given = input.windowWeeks
+  const weeks = given !== undefined && Number.isFinite(given) && given > 0 ? given : WORKLOAD_DEFAULT_WEEKS[settings.window]
   const showPeople = members.kind !== 'agents'
   const showAgents = members.kind !== 'humans'
   const keep = (id: string): boolean => members.kind !== 'selected' || members.memberIds.includes(id)

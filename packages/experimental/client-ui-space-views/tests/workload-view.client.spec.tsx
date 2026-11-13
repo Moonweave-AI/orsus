@@ -94,6 +94,30 @@ describe('WorkloadView', () => {
     expect(screen.queryByRole('region', { name: 'Agents' })).toBeNull()
   })
 
+  it('shows zero capacity and zero limits with real figures and an over state', () => {
+    render(<WorkloadView {...make({
+      view: makeView({ capacity: { kind: 'property' }, window: 'week', members: { kind: 'all' } }),
+      people: [
+        { id: 'p1', name: 'Mina', plannedHours: 20, capacityHours: 40 },
+        { id: 'p2', name: 'Leave', plannedHours: 9, capacityHours: 0 },
+        { id: 'p3', name: 'Off', plannedHours: 0, capacityHours: 0 },
+      ],
+      agents: [{ id: 'a1', name: 'Frozen', budgetUsed: 2, budgetLimit: 0, running: 1, maxConcurrency: 0 }],
+    })} />)
+    const names = within(screen.getByRole('region', { name: 'People by hours' })).getAllByRole('listitem').map(item => item.querySelector('span')?.textContent)
+    expect(names).toEqual(['Leave', 'Mina', 'Off'])
+    const leave = screen.getByRole('meter', { name: 'Leave: hours against capacity' })
+    expect(leave.getAttribute('aria-valuenow')).toBe('100')
+    expect(leave.getAttribute('aria-valuetext')).toBe('Over capacity')
+    expect(screen.getByText('9 of 0 hours')).toBeTruthy()
+    expect(screen.getAllByText('Over capacity', { selector: 'span' }).length).toBe(3)
+    expect(screen.getByText('0 of 0 hours')).toBeTruthy()
+    expect(screen.getByRole('meter', { name: 'Off: hours against capacity' }).getAttribute('aria-valuetext')).toBe('0%, Within capacity')
+    expect(screen.getByText('2 of 0 used today')).toBeTruthy()
+    expect(screen.getByText('1 of 0 running')).toBeTruthy()
+    expect(screen.getByRole('meter', { name: 'Frozen: concurrency used' }).getAttribute('aria-valuetext')).toBe('Over capacity')
+  })
+
   it('hides the people group for an agents-only view', () => {
     render(<WorkloadView {...make({ view: makeView({ ...config, members: { kind: 'agents' } }) })} />)
     expect(screen.queryByRole('region', { name: 'People by hours' })).toBeNull()

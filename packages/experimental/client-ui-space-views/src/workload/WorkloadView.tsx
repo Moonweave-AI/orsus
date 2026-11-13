@@ -144,8 +144,10 @@ function Measure({ heading, label, text, measure, t }: {
   readonly t: Translate
 }): ReactNode {
   const { ratio } = measure
+  const unbounded = ratio === Infinity
+  const shown = ratio === null ? 0 : Math.min(percent(ratio), 100)
   const style: CSSProperties & Record<'--workload-fill', string> = {
-    '--workload-fill': `${ratio === null ? 0 : Math.min(percent(ratio), 100)}%`,
+    '--workload-fill': `${shown}%`,
   }
   return (
     <div className={css.measure} data-over={measure.over ? 'true' : 'false'}>
@@ -161,15 +163,18 @@ function Measure({ heading, label, text, measure, t }: {
               aria-label={label}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-valuenow={Math.min(percent(ratio), 100)}
-              aria-valuetext={`${t('workload.percent', { percent: percent(ratio) })}, ${measure.over ? t('workload.over') : t('workload.within')}`}
+              aria-valuenow={shown}
+              aria-valuetext={unbounded ? t('workload.over') : `${t('workload.percent', { percent: percent(ratio) })}, ${measure.over ? t('workload.over') : t('workload.within')}`}
               style={style}
             >
               <span className={css.fill} />
             </div>
             <span className={css.state}>
-              {t('workload.percent', { percent: percent(ratio) })}
-              {measure.over ? ` ${t('workload.over')}` : ''}
+              {unbounded
+                ? t('workload.over')
+                : measure.over
+                  ? t('workload.overPercent', { percent: percent(ratio) })
+                  : t('workload.percent', { percent: percent(ratio) })}
             </span>
           </>
         )}

@@ -30,6 +30,7 @@ export const zh = {
   'workload.concurrencyMeter': '{name}：并发使用',
   'workload.percent': '{percent}%',
   'workload.over': '超出容量',
+  'workload.overPercent': '{percent}% 超出容量',
   'workload.within': '在容量内',
 } satisfies Record<string, string>
 
@@ -63,5 +64,6 @@ export const en = {
   'workload.concurrencyMeter': '{name}: concurrency used',
   'workload.percent': '{percent}%',
   'workload.over': 'Over capacity',
+  'workload.overPercent': '{percent}% Over capacity',
   'workload.within': 'Within capacity',
 } satisfies Record<SpaceWorkloadKey, string>
