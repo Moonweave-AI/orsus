@@ -2890,6 +2890,139 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'objectives',
+    summary: 'Provides `ctx.objectives`: the north star, objective tree, and key results with bound values.',
+    description: 'Provides `ctx.objectives`: the north star, objective tree, and key results with bound values.',
+    methods: [
+      {
+        signature: 'northStar(): NorthStar | undefined',
+        description: 'Read the north star.',
+        parameters: [],
+        returns: 'the north star, or `undefined` before one is set.',
+      },
+      {
+        signature: 'setNorthStar(input: NewNorthStar, actor: MemberRef): Promise<NorthStar>',
+        description: 'Write the north star.',
+        parameters: [{ name: 'input', description: 'title and statement.' }, { name: 'actor', description: 'who writes. An agent cannot overwrite a north star a human set.' }],
+        returns: 'the stored north star.',
+        throws: ['ObjectivesInvalid for blank or oversized text, ObjectivesAuthorityDenied, ObjectivesClosed.'],
+      },
+      {
+        signature: 'objective(id: ObjectiveId): Objective | undefined',
+        description: 'Read one objective.',
+        parameters: [{ name: 'id', description: 'objective id.' }],
+        returns: 'the objective, or `undefined`.',
+      },
+      {
+        signature: 'objectives(): readonly Objective[]',
+        description: 'List every objective in creation order.',
+        parameters: [],
+        returns: 'every objective.',
+      },
+      {
+        signature: 'createObjective(input: NewObjective): Promise<Objective>',
+        description: 'Create an objective.',
+        parameters: [{ name: 'input', description: 'fields of the new objective.' }],
+        returns: 'the stored objective.',
+        throws: ['ObjectivesInvalid, ObjectiveNotFound for a missing parent, ObjectiveDepthExceeded, ObjectivesLimitExceeded, ObjectivesClosed.'],
+      },
+      {
+        signature: 'updateObjective(id: ObjectiveId, patch: ObjectivePatch): Promise<Objective>',
+        description: 'Change an objective.',
+        parameters: [{ name: 'id', description: 'objective id.' }, { name: 'patch', description: 'fields to change.' }],
+        returns: 'the stored objective.',
+        throws: ['ObjectiveNotFound, ObjectivesInvalid, ObjectiveCycle, ObjectiveDepthExceeded, ObjectivesClosed.'],
+      },
+      {
+        signature: 'removeObjective(id: ObjectiveId): Promise<void>',
+        description: 'Delete an objective that has no child objective and no key result.',
+        parameters: [{ name: 'id', description: 'objective id.' }],
+        throws: ['ObjectiveNotFound, ObjectivesInvalid when it still has children or key results, ObjectivesClosed.'],
+      },
+      {
+        signature: 'keyResult(id: KeyResultId): KeyResultView | undefined',
+        description: 'Read one key result.',
+        parameters: [{ name: 'id', description: 'key result id.' }],
+        returns: 'the key result with its progress, or `undefined`.',
+      },
+      {
+        signature: 'keyResults(objectiveId: ObjectiveId): readonly KeyResultView[]',
+        description: 'List the key results of an objective.',
+        parameters: [{ name: 'objectiveId', description: 'objective id.' }],
+        returns: 'its key results in creation order.',
+        throws: ['ObjectiveNotFound.'],
+      },
+      {
+        signature: 'createKeyResult(input: NewKeyResult, actor: MemberRef): Promise<KeyResultView>',
+        description: 'Create a key result.',
+        parameters: [{ name: 'input', description: 'fields of the new key result.' }, { name: 'actor', description: 'who defines it. Recorded as `setBy`.' }],
+        returns: 'the stored key result.',
+        throws: ['ObjectivesInvalid, ObjectiveNotFound, ObjectivesLimitExceeded, ObjectivesClosed.'],
+      },
+      {
+        signature: 'updateKeyResult(id: KeyResultId, patch: KeyResultPatch, actor: MemberRef): Promise<KeyResultView>',
+        description: 'Change the definition of a key result.',
+        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'patch', description: 'fields to change.' }, { name: 'actor', description: 'who changes it. An agent cannot change the target, weight, or binding a human set.' }],
+        returns: 'the stored key result.',
+        throws: ['KeyResultNotFound, ObjectivesInvalid, ObjectivesAuthorityDenied, ObjectivesClosed.'],
+      },
+      {
+        signature: 'recordValue(id: KeyResultId, value: number, actor: MemberRef): Promise<KeyResultView>',
+        description: 'Record the value of a manual key result.',
+        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'value', description: 'new value. A boolean key result takes 0 or 1.' }, { name: 'actor', description: 'who measured it.' }],
+        returns: 'the stored key result.',
+        throws: ['KeyResultNotFound, KeyResultBound for a bound key result, ObjectivesInvalid, ObjectivesClosed.'],
+      },
+      {
+        signature: 'removeKeyResult(id: KeyResultId, actor: MemberRef): Promise<void>',
+        description: 'Delete a key result.',
+        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'actor', description: 'who deletes it. An agent cannot delete a key result a human defined.' }],
+        throws: ['KeyResultNotFound, ObjectivesAuthorityDenied, ObjectivesClosed.'],
+      },
+      {
+        signature: 'progress(id: ObjectiveId): number',
+        description: 'Compute the progress of an objective from its key results.',
+        parameters: [{ name: 'id', description: 'objective id.' }],
+        returns: 'a number between 0 and 1.',
+        throws: ['ObjectiveNotFound.'],
+      },
+      {
+        signature: 'tree(): readonly ObjectiveNode[]',
+        description: 'Build the objective trees with progress and key results.',
+        parameters: [],
+        returns: 'the top-level objectives, each with its children.',
+      },
+      {
+        signature: 'registerResolver(kind: ResolvableBindingKind, resolver: ObjectiveBindingResolver): () => void',
+        description: 'Register the resolver for one binding kind.',
+        parameters: [{ name: 'kind', description: 'binding kind the resolver serves.' }, { name: 'resolver', description: 'the resolver.' }],
+        returns: 'a disposer that removes it.',
+        throws: ['ObjectivesInvalid when the kind already has a resolver.'],
+      },
+      {
+        signature: 'refresh(id: KeyResultId): Promise<RefreshOutcome>',
+        description: 'Recompute one bound key result. A resolver failure is reported in the outcome, not thrown.',
+        parameters: [{ name: 'id', description: 'key result id.' }],
+        returns: 'what the refresh did.',
+        throws: ['KeyResultNotFound, ObjectivesClosed.'],
+      },
+      {
+        signature: 'refreshAll(): Promise<readonly RefreshOutcome[]>',
+        description: 'Recompute every bound key result.',
+        parameters: [],
+        returns: 'one outcome per bound key result.',
+        throws: ['ObjectivesClosed.'],
+      },
+      {
+        signature: 'notifyChanged(change: BindingChange): Promise<readonly RefreshOutcome[]>',
+        description: 'Recompute the key results that a change in records affects. Adapters call it when matching records change.',
+        parameters: [{ name: 'change', description: 'source or scope that changed.' }],
+        returns: 'one outcome per affected key result.',
+        throws: ['ObjectivesClosed.'],
+      },
+    ],
+  },
+  {
     key: 'officeToPdf',
     summary: 'A provider lifetime owns all converters, queued calls, and temporary files.',
     description: 'A provider lifetime owns all converters, queued calls, and temporary files.',
@@ -9234,6 +9367,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AgentStatus = \'idle\' | \'running\';',
   },
   {
+    name: 'AggregateOp',
+    declaration: 'export type AggregateOp = (typeof AGGREGATE_OPS)[number];',
+  },
+  {
     name: 'AlertDelivery',
     declaration: 'export interface AlertDelivery {\n    readonly state: \'pending\' | \'delivered\';\n    readonly attempts: number;\n    readonly lastAttemptAt?: number | undefined;\n    readonly lastError?: string | undefined;\n    readonly deliveredAt?: number | undefined;\n    readonly inboxItem?: string | undefined;\n}',
   },
@@ -9508,6 +9645,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BidOutcome',
     declaration: 'export type BidOutcome = {\n    readonly recorded: true;\n    readonly callId: TaskCallId;\n} | {\n    readonly recorded: false;\n    readonly reason: BidIgnoredReason;\n    readonly detail: string;\n};',
+  },
+  {
+    name: 'BindingChange',
+    declaration: 'export type BindingChange = {\n    readonly kind: \'source\';\n    readonly source: BindingSourceId;\n} | {\n    readonly kind: \'scope\';\n    readonly scope: ScopeRef;\n};',
+  },
+  {
+    name: 'BindingReading',
+    declaration: 'export type BindingReading = {\n    readonly value: number;\n    readonly sampledAt: number;\n} | {\n    readonly missing: true;\n} | {\n    readonly denominator: 0;\n};',
+  },
+  {
+    name: 'BindingSourceId',
+    declaration: 'export type BindingSourceId = Branded<\'BindingSourceId\'>;',
   },
   {
     name: 'BlobRecord',
@@ -10722,6 +10871,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FileUploadValue {\n    readonly receiptId: FileUploadReceiptId;\n    readonly file: FileAttachmentRef;\n}',
   },
   {
+    name: 'FilterValue',
+    declaration: 'export type FilterValue = string | number | boolean;',
+  },
+  {
     name: 'FinishReason',
     declaration: 'export type FinishReason = FinishReasonMap[keyof FinishReasonMap];',
   },
@@ -10860,6 +11013,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GrantAction',
     declaration: 'export type GrantAction = z.infer<typeof grantAction>;',
+  },
+  {
+    name: 'HistoryPoint',
+    declaration: 'export interface HistoryPoint {\n    readonly at: number;\n    readonly value: number;\n    readonly state: KeyResultState;\n    readonly by: \'binding\' | MemberRef;\n}',
   },
   {
     name: 'HookBudget',
@@ -11200,6 +11357,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'JsonValue',
     declaration: 'export type JsonValue = null | boolean | number | string | JsonValue[] | {\n    [key: string]: JsonValue;\n};',
+  },
+  {
+    name: 'KeyResult',
+    declaration: 'export interface KeyResult {\n    readonly id: KeyResultId;\n    readonly objectiveId: ObjectiveId;\n    readonly title: string;\n    readonly target: KeyResultTarget;\n    readonly weight: number;\n    readonly binding: KeyResultBinding;\n    readonly current: number;\n    readonly state: KeyResultState;\n    readonly setBy: MemberRef;\n    readonly lastSampledAt?: number | undefined;\n    readonly history: readonly HistoryPoint[];\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'KeyResultBinding',
+    declaration: 'export type KeyResultBinding = {\n    readonly kind: \'manual\';\n} | {\n    readonly kind: \'task-rate\';\n    readonly scope: ScopeRef;\n} | {\n    readonly kind: \'record-aggregate\';\n    readonly source: BindingSourceId;\n    readonly op: AggregateOp;\n    readonly property?: string | undefined;\n    readonly filter?: Readonly<Record<string, FilterValue>> | undefined;\n};',
+  },
+  {
+    name: 'KeyResultId',
+    declaration: 'export type KeyResultId = Branded<\'KeyResultId\'>;',
+  },
+  {
+    name: 'KeyResultPatch',
+    declaration: 'export interface KeyResultPatch {\n    readonly title?: string;\n    readonly target?: KeyResultTarget;\n    readonly weight?: number;\n    readonly binding?: KeyResultBinding;\n}',
+  },
+  {
+    name: 'KeyResultState',
+    declaration: 'export type KeyResultState = (typeof KEY_RESULT_STATES)[number];',
+  },
+  {
+    name: 'KeyResultTarget',
+    declaration: 'export type KeyResultTarget = {\n    readonly kind: \'number\';\n    readonly start: number;\n    readonly goal: number;\n    readonly unit?: string | undefined;\n} | {\n    readonly kind: \'currency\';\n    readonly start: number;\n    readonly goal: number;\n    readonly currency: string;\n} | {\n    readonly kind: \'boolean\';\n} | {\n    readonly kind: \'task-rate\';\n};',
+  },
+  {
+    name: 'KeyResultView',
+    declaration: 'export interface KeyResultView extends KeyResult {\n    readonly progress: number;\n}',
   },
   {
     name: 'KpiBinding',
@@ -11818,6 +12003,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n}',
   },
   {
+    name: 'NewKeyResult',
+    declaration: 'export interface NewKeyResult {\n    readonly objectiveId: ObjectiveId;\n    readonly title: string;\n    readonly target: KeyResultTarget;\n    readonly weight?: number;\n    readonly binding?: KeyResultBinding;\n    readonly current?: number;\n}',
+  },
+  {
+    name: 'NewNorthStar',
+    declaration: 'export interface NewNorthStar {\n    readonly title: string;\n    readonly statement: string;\n}',
+  },
+  {
+    name: 'NewObjective',
+    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n}',
+  },
+  {
     name: 'NewRitual',
     declaration: 'export interface NewRitual {\n    readonly kind: RitualKind;\n    readonly circleId?: CircleId | undefined;\n    readonly schedule: RitualSchedule;\n    readonly participants: readonly MemberRef[];\n    readonly facilitator: MemberRef;\n    readonly pageTemplate: string;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
   },
@@ -11834,12 +12031,52 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewSystemAlert {\n    readonly source: string;\n    readonly incidentId: string;\n    readonly to: readonly PrincipalId[];\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n}',
   },
   {
+    name: 'NorthStar',
+    declaration: 'export interface NorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly setBy: MemberRef;\n    readonly updatedAt: number;\n}',
+  },
+  {
     name: 'NotFutureError',
     declaration: 'export interface NotFutureError {\n    readonly code: \'not_future\';\n    readonly message: string;\n}',
   },
   {
     name: 'NotifyParams',
     declaration: 'export interface NotifyParams {\n    readonly item: WatchdogNotificationItem;\n}',
+  },
+  {
+    name: 'Objective',
+    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'ObjectiveBindingResolver',
+    declaration: 'export interface ObjectiveBindingResolver {\n    resolve(binding: ResolvableBinding, ctx: {\n        readonly signal: AbortSignal;\n    }): Promise<BindingReading>;\n}',
+  },
+  {
+    name: 'ObjectiveId',
+    declaration: 'export type ObjectiveId = Branded<\'ObjectiveId\'>;',
+  },
+  {
+    name: 'ObjectiveNode',
+    declaration: 'export interface ObjectiveNode {\n    readonly objective: Objective;\n    readonly progress: number;\n    readonly keyResults: readonly KeyResultView[];\n    readonly children: readonly ObjectiveNode[];\n}',
+  },
+  {
+    name: 'ObjectiveOwner',
+    declaration: 'export type ObjectiveOwner = MemberRef | {\n    readonly kind: \'circle\';\n    readonly circle: CircleId;\n};',
+  },
+  {
+    name: 'ObjectivePatch',
+    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly owner?: ObjectiveOwner;\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n}',
+  },
+  {
+    name: 'ObjectivePeriod',
+    declaration: 'export interface ObjectivePeriod {\n    readonly startsAt: number;\n    readonly endsAt: number;\n}',
+  },
+  {
+    name: 'ObjectivesError',
+    declaration: 'export abstract class ObjectivesError extends Error {\n    abstract readonly code: string;\n    constructor(message: string, options?: ErrorOptions);\n}',
+  },
+  {
+    name: 'ObjectiveState',
+    declaration: 'export type ObjectiveState = (typeof OBJECTIVE_STATES)[number];',
   },
   {
     name: 'ObjectJsonSchema',
@@ -12558,6 +12795,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ReferenceView = z.infer<typeof referenceRecord> & {\n    readonly id: ReferenceClaimId;\n    readonly relationId: ReferenceRelationId;\n    readonly anchorKind: ReferenceRelationRecord[\'anchorKind\'];\n    readonly claims: readonly ReferenceClaimView[];\n};',
   },
   {
+    name: 'RefreshOutcome',
+    declaration: 'export interface RefreshOutcome {\n    readonly id: KeyResultId;\n    readonly status: \'changed\' | \'unchanged\' | \'superseded\' | \'failed\';\n    readonly error?: ObjectivesError;\n}',
+  },
+  {
     name: 'Registry',
     declaration: 'export type Registry = string | null;',
   },
@@ -12716,6 +12957,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResidentView',
     declaration: 'export interface ResidentView {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly state: ResidentState;\n    readonly charterRevision: number;\n    readonly charter: Charter;\n    readonly createdAt: number;\n    readonly archivedAt?: number | undefined;\n    readonly archivedBy?: ApprovalRecord | undefined;\n}',
+  },
+  {
+    name: 'ResolvableBinding',
+    declaration: 'export type ResolvableBinding = Exclude<KeyResultBinding, {\n    readonly kind: \'manual\';\n}>;',
+  },
+  {
+    name: 'ResolvableBindingKind',
+    declaration: 'export type ResolvableBindingKind = ResolvableBinding[\'kind\'];',
   },
   {
     name: 'ResolvedAlwaysRetryPolicy',
@@ -12976,10 +13225,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeKey',
     declaration: 'export type ScopeKey = object;',
-  },
-  {
-    name: 'ScopeRef',
-    declaration: 'export interface ScopeRef {\n    readonly kind: \'space-page\' | \'project-object\';\n    readonly id: string;\n}',
   },
   {
     name: 'ScopeViolation',

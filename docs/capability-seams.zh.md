@@ -349,6 +349,8 @@ flowchart LR
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
+  pkg_experimental_objectives["experimental-objectives"]
+  svc_objectives["ctx.objectives<br/>Objective tree service"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -435,6 +437,7 @@ flowchart LR
   pkg_experimental_memory_sqlite --> svc_memoryExtractionEvidence
   pkg_experimental_messages --> svc_wechatFeedOnboarding
   pkg_experimental_messages --> svc_wechatMessageFeedProvider
+  pkg_experimental_objectives --> svc_objectives
   pkg_experimental_org --> svc_org
   pkg_experimental_ptc_runtime_python --> svc_ptcRuntime
   pkg_experimental_resident --> svc_residentBindings
@@ -874,6 +877,7 @@ flowchart LR
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | 把圈子、角色、任命和整合决策分别存在各自的领域中，并把第二轮仍未解决的异议投递到人类收件箱。 |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | 保存任务征集记录，记录投标信封，把任务授予得分最高的投标，并在项目图上以比较并交换方式写入唯一的任务负责人。 |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | 保存仪式定义和运行记录，安排各次发生，并通过职责准入与人类收件箱投递各阶段。 |
+| `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | 保存北极星、目标与关键结果，并通过已注册的解析器刷新已绑定的关键结果。 |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | 在当前一元连接上已验证的成员权限内搜索当前可读的 Space 页面，并返回页面标识。 |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 保存经所有者确认的自治上限，只会降低常驻 Agent 的等级，直到所有者解除。 |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 持久地冻结和解除常驻线程，并在重启后保留待处理输入。 |

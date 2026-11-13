@@ -1,0 +1,140 @@
+---
+description: "Objective tree: north star, objectives, and key results whose values follow bound records."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-objectives
+
+English | [中文](README.zh.md)
+
+## Summary
+
+`ctx.objectives` stores one north star, a tree of objectives, and the key results that measure them. A key result is either recorded by hand or bound to records: a resolver computes its value, and the service refreshes it when an adapter reports a change and on a timer. Choose it when residents and people need shared, measurable goals that update without anyone retyping numbers.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### When to choose it
+
+Choose it when a workspace states an aim, breaks it into objectives, and wants each objective's progress computed from key results. Other packages call the service. This package registers no model tools and no resolver; an adapter that knows where the records live registers the resolver.
+
+### Minimal configuration
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-objectives'
+  config:
+    refreshMinutes: 15
+```
+
+The plugin needs `storageDomain`. Every field has a default.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `refreshMinutes` | 15 | Minutes between refreshes of every bound key result, from 1 to 35791. |
+| `refreshConcurrency` | 4 | Most bound key results resolved at the same time, from 1 to 32. |
+| `resolveTimeoutSeconds` | 30 | Seconds a resolver may take before its read is aborted, from 1 to 3600. |
+| `maxDepth` | 6 | Most levels of the objective tree, from 1 to 32. |
+| `maxObjectives` | 500 | Most objectives the workspace may hold. |
+| `maxKeyResultsPerObjective` | 20 | Most key results one objective may hold. |
+| `maxHistory` | 200 | Most history points kept per key result; the oldest are dropped. |
+
+### Using the service
+
+The service is an in-process capability for trusted Host plugins. Operations that can change what a human set take the acting member (`MemberRef`) as an argument; the package trusts the caller to pass the real actor.
+
+| Member | Purpose |
+|---|---|
+| `northStar` / `setNorthStar` | Read or write the single north star. |
+| `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | Manage the tree. Remove only deletes an objective that has no child objective and no key result. |
+| `createKeyResult` / `updateKeyResult` / `removeKeyResult` / `keyResult` / `keyResults` | Manage key results. Reads include the computed `progress`. |
+| `recordValue` | Record the value of a manual key result. A bound key result rejects it with `key-result-bound`. |
+| `progress` / `tree` | Read an objective's progress, or the nested tree with progress and key results. |
+| `registerResolver(kind, resolver)` | Register the resolver of `task-rate` or `record-aggregate` bindings. Returns the disposer. One resolver per kind. |
+| `refresh` / `refreshAll` / `notifyChanged` | Recompute one key result, every bound key result, or those a source or scope change affects. |
+
+A key result target is `number` (`start`, `goal`, optional `unit`), `currency` (`start`, `goal`, ISO `currency`), `boolean`, or `task-rate`. A binding is `manual`, `task-rate` (a `scope` of tasks), or `record-aggregate` (a `source`, an `op` of `count`, `sum`, `avg`, `min`, or `max`, a `property` for every op except `count`, and an equality `filter` of at most 16 entries). A `boolean` target takes only a manual binding, a `task-rate` target takes only manual or `task-rate`, and `number` and `currency` targets take manual or `record-aggregate`.
+
+A resolver returns `{ value, sampledAt }`, `{ missing: true }` when the source is gone, or `{ denominator: 0 }` for a rate over nothing. The package depends on no Space or project-graph package; adapters supply resolvers and call `notifyChanged({ kind: 'source', source })` or `notifyChanged({ kind: 'scope', scope })` when matching records change.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+### Progress
+
+A numeric or currency key result has progress `clamp((current - start) / (goal - start), 0, 1)`; a goal equal to the start is complete when `current` reaches it. A boolean key result is 0 or 1, and a task-rate key result is its value clamped to 0 through 1. An objective's progress is the weighted mean of its key results' progress (weights are positive, default 1), and 0 without key results. Child objectives do not feed the parent's progress.
+
+### Key result states
+
+| State | Meaning | Progress |
+|---|---|---|
+| `ok` | `current` is a real value. | From `current`. |
+| `no-data` | A bound key result has no reading yet, or its denominator is 0. | 0 |
+| `source-missing` | The bound source is gone. `current` keeps the last value. | From the last value. |
+
+A non-finite value is rejected as `binding-invalid-reading`, and a reading older than the newest applied one is ignored, so a late resolver cannot overwrite a newer value.
+
+### Refresh
+
+`refresh`, `refreshAll`, `notifyChanged`, and the interval timer share one path. The resolver runs outside the write queue under the `resolveTimeoutSeconds` limit and an `AbortSignal`; the result is applied in one storage transaction that first re-reads the key result. If the key result was removed or its binding changed during the read, the outcome is `superseded` and nothing is written. A resolver failure, a missing resolver, or an invalid reading is returned as a `failed` outcome with a typed error and leaves the key result unchanged; the timer logs it. A storage failure is rethrown. History gains a point only when the value or state changes.
+
+### Authority
+
+Every definition (`target`, `weight`, `binding`) records `setBy`. An agent cannot change or delete a definition a human set and gets `authority-denied`; a human may overwrite an agent's, which then becomes human-set. The north star follows the same rule. Only the service writes `current` of a bound key result.
+
+### Tree
+
+An objective may have one parent. Placement checks that the parent exists, that the objective is not its own ancestor, and that the objective plus its subtree stays within `maxDepth`. Records are bounded by `maxObjectives` and `maxKeyResultsPerObjective`. All checks and writes run inside one storage transaction, so concurrent writes cannot pass a limit together.
+
+### Storage
+
+The `objective` domain holds `north_stars` (one row), `objectives`, and `key_results`. One domain keeps removals and rebinding atomic.
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [`org`](../org/README.md) supplies the circle ids an objective may be owned by.
+- [`rituals`](../rituals/README.md) schedules the monthly objectives review; it does not read this tree yet.
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Objective records
+
+#### What the model sees
+
+This package adds no prompt text, tool declaration, or Session event. Host code calls `ctx.objectives`; later packages that expose goals to a model will document their own surface.
+
+#### Token effect
+
+No model request gains tokens from this package.
+
+#### KV Cache effect
+
+This package does not change a model request, so it leaves an already reusable prompt prefix unchanged.
+
+## Known Limitations and Deferred Work
+
+- No resolver ships here. Until an adapter registers `task-rate` and `record-aggregate` resolvers, bound key results stay `no-data` and `refresh` reports `no-resolver`.
+- A resolver failure is visible only in the refresh outcome and the log. The key result does not record the last failure.
+- A boolean key result cannot be bound.
+- Deleting an objective requires removing its key results and child objectives first.
+- Nothing connects a project to a key result yet.
+
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

@@ -1,0 +1,73 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/objectives/README.md
+/:
+  en: ea8a429609f186c8
+  zh: c724e45bc41ae6e1
+/moonweaveai-dsh-experimental-objectives:
+  en: 45152c73fbb17ede
+  zh: 73a3eca2e29c94d7
+/moonweaveai-dsh-experimental-objectives/summary:
+  en: 11a879f11bc69627
+  zh: 1bb73be6a52b1620
+/moonweaveai-dsh-experimental-objectives/table-of-contents:
+  en: b563e4ec4727d0de
+  zh: f009bdd6b0122ac6
+/moonweaveai-dsh-experimental-objectives/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-objectives/use-this-package/when-to-choose-it:
+  en: 542057b5c21846ee
+  zh: 7379224363ab9e0c
+/moonweaveai-dsh-experimental-objectives/use-this-package/minimal-configuration:
+  en: 6842a3407f018a04
+  zh: b4579633aa86512f
+/moonweaveai-dsh-experimental-objectives/use-this-package/using-the-service:
+  en: fe20c9e2d03f2164
+  zh: 8e7cdf70421eec13
+/moonweaveai-dsh-experimental-objectives/understand-the-implementation:
+  en: ee4615a04fa6503d
+  zh: ee2c5fb2204a43cf
+/moonweaveai-dsh-experimental-objectives/understand-the-implementation/progress:
+  en: 5f82070c7e4d5787
+  zh: 6f3ead76b7493363
+/moonweaveai-dsh-experimental-objectives/understand-the-implementation/key-result-states:
+  en: be6c286b2f48daa2
+  zh: 00564a7ab45d1602
+/moonweaveai-dsh-experimental-objectives/understand-the-implementation/refresh:
+  en: 7076b2f8ddcea8d9
+  zh: 21088b1507ce63e5
+/moonweaveai-dsh-experimental-objectives/understand-the-implementation/authority:
+  en: 225d2a84ca97e5f2
+  zh: f89123a08efeca42
+/moonweaveai-dsh-experimental-objectives/understand-the-implementation/tree:
+  en: 93d89728d0f4ef47
+  zh: fd3ae77b9a61449c
+/moonweaveai-dsh-experimental-objectives/understand-the-implementation/storage:
+  en: c5d4600addd4d867
+  zh: 5ae6809d3ec0d331
+/moonweaveai-dsh-experimental-objectives/further-exploration:
+  en: a18823a79f34a007
+  zh: c39d516fe4805ffa
+/moonweaveai-dsh-experimental-objectives/model-experience:
+  en: 215e7ba838619b7b
+  zh: 8333052b1b1bd5af
+/moonweaveai-dsh-experimental-objectives/model-experience/objective-records:
+  en: 38620258c1613a3d
+  zh: 29b69885bd2f5c99
+/moonweaveai-dsh-experimental-objectives/model-experience/objective-records/what-the-model-sees:
+  en: a80044b2cbac262b
+  zh: 37fbd16b41db7840
+/moonweaveai-dsh-experimental-objectives/model-experience/objective-records/token-effect:
+  en: dda8bae18a78d921
+  zh: cca39d52ec453cf4
+/moonweaveai-dsh-experimental-objectives/model-experience/objective-records/kv-cache-effect:
+  en: f06032f39391cc3e
+  zh: cbcfb58421ffe702
+/moonweaveai-dsh-experimental-objectives/known-limitations-and-deferred-work:
+  en: 28fe8c1610084356
+  zh: 140b6a7adb870ff0
+/moonweaveai-dsh-experimental-objectives/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

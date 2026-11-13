@@ -1,0 +1,581 @@
+/**
+ * Provider of `ctx.objectives`: stores the north star, objectives, and key results, enforces the tree
+ * and authority rules, and recomputes bound key results from registered resolvers.
+ * @module @moonweaveai/dsh-experimental-objectives/service
+ */
+
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import {
+  BindingResolveFailed, KeyResultBound, KeyResultNotFound, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveNotFound,
+  ObjectivesAuthorityDenied, ObjectivesClosed, ObjectivesError, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesNoResolver,
+} from './errors.ts'
+import { appendHistory, applyReading, keyResultProgress, weightedProgress } from './progress.ts'
+import { bindingSchema, NORTH_STAR_KEY, targetSchema } from './schema.ts'
+import type { objectiveDomainSpec } from './schema.ts'
+import { KeyResultId, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, ObjectiveId } from './types.ts'
+import type {
+  BindingChange, BindingReading, KeyResult, KeyResultBinding, KeyResultPatch, KeyResultTarget, KeyResultView, MemberRef,
+  NewKeyResult, NewNorthStar, NewObjective, NorthStar, Objective, ObjectiveBindingResolver, ObjectiveNode, ObjectivePatch,
+  ObjectivePeriod, ObjectivesService, RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
+} from './types.ts'
+
+/** Domain the service holds open. The caller closes it after {@link ObjectivesEngine.close}. */
+export type ObjectiveDomain = Domain<typeof objectiveDomainSpec>
+
+/** Tunables and dependencies of one service. */
+export interface ObjectivesEngineOptions {
+  readonly clock: Clock
+  /** Mints the raw text of a new id. Blank text is rejected. */
+  readonly ids: () => string
+  /** Minutes between refreshes of every bound key result. */
+  readonly refreshMinutes: number
+  /** Most bound key results resolved at the same time. */
+  readonly refreshConcurrency: number
+  /** Seconds a resolver may take before its read is aborted. */
+  readonly resolveTimeoutSeconds: number
+  /** Most levels of the objective tree. */
+  readonly maxDepth: number
+  /** Most objectives the workspace may hold. */
+  readonly maxObjectives: number
+  /** Most key results one objective may hold. */
+  readonly maxKeyResultsPerObjective: number
+  /** Most history points kept per key result. */
+  readonly maxHistory: number
+  /**
+   * Receives a failure that happens outside a caller's request, such as a timer refresh.
+   * @param error - the failure.
+   */
+  readonly report: (error: unknown) => void
+}
+
+const MINUTE_MS = 60_000
+const SECOND_MS = 1000
+
+/** Binding kinds each target kind may use. `manual` fits every target. */
+const BINDABLE_TARGETS: Readonly<Record<ResolvableBindingKind, readonly KeyResultTarget['kind'][]>> = {
+  'task-rate': ['task-rate'],
+  'record-aggregate': ['number', 'currency'],
+}
+
+function text(value: string, field: string, max: number): string {
+  if (value.trim().length === 0) throw new ObjectivesInvalid(`${field} is blank`)
+  if (value.length > max) throw new ObjectivesInvalid(`${field} is longer than ${String(max)} characters`)
+  return value
+}
+
+function checkPeriod(period: ObjectivePeriod): ObjectivePeriod {
+  const { startsAt, endsAt } = period
+  if (!Number.isSafeInteger(startsAt) || !Number.isSafeInteger(endsAt) || startsAt < 0 || endsAt <= startsAt) {
+    throw new ObjectivesInvalid('period must be epoch milliseconds with startsAt before endsAt')
+  }
+  return period
+}
+
+function checkWeight(weight: number): number {
+  if (!Number.isFinite(weight) || weight <= 0) throw new ObjectivesInvalid('weight must be a positive finite number')
+  return weight
+}
+
+function checkValue(target: KeyResultTarget, value: number): number {
+  if (!Number.isFinite(value)) throw new ObjectivesInvalid('value must be a finite number')
+  if (target.kind === 'boolean' && value !== 0 && value !== 1) throw new ObjectivesInvalid('a boolean key result takes 0 or 1')
+  return value
+}
+
+function checkFit(target: KeyResultTarget, binding: KeyResultBinding): void {
+  if (binding.kind !== 'manual' && !BINDABLE_TARGETS[binding.kind].includes(target.kind)) {
+    throw new ObjectivesInvalid(`a ${target.kind} target cannot follow a ${binding.kind} binding`)
+  }
+}
+
+function issues(error: { readonly issues: readonly { readonly message: string }[] }): string {
+  return error.issues.map(issue => issue.message).join('; ')
+}
+
+function parseTarget(value: KeyResultTarget): KeyResultTarget {
+  const parsed = targetSchema.safeParse(value)
+  if (!parsed.success) throw new ObjectivesInvalid(`target: ${issues(parsed.error)}`)
+  return parsed.data
+}
+
+function parseBinding(value: KeyResultBinding): KeyResultBinding {
+  const parsed = bindingSchema.safeParse(value)
+  if (!parsed.success) throw new ObjectivesInvalid(`binding: ${issues(parsed.error)}`)
+  return parsed.data
+}
+
+function startOf(target: KeyResultTarget): number {
+  return target.kind === 'number' || target.kind === 'currency' ? target.start : 0
+}
+
+/** An agent never overwrites what a human set. A human may overwrite an agent. */
+function guard(setBy: MemberRef, actor: MemberRef, field: string, target: string): void {
+  if (setBy.kind === 'human' && actor.kind === 'agent') throw new ObjectivesAuthorityDenied(field, target)
+}
+
+function byCreation<T extends { readonly createdAt: number; readonly id: string }>(a: T, b: T): number {
+  return a.createdAt - b.createdAt || a.id.localeCompare(b.id)
+}
+
+function sameBinding(a: KeyResultBinding, b: KeyResultBinding): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+interface MutableNode {
+  readonly objective: Objective
+  readonly progress: number
+  readonly keyResults: readonly KeyResultView[]
+  readonly children: MutableNode[]
+}
+
+/** Stores objectives and key results, and keeps bound key results current. */
+export class ObjectivesEngine implements ObjectivesService {
+  private closed = false
+  private ticking = false
+  private timer: TimerHandle | undefined
+  private readonly resolvers = new Map<ResolvableBindingKind, ObjectiveBindingResolver>()
+  private readonly inflight = new Set<Promise<unknown>>()
+  private readonly controllers = new Set<AbortController>()
+
+  /**
+   * @param domain - open objective domain.
+   * @param options - clock, ids, tunables, and failure sink.
+   */
+  constructor(private readonly domain: ObjectiveDomain, private readonly options: ObjectivesEngineOptions) {}
+
+  /** Start the refresh interval. Call it once before the service is provided. A refresh never delays the clock tick. */
+  arm(): void {
+    this.timer = this.options.clock.setInterval(() => { void this.tick() }, this.options.refreshMinutes * MINUTE_MS)
+  }
+
+  /** @inheritDoc */
+  northStar(): NorthStar | undefined {
+    this.assertOpen()
+    return this.domain.table('north_stars').get(NORTH_STAR_KEY)
+  }
+
+  /** @inheritDoc */
+  async setNorthStar(input: NewNorthStar, actor: MemberRef): Promise<NorthStar> {
+    this.assertOpen()
+    const title = text(input.title, 'title', MAX_TITLE_CHARS)
+    const statement = text(input.statement, 'statement', MAX_STATEMENT_CHARS)
+    const next: NorthStar = { title, statement, setBy: actor, updatedAt: this.now() }
+    await this.domain.transaction((tx) => {
+      const existing = tx.table('north_stars').get(NORTH_STAR_KEY)
+      if (existing !== undefined) guard(existing.setBy, actor, 'north star', NORTH_STAR_KEY)
+      tx.table('north_stars').put(NORTH_STAR_KEY, next)
+    })
+    return next
+  }
+
+  /** @inheritDoc */
+  objective(id: ObjectiveId): Objective | undefined {
+    this.assertOpen()
+    return this.domain.table('objectives').get(id)
+  }
+
+  /** @inheritDoc */
+  objectives(): readonly Objective[] {
+    this.assertOpen()
+    return [...this.domain.table('objectives').entries()].map(([, row]) => row).sort(byCreation)
+  }
+
+  /** @inheritDoc */
+  async createObjective(input: NewObjective): Promise<Objective> {
+    this.assertOpen()
+    const title = text(input.title, 'title', MAX_TITLE_CHARS)
+    const period = checkPeriod(input.period)
+    const id = this.mintObjective()
+    const now = this.now()
+    const next: Objective = {
+      id, parent: input.parent, title, owner: input.owner, period, state: input.state ?? 'draft', createdAt: now, updatedAt: now,
+    }
+    await this.domain.transaction((tx) => {
+      const table = tx.table('objectives')
+      if (table.get(id) !== undefined) throw new ObjectivesInvalid(`objective id '${id}' already exists`)
+      if (table.size >= this.options.maxObjectives) throw new ObjectivesLimitExceeded('objectives', this.options.maxObjectives)
+      this.checkPlacement(table, id, input.parent)
+      table.put(id, next)
+    })
+    return next
+  }
+
+  /** @inheritDoc */
+  async updateObjective(id: ObjectiveId, patch: ObjectivePatch): Promise<Objective> {
+    this.assertOpen()
+    const title = patch.title === undefined ? undefined : text(patch.title, 'title', MAX_TITLE_CHARS)
+    const period = patch.period === undefined ? undefined : checkPeriod(patch.period)
+    const now = this.now()
+    return await this.domain.transaction((tx) => {
+      const table = tx.table('objectives')
+      const current = table.get(id)
+      if (current === undefined) throw new ObjectiveNotFound(id)
+      const parent = patch.parent === undefined ? current.parent : patch.parent ?? undefined
+      if (patch.parent !== undefined) this.checkPlacement(table, id, parent)
+      const next: Objective = {
+        ...current, parent, title: title ?? current.title, owner: patch.owner ?? current.owner,
+        period: period ?? current.period, state: patch.state ?? current.state, updatedAt: now,
+      }
+      table.put(id, next)
+      return next
+    })
+  }
+
+  /** @inheritDoc */
+  async removeObjective(id: ObjectiveId): Promise<void> {
+    this.assertOpen()
+    await this.domain.transaction((tx) => {
+      const table = tx.table('objectives')
+      if (table.get(id) === undefined) throw new ObjectiveNotFound(id)
+      for (const [, other] of table.entries()) {
+        if (other.parent === id) throw new ObjectivesInvalid(`objective '${id}' still has child objectives`)
+      }
+      for (const [, keyResult] of tx.table('key_results').entries()) {
+        if (keyResult.objectiveId === id) throw new ObjectivesInvalid(`objective '${id}' still has key results`)
+      }
+      table.delete(id)
+    })
+  }
+
+  /** @inheritDoc */
+  keyResult(id: KeyResultId): KeyResultView | undefined {
+    this.assertOpen()
+    const found = this.domain.table('key_results').get(id)
+    return found === undefined ? undefined : this.view(found)
+  }
+
+  /** @inheritDoc */
+  keyResults(objectiveId: ObjectiveId): readonly KeyResultView[] {
+    this.assertOpen()
+    if (this.domain.table('objectives').get(objectiveId) === undefined) throw new ObjectiveNotFound(objectiveId)
+    return this.rowsOf(objectiveId)
+  }
+
+  /** @inheritDoc */
+  async createKeyResult(input: NewKeyResult, actor: MemberRef): Promise<KeyResultView> {
+    this.assertOpen()
+    const title = text(input.title, 'title', MAX_TITLE_CHARS)
+    const target = parseTarget(input.target)
+    const binding = parseBinding(input.binding ?? { kind: 'manual' })
+    const weight = checkWeight(input.weight ?? 1)
+    checkFit(target, binding)
+    const bound = binding.kind !== 'manual'
+    if (bound && input.current !== undefined) throw new ObjectivesInvalid('a bound key result takes no initial value')
+    const current = checkValue(target, input.current ?? startOf(target))
+    const id = KeyResultId(this.mint())
+    const now = this.now()
+    const next: KeyResult = {
+      id, objectiveId: input.objectiveId, title, target, weight, binding, current, state: bound ? 'no-data' : 'ok',
+      setBy: actor, history: [], createdAt: now, updatedAt: now,
+    }
+    await this.domain.transaction((tx) => {
+      if (tx.table('objectives').get(input.objectiveId) === undefined) throw new ObjectiveNotFound(input.objectiveId)
+      const table = tx.table('key_results')
+      if (table.get(id) !== undefined) throw new ObjectivesInvalid(`key result id '${id}' already exists`)
+      let held = 0
+      for (const [, row] of table.entries()) if (row.objectiveId === input.objectiveId) held++
+      if (held >= this.options.maxKeyResultsPerObjective) {
+        throw new ObjectivesLimitExceeded('key results of one objective', this.options.maxKeyResultsPerObjective)
+      }
+      table.put(id, next)
+    })
+    return this.view(next)
+  }
+
+  /** @inheritDoc */
+  async updateKeyResult(id: KeyResultId, patch: KeyResultPatch, actor: MemberRef): Promise<KeyResultView> {
+    this.assertOpen()
+    const title = patch.title === undefined ? undefined : text(patch.title, 'title', MAX_TITLE_CHARS)
+    const target = patch.target === undefined ? undefined : parseTarget(patch.target)
+    const binding = patch.binding === undefined ? undefined : parseBinding(patch.binding)
+    const weight = patch.weight === undefined ? undefined : checkWeight(patch.weight)
+    const definition = target !== undefined || binding !== undefined || weight !== undefined
+    const now = this.now()
+    const stored = await this.domain.transaction((tx) => {
+      const table = tx.table('key_results')
+      const current = table.get(id)
+      if (current === undefined) throw new KeyResultNotFound(id)
+      if (definition) guard(current.setBy, actor, 'target, weight, or binding', id)
+      if (target !== undefined && target.kind !== current.target.kind) throw new ObjectivesInvalid('the target kind cannot change')
+      const nextTarget = target ?? current.target
+      const nextBinding = binding ?? current.binding
+      checkFit(nextTarget, nextBinding)
+      const rebound = !sameBinding(nextBinding, current.binding)
+      const next: KeyResult = {
+        ...current,
+        title: title ?? current.title,
+        target: nextTarget,
+        weight: weight ?? current.weight,
+        binding: nextBinding,
+        state: rebound ? (nextBinding.kind === 'manual' ? 'ok' : 'no-data') : current.state,
+        setBy: definition ? actor : current.setBy,
+        updatedAt: now,
+      }
+      table.put(id, next)
+      return next
+    })
+    return this.view(stored)
+  }
+
+  /** @inheritDoc */
+  async recordValue(id: KeyResultId, value: number, actor: MemberRef): Promise<KeyResultView> {
+    this.assertOpen()
+    const now = this.now()
+    const stored = await this.domain.transaction((tx) => {
+      const table = tx.table('key_results')
+      const current = table.get(id)
+      if (current === undefined) throw new KeyResultNotFound(id)
+      if (current.binding.kind !== 'manual') throw new KeyResultBound(id)
+      checkValue(current.target, value)
+      if (current.current === value) return current
+      const next: KeyResult = {
+        ...current,
+        current: value,
+        history: appendHistory(current.history, { at: now, value, state: 'ok', by: actor }, this.options.maxHistory),
+        updatedAt: now,
+      }
+      table.put(id, next)
+      return next
+    })
+    return this.view(stored)
+  }
+
+  /** @inheritDoc */
+  async removeKeyResult(id: KeyResultId, actor: MemberRef): Promise<void> {
+    this.assertOpen()
+    await this.domain.transaction((tx) => {
+      const table = tx.table('key_results')
+      const current = table.get(id)
+      if (current === undefined) throw new KeyResultNotFound(id)
+      guard(current.setBy, actor, 'key result', id)
+      table.delete(id)
+    })
+  }
+
+  /** @inheritDoc */
+  progress(id: ObjectiveId): number {
+    this.assertOpen()
+    if (this.domain.table('objectives').get(id) === undefined) throw new ObjectiveNotFound(id)
+    return weightedProgress(this.rowsOf(id))
+  }
+
+  /** @inheritDoc */
+  tree(): readonly ObjectiveNode[] {
+    this.assertOpen()
+    const objectives = this.objectives()
+    const known = new Set(objectives.map(objective => objective.id))
+    const childrenOf = new Map<ObjectiveId, Objective[]>()
+    const roots: Objective[] = []
+    for (const objective of objectives) {
+      if (objective.parent === undefined || !known.has(objective.parent)) {
+        roots.push(objective)
+        continue
+      }
+      childrenOf.set(objective.parent, [...childrenOf.get(objective.parent) ?? [], objective])
+    }
+    const keyResults = new Map<ObjectiveId, KeyResultView[]>()
+    for (const row of [...this.domain.table('key_results').entries()].map(([, value]) => value).sort(byCreation)) {
+      keyResults.set(row.objectiveId, [...keyResults.get(row.objectiveId) ?? [], this.view(row)])
+    }
+    const result: MutableNode[] = []
+    const queue = roots.map(objective => ({ objective, into: result }))
+    for (const { objective, into } of queue) {
+      const own = keyResults.get(objective.id) ?? []
+      const node: MutableNode = { objective, progress: weightedProgress(own), keyResults: own, children: [] }
+      into.push(node)
+      for (const child of childrenOf.get(objective.id) ?? []) queue.push({ objective: child, into: node.children })
+    }
+    return result
+  }
+
+  /** @inheritDoc */
+  registerResolver(kind: ResolvableBindingKind, resolver: ObjectiveBindingResolver): () => void {
+    if (this.resolvers.has(kind)) throw new ObjectivesInvalid(`a resolver for '${kind}' bindings is already registered`)
+    this.resolvers.set(kind, resolver)
+    return () => {
+      if (this.resolvers.get(kind) === resolver) this.resolvers.delete(kind)
+    }
+  }
+
+  /** @inheritDoc */
+  refresh(id: KeyResultId): Promise<RefreshOutcome> {
+    this.assertOpen()
+    const found = this.domain.table('key_results').get(id)
+    if (found === undefined) return Promise.reject(new KeyResultNotFound(id))
+    return this.refreshOne(found)
+  }
+
+  /** @inheritDoc */
+  refreshAll(): Promise<readonly RefreshOutcome[]> {
+    this.assertOpen()
+    return this.refreshMany(binding => binding.kind !== 'manual')
+  }
+
+  /** @inheritDoc */
+  notifyChanged(change: BindingChange): Promise<readonly RefreshOutcome[]> {
+    this.assertOpen()
+    return this.refreshMany(binding => change.kind === 'source'
+      ? binding.kind === 'record-aggregate' && binding.source === change.source
+      : binding.kind === 'task-rate' && binding.scope.kind === change.scope.kind && binding.scope.id === change.scope.id)
+  }
+
+  /** Stop the refresh interval, abort resolver reads, and wait for the refreshes in progress. */
+  async close(): Promise<void> {
+    this.closed = true
+    if (this.timer !== undefined) this.options.clock.clearInterval(this.timer)
+    this.timer = undefined
+    for (const controller of this.controllers) controller.abort()
+    await Promise.allSettled([...this.inflight])
+  }
+
+  private now(): number {
+    return this.options.clock.now().getTime()
+  }
+
+  private assertOpen(): void {
+    if (this.closed) throw new ObjectivesClosed()
+  }
+
+  private mint(): string {
+    const raw = this.options.ids()
+    if (raw.trim().length === 0) throw new ObjectivesInvalid('the id source returned blank text')
+    return raw
+  }
+
+  private mintObjective(): ObjectiveId {
+    return ObjectiveId(this.mint())
+  }
+
+  private view(keyResult: KeyResult): KeyResultView {
+    return { ...keyResult, progress: keyResultProgress(keyResult) }
+  }
+
+  private rowsOf(objectiveId: ObjectiveId): KeyResultView[] {
+    return [...this.domain.table('key_results').entries()]
+      .map(([, row]) => row)
+      .filter(row => row.objectiveId === objectiveId)
+      .sort(byCreation)
+      .map(row => this.view(row))
+  }
+
+  /**
+   * Check that `id` may sit under `parent`: the chain above must exist and not contain `id`,
+   * and the chain, `id`, and the subtree below `id` must fit the depth limit.
+   */
+  private checkPlacement(
+    table: { get(id: ObjectiveId): Objective | undefined; entries(): IterableIterator<[ObjectiveId, Objective]> },
+    id: ObjectiveId,
+    parent: ObjectiveId | undefined,
+  ): void {
+    const seen = new Set<ObjectiveId>()
+    let above = 0
+    for (let cursor = parent; cursor !== undefined;) {
+      if (cursor === id || seen.has(cursor)) throw new ObjectiveCycle(id, cursor)
+      const node = table.get(cursor)
+      if (node === undefined) throw new ObjectiveNotFound(cursor)
+      seen.add(cursor)
+      above++
+      cursor = node.parent
+    }
+    const children = new Map<ObjectiveId, ObjectiveId[]>()
+    for (const [, node] of table.entries()) {
+      if (node.parent !== undefined) children.set(node.parent, [...children.get(node.parent) ?? [], node.id])
+    }
+    let below = 0
+    for (let level = [id];;) {
+      const next = level.flatMap(member => children.get(member) ?? [])
+      if (next.length === 0 || below >= this.options.maxDepth) break
+      below++
+      level = next
+    }
+    if (above + 1 + below > this.options.maxDepth) throw new ObjectiveDepthExceeded(id, this.options.maxDepth)
+  }
+
+  private async refreshMany(select: (binding: KeyResultBinding) => boolean): Promise<readonly RefreshOutcome[]> {
+    const rows = [...this.domain.table('key_results').entries()]
+      .map(([, row]) => row)
+      .filter(row => select(row.binding))
+      .sort(byCreation)
+    const outcomes = new Array<RefreshOutcome>(rows.length)
+    const pending = rows.entries()
+    const worker = async (): Promise<void> => {
+      for (const [index, row] of pending) outcomes[index] = await this.refreshOne(row)
+    }
+    await Promise.all(Array.from({ length: Math.min(this.options.refreshConcurrency, rows.length) }, worker))
+    return outcomes
+  }
+
+  private refreshOne(row: KeyResult): Promise<RefreshOutcome> {
+    const work = this.refreshRow(row)
+    this.inflight.add(work)
+    const done = (): void => { this.inflight.delete(work) }
+    work.then(done, done)
+    return work
+  }
+
+  private async refreshRow(row: KeyResult): Promise<RefreshOutcome> {
+    this.assertOpen()
+    const { binding } = row
+    if (binding.kind === 'manual') return { id: row.id, status: 'unchanged' }
+    try {
+      const reading = await this.resolve(row, binding)
+      this.assertOpen()
+      const now = this.now()
+      const status = await this.domain.transaction((tx): RefreshOutcome['status'] => {
+        const table = tx.table('key_results')
+        const live = table.get(row.id)
+        if (live === undefined || live.binding !== binding) return 'superseded'
+        const next = applyReading(live, reading, now, this.options.maxHistory)
+        if (next === undefined) return 'superseded'
+        if (next === live) return 'unchanged'
+        table.put(row.id, next)
+        return 'changed'
+      })
+      return { id: row.id, status }
+    } catch (error) {
+      if (!(error instanceof ObjectivesError) || error instanceof ObjectivesClosed) throw error
+      return { id: row.id, status: 'failed', error }
+    }
+  }
+
+  private async resolve(row: KeyResult, binding: ResolvableBinding): Promise<BindingReading> {
+    const resolver = this.resolvers.get(binding.kind)
+    if (resolver === undefined) throw new ObjectivesNoResolver(binding.kind)
+    const controller = new AbortController()
+    this.controllers.add(controller)
+    let fail!: (error: Error) => void
+    const timeout = new Promise<never>((_, reject) => { fail = reject })
+    const timer = this.options.clock.setTimeout(() => {
+      controller.abort()
+      fail(new Error(`the resolver did not answer within ${String(this.options.resolveTimeoutSeconds)} seconds`))
+    }, this.options.resolveTimeoutSeconds * SECOND_MS)
+    try {
+      return await Promise.race([resolver.resolve(binding, { signal: controller.signal }), timeout])
+    } catch (error) {
+      throw new BindingResolveFailed(row.id, error)
+    } finally {
+      this.options.clock.clearTimeout(timer)
+      this.controllers.delete(controller)
+    }
+  }
+
+  /**
+   * Run one scheduled pass: refresh every bound key result and report failures to the failure sink.
+   * Does nothing after close or while the previous pass is still running. The interval calls it.
+   * @returns after the pass ends.
+   */
+  async tick(): Promise<void> {
+    if (this.closed || this.ticking) return
+    this.ticking = true
+    try {
+      for (const outcome of await this.refreshAll()) {
+        if (outcome.error !== undefined) this.options.report(outcome.error)
+      }
+    } catch (error) {
+      if (!(error instanceof ObjectivesClosed)) this.options.report(error)
+    } finally {
+      this.ticking = false
+    }
+  }
+}
