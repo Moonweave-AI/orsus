@@ -34,12 +34,15 @@ describe('stored schemas', () => {
       id: 'p', type: 'rehire', residentId: 'r', reason: { kind: 'other', detail: 'd' }, proposedBy: { kind: 'human', principal: 'a' },
       inboxItemId: 'i', recordSeq: 1, state: 'pending', createdAt: 1,
     }).success).toBe(true)
-    expect(workforceSignalSchema.safeParse({ id: 's', kind: 'overload', circleId: 'c', detail: 'd', at: 1, state: 'open' }).success).toBe(true)
+    expect(workforceSignalSchema.safeParse({ id: 's', kind: 'overload', circleId: 'c', detail: 'd', at: 1, state: 'open' }).success)
+      .toBe(true)
     const record = {
       residentId: 'r', state: 'assembly', role: 'x', circleId: 'c', kind: 'standing', requisitionId: 'req-1', hiredAt: 1, since: 1,
       history: [{ kind: 'transition', seq: 1, from: 'requisition', to: 'assembly', at: 1, by: { kind: 'system' } }],
     }
     expect(workforceRecordSchema.safeParse(record).success).toBe(true)
+    expect(workforceRecordSchema.parse({ ...record, roleId: 'analyst' }).roleId).toBe('analyst')
+    expect(workforceRecordSchema.safeParse({ ...record, roleId: '' }).success).toBe(false)
     expect(workforceRecordSchema.safeParse({ ...record, history: [] }).success).toBe(false)
     expect(workforceRecordSchema.safeParse({ ...record, state: 'rejected' }).success).toBe(false)
     expect(workforceRecordSchema.safeParse({

@@ -5,7 +5,7 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import { CircleId } from '@moonweaveai/dsh-experimental-org'
+import { CircleId, RoleId } from '@moonweaveai/dsh-experimental-org'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   OFFBOARDING_REASON_KINDS, PROPOSAL_STATES, REQUISITION_KINDS, REVIEW_OUTCOMES, RequisitionId, SIGNAL_KINDS,
@@ -103,6 +103,7 @@ const reviewEntry = z.object({
 /** Schema of a stored {@link WorkforceRecord}. */
 export const workforceRecordSchema: z.ZodType<WorkforceRecord> = z.object({
   residentId,
+  roleId: text.transform(value => RoleId(value)).optional(),
   state: z.enum(['assembly', 'probation', 'active', 'improvement', 'dormant', 'offboarding', 'archived']),
   role: text,
   circleId,
@@ -183,6 +184,8 @@ export const workforceRecordDomainSpec = defineDomain({
   tables: {
     records: domainTable<ResidentId, WorkforceRecord>(workforceRecordSchema),
     proposals: domainTable<WorkforceProposalId, WorkforceProposal>(workforceProposalSchema),
+    assemblies: domainTable<RequisitionId, Requisition>(requisitionSchema),
+    rehires: domainTable<WorkforceProposalId, WorkforceProposal>(workforceProposalSchema),
   },
 })
 

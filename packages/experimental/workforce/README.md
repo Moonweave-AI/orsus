@@ -62,7 +62,7 @@ A requisition moves `requisition` to `rejected` or `assembly`. A resident's reco
 |---|---|
 | `draftRequisition(by, draft)` / `reviseRequisition(id, by, draft)` | Store a requisition and post a `requisition` inbox item to the owner, and to a human coordinator for a temporary requisition. A revision replaces the content, raises `revision`, and posts a new item. |
 | `decide(id, decision, by, note, expectedRevision)` | Settle a pending requisition. The owner decides through the inbox. An agent coordinator may decide a temporary requisition directly. |
-| `assemble(id)` | Ask the registered assembler to provision the resident and open its record in `assembly`. |
+| `assemble(id)` | Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure. |
 | `startProbation` / `completeProbation(residentId, result)` | Move to `probation`; settle it as `active` at or above `probationPassRate`, otherwise `archived`. |
 | `review(residentId, period)` / `startImprovement(residentId, targets)` | Record a review period; a `meets` outcome ends improvement. Start an improvement period. |
 | `markDormant` / `wake` | Put an active resident to sleep and wake it. |
@@ -83,7 +83,9 @@ Requisitions, signals, and daily circle load live in domain `requisition`. Resid
 
 **Intake.** `scanCapabilityGaps` records one `capability-gap` signal for each task call without bids. `recordLoad` records a circle's active threads per member; the third consecutive UTC day above `overloadThreadsPerMember` raises one `overload` signal. A workforce resident drafts a requisition with `signalId`, which marks the signal `drafted`.
 
-**Assembly and offboarding steps.** The service provisions and revokes nothing itself. `registerAssembler` takes one provider that creates the resident for an approved requisition and must return the same resident for a repeated call. `registerOffboarder` adds steps that run in order and must tolerate repetition. A failed step leaves the resident in `offboarding` until `resumeOffboarding` succeeds.
+**Assembly and offboarding steps.** The service commits an intent in `workforce_record.assemblies` before provisioning; success replaces it with a resident record. Retry `assemble` after failure or restart; the assembler must return the same resident for the same requisition. Rehire atomically consumes approval, commits `assembly`, and saves a `rehires` entry before calling the assembler. Repeat `rehire` with the same approval after failure. Reassembly must be idempotent and must never restore access while the record is `archived`. Pending rehire blocks probation. `registerOffboarder` adds idempotent steps that run in order; failure leaves `offboarding` until `resumeOffboarding` succeeds.
+
+Temporary limits are checked again at approval and assembly; expired requisitions are refused. Requisition items reject the inbox's default pressure phrases and include kind, expiry, scopes, tools, budget, and reviewer in `basis.diff`. Assembly records the matching registry `roleId` when present. `role-removed` requires that recorded role to have disappeared; records without a role ID cannot establish removal. `failed-improvement` requires a below-target review after the current improvement transition. Only humans may propose `other`.
 
 <a id="further-exploration"></a>
 ## Further Exploration

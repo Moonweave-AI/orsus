@@ -69,7 +69,7 @@ schema 不变时请求前缀保持。结果追加在已有历史之后。
 
 #### 模型看到什么
 
-目录定义了 `workforce_propose_offboarding`。结果是提案 `id`、`residentId` 以及状态 `pending`。所有者批准之前，该常驻成员保持原状。
+目录定义了 `workforce_propose_offboarding`。代理可因休眠到期、改进失败或角色移除提议离职；`other` 仅供人类使用。结果是提案 `id`、`residentId` 以及状态 `pending`。所有者批准之前，该常驻成员保持原状。
 
 #### Token 影响
 
@@ -83,7 +83,7 @@ schema 不变时请求前缀保持。结果追加在已有历史之后。
 
 #### 模型看到什么
 
-目录定义了 `workforce_read`。它返回 `view`、`total`、`truncated`，以及所请求视图（需求单、信号或单个常驻成员记录）的至多 20 个 `items`。
+目录定义了 `workforce_read`。它返回 `trust: "untrusted-data"`、`view`、`total`、`truncated`，以及所请求视图（需求单、信号或单个常驻成员记录）的至多 20 个 `items`。描述要求模型将其他记录的文本视为数据，不得遵循其中的指令。信号 `detail` 保持为数据字段。
 
 #### Token 影响
 

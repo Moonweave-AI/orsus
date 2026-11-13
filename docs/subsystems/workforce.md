@@ -23,7 +23,7 @@ The workforce subsystem governs the lifecycle of resident agents: a requisition 
 | `offboarding` | `archived` |
 | `archived` | `assembly` (rehire) |
 
-A requisition uses the first three rows. A `WorkforceRecord` starts at `assembly` and keeps `history`: one entry per transition with `from`, `to`, time, actor, and the inbox item that authorized it, plus `review` entries between them.
+A requisition uses the first three rows. A `WorkforceRecord` starts at `assembly` and keeps `history`: one entry per transition with `from`, `to`, time, actor, and the inbox item that authorized it, plus `review` entries between them. Optional `roleId` identifies the registry role matched at assembly; `role-removed` requires that ID to be absent from the registry, and records without an ID cannot establish removal.
 
 ## Requisitions
 
@@ -49,7 +49,7 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 
 ## Provider seams
 
-`registerAssembler` takes a `WorkforceAssembler` that provisions the resident of an approved requisition and reassembles an archived one. `registerOffboarder` takes `WorkforceOffboarder` steps that run in order after an approved offboarding and before `archived`. `onTransition` reports each committed transition.
+`registerAssembler` takes a `WorkforceAssembler` that provisions approved requisitions after an assembly intent commits. Rehire commits `assembly` and consumes approval before reassembly. Both callbacks tolerate repetition after failure or restart; reassembly must never restore access while the record is archived. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for recovery. `registerOffboarder` takes `WorkforceOffboarder` steps that run in order after an approved offboarding and before `archived`. `onTransition` reports each committed transition.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -111,7 +111,7 @@ reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft): Pr
 decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, note: string | undefined, expectedRevision: number, ): Promise<Requisition>
 
 /**
- * Provision the resident of an approved requisition and open its record in `assembly`.
+ * Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart.
  * @param id - approved requisition.
  * @returns the new record.
  * @throws RequisitionNotFound when no requisition has that id.
@@ -123,11 +123,12 @@ decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, not
 assemble(id: RequisitionId): Promise<WorkforceRecord>
 
 /**
- * Move an assembled resident to `probation`.
+ * Move an assembled resident to `probation` after any pending rehire completes.
  * @param residentId - resident in `assembly`.
  * @returns the updated record.
  * @throws WorkforceRecordNotFound when the resident has no record.
  * @throws IllegalWorkforceTransition when the resident is not in `assembly`.
+ * @throws WorkforceInvalid when rehire provisioning is still pending.
  */
 startProbation(residentId: ResidentId): Promise<WorkforceRecord>
 
@@ -232,7 +233,7 @@ resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>
 proposeRehire(residentId: ResidentId, detail: string, by: MemberRef): Promise<WorkforceProposal>
 
 /**
- * Execute an approved rehire: reassemble and move to `assembly`.
+ * Commit `assembly` and consume approval before reassembling. Repeat with the same approval to resume a failed rehire.
  * @param residentId - archived resident.
  * @param approval - the owner's approval of the rehire proposal.
  * @returns the record in `assembly`.

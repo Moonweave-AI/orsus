@@ -21,7 +21,10 @@ async function host(): Promise<Context> {
   contexts.push(ctx)
   await mountMemoryStorageDomain(ctx)
   const circle: Circle = { id: CircleId('c'), name: 'C', purpose: 'p', domains: [], coordinatorRole: RoleId('r') }
-  const org: Pick<OrgService, 'circle' | 'coordinatorOf'> = { circle: () => circle, coordinatorOf: () => ({ kind: 'human', principal: 'owner' }) }
+  const org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role'> = {
+    role: () => undefined, roles: () => [], circle: () => circle,
+    coordinatorOf: () => ({ kind: 'human', principal: 'owner' }),
+  }
   ctx.provide('org', org)
   ctx.provide('humanInbox', {} as HumanInboxService)
   ctx.provide('residents', {} as ResidentService)
@@ -29,6 +32,37 @@ async function host(): Promise<Context> {
 }
 
 describe('workforce plugin', () => {
+  it('keeps domains readable until dependent cleanup finishes during service withdrawal', async () => {
+    const ctx = await host()
+    const clock = createFakeClock(new Date(0))
+    const provider = await ctx.plugin(createWorkforcePlugin({ clock }), Config({ ownerPrincipal: 'owner' }))
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const finished = Promise.withResolvers<undefined>()
+    await ctx.inject(['workforce'], (scope) => {
+      const workforce = scope.workforce
+      scope.effect(() => async () => {
+        entered.resolve(undefined)
+        await release.promise
+        expect(workforce.requisitions()).toEqual([])
+        expect(workforce.records()).toEqual([])
+        finished.resolve(undefined)
+      })
+    })
+    let disposed = false
+    const disposing = provider.dispose().then(() => { disposed = true })
+    try {
+      await entered.promise
+      expect(disposed).toBe(false)
+      expect(ctx.get('workforce')).toBeUndefined()
+    } finally {
+      release.resolve(undefined)
+      await disposing
+    }
+    await finished.promise
+    expect(disposed).toBe(true)
+  })
+
   it('exports its name, injected services, and defaults', () => {
     expect(name).toBe('workforce')
     expect(inject).toEqual(['storageDomain', 'humanInbox', 'org', 'residents'])
@@ -85,7 +119,7 @@ describe('workforce plugin', () => {
     let closed = 0
     const stub = {
       transaction: () => Promise.reject(new Error('unsupported layout')),
-      close: () => { closed += 1; return Promise.resolve() },
+      close: () => { closed += 1; return Promise.resolve(undefined) },
     } as never
     ctx.storageDomain.open = () => Promise.resolve(stub)
     await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('unsupported layout')

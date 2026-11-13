@@ -8011,17 +8011,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'assemble(id: RequisitionId): Promise<WorkforceRecord>',
-        description: 'Provision the resident of an approved requisition and open its record in `assembly`.',
+        description: 'Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart.',
         parameters: [{ name: 'id', description: 'approved requisition.' }],
         returns: 'the new record.',
         throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotApproved when the requisition is not in `assembly`.', 'RequisitionAlreadyAssembled when a record exists for it.', 'HireLimitReached when the weekly or circle cap is reached.', 'AssemblerUnavailable when no assembler is registered.'],
       },
       {
         signature: 'startProbation(residentId: ResidentId): Promise<WorkforceRecord>',
-        description: 'Move an assembled resident to `probation`.',
+        description: 'Move an assembled resident to `probation` after any pending rehire completes.',
         parameters: [{ name: 'residentId', description: 'resident in `assembly`.' }],
         returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `assembly`.'],
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `assembly`.', 'WorkforceInvalid when rehire provisioning is still pending.'],
       },
       {
         signature: 'completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>',
@@ -8088,7 +8088,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'rehire(residentId: ResidentId, approval: ApprovalRef): Promise<WorkforceRecord>',
-        description: 'Execute an approved rehire: reassemble and move to `assembly`.',
+        description: 'Commit `assembly` and consume approval before reassembling. Repeat with the same approval to resume a failed rehire.',
         parameters: [{ name: 'residentId', description: 'archived resident.' }, { name: 'approval', description: 'the owner\'s approval of the rehire proposal.' }],
         returns: 'the record in `assembly`.',
         throws: ['WorkforceRecordNotFound when the resident has no record.', 'WorkforceProposalNotFound when no pending rehire proposal matches the approval.', 'ApprovalInvalid when the inbox did not record the approval.', 'ApprovalReplayed when the proposal was already executed.', 'StaleApproval when the record changed after the proposal.', 'AssemblerUnavailable when no assembler is registered.'],
@@ -15538,7 +15538,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkforceRecord',
-    declaration: 'export interface WorkforceRecord {\n    readonly residentId: ResidentId;\n    readonly state: Exclude<WorkforceState, \'requisition\' | \'rejected\'>;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly kind: RequisitionKind;\n    readonly requisitionId: RequisitionId;\n    readonly reviewer?: ResidentId | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly hiredAt: number;\n    readonly since: number;\n    readonly probation?: ProbationVerdict | undefined;\n    readonly improvement?: ImprovementPlan | undefined;\n    readonly history: readonly WorkforceHistoryEntry[];\n}',
+    declaration: 'export interface WorkforceRecord {\n    readonly residentId: ResidentId;\n    readonly state: Exclude<WorkforceState, \'requisition\' | \'rejected\'>;\n    readonly roleId?: RoleId | undefined;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly kind: RequisitionKind;\n    readonly requisitionId: RequisitionId;\n    readonly reviewer?: ResidentId | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly hiredAt: number;\n    readonly since: number;\n    readonly probation?: ProbationVerdict | undefined;\n    readonly improvement?: ImprovementPlan | undefined;\n    readonly history: readonly WorkforceHistoryEntry[];\n}',
   },
   {
     name: 'WorkforceSignal',

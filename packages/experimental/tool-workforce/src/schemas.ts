@@ -52,7 +52,9 @@ export const DRAFT_PARAMETERS = {
   },
   expiresAt: {
     ...text,
-    description: 'Temporary only: ISO 8601 UTC end of the engagement. Temporary requisitions are limited to read-only scopes, a short term, and a small daily cost limit; omit for standing.',
+    description: 'Temporary only: ISO 8601 UTC end of the engagement. '
+      + 'Temporary requisitions are limited to read-only scopes, a short term, '
+      + 'and a small daily cost limit; omit for standing.',
   },
   reviewer: { ...text, description: 'Resident id that reviews the new resident\'s work.' },
   signalId: { ...text, description: 'Signal from workforce_read that this requisition answers.' },
@@ -72,7 +74,7 @@ export const DRAFT_OUTPUT = {
 /** Arguments of `workforce_propose_offboarding`. */
 export const OFFBOARD_PARAMETERS = {
   residentId: { ...requiredText, description: 'Resident to offboard.' },
-  kind: { ...requiredText, enum: OFFBOARDING_REASON_KINDS },
+  kind: { ...requiredText, enum: OFFBOARDING_REASON_KINDS.filter(kind => kind !== 'other') },
   detail: { ...requiredText, description: 'Reason shown to the owner who decides.' },
 } as const
 
@@ -102,6 +104,7 @@ export const READ_OUTPUT = {
   type: 'object',
   additionalProperties: false,
   properties: {
+    trust: { ...requiredText, enum: ['untrusted-data'] },
     view: requiredText,
     total: { type: 'integer', required: true },
     truncated: { type: 'boolean', required: true },

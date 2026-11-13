@@ -158,7 +158,6 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     logger: ctx.logger,
   })
   ctx.effect(function* () {
-    yield ctx.provide('workforce', workforce)
     yield async () => {
       try {
         await workforce.close()
@@ -167,5 +166,6 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
         await domains.requisition.close()
       }
     }
+    yield ctx.provide('workforce', workforce)
   }, 'workforce.service')
 }

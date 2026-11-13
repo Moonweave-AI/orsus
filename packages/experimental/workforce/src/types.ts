@@ -6,12 +6,14 @@
 
 import type { Branded } from '@moonweaveai/dsh-brand'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { CircleId } from '@moonweaveai/dsh-experimental-org'
+import type { CircleId, RoleId } from '@moonweaveai/dsh-experimental-org'
 import type {
   ApprovalRef, BudgetPolicy, KpiBinding, MemberRef, ResidentId, ScopeGrant,
 } from '@moonweaveai/dsh-experimental-resident/types'
 
-export type { ApprovalRef, BudgetPolicy, KpiBinding, MemberRef, PrincipalId, ResidentId, ScopeGrant } from '@moonweaveai/dsh-experimental-resident/types'
+export type {
+  ApprovalRef, BudgetPolicy, KpiBinding, MemberRef, PrincipalId, ResidentId, ScopeGrant,
+} from '@moonweaveai/dsh-experimental-resident/types'
 export type { CircleId } from '@moonweaveai/dsh-experimental-org'
 
 /** Identifies one requisition. */
@@ -212,6 +214,8 @@ export interface ImprovementPlan {
 export interface WorkforceRecord {
   readonly residentId: ResidentId
   readonly state: Exclude<WorkforceState, 'requisition' | 'rejected'>
+  /** Registry role matched at assembly; absence provides no evidence of later removal. */
+  readonly roleId?: RoleId | undefined
   readonly role: string
   readonly circleId: CircleId
   readonly kind: RequisitionKind
@@ -304,8 +308,8 @@ export interface WorkforceTransition {
 /** Provider of resident provisioning for approved requisitions; the assembly package registers one. */
 export interface WorkforceAssembler {
   /**
-   * Provision the resident for an approved requisition. The call is repeated after a failed record write, so it
-   * must return the same resident for the same requisition.
+   * Provision the resident after its assembly intent is committed in `workforce_record.assemblies`.
+   * Calls may repeat after failure or restart; return the same resident for the same requisition.
    * @param requisition - the approved requisition.
    * @param approval - the settlement that approved it.
    * @returns the resident id.
@@ -313,8 +317,9 @@ export interface WorkforceAssembler {
   assemble(requisition: Requisition, approval: RequisitionApproval): Promise<ResidentId>
 
   /**
-   * Reassemble an archived resident for a rehire from its latest charter revision.
-   * @param record - the archived record.
+   * Reassemble a resident from its latest charter revision after the rehire commits `assembly` and consumes approval.
+   * Calls may repeat after failure or restart and must be idempotent. Never restore access to an archived record.
+   * @param record - the committed record in `assembly`.
    * @param approval - the human approval of the rehire.
    */
   reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>
@@ -393,7 +398,7 @@ export interface WorkforceService {
   ): Promise<Requisition>
 
   /**
-   * Provision the resident of an approved requisition and open its record in `assembly`.
+   * Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart.
    * @param id - approved requisition.
    * @returns the new record.
    * @throws RequisitionNotFound when no requisition has that id.
@@ -405,11 +410,12 @@ export interface WorkforceService {
   assemble(id: RequisitionId): Promise<WorkforceRecord>
 
   /**
-   * Move an assembled resident to `probation`.
+   * Move an assembled resident to `probation` after any pending rehire completes.
    * @param residentId - resident in `assembly`.
    * @returns the updated record.
    * @throws WorkforceRecordNotFound when the resident has no record.
    * @throws IllegalWorkforceTransition when the resident is not in `assembly`.
+   * @throws WorkforceInvalid when rehire provisioning is still pending.
    */
   startProbation(residentId: ResidentId): Promise<WorkforceRecord>
 
@@ -514,7 +520,7 @@ export interface WorkforceService {
   proposeRehire(residentId: ResidentId, detail: string, by: MemberRef): Promise<WorkforceProposal>
 
   /**
-   * Execute an approved rehire: reassemble and move to `assembly`.
+   * Commit `assembly` and consume approval before reassembling. Repeat with the same approval to resume a failed rehire.
    * @param residentId - archived resident.
    * @param approval - the owner's approval of the rehire proposal.
    * @returns the record in `assembly`.

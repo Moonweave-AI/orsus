@@ -3,7 +3,7 @@
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { HumanInboxProvider, InboxItemId, inboxItemDomainSpec } from '@moonweaveai/dsh-experimental-human-inbox'
-import { CircleId, RoleId, type Circle, type OrgService } from '@moonweaveai/dsh-experimental-org'
+import { CircleId, RoleId, type Circle, type Role, type OrgService } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ApprovalRef, MemberRef, ResidentView, ScopeGrant } from '@moonweaveai/dsh-experimental-resident/types'
@@ -37,6 +37,9 @@ export const readScope: ScopeGrant = { scope: { kind: 'space-page', id: 'page-1'
 export const writeScope: ScopeGrant = { scope: { kind: 'space-page', id: 'page-2' }, access: 'write' }
 
 export interface Harness {
+  readonly roles: Map<string, Role>
+  readonly domains: import('../src/service.ts').WorkforceDomains
+  readonly org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role'>
   readonly ctx: Context
   readonly clock: FakeClock
   readonly inbox: HumanInboxProvider
@@ -75,11 +78,15 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
     requisition: await ctx.storageDomain.open(requisitionDomainSpec),
     record: await ctx.storageDomain.open(workforceRecordDomainSpec),
   }
-  const org: Pick<OrgService, 'circle' | 'coordinatorOf'> = {
+  const roles = new Map<string, Role>([['analyst', { id: RoleId('analyst'), circleId: circle, name: 'Analyst',
+    purpose: 'Analyze', accountabilities: [] }]])
+  const org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role'> = {
     circle: (id: CircleId): Circle | undefined => id === circle || id === otherCircle
       ? { id, name: 'Circle', purpose: 'Work', domains: [], coordinatorRole: RoleId('role-1') }
       : undefined,
-    coordinatorOf: () => coordinator.current,
+    coordinatorOf: id => id === circle ? coordinator.current : { kind: 'human', principal: 'other-lead' },
+    roles: id => [...roles.values()].filter(role => role.circleId === id),
+    role: id => roles.get(id),
   }
   const residents: Pick<ResidentService, 'get'> = {
     get: (id: ResidentId) => {
@@ -122,7 +129,7 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
     await inbox.close()
     await inboxDomain.close()
   }, 'workforce.test')
-  return { ctx, clock, inbox, workforce, warnings, coordinator, charters, gaps, provisioned, reassembled }
+  return { roles, domains, org, ctx, clock, inbox, workforce, warnings, coordinator, charters, gaps, provisioned, reassembled }
 }
 
 export function standingDraft(overrides: Partial<RequisitionDraft> = {}): RequisitionDraft {

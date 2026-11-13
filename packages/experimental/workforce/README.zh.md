@@ -62,7 +62,7 @@ kind: "package-reference"
 |---|---|
 | `draftRequisition(by, draft)` / `reviseRequisition(id, by, draft)` | 保存需求单，并向所有者投递 `requisition` 收件箱条目；临时需求单还会投递给真人协调者。修订会替换内容、提高 `revision` 并投递新条目。 |
 | `decide(id, decision, by, note, expectedRevision)` | 决定待处理的需求单。所有者通过收件箱决定。代理协调者可直接决定临时需求单。 |
-| `assemble(id)` | 请已注册的组装器创建常驻成员，并以 `assembly` 状态打开其记录。 |
+| `assemble(id)` | 先提交组装意图，再创建常驻成员并开启 `assembly` 记录。失败后重试。 |
 | `startProbation` / `completeProbation(residentId, result)` | 进入 `probation`；通过率达到 `probationPassRate` 时转为 `active`，否则转为 `archived`。 |
 | `review(residentId, period)` / `startImprovement(residentId, targets)` | 记录评审周期，`meets` 结果结束改进；开始改进期。 |
 | `markDormant` / `wake` | 让活跃常驻成员休眠并唤醒。 |
@@ -83,7 +83,9 @@ kind: "package-reference"
 
 **信号采集。** `scanCapabilityGaps` 为每个无人投标的任务招标记录一个 `capability-gap` 信号。`recordLoad` 记录圈子每名成员的活跃线程数；连续第三个 UTC 日高于 `overloadThreadsPerMember` 时，产生一个 `overload` 信号。劳动力常驻成员用 `signalId` 起草需求单，会把该信号标记为 `drafted`。
 
-**组装与离职步骤。** 本服务自身不创建也不撤销任何东西。`registerAssembler` 接受一个提供者，为获批需求单创建常驻成员，重复调用时必须返回同一个常驻成员。`registerOffboarder` 添加按顺序运行的步骤，且必须容忍重复执行。步骤失败会让常驻成员停留在 `offboarding`，直到 `resumeOffboarding` 成功。
+**组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 成功。
+
+批准与组装时会重新检查临时约束，过期需求单会被拒绝。需求单条目拒绝收件箱默认催促短语，并在 `basis.diff` 中列出种类、期限、scope、工具、预算和审核者。组装时若有匹配的注册表角色，会记录其 `roleId`。`role-removed` 要求该已记录角色已消失；无角色 ID 的记录不能证明移除。`failed-improvement` 要求当前改进转换之后有未达标评审。只有人类可提议 `other`。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

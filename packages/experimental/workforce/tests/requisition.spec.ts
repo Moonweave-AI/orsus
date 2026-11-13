@@ -68,7 +68,8 @@ describe('drafting', () => {
     ['a standing requisition with an expiry', h => standingDraft({ expiresAt: h.clock.now().getTime() + 1000 }), /no expiry/],
     ['a temporary requisition without an expiry', h => temporaryDraft(h, { expiresAt: undefined }), /within 14 days/],
     ['a temporary requisition that expired', h => temporaryDraft(h, { expiresAt: h.clock.now().getTime() }), /within 14 days/],
-    ['a temporary requisition longer than the limit', h => temporaryDraft(h, { expiresAt: h.clock.now().getTime() + 15 * 86_400_000 }), /within 14 days/],
+    ['a temporary requisition longer than the limit',
+      h => temporaryDraft(h, { expiresAt: h.clock.now().getTime() + 15 * 86_400_000 }), /within 14 days/],
     ['a temporary requisition with write access', h => temporaryDraft(h, { scopes: [readScope, writeScope] }), /read access only/],
     ['a temporary requisition without a cost limit', h => temporaryDraft(h, { budget: {} }), /daily cost limit/],
     ['a temporary requisition over the cost limit', h => temporaryDraft(h, { budget: { dailyCostLimitUsd: 5.5 } }), /daily cost limit/],
@@ -115,7 +116,8 @@ describe('guard: cannot widen authority', () => {
     const h = await boot()
     h.charters.set('assistant', [{ ...readScope, access: 'write' }])
     await expect(h.workforce.draftRequisition(assistant, standingDraft({ scopes: [readScope] }))).resolves.toBeDefined()
-    await expect(h.workforce.draftRequisition(assistant, standingDraft({ scopes: [{ ...readScope, access: 'write' }] }))).resolves.toBeDefined()
+    await expect(h.workforce.draftRequisition(assistant, standingDraft({ scopes: [{ ...readScope, access: 'write' }] })))
+      .resolves.toBeDefined()
   })
 
   it('refuses any scope from a resident with no charter', async () => {
@@ -185,7 +187,8 @@ describe('approval authority', () => {
       approval: { decision: 'approved', by: owner, note: 'looks right', revision: 1, inboxItemId: draft.request.inboxItemId },
     })
     expect(h.inbox.get(InboxItemId(draft.request.inboxItemId))?.state).toBe('approved')
-    expect(h.inbox.audit(InboxItemId(draft.request.inboxItemId)).at(-1)).toMatchObject({ action: 'approved', actor: owner, note: 'looks right' })
+    expect(h.inbox.audit(InboxItemId(draft.request.inboxItemId)).at(-1))
+      .toMatchObject({ action: 'approved', actor: owner, note: 'looks right' })
     expect(events).toEqual([{ subject: { kind: 'requisition', id: draft.id }, from: 'requisition', to: 'assembly' }])
   })
 
@@ -240,8 +243,10 @@ describe('approval authority', () => {
     const h = await boot()
     const draft = await h.workforce.draftRequisition(assistant, temporaryDraft(h, { circleId: otherCircle }))
     h.coordinator.current = lead
-    await expect(h.workforce.decide(draft.id, 'approved', { kind: 'agent', resident: ResidentId('x') }, undefined, 1))
+    await expect(h.workforce.decide(draft.id, 'approved', lead, undefined, 1))
       .rejects.toBeInstanceOf(WorkforceNotAuthorized)
+    expect(h.workforce.requisition(draft.id)?.state).toBe('requisition')
+    expect(h.inbox.get(InboxItemId(draft.request.inboxItemId))?.state).toBe('open')
   })
 
   it('reports an unknown requisition', async () => {
@@ -259,7 +264,8 @@ describe('guard: replayed and stale approvals', () => {
     const draft = await h.workforce.draftRequisition(assistant, standingDraft())
     await h.workforce.decide(draft.id, 'approved', owner, undefined, 1)
     await expect(h.workforce.decide(draft.id, 'approved', owner, undefined, 1)).rejects.toBeInstanceOf(RequisitionNotPending)
-    await expect(h.workforce.decide(draft.id, 'rejected', owner, undefined, 1)).rejects.toMatchObject({ code: 'requisition-not-pending', state: 'assembly' })
+    await expect(h.workforce.decide(draft.id, 'rejected', owner, undefined, 1))
+      .rejects.toMatchObject({ code: 'requisition-not-pending', state: 'assembly' })
     expect(h.workforce.requisition(draft.id)?.state).toBe('assembly')
   })
 
@@ -314,7 +320,10 @@ describe('guard: replayed and stale approvals', () => {
 
   it('refuses to adopt an inbox decision that the inbox itself made', async () => {
     const settled = { state: 'approved' } as HumanInboxItem
-    const h = await boot({ inboxPatch: { get: () => settled, audit: () => [{ seq: 2, itemId: InboxItemId('x'), action: 'approved', actor: { kind: 'system' }, at: 0 }] } })
+    const h = await boot({ inboxPatch: {
+      get: () => settled,
+      audit: () => [{ seq: 2, itemId: InboxItemId('x'), action: 'approved', actor: { kind: 'system' }, at: 0 }],
+    } })
     const draft = await h.workforce.draftRequisition(assistant, standingDraft())
     await expect(h.workforce.decide(draft.id, 'approved', owner, undefined, 1)).rejects.toBeInstanceOf(StaleApproval)
   })

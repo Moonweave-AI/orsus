@@ -23,7 +23,7 @@
 | `offboarding` | `archived` |
 | `archived` | `assembly`（重新招募） |
 
-需求单使用前三行。`WorkforceRecord` 从 `assembly` 开始，并保存 `history`：每次转换一条记录，含 `from`、`to`、时间、操作者以及授权它的收件箱条目，其间穿插 `review` 条目。
+需求单使用前三行。`WorkforceRecord` 从 `assembly` 开始，并保存 `history`：每次转换一条记录，含 `from`、`to`、时间、操作者以及授权它的收件箱条目，其间穿插 `review` 条目。可选的 `roleId` 标识组装时匹配的注册表角色；`role-removed` 要求注册表中已无该 ID，无 ID 的记录不能证明移除。
 
 ## 需求单
 
@@ -49,7 +49,7 @@
 
 ## 提供者接口
 
-`registerAssembler` 接受 `WorkforceAssembler`，它为获批需求单创建常驻成员，并重新组装已归档的成员。`registerOffboarder` 接受 `WorkforceOffboarder` 步骤，在离职获批后、`archived` 之前按顺序运行。`onTransition` 报告每次已提交的转换。
+`registerAssembler` 接受 `WorkforceAssembler`，它在组装意图提交后为获批需求单创建常驻成员。复聘先提交 `assembly` 并消耗批准，再重新组装。两个回调都必须容忍失败或重启后的重复调用；记录仍为归档状态时，重新组装不得恢复权限。恢复方式见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。`registerOffboarder` 接受 `WorkforceOffboarder` 步骤，在离职获批后、`archived` 之前按顺序运行。`onTransition` 报告每次已提交的转换。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -111,7 +111,7 @@ reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft): Pr
 decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, note: string | undefined, expectedRevision: number, ): Promise<Requisition>
 
 /**
- * Provision the resident of an approved requisition and open its record in `assembly`.
+ * Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart.
  * @param id - approved requisition.
  * @returns the new record.
  * @throws RequisitionNotFound when no requisition has that id.
@@ -123,11 +123,12 @@ decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, not
 assemble(id: RequisitionId): Promise<WorkforceRecord>
 
 /**
- * Move an assembled resident to `probation`.
+ * Move an assembled resident to `probation` after any pending rehire completes.
  * @param residentId - resident in `assembly`.
  * @returns the updated record.
  * @throws WorkforceRecordNotFound when the resident has no record.
  * @throws IllegalWorkforceTransition when the resident is not in `assembly`.
+ * @throws WorkforceInvalid when rehire provisioning is still pending.
  */
 startProbation(residentId: ResidentId): Promise<WorkforceRecord>
 
@@ -232,7 +233,7 @@ resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>
 proposeRehire(residentId: ResidentId, detail: string, by: MemberRef): Promise<WorkforceProposal>
 
 /**
- * Execute an approved rehire: reassemble and move to `assembly`.
+ * Commit `assembly` and consume approval before reassembling. Repeat with the same approval to resume a failed rehire.
  * @param residentId - archived resident.
  * @param approval - the owner's approval of the rehire proposal.
  * @returns the record in `assembly`.
