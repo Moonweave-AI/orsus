@@ -119,7 +119,7 @@ content_json: "<content>"
 
 #### Token effect
 
-The frame is one user message on the recipient thread. Provider tokens from that turn are added to the bus thread. A later envelope on the same session binds the next turn, not a leftover open turn. Crossing the thread budget freezes later sends.
+The frame is one user message on the recipient thread. Provider tokens from that turn are added to the bus thread. The first envelope observed in an open turn pays for that whole turn; an envelope that arrives while a turn is open and already paid for, or between turns, pays from the next turn. Crossing the thread budget freezes later sends.
 
 #### KV Cache effect
 

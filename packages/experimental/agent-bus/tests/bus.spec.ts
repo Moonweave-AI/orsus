@@ -448,6 +448,10 @@ describe('agent bus', () => {
     expect(extra.state).toBe('open')
     const again = await harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content: 'again', threadId: other.id })
     await harness.bus.freeze(other.id, 'hold', harness.human)
+    await harness.bus.observe({ id: session }, {
+      type: 'user/message', seq: SessionSeq(84), time: 84, surfaceOp: 'append',
+      data: createUserMessage({ content: [{ type: 'text', text: 'reset' }], source: { kind: 'user' } }),
+    })
     await cause(harness.bus, session, again.envelope, 3)
     await harness.bus.observe({ id: session }, assistant(3, 0, 9, { inputTokens: 1, outputTokens: 1, totalTokens: 9 }))
     expect(harness.bus.thread(other.id)).toMatchObject({ state: 'frozen', frozenReason: 'hold', tokensUsed: 9 })
@@ -467,13 +471,126 @@ describe('agent bus', () => {
     const second = await harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content: 'two', threadId: thread.id })
     await harness.bus.observe({ id: session }, busUser(second.envelope, 4))
     await harness.bus.observe({ id: session }, assistant(1, 1, 5, { inputTokens: 9, outputTokens: 0, totalTokens: 9 }))
-    expect(harness.bus.thread(thread.id)?.tokensUsed).toBe(2)
+    expect(harness.bus.thread(thread.id)?.tokensUsed).toBe(11)
     await harness.bus.observe({ id: session }, turnStart(2, 6))
     await harness.bus.observe({ id: session }, assistant(2, 0, 7, { inputTokens: 2, outputTokens: 2, totalTokens: 4 }))
-    expect(harness.bus.thread(thread.id)).toMatchObject({ state: 'frozen', tokensUsed: 6, frozenReason: 'budget' })
+    expect(harness.bus.thread(thread.id)).toMatchObject({ state: 'frozen', tokensUsed: 15, frozenReason: 'budget' })
     const envelopes = harness.bus.read(thread.id, harness.agentA).envelopes
-    expect(envelopes[0]?.delivery.charges).toEqual([{ sessionId: session, turn: 1, step: 0, tokens: 2 }])
+    expect(envelopes[0]?.delivery.charges).toEqual([
+      { sessionId: session, turn: 1, step: 0, tokens: 2 },
+      { sessionId: session, turn: 1, step: 1, tokens: 9 },
+    ])
     expect(envelopes[1]?.delivery.charges).toEqual([{ sessionId: session, turn: 2, step: 0, tokens: 4 }])
+  })
+
+  it('does not carry a closed turn onto a third envelope that arrives before turn/start', async () => {
+    const harness = await setup({ config: { perThreadTokenBudget: 1000 } })
+    const thread = await harness.bus.openThread(harness.agentA, {
+      topic: 'third', participants: [harness.agentA, harness.agentB], budgetRef: 'budget',
+    })
+    const send = (content: string) => harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content, threadId: thread.id })
+    const session = sessionOf(harness.agentB.resident)
+    const first = await send('one')
+    await harness.bus.observe({ id: session }, busUser(first.envelope, 1))
+    await harness.bus.observe({ id: session }, turnStart(1, 2))
+    await harness.bus.observe({ id: session }, { type: 'turn/end', seq: SessionSeq(3), time: 3, data: { turn: 1, reason: { kind: 'completed' } } })
+    const second = await send('two')
+    await harness.bus.observe({ id: session }, busUser(second.envelope, 4))
+    const third = await send('three')
+    await harness.bus.observe({ id: session }, busUser(third.envelope, 5))
+    await harness.bus.observe({ id: session }, turnStart(2, 6))
+    await harness.bus.observe({ id: session }, assistant(2, 0, 7, { inputTokens: 1, outputTokens: 1, totalTokens: 5 }))
+    expect(harness.bus.read(thread.id, harness.agentA).envelopes.map(envelope => envelope.delivery.charges)).toEqual([
+      [], [], [{ sessionId: session, turn: 2, step: 0, tokens: 5 }],
+    ])
+  })
+
+  it('charges the first envelope after a turn that was not caused by the bus', async () => {
+    const harness = await setup({ config: { perThreadTokenBudget: 1000 } })
+    const thread = await harness.bus.openThread(harness.agentA, {
+      topic: 'human first', participants: [harness.agentA, harness.agentB], budgetRef: 'budget',
+    })
+    const session = sessionOf(harness.agentB.resident)
+    await harness.bus.observe({ id: session }, turnStart(1, 1))
+    await harness.bus.observe({ id: session }, {
+      type: 'user/message', seq: SessionSeq(2), time: 2, surfaceOp: 'append',
+      data: createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } }),
+    })
+    await harness.bus.observe({ id: session }, { type: 'turn/end', seq: SessionSeq(3), time: 3, data: { turn: 1, reason: { kind: 'completed' } } })
+    const sent = await harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content: 'work', threadId: thread.id })
+    await harness.bus.observe({ id: session }, busUser(sent.envelope, 4))
+    await harness.bus.observe({ id: session }, turnStart(2, 5))
+    await harness.bus.observe({ id: session }, assistant(2, 0, 6, { inputTokens: 1, outputTokens: 1, totalTokens: 7 }))
+    expect(harness.bus.thread(thread.id)?.tokensUsed).toBe(7)
+  })
+
+  it('charges the open turn in the runtime order and defers a mid-turn second envelope', async () => {
+    const harness = await setup({ config: { perThreadTokenBudget: 1000 } })
+    const thread = await harness.bus.openThread(harness.agentA, {
+      topic: 'runtime order', participants: [harness.agentA, harness.agentB], budgetRef: 'budget',
+    })
+    const send = (content: string) => harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content, threadId: thread.id })
+    const session = sessionOf(harness.agentB.resident)
+    const first = await send('one')
+    await harness.bus.observe({ id: session }, turnStart(1, 1))
+    await harness.bus.observe({ id: session }, busUser(first.envelope, 2))
+    await harness.bus.observe({ id: session }, assistant(1, 0, 3, { inputTokens: 1, outputTokens: 1, totalTokens: 2 }))
+    const second = await send('two')
+    await harness.bus.observe({ id: session }, busUser(second.envelope, 4))
+    await harness.bus.observe({ id: session }, assistant(1, 1, 5, { inputTokens: 1, outputTokens: 1, totalTokens: 3 }))
+    expect(harness.bus.read(thread.id, harness.agentA).envelopes.map(envelope => envelope.delivery.charges)).toEqual([
+      [{ sessionId: session, turn: 1, step: 0, tokens: 2 }, { sessionId: session, turn: 1, step: 1, tokens: 3 }], [],
+    ])
+    await harness.bus.observe({ id: session }, { type: 'turn/end', seq: SessionSeq(6), time: 6, data: { turn: 1, reason: { kind: 'completed' } } })
+    await harness.bus.observe({ id: session }, turnStart(2, 7))
+    await harness.bus.observe({ id: session }, assistant(2, 0, 8, { inputTokens: 1, outputTokens: 1, totalTokens: 4 }))
+    expect(harness.bus.read(thread.id, harness.agentA).envelopes[1]?.delivery.charges)
+      .toEqual([{ sessionId: session, turn: 2, step: 0, tokens: 4 }])
+  })
+
+  it('keeps the open turn charged to its first envelope across several mid-turn envelopes and later turns', async () => {
+    const harness = await setup({ config: { perThreadTokenBudget: 1000 } })
+    const thread = await harness.bus.openThread(harness.agentA, {
+      topic: 'many', participants: [harness.agentA, harness.agentB], budgetRef: 'budget',
+    })
+    const send = (content: string) => harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content, threadId: thread.id })
+    const session = sessionOf(harness.agentB.resident)
+    const end = (turn: number, seq: number): SessionEvent => ({
+      type: 'turn/end', seq: SessionSeq(seq), time: seq, data: { turn, reason: { kind: 'completed' } },
+    })
+    const [one, two, three, four] = [await send('1'), await send('2'), await send('3'), await send('4')]
+    await harness.bus.observe({ id: session }, turnStart(1, 1))
+    await harness.bus.observe({ id: session }, busUser(one.envelope, 2))
+    await harness.bus.observe({ id: session }, busUser(two.envelope, 3))
+    await harness.bus.observe({ id: session }, busUser(three.envelope, 4))
+    await harness.bus.observe({ id: session }, assistant(1, 0, 5, { inputTokens: 1, outputTokens: 1, totalTokens: 2 }))
+    await harness.bus.observe({ id: session }, { type: 'step/end', seq: SessionSeq(6), time: 6, data: { turn: 1, step: 0 } })
+    await harness.bus.observe({ id: session }, end(1, 7))
+    await harness.bus.observe({ id: session }, turnStart(2, 8))
+    await harness.bus.observe({ id: session }, assistant(2, 0, 9, { inputTokens: 1, outputTokens: 1, totalTokens: 3 }))
+    await harness.bus.observe({ id: session }, end(2, 10))
+    await harness.bus.observe({ id: session }, turnStart(3, 11))
+    await harness.bus.observe({ id: session }, busUser(four.envelope, 12))
+    await harness.bus.observe({ id: session }, assistant(3, 0, 13, { inputTokens: 1, outputTokens: 1, totalTokens: 4 }))
+    expect(harness.bus.read(thread.id, harness.agentA).envelopes.map(envelope => envelope.delivery.charges)).toEqual([
+      [{ sessionId: session, turn: 1, step: 0, tokens: 2 }],
+      [],
+      [{ sessionId: session, turn: 2, step: 0, tokens: 3 }],
+      [{ sessionId: session, turn: 3, step: 0, tokens: 4 }],
+    ])
+  })
+
+  it('drops a charge for an envelope that is no longer stored', async () => {
+    const harness = await setup({ config: { perThreadTokenBudget: 1000 } })
+    const thread = await harness.bus.openThread(harness.agentA, {
+      topic: 'missing', participants: [harness.agentA, harness.agentB], budgetRef: 'budget',
+    })
+    const sent = await harness.bus.send(harness.agentA, { to: harness.agentB, act: 'request', content: 'x', threadId: thread.id })
+    const session = sessionOf(harness.agentB.resident)
+    await harness.bus.observe({ id: session }, turnStart(1, 1))
+    await harness.bus.observe({ id: session }, busUser({ ...sent.envelope, id: EnvelopeId('env-missing') }, 2))
+    await harness.bus.observe({ id: session }, assistant(1, 0, 3, { inputTokens: 1, outputTokens: 1, totalTokens: 5 }))
+    expect(harness.bus.thread(thread.id)?.tokensUsed).toBe(0)
   })
 
   it('ignores a cause that does not address the sender and rejects a mismatched thread', async () => {

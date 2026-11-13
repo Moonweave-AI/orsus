@@ -29,6 +29,8 @@ interface OpenCause {
   envelopeId: string
   threadId: string
   turn: number | undefined
+  /** Envelope that keeps the open turn's charge after a later envelope replaced this cause mid-turn. */
+  turnOwner?: { envelopeId: string; threadId: string; turn: number }
 }
 
 type ThreadDomain = Domain<typeof busThreadDomainSpec>
@@ -43,6 +45,7 @@ export class AgentBus implements AgentBusService {
   private readonly listeners = new Set<BusEnvelopeListener>()
   private readonly causes = new Map<string, OpenCause>()
   private readonly openTurn = new Map<string, number>()
+  private readonly turnsOpen = new Set<string>()
 
   /**
    * @param threadDomain - open `bus_thread` domain.
@@ -217,17 +220,27 @@ export class AgentBus implements AgentBusService {
     if (this.stopped) return
     if (event.type === 'turn/start') {
       this.openTurn.set(session.id, event.data.turn)
+      this.turnsOpen.add(session.id)
       const cause = this.causes.get(session.id)
       if (cause !== undefined && cause.turn === undefined) this.causes.set(session.id, { ...cause, turn: event.data.turn })
+      return
+    }
+    if (event.type === 'turn/end') {
+      this.turnsOpen.delete(session.id)
       return
     }
     if (event.type === 'user/message') {
       const source = event.data.source
       if (source.kind === 'bus_envelope') {
+        const previous = this.causes.get(session.id)
+        const open = this.turnsOpen.has(session.id) ? this.openTurn.get(session.id) : undefined
+        const turn = bindCauseTurn(open, previous)
+        const owner = open === undefined ? undefined : turnOwnerOf(previous, open)
         this.causes.set(session.id, {
           envelopeId: source.envelopeId,
           threadId: source.threadId,
-          turn: bindCauseTurn(this.openTurn.get(session.id), this.causes.get(session.id)),
+          turn,
+          ...turn === undefined && owner !== undefined ? { turnOwner: owner } : {},
         })
       } else {
         this.causes.delete(session.id)
@@ -237,8 +250,12 @@ export class AgentBus implements AgentBusService {
     if (event.type !== 'assistant/message') return
     const cause = this.causes.get(session.id)
     const usage = event.data.usage
-    if (cause === undefined || cause.turn !== event.data.turn || usage === undefined) return
-    await this.charge(cause.threadId, cause.envelopeId, session.id, event.data.turn, event.data.step, billableTokens(usage))
+    if (cause === undefined || usage === undefined) return
+    const payer = cause.turn === event.data.turn
+      ? cause
+      : cause.turnOwner?.turn === event.data.turn ? cause.turnOwner : undefined
+    if (payer === undefined) return
+    await this.charge(payer.threadId, payer.envelopeId, session.id, event.data.turn, event.data.step, billableTokens(usage))
   }
 
   private assertRunning(): void {
@@ -520,15 +537,33 @@ export class AgentBus implements AgentBusService {
 }
 
 /**
- * Bind a new envelope to an already-open turn only when that turn is not already
- * charged to a previous envelope. A leftover open turn waits for the next `turn/start`.
- * @param openTurn - current session turn from the last `turn/start`, if any.
- * @param previous - cause already bound on this session, if any.
- * @returns the turn to charge, or `undefined` until the next `turn/start`.
+ * Bind a new envelope to the open turn when that turn has no charged cause yet.
+ * The agent loop appends `turn/start`, then the step's `user/message` events, then `turn/end`
+ * (`packages/core/agent-loop/src/agent.ts`, `turn()` and `step()`), so a bus message observed
+ * between `turn/end` and the next `turn/start` belongs to no open turn and waits for that
+ * `turn/start`. An envelope observed before `turn/start` is bound by the `turn/start` handler.
+ * Both orders charge the same turn.
+ * @param openTurn - turn opened by `turn/start` and not yet ended, or `undefined` when no turn is open.
+ * @param previous - cause already recorded on this session, if any.
+ * @returns the turn to charge now, or `undefined` until the next `turn/start`.
  */
 function bindCauseTurn(openTurn: number | undefined, previous: OpenCause | undefined): number | undefined {
-  if (previous !== undefined && previous.turn === openTurn) return undefined
+  if (openTurn === undefined) return undefined
+  if (previous === undefined) return openTurn
+  if (previous.turn === undefined || previous.turn === openTurn) return undefined
   return openTurn
+}
+
+/**
+ * Find the envelope that already pays for the open turn, so a mid-turn envelope does not drop that charge.
+ * @param previous - cause recorded before the new envelope, if any.
+ * @param openTurn - turn that is open now.
+ * @returns the paying envelope, or `undefined` when the open turn has none.
+ */
+function turnOwnerOf(previous: OpenCause | undefined, openTurn: number): OpenCause['turnOwner'] {
+  if (previous === undefined) return undefined
+  if (previous.turn === openTurn) return { envelopeId: previous.envelopeId, threadId: previous.threadId, turn: openTurn }
+  return previous.turnOwner?.turn === openTurn ? previous.turnOwner : undefined
 }
 
 /**
