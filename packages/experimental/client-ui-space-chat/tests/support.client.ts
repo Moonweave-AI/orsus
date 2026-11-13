@@ -1,0 +1,85 @@
+/** Shared fixtures and a scripted Remote port for the chat page specs. */
+import { vi } from 'vitest'
+import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { SpaceChatPort } from '../src/chat/port.ts'
+import type {
+  ChatCardView, ChatChannelList, ChatChannelView, ChatMemberView, ChatMessageView, ChatTimeline,
+} from '../src/chat/types.ts'
+
+/** A patch whose `undefined` values remove the default field. */
+type Patch<T> = { [K in keyof T]?: T[K] | undefined }
+
+function withoutUndefined<T extends object>(value: Patch<T>): T {
+  return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as T
+}
+
+export const GENERATED_AT = 1_700_000_000_000
+export const VIEWER = 'principal-me'
+
+export const ME: ChatMemberView = { kind: 'human', id: VIEWER, name: 'Mika' }
+export const ANALYST: ChatMemberView = { kind: 'agent', id: 'res-analyst', name: 'Analyst' }
+export const BUILDER: ChatMemberView = { kind: 'agent', id: 'res-builder', name: 'Builder' }
+
+export function channel(patch: Patch<ChatChannelView> = {}): ChatChannelView {
+  return withoutUndefined<ChatChannelView>({
+    id: 'chan-1',
+    name: 'Product engineering',
+    scopeKind: 'space',
+    members: [ME, ANALYST, BUILDER],
+    projection: true,
+    canConvert: true,
+    ...patch,
+  })
+}
+
+export function card(patch: Patch<ChatCardView> = {}): ChatCardView {
+  return withoutUndefined<ChatCardView>({ act: 'cfp', to: 'Product engineering', threadId: 'thread-1', threadState: 'open', ...patch })
+}
+
+export function message(patch: Patch<ChatMessageView> = {}): ChatMessageView {
+  return withoutUndefined<ChatMessageView>({
+    id: 'msg-1',
+    author: ANALYST,
+    content: 'Plain text',
+    createdAt: GENERATED_AT - 60_000,
+    refs: [],
+    ...patch,
+  })
+}
+
+export function list(patch: Partial<ChatChannelList> = {}): ChatChannelList {
+  return { generatedAt: GENERATED_AT, viewerId: VIEWER, channels: [channel()], ...patch }
+}
+
+export function timeline(patch: Partial<ChatTimeline> = {}): ChatTimeline {
+  return { generatedAt: GENERATED_AT, channel: channel(), messages: [message()], truncated: false, ...patch }
+}
+
+export function ok<T>(value: T): RemoteResult<T> {
+  return { ok: true, value }
+}
+
+export function fail(error: RemoteFailure): RemoteResult<never> {
+  return { ok: false, error }
+}
+
+export const unauthenticated = (): RemoteResult<never> => fail(new RemoteError('space-chat/unauthenticated', 'sign in', { reason: 'no peer' }))
+export const invalid = (): RemoteResult<never> => fail(new RemoteError('space-chat/invalid-request', 'bad', { reason: 'content' }))
+export const rejected = (code: string, source: 'chat' | 'bus' = 'chat'): RemoteResult<never> =>
+  fail(new RemoteError('space-chat/rejected', 'refused', { source, code }))
+export const internal = (): RemoteResult<never> => fail(new RemoteError('gateway/internal', 'boom', {}))
+
+type Port = { [K in keyof SpaceChatPort]: ReturnType<typeof vi.fn<SpaceChatPort[K]>> }
+
+/** A port whose methods are spies; an override replaces the default answer and stays a spy. */
+export function port(patch: Partial<SpaceChatPort> = {}): Port {
+  return {
+    listChannels: vi.fn<SpaceChatPort['listChannels']>(patch.listChannels ?? (() => Promise.resolve(ok(list())))),
+    getTimeline: vi.fn<SpaceChatPort['getTimeline']>(patch.getTimeline ?? (() => Promise.resolve(ok(timeline())))),
+    post: vi.fn<SpaceChatPort['post']>(patch.post ?? (() => Promise.resolve(ok({ message: message({ id: 'msg-new', author: ME, content: 'hi' }), deliveries: [] })))),
+    convertToTask: vi.fn<SpaceChatPort['convertToTask']>(patch.convertToTask ?? (() => Promise.resolve(ok({ taskId: 'task-1', backlink: 'written' as const })))),
+    reassign: vi.fn<SpaceChatPort['reassign']>(patch.reassign ?? (() => Promise.resolve(ok({ taskWrite: 'not-linked' as const })))),
+    freeze: vi.fn<SpaceChatPort['freeze']>(patch.freeze ?? (() => Promise.resolve(ok({ threadId: 'thread-1', threadState: 'frozen' as const })))),
+    escalate: vi.fn<SpaceChatPort['escalate']>(patch.escalate ?? (() => Promise.resolve(ok({ threadId: 'thread-1', threadState: 'open' as const, target: 'Lead' })))),
+  }
+}

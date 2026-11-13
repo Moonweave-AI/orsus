@@ -23,6 +23,13 @@ export const spacePeerUnaryEndpoints = [
   'planner/getView',
   'planner/place',
   'orgChart/getChart',
+  'chatPage/listChannels',
+  'chatPage/getTimeline',
+  'chatPage/post',
+  'chatPage/convertToTask',
+  'chatPage/reassign',
+  'chatPage/freeze',
+  'chatPage/escalate',
 ] as const
 
 /** Maximum query size measured in UTF-16 code units. */

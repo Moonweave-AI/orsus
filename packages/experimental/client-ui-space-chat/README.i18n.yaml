@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/client-ui-space-chat/README.md
+/:
+  en: ee53d92d95330daa
+  zh: c18a96dab3e1a7b1
+/moonweaveai-dsh-experimental-client-ui-space-chat:
+  en: aa5c4404465b0eb6
+  zh: 0e7f408194331aa5
+/moonweaveai-dsh-experimental-client-ui-space-chat/summary:
+  en: f198d50036cbda0c
+  zh: d0b346eb397f8066
+/moonweaveai-dsh-experimental-client-ui-space-chat/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package:
+  en: 17c55988dc0522e7
+  zh: e3ab81f8bace2bde
+/moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/what-the-page-must-supply:
+  en: eb2172a0deae38ce
+  zh: 190cb0b2b8da9fe4
+/moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/configuration:
+  en: 181871ed6681c65b
+  zh: b36832c56d21fbcc
+/moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/remote-routes:
+  en: de56c2c4bfdccb40
+  zh: 7351203d457e853f
+/moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/what-the-page-shows:
+  en: 6ab00e1da052688c
+  zh: f796a84ce628443b
+/moonweaveai-dsh-experimental-client-ui-space-chat/understand-the-implementation:
+  en: 8a31f2df80bfd7f8
+  zh: b72d63effd218a6a
+/moonweaveai-dsh-experimental-client-ui-space-chat/further-exploration:
+  en: 3e0bd087741a3032
+  zh: 7e79aba5e0ac471c
+/moonweaveai-dsh-experimental-client-ui-space-chat/model-experience:
+  en: a6e71064a8e95e6a
+  zh: 235f8059c035937b
+/moonweaveai-dsh-experimental-client-ui-space-chat/model-experience/kv-cache-effect:
+  en: 4f0eadf94828e66e
+  zh: 4f8a6ec170ebbfb6
+/moonweaveai-dsh-experimental-client-ui-space-chat/known-limitations-and-deferred-work:
+  en: 2a86f01b8e8e5efc
+  zh: 54e6c1e9fd1dba84
+/moonweaveai-dsh-experimental-client-ui-space-chat/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

@@ -1,0 +1,424 @@
+// @vitest-environment jsdom
+/** Chat page: channel list, selection, narrow panes, thread loading, posting, and failures. */
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { SpaceChat } from '../src/chat/SpaceChat.tsx'
+import { en, zh } from '../src/chat/locales.ts'
+import { formatTime } from '../src/chat/model.ts'
+import type { ChatDeliveryView, ChatTimeline } from '../src/chat/types.ts'
+import {
+  ANALYST, BUILDER, GENERATED_AT, ME, card, channel, internal, list, message, ok, port, rejected, timeline, unauthenticated,
+} from './support.client.ts'
+
+afterEach(cleanup)
+
+type Port = ReturnType<typeof port>
+
+async function open(scripted: Port, locale: typeof en | typeof zh = en) {
+  const rendered = render(<SpaceChat port={scripted} t={makeTranslate(locale)} />)
+  await screen.findByRole('heading', { level: 1 })
+  return rendered
+}
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined
+  let reject: (reason: unknown) => void = () => undefined
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail })
+  return { promise, resolve, reject }
+}
+
+const messageText = (text: string) => screen.getByText(text)
+
+describe('channels', () => {
+  it('shows a spinner first, then the title, every channel as a row, and the selected thread', async () => {
+    const pending = deferred<RemoteResult<ReturnType<typeof list>>>()
+    const scripted = port({ listChannels: () => pending.promise })
+    render(<SpaceChat port={scripted} t={makeTranslate(en)} />)
+    expect(screen.getByRole('status', { name: en['page.loading'] })).toBeTruthy()
+    const other = channel({ id: 'chan-2', name: 'Knowledge', scopeKind: 'project', projection: false, canConvert: false, members: [ME] })
+    pending.resolve(ok(list({ channels: [channel(), other] })))
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en['panel'])
+    const open = screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Product engineering') })
+    expect(open.getAttribute('aria-current')).toBe('true')
+    expect(within(open).getByText(en['channel.projection'])).toBeTruthy()
+    expect(within(open).getByText(en['channel.scope.space'])).toBeTruthy()
+    expect(within(open).getByText(en['channel.members'].replace('{count}', '3'))).toBeTruthy()
+    const second = screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Knowledge') })
+    expect(second.getAttribute('aria-current')).toBeNull()
+    expect(within(second).queryByText(en['channel.projection'])).toBeNull()
+    expect(within(second).getByText(en['channel.scope.project'])).toBeTruthy()
+    await screen.findByText('Plain text')
+    expect(scripted.getTimeline).toHaveBeenCalledWith({ channelId: 'chan-1' }, expect.any(AbortSignal))
+  })
+
+  it('opens another channel, loads its own timeline, and moves between the list and the thread panes', async () => {
+    const other = channel({ id: 'chan-2', name: 'Knowledge' })
+    const scripted = port({
+      listChannels: () => Promise.resolve(ok(list({ channels: [channel(), other] }))),
+      getTimeline: request => Promise.resolve(ok(request.channelId === 'chan-2'
+        ? timeline({ channel: other, messages: [message({ id: 'k1', content: 'Library note' })] })
+        : timeline())),
+    })
+    const { container } = await open(scripted)
+    const page = container.querySelector('article') as HTMLElement
+    expect(page.getAttribute('data-pane')).toBe('list')
+    fireEvent.click(screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Knowledge') }))
+    expect(page.getAttribute('data-pane')).toBe('thread')
+    await screen.findByText('Library note')
+    expect(screen.queryByText('Plain text')).toBeNull()
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Knowledge')
+    fireEvent.click(screen.getByRole('button', { name: en['thread.back'] }))
+    expect(page.getAttribute('data-pane')).toBe('list')
+  })
+
+  it('says so when the member belongs to no channel', async () => {
+    await open(port({ listChannels: () => Promise.resolve(ok(list({ channels: [] }))) }))
+    expect(screen.getByText(en['page.empty'])).toBeTruthy()
+  })
+
+  it('shows localized Chinese copy', async () => {
+    await open(port(), zh)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(zh['panel'])
+  })
+})
+
+describe('loading failures', () => {
+  it('asks an unauthenticated member to sign in and recovers on Retry', async () => {
+    let attempts = 0
+    const scripted = port({ listChannels: () => Promise.resolve(++attempts === 1 ? unauthenticated() : ok(list())) })
+    render(<SpaceChat port={scripted} t={makeTranslate(en)} />)
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.unauthenticated'])
+    fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
+    await screen.findByRole('heading', { level: 1 })
+    expect(scripted.listChannels).toHaveBeenCalledTimes(2)
+  })
+
+  it('words a thrown call generically, disables Retry while it reloads, and keeps failing visibly', async () => {
+    const retry = deferred<RemoteResult<ReturnType<typeof list>>>()
+    let attempts = 0
+    const scripted = port({ listChannels: () => ++attempts === 1 ? Promise.reject(new Error('offline')) : retry.promise })
+    render(<SpaceChat port={scripted} t={makeTranslate(en)} />)
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: en['page.retry'] }).disabled).toBe(true) })
+    retry.resolve(internal())
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: en['page.retry'] }).disabled).toBe(false) })
+    expect(screen.getByRole('alert').textContent).toBe(en['error.generic'])
+  })
+
+  it('keeps the channels and shows the reason when a refresh fails, then recovers', async () => {
+    let attempts = 0
+    const scripted = port({
+      listChannels: () => Promise.resolve(++attempts === 2 ? rejected('not-member') : ok(list())),
+    })
+    await open(scripted)
+    await screen.findByText('Plain text')
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    const alert = await screen.findByText(en['reject.not-member'])
+    expect(alert.getAttribute('role')).toBe('alert')
+    expect(screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Product engineering') })).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: en['page.retry'] })[0] as HTMLElement)
+    await waitFor(() => { expect(screen.queryByText(en['reject.not-member'])).toBeNull() })
+  })
+
+  it('drops late answers after the page unmounts', async () => {
+    const slow = deferred<RemoteResult<ReturnType<typeof list>>>()
+    const first = render(<SpaceChat port={port({ listChannels: () => slow.promise })} t={makeTranslate(en)} />)
+    first.unmount()
+    slow.resolve(ok(list()))
+    const broken = deferred<RemoteResult<ReturnType<typeof list>>>()
+    const second = render(<SpaceChat port={port({ listChannels: () => broken.promise })} t={makeTranslate(en)} />)
+    second.unmount()
+    broken.reject(new Error('late'))
+    await Promise.resolve()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('thread', () => {
+  it('shows a spinner while loading and a retryable failure for the first load', async () => {
+    const slow = deferred<RemoteResult<ChatTimeline>>()
+    let attempts = 0
+    const scripted = port({ getTimeline: () => ++attempts === 1 ? slow.promise : Promise.resolve(ok(timeline())) })
+    await open(scripted)
+    expect(screen.getByRole('status', { name: en['thread.loading'] })).toBeTruthy()
+    slow.resolve(rejected('channel-not-found'))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['reject.channel-not-found'])
+    fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
+    await screen.findByText('Plain text')
+  })
+
+  it('words a thrown timeline call generically', async () => {
+    await open(port({ getTimeline: () => Promise.reject(new Error('offline')) }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+  })
+
+  it('shows messages with bylines, mentions, references, the empty copy, and the truncation hint', async () => {
+    const scripted = port({
+      getTimeline: () => Promise.resolve(ok(timeline({
+        truncated: true,
+        messages: [
+          message({ id: 'a', content: 'ping @agent:res-builder now', refs: [{ kind: 'page', id: 'p9' }] }),
+          message({ id: 'b', author: ME, content: 'mine', editedAt: GENERATED_AT, taskId: 'task-1', refs: [{ kind: 'task', id: 'task-1' }] }),
+          message({ id: 'c', author: { kind: 'human', id: 'ada', name: 'Ada' }, content: 'from ada' }),
+        ],
+      }))),
+    })
+    await open(scripted)
+    await screen.findByText('mine')
+    expect(screen.getByText('@Builder').tagName).toBe('SPAN')
+    expect(screen.getByText(en['thread.truncated'].replace('{count}', '3'))).toBeTruthy()
+    expect(screen.getByText(en['message.you'])).toBeTruthy()
+    expect(screen.getByText('Ada')).toBeTruthy()
+    expect(screen.getByText(en['message.edited'])).toBeTruthy()
+    expect(screen.getByText(en['card.ref.page'].replace('{id}', 'p9'))).toBeTruthy()
+    expect(screen.getByText(en['card.ref.task'].replace('{id}', 'task-1'))).toBeTruthy()
+    expect(screen.getAllByText(formatTime(GENERATED_AT - 60_000, GENERATED_AT)).length).toBeGreaterThan(0)
+    expect(screen.getByRole('log', { name: en['thread.log'].replace('{name}', 'Product engineering') })).toBeTruthy()
+  })
+
+  it('shows the empty thread copy', async () => {
+    await open(port({ getTimeline: () => Promise.resolve(ok(timeline({ messages: [] }))) }))
+    expect(await screen.findByText(en['thread.empty'])).toBeTruthy()
+  })
+
+  it('keeps the messages and shows the reason when a reload fails, then recovers', async () => {
+    let attempts = 0
+    const scripted = port({ getTimeline: () => Promise.resolve(++attempts === 2 ? internal() : ok(timeline())) })
+    await open(scripted)
+    await screen.findByText('Plain text')
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    await waitFor(() => { expect(scripted.getTimeline).toHaveBeenCalledTimes(1) })
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'x' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    await waitFor(() => { expect(scripted.getTimeline).toHaveBeenCalledTimes(2) })
+    expect(await screen.findByText(en['error.generic'])).toBeTruthy()
+    expect(messageText('Plain text')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: en['page.retry'] })[0] as HTMLElement)
+    await waitFor(() => { expect(screen.queryByText(en['error.generic'])).toBeNull() })
+  })
+
+  it('drops late timelines after the channel changes or the page unmounts', async () => {
+    const slow = deferred<RemoteResult<ChatTimeline>>()
+    const scripted = port({ getTimeline: () => slow.promise })
+    const { unmount } = await open(scripted)
+    unmount()
+    slow.resolve(ok(timeline()))
+    const broken = deferred<RemoteResult<ChatTimeline>>()
+    const second = await open(port({ getTimeline: () => broken.promise }))
+    second.unmount()
+    broken.reject(new Error('late'))
+    await Promise.resolve()
+    expect(screen.queryByText('Plain text')).toBeNull()
+  })
+})
+
+describe('posting', () => {
+  const delivered: ChatDeliveryView = { status: 'delivered', resident: ANALYST, mode: 'followup' }
+  const failed: ChatDeliveryView = { status: 'failed', resident: { kind: 'agent', id: 'res-other', name: 'Other' }, phase: 'deliver', outcome: 'unknown', message: 'steer threw' }
+  const skipped: ChatDeliveryView = { status: 'skipped', resident: BUILDER, reason: 'paused', detail: 'duty paused' }
+
+  async function post(scripted: Port, text = 'hi @agent:res-analyst') {
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label']) as HTMLTextAreaElement
+    fireEvent.change(area, { target: { value: text } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    return area
+  }
+
+  it('posts, reloads, clears the draft, and keeps every delivery result next to the message, failures as an alert', async () => {
+    const sent = message({ id: 'plain-1', author: ME, content: 'hi' })
+    let reads = 0
+    const scripted = port({
+      getTimeline: () => Promise.resolve(ok(timeline({ messages: ++reads === 1 ? [message()] : [message(), sent] }))),
+      post: () => Promise.resolve(ok({ message: sent, deliveries: [delivered, skipped, failed] })),
+    })
+    const area = await post(scripted)
+    expect(scripted.post).toHaveBeenCalledWith({ channelId: 'chan-1', content: 'hi @agent:res-analyst' })
+    const alert = await screen.findByRole('alert', { name: en['delivery.title'] })
+    expect(within(alert).getByText(en['delivery.summary'].replace('{delivered}', '1').replace('{skipped}', '1').replace('{failed}', '1'))).toBeTruthy()
+    expect(within(alert).getByText(`Analyst: delivered (${en['delivery.mode.followup']})`)).toBeTruthy()
+    expect(within(alert).getByText(/Builder: not delivered, paused duty paused/)).toBeTruthy()
+    const failure = within(alert).getByText(/Other: failed at the deliver step/)
+    expect(failure.textContent).toContain(en['delivery.outcome.unknown'])
+    expect(failure.textContent).toContain('steer threw')
+    expect(area.value).toBe('')
+    expect(scripted.getTimeline).toHaveBeenCalledTimes(2)
+    fireEvent.click(within(alert).getByRole('button', { name: en['delivery.dismiss'] }))
+    expect(screen.queryByRole('alert', { name: en['delivery.title'] })).toBeNull()
+  })
+
+  it('announces a clean delivery as a status and shows an unknown skip reason generically', async () => {
+    const odd: ChatDeliveryView = { status: 'skipped', resident: BUILDER, reason: 'novel' }
+    const scripted = port({
+      post: () => Promise.resolve(ok({ message: message({ id: 'plain-1', author: ME }), deliveries: [delivered, odd] })),
+      getTimeline: () => Promise.resolve(ok(timeline({ messages: [message({ id: 'plain-1', author: ME })] }))),
+    })
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'x' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    const status = await screen.findByRole('status', { name: en['delivery.title'] })
+    expect(within(status).getByText(/Builder: not delivered, skipped/)).toBeTruthy()
+  })
+
+  it('shows no delivery section when nobody was targeted', async () => {
+    const scripted = port()
+    await post(scripted, 'plain')
+    await waitFor(() => { expect(scripted.getTimeline).toHaveBeenCalledTimes(2) })
+    expect(screen.queryByRole('status', { name: en['delivery.title'] })).toBeNull()
+    expect(screen.queryByRole('alert', { name: en['delivery.title'] })).toBeNull()
+  })
+
+  it('keeps the draft and shows the refusal when the post is refused', async () => {
+    const scripted = port({ post: () => Promise.resolve(rejected('pair-rate', 'bus')) })
+    const area = await post(scripted)
+    expect((await screen.findByText(en['reject.pair-rate'])).getAttribute('role')).toBe('alert')
+    expect(area.value).toBe('hi @agent:res-analyst')
+  })
+
+  it('keeps the draft and words a thrown post generically', async () => {
+    const area = await post(port({ post: () => Promise.reject(new Error('offline')) }))
+    expect((await screen.findByText(en['error.generic'])).getAttribute('role')).toBe('alert')
+    expect(area.value).toBe('hi @agent:res-analyst')
+  })
+
+  it('does not reload when the page unmounts before the post finishes', async () => {
+    const slow = deferred<RemoteResult<{ message: ReturnType<typeof message>; deliveries: ChatDeliveryView[] }>>()
+    const scripted = port({ post: () => slow.promise })
+    const { unmount } = await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'x' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    unmount()
+    slow.resolve(ok({ message: message(), deliveries: [delivered] }))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(scripted.getTimeline).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('channel switches', () => {
+  const other = channel({ id: 'chan-2', name: 'Knowledge' })
+  const two = () => port({
+    listChannels: () => Promise.resolve(ok(list({ channels: [channel(), other] }))),
+    getTimeline: request => Promise.resolve(ok(request.channelId === 'chan-2' ? timeline({ channel: other, messages: [] }) : timeline())),
+  })
+  const failure: ChatDeliveryView = { status: 'failed', resident: ANALYST, phase: 'deliver', outcome: 'unknown', message: 'steer threw' }
+  const goto = (name: string): void => {
+    fireEvent.click(screen.getByRole('button', { name: en['channel.open'].replace('{name}', name) }))
+  }
+
+  it('keeps a failed delivery that resolves after the member left, marks the channel, and shows it on return', async () => {
+    const slow = deferred<RemoteResult<{ message: ReturnType<typeof message>; deliveries: ChatDeliveryView[] }>>()
+    const scripted = two()
+    scripted.post.mockImplementation(() => slow.promise)
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'hello' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    goto('Knowledge')
+    await screen.findByText(en['thread.empty'])
+    slow.resolve(ok({ message: message({ id: 'sent-1', author: ME, content: 'hello' }), deliveries: [failure] }))
+    const alert = await screen.findByText(en['notice.deliveryFailed'].replace('{name}', 'Product engineering'))
+    expect(alert.getAttribute('role')).toBe('alert')
+    expect(within(screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Product engineering') })).getByText(en['channel.deliveryBadge'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['notice.view'].replace('{name}', 'Product engineering') }))
+    await screen.findByText('Plain text')
+    expect(screen.queryByText(en['notice.deliveryFailed'].replace('{name}', 'Product engineering'))).toBeNull()
+  })
+
+  it('shows kept results under their message after returning and forgets them once dismissed', async () => {
+    const sent = message({ id: 'sent-1', author: ME, content: 'hello' })
+    const scripted = two()
+    scripted.post.mockResolvedValue(ok({ message: sent, deliveries: [failure] }))
+    scripted.getTimeline.mockImplementation(request => Promise.resolve(ok(request.channelId === 'chan-2'
+      ? timeline({ channel: other, messages: [] })
+      : timeline({ messages: [message(), sent] }))))
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'hello' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    await screen.findByRole('alert', { name: en['delivery.title'] })
+    goto('Knowledge')
+    await screen.findByText(en['thread.empty'])
+    goto('Product engineering')
+    fireEvent.click(await screen.findByRole('button', { name: en['delivery.dismiss'] }))
+    expect(screen.queryByRole('alert', { name: en['delivery.title'] })).toBeNull()
+    goto('Knowledge')
+    goto('Product engineering')
+    await screen.findByText('hello')
+    expect(screen.queryByRole('alert', { name: en['delivery.title'] })).toBeNull()
+  })
+
+  it('keeps each channel\'s draft across switches', async () => {
+    await open(two())
+    await screen.findByText('Plain text')
+    fireEvent.change(screen.getByLabelText(en['composer.label']), { target: { value: 'unsent' } })
+    goto('Knowledge')
+    await screen.findByText(en['thread.empty'])
+    expect(screen.getByLabelText<HTMLTextAreaElement>(en['composer.label']).value).toBe('')
+    goto('Product engineering')
+    await screen.findByText('Plain text')
+    expect(screen.getByLabelText<HTMLTextAreaElement>(en['composer.label']).value).toBe('unsent')
+  })
+
+  it('does not clear a draft the member changed while the post was pending', async () => {
+    const slow = deferred<RemoteResult<{ message: ReturnType<typeof message>; deliveries: ChatDeliveryView[] }>>()
+    const scripted = two()
+    scripted.post.mockImplementation(() => slow.promise)
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'first' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    goto('Knowledge')
+    await screen.findByText(en['thread.empty'])
+    goto('Product engineering')
+    await screen.findByText('Plain text')
+    fireEvent.change(screen.getByLabelText(en['composer.label']), { target: { value: 'second' } })
+    slow.resolve(ok({ message: message({ id: 'sent-1', author: ME }), deliveries: [] }))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(screen.getByLabelText<HTMLTextAreaElement>(en['composer.label']).value).toBe('second')
+  })
+})
+
+describe('structured cards', () => {
+  it('shows every card field and no action for a plain message of a channel that cannot convert', async () => {
+    const scripted = port({
+      getTimeline: () => Promise.resolve(ok(timeline({
+        channel: channel({ canConvert: false }),
+        messages: [
+          message({ id: 'plain' }),
+          message({ id: 'cfp', card: card({ act: 'cfp', priority: 'urgent', deadline: '2026-11-20' }) }),
+          message({ id: 'low', card: card({ act: 'inform', priority: 'low' }) }),
+          message({ id: 'norm', card: card({ act: 'award', priority: 'normal' }) }),
+          message({ id: 'froze', card: card({ act: 'escalate', threadState: 'frozen', frozenReason: 'loop' }) }),
+          message({ id: 'closed', card: card({ act: 'meeting', threadState: 'closed' }) }),
+        ],
+      }))),
+    })
+    await open(scripted)
+    await screen.findByText(en['card.act.cfp'])
+    expect(screen.getByText(en['card.priority.urgent'])).toBeTruthy()
+    expect(screen.getByText(en['card.priority.low'])).toBeTruthy()
+    expect(screen.queryByText(en['card.priority.normal'])).toBeNull()
+    expect(screen.getByText(en['card.deadline'].replace('{date}', '2026-11-20'))).toBeTruthy()
+    expect(screen.getByText(en['card.frozen'].replace('{reason}', 'loop'))).toBeTruthy()
+    expect(screen.getByText(en['card.locked'].replace('{state}', en['card.state.frozen']))).toBeTruthy()
+    expect(screen.getByText(en['card.locked'].replace('{state}', en['card.state.closed']))).toBeTruthy()
+    expect(screen.getAllByRole('group').length).toBe(5)
+    const frozenGroup = screen.getByRole('group', { name: en['action.group'].replace('{act}', en['card.act.escalate']) })
+    for (const button of within(frozenGroup).getAllByRole('button')) expect((button as HTMLButtonElement).disabled).toBe(true)
+  })
+})

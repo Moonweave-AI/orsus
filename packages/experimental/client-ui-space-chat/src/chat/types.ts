@@ -1,0 +1,248 @@
+/**
+ * Wire types of the `chatPage` Remote namespace. The file has no value imports, so the browser bundle and the
+ * Host controller share it.
+ * @module @moonweaveai/dsh-experimental-client-ui-space-chat/types
+ */
+
+/** A human or a resident, named for display. */
+export interface ChatMemberView {
+  /** `agent` is a resident and can be mentioned or reassigned to. */
+  readonly kind: 'agent' | 'human'
+  /** Resident id or human principal id. */
+  readonly id: string
+  /** Display name when the Host can resolve it; otherwise the id. */
+  readonly name: string
+}
+
+/** Where a channel is attached. */
+export type ChatScopeKind = 'space' | 'list' | 'project' | 'dm' | 'group'
+
+/** One channel the signed-in member belongs to. */
+export interface ChatChannelView {
+  /** Channel id. */
+  readonly id: string
+  /** Circle name for a channel that projects a circle; otherwise the scope reference. */
+  readonly name: string
+  /** Scope kind of the channel. */
+  readonly scopeKind: ChatScopeKind
+  /** Members in stored order. */
+  readonly members: readonly ChatMemberView[]
+  /** Whether the channel mirrors circle bus traffic as cards. */
+  readonly projection: boolean
+  /** Whether a message of this channel can become a task in the member's Space. */
+  readonly canConvert: boolean
+}
+
+/** Channels of the signed-in member. */
+export interface ChatChannelList {
+  /** Epoch milliseconds when the Host assembled the list. */
+  readonly generatedAt: number
+  /** Principal id of the signed-in member. */
+  readonly viewerId: string
+  /** Channels in channel id order. */
+  readonly channels: readonly ChatChannelView[]
+}
+
+/** Every bus act a card can show. */
+export type ChatCardAct = 'inform' | 'request' | 'accept' | 'reject' | 'handoff' | 'cfp' | 'bid' | 'award' | 'escalate' | 'meeting'
+
+/** Envelope priority shown on a card. */
+export type ChatCardPriority = 'low' | 'normal' | 'high' | 'urgent'
+
+/** The bus envelope behind a projected message. */
+export interface ChatCardView {
+  /** Envelope act. */
+  readonly act: ChatCardAct
+  /** Display name of the target: a circle name or a member name. */
+  readonly to: string
+  /** Bus thread id. */
+  readonly threadId: string
+  /** Thread state. Freeze, reassign, and escalate need an `open` thread. */
+  readonly threadState: 'open' | 'frozen' | 'closed'
+  /** Why the thread is frozen, when it is. */
+  readonly frozenReason?: string
+  /** Envelope priority, when the sender set one. */
+  readonly priority?: ChatCardPriority
+  /** Deadline text the sender supplied. */
+  readonly deadline?: string
+}
+
+/** A task, page, signal, or message a chat message points at. */
+export interface ChatRefView {
+  /** Reference kind. */
+  readonly kind: 'task' | 'page' | 'signal' | 'message'
+  /** Reference id. */
+  readonly id: string
+}
+
+/** One message in a channel. */
+export interface ChatMessageView {
+  /** Message id. */
+  readonly id: string
+  /** Author. */
+  readonly author: ChatMemberView
+  /** Message text. `@agent:<residentId>` marks a mention. */
+  readonly content: string
+  /** Epoch milliseconds. */
+  readonly createdAt: number
+  /** Epoch milliseconds of the last edit. */
+  readonly editedAt?: number
+  /** References stored on the message. */
+  readonly refs: readonly ChatRefView[]
+  /** Task this message became, when it has a task reference. */
+  readonly taskId?: string
+  /** Present for a projected bus envelope the viewer can act on. */
+  readonly card?: ChatCardView
+}
+
+/** A channel with its most recent messages. */
+export interface ChatTimeline {
+  /** Epoch milliseconds when the Host assembled the timeline. */
+  readonly generatedAt: number
+  /** The channel. */
+  readonly channel: ChatChannelView
+  /** Messages, oldest first. */
+  readonly messages: readonly ChatMessageView[]
+  /** Whether older messages were left out by the Host's message limit. */
+  readonly truncated: boolean
+}
+
+/** Request for one channel's timeline. */
+export interface ChatTimelineRequest {
+  /** Channel to read. */
+  readonly channelId: string
+}
+
+/** Request to post a message as the signed-in member. */
+export interface ChatPostRequest {
+  /** Channel to post in. */
+  readonly channelId: string
+  /** Message text. */
+  readonly content: string
+}
+
+/** A resident thread received the message. */
+export interface ChatDeliveredView {
+  readonly status: 'delivered'
+  readonly resident: ChatMemberView
+  /** How it arrived: `steer`, `followup`, `activated`, or `coalesced`. */
+  readonly mode: 'steer' | 'followup' | 'activated' | 'coalesced'
+}
+
+/** A resident was deliberately not delivered to. */
+export interface ChatSkippedView {
+  readonly status: 'skipped'
+  readonly resident: ChatMemberView
+  /** Duty drop reason, `deferred`, or `duties-unavailable`. */
+  readonly reason: string
+  /** Duty admission explanation, when it gave one. */
+  readonly detail?: string
+}
+
+/** Delivery to a resident failed. */
+export interface ChatFailedView {
+  readonly status: 'failed'
+  readonly resident: ChatMemberView
+  /** Step that failed. */
+  readonly phase: 'admission' | 'open-thread' | 'deliver'
+  /** `unknown` means the resident may have received the message already. */
+  readonly outcome: 'not-delivered' | 'unknown'
+  /** Failure text the service reports. */
+  readonly message: string
+}
+
+/** One resident's delivery result. */
+export type ChatDeliveryView = ChatDeliveredView | ChatSkippedView | ChatFailedView
+
+/** Result of posting a message. The message is stored even when a delivery failed. */
+export interface ChatPostResult {
+  /** The stored message. */
+  readonly message: ChatMessageView
+  /** One entry per target resident. */
+  readonly deliveries: readonly ChatDeliveryView[]
+}
+
+/** Request to turn a message into a Space task. */
+export interface ChatConvertRequest {
+  /** Message to convert. */
+  readonly messageId: string
+}
+
+/** Result of converting a message to a task. */
+export interface ChatConvertResult {
+  /** Task id. */
+  readonly taskId: string
+  /** `existing`: already converted, nothing created. `failed`: the task exists but the message link was not saved. */
+  readonly backlink: 'written' | 'existing' | 'failed'
+}
+
+/** Request to hand a card's work to a resident. */
+export interface ChatReassignRequest {
+  /** Projected message to act on. */
+  readonly messageId: string
+  /** Resident who becomes the owner. */
+  readonly residentId: string
+}
+
+/** Failure of the linked task write after the handoff was sent. */
+export interface ChatTaskWriteFailure {
+  /** Stable failure code. */
+  readonly code: string
+  /** Failure text the service reports. */
+  readonly message: string
+}
+
+/**
+ * Result of a reassignment. The handoff is sent in every result. `failed` means the task owner write failed after the
+ * handoff was sent and the owner may or may not have changed.
+ */
+export type ChatReassignResult =
+  | { readonly taskWrite: 'not-linked' }
+  | { readonly taskWrite: 'assigned'; readonly taskId: string }
+  | { readonly taskWrite: 'failed'; readonly taskId: string; readonly taskError: ChatTaskWriteFailure }
+
+/** Request to freeze a card's bus thread. */
+export interface ChatFreezeRequest {
+  /** Projected message to act on. */
+  readonly messageId: string
+  /** Why the thread is frozen. */
+  readonly reason: string
+}
+
+/** Request to escalate a card. */
+export interface ChatEscalateRequest {
+  /** Projected message to act on. */
+  readonly messageId: string
+}
+
+/** Result of freezing: the thread state after the action. */
+export interface ChatFreezeResult {
+  /** Bus thread id. */
+  readonly threadId: string
+  /** Thread state after the action. */
+  readonly threadState: 'open' | 'frozen' | 'closed'
+}
+
+/** Result of escalating: the thread state and who received the escalation. */
+export interface ChatEscalateResult extends ChatFreezeResult {
+  /** Display name of who received the escalation. */
+  readonly target: string
+}
+
+declare module '@moonweaveai/dsh-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    /** The call lacked a verified Space member Peer. */
+    'space-chat/unauthenticated': {
+      readonly reason: string
+    }
+    /** The request fields were malformed. */
+    'space-chat/invalid-request': {
+      readonly reason: string
+    }
+    /** The chat service or the agent bus refused the call. `message` is safe to show to the member. */
+    'space-chat/rejected': {
+      readonly source: 'chat' | 'bus'
+      readonly code: string
+    }
+  }
+}

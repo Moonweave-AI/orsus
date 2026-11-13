@@ -1,0 +1,163 @@
+---
+description: "Show Space chat channels, structured bus cards with reassign, freeze, and escalate actions, and message-to-task conversion."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-client-ui-space-chat
+
+English | [中文](README.zh.md)
+
+## Summary
+
+This package adds the Chat page. It is a Web main panel with a sidebar entry and a Host controller under `chatPage`, backed by [`space-chat`](../space-chat/README.md). The page lists the signed-in member's channels, shows each channel's messages with structured cards for projected bus envelopes, takes a composer with resident mentions, and turns a message into a Space task. Every failed or partial result is shown to the member in place.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md), [`agent-bus`](../agent-bus/README.md), [`resident`](../resident/README.md), [`org`](../org/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Chat entry to the sidebar. The browser half waits for `remote.chatPage`, so the page stays idle until the controller is mounted.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
+  config:
+    spaceChat:
+      messageLimit: 200
+      contentMaxChars: 4000
+```
+
+### What the page must supply
+
+| Supplier | What it provides |
+|---|---|
+| Host | The seven Remote routes below, served by `SpaceChatController` under `chatPage`, each acting only for a verified Space member Peer. |
+| `space-peer-auth` | The member's proof. It lists exactly `chatPage/listChannels`, `chatPage/getTimeline`, `chatPage/post`, `chatPage/convertToTask`, `chatPage/reassign`, `chatPage/freeze`, and `chatPage/escalate` on its unary allowlist. A call to any other route does not carry the proof. |
+| `space-chat` | Channels, membership checks, delivery results, card actions, and idempotent conversion. The page adds no authorization of its own. |
+| `agent-bus` and `org` | Envelopes and threads behind cards, and circle names for channel and card target names. |
+| `resident` and the Space registry | Resident and principal display names. |
+| Browser | `remote.chatPage`, `slots`, and `locale`. The page needs no profile, route, or Space id from its host panel: the Space is the verified member's own. |
+
+Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller with `space-chat/unauthenticated`, and the page tells the member to sign in.
+
+### Configuration
+
+All fields are optional and live under `spaceChat`.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `messageLimit` | 200 | Most recent messages returned with one timeline. The page says when older messages were left out. |
+| `contentMaxChars` | 4000 | Longest message text and longest freeze reason, in UTF-16 code units. Longer text is rejected before the service is called. |
+
+### Remote routes
+
+| Route | Effect |
+|---|---|
+| `chatPage/listChannels` | Channels where the member is a listed member, with member names. |
+| `chatPage/getTimeline` | One channel with its latest messages. A projected message carries its card. |
+| `chatPage/post` | Stores a message and returns one delivery result per target resident. |
+| `chatPage/convertToTask` | Calls `convertToTask` with the member's own Space. A message that already has a task returns it. |
+| `chatPage/reassign` | Sends `handoff` to a resident and changes the linked task owner. |
+| `chatPage/freeze` | Freezes the card's bus thread with a reason. |
+| `chatPage/escalate` | Sends `escalate` on the card's bus thread. |
+
+A refusal from `space-chat` or the bus becomes `space-chat/rejected` with the source and error code, and the page shows localized text for known codes. A request with a blank or over-long field becomes `space-chat/invalid-request`. Any other failure propagates and the page shows a generic notice.
+
+### What the page shows
+
+The page sits in the Space shell and adds no second application header. Its title is Chat. At 720px and wider the channel list sits beside the open thread. Below 720px one of the two shows, and Back returns to the list.
+
+| Part | Behavior |
+|---|---|
+| Channels | One button per channel with scope, member count, and a circle bus label for projecting channels. The first channel opens by default. |
+| Messages | Oldest first. A resident mention `@agent:<residentId>` of a channel member shows as `@Name`. Task and page references show as tags. A task reference marks a converted message. |
+| Cards | A projected bus envelope shows its act (call for proposals, bid, award, handoff, escalation, meeting, and the other acts), thread state, priority, deadline, target, and freeze reason. |
+| Card actions | Reassign needs a resident of the channel. Freeze needs a reason. Escalate asks for confirmation. All three are disabled, with an explanation, once the thread is frozen or closed. |
+| Convert to task | Offered on a message without a task when the channel is scoped to the member's Space. |
+| Composer | Enter sends, Shift+Enter adds a line, and the Mention button inserts `@agent:<residentId>` at the caret. A failed post keeps the draft. Each channel keeps its own draft across channel switches. While a post is pending the text field is read-only, so focus stays in it. |
+| Delivery results | After a post, each target resident shows delivered, skipped with the reason, or failed with the step and whether the message may already have arrived. The page keeps results per channel until dismissed, so a result that arrives after the member switched channel is still shown on return. A channel with a failed delivery gets a Delivery failed marker in the list, and a page-level alert with a View button appears while another channel is open. Any failure is announced as an alert. |
+| Partial results | A reassignment whose handoff was sent but whose task owner write failed is shown as an alert that names the task and says the owner may or may not have changed. A conversion whose task was created without its message link is shown as an alert that says not to convert again. |
+
+Keyboard use: the message list is a focusable scroll area with an accessible name, and the Mention list closes on Escape, on an outside press, or when focus leaves it. Every control is a native button, select, text field, or form. Opening a card action moves focus to its first field, and Escape or Cancel returns focus to the button that opened it. After an action finishes, focus moves to its result. Results use `role="status"` for success and `role="alert"` for refusals and partial results.
+
+-----
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals — click to expand</summary>
+
+The Host entry `apply` mounts `SpaceChatController` on the `chatPage` namespace; the namespace name differs from `spaceChat` because a Remote namespace is also registered as a Context service of that name. The controller builds the actor `{ kind: 'human', principal }` from `ctx.verifiedSpaceMember(invocation.peer)` and never reads an actor, author, or Space id from a request. `getTimeline` reads each bus thread of a channel member once to attach cards. The browser half renders the returned views and maps every failed call to a localized notice.
+
+The package keeps the Host and Client compiler faces apart. The wire types in `src/chat/types.ts` have no value imports and are shared; `src/chat/controller.ts` is Host-only.
+
+| File | Role |
+|---|---|
+| [`src/index.ts`](src/index.ts) | Host entry: configuration and controller mounting |
+| [`src/client/index.ts`](src/client/index.ts) | Browser entry: page registration |
+| [`src/chat/controller.ts`](src/chat/controller.ts) | Chat controller and its configuration |
+| [`src/chat/types.ts`](src/chat/types.ts) | Wire types and the `space-chat/*` error codes |
+| [`src/chat/mount.ts`](src/chat/mount.ts) | Dictionary, main panel, and sidebar registration |
+| [`src/chat/port.ts`](src/chat/port.ts) | Typed view of the `chatPage` Remote namespace |
+| [`src/chat/SpaceChat.tsx`](src/chat/SpaceChat.tsx) | Page: channel list and pane switching |
+| [`src/chat/Thread.tsx`](src/chat/Thread.tsx) | One channel: timeline loading, posting, and delivery results |
+| [`src/chat/Message.tsx`](src/chat/Message.tsx) | Message, card, and card actions |
+| [`src/chat/Composer.tsx`](src/chat/Composer.tsx) | Composer and mention list |
+| [`src/chat/DeliveryResults.tsx`](src/chat/DeliveryResults.tsx) | Per-resident delivery results |
+| [`src/chat/model.ts`](src/chat/model.ts) | Times, mention parsing, and failure notices |
+| [`src/chat/locales.ts`](src/chat/locales.ts) | English and Chinese copy |
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Space chat](../space-chat/README.md) — channels, delivery, and card actions.
+- [Agent bus](../agent-bus/README.md) — envelopes and threads behind cards.
+- [Space peer authentication](../space-peer-auth/README.md) — verified member identity and the route allowlist.
+- [Organization chart](../client-ui-org/README.md) — the sibling page that uses the same Host pattern.
+- [Experimental packages](../README.md) — incubation status and publication policy.
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+None, as this plugin registers no model-facing input. A message posted here reaches a resident through `space-chat`, which owns that frame.
+
+#### KV Cache effect
+
+None.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **No live updates** — the page loads on open, on Refresh, and after each post or card action. It does not follow messages other people post.
+- **Mentions by button** — typing `@` opens no list. Use the Mention button, or type `@agent:<residentId>` yourself.
+- **Reassign to residents only** — a card can be handed to a resident of the channel. `space-chat` refuses a human owner for a linked task.
+- **Conversion scope** — only a channel scoped to the member's own Space converts messages, with the default task title.
+- **Newest messages only** — a timeline returns up to `messageLimit` messages and has no paging to older ones.
+- **Delivery results and drafts are page-local** — they survive channel switches but are not stored. Reloading the page forgets them.
+- **Task links** — a task shows as a tag with its id; the page does not open it.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>
