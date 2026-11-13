@@ -345,6 +345,9 @@ flowchart LR
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
   pkg_experimental_org["experimental-org"]
   svc_org["ctx.org<br/>Organization registry"]
+  pkg_experimental_workforce["experimental-workforce"]
+  svc_workforce["ctx.workforce<br/>Resident lifecycle"]
+  pkg_experimental_tool_workforce["experimental-tool-workforce"]
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
@@ -451,6 +454,7 @@ flowchart LR
   pkg_experimental_task_market --> svc_taskMarket
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
+  pkg_experimental_workforce --> svc_workforce
   pkg_experimental_worktree --> svc_worktrees
   pkg_feed_collector --> svc_desktopFeedProvider
   pkg_feed_collector --> svc_feedController
@@ -736,6 +740,7 @@ flowchart LR
   svc_wechatMessageFeedProvider --> pkg_feed_collector
   svc_workflowEngine --> pkg_tool_ralph
   svc_workflowEngine --> pkg_tool_workflow
+  svc_workforce --> pkg_experimental_tool_workforce
   svc_workingDirectory --> pkg_sdk_jsonrpc_server
   svc_workingDirectory --> pkg_subagent
   svc_workingDirectory --> pkg_tool_bash
@@ -874,6 +879,7 @@ flowchart LR
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps. |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
+| `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox. |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | Stores task calls, records bid envelopes, awards the highest-scoring bid, and compare-and-set the single task owner on the project graph. |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |

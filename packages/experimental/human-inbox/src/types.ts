@@ -175,6 +175,9 @@ export type InboxChangeListener = (change: InboxChange) => void
  * on behalf of agents and read or decide them on behalf of humans.
  */
 export interface HumanInboxService {
+  /** Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds. */
+  readonly urgencyPhrases?: readonly string[] | undefined
+
   /**
    * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
    * @param item - the item to queue.

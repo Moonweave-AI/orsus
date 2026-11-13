@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/workforce/README.md
+/:
+  en: c1c83300c9c037e7
+  zh: 0802af8b612b9f9b
+/moonweaveai-dsh-experimental-workforce:
+  en: 3997a86ca9245a34
+  zh: f3a872fa3f8187ae
+/moonweaveai-dsh-experimental-workforce/summary:
+  en: a1b54421ae89d5c8
+  zh: 210d44d6b0f6241b
+/moonweaveai-dsh-experimental-workforce/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-workforce/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-workforce/use-this-package/when-to-choose-it:
+  en: 3e9ac3f0bbb437fa
+  zh: a11dd54d984b0ee6
+/moonweaveai-dsh-experimental-workforce/use-this-package/minimal-configuration:
+  en: b87f0dc841740258
+  zh: 73088d8d926bd948
+/moonweaveai-dsh-experimental-workforce/use-this-package/states:
+  en: 99fc569333a60cf7
+  zh: 51cc33841a339c23
+/moonweaveai-dsh-experimental-workforce/use-this-package/using-the-service:
+  en: 67744f897b19d7d8
+  zh: a5d99e8eaad5c3d6
+/moonweaveai-dsh-experimental-workforce/understand-the-implementation:
+  en: 9c684749de01f78a
+  zh: 782fba222b7f2d3e
+/moonweaveai-dsh-experimental-workforce/further-exploration:
+  en: 8afe4bbbaf2f9756
+  zh: 10ec09cf3dd46748
+/moonweaveai-dsh-experimental-workforce/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-workforce/model-experience/workforce-service:
+  en: 6e622b5702bc21e6
+  zh: 810076070cd551f5
+/moonweaveai-dsh-experimental-workforce/model-experience/workforce-service/what-the-model-sees:
+  en: 0eeab65f8b955772
+  zh: 2d88a14e8fb49db6
+/moonweaveai-dsh-experimental-workforce/model-experience/workforce-service/token-effect:
+  en: dda8bae18a78d921
+  zh: 15d124036f826d80
+/moonweaveai-dsh-experimental-workforce/model-experience/workforce-service/kv-cache-effect:
+  en: f06032f39391cc3e
+  zh: eb2534ac73001a91
+/moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work:
+  en: ab4855a5aee78423
+  zh: 86afcd6c6dbf69d7
+/moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

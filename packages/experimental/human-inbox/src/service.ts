@@ -49,6 +49,11 @@ const SYSTEM_SOURCE = /^[a-z][a-z0-9-]*$/
 
 /** Stores inbox items and audit entries atomically, publishing changes after commit. */
 export class HumanInboxProvider implements HumanInboxService {
+  /** Configured pressure phrases; callers receive a copy and cannot change inbox policy. */
+  get urgencyPhrases(): readonly string[] {
+    return [...this.options.urgencyPhrases]
+  }
+
   private readonly listeners = new Set<InboxChangeListener>()
   private readonly waiters = new Set<{ readonly id: InboxItemId; readonly resolve: (outcome: ApprovalOutcome) => void }>()
   private readonly sweepTimer: TimerHandle

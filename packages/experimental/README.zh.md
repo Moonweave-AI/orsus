@@ -87,6 +87,8 @@ kind: "package-group"
 | [`autonomy`](autonomy/README.zh.md) | 常驻智能体自治矩阵执行：动作类别、pre-execute 闸门，以及越级动作转为收件箱草稿或审批 | `ctx.autonomy` |
 | [`org`](org/README.zh.md) | 圈子、角色、任命与整合决策记录 | `ctx.org` |
 | [`task-market`](task-market/README.zh.md) | 项目图任务上的征集、投标，以及比较并交换授标 | `ctx.taskMarket` |
+| [`workforce`](workforce/README.zh.md) | 常驻成员生命周期状态机、需求单与所有者审批防护 | `ctx.workforce` |
+| [`tool-workforce`](tool-workforce/README.zh.md) | 供模型起草需求单、提议离职并读取劳动力状态的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.workforce` |
 | [`rituals`](rituals/README.zh.md) | 仪式模板与调度：站会、周会、月会、迭代、作战室与复盘 | `ctx.rituals` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |

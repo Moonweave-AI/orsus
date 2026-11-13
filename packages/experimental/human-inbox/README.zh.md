@@ -47,6 +47,8 @@ kind: "package-reference"
 | `expirySweepSeconds` | `30` | 对未决条目做过期清扫的间隔秒数。 |
 | `fallbackApprovers` | `[]` | 常驻 agent 的章程升级对象不含人类时，接收其审批的主体。 |
 
+提供方通过可选只读服务属性 `urgencyPhrases` 公开配置短语的副本，供消费者检查其他条目种类。
+
 ### 使用服务
 
 `postSystemAlert({ source, incidentId, to, title, body, basis? })` 按来源和事件 id 原子保存一条带来源归属的警报及系统审计记录。并发重试返回首次保存的条目，即使人类已处理该条目，也不会重复创建条目或审计。可信调用服务必须在发布前解析当前获授权的人类收件人。事务失败时不创建任何记录，可用相同 id 重试。

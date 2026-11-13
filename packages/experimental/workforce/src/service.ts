@@ -1,0 +1,835 @@
+/**
+ * Provider of `ctx.workforce`: requisitions, approval guards, resident lifecycle records, proposals, and signal intake.
+ * @module @moonweaveai/dsh-experimental-workforce/service
+ */
+
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { HumanInboxService, NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { OrgService } from '@moonweaveai/dsh-experimental-org'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import { z } from 'zod'
+import {
+  ApprovalInvalid, ApprovalReplayed, AssemblerUnavailable, HireLimitReached, IllegalWorkforceTransition,
+  OffboardingIncomplete, OffboardingNotDue, RequisitionAlreadyAssembled, RequisitionInvalid, RequisitionNotApproved,
+  RequisitionNotFound, RequisitionNotPending, ReviewerProtected, SelfApproval, StaleApproval,
+  WorkforceAuthorityWidened, WorkforceClosed, WorkforceInvalid, WorkforceNotAuthorized, WorkforceProposalNotFound,
+  WorkforceRecordNotFound, WorkforceReviewNotApplicable,
+} from './errors.ts'
+import { loadDayKey, requisitionContent } from './schema.ts'
+import type { requisitionDomainSpec, workforceRecordDomainSpec } from './schema.ts'
+import {
+  RequisitionId, WorkforceProposalId, canTransition,
+} from './types.ts'
+import type {
+  ApprovalRef, CircleId, IntakeResult, MemberRef, ProbationResult, ProposalReason, Requisition, RequisitionDraft,
+  RequisitionFilter, ResidentId, ReviewPeriod, TransitionListener, WorkforceActor, WorkforceAssembler,
+  WorkforceHistoryEntry, WorkforceOffboarder, WorkforceProposal, WorkforceRecord, WorkforceService, WorkforceSignal,
+  WorkforceTransition,
+} from './types.ts'
+
+const DAY_MS = 86_400_000
+const WEEK_MS = 7 * DAY_MS
+
+/** Tunables of the service; the plugin fills them from validated `Config`. */
+export interface WorkforceLimits {
+  /** Human principal who decides standing requisitions and every offboarding and rehire. */
+  readonly ownerPrincipal: string
+  /** Days a resident may stay dormant before `dormancy-expired` offboarding is due. */
+  readonly dormancyRetentionDays: number
+  /** Longest engagement of a temporary resident, in days. */
+  readonly temporaryMaxDays: number
+  /** Highest daily cost limit a temporary requisition may request, in US dollars. */
+  readonly temporaryMaxDailyCostUsd: number
+  /** Lowest probation pass rate that activates a resident. */
+  readonly probationPassRate: number
+  /** Hires and rehires allowed in any 7 days. */
+  readonly maxHiresPerWeek: number
+  /** Non-archived residents allowed in one circle. */
+  readonly maxHeadcountPerCircle: number
+  /** Active threads per member above which a circle counts as loaded for the day. */
+  readonly overloadThreadsPerMember: number
+  /** Consecutive loaded days that raise an overload signal. */
+  readonly overloadDays: number
+  /** Minutes between capability-gap scans when a gap source is present. */
+  readonly gapScanMinutes: number
+}
+
+/** A task call without bids, as the task market reports it. */
+export interface CapabilityGapSource {
+  /**
+   * Read the capability gaps recorded so far.
+   * @returns one entry per expired call without bids.
+   */
+  capabilityGaps(): readonly {
+    readonly id: string
+    readonly taskRef: string
+    readonly circleId: CircleId
+    readonly skills: readonly string[]
+  }[]
+}
+
+/** Options of {@link WorkforceProvider}. */
+export interface WorkforceProviderOptions {
+  readonly clock: Clock
+  /** Mints raw id text. */
+  readonly ids: () => string
+  readonly limits: WorkforceLimits
+  readonly org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role'>
+  readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'decide' | 'audit' | 'urgencyPhrases'>
+  readonly residents: Pick<ResidentService, 'get'>
+  /** Task market, when loaded. Its gaps are scanned every `gapScanMinutes`. */
+  readonly gapSource?: CapabilityGapSource | undefined
+  readonly logger: { warn(message: string): void }
+}
+
+/** Domains the provider writes. */
+export interface WorkforceDomains {
+  readonly requisition: Domain<typeof requisitionDomainSpec>
+  readonly record: Domain<typeof workforceRecordDomainSpec>
+}
+
+const draftSchema = z.object({ ...requisitionContent, signalId: z.string().min(1).optional() })
+
+function sameMember(a: WorkforceActor, b: WorkforceActor): boolean {
+  switch (a.kind) {
+    case 'human': return b.kind === 'human' && b.principal === a.principal
+    case 'agent': return b.kind === 'agent' && b.resident === a.resident
+    case 'system': return b.kind === 'system'
+  }
+}
+
+function blank(value: string): boolean {
+  return value.trim().length === 0
+}
+
+function lastEntry<T>(items: readonly T[]): T | undefined {
+  return items[items.length - 1]
+}
+
+/** Stores workforce state atomically and publishes transitions after commit. */
+export class WorkforceProvider implements WorkforceService {
+  private readonly listeners = new Set<TransitionListener>()
+  private readonly offboarders: WorkforceOffboarder[] = []
+  private assembler: WorkforceAssembler | undefined
+  private readonly scanTimer: TimerHandle | undefined
+  private tail: Promise<unknown> = Promise.resolve()
+  private closed = false
+
+  /**
+   * @param domains - open domains on an atomic backend, owned by the caller.
+   * @param options - clock, limits, and neighboring services.
+   */
+  constructor(private readonly domains: WorkforceDomains, private readonly options: WorkforceProviderOptions) {
+    if (options.gapSource !== undefined) {
+      this.scanTimer = options.clock.setInterval(
+        () => this.scanCapabilityGaps().then(() => undefined, (error: unknown) => {
+          this.options.logger.warn(`workforce: capability-gap scan failed: ${String(error)}`)
+        }),
+        options.limits.gapScanMinutes * 60_000,
+      )
+    }
+  }
+
+  /** Stop the scan timer, refuse further changes, and wait for running changes. */
+  async close(): Promise<void> {
+    this.closed = true
+    if (this.scanTimer !== undefined) this.options.clock.clearInterval(this.scanTimer)
+    await this.tail
+  }
+
+  /** @inheritDoc */
+  draftRequisition(by: MemberRef, draft: RequisitionDraft): Promise<Requisition> {
+    const input = structuredClone(draft)
+    return this.serial(async () => {
+      const now = this.now()
+      const parsed = this.parseDraft(input, now)
+      this.assertNotWidened(by, parsed.scopes)
+      const signal = parsed.signalId === undefined ? undefined : this.domains.requisition.table('signals').get(parsed.signalId)
+      if (parsed.signalId !== undefined && signal?.state !== 'open') {
+        throw new RequisitionInvalid(`signal '${parsed.signalId}' is not open`)
+      }
+      const id = RequisitionId(`req-${this.options.ids()}`)
+      const { signalId: _signalId, ...content } = parsed
+      const inboxItemId = await this.requestApproval(id, 1, content, by, 'drafted')
+      const row: Requisition = {
+        ...content, id, draftedBy: by, state: 'requisition', revision: 1, createdAt: now,
+        request: { revision: 1, inboxItemId },
+      }
+      await this.domains.requisition.transaction((tx) => {
+        tx.table('requisitions').put(id, row)
+        if (signal !== undefined) tx.table('signals').put(signal.id, { ...signal, state: 'drafted', requisitionId: id })
+      })
+      return structuredClone(row)
+    })
+  }
+
+  /** @inheritDoc */
+  reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft): Promise<Requisition> {
+    const input = structuredClone(draft)
+    return this.serial(async () => {
+      const current = this.requireRequisition(id)
+      if (current.state !== 'requisition') throw new RequisitionNotPending(id, current.state)
+      if (by.kind !== 'human' && !sameMember(by, current.draftedBy)) {
+        throw new WorkforceNotAuthorized('only the drafter or a human may revise a requisition')
+      }
+      const { signalId: _signalId, ...content } = this.parseDraft(input, this.now())
+      this.assertNotWidened(by, content.scopes)
+      const revision = current.revision + 1
+      const inboxItemId = await this.requestApproval(id, revision, content, by, 'revised')
+      const row: Requisition = {
+        ...content, id, draftedBy: current.draftedBy, state: 'requisition', revision, createdAt: current.createdAt,
+        request: { revision, inboxItemId },
+      }
+      await this.domains.requisition.transaction((tx) => { tx.table('requisitions').put(id, row) })
+      return structuredClone(row)
+    })
+  }
+
+  /** @inheritDoc */
+  decide(
+    id: RequisitionId,
+    decision: 'approved' | 'rejected',
+    by: MemberRef,
+    note: string | undefined,
+    expectedRevision: number,
+  ): Promise<Requisition> {
+    return this.serial(async () => {
+      const current = this.requireRequisition(id)
+      if (current.state !== 'requisition') throw new RequisitionNotPending(id, current.state)
+      if (current.revision !== expectedRevision) {
+        throw new StaleApproval(`the requisition is at revision ${String(current.revision)}, not ${String(expectedRevision)}`)
+      }
+      const withdrawal = decision === 'rejected' && sameMember(by, current.draftedBy)
+      if (decision === 'approved' && sameMember(by, current.draftedBy) && !this.isOwner(by)) throw new SelfApproval(id)
+      if (!withdrawal && !this.mayDecide(current, by)) {
+        throw new WorkforceNotAuthorized('only the owner, or the circle coordinator of a temporary requisition, may decide it')
+      }
+      if (decision === 'approved') {
+        this.parseDraft(current, this.now())
+        this.assertHireCapacity(current.circleId, this.now(), this.unassembledInCircle(current.circleId))
+      }
+      const settledInbox = by.kind === 'human' && !withdrawal
+      if (settledInbox) await this.settleInbox(current.request.inboxItemId, decision, by, note)
+      const approval = {
+        decision, by, at: this.now(), revision: current.revision,
+        ...note === undefined ? {} : { note },
+        ...settledInbox ? { inboxItemId: current.request.inboxItemId } : {},
+      }
+      const settled: Requisition = { ...current, state: decision === 'approved' ? 'assembly' : 'rejected', approval }
+      await this.domains.requisition.transaction((tx) => { tx.table('requisitions').put(id, settled) })
+      this.notify({ subject: { kind: 'requisition', id }, from: 'requisition', to: settled.state })
+      return structuredClone(settled)
+    })
+  }
+
+  /** @inheritDoc */
+  assemble(id: RequisitionId): Promise<WorkforceRecord> {
+    return this.serial(async () => {
+      const requisition = this.requireRequisition(id)
+      if (requisition.state !== 'assembly') throw new RequisitionNotApproved(id, requisition.state)
+      const existing = this.allRecords().find(record => record.requisitionId === id)
+      if (existing !== undefined) throw new RequisitionAlreadyAssembled(id, existing.residentId)
+      const now = this.now()
+      const started = this.domains.record.table('assemblies').get(id)
+      if (started === undefined && requisition.kind === 'temporary' && requisition.expiresAt !== undefined
+        && requisition.expiresAt <= now) {
+        const reason = 'temporary requisition expired before assembly started'
+        const rejected: Requisition = { ...requisition, state: 'rejected', cancellation: { at: now, reason } }
+        await this.domains.requisition.transaction((tx) => { tx.table('requisitions').put(id, rejected) })
+        this.notify({ subject: { kind: 'requisition', id }, from: 'assembly', to: 'rejected' })
+        throw new RequisitionInvalid(reason)
+      }
+      const assembler = this.assembler
+      if (assembler === undefined) throw new AssemblerUnavailable()
+      if (started === undefined) {
+        this.parseDraft(requisition, now)
+        this.assertHireCapacity(requisition.circleId, now, 0)
+        await this.domains.record.transaction((tx) => { tx.table('assemblies').put(id, requisition) })
+      }
+      const residentId = await assembler.assemble(structuredClone(requisition), structuredClone(requisition.approval))
+      const entry: WorkforceHistoryEntry = {
+        kind: 'transition', seq: 1, from: 'requisition', to: 'assembly', at: now, by: requisition.approval.by,
+        note: 'assembled from the approved requisition',
+        ...requisition.approval.inboxItemId === undefined ? {} : { approvalRequestId: requisition.approval.inboxItemId },
+      }
+      const roleId = this.options.org.roles(requisition.circleId).find(role => role.name === requisition.role)?.id
+      const record: WorkforceRecord = {
+        residentId, state: 'assembly', hiredAt: now, since: now, role: requisition.role, circleId: requisition.circleId,
+        kind: requisition.kind, requisitionId: id, history: [entry],
+        ...roleId === undefined ? {} : { roleId },
+        ...requisition.reviewer === undefined ? {} : { reviewer: requisition.reviewer },
+        ...requisition.expiresAt === undefined ? {} : { expiresAt: requisition.expiresAt },
+      }
+      await this.domains.record.transaction((tx) => {
+        if (tx.table('records').get(residentId) !== undefined) {
+          throw new WorkforceInvalid(`resident '${residentId}' already has a workforce record`)
+        }
+        tx.table('records').put(residentId, record)
+        tx.table('assemblies').delete(id)
+      })
+      this.notify({ subject: { kind: 'resident', id: residentId }, from: 'requisition', to: 'assembly' })
+      return structuredClone(record)
+    })
+  }
+
+  /** @inheritDoc */
+  startProbation(residentId: ResidentId): Promise<WorkforceRecord> {
+    return this.serial(() => {
+      const pending = [...this.domains.record.table('rehires').entries()].some(([, row]) => row.residentId === residentId)
+      if (pending) throw new WorkforceInvalid('finish the pending rehire before starting probation')
+      return this.advance(residentId, 'probation', { kind: 'system' }, 'probation started')
+    })
+  }
+
+  /** @inheritDoc */
+  completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord> {
+    const input = structuredClone(result)
+    return this.serial(() => {
+      if (!(input.passRate >= 0 && input.passRate <= 1) || !Number.isInteger(input.evaluated) || input.evaluated < 1) {
+        throw new WorkforceInvalid('probation needs a pass rate from 0 to 1 and at least one evaluated task')
+      }
+      const threshold = this.options.limits.probationPassRate
+      const passed = input.passRate >= threshold
+      const record = this.requireRecord(residentId)
+      const to = passed ? 'active' : 'archived'
+      if (record.state !== 'probation') throw new IllegalWorkforceTransition(record.state, to)
+      return this.advance(residentId, to, { kind: 'system' }, passed ? 'probation passed' : 'probation failed', {
+        probation: { ...input, passed, threshold },
+      })
+    })
+  }
+
+  /** @inheritDoc */
+  review(residentId: ResidentId, period: ReviewPeriod): Promise<WorkforceRecord> {
+    const input = structuredClone(period)
+    return this.serial(async () => {
+      const record = this.requireRecord(residentId)
+      if (record.state !== 'active' && record.state !== 'improvement') {
+        throw new WorkforceReviewNotApplicable(residentId, record.state)
+      }
+      if (blank(input.label)) throw new WorkforceInvalid('a review period needs a label')
+      const now = this.now()
+      const entry: WorkforceHistoryEntry = {
+        kind: 'review', seq: record.history.length + 1, period: input.label, outcome: input.outcome, at: now,
+        ...input.note === undefined ? {} : { note: input.note },
+      }
+      const reviewed: WorkforceRecord = { ...record, history: [...record.history, entry] }
+      if (record.state === 'improvement' && input.outcome === 'meets') {
+        return this.commitTransition(
+          reviewed, 'active', { kind: 'system' }, now, 'improvement targets met', undefined, { improvement: undefined },
+        )
+      }
+      await this.domains.record.transaction((tx) => { tx.table('records').put(residentId, reviewed) })
+      return structuredClone(reviewed)
+    })
+  }
+
+  /** @inheritDoc */
+  startImprovement(residentId: ResidentId, targets: readonly string[]): Promise<WorkforceRecord> {
+    const input = [...targets]
+    return this.serial(() => {
+      if (input.length === 0 || input.some(blank)) throw new WorkforceInvalid('improvement needs at least one non-blank target')
+      return this.advance(residentId, 'improvement', { kind: 'system' }, 'improvement started', {
+        improvement: { targets: input, startedAt: this.now() },
+      })
+    })
+  }
+
+  /** @inheritDoc */
+  markDormant(residentId: ResidentId, reason: string): Promise<WorkforceRecord> {
+    return this.serial(() => this.advance(residentId, 'dormant', { kind: 'system' }, reason))
+  }
+
+  /** @inheritDoc */
+  wake(residentId: ResidentId): Promise<WorkforceRecord> {
+    return this.serial(() => {
+      const record = this.requireRecord(residentId)
+      if (record.state !== 'dormant') throw new IllegalWorkforceTransition(record.state, 'active')
+      return this.advance(residentId, 'active', { kind: 'system' }, 'woken')
+    })
+  }
+
+  /** @inheritDoc */
+  proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef): Promise<WorkforceProposal> {
+    const input = structuredClone(reason)
+    return this.serial(async () => {
+      const record = this.requireRecord(residentId)
+      if (!canTransition(record.state, 'offboarding')) throw new IllegalWorkforceTransition(record.state, 'offboarding')
+      if (by.kind === 'agent' && this.domains.record.table('records').get(by.resident)?.reviewer === residentId) {
+        throw new ReviewerProtected(residentId)
+      }
+      if (blank(input.detail)) throw new WorkforceInvalid('an offboarding reason needs a detail')
+      if (by.kind === 'agent' && input.kind === 'other') {
+        throw new WorkforceNotAuthorized('only a human may propose offboarding for other reasons')
+      }
+      this.assertReasonDue(record, input)
+      return this.propose('offboarding', record, input, by, `Offboard resident ${residentId}`)
+    })
+  }
+
+  /** @inheritDoc */
+  offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord> {
+    const input = structuredClone(approval)
+    return this.serial(async () => {
+      const proposal = this.domains.record.table('proposals').get(id)
+      if (proposal?.type !== 'offboarding') throw new WorkforceProposalNotFound(id)
+      const record = this.checkApproval(proposal, input)
+      const now = this.now()
+      const offboarding = this.withTransition(
+        record, 'offboarding', { kind: 'human', principal: input.principal }, now, 'offboarding approved', input.requestId,
+      )
+      await this.domains.record.transaction((tx) => {
+        tx.table('proposals').put(id, { ...proposal, state: 'executed' })
+        tx.table('records').put(record.residentId, offboarding)
+      })
+      this.notify({ subject: { kind: 'resident', id: record.residentId }, from: record.state, to: 'offboarding' })
+      return this.finishOffboarding(offboarding)
+    })
+  }
+
+  /** @inheritDoc */
+  resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord> {
+    return this.serial(() => {
+      const record = this.requireRecord(residentId)
+      if (record.state !== 'offboarding') throw new IllegalWorkforceTransition(record.state, 'archived')
+      return this.finishOffboarding(record)
+    })
+  }
+
+  /** @inheritDoc */
+  proposeRehire(residentId: ResidentId, detail: string, by: MemberRef): Promise<WorkforceProposal> {
+    return this.serial(() => {
+      const record = this.requireRecord(residentId)
+      if (record.state !== 'archived') throw new IllegalWorkforceTransition(record.state, 'assembly')
+      if (blank(detail)) throw new WorkforceInvalid('a rehire needs a detail')
+      return this.propose('rehire', record, { kind: 'other', detail }, by, `Rehire resident ${residentId}`)
+    })
+  }
+
+  /** @inheritDoc */
+  rehire(residentId: ResidentId, approval: ApprovalRef): Promise<WorkforceRecord> {
+    const input = structuredClone(approval)
+    return this.serial(async () => {
+      this.requireRecord(residentId)
+      const proposal = [...this.domains.record.table('proposals').entries()].map(([, row]) => row)
+        .find(row => row.type === 'rehire' && row.residentId === residentId && row.inboxItemId === input.requestId)
+      if (proposal === undefined) throw new WorkforceProposalNotFound(input.requestId)
+      const pending = this.domains.record.table('rehires').get(proposal.id)
+      const record = pending === undefined ? this.checkApproval(proposal, input) : this.requireRecord(residentId)
+      if (pending !== undefined && (input.principal !== this.options.limits.ownerPrincipal
+        || record.state !== 'assembly' || record.history.length !== proposal.recordSeq + 1)) {
+        throw new StaleApproval('the pending rehire no longer matches this record or owner')
+      }
+      const assembler = this.assembler
+      if (assembler === undefined) throw new AssemblerUnavailable()
+      const now = this.now()
+      if (pending === undefined) this.assertHireCapacity(record.circleId, now, 0)
+      const reassembled = pending === undefined ? this.withTransition(
+        record, 'assembly', { kind: 'human', principal: input.principal }, now, 'rehire approved', input.requestId,
+        { probation: undefined, improvement: undefined },
+      ) : record
+      await this.domains.record.transaction((tx) => {
+        tx.table('proposals').put(proposal.id, { ...proposal, state: 'executed' })
+        tx.table('records').put(residentId, reassembled)
+        tx.table('rehires').put(proposal.id, proposal)
+      })
+      if (pending === undefined) {
+        this.notify({ subject: { kind: 'resident', id: residentId }, from: 'archived', to: 'assembly' })
+      }
+      await assembler.reassemble(structuredClone(reassembled), input)
+      await this.domains.record.transaction((tx) => { tx.table('rehires').delete(proposal.id) })
+      return structuredClone(reassembled)
+    })
+  }
+
+  /** @inheritDoc */
+  requisition(id: RequisitionId): Requisition | undefined {
+    return structuredClone(this.domains.requisition.table('requisitions').get(id))
+  }
+
+  /** @inheritDoc */
+  requisitions(filter: RequisitionFilter = {}): readonly Requisition[] {
+    return structuredClone([...this.domains.requisition.table('requisitions').entries()]
+      .map(([, row]) => row)
+      .filter(row => (filter.state === undefined || row.state === filter.state)
+        && (filter.circleId === undefined || row.circleId === filter.circleId))
+      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)))
+  }
+
+  /** @inheritDoc */
+  record(residentId: ResidentId): WorkforceRecord | undefined {
+    return structuredClone(this.domains.record.table('records').get(residentId))
+  }
+
+  /** @inheritDoc */
+  records(): readonly WorkforceRecord[] {
+    return structuredClone(this.allRecords())
+  }
+
+  /** @inheritDoc */
+  proposal(id: WorkforceProposalId): WorkforceProposal | undefined {
+    return structuredClone(this.domains.record.table('proposals').get(id))
+  }
+
+  /** @inheritDoc */
+  signals(): readonly WorkforceSignal[] {
+    return structuredClone([...this.domains.requisition.table('signals').entries()]
+      .map(([, row]) => row).sort((a, b) => b.at - a.at || a.id.localeCompare(b.id)))
+  }
+
+  /** @inheritDoc */
+  scanCapabilityGaps(): Promise<IntakeResult> {
+    return this.serial(async () => {
+      const source = this.options.gapSource
+      if (source === undefined) throw new WorkforceInvalid('no capability-gap source is loaded')
+      const now = this.now()
+      const recorded = await this.domains.requisition.transaction((tx) => {
+        const stored: WorkforceSignal[] = []
+        for (const gap of source.capabilityGaps()) {
+          const id = `gap:${gap.id}`
+          if (tx.table('signals').get(id) !== undefined) continue
+          const skills = gap.skills.length === 0 ? 'none' : gap.skills.join(', ')
+          const signal: WorkforceSignal = {
+            id, kind: 'capability-gap', circleId: gap.circleId, at: now, state: 'open',
+            detail: `No bids for task ${gap.taskRef}; required skills: ${skills}`,
+          }
+          tx.table('signals').put(id, signal)
+          stored.push(signal)
+        }
+        return stored
+      })
+      return { recorded: structuredClone(recorded) }
+    })
+  }
+
+  /** @inheritDoc */
+  recordLoad(circleId: CircleId, activeThreadsPerMember: number, at: number): Promise<IntakeResult> {
+    return this.serial(async () => {
+      if (!Number.isFinite(activeThreadsPerMember) || activeThreadsPerMember < 0 || !Number.isFinite(at)) {
+        throw new WorkforceInvalid('a load sample needs a finite, non-negative load and a time')
+      }
+      if (this.options.org.circle(circleId) === undefined) throw new WorkforceInvalid(`circle '${circleId}' does not exist`)
+      const day = Math.floor(at / DAY_MS)
+      const { overloadThreadsPerMember: threshold, overloadDays } = this.options.limits
+      const recorded = await this.domains.requisition.transaction((tx) => {
+        const days = tx.table('load_days')
+        const key = loadDayKey(circleId, day)
+        const peak = Math.max(days.get(key)?.peak ?? 0, activeThreadsPerMember)
+        days.put(key, { circleId, day, peak })
+        let streak = 0
+        while ((days.get(loadDayKey(circleId, day - streak))?.peak ?? 0) > threshold) streak += 1
+        if (streak < overloadDays) return []
+        const id = `overload:${circleId}:${String(day - streak + 1)}`
+        if (tx.table('signals').get(id) !== undefined) return []
+        const signal: WorkforceSignal = {
+          id, kind: 'overload', circleId, at, state: 'open',
+          detail: `Active threads per member stayed above ${String(threshold)} for ${String(streak)} days`,
+        }
+        tx.table('signals').put(id, signal)
+        return [signal]
+      })
+      return { recorded: structuredClone(recorded) }
+    })
+  }
+
+  /** @inheritDoc */
+  onTransition(listener: TransitionListener): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  /** @inheritDoc */
+  registerAssembler(assembler: WorkforceAssembler): () => void {
+    if (this.assembler !== undefined) throw new WorkforceInvalid('an assembler is already registered')
+    this.assembler = assembler
+    return () => {
+      if (this.assembler === assembler) this.assembler = undefined
+    }
+  }
+
+  /** @inheritDoc */
+  registerOffboarder(offboarder: WorkforceOffboarder): () => void {
+    this.offboarders.push(offboarder)
+    return () => {
+      const index = this.offboarders.indexOf(offboarder)
+      if (index >= 0) this.offboarders.splice(index, 1)
+    }
+  }
+
+  private now(): number {
+    return this.options.clock.now().getTime()
+  }
+
+  private allRecords(): WorkforceRecord[] {
+    return [...this.domains.record.table('records').entries()].map(([, row]) => row)
+      .sort((a, b) => a.hiredAt - b.hiredAt || a.residentId.localeCompare(b.residentId))
+  }
+
+  private requireRequisition(id: RequisitionId): Requisition {
+    const found = this.domains.requisition.table('requisitions').get(id)
+    if (found === undefined) throw new RequisitionNotFound(id)
+    return found
+  }
+
+  private requireRecord(residentId: ResidentId): WorkforceRecord {
+    const found = this.domains.record.table('records').get(residentId)
+    if (found === undefined) throw new WorkforceRecordNotFound(residentId)
+    return found
+  }
+
+  private parseDraft(input: RequisitionDraft, now: number): z.output<typeof draftSchema> {
+    const result = draftSchema.safeParse(input)
+    if (!result.success) {
+      throw new RequisitionInvalid(`invalid fields (${result.error.issues.map(issue => issue.path.join('.')).join(', ')})`)
+    }
+    const draft = result.data
+    if (blank(draft.role) || blank(draft.purpose) || blank(draft.justification)) {
+      throw new RequisitionInvalid('role, purpose, and justification must not be blank')
+    }
+    if (this.options.org.circle(draft.circleId) === undefined) throw new RequisitionInvalid(`circle '${draft.circleId}' does not exist`)
+    const limits = this.options.limits
+    if (draft.kind === 'standing') {
+      if (draft.expiresAt !== undefined) throw new RequisitionInvalid('a standing requisition has no expiry')
+      return draft
+    }
+    if (draft.expiresAt === undefined || draft.expiresAt <= now || draft.expiresAt - now > limits.temporaryMaxDays * DAY_MS) {
+      throw new RequisitionInvalid(`a temporary requisition must expire within ${String(limits.temporaryMaxDays)} days`)
+    }
+    if (draft.scopes.some(grant => grant.access !== 'read')) {
+      throw new RequisitionInvalid('a temporary requisition may request read access only')
+    }
+    const cost = draft.budget.dailyCostLimitUsd
+    if (cost === undefined || cost > limits.temporaryMaxDailyCostUsd) {
+      throw new RequisitionInvalid(
+        `a temporary requisition needs a daily cost limit of at most ${String(limits.temporaryMaxDailyCostUsd)} USD`,
+      )
+    }
+    return draft
+  }
+
+  private assertNotWidened(by: MemberRef, scopes: RequisitionDraft['scopes']): void {
+    if (by.kind === 'human') return
+    const held = this.options.residents.get(by.resident)?.charter.scopes ?? []
+    for (const grant of scopes) {
+      const covered = held.some(own => own.scope.kind === grant.scope.kind && own.scope.id === grant.scope.id
+        && (own.access === 'write' || grant.access === 'read'))
+      if (!covered) throw new WorkforceAuthorityWidened(grant.scope.id)
+    }
+  }
+
+  private isOwner(by: MemberRef): boolean {
+    return by.kind === 'human' && by.principal === this.options.limits.ownerPrincipal
+  }
+
+  private mayDecide(requisition: Requisition, by: MemberRef): boolean {
+    if (this.isOwner(by)) return true
+    return requisition.kind === 'temporary' && sameMember(by, this.options.org.coordinatorOf(requisition.circleId))
+  }
+
+  private unassembledInCircle(circleId: CircleId): number {
+    const assembled = new Set(this.allRecords().map(record => record.requisitionId))
+    return [...this.domains.requisition.table('requisitions').entries()]
+      .filter(([id, row]) => row.state === 'assembly' && row.circleId === circleId && !assembled.has(id)).length
+  }
+
+  private assertHireCapacity(circleId: CircleId, now: number, approvedPending: number): void {
+    const { maxHiresPerWeek, maxHeadcountPerCircle } = this.options.limits
+    const records = this.allRecords()
+    const hires = records.flatMap(record => record.history)
+      .filter(entry => entry.kind === 'transition' && entry.to === 'assembly' && now - entry.at < WEEK_MS).length
+    if (hires >= maxHiresPerWeek) throw new HireLimitReached(`${String(maxHiresPerWeek)} hires per week`)
+    const headcount = records.filter(record => record.circleId === circleId && record.state !== 'archived').length
+    if (headcount + approvedPending >= maxHeadcountPerCircle) {
+      throw new HireLimitReached(`${String(maxHeadcountPerCircle)} residents in circle '${circleId}'`)
+    }
+  }
+
+  private assertReasonDue(record: WorkforceRecord, reason: ProposalReason): void {
+    switch (reason.kind) {
+      case 'dormancy-expired': {
+        const retention = this.options.limits.dormancyRetentionDays * DAY_MS
+        if (record.state !== 'dormant' || this.now() - record.since < retention) {
+          throw new OffboardingNotDue(`the resident must be dormant for ${String(this.options.limits.dormancyRetentionDays)} days`)
+        }
+        return
+      }
+      case 'failed-improvement': {
+        const startSeq = record.history.reduce((seq, entry) => entry.kind === 'transition' ? entry.seq : seq, 0)
+        if (record.state !== 'improvement' || !record.history.some(entry => entry.kind === 'review'
+          && entry.outcome === 'below' && entry.seq > startSeq)) {
+          throw new OffboardingNotDue('the resident needs a below-target review in the current improvement period')
+        }
+        return
+      }
+      case 'role-removed':
+        if (record.roleId === undefined || this.options.org.role(record.roleId) !== undefined) {
+          throw new OffboardingNotDue('the record needs a previously matched registry role that has since been removed')
+        }
+        return
+      case 'other':
+        return
+    }
+  }
+
+  /** Post the approval item of one requisition revision. The item stays open if the later write fails and matches no stored request. */
+  private async requestApproval(
+    id: RequisitionId,
+    revision: number,
+    content: Omit<RequisitionDraft, 'signalId'>,
+    by: MemberRef,
+    verb: 'drafted' | 'revised',
+  ): Promise<string> {
+    const { ownerPrincipal } = this.options.limits
+    const to = [ownerPrincipal]
+    if (content.kind === 'temporary') {
+      const coordinator = this.options.org.coordinatorOf(content.circleId)
+      if (coordinator.kind === 'human' && coordinator.principal !== ownerPrincipal) to.push(coordinator.principal)
+    }
+    const scopes = content.scopes.map(grant => `${grant.access} ${grant.scope.id}`).join(', ') || 'none'
+    const item: NewInboxItem = {
+      kind: 'requisition',
+      to,
+      from: by,
+      title: `Requisition ${verb}: ${content.role} (${content.kind})`,
+      body: `${content.purpose}\n\nWhy existing members cannot take it: ${content.justification}\n`
+        + `Circle: ${content.circleId}\nScopes: ${scopes}\nTools: ${content.tools.join(', ') || 'none'}\n`
+        + `Budget: ${JSON.stringify(content.budget)}\nRevision: ${String(revision)}`,
+      basis: {
+        trigger: `workforce:requisition:${id}:${String(revision)}`,
+        diff: JSON.stringify({ kind: content.kind, expiresAt: content.expiresAt ?? null, scopes: content.scopes,
+          tools: content.tools, budget: content.budget, reviewer: content.reviewer ?? null }),
+      },
+    }
+    const text = `${item.title}\n${item.body}\n${item.basis?.diff}`.toLowerCase()
+    const phrases = [...DEFAULT_URGENCY_PHRASES, ...this.options.inbox.urgencyPhrases ?? []]
+    const phrase = phrases.find(candidate => text.includes(candidate.toLowerCase()))
+    if (phrase !== undefined) throw new InboxUrgencyRejected(phrase)
+    return (await this.options.inbox.post(item)).id
+  }
+
+  private async propose(
+    type: WorkforceProposal['type'],
+    record: WorkforceRecord,
+    reason: ProposalReason,
+    by: MemberRef,
+    title: string,
+  ): Promise<WorkforceProposal> {
+    const id = WorkforceProposalId(`prop-${this.options.ids()}`)
+    const item = await this.options.inbox.post({
+      kind: 'approval',
+      to: [this.options.limits.ownerPrincipal],
+      from: by,
+      title,
+      body: `${reason.detail}\n\nReason: ${reason.kind}\nState: ${record.state}`,
+      basis: { trigger: `workforce:${type}:${id}` },
+    })
+    const proposal: WorkforceProposal = {
+      id, type, residentId: record.residentId, reason, proposedBy: by, inboxItemId: item.id,
+      recordSeq: record.history.length, state: 'pending', createdAt: this.now(),
+    }
+    await this.domains.record.transaction((tx) => { tx.table('proposals').put(id, proposal) })
+    return structuredClone(proposal)
+  }
+
+  /** Check that `approval` is the recorded human approval of the proposal's item, still unused and current. */
+  private checkApproval(proposal: WorkforceProposal, approval: ApprovalRef): WorkforceRecord {
+    if (proposal.state === 'executed') throw new ApprovalReplayed(proposal.id)
+    if (approval.requestId !== proposal.inboxItemId) throw new ApprovalInvalid('it answers a different request')
+    const item = this.options.inbox.get(InboxItemId(proposal.inboxItemId))
+    const settled = lastEntry(this.options.inbox.audit(InboxItemId(proposal.inboxItemId)))
+    const decider = settled?.actor
+    if (item?.state !== 'approved' || decider?.kind !== 'human' || decider.principal !== approval.principal
+      || approval.principal !== this.options.limits.ownerPrincipal) {
+      throw new ApprovalInvalid('the inbox holds no approval of this request by that owner')
+    }
+    const record = this.requireRecord(proposal.residentId)
+    if (record.history.length !== proposal.recordSeq) throw new StaleApproval('the resident changed after the proposal')
+    return record
+  }
+
+  private async settleInbox(itemId: string, decision: 'approved' | 'rejected', by: MemberRef, note: string | undefined): Promise<void> {
+    const id = InboxItemId(itemId)
+    const item = this.options.inbox.get(id)
+    if (item?.state === 'open') {
+      await this.options.inbox.decide(id, decision, by, note)
+      return
+    }
+    const decider = lastEntry(this.options.inbox.audit(id))?.actor
+    if (item?.state === decision && decider !== undefined && sameMember(decider, by)) return
+    throw new StaleApproval('the approval request was settled by someone else or is no longer available')
+  }
+
+  private withTransition(
+    record: WorkforceRecord,
+    to: WorkforceRecord['state'],
+    by: WorkforceActor,
+    at: number,
+    note: string,
+    approvalRequestId?: string,
+    patch: Partial<WorkforceRecord> = {},
+  ): WorkforceRecord {
+    if (!canTransition(record.state, to)) throw new IllegalWorkforceTransition(record.state, to)
+    const entry: WorkforceHistoryEntry = {
+      kind: 'transition', seq: record.history.length + 1, from: record.state, to, at, by, note,
+      ...approvalRequestId === undefined ? {} : { approvalRequestId },
+    }
+    return { ...record, ...patch, state: to, since: at, history: [...record.history, entry] }
+  }
+
+  private async commitTransition(
+    record: WorkforceRecord,
+    to: WorkforceRecord['state'],
+    by: WorkforceActor,
+    at: number,
+    note: string,
+    approvalRequestId?: string,
+    patch: Partial<WorkforceRecord> = {},
+  ): Promise<WorkforceRecord> {
+    const from = record.state
+    const next = this.withTransition(record, to, by, at, note, approvalRequestId, patch)
+    await this.domains.record.transaction((tx) => { tx.table('records').put(record.residentId, next) })
+    this.notify({ subject: { kind: 'resident', id: record.residentId }, from, to })
+    return structuredClone(next)
+  }
+
+  private advance(
+    residentId: ResidentId,
+    to: WorkforceRecord['state'],
+    by: WorkforceActor,
+    note: string,
+    patch: Partial<WorkforceRecord> = {},
+  ): Promise<WorkforceRecord> {
+    const record = this.requireRecord(residentId)
+    return this.commitTransition(record, to, by, this.now(), note, undefined, patch)
+  }
+
+  private async finishOffboarding(record: WorkforceRecord): Promise<WorkforceRecord> {
+    for (const step of [...this.offboarders]) {
+      try {
+        await step.run(structuredClone(record))
+      } catch (error) {
+        throw new OffboardingIncomplete(record.residentId, step.name, error)
+      }
+    }
+    return this.commitTransition(record, 'archived', { kind: 'system' }, this.now(), 'offboarding steps completed')
+  }
+
+  private notify(change: WorkforceTransition): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(structuredClone(change))
+      } catch (error) {
+        this.options.logger.warn(`workforce: transition listener failed: ${String(error)}`)
+      }
+    }
+  }
+
+  private serial<T>(work: () => Promise<T> | T): Promise<T> {
+    if (this.closed) return Promise.reject(new WorkforceClosed())
+    const run = this.tail.then(work)
+    this.tail = run.catch(() => undefined)
+    return run
+  }
+}

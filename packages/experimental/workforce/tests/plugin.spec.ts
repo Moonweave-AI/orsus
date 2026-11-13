@@ -1,0 +1,146 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
+import { RoleId, type Circle, type OrgService } from '@moonweaveai/dsh-experimental-org'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { TaskMarketService } from '@moonweaveai/dsh-experimental-task-market'
+import { CircleId } from '@moonweaveai/dsh-experimental-org'
+import {
+  Config, apply, createWorkforcePlugin, inject, name, requisitionDomainSpec, workforceRecordDomainSpec,
+} from '../src/index.ts'
+
+const contexts: Context[] = []
+
+afterEach(async () => {
+  await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
+})
+
+async function host(): Promise<Context> {
+  const ctx = new Context()
+  contexts.push(ctx)
+  await mountMemoryStorageDomain(ctx)
+  const circle: Circle = { id: CircleId('c'), name: 'C', purpose: 'p', domains: [], coordinatorRole: RoleId('r') }
+  const org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role'> = {
+    role: () => undefined, roles: () => [], circle: () => circle,
+    coordinatorOf: () => ({ kind: 'human', principal: 'owner' }),
+  }
+  ctx.provide('org', org)
+  ctx.provide('humanInbox', {} as HumanInboxService)
+  ctx.provide('residents', {} as ResidentService)
+  return ctx
+}
+
+describe('workforce plugin', () => {
+  it('keeps domains readable until dependent cleanup finishes during service withdrawal', async () => {
+    const ctx = await host()
+    const clock = createFakeClock(new Date(0))
+    const provider = await ctx.plugin(createWorkforcePlugin({ clock }), Config({ ownerPrincipal: 'owner' }))
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const finished = Promise.withResolvers<undefined>()
+    await ctx.inject(['workforce'], (scope) => {
+      const workforce = scope.workforce
+      scope.effect(() => async () => {
+        entered.resolve(undefined)
+        await release.promise
+        expect(workforce.requisitions()).toEqual([])
+        expect(workforce.records()).toEqual([])
+        finished.resolve(undefined)
+      })
+    })
+    let disposed = false
+    const disposing = provider.dispose().then(() => { disposed = true })
+    try {
+      await entered.promise
+      expect(disposed).toBe(false)
+      expect(ctx.get('workforce')).toBeUndefined()
+    } finally {
+      release.resolve(undefined)
+      await disposing
+    }
+    await finished.promise
+    expect(disposed).toBe(true)
+  })
+
+  it('exports its name, injected services, and defaults', () => {
+    expect(name).toBe('workforce')
+    expect(inject).toEqual(['storageDomain', 'humanInbox', 'org', 'residents'])
+    expect(Config({ ownerPrincipal: 'owner' })).toEqual({
+      ownerPrincipal: 'owner', dormancyRetentionDays: 45, temporaryMaxDays: 14, temporaryMaxDailyCostUsd: 5,
+      probationPassRate: 0.75, maxHiresPerWeek: 2, maxHeadcountPerCircle: 12, overloadThreadsPerMember: 4,
+      overloadDays: 3, gapScanMinutes: 15,
+    })
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['a missing owner', {}],
+    ['a blank owner', { ownerPrincipal: '' }],
+    ['a pass rate above 1', { ownerPrincipal: 'o', probationPassRate: 1.5 }],
+    ['zero hires per week', { ownerPrincipal: 'o', maxHiresPerWeek: 0 }],
+    ['a fractional retention', { ownerPrincipal: 'o', dormancyRetentionDays: 1.5 }],
+  ])('rejects %s at load', (_name, input) => {
+    expect(() => Config(input as never)).toThrow()
+  })
+
+  it('provides ctx.workforce through createWorkforcePlugin and closes on dispose', async () => {
+    const ctx = await host()
+    const clock = createFakeClock(new Date('2026-11-12T09:00:00.000Z'))
+    await ctx.plugin(createWorkforcePlugin({ clock, ids: () => 'x' }), Config({ ownerPrincipal: 'owner' }))
+    expect(ctx.workforce.records()).toEqual([])
+    const workforce = ctx.workforce
+    await ctx.fiber.dispose()
+    await expect(workforce.scanCapabilityGaps()).rejects.toMatchObject({ code: 'closed' })
+  })
+
+  it('starts through apply with random ids and the system clock', async () => {
+    const ctx = await host()
+    await apply(ctx, Config({ ownerPrincipal: 'owner' }))
+    expect(ctx.workforce.requisitions()).toEqual([])
+    expect(createWorkforcePlugin({ clock: createFakeClock(new Date(0)) })).toMatchObject({ name, inject })
+  })
+
+  it('scans the task market for gaps when it is loaded and reads none when it is not', async () => {
+    const ctx = await host()
+    const clock = createFakeClock(new Date('2026-11-12T09:00:00.000Z'))
+    await ctx.plugin(createWorkforcePlugin({ clock }), Config({ ownerPrincipal: 'owner' }))
+    await clock.advance(15 * 60_000)
+    expect(ctx.workforce.signals()).toEqual([])
+    const market: Pick<TaskMarketService, 'capabilityGaps'> = {
+      capabilityGaps: () => [{ id: 'call-1', taskRef: 'task-1', circleId: CircleId('c'), skills: ['go'] }] as never,
+    }
+    ctx.provide('taskMarket', market as TaskMarketService)
+    await clock.advance(15 * 60_000)
+    expect(ctx.workforce.signals().map(signal => signal.id)).toEqual(['gap:call-1'])
+  })
+
+  it('closes a domain whose layout check fails', async () => {
+    const ctx = await host()
+    let closed = 0
+    const stub = {
+      transaction: () => Promise.reject(new Error('unsupported layout')),
+      close: () => { closed += 1; return Promise.resolve(undefined) },
+    } as never
+    ctx.storageDomain.open = () => Promise.resolve(stub)
+    await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('unsupported layout')
+    expect(closed).toBe(1)
+  })
+
+  it('closes the first domain when the second cannot be opened, and leaves the layouts usable', async () => {
+    const ctx = await host()
+    const real = ctx.storageDomain.open.bind(ctx.storageDomain)
+    let opened = 0
+    ctx.storageDomain.open = (spec, migration) => {
+      opened += 1
+      return opened === 2 ? Promise.reject(new Error('open failed')) : real(spec, migration)
+    }
+    await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('open failed')
+    ctx.storageDomain.open = real
+    const domain = await real(requisitionDomainSpec)
+    expect(domain.name).toBe('requisition')
+    await domain.close()
+    const records = await real(workforceRecordDomainSpec)
+    expect(records.name).toBe('workforce_record')
+    await records.close()
+  })
+})
