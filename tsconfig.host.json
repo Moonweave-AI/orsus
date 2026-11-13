@@ -538,6 +538,7 @@
     { "path": "./packages/experimental/watchdog-profile" },
     { "path": "./packages/experimental/human-inbox" },
     { "path": "./packages/experimental/client-ui-home-inbox/tsconfig.host.json" },
+    { "path": "./packages/experimental/client-ui-org/tsconfig.host.json" },
     { "path": "./packages/experimental/autonomy" },
     { "path": "./packages/experimental/org" },
     { "path": "./packages/experimental/resident-profile-controller" },

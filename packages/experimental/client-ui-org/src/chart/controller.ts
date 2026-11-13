@@ -1,0 +1,216 @@
+/**
+ * Host controller of the organization chart: assembles circles, open assignments, heartbeat, and autonomy under the
+ * `orgChart` Remote namespace.
+ * @module @moonweaveai/dsh-experimental-client-ui-org/chart/controller
+ */
+
+import { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-experimental-duty'
+import type {} from '@moonweaveai/dsh-experimental-org'
+import type { Assignment, Circle, Role } from '@moonweaveai/dsh-experimental-org'
+import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import type {} from '@moonweaveai/dsh-space'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import z from '@moonweaveai/schemastery'
+import { peakAutonomy, worseHeartbeat } from './status.ts'
+import type {
+  OrgAutonomyLevel, OrgChartView, OrgCircleView, OrgHeartbeat, OrgHeartbeatWarning, OrgMemberView, OrgRoleView,
+} from './types.ts'
+
+/** Tunables of the organization-chart data, set under `orgChart` in the plugin configuration. */
+export interface OrgChartConfig {
+  /** Most duty ledger records read per resident for today's cost. */
+  ledgerReadLimit: number
+  /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
+  budgetNearPercent: number
+}
+
+/** Plugin configuration after defaults are applied. */
+export interface OrgChartControllerConfig {
+  /** Organization-chart data tunables. */
+  readonly orgChart: OrgChartConfig
+}
+
+/** Configuration as written in cordis.yml. Every field may be omitted. */
+export interface OrgChartControllerConfigInput {
+  readonly orgChart?: {
+    readonly ledgerReadLimit?: number | null
+    readonly budgetNearPercent?: number | null
+  } | null
+}
+
+/** Loader config validator. Absent fields use the defaults below. */
+export const Config = z.object({
+  orgChart: z.object({
+    ledgerReadLimit: z.number().step(1).min(1).default(1000),
+    budgetNearPercent: z.number().step(1).min(1).max(100).default(90),
+  }).default({}),
+})
+
+/** Host services the controller reads. */
+export const inject = ['org', 'residents', 'duties', 'agents', 'verifiedSpaceMember', 'spaceRegistry']
+
+/**
+ * Remote controller serving the organization chart. Every call needs a verified Space member Peer.
+ */
+export class OrgChartController extends TypertRemoteService {
+  static readonly inject = inject
+
+  /**
+   * @param ctx - Host context carrying the services in {@link inject}.
+   * @param config - validated chart tunables.
+   */
+  constructor(ctx: Context, private readonly config: OrgChartControllerConfig) {
+    super(ctx, 'orgChart')
+  }
+
+  /**
+   * Assemble the organization chart for the calling member.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns circles with members, roles, heartbeat, and autonomy.
+   */
+  @Remote
+  async getChart(signal: AbortSignal): Promise<OrgChartView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const now = new Date()
+    const dayStart = new Date(now)
+    dayStart.setHours(0, 0, 0, 0)
+    const circles: OrgCircleView[] = []
+    for (const circle of this.ctx.org.circles()) {
+      signal.throwIfAborted()
+      circles.push(await this.circleView(circle, member, dayStart))
+    }
+    signal.throwIfAborted()
+    return { generatedAt: now.getTime(), circles }
+  }
+
+  private authenticate(): VerifiedSpaceMember {
+    const invocation = this.ctx.invocation
+    if (invocation === undefined) throw unauthenticated('invocation context is missing')
+    const member = this.ctx.verifiedSpaceMember(invocation.peer)
+    if (member === undefined) throw unauthenticated('authenticated Space member peer is required')
+    return member
+  }
+
+  private async circleView(circle: Circle, viewer: VerifiedSpaceMember, dayStart: Date): Promise<OrgCircleView> {
+    const roles = this.ctx.org.roles(circle.id)
+    const parent = circle.parent === undefined ? undefined : this.ctx.org.circle(circle.parent)
+    const members: OrgMemberView[] = []
+    const roleViews: OrgRoleView[] = []
+    for (const role of roles) {
+      const open = openAssignment(this.ctx.org.assignments(role.id))
+      roleViews.push({ id: role.id, name: role.name, purpose: role.purpose, filled: open !== undefined })
+      if (open === undefined) continue
+      const row = await this.memberView(circle, role, open, viewer, dayStart)
+      if (row !== undefined) members.push(row)
+    }
+    const heartbeats = members.flatMap(row => row.heartbeat === undefined ? [] : [row.heartbeat])
+    const levels = members.flatMap(row => row.autonomyLevel === undefined ? [] : [row.autonomyLevel])
+    const heartbeat = heartbeats.reduce<OrgHeartbeat>((worst, next) => worseHeartbeat(worst, next), 'idle')
+    const autonomyLevel = levels.length === 0 ? undefined : Math.max(...levels) as OrgAutonomyLevel
+    return {
+      id: circle.id,
+      name: circle.name,
+      purpose: circle.purpose,
+      domains: [...circle.domains],
+      roles: roleViews,
+      members,
+      heartbeat,
+      ...parent === undefined ? {} : { parentName: parent.name },
+      ...autonomyLevel === undefined ? {} : { autonomyLevel },
+    }
+  }
+
+  private async memberView(
+    circle: Circle,
+    role: Role,
+    assignment: Assignment,
+    viewer: VerifiedSpaceMember,
+    dayStart: Date,
+  ): Promise<OrgMemberView | undefined> {
+    const coordinator = assignment.roleId === circle.coordinatorRole
+    if (assignment.member.kind === 'human') {
+      return {
+        kind: 'human',
+        id: assignment.member.principal,
+        name: this.ctx.spaceRegistry.getPrincipal(assignment.member.principal)?.displayName ?? assignment.member.principal,
+        role: role.name,
+        roleId: role.id,
+        coordinator,
+      }
+    }
+    const resident = this.ctx.residents.get(assignment.member.resident)
+    if (resident === undefined || resident.state === 'archived') return undefined
+    if (resident.charter.personaPage.spaceId !== viewer.spaceId) return undefined
+    if (!this.canReadPersona(viewer, resident)) return undefined
+    const status = await this.residentStatus(resident, dayStart)
+    return {
+      kind: 'agent',
+      id: resident.id,
+      name: resident.name,
+      role: role.name,
+      roleId: role.id,
+      coordinator,
+      heartbeat: status.heartbeat,
+      ...status.warning === undefined ? {} : { warning: status.warning },
+      ...status.lastActivityAt === undefined ? {} : { lastActivityAt: status.lastActivityAt },
+      ...status.autonomyLevel === undefined ? {} : { autonomyLevel: status.autonomyLevel },
+    }
+  }
+
+  private canReadPersona(member: VerifiedSpaceMember, resident: ResidentView): boolean {
+    try {
+      this.ctx.spaceRegistry.assertPageAction(resident.charter.personaPage.pageId, member.principalId, 'read')
+      return true
+    } catch (denied: unknown) {
+      // A denied or missing persona page hides the resident, exactly as Home does.
+      if (denied instanceof Error && denied.name === 'SpaceStateError') return false
+      throw denied
+    }
+  }
+
+  private async residentStatus(resident: ResidentView, dayStart: Date): Promise<{
+    readonly heartbeat: OrgHeartbeat
+    readonly warning?: OrgHeartbeatWarning
+    readonly lastActivityAt?: number
+    readonly autonomyLevel?: OrgAutonomyLevel
+  }> {
+    const records = await this.ctx.duties.ledger(resident.id, { since: dayStart, limit: this.config.orgChart.ledgerReadLimit })
+    const spentUsd = records.reduce((sum, record) => sum + (record.cost ?? 0), 0)
+    const threads = this.ctx.residents.threads(resident.id)
+    const running = threads.some(thread => this.ctx.agents.get(thread.sessionId)?.status === 'running')
+    const warning = this.warning(resident, spentUsd)
+    const lastActivityAt = threads.reduce<number | undefined>(
+      (latest, thread) => latest === undefined || thread.lastActivityAt > latest ? thread.lastActivityAt : latest,
+      undefined,
+    )
+    const autonomyLevel = peakAutonomy(resident.charter.autonomy)
+    return {
+      heartbeat: warning !== undefined ? 'warning' : running ? 'running' : 'idle',
+      ...warning === undefined ? {} : { warning },
+      ...lastActivityAt === undefined ? {} : { lastActivityAt },
+      ...autonomyLevel === undefined ? {} : { autonomyLevel },
+    }
+  }
+
+  private warning(resident: ResidentView, spentUsd: number): OrgHeartbeatWarning | undefined {
+    if (this.ctx.duties.isPaused(resident.id)) return 'paused'
+    const limitUsd = resident.charter.budget.dailyCostLimitUsd
+    if (limitUsd === undefined || limitUsd <= 0) return undefined
+    if (spentUsd >= limitUsd) return 'budget-exceeded'
+    return spentUsd * 100 >= limitUsd * this.config.orgChart.budgetNearPercent ? 'budget-near' : undefined
+  }
+}
+
+function openAssignment(rows: readonly Assignment[]): Assignment | undefined {
+  return rows.find(row => row.until === undefined)
+}
+
+function unauthenticated(reason: string): RemoteError<'org-chart/unauthenticated'> {
+  return new RemoteError('org-chart/unauthenticated', `Space peer authentication required: ${reason}`, { reason })
+}
+
+export default OrgChartController
