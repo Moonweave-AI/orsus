@@ -1,0 +1,306 @@
+/**
+ * Organization registry records: circles, roles, assignments, and integrative decisions.
+ * @module @moonweaveai/dsh-experimental-org/types
+ */
+
+import type { Branded } from '@moonweaveai/dsh-brand'
+import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+
+export type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+
+/** Identifies one circle. */
+export type CircleId = Branded<'CircleId'>
+
+/**
+ * Brand a circle id.
+ * @param value - id minted by the registry or read from storage.
+ * @returns the same string with its compile-time brand.
+ */
+export function CircleId(value: string): CircleId {
+  return value as CircleId
+}
+
+/** Identifies one role. */
+export type RoleId = Branded<'RoleId'>
+
+/**
+ * Brand a role id.
+ * @param value - id minted by the registry or read from storage.
+ * @returns the same string with its compile-time brand.
+ */
+export function RoleId(value: string): RoleId {
+  return value as RoleId
+}
+
+/** Identifies one integrative decision record. */
+export type DecisionRecordId = Branded<'DecisionRecordId'>
+
+/**
+ * Brand a decision record id.
+ * @param value - id minted by the registry or read from storage.
+ * @returns the same string with its compile-time brand.
+ */
+export function DecisionRecordId(value: string): DecisionRecordId {
+  return value as DecisionRecordId
+}
+
+/** A circle: purpose, responsibility domains, optional parent, and its coordinator role. */
+export interface Circle {
+  readonly id: CircleId
+  readonly name: string
+  readonly purpose: string
+  /** Responsibility labels for the circle, such as product or operations. */
+  readonly domains: readonly string[]
+  readonly parent?: CircleId | undefined
+  /** Role id minted with the circle. The role row is stored separately. */
+  readonly coordinatorRole: RoleId
+}
+
+/** Fields the caller supplies when creating a circle. The registry mints `id` and `coordinatorRole`. */
+export interface NewCircle {
+  readonly name: string
+  readonly purpose: string
+  /** Responsibility labels. Blank and repeated labels are rejected. */
+  readonly domains: readonly string[]
+  /** Parent circle. Absent for a root circle. The parent must already exist. */
+  readonly parent?: CircleId | undefined
+}
+
+/** A role inside one circle. `templateRef` names a workforce template when one is assigned. */
+export interface Role {
+  readonly id: RoleId
+  readonly circleId: CircleId
+  readonly name: string
+  readonly purpose: string
+  readonly accountabilities: readonly string[]
+  readonly templateRef?: string | undefined
+}
+
+/** Fields the caller supplies when creating a role. Pass `id` to fill the circle's minted coordinator role. */
+export interface NewRole {
+  /** Stored id. Omit it to mint a new role id. */
+  readonly id?: RoleId | undefined
+  readonly circleId: CircleId
+  readonly name: string
+  readonly purpose: string
+  readonly accountabilities: readonly string[]
+  readonly templateRef?: string | undefined
+}
+
+/** One period during which a member fills a role. `until` is absent while the assignment is open. */
+export interface Assignment {
+  readonly roleId: RoleId
+  readonly member: MemberRef
+  /** Epoch milliseconds when the assignment started. */
+  readonly since: number
+  /** Epoch milliseconds when the assignment ended. Absent while it is open. */
+  readonly until?: number | undefined
+}
+
+/** Every integrative round kind. */
+export const DECISION_ROUND_KINDS = ['clarify', 'react', 'amend', 'object'] as const
+
+/** Clarifying questions, reactions, amendment, or objections. */
+export type DecisionRoundKind = (typeof DECISION_ROUND_KINDS)[number]
+
+/** One statement in a decision round. `resolved` is stored only on objection entries. */
+export interface DecisionEntry {
+  readonly member: MemberRef
+  readonly text: string
+  /**
+   * Objection rounds only. `true` withdraws the objection.
+   * Omitted or `false` leaves the objection standing.
+   */
+  readonly resolved?: boolean | undefined
+}
+
+/** One recorded round. */
+export interface DecisionRound {
+  readonly kind: DecisionRoundKind
+  readonly entries: readonly DecisionEntry[]
+  /** Epoch milliseconds when the round was recorded. */
+  readonly at: number
+}
+
+/** Every stored decision outcome. */
+export const DECISION_OUTCOMES = ['open', 'accepted', 'rejected', 'escalated'] as const
+
+/** `open` accepts rounds. `accepted` and `rejected` are final. `escalated` is with the owner. */
+export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number]
+
+/** Outcomes {@link OrgService.resolve} can record. Escalation is not one of them. */
+export const DECISION_RESOLUTIONS = ['accepted', 'rejected'] as const
+
+/** A caller's choice when closing an open decision that has not been escalated. */
+export type DecisionResolution = (typeof DECISION_RESOLUTIONS)[number]
+
+/** One integrative decision across one or more circles. */
+export interface DecisionRecord {
+  readonly id: DecisionRecordId
+  readonly circleIds: readonly CircleId[]
+  readonly proposal: string
+  readonly rounds: readonly DecisionRound[]
+  readonly outcome: DecisionOutcome
+  /** The human owner, set when two unresolved objection rounds have been delivered to the inbox. */
+  readonly escalatedTo?: MemberRef | undefined
+}
+
+/** Fields the caller supplies when opening a decision. */
+export interface NewDecision {
+  /** At least one existing circle. Repeated ids are rejected. */
+  readonly circleIds: readonly CircleId[]
+  readonly proposal: string
+}
+
+/**
+ * Organization registry. The provider stores each record kind in its own domain.
+ * Consumers create circles, roles, and assignments, and run integrative decisions.
+ */
+export interface OrgService {
+  /**
+   * Store a circle and mint its coordinator role id. The role row is not written here.
+   * @param input - name, purpose, responsibility labels, and optional parent.
+   * @returns the stored circle.
+   * @throws OrgInvalid when a required field is blank or a label is blank or repeated.
+   * @throws OrgCircleNotFound when `parent` does not name a circle.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  createCircle(input: NewCircle): Promise<Circle>
+
+  /**
+   * Read one circle.
+   * @param id - circle to read.
+   * @returns the circle, or `undefined` when none has that id.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  circle(id: CircleId): Circle | undefined
+
+  /**
+   * Read every circle in insertion order.
+   * @returns the stored circles.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  circles(): readonly Circle[]
+
+  /**
+   * Store a role in an existing circle.
+   * @param input - circle, name, purpose, accountabilities, and optional id and template.
+   * @returns the stored role.
+   * @throws OrgCircleNotFound when the circle does not exist.
+   * @throws OrgInvalid when a required field or template is blank, or an accountability is blank or repeated.
+   * @throws OrgRoleExists when `id` is already stored.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  createRole(input: NewRole): Promise<Role>
+
+  /**
+   * Read one role.
+   * @param id - role to read.
+   * @returns the role, or `undefined` when none has that id.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  role(id: RoleId): Role | undefined
+
+  /**
+   * Read the roles of one circle in insertion order.
+   * @param circleId - circle whose roles to read.
+   * @returns the circle's roles.
+   * @throws OrgCircleNotFound when the circle does not exist.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  roles(circleId: CircleId): readonly Role[]
+
+  /**
+   * Open an assignment, closing any open assignment of the same role in the same write.
+   * @param roleId - role to fill.
+   * @param member - member who fills it.
+   * @returns the open assignment.
+   * @throws OrgRoleNotFound when the role does not exist.
+   * @throws OrgInvalid when the member is incomplete.
+   * @throws OrgAssignmentInvalid when the clock has not moved past the current open assignment.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  assign(roleId: RoleId, member: MemberRef): Promise<Assignment>
+
+  /**
+   * Set `until` on the role's open assignment.
+   * @param roleId - role to vacate.
+   * @returns the assignment that was closed.
+   * @throws OrgRoleNotFound when the role does not exist.
+   * @throws OrgAssignmentInvalid when the role has no open assignment, or the clock has not moved past it.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  endAssignment(roleId: RoleId): Promise<Assignment>
+
+  /**
+   * Read every assignment of one role, oldest first.
+   * @param roleId - role whose assignments to read.
+   * @returns the role's assignments.
+   * @throws OrgRoleNotFound when the role does not exist.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  assignments(roleId: RoleId): readonly Assignment[]
+
+  /**
+   * Read the member who currently fills the circle's coordinator role.
+   * @param circleId - circle whose coordinator to resolve.
+   * @returns the member on the open assignment.
+   * @throws OrgCircleNotFound when the circle does not exist.
+   * @throws OrgRoleNotFound when the coordinator role row does not exist.
+   * @throws OrgCoordinatorMismatch when that role belongs to another circle.
+   * @throws OrgCoordinatorUnassigned when the role has no open assignment.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  coordinatorOf(circleId: CircleId): MemberRef
+
+  /**
+   * Open an integrative decision for one or more circles.
+   * @param input - circles and the proposal text.
+   * @returns the open decision.
+   * @throws OrgInvalid when the proposal is blank, no circle is named, or a circle id is repeated.
+   * @throws OrgCircleNotFound when a named circle does not exist.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  openDecision(input: NewDecision): Promise<DecisionRecord>
+
+  /**
+   * Append a round. The second unresolved objection round is delivered to the owner's inbox.
+   * A later call while delivery is still outstanding retries delivery and does not append.
+   * @param id - decision to extend.
+   * @param kind - clarifying questions, reactions, amendment, or objections.
+   * @param entries - statements in the round. An empty objection round records consent.
+   * @returns the decision after the round or after a retried escalation.
+   * @throws OrgDecisionNotFound when no decision has that id.
+   * @throws OrgDecisionNotOpen when the decision is accepted, rejected, or already escalated.
+   * @throws OrgInvalid when the round or an entry violates the round rules.
+   * @throws OrgEscalationUndelivered when the inbox does not accept the escalation. The round stays stored.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  addRound(id: DecisionRecordId, kind: DecisionRoundKind, entries: readonly DecisionEntry[]): Promise<DecisionRecord>
+
+  /**
+   * Record acceptance or rejection of an open decision that has not reached escalation.
+   * Acceptance requires zero unresolved objection rounds. Rejection is refused once escalation is due.
+   * @param id - decision to close.
+   * @param outcome - `accepted` or `rejected`.
+   * @returns the closed decision.
+   * @throws OrgDecisionNotFound when no decision has that id.
+   * @throws OrgDecisionNotOpen when the decision is no longer open.
+   * @throws OrgObjectionsOutstanding when acceptance still has a standing objection, or rejection is called after escalation is due.
+   * @throws OrgInvalid when `outcome` is not a resolution.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  resolve(id: DecisionRecordId, outcome: DecisionResolution): Promise<DecisionRecord>
+
+  /**
+   * Read one decision.
+   * @param id - decision to read.
+   * @returns the decision, or `undefined` when none has that id.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  decision(id: DecisionRecordId): DecisionRecord | undefined
+}
+
+/** Inbox operations the registry uses to escalate a decision. Tests can substitute this surface. */
+export type OrgInbox = Pick<HumanInboxService, 'post'>

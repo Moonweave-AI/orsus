@@ -1,0 +1,46 @@
+/**
+ * Model tools for the agent bus: `bus_send`, `bus_thread_read`, and `bus_list_threads`.
+ * @module @moonweaveai/dsh-experimental-tool-agent-bus
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type { AutonomyService } from '@moonweaveai/dsh-experimental-autonomy'
+import type {} from '@moonweaveai/dsh-experimental-agent-bus'
+import type {} from '@moonweaveai/dsh-tools'
+import { classifyBusCall } from './classify.ts'
+import { createBusTools } from './tools.ts'
+
+export { classifyBusCall } from './classify.ts'
+export { topicFrom } from './tools.ts'
+
+/** Cordis plugin name. */
+export const name = 'tool-agent-bus'
+
+/** Services required to register and execute the tools. */
+export const inject = ['tools', 'agentBus', 'residentBindings']
+
+/**
+ * Register the bus tools. When autonomy is mounted, sends to a human are
+ * `message-human` and other sends are `message-agent`; reads are `read`.
+ * @param ctx - tool registry, agent bus, and resident session bindings.
+ */
+export function apply(ctx: Context): void {
+  for (const tool of createBusTools({ bus: ctx.agentBus, bindings: ctx.residentBindings })) {
+    ctx.tools.register(tool)
+  }
+  ctx.inject(['autonomy'], (scope) => {
+    const autonomy: AutonomyService = scope.autonomy
+    scope.effect(function* () {
+      const stopSend = autonomy.declare('bus_send', 'message-agent')
+      const stopRead = autonomy.declare('bus_thread_read', 'read')
+      const stopList = autonomy.declare('bus_list_threads', 'read')
+      const stopClass = autonomy.registerClassifier(classifyBusCall)
+      yield () => {
+        stopSend()
+        stopRead()
+        stopList()
+        stopClass()
+      }
+    })
+  })
+}

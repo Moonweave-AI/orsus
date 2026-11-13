@@ -35,6 +35,8 @@ import { MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
 import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
 import * as ToolResident from '@moonweaveai/dsh-experimental-tool-resident'
+import * as ToolAgentBus from '@moonweaveai/dsh-experimental-tool-agent-bus'
+import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus'
 import type { ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
 import { AttachmentStore } from '@moonweaveai/dsh-attachment'
 import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/dsh-attachment'
@@ -776,6 +778,24 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolResident)
     },
     note: 'Explicit experimental composition. Reads the calling resident’s applied charter and stores proposed revisions for human review.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-tool-agent-bus',
+    dir: 'tool-agent-bus',
+    source: 'packages/experimental/tool-agent-bus/src/index.ts',
+    requires: ['ctx.tools', 'ctx.agentBus', 'ctx.residentBindings', 'a calling Agent whose Session a resident owns'],
+    writes: ['tool/call', 'bus envelopes', 'user/message', 'tool/result'],
+    async mount(ctx) {
+      const unavailable = (): never => { throw new Error('gen-tool-catalog: agent-bus operations are unavailable during schema harvest') }
+      ctx.provide('agentBus', {
+        openThread: unavailable, send: unavailable, freeze: unavailable, unfreeze: unavailable,
+        thread: unavailable, threads: unavailable, read: unavailable, triggering: unavailable,
+        onEnvelope: unavailable, registerDirectory: unavailable, observe: unavailable,
+      } satisfies AgentBusService)
+      ctx.provide('residentBindings', { boundResidentId: () => undefined })
+      await ctx.plugin(ToolAgentBus)
+    },
+    note: 'Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy.',
   },
   {
     pkg: '@moonweaveai/dsh-tool-workflow',

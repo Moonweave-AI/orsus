@@ -64,6 +64,8 @@
 | [webhook.md](webhook.zh.md) | 通过身份验证的提供方交付、任意程序化规则，以及发起 Workspace 会话创建后不等待结果 |
 | [resident.md](resident.zh.md) | 常驻 agent 身份：品牌 id、`Charter` 修订、`ResidentView`、比较并交换式修改、`ResidentService` |
 | [duty.md](duty.zh.md) | duty 准入：`TriggerEvent`/`TriggerSource`、六阶段管线、`AdmissionDecision`、`duty_ledger` 领域、暂停与恢复 |
+| [agent-bus.md](agent-bus.zh.md) | 智能体总线：信封、线程、`bus_envelope` 投递、跳数、成对速率和 token 预算 |
+| [org.md](org.zh.md) | 组织注册表：圈子、角色、任命，以及 `ctx.org` 上的整合决策 |
 | [watchdog.md](watchdog.zh.md) | 受限监控控制接口：`watchdog.*` 方法、事件记录、线程冻结与自主性下调 |
 | [storage.md](storage.zh.md) | 存储子系统：后端约定（`StorageBackend`）、`StorageForms`、`DomainSpec`/`Domain`、`domain/changed` |
 | [workspace.md](workspace.zh.md) | 工作区注册表：`Workspace`/`WorkspaceId`、注册与解析、与会话 `cwd` 的关系 |

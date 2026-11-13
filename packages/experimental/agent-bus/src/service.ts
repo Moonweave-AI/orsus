@@ -1,0 +1,649 @@
+/**
+ * Agent bus provider: threads, envelopes, delivery, and limits.
+ * @module @moonweaveai/dsh-experimental-agent-bus/service
+ */
+
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { TopicKey, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Clock } from '@moonweaveai/dsh-util-time'
+import { BusError } from './errors.ts'
+import { envelopeSource, frameEnvelope, memberKey } from './frame.ts'
+import type { busEnvelopeDomainSpec, busThreadDomainSpec } from './schema.ts'
+import { billableTokens } from './tokens.ts'
+import {
+  EnvelopeId, ThreadId,
+  type AgentBusService, type BusDirectory, type BusDraft, type BusEnvelope, type BusEnvelopeListener,
+  type BusLimits, type BusRef, type BusSessionRef, type BusTarget, type BusThread, type BusThreadTranscript,
+  type BusTrigger, type DeliveryReceipt, type OpenThreadRequest, type SendReceipt,
+} from './types.ts'
+
+const HOUR_MS = 3_600_000
+
+interface OpenCause {
+  envelopeId: string
+  threadId: string
+  turn: number | undefined
+}
+
+type ThreadDomain = Domain<typeof busThreadDomainSpec>
+type EnvelopeDomain = Domain<typeof busEnvelopeDomainSpec>
+
+/**
+ * Stored agent bus. Callers pass the sender; drafts cannot name `from`, `hop`, or `causedBy`.
+ */
+export class AgentBus implements AgentBusService {
+  private stopped = false
+  private directory: BusDirectory | undefined
+  private readonly listeners = new Set<BusEnvelopeListener>()
+  private readonly causes = new Map<string, OpenCause>()
+  private readonly openTurn = new Map<string, number>()
+
+  /**
+   * @param threadDomain - open `bus_thread` domain.
+   * @param envelopeDomain - open `bus_envelope` domain.
+   * @param residents - resident threads that receive envelopes.
+   * @param inbox - human inbox for human recipients.
+   * @param bindings - session ownership, when the resident plugin is mounted.
+   * @param clock - clock for timestamps and the pair-rate window.
+   * @param limits - hop, token, and pair-rate limits.
+   * @param createId - id source. The service prefixes thread and envelope ids.
+   * @param reportListenerError - receives a listener failure after the envelope is stored.
+   */
+  constructor(
+    private readonly threadDomain: ThreadDomain,
+    private readonly envelopeDomain: EnvelopeDomain,
+    private readonly residents: ResidentService,
+    private readonly inbox: HumanInboxService,
+    private readonly bindings: ResidentBindingService | undefined,
+    private readonly clock: Clock,
+    private readonly limits: BusLimits,
+    private readonly createId: () => string,
+    private readonly reportListenerError: (error: unknown) => void,
+  ) {}
+
+  /**
+   * Stop accepting calls and drop listeners. Stored records stay until the domains close.
+   */
+  stop(): void {
+    this.stopped = true
+    this.listeners.clear()
+    this.directory = undefined
+    this.causes.clear()
+  }
+
+  async openThread(sender: MemberRef, request: OpenThreadRequest): Promise<BusThread> {
+    this.assertRunning()
+    if (request.topic.trim().length === 0) throw new BusError('topic-invalid', 'A thread topic must not be empty.')
+    if (request.budgetRef.trim().length === 0) throw new BusError('budget-invalid', 'budgetRef must not be empty.')
+    const expanded: MemberRef[] = []
+    for (const participant of request.participants) expanded.push(...await this.expand(participant))
+    expanded.push(sender)
+    const participants = dedupe(expanded)
+    const thread: BusThread = {
+      id: ThreadId(`thread-${this.createId()}`),
+      topic: request.topic,
+      participants,
+      starter: sender,
+      budgetRef: request.budgetRef,
+      state: 'open',
+      tokensUsed: 0,
+      createdAt: this.clock.now().getTime(),
+    }
+    await this.threadDomain.table('thread').put(thread.id, thread)
+    return thread
+  }
+
+  async send(sender: MemberRef, draft: BusDraft, origin?: SessionId): Promise<SendReceipt> {
+    this.assertRunning()
+    rejectModelControls(draft)
+    this.assertBound(sender, origin)
+    const content = requireText(draft.content, 'content-invalid', 'content must not be empty.')
+    const refs = this.refsOf(draft)
+    const deadline = this.deadlineOf(draft)
+    const cause = origin === undefined ? undefined : this.triggering(origin, sender)
+    if (cause !== undefined && draft.threadId !== undefined && draft.threadId !== cause.threadId) {
+      throw new BusError('cause-mismatch', 'A reply stays on the thread of the envelope that caused it.')
+    }
+    const threadId = cause?.threadId ?? draft.threadId
+    if (threadId === undefined || threadId.length === 0) {
+      throw new BusError('thread-required', 'Open a thread before sending, or reply from a session that received an envelope.')
+    }
+    const thread = this.requireThread(threadId)
+    this.assertParticipant(thread, sender)
+    if (thread.tokensUsed > this.limits.perThreadTokenBudget) {
+      if (thread.state === 'open') await this.freezeOpen(thread.id, 'budget')
+      throw new BusError('budget-frozen', `Thread ${thread.id} is over its token budget of ${this.limits.perThreadTokenBudget}.`)
+    }
+    if (thread.state === 'frozen') throw new BusError('thread-frozen', `Thread ${thread.id} is frozen.`)
+    if (thread.state === 'closed') throw new BusError('thread-closed', `Thread ${thread.id} is closed.`)
+    const hop = cause === undefined ? 0 : cause.hop + 1
+    if (cause !== undefined && forbidsReply(cause.act)) {
+      throw new BusError('reply-forbidden', `Replies to ${cause.act} envelopes are rejected.`)
+    }
+    const recipients = dedupe(await this.expand(draft.to)).filter(member => memberKey(member) !== memberKey(sender))
+    if (recipients.length === 0) throw new BusError('recipient-empty', 'The envelope has no recipient other than the sender.')
+    const chain = this.chain(cause?.envelopeId)
+    if (repeatsEdge(chain, sender, recipients)) {
+      await this.freezeOpen(thread.id, 'loop')
+      throw new BusError('loop-frozen', 'A repeated recipient in this causal chain froze the thread before the hop limit.')
+    }
+    if (hop > this.limits.maxHop) return this.escalate(sender, thread, draft, content, refs, deadline, cause)
+    const envelope = this.blankEnvelope({
+      thread, sender, to: draft.to, act: draft.act, content, refs, deadline, priority: draft.priority,
+      hop, causedBy: cause?.envelopeId, recipients,
+    })
+    await this.commitEnvelope(envelope, recipients)
+    return { disposition: 'delivered', envelope: await this.deliver(envelope, recipients), thread: this.requireThread(thread.id) }
+  }
+
+  async freeze(threadId: ThreadId, reason: string, actor: MemberRef): Promise<BusThread> {
+    this.assertRunning()
+    const explanation = requireText(reason, 'content-invalid', 'A freeze reason must not be empty.')
+    const thread = this.requireThread(threadId)
+    await this.assertFreezer(thread, actor)
+    if (thread.state === 'frozen') throw new BusError('thread-frozen', `Thread ${threadId} is already frozen.`)
+    if (thread.state === 'closed') throw new BusError('thread-closed', `Thread ${threadId} is closed.`)
+    return this.threadDomain.table('thread').update(threadId, current =>
+      copyThread(current, { state: 'frozen', frozenReason: explanation, frozenBy: actor }))
+  }
+
+  async unfreeze(threadId: ThreadId, actor: MemberRef): Promise<BusThread> {
+    this.assertRunning()
+    const thread = this.requireThread(threadId)
+    await this.assertFreezer(thread, actor)
+    if (thread.state === 'open') throw new BusError('not-frozen', `Thread ${threadId} is not frozen.`)
+    if (thread.state === 'closed') throw new BusError('thread-closed', `Thread ${threadId} is closed.`)
+    return this.threadDomain.table('thread').update(threadId, current =>
+      copyThread(current, { state: 'open', clearFreeze: true }))
+  }
+
+  thread(threadId: ThreadId): BusThread | undefined {
+    this.assertRunning()
+    return this.threadDomain.table('thread').get(threadId)
+  }
+
+  threads(participant: MemberRef): readonly BusThread[] {
+    this.assertRunning()
+    const key = memberKey(participant)
+    return [...this.threadDomain.table('thread').entries()]
+      .map(([, thread]) => thread)
+      .filter(thread => thread.participants.some(member => memberKey(member) === key))
+      .sort((left, right) => right.createdAt - left.createdAt || left.id.localeCompare(right.id))
+  }
+
+  read(threadId: ThreadId, reader: MemberRef): BusThreadTranscript {
+    this.assertRunning()
+    const thread = this.requireThread(threadId)
+    this.assertParticipant(thread, reader)
+    const envelopes = [...this.envelopeDomain.table('envelope').entries()]
+      .map(([, envelope]) => envelope)
+      .filter(envelope => envelope.threadId === threadId)
+      .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id))
+    return { thread, envelopes }
+  }
+
+  triggering(sessionId: SessionId, sender: MemberRef): BusTrigger | undefined {
+    this.assertRunning()
+    const cause = this.causes.get(sessionId)
+    if (cause === undefined) return undefined
+    const envelope = this.envelopeDomain.table('envelope').get(EnvelopeId(cause.envelopeId))
+    if (envelope === undefined || envelope.act === 'escalate') return undefined
+    if (!addressedTo(envelope, sender)) return undefined
+    return { envelopeId: envelope.id, threadId: envelope.threadId, act: envelope.act, hop: envelope.hop }
+  }
+
+  onEnvelope(listener: BusEnvelopeListener): () => void {
+    this.assertRunning()
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  registerDirectory(directory: BusDirectory): () => void {
+    this.assertRunning()
+    const previous = this.directory
+    this.directory = directory
+    return () => {
+      if (this.directory === directory) this.directory = previous
+    }
+  }
+
+  async observe(session: BusSessionRef, event: SessionEvent): Promise<void> {
+    if (this.stopped) return
+    if (event.type === 'turn/start') {
+      this.openTurn.set(session.id, event.data.turn)
+      const cause = this.causes.get(session.id)
+      if (cause !== undefined && cause.turn === undefined) this.causes.set(session.id, { ...cause, turn: event.data.turn })
+      return
+    }
+    if (event.type === 'user/message') {
+      const source = event.data.source
+      if (source.kind === 'bus_envelope') {
+        this.causes.set(session.id, {
+          envelopeId: source.envelopeId,
+          threadId: source.threadId,
+          turn: this.openTurn.get(session.id),
+        })
+      } else {
+        this.causes.delete(session.id)
+      }
+      return
+    }
+    if (event.type !== 'assistant/message') return
+    const cause = this.causes.get(session.id)
+    const usage = event.data.usage
+    if (cause === undefined || cause.turn !== event.data.turn || usage === undefined) return
+    await this.charge(cause.threadId, cause.envelopeId, session.id, event.data.turn, event.data.step, billableTokens(usage))
+  }
+
+  private assertRunning(): void {
+    if (this.stopped) throw new BusError('stopped', 'The agent bus has stopped.')
+  }
+
+  private assertBound(sender: MemberRef, origin: SessionId | undefined): void {
+    if (origin === undefined || this.bindings === undefined) return
+    const bound = this.bindings.boundResidentId(origin)
+    if (sender.kind !== 'agent' || bound !== sender.resident) {
+      throw new BusError('sender-spoofed', 'This session is not bound to the sender.')
+    }
+  }
+
+  private requireThread(threadId: ThreadId): BusThread {
+    const thread = this.threadDomain.table('thread').get(threadId)
+    if (thread === undefined) throw new BusError('thread-not-found', `No bus thread has id ${threadId}.`)
+    return thread
+  }
+
+  private assertParticipant(thread: BusThread, member: MemberRef): void {
+    if (!thread.participants.some(participant => memberKey(participant) === memberKey(member))) {
+      throw new BusError('not-participant', 'The member is not a participant in this thread.')
+    }
+  }
+
+  private async assertFreezer(thread: BusThread, actor: MemberRef): Promise<void> {
+    if (actor.kind === 'human' || memberKey(actor) === memberKey(thread.starter)) return
+    const coordinator = this.directory === undefined ? undefined : await this.directory.coordinatorOf(thread.starter)
+    if (coordinator !== undefined && memberKey(coordinator) === memberKey(actor)) return
+    throw new BusError('freeze-forbidden', 'Only a human, the thread starter, or the starter\'s coordinator can change the freeze.')
+  }
+
+  private async expand(target: BusTarget): Promise<readonly MemberRef[]> {
+    if (target.kind !== 'circle') return [target]
+    if (target.id.length === 0) throw new BusError('participants-invalid', 'A circle id must not be empty.')
+    const directory = this.directory
+    if (directory === undefined) throw new BusError('directory-required', 'Circle targets need a registered organization directory.')
+    const members = await directory.members(target.id)
+    if (members.length === 0) throw new BusError('circle-empty', `Circle ${target.id} has no members.`)
+    return members
+  }
+
+  private refsOf(draft: BusDraft): readonly BusRef[] {
+    const refs = draft.refs ?? []
+    for (const ref of refs) {
+      if (ref.id.trim().length === 0) throw new BusError('refs-invalid', 'A reference id must not be empty.')
+    }
+    return refs
+  }
+
+  private deadlineOf(draft: BusDraft): string | undefined {
+    if (draft.deadline === undefined) return undefined
+    if (!Number.isFinite(Date.parse(draft.deadline))) throw new BusError('deadline-invalid', 'deadline must be a date string.')
+    return draft.deadline
+  }
+
+  private chain(origin: EnvelopeId | undefined): BusEnvelope[] {
+    const out: BusEnvelope[] = []
+    const seen = new Set<string>()
+    let id = origin
+    while (id !== undefined) {
+      /* v8 ignore next -- causedBy links written by this service do not cycle */
+      if (seen.has(id)) return out
+      seen.add(id)
+      const envelope = this.envelopeDomain.table('envelope').get(id)
+      /* v8 ignore next -- triggering only returns an envelope id this service stored */
+      if (envelope === undefined) return out
+      out.push(envelope)
+      id = envelope.causedBy
+    }
+    return out
+  }
+
+  private async escalate(
+    sender: MemberRef,
+    thread: BusThread,
+    draft: BusDraft,
+    content: string,
+    refs: readonly BusRef[],
+    deadline: string | undefined,
+    cause: BusTrigger | undefined,
+  ): Promise<SendReceipt> {
+    const target = await this.escalationTarget(thread)
+    const stored = await this.ensureParticipant(thread.id, target)
+    const recipients = [target].filter(member => memberKey(member) !== memberKey(sender))
+    if (recipients.length === 0) {
+      throw new BusError('escalation-unavailable', 'Hop limit reached, and the escalation target is the sender.')
+    }
+    const envelope = this.blankEnvelope({
+      thread: stored,
+      sender,
+      to: target,
+      act: 'escalate',
+      content: `Hop limit ${this.limits.maxHop} reached. The bus escalated this envelope instead of delivering it.\n${content}`,
+      refs,
+      deadline,
+      priority: draft.priority,
+      hop: this.limits.maxHop + 1,
+      causedBy: cause?.envelopeId,
+      recipients,
+    })
+    await this.commitEnvelope(envelope, recipients)
+    const delivered = await this.deliver(envelope, recipients)
+    return { disposition: 'escalated', envelope: delivered, thread: this.requireThread(stored.id), target }
+  }
+
+  private async escalationTarget(thread: BusThread): Promise<MemberRef> {
+    const directory = this.directory
+    if (directory !== undefined) {
+      const coordinator = await directory.coordinatorOf(thread.starter)
+      if (coordinator !== undefined) return coordinator
+      const owner = await directory.owner()
+      if (owner !== undefined) return owner
+    }
+    if (thread.starter.kind === 'human') return thread.starter
+    throw new BusError('escalation-unavailable', 'Hop limit reached, and no coordinator, owner, or human starter is available.')
+  }
+
+  private async ensureParticipant(threadId: ThreadId, member: MemberRef): Promise<BusThread> {
+    return this.threadDomain.table('thread').update(threadId, (current) => {
+      if (current.participants.some(participant => memberKey(participant) === memberKey(member))) return current
+      return copyThread(current, { participants: [...current.participants, member] })
+    })
+  }
+
+  private blankEnvelope(input: {
+    thread: BusThread
+    sender: MemberRef
+    to: BusTarget
+    act: BusEnvelope['act']
+    content: string
+    refs: readonly BusRef[]
+    deadline: string | undefined
+    priority: BusDraft['priority']
+    hop: number
+    causedBy: EnvelopeId | undefined
+    recipients: readonly MemberRef[]
+  }): BusEnvelope {
+    return {
+      id: EnvelopeId(`env-${this.createId()}`),
+      threadId: input.thread.id,
+      from: input.sender,
+      to: input.to,
+      act: input.act,
+      content: input.content,
+      refs: input.refs,
+      ...(input.deadline === undefined ? {} : { deadline: input.deadline }),
+      ...(input.priority === undefined ? {} : { priority: input.priority }),
+      hop: input.hop,
+      ...(input.causedBy === undefined ? {} : { causedBy: input.causedBy }),
+      budgetRef: input.thread.budgetRef,
+      createdAt: this.clock.now().getTime(),
+      delivery: {
+        receipts: input.recipients.map(recipient => ({ recipient, state: 'pending' as const })),
+        charges: [],
+      },
+    }
+  }
+
+  private async commitEnvelope(envelope: BusEnvelope, recipients: readonly MemberRef[]): Promise<void> {
+    const fromKey = memberKey(envelope.from)
+    const limit = this.limits.perPairMessagesPerHour
+    const hour = envelope.createdAt - HOUR_MS
+    await this.envelopeDomain.transaction((tx) => {
+      const table = tx.table('envelope')
+      for (const recipient of recipients) {
+        const toKey = memberKey(recipient)
+        let count = 0
+        for (const [, existing] of table.entries()) {
+          if (existing.createdAt < hour) continue
+          if (countsPair(existing, fromKey, toKey)) count += 1
+        }
+        if (count >= limit) {
+          throw new BusError('pair-rate', `This pair already has ${count} messages in the last hour; the limit is ${limit}.`)
+        }
+      }
+      table.put(envelope.id, envelope)
+    })
+  }
+
+  private async deliver(envelope: BusEnvelope, recipients: readonly MemberRef[]): Promise<BusEnvelope> {
+    let current = envelope
+    for (const [index, recipient] of recipients.entries()) {
+      let receipt: DeliveryReceipt
+      try {
+        receipt = recipient.kind === 'human'
+          ? await this.deliverHuman(current, recipient.principal)
+          : await this.deliverResident(current, recipient.resident)
+      } catch (error: unknown) {
+        receipt = {
+          recipient,
+          state: 'failed',
+          error: error instanceof Error ? error.message : 'delivery failed',
+        }
+      }
+      const receipts = current.delivery.receipts.map((item, itemIndex) => itemIndex === index ? receipt : item)
+      current = { ...current, delivery: { receipts, charges: current.delivery.charges } }
+      await this.envelopeDomain.table('envelope').put(current.id, current)
+    }
+    this.notify(current)
+    if (current.delivery.receipts.some(receipt => receipt.state === 'failed')) {
+      throw new BusError('delivery-failed', `Delivery of ${current.id} failed for at least one recipient.`)
+    }
+    return current
+  }
+
+  private async deliverResident(envelope: BusEnvelope, resident: ResidentId): Promise<DeliveryReceipt> {
+    const agent = await this.residents.openThread(resident, TopicKey(`bus:${envelope.threadId}`))
+    const message = createUserMessage({
+      content: [{ type: 'text', text: frameEnvelope(envelope) }],
+      source: envelopeSource(envelope),
+    })
+    const mode = deliverToAgent(agent, message)
+    return { recipient: { kind: 'agent', resident }, state: 'delivered', mode, sessionId: agent.id }
+  }
+
+  private async deliverHuman(envelope: BusEnvelope, principal: string): Promise<DeliveryReceipt> {
+    const item = await this.inbox.post({
+      kind: envelope.act === 'escalate' ? 'alert' : 'mention',
+      to: [principal],
+      from: envelope.from,
+      title: `Bus ${envelope.act}`,
+      body: frameEnvelope(envelope),
+      basis: { trigger: envelope.id },
+    })
+    return { recipient: { kind: 'human', principal }, state: 'delivered', inboxItemId: item.id }
+  }
+
+  private async freezeOpen(threadId: ThreadId, reason: string): Promise<void> {
+    await this.threadDomain.table('thread').update(threadId, current =>
+      copyThread(current, { state: 'frozen', frozenReason: reason }))
+  }
+
+  private async charge(
+    threadId: string,
+    envelopeId: string,
+    sessionId: string,
+    turn: number,
+    step: number,
+    tokens: number,
+  ): Promise<void> {
+    const envelope = this.envelopeDomain.table('envelope').get(EnvelopeId(envelopeId))
+    if (envelope === undefined || envelope.threadId !== threadId) return
+    await this.envelopeDomain.table('envelope').update(envelope.id, (current) => {
+      if (current.delivery.charges.some(charge => charge.sessionId === sessionId && charge.turn === turn && charge.step === step)) {
+        return current
+      }
+      return {
+        ...current,
+        delivery: {
+          receipts: current.delivery.receipts,
+          charges: [...current.delivery.charges, { sessionId, turn, step, tokens }],
+        },
+      }
+    })
+    await this.recompute(ThreadId(threadId))
+  }
+
+  private async recompute(threadId: ThreadId): Promise<void> {
+    let total = 0
+    for (const [, envelope] of this.envelopeDomain.table('envelope').entries()) {
+      if (envelope.threadId !== threadId) continue
+      for (const charge of envelope.delivery.charges) total += charge.tokens
+    }
+    await this.threadDomain.table('thread').update(threadId, current =>
+      retoken(current, total, this.limits.perThreadTokenBudget))
+  }
+
+  private notify(envelope: BusEnvelope): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(envelope)
+      } catch (error: unknown) {
+        this.reportListenerError(error)
+      }
+    }
+  }
+}
+
+/**
+ * Reject draft fields the model must not supply.
+ * @param draft - send draft.
+ */
+function rejectModelControls(draft: BusDraft): void {
+  if (draft.from !== undefined) throw new BusError('sender-spoofed', 'The bus sets the sender. A draft must not include from.')
+  if (draft.hop !== undefined) throw new BusError('model-hop', 'The bus sets hop. A draft must not include hop.')
+  if (draft.causedBy !== undefined) throw new BusError('model-caused-by', 'The bus sets causedBy. A draft must not include causedBy.')
+}
+
+/**
+ * Whether a reply to this act is rejected.
+ * @param act - act of the causing envelope.
+ * @returns true for `inform` and `accept`.
+ */
+function forbidsReply(act: BusTrigger['act']): boolean {
+  return act === 'inform' || act === 'accept'
+}
+
+/**
+ * Whether an envelope counts as one message of a directed pair inside the rate window.
+ * @param envelope - stored envelope.
+ * @param fromKey - sender key.
+ * @param toKey - recipient key.
+ * @returns true when this envelope is from that sender to that recipient.
+ */
+function countsPair(envelope: BusEnvelope, fromKey: string, toKey: string): boolean {
+  if (memberKey(envelope.from) !== fromKey) return false
+  return envelope.delivery.receipts.some(receipt => memberKey(receipt.recipient) === toKey)
+}
+
+/**
+ * Whether the sender already addressed any of these recipients in the causal chain.
+ * @param chain - causing envelopes, newest last or first; order does not matter.
+ * @param sender - member about to send.
+ * @param recipients - members about to receive.
+ * @returns true when a directed pair repeats.
+ */
+function repeatsEdge(chain: readonly BusEnvelope[], sender: MemberRef, recipients: readonly MemberRef[]): boolean {
+  const from = memberKey(sender)
+  const historical = new Set<string>()
+  for (const envelope of chain) {
+    for (const receipt of envelope.delivery.receipts) historical.add(`${memberKey(envelope.from)}>${memberKey(receipt.recipient)}`)
+  }
+  return recipients.some(recipient => historical.has(`${from}>${memberKey(recipient)}`))
+}
+
+/**
+ * Whether the member was a successfully delivered recipient.
+ * @param envelope - stored envelope.
+ * @param sender - member who would reply.
+ * @returns true when delivery to that member succeeded.
+ */
+function addressedTo(envelope: BusEnvelope, sender: MemberRef): boolean {
+  const key = memberKey(sender)
+  return envelope.delivery.receipts.some(receipt => receipt.state === 'delivered' && memberKey(receipt.recipient) === key)
+}
+
+/**
+ * Steer a running resident thread, or follow up an idle one so cold resume wakes.
+ * @param agent - resident thread agent.
+ * @param message - framed envelope.
+ * @returns which inbox boundary accepted it.
+ */
+function deliverToAgent(agent: Agent, message: ReturnType<typeof createUserMessage>): 'steer' | 'followup' {
+  if (agent.status === 'running') {
+    agent.steer(message)
+    return 'steer'
+  }
+  agent.followup(message)
+  return 'followup'
+}
+
+/** Drop duplicate members, keeping the first. */
+function dedupe(members: readonly MemberRef[]): MemberRef[] {
+  const seen = new Set<string>()
+  const out: MemberRef[] = []
+  for (const member of members) {
+    const key = memberKey(member)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(member)
+  }
+  return out
+}
+
+function requireText(value: string, code: 'content-invalid' | 'topic-invalid', message: string): string {
+  if (value.trim().length === 0) throw new BusError(code, message)
+  return value
+}
+
+function copyThread(thread: BusThread, patch: {
+  state?: BusThread['state']
+  participants?: readonly MemberRef[]
+  tokensUsed?: number
+  frozenReason?: string
+  frozenBy?: MemberRef
+  clearFreeze?: boolean
+}): BusThread {
+  const frozenReason = patch.clearFreeze === true ? undefined : patch.frozenReason ?? thread.frozenReason
+  const frozenBy = patch.clearFreeze === true ? undefined : patch.frozenBy ?? thread.frozenBy
+  return {
+    id: thread.id,
+    topic: thread.topic,
+    participants: patch.participants ?? thread.participants,
+    starter: thread.starter,
+    budgetRef: thread.budgetRef,
+    state: patch.state ?? thread.state,
+    tokensUsed: patch.tokensUsed ?? thread.tokensUsed,
+    createdAt: thread.createdAt,
+    ...(frozenReason === undefined ? {} : { frozenReason }),
+    ...(frozenBy === undefined ? {} : { frozenBy }),
+  }
+}
+
+/**
+ * Replace token use and freeze an open thread that crosses its budget.
+ * @param thread - stored thread.
+ * @param tokensUsed - sum of envelope charges.
+ * @param budget - per-thread token budget.
+ * @returns the thread to store.
+ */
+function retoken(thread: BusThread, tokensUsed: number, budget: number): BusThread {
+  const freeze = tokensUsed > budget && thread.state === 'open'
+  return copyThread(thread, freeze
+    ? { tokensUsed, state: 'frozen', frozenReason: 'budget' }
+    : { tokensUsed })
+}

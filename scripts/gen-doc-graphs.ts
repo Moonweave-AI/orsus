@@ -1048,6 +1048,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain.',
   },
   {
+    key: 'agentBus',
+    pkg: 'experimental-agent-bus',
+    title: 'Agent envelope bus',
+    mode: 'core',
+    consumers: ['experimental-tool-agent-bus'],
+    note: 'Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded.',
+  },
+  {
     key: 'watchdog',
     pkg: 'experimental-watchdog',
     title: 'Watchdog control service',
@@ -1060,6 +1068,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Human inbox service',
     mode: 'core',
     note: 'Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval.',
+  },
+  {
+    key: 'org',
+    pkg: 'experimental-org',
+    title: 'Organization registry',
+    mode: 'core',
+    note: 'Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox.',
   },
   {
     key: 'spaceMemberSearch',
@@ -1696,6 +1711,8 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
     'This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.',
     '',
     'The [Duty package](../packages/experimental/duty/README.md) queues messages with the `duty-trigger` source through the Agent inbox. Session records each accepted message as `user/message`. Model assembly reads it through Session projection, and the SDKs preserve its data in raw `session.event` notifications. See [Duty admission](subsystems/duty.md#trigger-message) for metadata and historical records. The `duty-triage` source records each classification batch in its restricted daily Session.',
+    '',
+    'The [agent bus](../packages/experimental/agent-bus/README.md) delivers an envelope as a `user/message` whose source kind is `bus_envelope`. A running resident thread receives it with `steer`; an idle thread receives it with `followup` after `openThread` resumes the session. See [Agent bus](subsystems/agent-bus.md#envelope-message) for the frame and source fields.',
     '',
   )
   const rows = ['| Event | Mode | Declared in | Dispatchers | Listeners |', '| --- | --- | --- | --- | --- |']

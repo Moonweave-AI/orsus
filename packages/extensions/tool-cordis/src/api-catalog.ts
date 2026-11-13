@@ -82,6 +82,83 @@ export interface TypeApiEntry {
 /** Every harness `ctx.<key>` service, sorted by key. */
 export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
+    key: 'agentBus',
+    summary: 'Agent bus Service Definition.',
+    description: 'Agent bus Service Definition. The provider stores threads and envelopes and delivers them; tools and hosts call it on behalf of a member.',
+    methods: [
+      {
+        signature: 'openThread(sender: MemberRef, request: OpenThreadRequest): Promise<BusThread>',
+        description: 'Open a thread. Circles in `participants` expand to their current members.',
+        parameters: [{ name: 'sender', description: 'member opening the thread. Stored as the starter and included in `participants`.' }, { name: 'request', description: 'topic, participants, and budget account.' }],
+        returns: 'the stored open thread.',
+        throws: ['BusError `topic-invalid` when the topic is blank.', 'BusError `budget-invalid` when `budgetRef` is blank.', 'BusError `directory-required` when a circle is named and no directory is registered.', 'BusError `circle-empty` when a circle has no current members.', 'BusError `stopped` when the service has stopped.'],
+      },
+      {
+        signature: 'send(sender: MemberRef, draft: BusDraft, origin?: SessionId): Promise<SendReceipt>',
+        description: 'Validate and deliver one envelope. Hop and `causedBy` come from the causing envelope on `origin`, never from `draft`.',
+        parameters: [{ name: 'sender', description: 'member the envelope is from.' }, { name: 'draft', description: 'target, act, and content. `from`, `hop`, and `causedBy` are rejected.' }, { name: 'origin', description: 'session whose current bus envelope caused this send, when it is a reply.' }],
+        returns: 'the delivered envelope, or the escalation envelope when hop exceeds the limit.',
+        throws: ['BusError when the send is rejected or delivery fails. A loop or an exhausted token budget freezes the thread first.'],
+      },
+      {
+        signature: 'freeze(threadId: ThreadId, reason: string, actor: MemberRef): Promise<BusThread>',
+        description: 'Freeze an open thread. A human, the starter, or the starter\'s coordinator may freeze it.',
+        parameters: [{ name: 'threadId', description: 'thread to freeze.' }, { name: 'reason', description: 'non-empty explanation stored on the thread.' }, { name: 'actor', description: 'who is freezing it.' }],
+        returns: 'the frozen thread.',
+        throws: ['BusError `freeze-forbidden` when `actor` may not freeze it.', 'BusError `thread-frozen` or `thread-closed` when the thread is not open.', 'BusError `thread-not-found` when the id is unknown.'],
+      },
+      {
+        signature: 'unfreeze(threadId: ThreadId, actor: MemberRef): Promise<BusThread>',
+        description: 'Open a frozen thread again.',
+        parameters: [{ name: 'threadId', description: 'thread to open.' }, { name: 'actor', description: 'who is unfreezing it. The same members who may freeze may unfreeze.' }],
+        returns: 'the open thread.',
+        throws: ['BusError `not-frozen` when the thread is open.', 'BusError `thread-closed` when the thread is closed.'],
+      },
+      {
+        signature: 'thread(threadId: ThreadId): BusThread | undefined',
+        description: 'Read one thread.',
+        parameters: [{ name: 'threadId', description: 'thread to read.' }],
+        returns: 'the thread, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'threads(participant: MemberRef): readonly BusThread[]',
+        description: 'List threads that include a member, newest first.',
+        parameters: [{ name: 'participant', description: 'member whose threads to list.' }],
+        returns: 'matching threads.',
+      },
+      {
+        signature: 'read(threadId: ThreadId, reader: MemberRef): BusThreadTranscript',
+        description: 'Read a thread and its envelopes for a participant.',
+        parameters: [{ name: 'threadId', description: 'thread to read.' }, { name: 'reader', description: 'member who must be a participant.' }],
+        returns: 'the thread and its envelopes, oldest first.',
+        throws: ['BusError `not-participant` when `reader` is not on the thread.', 'BusError `thread-not-found` when the id is unknown.'],
+      },
+      {
+        signature: 'triggering(sessionId: SessionId, sender: MemberRef): BusTrigger | undefined',
+        description: 'The envelope a session may reply to. An `escalate` envelope is not a reply cause. A session that is not a delivered recipient gets `undefined`.',
+        parameters: [{ name: 'sessionId', description: 'session that received a bus envelope.' }, { name: 'sender', description: 'member who would reply.' }],
+        returns: 'the cause, or `undefined` when this session should start a new chain.',
+      },
+      {
+        signature: 'onEnvelope(listener: BusEnvelopeListener): () => void',
+        description: 'Observe envelopes after delivery records are stored.',
+        parameters: [{ name: 'listener', description: 'called with the stored envelope. It must not mutate the record.' }],
+        returns: 'a disposer that removes the listener.',
+      },
+      {
+        signature: 'registerDirectory(directory: BusDirectory): () => void',
+        description: 'Register circle membership and escalation targets.',
+        parameters: [{ name: 'directory', description: 'directory the organization package supplies.' }],
+        returns: 'a disposer that restores the previous directory.',
+      },
+      {
+        signature: 'observe(session: BusSessionRef, event: SessionEvent): Promise<void>',
+        description: 'Record one committed session event. The plugin registers this on `session/event`. Token charges apply when the turn\'s user message source is `bus_envelope`.',
+        parameters: [{ name: 'session', description: 'session that appended the event.' }, { name: 'event', description: 'the appended event.' }],
+      },
+    ],
+  },
+  {
     key: 'agentDefaultModel',
     summary: 'Owns the default model selection independently of any Host or transport.',
     description: 'Owns the default model selection independently of any Host or transport. Each operation reads the owning Config references.',
@@ -2730,6 +2807,111 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the current rendering generation before reusing a Client PDF.',
         parameters: [{ name: 'signal', description: 'Remote caller cancellation.' }],
         returns: 'provider lifetime, replaced with rendering, font, or engine configuration.',
+      },
+    ],
+  },
+  {
+    key: 'org',
+    summary: 'Organization registry.',
+    description: 'Organization registry. The provider stores each record kind in its own domain. Consumers create circles, roles, and assignments, and run integrative decisions.',
+    methods: [
+      {
+        signature: 'createCircle(input: NewCircle): Promise<Circle>',
+        description: 'Store a circle and mint its coordinator role id. The role row is not written here.',
+        parameters: [{ name: 'input', description: 'name, purpose, responsibility labels, and optional parent.' }],
+        returns: 'the stored circle.',
+        throws: ['OrgInvalid when a required field is blank or a label is blank or repeated.', 'OrgCircleNotFound when `parent` does not name a circle.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'circle(id: CircleId): Circle | undefined',
+        description: 'Read one circle.',
+        parameters: [{ name: 'id', description: 'circle to read.' }],
+        returns: 'the circle, or `undefined` when none has that id.',
+        throws: ['OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'circles(): readonly Circle[]',
+        description: 'Read every circle in insertion order.',
+        parameters: [],
+        returns: 'the stored circles.',
+        throws: ['OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'createRole(input: NewRole): Promise<Role>',
+        description: 'Store a role in an existing circle.',
+        parameters: [{ name: 'input', description: 'circle, name, purpose, accountabilities, and optional id and template.' }],
+        returns: 'the stored role.',
+        throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgInvalid when a required field or template is blank, or an accountability is blank or repeated.', 'OrgRoleExists when `id` is already stored.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'role(id: RoleId): Role | undefined',
+        description: 'Read one role.',
+        parameters: [{ name: 'id', description: 'role to read.' }],
+        returns: 'the role, or `undefined` when none has that id.',
+        throws: ['OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'roles(circleId: CircleId): readonly Role[]',
+        description: 'Read the roles of one circle in insertion order.',
+        parameters: [{ name: 'circleId', description: 'circle whose roles to read.' }],
+        returns: 'the circle\'s roles.',
+        throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'assign(roleId: RoleId, member: MemberRef): Promise<Assignment>',
+        description: 'Open an assignment, closing any open assignment of the same role in the same write.',
+        parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member who fills it.' }],
+        returns: 'the open assignment.',
+        throws: ['OrgRoleNotFound when the role does not exist.', 'OrgInvalid when the member is incomplete.', 'OrgAssignmentInvalid when the clock has not moved past the current open assignment.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'endAssignment(roleId: RoleId): Promise<Assignment>',
+        description: 'Set `until` on the role\'s open assignment.',
+        parameters: [{ name: 'roleId', description: 'role to vacate.' }],
+        returns: 'the assignment that was closed.',
+        throws: ['OrgRoleNotFound when the role does not exist.', 'OrgAssignmentInvalid when the role has no open assignment, or the clock has not moved past it.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'assignments(roleId: RoleId): readonly Assignment[]',
+        description: 'Read every assignment of one role, oldest first.',
+        parameters: [{ name: 'roleId', description: 'role whose assignments to read.' }],
+        returns: 'the role\'s assignments.',
+        throws: ['OrgRoleNotFound when the role does not exist.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'coordinatorOf(circleId: CircleId): MemberRef',
+        description: 'Read the member who currently fills the circle\'s coordinator role.',
+        parameters: [{ name: 'circleId', description: 'circle whose coordinator to resolve.' }],
+        returns: 'the member on the open assignment.',
+        throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgRoleNotFound when the coordinator role row does not exist.', 'OrgCoordinatorMismatch when that role belongs to another circle.', 'OrgCoordinatorUnassigned when the role has no open assignment.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'openDecision(input: NewDecision): Promise<DecisionRecord>',
+        description: 'Open an integrative decision for one or more circles.',
+        parameters: [{ name: 'input', description: 'circles and the proposal text.' }],
+        returns: 'the open decision.',
+        throws: ['OrgInvalid when the proposal is blank, no circle is named, or a circle id is repeated.', 'OrgCircleNotFound when a named circle does not exist.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'addRound(id: DecisionRecordId, kind: DecisionRoundKind, entries: readonly DecisionEntry[]): Promise<DecisionRecord>',
+        description: 'Append a round. The second unresolved objection round is delivered to the owner\'s inbox. A later call while delivery is still outstanding retries delivery and does not append.',
+        parameters: [{ name: 'id', description: 'decision to extend.' }, { name: 'kind', description: 'clarifying questions, reactions, amendment, or objections.' }, { name: 'entries', description: 'statements in the round. An empty objection round records consent.' }],
+        returns: 'the decision after the round or after a retried escalation.',
+        throws: ['OrgDecisionNotFound when no decision has that id.', 'OrgDecisionNotOpen when the decision is accepted, rejected, or already escalated.', 'OrgInvalid when the round or an entry violates the round rules.', 'OrgEscalationUndelivered when the inbox does not accept the escalation. The round stays stored.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'resolve(id: DecisionRecordId, outcome: DecisionResolution): Promise<DecisionRecord>',
+        description: 'Record acceptance or rejection of an open decision that has not reached escalation. Acceptance requires zero unresolved objection rounds. Rejection is refused once escalation is due.',
+        parameters: [{ name: 'id', description: 'decision to close.' }, { name: 'outcome', description: '`accepted` or `rejected`.' }],
+        returns: 'the closed decision.',
+        throws: ['OrgDecisionNotFound when no decision has that id.', 'OrgDecisionNotOpen when the decision is no longer open.', 'OrgObjectionsOutstanding when acceptance still has a standing objection, or rejection is called after escalation is due.', 'OrgInvalid when `outcome` is not a resolution.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'decision(id: DecisionRecordId): DecisionRecord | undefined',
+        description: 'Read one decision.',
+        parameters: [{ name: 'id', description: 'decision to read.' }],
+        returns: 'the decision, or `undefined` when none has that id.',
+        throws: ['OrgClosed when the registry is shutting down.'],
       },
     ],
   },
@@ -8676,6 +8858,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AssembledSection {\n    name: string;\n    text: string;\n    interpolate?: boolean;\n}',
   },
   {
+    name: 'Assignment',
+    declaration: 'export interface Assignment {\n    readonly roleId: RoleId;\n    readonly member: MemberRef;\n    readonly since: number;\n    readonly until?: number | undefined;\n}',
+  },
+  {
     name: 'AssistantMessage',
     declaration: 'export interface AssistantMessage extends MessageBase {\n    readonly role: \'assistant\';\n    readonly source: ModelMessageSource;\n}',
   },
@@ -8856,6 +9042,58 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BundleRowInfo {\n    rowId: string;\n    moduleName: string;\n    meta?: PluginLocalizedMeta;\n    entryId?: PluginEntryId;\n}',
   },
   {
+    name: 'BusAct',
+    declaration: 'export type BusAct = (typeof BUS_ACTS)[number];',
+  },
+  {
+    name: 'BusDirectory',
+    declaration: 'export interface BusDirectory {\n    members(circleId: CircleId): Promise<readonly MemberRef[]>;\n    coordinatorOf(starter: MemberRef): Promise<MemberRef | undefined>;\n    owner(): Promise<MemberRef | undefined>;\n}',
+  },
+  {
+    name: 'BusDraft',
+    declaration: 'export interface BusDraft {\n    readonly to: BusTarget;\n    readonly act: BusAct;\n    readonly content: string;\n    readonly refs?: readonly BusRef[];\n    readonly deadline?: string;\n    readonly priority?: BusPriority;\n    readonly threadId?: ThreadId;\n    readonly from?: MemberRef;\n    readonly hop?: number;\n    readonly causedBy?: EnvelopeId;\n}',
+  },
+  {
+    name: 'BusEnvelope',
+    declaration: 'export interface BusEnvelope {\n    readonly id: EnvelopeId;\n    readonly threadId: ThreadId;\n    readonly from: MemberRef;\n    readonly to: BusTarget;\n    readonly act: BusAct;\n    readonly content: string;\n    readonly refs: readonly BusRef[];\n    readonly deadline?: string | undefined;\n    readonly priority?: BusPriority | undefined;\n    readonly hop: number;\n    readonly causedBy?: EnvelopeId | undefined;\n    readonly budgetRef: string;\n    readonly createdAt: number;\n    readonly delivery: EnvelopeDelivery;\n}',
+  },
+  {
+    name: 'BusEnvelopeListener',
+    declaration: 'export type BusEnvelopeListener = (envelope: BusEnvelope) => void;',
+  },
+  {
+    name: 'BusPriority',
+    declaration: 'export type BusPriority = (typeof BUS_PRIORITIES)[number];',
+  },
+  {
+    name: 'BusRef',
+    declaration: 'export interface BusRef {\n    readonly kind: (typeof BUS_REF_KINDS)[number];\n    readonly id: string;\n}',
+  },
+  {
+    name: 'BusSessionRef',
+    declaration: 'export interface BusSessionRef {\n    readonly id: SessionId;\n}',
+  },
+  {
+    name: 'BusTarget',
+    declaration: 'export type BusTarget = MemberRef | {\n    readonly kind: \'circle\';\n    readonly id: CircleId;\n};',
+  },
+  {
+    name: 'BusThread',
+    declaration: 'export interface BusThread {\n    readonly id: ThreadId;\n    readonly topic: string;\n    readonly participants: readonly MemberRef[];\n    readonly starter: MemberRef;\n    readonly budgetRef: string;\n    readonly state: BusThreadState;\n    readonly tokensUsed: number;\n    readonly createdAt: number;\n    readonly frozenReason?: string | undefined;\n    readonly frozenBy?: MemberRef | undefined;\n}',
+  },
+  {
+    name: 'BusThreadState',
+    declaration: 'export type BusThreadState = (typeof BUS_THREAD_STATES)[number];',
+  },
+  {
+    name: 'BusThreadTranscript',
+    declaration: 'export interface BusThreadTranscript {\n    readonly thread: BusThread;\n    readonly envelopes: readonly BusEnvelope[];\n}',
+  },
+  {
+    name: 'BusTrigger',
+    declaration: 'export interface BusTrigger {\n    readonly envelopeId: EnvelopeId;\n    readonly threadId: ThreadId;\n    readonly act: BusAct;\n    readonly hop: number;\n}',
+  },
+  {
     name: 'ButtonProps',
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
   },
@@ -8934,6 +9172,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CheckReportRecord',
     declaration: 'export type CheckReportRecord = z.infer<typeof checkReportRecord>;',
+  },
+  {
+    name: 'Circle',
+    declaration: 'export interface Circle {\n    readonly id: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly domains: readonly string[];\n    readonly parent?: CircleId | undefined;\n    readonly coordinatorRole: RoleId;\n}',
+  },
+  {
+    name: 'CircleId',
+    declaration: 'export type CircleId = Branded<\'CircleId\'>;',
   },
   {
     name: 'CitationRecord',
@@ -9420,6 +9666,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DataVersion {\n    readonly versionId: string;\n    readonly target: DataTarget;\n    readonly createdAt: number;\n    readonly availability: \'readable\' | \'metadata-only\' | \'unavailable\';\n    readonly retention: \'source\' | \'retained\' | \'observed\';\n    readonly digest?: string | undefined;\n    readonly byteLength?: number | undefined;\n    readonly parentVersionId?: string | undefined;\n}',
   },
   {
+    name: 'DecisionEntry',
+    declaration: 'export interface DecisionEntry {\n    readonly member: MemberRef;\n    readonly text: string;\n    readonly resolved?: boolean | undefined;\n}',
+  },
+  {
+    name: 'DecisionOutcome',
+    declaration: 'export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];',
+  },
+  {
+    name: 'DecisionRecord',
+    declaration: 'export interface DecisionRecord {\n    readonly id: DecisionRecordId;\n    readonly circleIds: readonly CircleId[];\n    readonly proposal: string;\n    readonly rounds: readonly DecisionRound[];\n    readonly outcome: DecisionOutcome;\n    readonly escalatedTo?: MemberRef | undefined;\n}',
+  },
+  {
+    name: 'DecisionRecordId',
+    declaration: 'export type DecisionRecordId = Branded<\'DecisionRecordId\'>;',
+  },
+  {
+    name: 'DecisionResolution',
+    declaration: 'export type DecisionResolution = (typeof DECISION_RESOLUTIONS)[number];',
+  },
+  {
+    name: 'DecisionRound',
+    declaration: 'export interface DecisionRound {\n    readonly kind: DecisionRoundKind;\n    readonly entries: readonly DecisionEntry[];\n    readonly at: number;\n}',
+  },
+  {
+    name: 'DecisionRoundKind',
+    declaration: 'export type DecisionRoundKind = (typeof DECISION_ROUND_KINDS)[number];',
+  },
+  {
     name: 'DeferredDecision',
     declaration: 'export interface DeferredDecision {\n    readonly decision: \'deferred\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly until: Date;\n    readonly reason: \'quiet-hours\';\n}',
   },
@@ -9440,8 +9714,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DeliveryBaselineRecord = z.infer<typeof deliveryBaselineRecord>;',
   },
   {
+    name: 'DeliveryMode',
+    declaration: 'export type DeliveryMode = \'steer\' | \'followup\';',
+  },
+  {
+    name: 'DeliveryReceipt',
+    declaration: 'export interface DeliveryReceipt {\n    readonly recipient: MemberRef;\n    readonly state: DeliveryState;\n    readonly mode?: DeliveryMode | undefined;\n    readonly sessionId?: string | undefined;\n    readonly inboxItemId?: string | undefined;\n    readonly error?: string | undefined;\n}',
+  },
+  {
     name: 'DeliveryRetentionBounds',
     declaration: 'export interface DeliveryRetentionBounds {\n    readonly days: number;\n    readonly records: number;\n}',
+  },
+  {
+    name: 'DeliveryState',
+    declaration: 'export type DeliveryState = (typeof DELIVERY_STATES)[number];',
   },
   {
     name: 'DesktopFeedDetailItem',
@@ -9654,6 +9940,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnsureVerificationCase',
     declaration: 'export interface EnsureVerificationCase {\n    readonly projectId: string;\n    readonly milestoneId: string | null;\n    readonly projectRunId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly title: string;\n    readonly spec: VerificationCaseSpec;\n    readonly maxAttempts: number;\n    readonly resumeCancelled?: boolean;\n    readonly allowLegacyReuse?: boolean;\n}',
+  },
+  {
+    name: 'EnvelopeDelivery',
+    declaration: 'export interface EnvelopeDelivery {\n    readonly receipts: readonly DeliveryReceipt[];\n    readonly charges: readonly TokenCharge[];\n}',
+  },
+  {
+    name: 'EnvelopeId',
+    declaration: 'export type EnvelopeId = Branded<\'EnvelopeId\'>;',
   },
   {
     name: 'EpisodeCommitment',
@@ -10852,8 +11146,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NativeReviewRequest {\n    readonly taskId: string;\n    readonly reviewerAgentId: string;\n    readonly requestId: string;\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly toolPreset: string;\n    readonly projectId?: string;\n    readonly authorizationId?: string;\n    readonly sourceRunId?: string;\n    readonly candidateId?: TaskEvidenceCandidateId;\n    readonly evidence?: \'selected\' | \'working\';\n    readonly expectedCandidateId?: TaskEvidenceCandidateId;\n}',
   },
   {
+    name: 'NewCircle',
+    declaration: 'export interface NewCircle {\n    readonly name: string;\n    readonly purpose: string;\n    readonly domains: readonly string[];\n    readonly parent?: CircleId | undefined;\n}',
+  },
+  {
+    name: 'NewDecision',
+    declaration: 'export interface NewDecision {\n    readonly circleIds: readonly CircleId[];\n    readonly proposal: string;\n}',
+  },
+  {
     name: 'NewInboxItem',
     declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n}',
+  },
+  {
+    name: 'NewRole',
+    declaration: 'export interface NewRole {\n    readonly id?: RoleId | undefined;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n}',
   },
   {
     name: 'NotFutureError',
@@ -10898,6 +11204,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'OneShotScheduleRecord',
     declaration: 'export type OneShotScheduleRecord = AfterScheduleRecord | AtScheduleRecord;',
+  },
+  {
+    name: 'OpenThreadRequest',
+    declaration: 'export interface OpenThreadRequest {\n    readonly topic: string;\n    readonly participants: readonly BusTarget[];\n    readonly budgetRef: string;\n}',
   },
   {
     name: 'OptionalSessionSeq',
@@ -11732,6 +12042,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
   },
   {
+    name: 'Role',
+    declaration: 'export interface Role {\n    readonly id: RoleId;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n}',
+  },
+  {
+    name: 'RoleId',
+    declaration: 'export type RoleId = Branded<\'RoleId\'>;',
+  },
+  {
     name: 'RoleRef',
     declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
   },
@@ -11918,6 +12236,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SearchResultView',
     declaration: 'export type SearchResultView = SearchMatchesResultView | SearchPathsResultView;',
+  },
+  {
+    name: 'SendReceipt',
+    declaration: 'export type SendReceipt = {\n    readonly disposition: \'delivered\';\n    readonly envelope: BusEnvelope;\n    readonly thread: BusThread;\n} | {\n    readonly disposition: \'escalated\';\n    readonly envelope: BusEnvelope;\n    readonly thread: BusThread;\n    readonly target: MemberRef;\n};',
   },
   {
     name: 'SendTeamMessageRequest',
@@ -13564,6 +13886,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TextProps {\n    readonly color?: string | undefined;\n    readonly bold?: boolean | undefined;\n    readonly dimColor?: boolean | undefined;\n    readonly italic?: boolean | undefined;\n    readonly underline?: boolean | undefined;\n    readonly children?: UiNode | undefined;\n}',
   },
   {
+    name: 'ThreadId',
+    declaration: 'export type ThreadId = Branded<\'ThreadId\'>;',
+  },
+  {
     name: 'ThreadKind',
     declaration: 'export type ThreadKind = (typeof THREAD_KINDS)[number];',
   },
@@ -13582,6 +13908,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ToastOptions',
     declaration: 'export interface ToastOptions {\n    timeoutMs?: number;\n}',
+  },
+  {
+    name: 'TokenCharge',
+    declaration: 'export interface TokenCharge {\n    readonly sessionId: string;\n    readonly turn: number;\n    readonly step: number;\n    readonly tokens: number;\n}',
   },
   {
     name: 'TokenMeasurement',

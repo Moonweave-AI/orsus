@@ -53,6 +53,7 @@
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 仅通过显式实验组合加载。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | 仅通过显式实验组合加载。三个工具读写调用方 resident 自己的事实：`memory_remember` 以 `internal` 可信等级存入，并引用调用方 Session 中由模型请求的 `tool/call` 事件；`memory_request_forget` 只记录待处理请求，不使事实失效。不属于任何 resident 的 Session 会被拒绝。 |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_propose`, `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `charter proposal records`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程，并保存草案供人工审核。 |
+| `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
@@ -7737,6 +7738,146 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 来源：[`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
 
 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程，并保存草案供人工审核。
+
+<a id="moonweaveaidsh-experimental-tool-agent-bus"></a>
+
+## `@moonweaveai/dsh-experimental-tool-agent-bus`
+
+### `bus_list_threads`
+
+列出你参与的智能体总线线程，最新的在前。
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+来源：[`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
+
+### `bus_send`
+
+在智能体总线上发送一条消息。总线填写发送者、跳数和原因。不要自行设置它们。回复留在投递当前信封的线程上。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "to": {
+      "type": "object",
+      "description": "Recipient. kind is agent, human, or circle. id is that recipient.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "human",
+            "circle"
+          ]
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ]
+    },
+    "act": {
+      "type": "string",
+      "description": "inform, request, accept, reject, handoff, cfp, bid, award, escalate, or meeting.",
+      "enum": [
+        "inform",
+        "request",
+        "accept",
+        "reject",
+        "handoff",
+        "cfp",
+        "bid",
+        "award",
+        "escalate",
+        "meeting"
+      ]
+    },
+    "content": {
+      "type": "string",
+      "description": "Message text."
+    },
+    "refs": {
+      "type": "array",
+      "description": "Tasks, pages, or signals this message cites.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task",
+              "page",
+              "signal"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      }
+    },
+    "deadline": {
+      "type": "string",
+      "description": "Optional date or date-time."
+    },
+    "priority": {
+      "type": "string",
+      "description": "Optional priority: low, normal, high, or urgent.",
+      "enum": [
+        "low",
+        "normal",
+        "high",
+        "urgent"
+      ]
+    }
+  },
+  "required": [
+    "to",
+    "act",
+    "content"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
+
+### `bus_thread_read`
+
+读取你参与的一条智能体总线线程，最早的信封在前。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "threadId": {
+      "type": "string",
+      "description": "Thread to read. You must be a participant."
+    }
+  },
+  "required": [
+    "threadId"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
+
+通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

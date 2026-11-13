@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for agent-bus.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/agent-bus.md
+/agent-bus:
+  en: 178d82235535009d
+  zh: b7175377d9b7d500
+/agent-bus/identities:
+  en: 1ca7b6a43d27c36f
+  zh: be24222a360f33b7
+/agent-bus/threads:
+  en: a03252075580b0bd
+  zh: ac346c3cfcdd04f3
+/agent-bus/envelopes:
+  en: bce814e3c3d2b673
+  zh: 1f2966c4806f8124
+/agent-bus/envelope-message:
+  en: bf908e06b100f393
+  zh: b137f6f63922e88f
+/agent-bus/token-budget:
+  en: 65ca22e17eadeabd
+  zh: c3a5b3f228b99d75
