@@ -1,5 +1,5 @@
 ---
-description: "Show Space saved views through per-kind renderers registered in a slot, draw list, board, gantt, workload, and activity views, and show an install notice for kinds no plugin renders."
+description: "Show Space saved views through per-kind renderers registered in a slot, draw list, board, gantt, workload, calendar, and activity views, and show an install notice for kinds no plugin renders."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when registered; other kinds show an install notice pointing to the Plugins page. List rows group and edit status inline. Board columns support swimlanes, WIP limits, and drag-and-drop. Gantt draws start and due bars, dependencies, the critical path, and today. Workload shows hours, budgets, and concurrency. Activity shows the current viewer’s Space activity. The package also exports member picker and avatar components. Other renderers come in follow-on packages.
+This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when registered; other kinds show an install notice pointing to the Plugins page. List rows group and edit status inline. Board columns support swimlanes, WIP limits, and drag-and-drop. Gantt draws start and due bars, dependencies, and the critical path. Workload shows hours, budgets, and concurrency. Calendar shows dated rows and ritual occurrences by month or week. Activity shows the viewer’s Space activity. The package also exports member picker and avatar components.
 
 ## Table of Contents
 
@@ -93,6 +93,31 @@ The page must supply the figures as props, because the database page passes none
 | States | An unreadable configuration, loading, error, and empty lists each show text in the view. |
 | Layout | Rows are cards in a grid that wraps to one column at 390 px. There is no horizontal scroll. |
 
+### Calendar view
+
+The `calendar` renderer registers under the key `calendar` with the `space-calendar` dictionary. It draws database rows by a date property, and ritual occurrences the page supplies, in a month or week grid. `config.date` is one property id, or a `[start, end]` pair whose rows span every day between them; `config.colorBy` names a property whose text is shown as a label in the day list (no color is applied); `config.includeRituals` turns ritual occurrences on or off. A configuration that cannot be read, or a date property that no longer exists, shows a notice and no grid. The month or week range is a toolbar choice and is not saved.
+
+The page must supply the data as props, because the database page passes none of them yet:
+
+| Prop | Meaning |
+|---|---|
+| `occurrences` | `{ id, kind, title, at, circleName? }` for each ritual occurrence: `kind` is a ritual kind (`standup`, `weekly-review`, `monthly-objectives`, `sprint-planning`, `sprint-review`, `incident`, `retro`; another value draws the generic "Ritual" label) and `at` is the scheduled instant in epoch milliseconds, for example from the rituals schedule. Drawn only when `config.includeRituals` is true. The view does not import the rituals Host service. |
+| `timeZone` | IANA zone that places each instant on a local day, formats ritual times as `HH:mm`, and decides today. Defaults to the viewer's browser zone. An unknown zone shows a notice and no grid. |
+| `weekStart` | First column as an ISO weekday, 1 (Monday) to 7 (Sunday). Defaults to 1. Any other value shows a notice and no grid. |
+| `now` | Current instant in epoch milliseconds, for the today marker. Defaults to the time the view mounted; pass it to move today across midnight. |
+| `loading`, `error`, `onRetry` | Load state. The error notice shows a Retry button only when `onRetry` is passed. Error takes precedence over loading. |
+
+| Part | Behavior |
+|---|---|
+| Dates | A row date is `YYYY-MM-DD` (with an optional `T` or space suffix) and is a calendar date in no zone. A timestamp with `Z` or an offset, and the created and last-edited property types, are placed on their local date in `timeZone`. Years before 0100 and after 9999 are not shown. A row with no valid start date is counted in a notice. An end date before the start, or one that does not parse, leaves the row on its start day. |
+| Grid | Month and week views are `grid` elements with `row`, `columnheader`, and `gridcell` roles. Each day is one button with a roving tab stop: arrow keys move by day and week, Home and End to the week edges, Page Up and Page Down by month (by week in the week view). Moving past the visible month changes the month. Days outside the month are shown and navigable. |
+| Day list | Activating a day (Enter, Space, or click) opens a list of everything on that day below the grid and moves focus to it; Escape or Close returns focus to the day. A month cell draws 3 items and a week cell 8, then "+N more" counts the rest, so the day button is the keyboard path to the full list. A row spanning several days appears on each of them, marked "cont." after its first day. |
+| Rows and rituals | Ritual occurrences carry the word "Ritual" and their kind and `HH:mm` time; rows carry no such label and list as "Row" in the day list. A dashed border is an extra cue; text is the signal. |
+| Today | The cell shows the word "Today" and `aria-current="date"`. |
+| Caps | At most 20,000 rows plus occurrences are processed; a notice reports the number dropped. A day lists at most 100 items and a notice gives the total. Only the visible range is bucketed. |
+| Narrow containers | Below 520 px the grid is replaced by an agenda list of the days that have items, so a 390 px viewport needs no horizontal scroll. |
+| States | An unreadable configuration, missing date property, unknown zone, invalid week start, loading, error, and an empty calendar each show text in the view. |
+
 ### Activity view
 
 Choose **Activity** when adding a database view. The timeline lists Space activity the current viewer can read, newest first. Open an affected page from its row or choose **More** to load older entries. The new view starts with all actions and actors. Expand **Activity filters** to select actions and all actors, humans, agents, or specific Space members. **Save** applies the filters to the view. The filters are stored as `config.actions` and `config.actors`. The renderer passes them, and any host `openOrigin` handler, to the Space UI through `space.activity.timeline`. Agent rows with a resident-ledger origin show a “Why” item; rows without an origin show none.
@@ -140,6 +165,10 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | [`src/workload/WorkloadView.tsx`](src/workload/WorkloadView.tsx) | People and agent cards, meters, and loading, error, and empty states |
 | [`src/workload/model.ts`](src/workload/model.ts) | Pure model: settings, capacity ratios, member filter, ordering, and number text |
 | [`src/workload/locales.ts`](src/workload/locales.ts) | English and Chinese workload copy |
+| [`src/calendar/mount.ts`](src/calendar/mount.ts) | `registerCalendarView`: `calendar` renderer and `space-calendar` dictionary |
+| [`src/calendar/CalendarView.tsx`](src/calendar/CalendarView.tsx) | Month and week grids, day list, agenda fallback, and load states |
+| [`src/calendar/model.ts`](src/calendar/model.ts) | Pure model: settings, time zone and week start, grids, items, caps, and day buckets |
+| [`src/calendar/locales.ts`](src/calendar/locales.ts) | English and Chinese calendar copy |
 
 </details>
 
@@ -167,11 +196,13 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Other view kinds** — a `calendar`, `form`, or plugin-registered view shows the install notice until a renderer is installed.
+- **Other view kinds** — a `form` or plugin-registered view shows the install notice until a renderer is installed.
 - **Project-graph blockers** — the database page does not yet pass `blockedBy`, so a Gantt whose `config.dependencies` is `project-graph` draws bars and the today marker only: no dependency arrows, critical path, or dependency warnings until the host supplies `blockedBy`. A Gantt whose `config.dependencies` names a property reads blockers from stored cell text and draws bars, the today marker, arrows, the critical path, and dependency warnings.
 - **Reschedule writes** — the database page does not yet pass `onCell` to the Gantt either. Dragging a bar or pressing an arrow key calls optional `onCell`; without it the move shows the dependency warning or a read-only notice and does not change stored dates. Wiring `blockedBy` and `onCell` into the page is follow-up work outside this package.
 - **List data from the page** — the slot owner props carry no member list or cell-saving callback yet, so `members` and `onCell` are optional: until the database page supplies them, people cells show stored ids and status cells are read-only.
 - **Workload data from the page** — the slot owner props carry no hours, budget, or concurrency figures yet, so `people` and `agents` are optional props: until the database page supplies them, a workload view shows empty lists. `capacityHours` for a `property` source is read by the host, because the view config names no hours property.
+- **Calendar data from the page** — the slot owner props carry no ritual occurrences, time zone, or week start yet, so `occurrences`, `timeZone`, and `weekStart` are optional props: until the database page supplies them a calendar shows dated rows only, in the viewer's browser zone, with weeks starting on Monday. The page must pass `occurrences` from the rituals schedule and decide the zone and week start; this package does not read the rituals Host service.
+- **Calendar range and drag** — the month or week choice is not saved to the view, and a row cannot be rescheduled from the calendar.
 - **Formulas** — a formula cell shows its stored expression, not its evaluated result.
 - **List choices are not saved** — grouping, columns, and collapsed groups reset when the view changes or reloads.
 - **Without this package** — the database page shows a generic notice for a view of a kind it cannot draw, and the saved view stays unchanged.
