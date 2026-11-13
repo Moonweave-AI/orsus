@@ -107,38 +107,39 @@
     "U2-2",
     "U2-3",
     "P3-B1",
-    "P3-B2"
+    "P3-B2",
+    "P3-B3"
   ],
   "inProgress": {
-    "P3-B3": {
-      "branch": "org/P3/P3-B3",
-      "worktree": "../cantilune-org-worktrees/P3-B3",
-      "note": "Independent review approved. Lead coverage was not 100% on apply/openEntries catch/logger default. Coverage fix running. Do not merge until Lead coverage is 100%."
-    },
     "U3-3": {
       "branch": "org/P3/U3-3",
       "worktree": "../cantilune-org-worktrees/U3-3",
-      "note": "Review refused; two local fix commits ahead of origin. Push then independent re-review. GIF parked (no ffmpeg)."
+      "note": "Fixes pushed (c1af2367). Branch reattached after it was checked out in the P3-B6 worktree. Staged uncommitted gantt-view.client.spec.tsx type on the cell saver mock. Independent re-review started. GIF parked (no ffmpeg)."
     },
     "P3-B6": {
       "branch": "org/P3/P3-B6",
       "worktree": "../cantilune-org-worktrees/P3-B6",
-      "note": "space-chat. Snapshot recording would spend money; stop if a new Session source cannot be persisted without a live record."
+      "note": "space-chat sources and docs are uncommitted again. They were stashed when this worktree was switched onto org/P3/U3-3; Lead applied the stash back onto org/P3/P3-B6 and dropped it. Not committed. Snapshot recording would spend money."
     },
     "P3-B7": {
       "branch": "org/P3/P3-B7",
       "worktree": "../cantilune-org-worktrees/P3-B7",
-      "note": "Watchdog loop detection on bus causal chains. Write only packages/experimental/watchdog/src/loops*."
+      "note": "feat commit 0c43aba1. Independent review started. Write only packages/experimental/watchdog/src/loops*."
     },
     "P3-B1-token-charge-fix": {
       "branch": "org/P3/P3-B1-token-charge-fix",
       "worktree": "../cantilune-org-worktrees/P3-B1-token-charge-fix",
-      "note": "Bind later bus_envelope turns on a reused session. Started after P3-B2 merge freed a B slot."
+      "note": "Commit 2ae05cdd. Independent review started."
     },
     "U3-2": {
       "branch": "org/P3/U3-2",
       "worktree": "../cantilune-org-worktrees/U3-2",
       "note": "Org chart client. P3-B2 merged. GIF parked if ffmpeg is missing; still need light/dark/empty/390px screenshots."
+    },
+    "P3-B4": {
+      "branch": "org/P3/P3-B4",
+      "worktree": "../cantilune-org-worktrees/P3-B4",
+      "note": "Uncommitted task-market and project-graph edits survived the first builder crash. A new builder resumed them. Not committed."
     }
   },
   "parked": {
@@ -417,7 +418,12 @@
     "2026-11-12 P3-B1 bus is pushed at 0c1feeb4. Builder reported 4 files and 23 tests at 100% new source coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Independent review started. Session snapshot recording is not started because test:snapshot:record is a live API and would spend money. SDK expected outputs that need that recording are likewise deferred. Not merged.",
     "2026-11-12 P3-B1 merged after independent review approved with no blocking findings. Lead ran agent-bus and tool-agent-bus tests, 4 files and 23 passed, new source coverage 100% (481/481 statements, 276/276 branches, 130/130 functions, 401/401 lines). Push typecheck is recorded with the integration push. Session snapshot recording stays parked. Non-blocking leftovers: in-flight observe is not drained on unload, circle members delivered to are not always written as participants. Started P3-B6 and P3-B7.",
     "2026-11-12 A later independent review of P3-B1, after merge, found that a reused bus: session copies the leftover openTurn onto the next bus_envelope cause, so later assistant usage is not charged. Lead confirmed observe() in service.ts 216-241: user/message sets cause.turn from openTurn, and turn/start only binds when cause.turn is undefined. Extra work package P3-B1-token-charge-fix is queued. B lane is full (P3-B2, P3-B3, P3-B6, P3-B7), so the fix starts when a B slot opens.",
-    "2026-11-12 P3-B2 merged at 1140ca6a after independent review and 100% org coverage. Tables keep agent-bus and org. Pairing hashes rewritten. Accidental P3-B3 merge aborted: Lead coverage on budget was not 100%. Started P3-B1-token-charge-fix and U3-2."
+    "2026-11-12 P3-B2 merged at 1140ca6a after independent review and 100% org coverage. Tables keep agent-bus and org. Pairing hashes rewritten. Accidental P3-B3 merge aborted: Lead coverage on budget was not 100%. Started P3-B1-token-charge-fix and U3-2.",
+    "2026-11-12 Lead coverage on P3-B3 after the apply/openEntries/logger tests: 23 passed, 100% V8 on budget src. U3-3 fix commits pushed. P3-B3 merge into integration was started then lost (MERGE_HEAD gone, working tree clean at 35fb53d2); merge is the next Lead action.",
+    "2026-11-12 P3-B3 merged at 9f2baa88 after independent review and coverage tests. Tables keep agent-bus, org, and budget. Pairing hashes rewritten. Started P3-B4. Independent review started for P3-B7 (0c43aba1) and P3-B1-token-charge-fix (2ae05cdd). P3-B5 waits for a B slot. G2 trial and G3 stay closed.",
+    "2026-11-12 Lead re-run of budget ADV-08 on org/integration after P3-B3 merge did not complete. Extra P3-B3-adv08-drain queued. B lane full (P3-B4, P3-B6, P3-B7, P3-B1-token-charge-fix).",
+    "2026-11-12 P3-B4 builder died before commit. Uncommitted task-market and project-graph files remain on org/P3/P3-B4. A new builder resumed that work.",
+    "2026-11-12 Owner required a single main conversation. Sole Lead is 73c60017-a4a5-4e9d-af0b-eed4a9000980. Other chats running the same goal must stop."
   ],
   "extra": {
     "clock-port-1": {
@@ -1415,6 +1421,21 @@
         "P3-Q1"
       ],
       "reason": "A second independent review after merge found that observe copies the previous openTurn onto a new bus_envelope cause, so later turn/start never rebinds and later assistant usage is not charged."
+    },
+    "P3-B3-adv08-drain": {
+      "title": "ADV-08 budget isolation test hangs or fails after P3-B3 merge",
+      "deps": [
+        "P3-B3"
+      ],
+      "paths": [
+        "packages/experimental/budget"
+      ],
+      "out": "ADV-08 completes without hanging; drain settles after session usage; circle B stays untripped.",
+      "verify": "vitest packages/experimental/budget/tests/adversarial/adv-08.spec.ts and budget src 100% coverage",
+      "mustLandBefore": [
+        "P3-Q1"
+      ],
+      "reason": "Lead re-ran ADV-08 on org/integration after merge 9f2baa88. The test did not finish (prior full run marked it failed at 5780ms; focused run stayed at RUN with no result). B lane is full; start when a slot opens."
     }
   },
   "approvedDecisions": {
@@ -1441,5 +1462,10 @@
     "U2-keyless-recording": "reviews/U2-keyless-recording.md",
     "P2-B2": "reviews/P2-B2-triage-ownership.md",
     "P2-B9-controls": "reviews/P2-B9-enforced-controls.md"
+  },
+  "soleLead": {
+    "conversationId": "73c60017-a4a5-4e9d-af0b-eed4a9000980",
+    "since": "2026-11-12T17:41:00-08:00",
+    "rule": "Only conversation 73c60017-a4a5-4e9d-af0b-eed4a9000980 may schedule work, move worktrees, commit, push, or merge. Every other conversation must stop without further writes."
   }
 }

@@ -79,6 +79,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`duty`](duty/README.md) | Duty admission pipeline, trigger sources, quiet hours gating, and admission ledger | `ctx.duties` |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |
 | [`tool-agent-bus`](tool-agent-bus/README.md) | Model tools to send, read, and list agent-bus threads | registers tools on `ctx.tools`; consumes `ctx.agentBus` |
+| [`budget`](budget/README.md) | Budget ledger for resident, circle, and project model spend, with a per-account spending-rate breaker | `ctx.budget` |
 | [`human-inbox`](human-inbox/README.md) | Human inbox queue, decision audit, and approval bridge for resident agents | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.md) | Autonomy matrix enforcement for resident agents: action classes, the pre-execute gate, and out-of-level actions as inbox drafts or approvals | `ctx.autonomy` |
 | [`org`](org/README.md) | Circles, roles, assignments, and integrative decision records | `ctx.org` |
