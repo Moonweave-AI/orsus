@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+/** Browser registration of the organization-chart main panel and its sidebar entry. */
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { apply, inject } from '../src/client/index.ts'
+import { OrgChart } from '../src/chart/OrgChart.tsx'
+import { OrgChartIcon } from '../src/chart/OrgChartIcon.tsx'
+import { en } from '../src/chart/locales.ts'
+import { PANEL_ID } from '../src/chart/mount.ts'
+import { port } from './support.client.ts'
+
+const runtimes: SlotTestRuntime[] = []
+
+afterEach(async () => {
+  cleanup()
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
+})
+
+async function setup() {
+  const runtime = await SlotTestRuntime.create()
+  runtimes.push(runtime)
+  const scripted = port()
+  runtime.remote.provideNamespaces({ orgChart: scripted })
+  const locale = new LocaleRuntime(runtime.ctx)
+  runtime.ctx.provide('locale', locale)
+  runtime.slots.installLocale(locale)
+  locale.setLocale('en')
+  await runtime.declare({
+    'main': { kind: 'keyed', scope: 'root' },
+    'sidebar.panellist': { kind: 'list', scope: 'root' },
+  })
+  const handle = await runtime.mount({ inject: [...inject], apply })
+  return { runtime, handle, scripted }
+}
+
+describe('organization chart browser plugin', () => {
+  it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
+    const { runtime, handle } = await setup()
+    expect(inject).toEqual(['slots', 'locale', 'remote.orgChart'])
+    const main = runtime.slots.entries('main')
+    expect(main).toHaveLength(1)
+    expect(main[0]).toMatchObject({
+      component: OrgChart,
+      locale: 'org-chart',
+      options: { key: PANEL_ID },
+    })
+    const sidebar = runtime.slots.entries('sidebar.panellist')
+    expect(sidebar).toHaveLength(1)
+    expect(sidebar[0]).toMatchObject({ component: OrgChartIcon })
+    expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 8 })
+    const entry = sidebar[0]
+    const label = entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
+      ? (entry.options.label as () => string)()
+      : undefined
+    expect(label).toBe(en['panel'])
+    expect(runtime.ctx.locale.bind('org-chart')('panel')).toBe(en['panel'])
+    await handle.dispose()
+    expect(runtime.slots.entries('main')).toHaveLength(0)
+    expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
+  })
+
+  it('renders the page through the main slot with the mounted port', async () => {
+    const { runtime, scripted } = await setup()
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByRole('heading', { level: 1 })
+    expect(scripted.getChart).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the sidebar glyph at the size the sidebar asks for', () => {
+    const { container } = render(<OrgChartIcon size={16} />)
+    expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+  })
+})

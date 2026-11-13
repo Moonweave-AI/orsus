@@ -1,0 +1,321 @@
+// @vitest-environment jsdom
+/** Organization chart: circle picker, one filled surface, member rows, profile entry, empty copy, and failures. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { OrgChart } from '../src/chart/OrgChart.tsx'
+import { en, zh } from '../src/chart/locales.ts'
+import { formatTime } from '../src/chart/model.ts'
+import {
+  GENERATED_AT, circle, internal, member, ok, port, renderSlot, unauthenticated, view,
+} from './support.client.ts'
+
+afterEach(() => {
+  cleanup()
+  renderSlot.mockClear()
+})
+
+type Port = ReturnType<typeof port>
+
+async function open(scripted: Port, locale: typeof en | typeof zh = en) {
+  const rendered = render(<OrgChart port={scripted} t={makeTranslate(locale)} renderSlot={renderSlot} />)
+  await screen.findByRole('heading', { level: 1 })
+  return rendered
+}
+
+describe('reading', () => {
+  it('shows the page title, the selected circle, and member rows', async () => {
+    const scripted = port()
+    await open(scripted)
+    expect(scripted.getChart).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en['panel'])
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
+    expect(screen.getAllByText('Ship the product').length).toBeGreaterThan(0)
+    expect(screen.getByText('product · engineering')).toBeTruthy()
+    expect(screen.getByText(en['circle.roles'].replace('{names}', 'Data analyst'))).toBeTruthy()
+    expect(screen.getByText('Analyst')).toBeTruthy()
+    expect(screen.getByText(en['member.coordinator'])).toBeTruthy()
+    expect(screen.getAllByText(en['heartbeat.idle']).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(en['autonomy.level'].replace('{level}', '3')).length).toBeGreaterThan(0)
+    expect(screen.getByText(formatTime(GENERATED_AT - 60_000, GENERATED_AT))).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['page.refresh'] }).textContent).toBe('')
+  })
+
+  it('lists every circle as a picker row and fills only the selected circle', async () => {
+    const other = circle({
+      id: 'circ-2',
+      name: 'Knowledge',
+      purpose: 'Keep the library',
+      domains: ['ops'],
+      parentName: 'Product engineering',
+      roles: [{ id: 'role-lib', name: 'Librarian', purpose: 'Index', filled: true }],
+      members: [member({ id: 'res-2', name: 'Librarian', role: 'Librarian', roleId: 'role-lib', coordinator: false, heartbeat: 'running' })],
+      heartbeat: 'running',
+      autonomyLevel: 2,
+    })
+    await open(port({ getChart: () => Promise.resolve(ok(view({ circles: [circle(), other] }))) }))
+    expect(screen.getByRole('button', { name: en['circle.select'].replace('{name}', 'Product engineering') }).getAttribute('aria-current')).toBe('true')
+    expect(screen.getAllByRole('heading', { level: 2 }).map(node => node.textContent)).toEqual(['Product engineering'])
+    expect(screen.getByText('Analyst')).toBeTruthy()
+    expect(screen.queryByText('Librarian')).toBeNull()
+    expect(document.querySelectorAll('[class*="focus"]').length).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: en['circle.select'].replace('{name}', 'Knowledge') }))
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Knowledge')
+    expect(screen.getByText(en['circle.parent'].replace('{name}', 'Product engineering'))).toBeTruthy()
+    expect(screen.getAllByText('Librarian').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Analyst')).toBeNull()
+  })
+
+  it('falls back to the first circle when the selected circle disappears on refresh', async () => {
+    const other = circle({
+      id: 'circ-2',
+      name: 'Knowledge',
+      purpose: 'Keep the library',
+      domains: ['ops'],
+      roles: [{ id: 'role-lib', name: 'Librarian', purpose: 'Index', filled: true }],
+      members: [member({ id: 'res-2', name: 'Librarian', role: 'Librarian', roleId: 'role-lib', coordinator: false, heartbeat: 'running' })],
+      heartbeat: 'running',
+      autonomyLevel: 2,
+    })
+    let attempts = 0
+    const scripted = port({
+      getChart: () => Promise.resolve(ok(view({ circles: attempts++ === 0 ? [circle(), other] : [circle()] }))),
+    })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['circle.select'].replace('{name}', 'Knowledge') }))
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Knowledge')
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
+    })
+    expect(screen.getByText('Analyst')).toBeTruthy()
+  })
+
+  it('uses one empty sentence when there are no circles, and a member empty sentence inside a circle', async () => {
+    await open(port({ getChart: () => Promise.resolve(ok({ generatedAt: GENERATED_AT, circles: [] })) }))
+    expect(screen.getByText(en['page.empty'])).toBeTruthy()
+    cleanup()
+    await open(port({ getChart: () => Promise.resolve(ok(view({ circles: [circle({ members: [] })] }))) }))
+    expect(screen.getByText(en['circle.membersEmpty'])).toBeTruthy()
+  })
+
+  it('renders the title in Chinese', async () => {
+    await open(port(), zh)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(zh['panel'])
+  })
+})
+
+describe('members', () => {
+  const states = [
+    ['running', member({ heartbeat: 'running' })],
+    ['idle', member({ heartbeat: 'idle' })],
+    ['warning', member({ heartbeat: 'warning', warning: 'paused' })],
+  ] as const
+
+  it.each(states)('shows the %s heartbeat state', async (state, row) => {
+    const chart = view({ circles: [circle({ members: [row], heartbeat: row.heartbeat })] })
+    const { container } = await open(port({ getChart: () => Promise.resolve(ok(chart)) }))
+    const mark = container.querySelector(`[data-heartbeat="${state}"]`)
+    expect(mark).not.toBeNull()
+    if (state === 'running') {
+      expect(mark?.querySelector('svg')).toBeNull()
+      expect(mark?.querySelector('[data-state="done"]')).not.toBeNull()
+    }
+    if (row.warning === undefined) expect(screen.getAllByText(en[`heartbeat.${state}`]).length).toBeGreaterThan(0)
+    else expect(screen.getByText(en['warning.paused'])).toBeTruthy()
+  })
+
+  it('opens a resident profile and returns with the back control', async () => {
+    await open(port())
+    fireEvent.click(screen.getByRole('button', { name: en['member.openProfile'].replace('{name}', 'Analyst') }))
+    expect(renderSlot).toHaveBeenCalledWith('resident.profile', { residentId: 'res-1' }, expect.objectContaining({ fallback: expect.anything() }))
+    expect(screen.getByText('resident profile')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['page.back'] }))
+    expect(screen.getByText('Analyst')).toBeTruthy()
+  })
+
+  it('shows a circle-level needs-attention heartbeat when no member carries a warning', async () => {
+    await open(port({ getChart: () => Promise.resolve(ok(view({
+      circles: [circle({ heartbeat: 'warning', members: [member({ heartbeat: 'idle' })] })],
+    }))) }))
+    expect(screen.getAllByText(en['heartbeat.warning']).length).toBeGreaterThan(0)
+  })
+
+  it('shows budget warnings on member rows', async () => {
+    await open(port({ getChart: () => Promise.resolve(ok(view({
+      circles: [circle({
+        members: [
+          member({ id: 'over', warning: 'budget-exceeded', heartbeat: 'warning' }),
+          member({ id: 'near', roleId: 'role-near', warning: 'budget-near', heartbeat: 'warning' }),
+        ],
+        heartbeat: 'warning',
+      })],
+    }))) }))
+    expect(screen.getByText(en['warning.budget-exceeded'])).toBeTruthy()
+    expect(screen.getByText(en['warning.budget-near'])).toBeTruthy()
+  })
+
+  it('omits domains, roles, and autonomy when a circle has none', async () => {
+    await open(port({ getChart: () => Promise.resolve(ok(view({
+      circles: [circle({ domains: [], roles: [], members: [member({ autonomyLevel: undefined })], autonomyLevel: undefined })],
+    }))) }))
+    expect(screen.queryByText(en['circle.roles'].replace('{names}', 'Data analyst'))).toBeNull()
+    expect(screen.queryByText('product · engineering')).toBeNull()
+    expect(screen.queryByText(en['autonomy.level'].replace('{level}', '3'))).toBeNull()
+  })
+
+  it('lists a human member without a profile control and uses the role when the name is empty', async () => {
+    await open(port({ getChart: () => Promise.resolve(ok(view({
+      circles: [circle({
+        members: [
+          member({ kind: 'human', id: 'p1', name: '', role: 'Owner', roleId: 'role-owner', coordinator: false, heartbeat: undefined, autonomyLevel: undefined, lastActivityAt: undefined }),
+        ],
+      })],
+    }))) }))
+    expect(screen.getAllByText('Owner').length).toBeGreaterThan(0)
+    expect(screen.getByText(en['member.human'])).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Open / })).toBeNull()
+  })
+})
+
+describe('loading and failure', () => {
+  it('centers a signed-out failure in the same stage as the first load', async () => {
+    const pending = Promise.withResolvers<never>()
+    const loading = render(<OrgChart port={port({ getChart: () => pending.promise })} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    const stage = loading.getByRole('status').className
+    loading.unmount()
+    render(<OrgChart port={port({ getChart: () => Promise.resolve(unauthenticated()) })} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    const alert = await screen.findByRole('alert')
+    expect(alert.parentElement?.parentElement?.className).toBe(stage)
+  })
+
+  it('centers a spinner and no loading sentence', () => {
+    const pending = Promise.withResolvers<never>()
+    render(<OrgChart port={port({ getChart: () => pending.promise })} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    const status = screen.getByRole('status')
+    expect(status.getAttribute('aria-label')).toBe(en['page.loading'])
+    expect(status.textContent).toBe('')
+  })
+
+  it('disables retry while a failed first load is in flight', async () => {
+    const second = Promise.withResolvers<ReturnType<typeof ok<ReturnType<typeof view>>>>()
+    let attempts = 0
+    const scripted = port({ getChart: () => {
+      attempts += 1
+      return attempts === 1 ? Promise.resolve(unauthenticated()) : second.promise
+    } })
+    render(<OrgChart port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['page.retry'] }))
+    expect((screen.getByRole('button', { name: en['page.retry'] }) as HTMLButtonElement).disabled).toBe(true)
+    second.resolve(ok(view()))
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(en['panel'])
+  })
+
+  it.each([
+    ['unauthenticated', unauthenticated, en['error.unauthenticated']],
+    ['internal', internal, en['error.generic']],
+  ])('keeps the column for a %s failure and retries', async (_name, failure, message) => {
+    let attempts = 0
+    const scripted = port({ getChart: () => Promise.resolve(attempts++ === 0 ? failure() : ok(view())) })
+    render(<OrgChart port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(screen.getByRole('article')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(en['panel'])
+    expect(scripted.getChart).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the loaded column when a refresh fails, then retries', async () => {
+    let attempts = 0
+    const scripted = port({ getChart: () => Promise.resolve(attempts++ === 1 ? internal() : ok(view())) })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect(screen.getByText('Analyst')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
+    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+    expect(scripted.getChart).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the loaded column when a refresh rejects', async () => {
+    let attempts = 0
+    const scripted = port({ getChart: () => attempts++ === 0 ? Promise.resolve(ok(view())) : Promise.reject(new Error('down')) })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect(screen.getByText('Analyst')).toBeTruthy()
+  })
+
+  it('reports a rejected first read as a generic failure', async () => {
+    render(<OrgChart port={port({ getChart: () => Promise.reject(new Error('down')) })} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+  })
+
+  it('reloads on Refresh, keeps the rows, and cancels the previous read', async () => {
+    const second = Promise.withResolvers<ReturnType<typeof ok<ReturnType<typeof view>>>>()
+    let attempts = 0
+    const scripted = port({ getChart: () => {
+      attempts += 1
+      return attempts === 1 ? Promise.resolve(ok(view())) : second.promise
+    } })
+    await open(scripted)
+    const first = scripted.getChart.mock.calls[0]?.[0]
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    await waitFor(() => { expect(scripted.getChart).toHaveBeenCalledTimes(2) })
+    expect(first?.aborted).toBe(true)
+    expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Analyst')).toBeTruthy()
+    second.resolve(ok(view()))
+    await waitFor(() => { expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(false) })
+  })
+
+  it('ignores an answer that arrives after the page unmounts', async () => {
+    const pending = Promise.withResolvers<ReturnType<typeof ok<ReturnType<typeof view>>>>()
+    const scripted = port({ getChart: () => pending.promise })
+    const { unmount } = render(<OrgChart port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    unmount()
+    pending.resolve(ok(view()))
+    await pending.promise
+    expect(scripted.getChart.mock.calls[0]?.[0]?.aborted).toBe(true)
+  })
+
+  it('ignores a rejection after the page unmounts', async () => {
+    const pending = Promise.withResolvers<never>()
+    const { unmount } = render(<OrgChart port={port({ getChart: () => pending.promise })} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    unmount()
+    pending.reject(new Error('aborted'))
+    await expect(pending.promise).rejects.toThrow('aborted')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('column stylesheet', () => {
+  const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/chart/OrgChart.module.css'), 'utf8')
+
+  it('uses two-line rows, filled circle cards, an icon control, and the 76px macOS entry offset', () => {
+    const block = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(stylesheet)?.[1] ?? ''
+    expect(stylesheet).toMatch(/\.row,\s*button\.row\s*\{[^}]*min-height: 56px/)
+    expect(stylesheet).toMatch(/\.row,\s*button\.row\s*\{[^}]*padding: 10px 12px/)
+    expect(stylesheet).toMatch(/\.row,\s*button\.row\s*\{[^}]*border: 0/)
+    expect(stylesheet).toMatch(/\.row,\s*button\.row\s*\{[^}]*border-radius: var\(--dsw-radius-md\)/)
+    const focus = block('focus')
+    expect(focus).toContain('padding: 16px 18px')
+    expect(focus).toContain('border-radius: var(--dsw-radius-xl)')
+    expect(focus).toContain('background: var(--dsw-specific-bubble)')
+    expect(focus).toContain('border: 0')
+    const column = block('column')
+    expect(column).toContain('width: min(720px, 100%)')
+    expect(column).toContain('padding-inline: 40px')
+    expect(stylesheet).not.toMatch(/repeat\(auto-fill/)
+    expect(stylesheet).toContain('@media (hover: hover)')
+    expect(stylesheet).toContain('.row:hover')
+    expect(stylesheet).toContain('background: var(--dsw-alias-interactive-bg-hover)')
+    expect(stylesheet).toContain('padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px))')
+    expect(block('loading')).toContain('place-items: center')
+    expect(block('iconButton')).toContain('width: 28px')
+    expect(stylesheet).not.toMatch(/font-weight:\s*(?:[6-9]00|[1-9]\d{3})/)
+    expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
+  })
+})

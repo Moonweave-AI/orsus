@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write benchmarks/space-views/README.md
 /space-views-benchmark:
-  en: cbf5e78585e934aa
-  zh: 3ef83f40c17bbc00
+  en: bf529948e53f5ab9
+  zh: 2dacc832a6c33b49
 /space-views-benchmark/run:
   en: 69af368d53ab705e
   zh: b12c2b2df2f0ee09
 /space-views-benchmark/workload:
-  en: 7e1657b1b6cc0854
-  zh: 6f07828852298460
+  en: fbc9cd319bc98d8a
+  zh: c7c51bf768f705cc
 /space-views-benchmark/harness:
-  en: 230272153bd734a2
-  zh: 17a098e5172eb017
+  en: 691d27c59116d9f9
+  zh: 85b9d49d8b4955b7
 /space-views-benchmark/measurements:
-  en: b10bb25c3680a1ee
-  zh: 9df0848b3e80fd35
+  en: c515999571bad5e5
+  zh: c496506504b2df66
 /space-views-benchmark/budgets:
-  en: 2e86a150f3fd9312
-  zh: df21028ffef858d4
+  en: cbf7235f348f2974
+  zh: a9e12c47cda39f28

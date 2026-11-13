@@ -153,7 +153,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'observe(session: BusSessionRef, event: SessionEvent): Promise<void>',
-        description: 'Record one committed session event. The plugin registers this on `session/event`. Token charges apply when the turn\'s user message source is `bus_envelope`.',
+        description: 'Record one committed session event. The plugin registers this on `session/event`. Token charges apply when the turn\'s user message source is `bus_envelope`. An envelope observed while no turn is open, or while the open turn already has a charged envelope, is charged from the next `turn/start`. Turns whose user message is not a bus envelope are not charged.',
         parameters: [{ name: 'session', description: 'session that appended the event.' }, { name: 'event', description: 'the appended event.' }],
       },
     ],

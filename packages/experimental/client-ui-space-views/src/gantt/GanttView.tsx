@@ -1,0 +1,428 @@
+/** Saved Gantt view: date bars, critical path, today, and dependency warnings when a bar is dragged. */
+
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
+import { GANTT_NS } from './locales.ts'
+import {
+  buildGantt, dependencyConflicts, formatDay, ganttSettings, localToday, textId, writeDates,
+  type GanttBlocker, type GanttCellSaver, type GanttModel, type GanttRowModel,
+} from './model.ts'
+import {
+  GANTT_BAR_HEIGHT, GANTT_BAR_TOP, GANTT_DEFAULT_DAY_WIDTH, GANTT_HEADER_HEIGHT, GANTT_LABEL_WIDTH,
+  GANTT_ROW_HEIGHT, barFrame, dayTicks, dragDays, ganttWindow, keyDelta, linkPaths, nextDayWidth, todayScroll,
+  type GanttSpan,
+} from './window.ts'
+import css from './GanttView.module.css'
+
+export type { GanttCellSaver } from './model.ts'
+
+/** Props of the Gantt renderer. */
+export type GanttViewProps = SpaceViewOwnerProps & PropsLocale<typeof GANTT_NS> & {
+  /**
+   * Pages blocked by other pages. Used when `config.dependencies` is `project-graph`.
+   * The database page does not pass project-graph blockers yet, so arrows wait until the host supplies this.
+   */
+  readonly blockedBy?: readonly GanttBlocker[] | undefined
+  /**
+   * Saves a dragged start or due date. Without it, a drag shows a warning and leaves the stored dates unchanged.
+   * `expectedText` is the stored text the drag started from.
+   */
+  readonly onCell?: GanttCellSaver | undefined
+  /** Calendar day number of the today marker. The viewer's local date is used when omitted. */
+  readonly today?: number | undefined
+}
+
+type Translate = GanttViewProps['t']
+
+const NO_BLOCKERS: readonly GanttBlocker[] = []
+
+interface DragOrigin {
+  readonly id: string
+  readonly pointerId: number
+  readonly x: number
+  readonly start: number
+  readonly due: number
+  readonly startText: string
+  readonly dueText: string
+}
+
+interface Draft {
+  readonly id: string
+  readonly start: number
+  readonly due: number
+}
+
+/**
+ * Capture the pointer for a drag. A failure leaves the bar listening for the same pointer events.
+ * @param target - bar receiving the pointer.
+ * @param pointerId - pointer to capture.
+ */
+function capturePointer(target: HTMLElement, pointerId: number): void {
+  try {
+    target.setPointerCapture(pointerId)
+  } catch (_error: unknown) {
+    // Capture can fail once the pointer is gone. The bar still receives the pointer events.
+    return
+  }
+}
+
+function displayTitle(title: string, t: Translate): string {
+  return title === '' ? t('gantt.untitled') : title
+}
+
+function problemText(problem: GanttModel['problem'], t: Translate): string | null {
+  if (problem === 'invalid') return t('gantt.invalid')
+  if (problem === 'missing-dates') return t('gantt.missingDates')
+  return null
+}
+
+/**
+ * Draw a saved `gantt` view. Bars come from the start and due properties. Finish-to-start links come from
+ * project-graph blockers or a dependency property. Only rows near the viewport are rendered. A dependency
+ * that crosses the viewport still draws its curve.
+ * @param props - slot owner props, translator, optional blockers, saver, and today.
+ * @returns the chart for the selected view. Its drag state resets when another view is selected.
+ */
+export function GanttView(props: GanttViewProps): ReactNode {
+  return <GanttBody key={props.view.id} {...props} />
+}
+
+function GanttBody({
+  view, properties, rows, values, onOpen, blockedBy = NO_BLOCKERS, onCell, today, t,
+}: GanttViewProps): ReactNode {
+  const settings = useMemo(() => ganttSettings(view), [view])
+  const marker = today ?? localToday(new Date())
+  const model = useMemo(
+    () => buildGantt({ rows, properties, values, settings, blockedBy, today: marker }),
+    [rows, properties, values, settings, blockedBy, marker],
+  )
+  const [dayWidth, setDayWidth] = useState(GANTT_DEFAULT_DAY_WIDTH)
+  const [scrollTop, setScrollTop] = useState(0)
+  const [viewport, setViewport] = useState(0)
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
+  const [saveNotice, setSaveNotice] = useState<'failed' | 'partial' | null>(null)
+  const [readOnly, setReadOnly] = useState(false)
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const drag = useRef<DragOrigin | null>(null)
+
+  useLayoutEffect(() => {
+    if (scroller === null) return undefined
+    const measure = (): void => { setViewport(scroller.clientHeight) }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(scroller)
+    return () => { observer.disconnect() }
+  }, [scroller])
+
+  const hintId = useId()
+  const range = ganttWindow(model.rows.length, scrollTop, viewport)
+  const { start: rangeFirst, end: rangeLast } = range
+  const visible = model.rows.slice(range.start, range.end)
+  const spans = useMemo(() => model.rows.flatMap((row, index): GanttSpan[] => (
+    row.dated ? [{ index, id: row.id, start: row.start, due: row.due, critical: row.critical }] : []
+  )), [model.rows])
+  const paths = useMemo(
+    () => linkPaths(spans, model.links, { start: rangeFirst, end: rangeLast }, model.rangeStart, dayWidth),
+    [spans, model.links, rangeFirst, rangeLast, model.rangeStart, dayWidth],
+  )
+  const ticks = useMemo(() => dayTicks(model.rangeStart, model.rangeEnd, dayWidth), [model.rangeStart, model.rangeEnd, dayWidth])
+  const dated = model.rows.some(row => row.dated)
+  const wider = nextDayWidth(dayWidth, 1)
+  const narrower = nextDayWidth(dayWidth, -1)
+  const style: CSSProperties & Record<'--gantt-label', string> = { '--gantt-label': `${GANTT_LABEL_WIDTH}px` }
+  const notice = saveNotice === 'partial'
+    ? t('gantt.savePartial')
+    : saveNotice === 'failed'
+      ? t('gantt.saveFailed')
+      : warning !== null ? warning : readOnly ? t('gantt.readOnly') : null
+  const blocked = problemText(model.problem, t)
+
+  const finish = async (origin: DragOrigin, start: number, due: number): Promise<void> => {
+    const datedBars = spans.map(span => ({ id: span.id, start: span.start, due: span.due }))
+    const conflicts = dependencyConflicts(datedBars, model.links, origin.id, start, due)
+    const other = conflicts[0]
+    let conflictName = ''
+    if (other !== undefined) {
+      conflictName = other.otherId
+      for (const item of model.rows) if (item.id === other.otherId) conflictName = displayTitle(item.title, t)
+    }
+    setWarning(other === undefined ? null : t('gantt.dependencyWarning', { name: conflictName }))
+    if (onCell === undefined) {
+      setDraft(null)
+      setReadOnly(true)
+      setSaveNotice(null)
+      return
+    }
+    setDraft({ id: origin.id, start, due })
+    setReadOnly(false)
+    setPendingId(origin.id)
+    try {
+      const outcome = await writeDates(
+        onCell, origin.id, textId(settings.start), textId(settings.due), origin.startText, origin.dueText, formatDay(start), formatDay(due),
+      )
+      if (outcome === 'saved') setSaveNotice(null)
+      else if (outcome === 'partial') setSaveNotice('partial')
+      else setSaveNotice('failed')
+    } catch (_error: unknown) {
+      // The saver reports why through its own surface. Restored dates use the unchanged-dates notice.
+      setSaveNotice('failed')
+    } finally {
+      setDraft(null)
+      setPendingId(null)
+    }
+  }
+
+  const onPointerDown = (event: PointerEvent<HTMLButtonElement>, row: Extract<GanttRowModel, { dated: true }>): void => {
+    if (pendingId !== null) return
+    capturePointer(event.currentTarget, event.pointerId)
+    drag.current = {
+      id: row.id, pointerId: event.pointerId, x: event.clientX, start: row.start, due: row.due,
+      startText: row.startText, dueText: row.dueText,
+    }
+  }
+
+  const onPointerMove = (event: PointerEvent<HTMLButtonElement>): void => {
+    const origin = drag.current
+    if (origin === null || origin.pointerId !== event.pointerId) return
+    const delta = dragDays(event.clientX - origin.x, dayWidth)
+    if (delta === 0) {
+      setDraft(null)
+      return
+    }
+    setDraft({ id: origin.id, start: origin.start + delta, due: origin.due + delta })
+  }
+
+  const onPointerAbort = (event: PointerEvent<HTMLButtonElement>): void => {
+    const origin = drag.current
+    if (origin === null || origin.pointerId !== event.pointerId) return
+    drag.current = null
+    setDraft(null)
+  }
+
+  const onPointerUp = (event: PointerEvent<HTMLButtonElement>): void => {
+    const origin = drag.current
+    if (origin === null || origin.pointerId !== event.pointerId) return
+    drag.current = null
+    const delta = dragDays(event.clientX - origin.x, dayWidth)
+    if (delta === 0) {
+      setDraft(null)
+      return
+    }
+    void finish(origin, origin.start + delta, origin.due + delta)
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, row: Extract<GanttRowModel, { dated: true }>): void => {
+    if (pendingId !== null) return
+    const delta = keyDelta(event.key)
+    if (delta === 0) return
+    event.preventDefault()
+    void finish(
+      { id: row.id, pointerId: -1, x: 0, start: row.start, due: row.due, startText: row.startText, dueText: row.dueText },
+      row.start + delta,
+      row.due + delta,
+    )
+  }
+
+  const jumpToday = (): void => { todayScroll(scroller, model.today, model.rangeStart, dayWidth) }
+
+  const span = model.rangeEnd - model.rangeStart + 1
+  const canvasWidth = GANTT_LABEL_WIDTH + span * dayWidth
+  const canvasHeight = GANTT_HEADER_HEIGHT + model.rows.length * GANTT_ROW_HEIGHT
+
+  return (
+    <section className={css.gantt} aria-label={t('gantt.label')} style={style} data-day-width={dayWidth}>
+      <div className={css.toolbar}>
+        <p className={css.status} role="status">
+          {blocked !== null
+            ? blocked
+            : (
+              <>
+                <span>{t('gantt.count', { count: model.rows.length })}</span>
+                {model.cycle ? <span>{t('gantt.cycle')}</span> : null}
+                {model.missingDependencies ? <span>{t('gantt.missingDependencies')}</span> : null}
+              </>
+            )}
+        </p>
+        {dated
+          ? (
+            <span className={css.legend}>
+              <span className={css.swatch} aria-hidden="true" />
+              {t('gantt.critical')}
+            </span>
+          )
+          : null}
+        <div className={css.actions}>
+          <button type="button" className={css.iconButton} aria-label={t('gantt.zoomOut')} disabled={narrower === dayWidth || blocked !== null} onClick={() => { setDayWidth(narrower) }}>
+            <IconMinus />
+          </button>
+          <button type="button" className={css.iconButton} aria-label={t('gantt.zoomIn')} disabled={wider === dayWidth || blocked !== null} onClick={() => { setDayWidth(wider) }}>
+            <IconPlus />
+          </button>
+          <button type="button" className={css.iconButton} aria-label={t('gantt.jumpToday')} disabled={blocked !== null} onClick={jumpToday}>
+            <IconToday />
+          </button>
+        </div>
+      </div>
+      {notice !== null
+        ? (
+          <div className={css.notice} role="alert">
+            <span className={css.noticeText}>{notice}</span>
+            <button type="button" className={css.dismiss} aria-label={t('gantt.saveDismiss')} onClick={() => { setWarning(null); setSaveNotice(null); setReadOnly(false) }}>
+              <IconClose />
+            </button>
+          </div>
+        )
+        : null}
+      {blocked !== null
+        ? null
+        : (
+          <div
+            ref={setScroller}
+            className={css.schedule}
+            data-today={model.today}
+            onScroll={(event) => { setScrollTop(event.currentTarget.scrollTop) }}
+          >
+            {model.rows.length === 0
+              ? <p className={css.empty} role="status">{t('gantt.empty')}</p>
+              : (
+                <div className={css.canvas} style={{ width: canvasWidth, height: canvasHeight }}>
+                  <p id={hintId} className={css.hint}>{t('gantt.keyboardHint')}</p>
+                  <div className={css.head} aria-hidden="true">
+                    {ticks.map((day) => {
+                      const offset = GANTT_LABEL_WIDTH + (day - model.rangeStart) * dayWidth
+                      return (
+                        <span key={day} className={css.tick} style={{ insetInlineStart: offset }}>
+                          {formatDay(day)}
+                        </span>
+                      )
+                    })}
+                  </div>
+                  <div className={css.today} role="img" aria-label={t('gantt.today')} style={{ insetInlineStart: GANTT_LABEL_WIDTH + (model.today - model.rangeStart) * dayWidth + dayWidth / 2 }} />
+                  <svg className={css.links} aria-hidden="true">
+                    {paths.map(path => (
+                      <path key={`${path.fromId}-${path.toId}`} d={path.d} data-from={path.fromId} data-to={path.toId} data-critical={path.critical ? 'true' : 'false'} />
+                    ))}
+                  </svg>
+                  <div className={css.grid} role="grid" aria-label={t('gantt.label')} aria-rowcount={model.rows.length}>
+                    {visible.map((row, offset) => {
+                      const index = range.start + offset
+                      const name = displayTitle(row.title, t)
+                      const placed = draft !== null && draft.id === row.id ? draft : null
+                      return (
+                        <div key={row.id} className={css.row} role="row" aria-rowindex={index + 1} style={{ top: GANTT_HEADER_HEIGHT + index * GANTT_ROW_HEIGHT }}>
+                          <div className={css.label} role="gridcell">
+                            <button type="button" className={css.title} onClick={() => { onOpen(row.id) }}>{name}</button>
+                            <p className={css.dates}>
+                              {row.dated ? t('gantt.span', { start: row.startText, due: row.dueText }) : t('gantt.undated')}
+                            </p>
+                          </div>
+                          {row.dated
+                            ? (
+                              <div className={css.barCell} role="gridcell" aria-busy={pendingId === row.id}>
+                                <Bar
+                                  describedBy={hintId}
+                                  label={t('gantt.bar', {
+                                    name,
+                                    start: formatDay(placed === null ? row.start : placed.start),
+                                    due: formatDay(placed === null ? row.due : placed.due),
+                                  })}
+                                  start={placed === null ? row.start : placed.start}
+                                  due={placed === null ? row.due : placed.due}
+                                  rangeStart={model.rangeStart}
+                                  dayWidth={dayWidth}
+                                  critical={row.critical}
+                                  pending={pendingId === row.id}
+                                  onPointerDown={(event) => { onPointerDown(event, row) }}
+                                  onPointerMove={onPointerMove}
+                                  onPointerUp={onPointerUp}
+                                  onPointerAbort={onPointerAbort}
+                                  onKeyDown={(event) => { onKeyDown(event, row) }}
+                                />
+                              </div>
+                            )
+                            : null}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+          </div>
+        )}
+    </section>
+  )
+}
+
+function Bar({
+  label, describedBy, start, due, rangeStart, dayWidth, critical, pending,
+  onPointerDown, onPointerMove, onPointerUp, onPointerAbort, onKeyDown,
+}: {
+  readonly label: string
+  readonly describedBy: string
+  readonly start: number
+  readonly due: number
+  readonly rangeStart: number
+  readonly dayWidth: number
+  readonly critical: boolean
+  readonly pending: boolean
+  readonly onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void
+  readonly onPointerMove: (event: PointerEvent<HTMLButtonElement>) => void
+  readonly onPointerUp: (event: PointerEvent<HTMLButtonElement>) => void
+  readonly onPointerAbort: (event: PointerEvent<HTMLButtonElement>) => void
+  readonly onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
+}): ReactNode {
+  const frame = barFrame(start, due, rangeStart, dayWidth)
+  return (
+    <button
+      type="button"
+      className={css.bar}
+      aria-label={label}
+      data-critical={critical ? 'true' : 'false'}
+      data-pending={pending ? 'true' : 'false'}
+      aria-describedby={describedBy}
+      style={{ insetInlineStart: GANTT_LABEL_WIDTH + frame.x, width: frame.width, top: GANTT_BAR_TOP, height: GANTT_BAR_HEIGHT }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerAbort}
+      onLostPointerCapture={onPointerAbort}
+      onKeyDown={onKeyDown}
+    />
+  )
+}
+
+function IconPlus(): ReactNode {
+  return (
+    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconMinus(): ReactNode {
+  return (
+    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconToday(): ReactNode {
+  return (
+    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 2v12M5 5h3M5 11h3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconClose(): ReactNode {
+  return (
+    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}

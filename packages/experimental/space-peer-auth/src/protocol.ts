@@ -22,6 +22,7 @@ export const spacePeerUnaryEndpoints = [
   'inbox/decide',
   'planner/getView',
   'planner/place',
+  'orgChart/getChart',
 ] as const
 
 /** Maximum query size measured in UTF-16 code units. */

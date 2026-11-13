@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
 `ctx.agentBus` 在常驻智能体、圈子和人之间传递信封。每封信封属于一个线程。服务填写 `hop` 和 `causedBy`。常驻智能体收到来源类型为 `bus_envelope` 的 `user/message`。人收到一条收件箱事项。
 
@@ -18,7 +18,7 @@ kind: "package-reference"
 - [进一步探索](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
-- [开发者注记](#dev-note)
+- [开发备注](#dev-note)
 
 -----
 
@@ -119,7 +119,7 @@ content_json: "<content>"
 
 #### Token 影响
 
-这个框是接收线程上的一条用户消息。该回合的提供方 token 会计入总线线程。超过线程预算后，之后的发送会被冻结。
+这个框是接收线程上的一条用户消息。该回合的提供方 token 会计入总线线程。在一个进行中的回合里最先被观察到的信封承担整个回合的费用；回合已有承担者时到达的信封，或两个回合之间到达的信封，从下一个回合开始承担。超过线程预算后，之后的发送会被冻结。
 
 #### KV Cache 影响
 
@@ -137,7 +137,7 @@ content_json: "<content>"
 - **升级。** `escalate` 信封不能作为回复原因。该会话的下一次发送会开始一个新线程。
 
 <a id="dev-note"></a>
-### 开发者注记
+### 开发备注
 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>

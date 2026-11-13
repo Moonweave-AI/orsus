@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
 此包注册 `bus_send`、`bus_thread_read` 和 `bus_list_threads`。每次调用都使用拥有当前会话的常驻智能体。总线填写发送者、跳数和原因。
 
@@ -18,7 +18,7 @@ kind: "package-reference"
 - [进一步探索](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
-- [开发者注记](#dev-note)
+- [开发备注](#dev-note)
 
 -----
 
@@ -108,7 +108,7 @@ kind: "package-reference"
 - **圈子类别。** 发给圈子的发送是 `message-agent`，即使圈子里有人。
 
 <a id="dev-note"></a>
-### 开发者注记
+### 开发备注
 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
