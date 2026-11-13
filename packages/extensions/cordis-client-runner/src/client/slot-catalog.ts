@@ -5060,6 +5060,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'experimental-client-ui-space-views ActivityView key \'activity\'',
       'experimental-client-ui-space-views BoardView',
+      'experimental-client-ui-space-views CalendarView',
       'experimental-client-ui-space-views GanttView',
       'experimental-client-ui-space-views ListView',
       'experimental-client-ui-space-views WorkloadView',

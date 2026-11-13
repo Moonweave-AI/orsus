@@ -1,0 +1,364 @@
+/* Embedded in the database page, so the page inset applies and this view does not add frame clearance. */
+
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.status {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-inline-start: auto;
+}
+
+.modes {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.iconButton,
+.textButton,
+.link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+}
+
+.iconButton {
+  padding: 0;
+}
+
+.textButton[aria-pressed='true'] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 -2px 0 var(--dsw-alias-brand-accent);
+}
+
+.link {
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 0;
+  color: var(--dsw-alias-label-primary);
+  text-align: start;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+}
+
+.iconButton:focus-visible,
+.textButton:focus-visible,
+.link:focus-visible,
+.day:focus-visible,
+.panelTitle:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 1px;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.note {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.noticeText {
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-xl);
+  overflow: hidden;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.columnHeader {
+  padding: 4px 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.cell {
+  min-width: 0;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  border-inline-start: 1px solid var(--dsw-alias-border-l1);
+}
+
+.cell:first-child {
+  border-inline-start: 0;
+}
+
+.cell[data-outside='true'] {
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.cell[aria-selected='true'] {
+  box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-accent);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 88px;
+  padding: 4px;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.grid[data-mode='week'] .day {
+  min-height: 160px;
+}
+
+.cell[data-outside='true'] .day {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dayHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dayNumber {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.todayTag {
+  padding: 0 4px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  line-height: 16px;
+  border: 1px solid var(--dsw-alias-brand-accent);
+  border-radius: var(--dsw-radius-xs);
+}
+
+.cell[data-today='true'] .dayNumber {
+  text-decoration: underline;
+  text-decoration-color: var(--dsw-alias-brand-accent);
+  text-decoration-thickness: 2px;
+}
+
+.entry {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 18px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-specific-bubble);
+}
+
+.entry[data-kind='ritual'] {
+  border-style: dashed;
+  border-color: var(--dsw-alias-brand-accent);
+}
+
+.entryText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag,
+.kind,
+.continued {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.tag {
+  padding: 0 4px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-xs);
+}
+
+.more {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: underline;
+}
+
+.panel,
+.agendaDay {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-specific-bubble);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panelTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.item[data-kind='ritual'] {
+  padding-inline-start: 8px;
+  border-inline-start: 2px dashed var(--dsw-alias-brand-accent);
+}
+
+.itemTitle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.empty {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@media (hover: hover) {
+  .iconButton:hover,
+  .textButton:hover,
+  .day:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}

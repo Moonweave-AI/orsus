@@ -7,6 +7,7 @@ import { registerBoardView } from '../board/mount.ts'
 import { registerActivityView } from '../activity/mount.ts'
 import { registerGanttView } from '../gantt/mount.ts'
 import { registerWorkloadView } from '../workload/mount.ts'
+import { registerCalendarView } from '../calendar/mount.ts'
 
 export { inject } from './mount.ts'
 export type { SpaceViewOwnerProps, SpaceViewRow } from './slots.ts'
@@ -28,6 +29,8 @@ export {
   type WorkloadAgent,
   type WorkloadPerson,
 } from '../workload/WorkloadView.tsx'
+export { registerCalendarView, CALENDAR_VIEW_KIND } from '../calendar/mount.ts'
+export { CalendarView, type CalendarViewProps, type CalendarOccurrence, type CalendarRitualKind } from '../calendar/CalendarView.tsx'
 
 /**
  * Register the Space views dictionaries and the saved-view dispatch slot on the Client Context.
@@ -40,4 +43,5 @@ export function apply(ctx: ClientContext): void {
   registerActivityView(ctx)
   registerGanttView(ctx)
   registerWorkloadView(ctx)
+  registerCalendarView(ctx)
 }
