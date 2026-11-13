@@ -188,6 +188,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@moonweaveai/dsh-experimental-agent-bus` | yes | Envelopes, threads, and delivery limits between resident agents, circles, and humans |
 | `@moonweaveai/dsh-experimental-agent-team` | yes | Implicit-root Agent Teams roster, direct peer messaging, and shared task DAG |
 | `@moonweaveai/dsh-experimental-api-messages` | yes | Authenticated message source status and history management |
 | `@moonweaveai/dsh-experimental-api-speech-to-text` | yes | Authenticated experimental speech transcription for browser clients |
@@ -215,6 +216,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
 | `@moonweaveai/dsh-experimental-memory-sqlite` | yes | Experimental SQLite provider for ctx.memory: valid-time facts, entities, episodes, FTS5 recall, and an optional vector index |
 | `@moonweaveai/dsh-experimental-messages` | yes | Experimental local message stream: authorized import, durable journal, and read-only query tools |
+| `@moonweaveai/dsh-experimental-org` | yes | Circles, roles, assignments, and integrative decision records |
 | `@moonweaveai/dsh-experimental-ptc-runtime-python` | yes | CPython subprocess implementation of the Cantilune PTC execution seam |
 | `@moonweaveai/dsh-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | no | Host controller for resident profiles, memory corrections, and charter drafts |
@@ -222,6 +224,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-space-peer-auth` | no | Space-authenticated Connection peers for resident profile RPCs |
 | `@moonweaveai/dsh-experimental-speech-to-text` | yes | Experimental speech recognition with independently selectable providers |
 | `@moonweaveai/dsh-experimental-speech-to-text-sensevoice` | yes | Local SenseVoice ONNX transcription with a managed sherpa-onnx process |
+| `@moonweaveai/dsh-experimental-tool-agent-bus` | no | Model tools that send, read, and list agent-bus threads for the calling resident |
 | `@moonweaveai/dsh-experimental-tool-agent-team` | yes | Scoped model-facing Agent Teams tools over ctx.agentTeams |
 | `@moonweaveai/dsh-experimental-tool-memory` | yes | Experimental model tools memory_recall, memory_remember, and memory_request_forget over a resident's ctx.memory |
 | `@moonweaveai/dsh-experimental-tool-resident` | no | Model tools to read a resident charter and propose revisions |
