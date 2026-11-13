@@ -11,7 +11,7 @@ import { apply as applyHost } from '../src/client/index.ts'
 import { GanttView, type GanttViewProps } from '../src/gantt/GanttView.tsx'
 import { en, zh } from '../src/gantt/locales.ts'
 import { GANTT_VIEW_KIND } from '../src/gantt/mount.ts'
-import { parseDay } from '../src/gantt/model.ts'
+import { parseDay, type GanttCellSaver } from '../src/gantt/model.ts'
 import css from '../src/gantt/GanttView.module.css'
 
 const runtimes: SlotTestRuntime[] = []
@@ -161,7 +161,7 @@ describe('GanttView', () => {
       writable: true,
       value(pointerId: number) { void pointerId },
     })
-    const onCell = vi.fn(async () => true)
+    const onCell = vi.fn<GanttCellSaver>(async () => true)
     const props = make({ onCell })
     const { rerender } = render(<GanttView {...props} />)
     const moved = screen.getByRole('button', { name: /Echo, 2026-11-01 to 2026-11-01/ })
@@ -225,7 +225,7 @@ describe('GanttView', () => {
     cleanup()
 
     const pending: Array<(value: boolean) => void> = []
-    const onCell = vi.fn(() => new Promise<boolean>((resolve) => { pending.push(resolve) }))
+    const onCell = vi.fn<GanttCellSaver>(() => new Promise<boolean>((resolve) => { pending.push(resolve) }))
     render(<GanttView {...make({ onCell })} />)
     const alpha = screen.getByRole('button', { name: /Echo, 2026-11-01 to 2026-11-01/ })
     fireEvent.pointerDown(alpha, { pointerId: 1, clientX: 0 })
