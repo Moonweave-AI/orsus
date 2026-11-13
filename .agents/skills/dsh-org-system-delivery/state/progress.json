@@ -108,7 +108,8 @@
     "U2-3",
     "P3-B1",
     "P3-B2",
-    "P3-B3"
+    "P3-B3",
+    "P3-B7"
   ],
   "inProgress": {
     "U3-3": {
@@ -119,17 +120,7 @@
     "P3-B6": {
       "branch": "org/P3/P3-B6",
       "worktree": "../cantilune-org-worktrees/P3-B6",
-      "note": "space-chat sources and docs are uncommitted again. They were stashed when this worktree was switched onto org/P3/U3-3; Lead applied the stash back onto org/P3/P3-B6 and dropped it. Not committed. Snapshot recording would spend money."
-    },
-    "P3-B7": {
-      "branch": "org/P3/P3-B7",
-      "worktree": "../cantilune-org-worktrees/P3-B7",
-      "note": "feat. Independent review started. Write only packages/experimental/watchdog/src/loops*."
-    },
-    "P3-B1-token-charge-fix": {
-      "branch": "org/P3/P3-B1-token-charge-fix",
-      "worktree": "../cantilune-org-worktrees/P3-B1-token-charge-fix",
-      "note": "Commit . Independent review started."
+      "note": "Branch pushed. Awaiting independent review. Snapshot recording and SDK expected output for the chat source are owner debt (spends money)."
     },
     "U3-2": {
       "branch": "org/P3/U3-2",
@@ -424,7 +415,8 @@
     "2026-11-12 Lead re-run of budget ADV-08 on org/integration after P3-B3 merge did not complete. Extra P3-B3-adv08-drain queued. B lane full (P3-B4, P3-B6, P3-B7, P3-B1-token-charge-fix).",
     "2026-11-12 P3-B4 builder died before commit. Uncommitted task-market and project-graph files remain on org/P3/P3-B4. A new builder resumed that work.",
     "2026-11-12 Owner required a single main conversation. Sole Lead is -a4a5-4e9d-af0b-. Other chats running the same goal must stop.",
-    "2026-11-12 Owner handed full Lead authority to conversation  (replaces the earlier sole-Lead entry). Reconciled: no live subagents from earlier conversations; stale pre-push and tsc processes from them were still running. P3 packages progress with no live builder: U3-3, P3-B6, P3-B7, P3-B1-token-charge-fix, U3-2, P3-B4. P2-Q1 stays parked (14-day trial spends money)."
+    "2026-11-12 Owner handed full Lead authority to conversation  (replaces the earlier sole-Lead entry). Reconciled: no live subagents from earlier conversations; stale pre-push and tsc processes from them were still running. P3 packages progress with no live builder: U3-3, P3-B6, P3-B7, P3-B1-token-charge-fix, U3-2, P3-B4. P2-Q1 stays parked (14-day trial spends money).",
+    "2026-11-12 Merged P3-B7, the token-charge fix, doc-sync fixes and the families spec fix. Checks on the merged tip: typecheck 5/5, doc-sync 43/43, agent-bus and watchdog vitest 137 pass. Owner answers: trial stays off, embeddings preferred (follow-up to replace the token cosine), ffmpeg installed."
   ],
   "extra": {
     "clock-port-1": {
@@ -1437,7 +1429,9 @@
         "P3-Q1"
       ],
       "reason": "Lead re-ran ADV-08 on org/integration after merge . The test did not finish (prior full run marked it failed 5780ms; focused run stayed RUN with no result). B lane is full; start when a slot opens."
-    }
+    },
+    "token-charge-fix": "merged; agent-bus bindCauseTurn tracks open turns; first envelope pays whole turn",
+    "doc-sync-fix": "merged; doc-sync 43/43 on integration; families.spec lists all 72 experimental packages"
   },
   "approvedDecisions": {
     "P1-B3": "reviews/P1-B3-proposed.md",
