@@ -264,6 +264,7 @@ flowchart TD
     pkg_experimental_browser_use_playwright_mcp["experimental-browser-use-playwright-mcp"]
     pkg_experimental_browser_use_runtime["experimental-browser-use-runtime"]
     pkg_experimental_browser_use_stagehand_native["experimental-browser-use-stagehand-native"]
+    pkg_experimental_budget["experimental-budget"]
     pkg_experimental_claude_code_mods["experimental-claude-code-mods"]
     pkg_experimental_client_ui_agent_team["experimental-client-ui-agent-team"]
     pkg_experimental_client_ui_claude_code_mods["experimental-client-ui-claude-code-mods"]
@@ -271,6 +272,7 @@ flowchart TD
     pkg_experimental_client_ui_cot_translation["experimental-client-ui-cot-translation"]
     pkg_experimental_client_ui_home_inbox["experimental-client-ui-home-inbox"]
     pkg_experimental_client_ui_messages["experimental-client-ui-messages"]
+    pkg_experimental_client_ui_org["experimental-client-ui-org"]
     pkg_experimental_client_ui_resident["experimental-client-ui-resident"]
     pkg_experimental_client_ui_space_views["experimental-client-ui-space-views"]
     pkg_experimental_client_ui_voice_input["experimental-client-ui-voice-input"]
@@ -1287,6 +1289,13 @@ flowchart TD
   pkg_experimental_browser_use_runtime --> pkg_system_prompt
   pkg_experimental_browser_use_runtime --> pkg_tools
   pkg_experimental_browser_use_runtime --> pkg_working_directory
+  pkg_experimental_budget --> pkg_experimental_resident
+  pkg_experimental_budget --> pkg_llm
+  pkg_experimental_budget --> pkg_llm_retry
+  pkg_experimental_budget --> pkg_session
+  pkg_experimental_budget --> pkg_session_projection
+  pkg_experimental_budget --> pkg_storage_domain
+  pkg_experimental_budget --> pkg_token_meter
   pkg_experimental_claude_code_mods --> pkg_agent
   pkg_experimental_claude_code_mods --> pkg_commands
   pkg_experimental_claude_code_mods --> pkg_fs
@@ -1537,6 +1546,13 @@ flowchart TD
   pkg_api_space_controller --> pkg_web
   pkg_api_space_controller --> pkg_working_directory
   pkg_api_space_controller --> pkg_workspace
+  pkg_experimental_client_ui_org --> pkg_agent
+  pkg_experimental_client_ui_org --> pkg_experimental_duty
+  pkg_experimental_client_ui_org --> pkg_experimental_org
+  pkg_experimental_client_ui_org --> pkg_experimental_resident
+  pkg_experimental_client_ui_org --> pkg_experimental_space_peer_auth
+  pkg_experimental_client_ui_org --> pkg_space
+  pkg_experimental_client_ui_org --> pkg_typert_protocol
   pkg_experimental_tool_agent_bus --> pkg_agent
   pkg_experimental_tool_agent_bus --> pkg_experimental_agent_bus
   pkg_experimental_tool_agent_bus --> pkg_experimental_autonomy
@@ -1958,6 +1974,7 @@ flowchart TD
 | [`plugin-manager`](../packages/boot/plugin-manager) | `boot` | [`brand`](../packages/util/brand), [`hmr`](../packages/boot/hmr), [`host-plugin-inventory`](../packages/host/plugin-inventory), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`subprocess`](../packages/subprocess/subprocess), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`user-approval`](../packages/interaction/user-approval) |
 | [`compaction-tool-result-pruner`](../packages/compaction/compaction-tool-result-pruner) | `compaction` | [`compaction`](../packages/compaction/compaction), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`token-meter`](../packages/llm/token-meter) |
 | [`experimental-browser-use-runtime`](../packages/experimental/browser-use-runtime) | `experimental` | [`agent`](../packages/core/agent), [`browser-use`](../packages/browser-use/browser-use), [`mcp-client`](../packages/mcp/mcp-client), [`scope`](../packages/core/scope), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
+| [`experimental-budget`](../packages/experimental/budget) | `experimental` | [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`llm-retry`](../packages/llm/llm-retry), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`storage-domain`](../packages/storage/storage-domain), [`token-meter`](../packages/llm/token-meter) |
 | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | `experimental` | [`agent`](../packages/core/agent), [`commands`](../packages/interaction/commands), [`fs`](../packages/fs/fs), [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`storage-domain`](../packages/storage/storage-domain), [`subprocess`](../packages/subprocess/subprocess), [`token-meter`](../packages/llm/token-meter), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`user-questions`](../packages/interaction/user-questions), [`working-directory`](../packages/session/working-directory) |
 | [`experimental-duty`](../packages/experimental/duty) | `experimental` | [`agent`](../packages/core/agent), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`storage-domain`](../packages/storage/storage-domain), [`webhook`](../packages/experimental/webhook) |
 | [`experimental-human-inbox`](../packages/experimental/human-inbox) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`storage-domain`](../packages/storage/storage-domain), [`user-approval`](../packages/interaction/user-approval) |
@@ -1990,6 +2007,7 @@ flowchart TD
 | [`sdk-protocol`](../packages/sdk/protocol) | `sdk` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`subagent`](../packages/subagent/subagent) |
 | [`workflow-ptc`](../packages/workflow/workflow-ptc) | `workflow` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`subagent`](../packages/subagent/subagent), [`tools`](../packages/core/tools), [`workflow`](../packages/workflow/workflow), [`working-directory`](../packages/session/working-directory) |
 | [`api-space-controller`](../packages/api/space-controller) | `api` | [`agent`](../packages/core/agent), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`api-session-controller`](../packages/api/session-controller), [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`client-file-upload`](../packages/client/file-upload), [`data-sources`](../packages/workspace/data-sources), [`data-tree`](../packages/workspace/data-tree), [`fs`](../packages/fs/fs), [`goal`](../packages/goal/goal), [`llm`](../packages/llm/llm), [`permission-presets`](../packages/interaction/permission-presets), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`session-projection`](../packages/session/session-projection), [`session-query`](../packages/session-query/session-query), [`session-turn-outline`](../packages/session/session-turn-outline), [`shell`](../packages/shell/shell), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`subagent`](../packages/subagent/subagent), [`system-prompt`](../packages/core/system-prompt), [`tool-web`](../packages/web/tool-web), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`user-approval`](../packages/interaction/user-approval), [`user-questions`](../packages/interaction/user-questions), [`web`](../packages/web/web), [`working-directory`](../packages/session/working-directory), [`workspace`](../packages/workspace/workspace) |
+| [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | `experimental` | [`agent`](../packages/core/agent), [`experimental-duty`](../packages/experimental/duty), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus) | `experimental` | [`agent`](../packages/core/agent), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`session`](../packages/core/session), [`tools`](../packages/core/tools) |
 | [`experimental-tool-agent-team`](../packages/experimental/tool-agent-team) | `experimental` | [`agent`](../packages/core/agent), [`experimental-agent-team`](../packages/experimental/agent-team), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`experimental-tool-resident`](../packages/experimental/tool-resident) | `experimental` | [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`tools`](../packages/core/tools) |

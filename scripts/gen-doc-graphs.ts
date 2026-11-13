@@ -1056,6 +1056,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded.',
   },
   {
+    key: 'budget',
+    pkg: 'experimental-budget',
+    title: 'Budget ledger',
+    mode: 'core',
+    note: 'Records resident model spend on budget_entry, charges the resident and any attributed circle and project, and reports a tripped breaker only for that account.',
+  },
+  {
     key: 'watchdog',
     pkg: 'experimental-watchdog',
     title: 'Watchdog control service',

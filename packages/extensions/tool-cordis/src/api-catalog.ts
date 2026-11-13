@@ -722,6 +722,82 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'budget',
+    summary: 'Ledger of model spend and per-account spending-rate breakers.',
+    description: 'Ledger of model spend and per-account spending-rate breakers. A tripped breaker is visible only on that account.',
+    methods: [
+      {
+        signature: 'createAccount(input: BudgetAccountInput): Promise<BudgetAccount>',
+        description: 'Store an account. Amounts are integer micros.',
+        parameters: [{ name: 'input', description: 'id, owner, and caps.' }],
+        returns: 'the stored account.',
+        throws: ['BudgetError `BUDGET_INPUT_INVALID` when an id, ref, or amount is unusable.', 'BudgetError `BUDGET_ACCOUNT_EXISTS` when the id or owner is already stored.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'getAccount(id: BudgetAccountId): BudgetAccount | undefined',
+        description: 'Read one account.',
+        parameters: [{ name: 'id', description: 'account to read.' }],
+        returns: 'the account, or `undefined` when none has that id.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'accountFor(owner: BudgetOwner): BudgetAccount | undefined',
+        description: 'Read the account for one payer.',
+        parameters: [{ name: 'owner', description: 'payer kind and ref.' }],
+        returns: 'the account, or `undefined` when that payer has none.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'isTripped(id: BudgetAccountId, at?: Date): boolean',
+        description: 'Whether window spend after the latest human reset is above `breakerRate`.',
+        parameters: [{ name: 'id', description: 'account to test.' }, { name: 'at', description: 'instant to test; omitted, the service clock.' }],
+        returns: 'true only for this account.',
+        throws: ['BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.', 'BudgetError `BUDGET_INPUT_INVALID` when `at` is not a valid time.', 'BudgetError `BUDGET_STORE_INVALID` when stored spend is not a safe integer.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'state(id: BudgetAccountId, at?: Date): BudgetLimitState',
+        description: 'Read breaker, daily, and monthly spend at one instant.',
+        parameters: [{ name: 'id', description: 'account to read.' }, { name: 'at', description: 'instant to test; omitted, the service clock.' }],
+        returns: 'spend and whether each cap is exceeded.',
+        throws: ['BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.', 'BudgetError `BUDGET_INPUT_INVALID` when `at` is not a valid time.', 'BudgetError `BUDGET_STORE_INVALID` when stored spend is not a safe integer.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'reset(id: BudgetAccountId, actor: string, sessionId: SessionId, at?: Date): Promise<BudgetEntry>',
+        description: 'Ignore model spend at or before this instant for the breaker only. Daily and monthly totals still include that spend.',
+        parameters: [{ name: 'id', description: 'account to reset.' }, { name: 'actor', description: 'non-empty human principal. The entry does not store it.' }, { name: 'sessionId', description: 'session the human is acting in.' }, { name: 'at', description: 'reset instant; omitted, the service clock.' }],
+        returns: 'the stored marker.',
+        throws: ['BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.', 'BudgetError `BUDGET_INPUT_INVALID` when the actor, session, or time is unusable.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'recordUsage(usage: BudgetUsage): Promise<readonly BudgetEntry[]>',
+        description: 'Charge the resident account and, when attribution names them, its circle and project accounts. One turn overwrites that turn\'s rows.',
+        parameters: [{ name: 'usage', description: 'provider usage for one resident turn.' }],
+        returns: 'the rows written, resident then circle then project.',
+        throws: ['BudgetError `BUDGET_INPUT_INVALID` when a count or time is unusable.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'drain(): Promise<void>',
+        description: 'Wait until usage writes started by session events have settled. Session delivery does not wait for those writes.',
+        parameters: [],
+        returns: 'after the writes settle. A write that failed has already been logged.',
+      },
+      {
+        signature: 'registerAttribution(source: BudgetAttribution): () => void',
+        description: 'Register who else pays for a resident turn.',
+        parameters: [{ name: 'source', description: 'circle and project lookup.' }],
+        returns: 'a disposer. Calling it again has no effect.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'entries(id: BudgetAccountId): readonly BudgetEntry[]',
+        description: 'Read every entry for one account, oldest first.',
+        parameters: [{ name: 'id', description: 'account whose entries to read.' }],
+        returns: 'stored entries. An unknown account yields an empty list.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+    ],
+  },
+  {
     key: 'cantiluneAccount',
     summary: 'Account operations; only Host consumers can obtain a request credential.',
     description: 'Account operations; only Host consumers can obtain a request credential.',
@@ -9030,8 +9106,44 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BrowserUseProviderName = Branded<\'BrowserUseProviderName\'>;',
   },
   {
+    name: 'BudgetAccount',
+    declaration: 'export interface BudgetAccount {\n    readonly id: BudgetAccountId;\n    readonly owner: BudgetOwner;\n    readonly daily: number;\n    readonly monthly: number;\n    readonly breakerRate: number;\n}',
+  },
+  {
+    name: 'BudgetAccountId',
+    declaration: 'export type BudgetAccountId = Branded<\'BudgetAccountId\'>;',
+  },
+  {
+    name: 'BudgetAccountInput',
+    declaration: 'export interface BudgetAccountInput {\n    readonly id: BudgetAccountId;\n    readonly owner: BudgetOwner;\n    readonly daily: number;\n    readonly monthly: number;\n    readonly breakerRate: number;\n}',
+  },
+  {
+    name: 'BudgetAttribution',
+    declaration: 'export interface BudgetAttribution {\n    circleOf(residentId: ResidentId): string | undefined;\n    projectOf(sessionId: SessionId, turn: number): string | undefined;\n}',
+  },
+  {
+    name: 'BudgetEntry',
+    declaration: 'export interface BudgetEntry {\n    readonly accountId: BudgetAccountId;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n    readonly sessionId: SessionId;\n    readonly reason: BudgetEntryReason;\n}',
+  },
+  {
+    name: 'BudgetEntryReason',
+    declaration: 'export type BudgetEntryReason = \'model-usage\' | \'human-reset\';',
+  },
+  {
+    name: 'BudgetLimitState',
+    declaration: 'export interface BudgetLimitState {\n    readonly tripped: boolean;\n    readonly windowSpendMicros: number;\n    readonly dailySpendMicros: number;\n    readonly monthlySpendMicros: number;\n    readonly dailyExceeded: boolean;\n    readonly monthlyExceeded: boolean;\n}',
+  },
+  {
+    name: 'BudgetOwner',
+    declaration: 'export type BudgetOwner = {\n    readonly kind: \'resident\';\n    readonly ref: string;\n} | {\n    readonly kind: \'circle\';\n    readonly ref: string;\n} | {\n    readonly kind: \'project\';\n    readonly ref: string;\n} | {\n    readonly kind: \'global\';\n    readonly ref: string;\n};',
+  },
+  {
     name: 'BudgetPolicy',
     declaration: 'export interface BudgetPolicy {\n    readonly dailyTokenLimit?: number | undefined;\n    readonly dailyCostLimitUsd?: number | undefined;\n}',
+  },
+  {
+    name: 'BudgetUsage',
+    declaration: 'export interface BudgetUsage {\n    readonly residentId: ResidentId;\n    readonly sessionId: SessionId;\n    readonly turn: number;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n}',
   },
   {
     name: 'BundleInfo',
@@ -9176,10 +9288,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Circle',
     declaration: 'export interface Circle {\n    readonly id: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly domains: readonly string[];\n    readonly parent?: CircleId | undefined;\n    readonly coordinatorRole: RoleId;\n}',
-  },
-  {
-    name: 'CircleId',
-    declaration: 'export type CircleId = Branded<\'CircleId\'>;',
   },
   {
     name: 'CitationRecord',

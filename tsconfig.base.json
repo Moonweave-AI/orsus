@@ -403,6 +403,8 @@
       "@moonweaveai/dsh-experimental-tool-agent-bus": ["./packages/experimental/tool-agent-bus/src"],
       "@moonweaveai/dsh-experimental-agent-bus": ["./packages/experimental/agent-bus/src"],
       "@moonweaveai/dsh-experimental-agent-bus/types": ["./packages/experimental/agent-bus/src/types.ts"],
+      "@moonweaveai/dsh-experimental-budget": ["./packages/experimental/budget/src"],
+      "@moonweaveai/dsh-experimental-budget/types": ["./packages/experimental/budget/src/types.ts"],
       "@moonweaveai/dsh-experimental-duty": ["./packages/experimental/duty/src"],
       "@moonweaveai/dsh-experimental-duty/types": ["./packages/experimental/duty/src/types.ts"],
       "@moonweaveai/dsh-experimental-watchdog": ["./packages/experimental/watchdog/src"],

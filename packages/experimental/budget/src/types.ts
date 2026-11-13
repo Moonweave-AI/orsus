@@ -1,0 +1,241 @@
+/**
+ * Budget ledger vocabulary: account identity, entries, and `ctx.budget`.
+ * @module @moonweaveai/dsh-experimental-budget/types
+ */
+
+import type { Branded } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/dsh-session'
+
+/** Identifies one budget account across restarts. */
+export type BudgetAccountId = Branded<'BudgetAccountId'>
+
+/**
+ * Brand a budget account id.
+ * @param value - id minted by the caller.
+ * @returns the same string with its compile-time brand.
+ */
+export function BudgetAccountId(value: string): BudgetAccountId {
+  return brandString<BudgetAccountId>(value)
+}
+
+/**
+ * Who pays from an account. `ref` is the resident id, circle id, project id,
+ * or the caller's global name. The union is closed; switch on `kind` and end
+ * with `assertNever`.
+ */
+export type BudgetOwner =
+  | { readonly kind: 'resident'; readonly ref: string }
+  | { readonly kind: 'circle'; readonly ref: string }
+  | { readonly kind: 'project'; readonly ref: string }
+  | { readonly kind: 'global'; readonly ref: string }
+
+/**
+ * Why an entry was written. The union is closed; switch on it and end with
+ * `assertNever`. `human-reset` is a marker and is not spend.
+ */
+export type BudgetEntryReason = 'model-usage' | 'human-reset'
+
+/** One budget account. Amounts are integer millionths of one US dollar. */
+export interface BudgetAccount {
+  /** Account id. */
+  readonly id: BudgetAccountId
+  /** Payer this account belongs to. */
+  readonly owner: BudgetOwner
+  /** Daily spend cap in micros. Spend above this is reported by {@link BudgetService.state}. */
+  readonly daily: number
+  /** Monthly spend cap in micros. */
+  readonly monthly: number
+  /** Spend in the breaker window, in micros, above which {@link BudgetService.isTripped} is true. */
+  readonly breakerRate: number
+}
+
+/** Fields required to store an account. */
+export interface BudgetAccountInput {
+  /** Caller-minted id. An empty id is rejected. */
+  readonly id: BudgetAccountId
+  /** Payer. `ref` must be non-empty. One account per owner. */
+  readonly owner: BudgetOwner
+  /** Daily cap in micros. */
+  readonly daily: number
+  /** Monthly cap in micros. */
+  readonly monthly: number
+  /** Breaker threshold in micros. */
+  readonly breakerRate: number
+}
+
+/** One ledger row. Amounts are non-negative safe integers. */
+export interface BudgetEntry {
+  /** Account this row charges or resets. */
+  readonly accountId: BudgetAccountId
+  /** Epoch milliseconds. */
+  readonly at: number
+  /** Prompt tokens, including cache read and cache write. */
+  readonly tokensIn: number
+  /** Output tokens. */
+  readonly tokensOut: number
+  /** Provider cost in micros. Zero when the provider omitted a fee. */
+  readonly costMicros: number
+  /** Session the row is about. */
+  readonly sessionId: SessionId
+  /** `model-usage` or `human-reset`. */
+  readonly reason: BudgetEntryReason
+}
+
+/** One resident turn's provider usage, charged to every paying account. */
+export interface BudgetUsage {
+  /** Resident whose session produced the usage. */
+  readonly residentId: ResidentId
+  /** Session the turn belongs to. */
+  readonly sessionId: SessionId
+  /** Turn number from `turn/end`. */
+  readonly turn: number
+  /** Epoch milliseconds of the usage. */
+  readonly at: number
+  /** Prompt tokens, including cache read and cache write. */
+  readonly tokensIn: number
+  /** Output tokens. */
+  readonly tokensOut: number
+  /** Provider cost in micros. */
+  readonly costMicros: number
+}
+
+/** Spend of one account at one instant. */
+export interface BudgetLimitState {
+  /** True when window spend is above `breakerRate`. */
+  readonly tripped: boolean
+  /** Model-usage micros inside the breaker window and after the latest human reset. */
+  readonly windowSpendMicros: number
+  /** Model-usage micros on the UTC day of the query instant. */
+  readonly dailySpendMicros: number
+  /** Model-usage micros in the UTC month of the query instant. */
+  readonly monthlySpendMicros: number
+  /** True when {@link dailySpendMicros} is above the account's daily cap. */
+  readonly dailyExceeded: boolean
+  /** True when {@link monthlySpendMicros} is above the account's monthly cap. */
+  readonly monthlyExceeded: boolean
+}
+
+/**
+ * Tells the ledger which circle and project also pay for a resident turn.
+ * The first registered source that returns a non-empty ref wins.
+ */
+export interface BudgetAttribution {
+  /**
+   * Circle that shares this resident's model spend.
+   * @param residentId - resident that produced the usage.
+   * @returns the circle id, or `undefined` when the resident has no circle.
+   */
+  circleOf(residentId: ResidentId): string | undefined
+  /**
+   * Project charged for this turn.
+   * @param sessionId - session that produced the usage.
+   * @param turn - turn number.
+   * @returns the project id, or `undefined` when the turn has no project.
+   */
+  projectOf(sessionId: SessionId, turn: number): string | undefined
+}
+
+/**
+ * Ledger of model spend and per-account spending-rate breakers.
+ * A tripped breaker is visible only on that account.
+ */
+export interface BudgetService {
+  /**
+   * Store an account. Amounts are integer micros.
+   * @param input - id, owner, and caps.
+   * @returns the stored account.
+   * @throws BudgetError `BUDGET_INPUT_INVALID` when an id, ref, or amount is unusable.
+   * @throws BudgetError `BUDGET_ACCOUNT_EXISTS` when the id or owner is already stored.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  createAccount(input: BudgetAccountInput): Promise<BudgetAccount>
+
+  /**
+   * Read one account.
+   * @param id - account to read.
+   * @returns the account, or `undefined` when none has that id.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  getAccount(id: BudgetAccountId): BudgetAccount | undefined
+
+  /**
+   * Read the account for one payer.
+   * @param owner - payer kind and ref.
+   * @returns the account, or `undefined` when that payer has none.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  accountFor(owner: BudgetOwner): BudgetAccount | undefined
+
+  /**
+   * Whether window spend after the latest human reset is above `breakerRate`.
+   * @param id - account to test.
+   * @param at - instant to test; omitted, the service clock.
+   * @returns true only for this account.
+   * @throws BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.
+   * @throws BudgetError `BUDGET_INPUT_INVALID` when `at` is not a valid time.
+   * @throws BudgetError `BUDGET_STORE_INVALID` when stored spend is not a safe integer.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  isTripped(id: BudgetAccountId, at?: Date): boolean
+
+  /**
+   * Read breaker, daily, and monthly spend at one instant.
+   * @param id - account to read.
+   * @param at - instant to test; omitted, the service clock.
+   * @returns spend and whether each cap is exceeded.
+   * @throws BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.
+   * @throws BudgetError `BUDGET_INPUT_INVALID` when `at` is not a valid time.
+   * @throws BudgetError `BUDGET_STORE_INVALID` when stored spend is not a safe integer.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  state(id: BudgetAccountId, at?: Date): BudgetLimitState
+
+  /**
+   * Ignore model spend at or before this instant for the breaker only.
+   * Daily and monthly totals still include that spend.
+   * @param id - account to reset.
+   * @param actor - non-empty human principal. The entry does not store it.
+   * @param sessionId - session the human is acting in.
+   * @param at - reset instant; omitted, the service clock.
+   * @returns the stored marker.
+   * @throws BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.
+   * @throws BudgetError `BUDGET_INPUT_INVALID` when the actor, session, or time is unusable.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  reset(id: BudgetAccountId, actor: string, sessionId: SessionId, at?: Date): Promise<BudgetEntry>
+
+  /**
+   * Charge the resident account and, when attribution names them, its circle
+   * and project accounts. One turn overwrites that turn's rows.
+   * @param usage - provider usage for one resident turn.
+   * @returns the rows written, resident then circle then project.
+   * @throws BudgetError `BUDGET_INPUT_INVALID` when a count or time is unusable.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  recordUsage(usage: BudgetUsage): Promise<readonly BudgetEntry[]>
+
+  /**
+   * Wait until usage writes started by session events have settled.
+   * Session delivery does not wait for those writes.
+   * @returns after the writes settle. A write that failed has already been logged.
+   */
+  drain(): Promise<void>
+
+  /**
+   * Register who else pays for a resident turn.
+   * @param source - circle and project lookup.
+   * @returns a disposer. Calling it again has no effect.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  registerAttribution(source: BudgetAttribution): () => void
+
+  /**
+   * Read every entry for one account, oldest first.
+   * @param id - account whose entries to read.
+   * @returns stored entries. An unknown account yields an empty list.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  entries(id: BudgetAccountId): readonly BudgetEntry[]
+}

@@ -1158,6 +1158,23 @@ export interface StagehandModelConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-stagehand-native -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-budget -->
+<a id="moonweaveaidsh-experimental-budget"></a>
+
+## `@moonweaveai/dsh-experimental-budget`
+
+- `inject`: `storageDomain` · `residentBindings` · `tokenMeter` · `sessionProjections`
+- `source`: [`packages/experimental/budget/src/index.ts:42`](../packages/experimental/budget/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the budget ledger. */
+export interface Config {
+  /** Minutes of spend compared with each account's `breakerRate`. */
+  breakerWindowMinutes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-budget -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-claude-code-mods -->
 <a id="moonweaveaidsh-experimental-claude-code-mods"></a>
 
@@ -1258,6 +1275,33 @@ export interface HomeConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
+<a id="moonweaveaidsh-experimental-client-ui-org"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-org`
+
+- `source`: [`packages/experimental/client-ui-org/src/index.ts:19`](../packages/experimental/client-ui-org/src/index.ts)
+
+```ts config-catalog
+/** Organization-chart tunables. */
+export type PluginConfig = OrgChartControllerConfig
+
+/** Plugin configuration after defaults are applied. */
+export interface OrgChartControllerConfig {
+  /** Organization-chart data tunables. */
+  readonly orgChart: OrgChartConfig
+}
+
+/** Tunables of the organization-chart data, set under `orgChart` in the plugin configuration. */
+export interface OrgChartConfig {
+  /** Most duty ledger records read per resident for today's cost. */
+  ledgerReadLimit: number
+  /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
+  budgetNearPercent: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp -->
 <a id="moonweaveaidsh-experimental-computer-use-cua-driver-mcp"></a>
