@@ -37,6 +37,12 @@
     },
     {
       "path": "../../core/tools"
+    },
+    {
+      "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../util/time"
     }
   ]
 }

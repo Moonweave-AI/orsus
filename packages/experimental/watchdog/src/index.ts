@@ -15,6 +15,9 @@ import { watchdogDomainSpec } from './schema.ts'
 import { WatchdogHostServiceImpl } from './service.ts'
 import type { WatchdogHostService, WatchdogIncidentId, WatchdogNotificationItem } from './types.ts'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-experimental-resident'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -34,21 +37,22 @@ declare module '@moonweaveai/cordis' {
 
   interface Events {
     /**
-     * A watchdog incident needs a person. The inbox plugin turns it into an `alert` item.
+     * The watchdog stored a new incident. Human Inbox delivery is attempted by the watchdog itself, so this
+     * event is an observation point and not the delivery path.
      * @param item - the notification, with its incident id.
      * @mode emit
      */
     'watchdog/alert'(item: WatchdogNotificationItem & { incidentId: WatchdogIncidentId }): void
     /**
-     * The watchdog froze a thread; owners of that thread must start no further turns on it.
-     * @param threadId - frozen thread or topic key.
+     * A freeze request was recorded or Resident confirmed a freeze. Use the method acknowledgement for enforcement.
+     * @param threadId - frozen Session id or other thread key.
      * @param reason - why it was frozen.
      * @mode emit
      */
     'watchdog/thread-frozen'(threadId: string, reason: string): void
     /**
-     * The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.
-     * @param residentId - clamped resident.
+     * A level 1 cap request was recorded or Autonomy confirmed it. Use the method acknowledgement for enforcement.
+     * @param residentId - capped resident.
      * @param reason - why it was clamped.
      * @mode emit
      */
@@ -70,6 +74,10 @@ export interface Config {
   tokenEnv: string
   /** Host environment variable containing the credential's Unix expiry in milliseconds. */
   tokenExpiresAtEnv: string
+  /** Principals that receive Host-wide alerts after the resident directory confirms them as human members. */
+  operators?: string[] | undefined
+  /** Seconds between retries of alerts that Human Inbox has not yet confirmed. */
+  alertRetrySeconds?: number | undefined
 }
 
 /** Config input as written in cordis.yml. */
@@ -80,6 +88,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   externalSendTools: z.array(z.string()).default([]),
   tokenEnv: WatchdogTokenEnv,
   tokenExpiresAtEnv: z.string().default('DSH_WATCHDOG_TOKEN_EXPIRES_AT'),
+  operators: z.union([z.const(undefined), z.array(z.string().min(1))]),
+  alertRetrySeconds: z.union([z.const(undefined), z.number().step(1).min(1)]),
 })
 
 /** Same-process dependencies of the plugin. */
@@ -127,8 +137,25 @@ async function start(ctx: Context, config: Config, options: WatchdogPluginOption
   const token = readWatchdogToken(env, config.tokenEnv)
   const isWatchdogPeer = installWatchdogCredential(ctx, token, env[config.tokenExpiresAtEnv], clock)
   const domain = await ctx.storageDomain.open(watchdogDomainSpec)
-  ctx.effect(() => () => domain.close(), 'watchdog: incident storage')
-  const service = new WatchdogHostServiceImpl(ctx, domain, { clock, externalSendTools: config.externalSendTools })
+  const service = new WatchdogHostServiceImpl(ctx, domain, {
+    clock, externalSendTools: config.externalSendTools, operators: config.operators,
+  })
+  let retrying: Promise<unknown> | undefined
+  const retry = (): void => {
+    retrying ??= service.retryPendingAlerts()
+      .catch((error: unknown) => { ctx.logger.warn('Watchdog alert retry failed; pending alerts stay pending.', { error }) })
+      .finally(() => { retrying = undefined })
+  }
+  const timer = clock.setInterval(retry, (config.alertRetrySeconds ?? 60) * 1000)
+  ctx.effect(function* () {
+    yield () => domain.close()
+    yield async () => {
+      clock.clearTimeout(timer)
+      await service.dispose()
+      await retrying
+    }
+  }, 'watchdog: incident storage')
+  retry()
   new WatchdogHostController(ctx, service, isWatchdogPeer)
   ctx.provide('watchdog', service)
 }

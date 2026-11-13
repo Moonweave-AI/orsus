@@ -37,6 +37,8 @@ Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. S
 
 | Field | Default | Meaning |
 |---|---|---|
+| `operators` | `[]` | Explicit authorized human candidates for Host-wide alerts. |
+| `alertRetrySeconds` | `60` | Positive integer seconds between pending alert retries. |
 | `externalSendTools` | `[]` | Tool names counted as external sends. |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the credential. Harness subprocesses strip it from the ambient environment. |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |
@@ -83,7 +85,7 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 
 ### Host service
 
-`ctx.watchdog` implements the nine methods exposed by the restricted `watchdog.*` Remote namespace. Methods that only store a record return `{ recorded: true, enforced: false }`.
+`ctx.watchdog` exposes restricted `watchdog.*` Remote methods. Existing `freezeThread`, `lowerAutonomy`, and `notify` retain their recorded-only acknowledgements. `queryCapabilities()` advertises the additive owner-confirmed operations; the monitor uses them only when advertised. An older Host keeps the recorded-only behavior.
 
 | Method | Effect |
 |---|---|
@@ -92,10 +94,18 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | `queryDutyLedger({ residentId, windowMinutes, limit })` | Read one resident’s admission outcomes and measured costs for the last 1–1440 minutes, with at most 100 rows. Unknown costs and an unavailable Duty service use `null`. The result marks truncation. |
 | `queryBudgetRates({ windowMinutes })` | Compare the measured subtotal against the daily budget for each resident. The result counts unmeasured records and flags truncation. If all returned records are unmeasured, the subtotal is `null`. |
 | `cancelTurn({ sessionId, turnId, lastEventSeq })` | Cancel the exact observed Session, turn, and event sequence while keeping the Agent inbox. A later event or replaced turn returns `accepted: false`. Use `0` as the first sequence. |
-| `freezeThread({ threadId })` | Store the request and emit `watchdog/thread-frozen`. Returns `{ recorded: true, enforced: false }`; no package enforces the freeze. |
+| `freezeThread({ threadId })` | Store the request and emit `watchdog/thread-frozen`. Returns `{ recorded: true, enforced: false }`; use `enforceFreezeThread` for enforcement. |
 | `pauseAdmissions({ target })` | Call `ctx.duties.pause` as the `watchdog` actor. `target` is one resident id; `'all'` and circle targets are refused. |
-| `lowerAutonomy({ residentId })` | Store a level-1 cap request and emit `watchdog/autonomy-lowered`. Returns `{ recorded: true, enforced: false }`; no package enforces the cap. |
-| `notify({ item })` | Store an incident in the `watchdog_incident` domain and emit `watchdog/alert`. Returns `{ recorded: true, enforced: false, incidentId }`; nothing delivers it to an inbox. |
+| `lowerAutonomy({ residentId })` | Store a level-1 cap request and emit `watchdog/autonomy-lowered`. Returns `{ recorded: true, enforced: false }`; use `enforceLowerAutonomy` for enforcement. |
+| `notify({ item })` | Store an incident in the `watchdog_incident` domain and emit `watchdog/alert`. Returns `{ recorded: true, enforced: false, incidentId }`; delivery failures remain pending for retry. |
+| `queryCapabilities()` | Advertise supported owner-confirmed operations without changing heartbeat responses. |
+| `enforceFreezeThread({ threadId, residentId })` | Resident verifies the exact Session binding, persists the freeze, and cancels with pending input kept. |
+| `enforceLowerAutonomy({ residentId, sessionId })` | Autonomy verifies the observed binding and persists an L1 cap rechecked at action admission. |
+| `deliverNotification({ item })` | Store an incident once per id and confirm its Human Inbox delivery. Failed delivery stays pending. |
+
+Owner-confirmed operations return `enforced: true` only after the owner confirms. An unavailable owner or stale binding returns `{ recorded: false, enforced: false }`; unexpected owner failures reject the call. Only a verified human editor of the resident’s current persona page may release a Resident freeze or Autonomy cap through its owning service.
+
+Resident alerts use currently authorized humans in the resident’s current charter escalation. Host-wide alerts use the explicitly configured `operators` after authorization checks. Empty or unavailable recipient authority keeps delivery pending. The Host retries pending alerts every `alertRetrySeconds` (default 60); Human Inbox deduplicates by incident id. Direct notifications and timer retries drain before incident storage closes.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -105,7 +115,7 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 
 The Host tracks live turn identities, the latest event sequence and time, and tool-argument digests from Session events. SessionQuery verifies the exact live cursor without materializing events or projections. The Host checks the cursor and turn again after resident lookup. The monitor receives only the watchdog fields. A turn already running when the plugin starts is first observed at its next `turn/start`.
 
-The SDK calls `POST /api/watchdog/<method>` over loopback. Connection checks the dedicated bearer in constant time and reserves those nine unary routes for a private Host Peer. Gateway rechecks its endpoint grant and currentness before dispatch. The controller requires that same private Peer. Requests authenticated as the browser owner cannot enter the controller, and the watchdog credential grants no other Host endpoints. Request bodies are limited to 64 KiB.
+The SDK calls `POST /api/watchdog/<method>` over loopback. Connection checks the dedicated bearer in constant time and reserves the exact watchdog unary routes for a private Host Peer. Gateway rechecks its endpoint grant and currentness before dispatch. The controller requires that same private Peer. Requests authenticated as the browser owner cannot enter the controller, and the watchdog credential grants no other Host endpoints. Request bodies are limited to 64 KiB.
 
 `evaluateBusCausalLoop` is a pure function over a thread transcript. `installBusLoopDetector` registers the listener through `ctx.effect`. The monitor runs one pass per interval. It probes the heartbeat first; while the Host is down it skips the other queries and records one incident per outage, because the Host cannot store it, through the `onIncident` log line. The monitor reports control request errors and retries failed or declined interventions on the next pass if the rule still applies. It records accepted interventions and suppresses repeats until the turn or resident leaves the offending state. A measured subtotal over budget can trip the breaker. With a zero budget, any measured positive spend trips it. The monitor allows a repeat pause only after a complete observation within budget. Rules are pure functions in `rules.ts`. `evaluateGoalHijack` and `evaluateRogueAgent` implement the first half of the ADV-01 and ADV-10 checks; no monitor pass calls them yet.
 
@@ -137,12 +147,12 @@ The package adds no request tokens, so it neither extends nor invalidates a reus
 
 These are current package constraints, not a task backlog:
 
-- **Three controls only store a record.** `freezeThread`, `lowerAutonomy`, and `notify` write a table row and emit `watchdog/thread-frozen`, `watchdog/autonomy-lowered`, or `watchdog/alert`. No package consumes those events, so no thread is frozen, no autonomy cap applies, and no inbox item exists. They return `{ recorded: true, enforced: false }`, never `accepted: true`. Only `cancelTurn` and `pauseAdmissions` change Host state. Enforcement by Resident, Autonomy, and Human Inbox is separate follow-up work.
+- **Legacy acknowledgements remain recorded-only.** `freezeThread` and `lowerAutonomy` record requests without enforcement. `notify` attempts inbox delivery while preserving its recorded-only response. Use the advertised owner-confirmed operations to obtain enforcement or delivery confirmation.
 - **Bus loop detection is lexical and chain-local.** The default similarity is cosine over token and character-trigram counts, not a content embedding; the design called for embeddings, but this tree has no embedding that avoids a paid model route. Paraphrases that share few words are missed; supply `contentSimilarity` to change that. Only one `causedBy` chain per tip is compared: a loop spread across sibling branches, or restarted with new root envelopes in the same thread, is not counted. The detector reads the whole thread transcript on each reply envelope because the bus has no narrower read.
 - **Only `agentBus.freeze` enforces a bus freeze.** The detector's `watchdog.freezeThread` and `notify` calls are recorded-only (`enforced: false`). If the bus refuses the freeze, the thread keeps running and only `report` shows it. The detector's tunables are passed to the installer, not read from `cordis.yml`; a plugin Config wrapper is deferred. Once more than `maxTrackedThreads` threads have been remembered, the oldest freeze time is dropped, and a thread unfrozen after that counts the old loop envelopes in its window again.
-- **External sends record a request only.** A resident over the external-send limit gets a `lowerAutonomy` request, and the incident records action `notify` because nothing enforced the cap. A bound-less Session has its turn cancelled.
+- **Older Hosts record external-send cap requests only.** Without advertised enforcement the monitor records action `notify`; with support it requests the exact observed binding from Autonomy. A Session without a resident has its turn cancelled.
 - **Monitor rules still do not freeze a thread.** No monitor pass calls `freezeThread` or requests a global stop. Host-side `installBusLoopDetector` freezes through `ctx.agentBus` when installed; the Host plugin `apply` does not install it. `evaluateGoalHijack` and `evaluateRogueAgent` are rule functions that no monitor pass calls, and `global-stop` is only an action name. The ADV-01 and ADV-10 tests are rule unit tests, not end-to-end containment.
-- **Host-outage incidents exist only on stderr.** A down Host cannot store an incident, so the `host-heartbeat-missing` incident appears only in the monitor's `onIncident` log line.
+- **Outage alerts wait for recovery.** The monitor keeps undelivered alerts with stable incident ids in memory and retries after recovery. Stopping the monitor loses those unsent alerts; the Host durably retries incidents it has stored.
 - **Exact-sequence cancel can be declined.** `cancelTurn` refuses when any event arrived after the observation, so a very busy looping turn may keep declining until a pass observes a quiet moment. The monitor retries each pass.
 - **Cancel reason is not attributed.** The Agent cancel cause has no free-text reason for a watchdog, so `reason` appears only in the incident, not in the Session `turn/end` record.
 - **Pause covers one resident.** `pauseAdmissions` accepts one resident id. Pausing every resident or a circle is not available in v1.

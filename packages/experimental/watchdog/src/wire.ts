@@ -15,6 +15,8 @@ import {
   type CancelTurnParams,
   type DutyLedgerParams,
   type FreezeThreadParams,
+  type EnforceFreezeThreadParams,
+  type EnforceLowerAutonomyParams,
   type LowerAutonomyParams,
   type NotifyParams,
   type PauseAdmissionsParams,
@@ -39,6 +41,7 @@ const notificationItem = z.object({
   rule: z.string().min(1).optional(),
   incidentId: z.string().min(1).transform(value => WatchdogIncidentId(value)).optional(),
   target: z.string().min(1).optional(),
+  residentId: residentId.optional(),
   action: z.enum(WATCHDOG_REMEDIATION_ACTIONS).optional(),
   evidence: z.record(z.string(), evidenceValue).optional(),
   createdAt: z.number().int().nonnegative().optional(),
@@ -55,16 +58,29 @@ export const dutyLedgerRequest: z.ZodType<DutyLedgerParams> = z.strictObject({
 /** Request schema of `cancelTurn`. */
 export const cancelTurnRequest: z.ZodType<CancelTurnParams> = z.object({ sessionId: z.string().min(1), turnId, lastEventSeq, reason })
 /** Request schema of `freezeThread`. */
-export const freezeThreadRequest: z.ZodType<FreezeThreadParams> = z.object({ threadId: z.string().min(1), reason })
+export const freezeThreadRequest: z.ZodType<FreezeThreadParams> = z.object({
+  threadId: z.string().min(1), residentId: residentId.optional(), reason,
+})
 /** Request schema of `pauseAdmissions`. */
 export const pauseAdmissionsRequest: z.ZodType<PauseAdmissionsParams> = z.object({ target: pausedResident, reason })
 /** Request schema of `lowerAutonomy`. */
-export const lowerAutonomyRequest: z.ZodType<LowerAutonomyParams> = z.object({ residentId, toLevel: z.literal(1).optional(), reason })
-/** Request schema of `notify`. */
+export const lowerAutonomyRequest: z.ZodType<LowerAutonomyParams> = z.object({
+  residentId, toLevel: z.literal(1).optional(), reason,
+})
+/** Request schema of `enforceFreezeThread`. */
+export const enforceFreezeThreadRequest: z.ZodType<EnforceFreezeThreadParams> = z.object({
+  threadId: z.string().min(1), residentId, reason,
+})
+/** Request schema of `enforceLowerAutonomy`. */
+export const enforceLowerAutonomyRequest: z.ZodType<EnforceLowerAutonomyParams> = z.object({
+  residentId, sessionId: z.string().min(1), toLevel: z.literal(1).optional(), reason,
+})
+/** Request schema of `notify` and `deliverNotification`. */
 export const notifyRequest: z.ZodType<NotifyParams> = z.object({ item: notificationItem })
 
 const ack = z.object({ accepted: z.boolean() })
 const recorded = z.object({ recorded: z.literal(true), enforced: z.literal(false) })
+const enforcement = z.object({ recorded: z.boolean(), enforced: z.boolean() })
 
 const turn = z.object({
   sessionId: z.string(),
@@ -78,8 +94,9 @@ const turn = z.object({
 })
 
 /** Response schemas keyed by control-interface method. */
-export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaited<ReturnType<WatchdogControlApi[M]>>> } = {
+export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaited<ReturnType<NonNullable<WatchdogControlApi[M]>>>> } = {
   heartbeat: z.object({ alive: z.boolean(), timestamp: z.number() }),
+  queryCapabilities: z.array(z.enum(['enforceFreezeThread', 'enforceLowerAutonomy', 'deliverNotification'])),
   queryActiveTurns: z.array(turn),
   queryDutyLedger: z.object({
     records: z.array(z.object({
@@ -100,5 +117,8 @@ export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaite
   freezeThread: recorded,
   pauseAdmissions: ack,
   lowerAutonomy: recorded,
+  enforceFreezeThread: enforcement,
+  enforceLowerAutonomy: enforcement,
+  deliverNotification: enforcement.extend({ incidentId: z.string().min(1).transform(value => WatchdogIncidentId(value)) }),
   notify: recorded.extend({ incidentId: z.string().min(1).transform(value => WatchdogIncidentId(value)) }),
 }

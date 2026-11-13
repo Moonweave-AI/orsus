@@ -48,6 +48,8 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 
 ### Using the service
 
+`ctx.residentControls` persistently freezes an exact `{ sessionId, residentId }` binding. `freezeThread` stores the restriction before cancelling a running turn with `keepInbox: true`; frozen threads reject opening, resuming, and tool execution. `releaseThread(sessionId, approval)` requires a verified human editor of the resident’s current persona page. Failed verification keeps the freeze. `frozenThreads` and `isFrozen` read restrictions; `escalationRecipients` and `authorizedHumans` resolve currently authorized human recipients.
+
 `ctx.residents` is the `ResidentService` type exported by this package. The package also provides `ctx.residentMemory` for memory tools. It resolves an exact Session id through the durable thread binding and records one pending forget request per resident and fact. A request needs a capable memory provider and a current fact owned by the calling resident. A later approval must recheck ownership and validity before withdrawing the fact.
 
 | Call | Result |

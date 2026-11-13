@@ -8,6 +8,7 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-tools'
+import { ResidentControls } from './controls.ts'
 import { ResidentEpisodes, type EpisodeExtractionConfig } from './episodes.ts'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
@@ -25,6 +26,8 @@ import { ResidentToolPolicySeat } from './tool-policy.ts'
 export type { ResidentBindingService } from './binding.ts'
 export { ResidentToolPolicySeat, type ResidentToolGuard, type ResidentToolPolicy } from './tool-policy.ts'
 export * from './charter-errors.ts'
+export * from './controls-errors.ts'
+export type * from './controls-types.ts'
 export { CharterProposalId } from './charter-proposal.ts'
 export { charterPatchSchema } from './schema.ts'
 export type { CharterResolver } from './charter-resolvers.ts'
@@ -158,6 +161,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   const domain = await ctx.storageDomain.open(residentDomainSpec, residentCharterMigration)
   const lifecycle: {
     threads?: ResidentThreads
+    controls?: ResidentControls
     memory?: ResidentMemoryProvider
     registry?: ResidentRegistry
     episodes?: ResidentEpisodes
@@ -192,7 +196,8 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     yield triageOwner.dispose
     yield async () => {
       await Promise.all([
-        stopExtraction(), lifecycle.threads?.dispose(), lifecycle.memory?.close(), lifecycle.registry?.closeCharters(),
+        stopExtraction(), lifecycle.threads?.dispose(), lifecycle.controls?.dispose(), lifecycle.memory?.close(),
+        lifecycle.registry?.closeCharters(),
       ])
       lifecycle.registry?.dispose()
     }
@@ -215,6 +220,15 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   lifecycle.threads = threads
   lifecycle.registry = registry
   lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
+  const controls = new ResidentControls({
+    ctx,
+    domain,
+    clock: options.clock,
+    resident: id => registry.get(id),
+    verifyEditor: (id, approval) => registry.verifyEditor(id, approval),
+    authorizedHumans: principals => registry.authorizedHumans(principals),
+  })
+  lifecycle.controls = controls
   const bindings: ResidentBindingService = {
     boundResidentId: session => domain.table('resident_thread').get(session)?.residentId,
   }
@@ -234,6 +248,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     openThread: (id, day, request) => threads.openTriage(id, day, request),
   })
   ctx.provide('residentCharters', registry)
+  ctx.provide('residentControls', controls)
   if (maintenance !== undefined) {
     lifecycle.episodes = new ResidentEpisodes(ctx, maintenance.owner.ctx, domain, threads, options.clock, maintenance.config)
   }

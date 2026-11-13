@@ -5,6 +5,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
@@ -17,7 +18,8 @@ import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId } from './types.ts'
 import type {
   HumanInboxService, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
-  InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, PrincipalId,
+  InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
+  SystemAlertReceipt,
 } from './types.ts'
 
 /** Options of {@link HumanInboxProvider}. */
@@ -38,6 +40,12 @@ const OUTCOME_OF_STATE: Readonly<Record<InboxItemState, ApprovalOutcome>> = {
   done: 'rejected',
   expired: 'rejected',
 }
+
+/** Author recorded on a system alert: the source service, in the member form that every item carries. */
+const SYSTEM_AUTHOR = (source: string): MemberRef => ({ kind: 'agent', resident: ResidentId(source) })
+
+/** Allowed spelling of a system alert source. */
+const SYSTEM_SOURCE = /^[a-z][a-z0-9-]*$/
 
 /** Stores inbox items and audit entries atomically, publishing changes after commit. */
 export class HumanInboxProvider implements HumanInboxService {
@@ -92,6 +100,41 @@ export class HumanInboxProvider implements HumanInboxService {
       await this.domain.transaction(tx => this.store(tx, stored, stored.from, now))
       this.notify({ type: 'posted', item: stored })
       return structuredClone(stored)
+    })
+  }
+
+  /** @inheritDoc */
+  postSystemAlert(alert: NewSystemAlert): Promise<SystemAlertReceipt> {
+    const input = structuredClone(alert)
+    return this.serial(async () => {
+      const now = this.options.clock.now().getTime()
+      if (!SYSTEM_SOURCE.test(input.source)) throw new InboxItemInvalid('its alert source is not lowercase letters, digits, and hyphens')
+      if (input.incidentId.length === 0) throw new InboxItemInvalid('its incident id is empty')
+      this.validate({ ...input, kind: 'alert', from: SYSTEM_AUTHOR(input.source) }, now)
+      const parsed = inboxItemSchema.safeParse({
+        id: InboxItemId(`system-alert:${input.source}:${input.incidentId}`),
+        kind: 'alert',
+        to: input.to,
+        from: SYSTEM_AUTHOR(input.source),
+        title: input.title,
+        body: input.body,
+        basis: input.basis ?? {},
+        section: input.section ?? 'alert',
+        state: 'open',
+        createdAt: now,
+      })
+      if (!parsed.success) {
+        const fields = parsed.error.issues.map(issue => issue.path.join('.')).join(', ')
+        throw new InboxItemInvalid(`invalid fields (${fields})`)
+      }
+      const stored = parsed.data
+      const receipt = await this.domain.transaction((tx) => {
+        const existing = tx.table('items').get(stored.id)
+        if (existing !== undefined) return { item: existing, created: false }
+        return { item: this.store(tx, stored, { kind: 'system', source: input.source }, now), created: true }
+      })
+      if (receipt.created) this.notify({ type: 'posted', item: receipt.item })
+      return structuredClone(receipt)
     })
   }
 

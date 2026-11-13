@@ -1,0 +1,302 @@
+/** Resident thread controls: persistent freezes, kept input, stale bindings, and editor-only release. */
+
+import { describe, expect, it, vi } from 'vitest'
+import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { SessionId, SessionUseDenied } from '@moonweaveai/dsh-session'
+import {
+  CharterApprovalRejected, CharterVerificationFailed, ResidentArchived, ResidentControlsClosed, ResidentId, ResidentNotFound,
+  ResidentThreadFrozen, ThreadFreezeStale, ThreadNotFrozen, TopicKey,
+} from '../src/index.ts'
+import type { ApprovalRef, CharterResolver } from '../src/index.ts'
+import { ResidentToolPolicySeat } from '../src/tool-policy.ts'
+import { THREAD_FREEZE_CANCEL_REASON } from '../src/controls.ts'
+import { directoryResolver } from './charter-fixtures.ts'
+import { approval, charterDraft, provisionRequest } from './harness.ts'
+import { bootHost, makeDisk, stopHost } from './threads-fixtures.ts'
+import type { Host } from './threads-fixtures.ts'
+
+const EDITOR: ApprovalRef = { ...approval, principal: 'principal-editor', requestId: 'release-1' }
+const OUTSIDER: ApprovalRef = { ...approval, principal: 'principal-outsider', requestId: 'release-2' }
+const directory = directoryResolver({
+  presets: ['default'], skills: [], pages: ['page-research'], humans: ['principal-owner', 'principal-editor'],
+  approvers: { 'principal-owner': 'accepted', 'principal-editor': 'accepted', 'principal-outsider': 'not-an-editor' },
+})
+
+function message(text: string) {
+  return createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+}
+
+async function provisioned(host: Host): Promise<ResidentId> {
+  return (await host.ctx.residents.provision(provisionRequest('Ada', { charter: charterDraft() }), approval)).id
+}
+
+async function running(host: Host, work: () => void): Promise<void> {
+  const started = new Promise<void>((resolve) => {
+    host.ctx.on('agent/status', ({ status }) => { if (status === 'running') resolve() })
+  })
+  work()
+  await started
+}
+
+describe('freezeThread', () => {
+  it('stores the freeze, cancels the running turn, and keeps pending input', async () => {
+    const host = await bootHost(await makeDisk(), { script: ['hang'], charterResolver: directory })
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await running(host, () => agent.followup(message('first')))
+    agent.followup(message('second'))
+    expect(agent.inbox.nextTurn).toHaveLength(1)
+
+    const receipt = await host.ctx.residentControls.freezeThread({
+      sessionId: agent.id, residentId: id, reason: 'loop', incidentId: 'incident-1',
+    })
+    await agent.whenIdle()
+
+    expect(receipt).toMatchObject({ alreadyFrozen: false, turnCancelled: true, freeze: { reason: 'loop', incidentId: 'incident-1' } })
+    expect(host.ctx.residentControls.isFrozen(agent.id)).toBe(true)
+    expect(host.ctx.residentControls.frozenThreads(id)).toEqual([receipt.freeze])
+    expect(agent.inbox.nextTurn).toHaveLength(1)
+    expect(agent.session.snapshotEvents()).toContainEqual(expect.objectContaining({
+      type: 'turn/end', data: expect.objectContaining({ reason: { kind: 'aborted', reason: { kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON } } }),
+    }))
+  })
+
+  it('is idempotent and reports a frozen thread without rewriting its record', async () => {
+    const host = await bootHost(await makeDisk(), { charterResolver: directory })
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    const first = await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'one' })
+    await host.clock.advance(60_000)
+    const second = await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'two' })
+    expect(first).toMatchObject({ alreadyFrozen: false, turnCancelled: false })
+    expect(second).toMatchObject({ alreadyFrozen: true, turnCancelled: false })
+    expect(second.freeze).toEqual(first.freeze)
+  })
+
+  it('cancels a turn that starts on a live frozen Agent and keeps its input', async () => {
+    const host = await bootHost(await makeDisk(), { script: ['hang'] })
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'loop' })
+    await running(host, () => {
+      agent.followup(message('late'))
+      agent.followup(message('later'))
+    })
+    await agent.whenIdle()
+    expect(agent.status).toBe('idle')
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'step/start')).toEqual([])
+    expect(agent.inbox.nextTurn.map(item => item.content)).toEqual([
+      [{ type: 'text', text: 'late' }], [{ type: 'text', text: 'later' }],
+    ])
+  })
+
+  it.each([
+    ['another resident', async (host: Host, id: ResidentId, session: SessionId) => ({ session, resident: await other(host, id) })],
+    ['an unbound Session', async (_host: Host, id: ResidentId) => ({ session: SessionId('resident-unbound'), resident: id })],
+  ])('rejects a stale binding for %s and writes nothing', async (_name, pick) => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    const { session, resident } = await pick(host, id, agent.id)
+    await expect(host.ctx.residentControls.freezeThread({ sessionId: session, residentId: resident, reason: 'x' }))
+      .rejects.toBeInstanceOf(ThreadFreezeStale)
+    expect(host.ctx.residentControls.isFrozen(agent.id)).toBe(false)
+    expect(host.ctx.residentControls.frozenThreads(id)).toEqual([])
+  })
+
+  it('rejects a missing and an archived resident', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await expect(host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: ResidentId('ghost'), reason: 'x' }))
+      .rejects.toMatchObject({ code: 'freeze-stale' })
+    await host.ctx.residents.archive(id, approval)
+    await expect(host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'x' }))
+      .rejects.toMatchObject({ code: 'freeze-stale' })
+    expect(host.ctx.residentControls.isFrozen(agent.id)).toBe(false)
+  })
+})
+
+async function other(host: Host, id: ResidentId): Promise<ResidentId> {
+  const second = (await host.ctx.residents.provision(provisionRequest('Bob'), approval)).id
+  expect(second).not.toBe(id)
+  return second
+}
+
+describe('enforcement on a frozen thread', () => {
+  it('refuses to open the thread and denies every Session use', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    const { freeze } = await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'loop' })
+
+    await expect(host.ctx.residents.openThread(id, TopicKey('feature/a'))).rejects.toBeInstanceOf(ResidentThreadFrozen)
+    expect(() => host.ctx.sessions.assertToolUse(agent.id, agent.session)).toThrow(SessionUseDenied)
+    expect(() => host.ctx.sessions.assertUse(agent.id, 'open')).toThrow(SessionUseDenied)
+    expect(() => host.ctx.sessions.assertUse(agent.id, 'fork')).toThrow(/frozen/)
+    expect(host.ctx.residents.threads(id)).toHaveLength(1)
+    expect(freeze.topicKey).toBe('feature/a')
+  })
+
+  it('refuses a daily triage thread that is frozen', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const request = { model: {}, signal: new AbortController().signal, setup: () => undefined }
+    const handle = await host.ctx.residentTriage.openThread(id, '2026-11-08', request)
+    await host.ctx.residentControls.freezeThread({ sessionId: handle.agent.id, residentId: id, reason: 'loop' })
+    await handle.dispose()
+    await expect(host.ctx.residentTriage.openThread(id, '2026-11-08', request)).rejects.toBeInstanceOf(ResidentThreadFrozen)
+  })
+
+  it('disposes an Agent that was created while the freeze landed', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk, { charterResolver: directory })
+    const id = await provisioned(first)
+    const agent = await first.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await stopHost(first.ctx)
+
+    const second = await bootHost(disk, { charterResolver: directory })
+    const controls = second.ctx.residentControls
+    const dispose = second.ctx.on('agent/created', async ({ agent: created }) => {
+      if (created.id === agent.id) await controls.freezeThread({ sessionId: created.id, residentId: id, reason: 'race' })
+    })
+    await expect(second.ctx.residents.openThread(id, TopicKey('feature/a'))).rejects.toBeInstanceOf(ResidentThreadFrozen)
+    dispose()
+    expect(second.ctx.agents.get(agent.id)).toBeUndefined()
+  })
+
+  it('keeps the freeze and the pending input across a restart', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk, { script: ['hang'], charterResolver: directory })
+    const id = await provisioned(first)
+    const agent = await first.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await running(first, () => agent.followup(message('first')))
+    agent.followup(message('keep me'))
+    await first.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'loop' })
+    await agent.whenIdle()
+    await first.ctx.sessionPersistence.flush()
+    await stopHost(first.ctx)
+
+    const second = await bootHost(disk, { charterResolver: directory })
+    expect(second.ctx.residentControls.isFrozen(agent.id)).toBe(true)
+    await expect(second.ctx.residents.openThread(id, TopicKey('feature/a'))).rejects.toBeInstanceOf(ResidentThreadFrozen)
+    await expect(second.ctx.agents.resume({ resumeSessionId: agent.id, agentOptions: { provider: 'mock', model: 'mock' } }))
+      .rejects.toBeInstanceOf(SessionUseDenied)
+
+    await second.ctx.residentControls.releaseThread(agent.id, EDITOR)
+    const resumed = await second.ctx.residents.openThread(id, TopicKey('feature/a'))
+    expect(resumed.id).toBe(agent.id)
+    expect(resumed.inbox.nextTurn.map(item => item.content)).toEqual([[{ type: 'text', text: 'keep me' }]])
+  })
+
+  it('stops work after the plugin unloads', async () => {
+    const host = await bootHost(await makeDisk())
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    const controls = host.ctx.residentControls
+    await host.unloadResident()
+    await expect(controls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'x' })).rejects.toBeInstanceOf(ResidentControlsClosed)
+    await expect(controls.releaseThread(agent.id, EDITOR)).rejects.toBeInstanceOf(ResidentControlsClosed)
+  })
+})
+
+describe('releaseThread', () => {
+  async function frozen(resolver: CharterResolver = directory) {
+    const host = await bootHost(await makeDisk(), { charterResolver: resolver })
+    const id = await provisioned(host)
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'loop' })
+    return { host, id, agent }
+  }
+
+  it('lets only a verified editor release the freeze', async () => {
+    const { host, id, agent } = await frozen()
+    await expect(host.ctx.residentControls.releaseThread(agent.id, OUTSIDER)).rejects.toBeInstanceOf(CharterApprovalRejected)
+    expect(host.ctx.residentControls.isFrozen(agent.id)).toBe(true)
+    await expect(host.ctx.residentControls.releaseThread(agent.id, { ...EDITOR, principal: 'agent-principal' }))
+      .rejects.toMatchObject({ verdict: 'not-a-member' })
+
+    const released = await host.ctx.residentControls.releaseThread(agent.id, EDITOR)
+    expect(released).toMatchObject({ residentId: id, sessionId: agent.id })
+    expect(host.ctx.residentControls.isFrozen(agent.id)).toBe(false)
+    expect(() => host.ctx.sessions.assertToolUse(agent.id, agent.session)).not.toThrow()
+  })
+
+  it('keeps the freeze when the approval cannot be verified', async () => {
+    const { host, agent } = await frozen()
+    host.ctx.residents.registerCharterResolver({ verifyApproval: () => { throw new Error('directory down') } })
+    await expect(host.ctx.residentControls.releaseThread(agent.id, EDITOR)).rejects.toBeInstanceOf(CharterVerificationFailed)
+    expect(host.ctx.residentControls.isFrozen(agent.id)).toBe(true)
+  })
+
+  it('rejects a Session without a freeze', async () => {
+    const { host, agent } = await frozen()
+    await host.ctx.residentControls.releaseThread(agent.id, EDITOR)
+    await expect(host.ctx.residentControls.releaseThread(agent.id, EDITOR)).rejects.toBeInstanceOf(ThreadNotFrozen)
+  })
+})
+
+describe('verification primitives', () => {
+  it('judges editors of an existing resident, archived or not', async () => {
+    const host = await bootHost(await makeDisk(), { charterResolver: directory })
+    const id = await provisioned(host)
+    const { controls } = { controls: host.ctx.residentControls }
+    await expect(controls.verifyEditor(id, EDITOR)).resolves.toBeUndefined()
+    await expect(controls.verifyEditor(id, OUTSIDER)).rejects.toBeInstanceOf(CharterApprovalRejected)
+    await expect(controls.verifyEditor(ResidentId('ghost'), EDITOR)).rejects.toBeInstanceOf(ResidentNotFound)
+    await host.ctx.residents.archive(id, approval)
+    await expect(controls.verifyEditor(id, EDITOR)).resolves.toBeUndefined()
+  })
+
+  it('keeps only humans the resolvers confirm and reads current escalation', async () => {
+    const host = await bootHost(await makeDisk(), { charterResolver: directory })
+    const draft = charterDraft({ escalation: [
+      { kind: 'human', principal: 'principal-owner' }, { kind: 'agent', resident: ResidentId('peer') },
+    ] })
+    const peer = (await host.ctx.residents.provision(provisionRequest('Peer'), approval)).id
+    const id = (await host.ctx.residents.provision(provisionRequest('Ada', {
+      charter: { ...draft, escalation: [{ kind: 'human', principal: 'principal-owner' }, { kind: 'agent', resident: peer }] },
+    }), approval)).id
+    const controls = host.ctx.residentControls
+    await expect(controls.authorizedHumans(['principal-editor', 'someone-else', 'principal-owner']))
+      .resolves.toEqual(['principal-editor', 'principal-owner'])
+    await expect(controls.escalationRecipients(id)).resolves.toEqual(['principal-owner'])
+    await expect(controls.escalationRecipients(ResidentId('ghost'))).rejects.toBeInstanceOf(ResidentNotFound)
+    await host.ctx.residents.archive(id, approval)
+    await expect(controls.escalationRecipients(id)).rejects.toBeInstanceOf(ResidentArchived)
+  })
+
+  it('fails loudly when no resolver can confirm a human', async () => {
+    const host = await bootHost(await makeDisk(), { charterResolver: directory })
+    host.ctx.residents.registerCharterResolver({ hasHuman: () => { throw new Error('down') } })
+    await expect(host.ctx.residentControls.authorizedHumans(['someone-else'])).rejects.toBeInstanceOf(CharterVerificationFailed)
+  })
+})
+
+it('orders freezes by time and Session id and drains concurrent calls for one Session', async () => {
+  const host = await bootHost(await makeDisk())
+  const id = await provisioned(host)
+  const first = await host.ctx.residents.openThread(id, TopicKey('feature/first'))
+  const second = await host.ctx.residents.openThread(id, TopicKey('feature/second'))
+  const freeze = (sessionId: SessionId) => host.ctx.residentControls.freezeThread({ sessionId, residentId: id, reason: 'loop' })
+  const results = await Promise.all([freeze(first.id), freeze(first.id), freeze(second.id)])
+  expect(results.map(result => result.alreadyFrozen)).toEqual([false, true, false])
+  expect(host.ctx.residentControls.frozenThreads(id).map(item => item.sessionId))
+    .toEqual([first.id, second.id].sort((a, b) => a.localeCompare(b)))
+  const third = await host.ctx.residents.openThread(id, TopicKey('feature/third'))
+  await host.clock.advance(1)
+  await freeze(third.id)
+  expect(host.ctx.residentControls.frozenThreads(id).at(-1)?.sessionId).toBe(third.id)
+})
+
+it('refuses tools on an owned Session when its required policy seat becomes unavailable', async () => {
+  const host = await bootHost(await makeDisk(), { config: { requireToolPolicy: true } })
+  const id = await provisioned(host)
+  const agent = await host.ctx.residents.openThread(id, TopicKey('main'))
+  const policy = vi.spyOn(ResidentToolPolicySeat.prototype, 'active', 'get').mockReturnValue(false)
+  try {
+    expect(() => host.ctx.sessions.assertToolUse(agent.id, agent.session)).toThrow('Resident tool policy is unavailable.')
+  } finally {
+    policy.mockRestore()
+  }
+})

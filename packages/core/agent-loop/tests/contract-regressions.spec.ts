@@ -1520,3 +1520,41 @@ describe('disposal and cancellation during pre-step assembly', () => {
     expect(adapter.requests).toHaveLength(0)
   })
 })
+
+describe('retained cancellation input at disposal', () => {
+  it.each([true, false])('preserves pending input through disposal only when keepInbox is %s', async (keepInbox) => {
+    const ctx = await harness(new MockAdapter([]))
+    try {
+      const handle = await ctx.agents.create({
+        sessionId: SessionId('retained-input'), agentOptions: { provider: 'mock', model: 'mock' },
+      })
+      handle.agent.inject(createUserMessage({
+        content: [{ type: 'text', text: 'pending' }], source: { kind: 'user' },
+      }))
+      handle.agent.cancel({ kind: 'user' }, { keepInbox })
+      await handle.dispose()
+      const state = ctx.sessionProjections.stateOf(handle.agent.session, 'inbox')
+      expect(state?.['next-step']).toHaveLength(keepInbox ? 1 : 0)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('clears the retained cancellation when another turn starts', async () => {
+    const ctx = await harness(new MockAdapter([textResponse('done')]))
+    try {
+      const handle = await ctx.agents.create({
+        sessionId: SessionId('retained-input'), agentOptions: { provider: 'mock', model: 'mock' },
+      })
+      const agent = handle.agent
+      agent.cancel({ kind: 'user' }, { keepInbox: true })
+      send(agent, 'continue')
+      await agent.whenIdle()
+      agent.inject(createUserMessage({ content: [{ type: 'text', text: 'later' }], source: { kind: 'user' } }))
+      await handle.dispose()
+      expect(ctx.sessionProjections.stateOf(agent.session, 'inbox')?.['next-step']).toHaveLength(0)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+})

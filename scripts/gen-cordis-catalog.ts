@@ -158,6 +158,8 @@ export const SERVICE_PAGE: Record<string, string> = {
   autonomy: 'autonomy.md',
   residentTriage: 'resident.md',
   residents: 'resident.md',
+  residentControls: 'resident.md',
+  autonomyCaps: 'autonomy.md',
   duties: 'duty.md',
   agentBus: 'agent-bus.md',
   spaceChat: 'space-platform.md',
@@ -1316,6 +1318,19 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  AutonomyCapRecord: 'autonomy cap records are owned by packages/experimental/autonomy/README.md',
+  AutonomyCapReceipt: 'autonomy cap receipts are owned by packages/experimental/autonomy/README.md',
+  LowerAutonomyRequest: 'lower-autonomy request fields are owned by packages/experimental/autonomy/README.md',
+  NewSystemAlert: 'system alert creation fields are owned by packages/experimental/human-inbox/README.md',
+  SystemAlertReceipt: 'system alert receipts are owned by packages/experimental/human-inbox/README.md',
+  FreezeReceipt: 'freeze receipts are owned by packages/experimental/resident/README.md',
+  FreezeThreadRequest: 'freeze request fields are owned by packages/experimental/resident/README.md',
+  ThreadFreezeRecord: 'thread freeze records are owned by packages/experimental/resident/README.md',
+  EnforcementAck: 'enforcement acknowledgements are owned by packages/experimental/watchdog/README.md',
+  NotifyParams: 'notification request fields are owned by packages/experimental/watchdog/README.md',
+  EnforceFreezeThreadParams: 'freeze enforcement request fields are owned by packages/experimental/watchdog/README.md',
+  EnforceLowerAutonomyParams: 'autonomy enforcement request fields are owned by packages/experimental/watchdog/README.md',
+  WatchdogEnforcementMethod: 'enforcement method names are owned by packages/experimental/watchdog/README.md',
   Ritual: 'ritual records are owned by packages/experimental/rituals/README.md',
   NewRitual: 'ritual creation fields are owned by packages/experimental/rituals/README.md',
   NewRitualItem: 'ritual item creation fields are owned by packages/experimental/rituals/README.md',

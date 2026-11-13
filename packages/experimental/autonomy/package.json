@@ -32,7 +32,9 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/schemastery": "workspace:~"
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -40,6 +42,7 @@
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-working-directory": "workspace:*"
   },
@@ -54,6 +57,7 @@
     "@moonweaveai/dsh-ptc-runtime": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-user-approval": "workspace:*",

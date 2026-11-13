@@ -45,11 +45,13 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 | `fallbackApprovers` | none | Principals that receive drafts and reports of a resident whose charter escalation names no human. |
 | `maxArgumentChars` | 2000 | Longest argument JSON text stored in a draft or report body; longer text is truncated with its original length. |
 
-The plugin requires `tools`, `sessions`, `residentBindings`, `residentCharters`, and `workingDirectory`. Loading without `residentToolPolicy` fails with `AutonomyPolicySeatMissing`, because the resident plugin mounts that seat only with `requireToolPolicy: true`. The reverse mismatch, `requireToolPolicy: true` with this plugin absent, denies every bound resident call with "Resident tool policy is unavailable." With `humanInbox` and `residents` mounted it also registers the inbox port itself.
+The plugin requires `tools`, `sessions`, `storageDomain`, `residentBindings`, `residentCharters`, `residentControls`, `residents`, and `workingDirectory`. Loading without `residentToolPolicy` fails with `AutonomyPolicySeatMissing`, because the resident plugin mounts that seat only with `requireToolPolicy: true`. The reverse mismatch, `requireToolPolicy: true` with this plugin absent, denies every bound resident call with "Resident tool policy is unavailable." With `humanInbox` and `residents` mounted it also registers the inbox port itself.
 
 Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denied until this plugin is mounted.
 
 ### Using the service
+
+`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` stores a persistent L1 cap after rechecking the exact observed Session binding and live resident. Every action admission and tool body rechecks the current cap, including previously approved calls. `capOf(residentId)` reads it. `release(residentId, approval)` requires a verified human editor of the current persona page; failed verification keeps the cap. Caps survive Host restarts in the `autonomy_cap` storage domain.
 
 `ctx.autonomy` is an `AutonomyService`:
 
@@ -90,7 +92,7 @@ Draft classification checks path spelling against the current working directory 
 
 ### Levels
 
-The effective level is the lowest of the charter, duty, and task limits. Unknown or untrusted input caps it at L1. A scope violation denies the call before level policy applies.
+The effective level is the lowest of the charter, duty, task, and persistent resident cap limits. Unknown or untrusted input caps it at L1. A scope violation denies the call before level policy applies.
 
 | Level | Result |
 |---|---|

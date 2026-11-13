@@ -668,3 +668,66 @@ async function waitFor(condition: () => boolean): Promise<void> {
   }
   throw new Error('condition not reached')
 }
+
+describe('restricted daily triage ownership', () => {
+  it('rejects ordinary opens and keeps the daily Session under the worker owner', async () => {
+    const host = await bootHost(await makeDisk(), { script: [textResponse('done')] })
+    const id = await provisioned(host)
+    const topic = TopicKey('triage:2026-11-13')
+    await expect(host.ctx.residents.openThread(id, topic)).rejects.toMatchObject({ code: 'triage-owned' })
+    expect(await host.ctx.residentTriage.resolveModel({ model: 'mock' })).toMatchObject({ provider: 'mock', model: 'mock' })
+    expect(await host.ctx.residentTriage.resolveModel({ provider: 'mock', model: 'mock' }))
+      .toMatchObject({ provider: 'mock', model: 'mock' })
+    const commit = vi.fn()
+    const request = {
+      model: { provider: 'mock', model: 'mock' }, signal: new AbortController().signal,
+      setup: async () => ({ commit }),
+    }
+    const handle = await host.ctx.residentTriage.openThread(id, '2026-11-13', request)
+    expect(commit).toHaveBeenCalledOnce()
+    const execute = vi.fn(async () => 'ran')
+    host.ctx.tools.register({
+      name: 'triage_probe', description: 'Probe', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] }, execute,
+    })
+    const refused = await host.ctx.tools.execute({
+      agent: handle.agent, name: 'triage_probe', arguments: {}, callId: ToolCallId('triage-probe'),
+      signal: new AbortController().signal,
+    })
+    expect(refused.error?.message).toContain('Resident triage cannot execute tools.')
+    expect(execute).not.toHaveBeenCalled()
+
+    await expect(host.ctx.residentTriage.openThread(id, '2026-11-13', request))
+      .rejects.toMatchObject({ code: 'triage-owned' })
+    handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'triage' }], source: { kind: 'user' } }))
+    await handle.agent.whenIdle()
+    expect(handle.agent.session.snapshotEvents().some(event => event.type === 'assistant/message')).toBe(true)
+    const sessionId = handle.agent.id
+    await handle.dispose()
+    const resumed = await host.ctx.residentTriage.openThread(id, '2026-11-13', request)
+    expect(resumed.agent.id).toBe(sessionId)
+  })
+})
+
+it.each([false, true])('refuses triage setup without isolated prompt services (tools present: %s)', async (withTools) => {
+  const host = await bootHost(await makeDisk())
+  const id = await provisioned(host)
+  const handle = await host.ctx.agents.create({
+    sessionId: SessionId('triage-setup-fixture'), agentOptions: { provider: 'mock', model: 'mock' },
+  })
+  const isolated = new Context()
+  if (withTools) isolated.provide('tools', host.ctx.tools)
+  const create = vi.spyOn(host.ctx.agents, 'create').mockImplementationOnce(async (options) => {
+    await options.setup?.(isolated, handle.agent)
+    return handle
+  })
+  try {
+    await expect(host.ctx.residentTriage.openThread(id, '2026-11-14', {
+      model: { provider: 'mock', model: 'mock' }, signal: new AbortController().signal,
+      setup: async () => undefined,
+    })).rejects.toThrow('Resident triage requires Agent tool and prompt isolation.')
+  } finally {
+    create.mockRestore()
+    await isolated.fiber.dispose()
+  }
+})

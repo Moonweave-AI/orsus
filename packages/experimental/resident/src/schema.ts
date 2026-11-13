@@ -13,7 +13,9 @@ import type { ExtractionId } from '@moonweaveai/dsh-experimental-memory'
 import { extractionJobSchema, type ExtractionJob } from './episodes-schema.ts'
 import { CharterProposalId } from './charter-proposal.ts'
 import { pendingForgetRequestSchema, type PendingForgetRequest } from './memory-link.ts'
+import type { ThreadFreezeRecord } from './controls-types.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
+import { threadFreezeSchema } from './controls-schema.ts'
 import { residentThreadRecordSchema } from './threads-schema.ts'
 import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS, DutyId, ResidentId } from './types.ts'
 import type {
@@ -207,7 +209,8 @@ export function charterRevisionKey(id: ResidentId, revision: number): string {
 /**
  * The `resident` domain: `residents` keyed by resident id, append-only
  * `charter_revisions` keyed by {@link charterRevisionKey}, and
- * `resident_thread` keyed by the thread's Session id, and pending forget requests keyed by resident and fact.
+ * `resident_thread` keyed by the thread's Session id, pending forget requests keyed by resident and fact, and
+ * `thread_freezes` keyed by the frozen thread's Session id.
  */
 export const residentDomainSpec = defineDomain({
   name: 'resident',
@@ -218,5 +221,6 @@ export const residentDomainSpec = defineDomain({
     resident_thread: domainTable<SessionId, ResidentThreadRecord>(residentThreadRecordSchema),
     episode_extraction_jobs: domainTable<ExtractionId, ExtractionJob>(extractionJobSchema),
     pending_forget_requests: domainTable<string, PendingForgetRequest>(pendingForgetRequestSchema),
+    thread_freezes: domainTable<SessionId, ThreadFreezeRecord>(threadFreezeSchema),
   },
 })

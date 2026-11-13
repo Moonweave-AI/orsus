@@ -282,7 +282,8 @@ interface CancelOptions {
   /**
    * Preserve queued and steering inbox items instead of discarding them. The
    * active turn is still aborted, but un-started and pending work survives for a
-   * later turn and no canceled inbox splice is logged.
+   * later turn and no canceled inbox splice is logged. A retained inbox also
+   * survives disposal until new activity starts or cancellation explicitly clears it.
    */
   keepInbox?: boolean | undefined
 }

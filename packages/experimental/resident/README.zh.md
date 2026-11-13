@@ -48,6 +48,8 @@ kind: "package-reference"
 
 ### 使用服务
 
+`ctx.residentControls` 对确切的 `{ sessionId, residentId }` 绑定持久保存冻结限制。`freezeThread` 先保存限制，再以 `keepInbox: true` 取消正在运行的轮次；冻结线程拒绝打开、恢复和执行工具。`releaseThread(sessionId, approval)` 要求通过验证的当前人格页面人类编辑者批准。验证失败时保留冻结。`frozenThreads` 和 `isFrozen` 读取限制；`escalationRecipients` 和 `authorizedHumans` 解析当前获授权的人类收件人。
+
 `ctx.residents` 是本包导出的 `ResidentService` 类型。 本包还为记忆工具提供 `ctx.residentMemory`。它通过持久化的线程绑定查询指定的 Session ID，并为每个常驻 agent 与事实组合记录一条待处理的遗忘请求。请求需要支持精确查询的记忆 provider，且该事实必须归调用者所有并在当前时刻成立。后续审批在撤回事实前必须重新核验归属与有效期。
 
 | 调用 | 结果 |

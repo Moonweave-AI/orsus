@@ -17,7 +17,12 @@ import {
   type FreezeThreadParams,
   type LowerAutonomyParams,
   type NotifyParams,
+  type EnforcementAck,
   type RecordedAck,
+  type EnforceFreezeThreadParams,
+  type EnforceLowerAutonomyParams,
+  type WatchdogHeartbeat,
+  type WatchdogEnforcementMethod,
   type PauseAdmissionsParams,
   type ResidentSpendRate,
   type WatchdogHostService,
@@ -25,6 +30,8 @@ import {
 } from './types.ts'
 import {
   budgetRatesRequest,
+  enforceFreezeThreadRequest,
+  enforceLowerAutonomyRequest,
   cancelTurnRequest,
   dutyLedgerRequest,
   freezeThreadRequest,
@@ -55,7 +62,7 @@ export class WatchdogHostController extends TypertRemoteService {
    * @returns liveness and the Host clock.
    */
   @Remote('heartbeat')
-  async heartbeat(): Promise<{ alive: boolean; timestamp: number }> {
+  async heartbeat(): Promise<WatchdogHeartbeat> {
     this.requireWatchdog()
     return this.service.heartbeat()
   }
@@ -110,8 +117,8 @@ export class WatchdogHostController extends TypertRemoteService {
   }
 
   /**
-   * Record a thread freeze request.
-   * @param request - thread and reason.
+   * Record a legacy freeze request.
+   * @param request - thread, owner, and reason.
    * @returns a recorded-only acknowledgement.
    */
   @Remote('freezeThread')
@@ -132,7 +139,7 @@ export class WatchdogHostController extends TypertRemoteService {
   }
 
   /**
-   * Clamp a resident's autonomy to level 1.
+   * Record a legacy autonomy cap request.
    * @param request - resident and reason.
    * @returns a recorded-only acknowledgement.
    */
@@ -143,7 +150,7 @@ export class WatchdogHostController extends TypertRemoteService {
   }
 
   /**
-   * Store an incident and emit an alert event.
+   * Store an incident once and deliver its alert through Human Inbox.
    * @param request - notification.
    * @returns a recorded-only acknowledgement with the incident id.
    */
@@ -151,6 +158,49 @@ export class WatchdogHostController extends TypertRemoteService {
   async notify(request: NotifyParams): Promise<RecordedAck & { incidentId: WatchdogIncidentId }> {
     this.requireWatchdog()
     return this.service.notify(parseRequest(notifyRequest, request))
+  }
+
+  /**
+   * Freeze an observed thread through Resident.
+   * @param request - exact Session and resident binding.
+   * @returns the owning service's enforcement acknowledgement.
+   */
+  @Remote('enforceFreezeThread')
+  async enforceFreezeThread(request: EnforceFreezeThreadParams): Promise<EnforcementAck> {
+    this.requireWatchdog()
+    return this.service.enforceFreezeThread(parseRequest(enforceFreezeThreadRequest, request))
+  }
+
+  /**
+   * Persist a resident cap through Autonomy.
+   * @param request - exact observed Session and resident binding.
+   * @returns the owning service's enforcement acknowledgement.
+   */
+  @Remote('enforceLowerAutonomy')
+  async enforceLowerAutonomy(request: EnforceLowerAutonomyParams): Promise<EnforcementAck> {
+    this.requireWatchdog()
+    return this.service.enforceLowerAutonomy(parseRequest(enforceLowerAutonomyRequest, request))
+  }
+
+  /**
+   * Store and deliver an incident through Human Inbox.
+   * @param request - incident notification with a stable id for retries.
+   * @returns the inbox delivery acknowledgement.
+   */
+  @Remote('deliverNotification')
+  async deliverNotification(request: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }> {
+    this.requireWatchdog()
+    return this.service.deliverNotification(parseRequest(notifyRequest, request))
+  }
+
+  /**
+   * Report the enforcement operations this Host supports.
+   * @returns owner-confirmed operations this Host supports.
+   */
+  @Remote('queryCapabilities')
+  async queryCapabilities(): Promise<readonly WatchdogEnforcementMethod[]> {
+    this.requireWatchdog()
+    return this.service.queryCapabilities()
   }
 
   private requireWatchdog(): void {

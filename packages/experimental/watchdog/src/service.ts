@@ -8,13 +8,16 @@ import { randomUUID } from 'node:crypto'
 import { symbols, type Context } from '@moonweaveai/cordis'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-duty'
+import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-session-query'
 import { SessionId, type Session, type SessionSeq } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { watchdogDomainSpec } from './schema.ts'
+import { WatchdogAlertUnavailable, WatchdogClosed } from './errors.ts'
 import { TurnTracker } from './tracker.ts'
 import {
   WATCHDOG_LEDGER_LIMIT,
@@ -25,11 +28,16 @@ import {
   type ControlAck,
   type DutyLedgerObservation,
   type DutyLedgerParams,
+  type EnforcementAck,
+  type RecordedAck,
+  type EnforceFreezeThreadParams,
+  type EnforceLowerAutonomyParams,
+  type WatchdogHeartbeat,
+  type WatchdogEnforcementMethod,
   type FreezeThreadParams,
   type LowerAutonomyParams,
   type NotifyParams,
   type PauseAdmissionsParams,
-  type RecordedAck,
   type ResidentSpendRate,
   type WatchdogHostService,
   type WatchdogIncident,
@@ -38,17 +46,32 @@ import {
 
 const MINUTE_MS = 60_000
 
+/** Inbox source name and author of every watchdog alert. */
+const ALERT_SOURCE = 'watchdog'
+
+/** Longest delivery failure text kept on an incident. */
+const MAX_ERROR_CHARS = 500
+
+/** Whether `error` is a typed owner refusal with this stable code, as opposed to an unexpected failure. */
+function refusedWith(error: unknown, code: string): boolean {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
 /** Dependencies for constructing {@link WatchdogHostServiceImpl}. */
 export interface WatchdogHostServiceOptions {
   /** Clock source for timestamps. */
   readonly clock: Clock
   /** Names of tools counted as external sends. */
   readonly externalSendTools: readonly string[]
+  /** Principals that receive Host-wide alerts once the resident directory confirms them as humans. */
+  readonly operators?: readonly string[] | undefined
 }
 
 /** Implementation of the watchdog host service. */
 export class WatchdogHostServiceImpl implements WatchdogHostService {
   private readonly tracker: TurnTracker
+  private readonly deliveries = new Map<WatchdogIncidentId, Promise<void>>()
+  private closed = false
 
   /**
    * Subscribes to Session events for the lifetime of `ctx`.
@@ -70,9 +93,24 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     })
   }
 
+  /** Close mutation admission and drain incident writes and delivery before storage closes. */
+  async dispose(): Promise<void> {
+    this.closed = true
+    await Promise.all(this.deliveries.values())
+  }
+
   /** @returns liveness and the Host clock. */
-  heartbeat(): Promise<{ alive: boolean; timestamp: number }> {
+  heartbeat(): Promise<WatchdogHeartbeat> {
     return Promise.resolve({ alive: true, timestamp: this.now() })
+  }
+
+  /** @returns the additive owner-confirmed operations this Host supports. */
+  queryCapabilities(): Promise<readonly WatchdogEnforcementMethod[]> {
+    const methods: WatchdogEnforcementMethod[] = []
+    if (this.ctx.get('residentControls') !== undefined) methods.push('enforceFreezeThread')
+    if (this.ctx.get('autonomyCaps') !== undefined) methods.push('enforceLowerAutonomy')
+    methods.push('deliverNotification')
+    return Promise.resolve(methods)
   }
 
   /** @returns turns in progress with last-event times and tool-call digests; a Session that cannot be observed is logged and omitted. */
@@ -170,19 +208,35 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
   }
 
   /**
-   * Store a thread freeze request and emit `watchdog/thread-frozen`. No package consumes the event.
-   * @param params - thread to freeze.
-   * @returns a recorded-only acknowledgement.
+   * Record a legacy thread freeze request without claiming owner enforcement.
+   * @param params - thread and reason.
+   * @returns the compatible recorded-only acknowledgement.
    */
   async freezeThread(params: FreezeThreadParams): Promise<RecordedAck> {
     const reason = params.reason ?? 'frozen by watchdog'
-    await this.domain.table('frozen_threads').put(params.threadId, {
-      threadId: params.threadId,
-      reason,
-      frozenAt: this.now(),
-    })
+    await this.domain.table('frozen_threads').put(params.threadId, { threadId: params.threadId, reason, frozenAt: this.now() })
     this.ctx.emit('watchdog/thread-frozen', params.threadId, reason)
     return { recorded: true, enforced: false }
+  }
+
+  /**
+   * Persist a freeze through Resident after it rechecks the exact binding, keeping pending input.
+   * @param params - thread Session, observed owner, and reason.
+   * @returns owner confirmation, or a refusal when unavailable or stale.
+   * @throws the owner failure when enforcement cannot be confirmed.
+   */
+  async enforceFreezeThread(params: EnforceFreezeThreadParams): Promise<EnforcementAck> {
+    const reason = params.reason ?? 'frozen by watchdog'
+    const controls = this.ctx.get('residentControls')
+    if (controls === undefined) return { recorded: false, enforced: false }
+    try {
+      await controls.freezeThread({ sessionId: SessionId(params.threadId), residentId: params.residentId, reason })
+    } catch (error) {
+      if (refusedWith(error, 'freeze-stale')) return { recorded: false, enforced: false }
+      throw error
+    }
+    this.ctx.emit('watchdog/thread-frozen', params.threadId, reason)
+    return { recorded: true, enforced: true }
   }
 
   /**
@@ -201,41 +255,97 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
   }
 
   /**
-   * Store a level 1 autonomy cap request and emit `watchdog/autonomy-lowered`. No package consumes the event.
+   * Store a legacy cap request without claiming owner enforcement.
    * @param params - resident and reason.
-   * @returns a recorded-only acknowledgement.
+   * @returns the compatible recorded-only acknowledgement.
    */
   async lowerAutonomy(params: LowerAutonomyParams): Promise<RecordedAck> {
     const reason = params.reason ?? 'autonomy lowered by watchdog'
     await this.domain.table('autonomy_caps').put(params.residentId, {
-      residentId: params.residentId,
-      level: 1,
-      reason,
-      loweredAt: this.now(),
+      residentId: params.residentId, level: 1, reason, loweredAt: this.now(),
     })
     this.ctx.emit('watchdog/autonomy-lowered', params.residentId, reason)
     return { recorded: true, enforced: false }
   }
 
   /**
-   * Persist an incident and emit `watchdog/alert`. No package delivers the alert to an inbox.
-   * @param params - notification with optional rule, action, and evidence.
-   * @returns a recorded-only acknowledgement with the incident id.
+   * Persist a level 1 cap through Autonomy after it rechecks the observed Session binding.
+   * @param params - resident, observed Session, and reason.
+   * @returns owner confirmation, or a refusal when unavailable or stale.
+   * @throws the owner failure when enforcement cannot be confirmed.
+   */
+  async enforceLowerAutonomy(params: EnforceLowerAutonomyParams): Promise<EnforcementAck> {
+    const reason = params.reason ?? 'autonomy lowered by watchdog'
+    const caps = this.ctx.get('autonomyCaps')
+    if (caps === undefined) return { recorded: false, enforced: false }
+    try {
+      await caps.lower({ residentId: params.residentId, sessionId: SessionId(params.sessionId), reason })
+    } catch (error) {
+      if (refusedWith(error, 'cap-stale')) return { recorded: false, enforced: false }
+      throw error
+    }
+    this.ctx.emit('watchdog/autonomy-lowered', params.residentId, reason)
+    return { recorded: true, enforced: true }
+  }
+
+  /**
+   * Persist an incident once per incident id and deliver its alert through Human Inbox. A repeated call with a known
+   * id stores nothing new and retries delivery only while it is pending. A failed delivery stays pending and is
+   * retried by {@link WatchdogHostServiceImpl.retryPendingAlerts}.
+   * @param params - notification with optional rule, action, resident, and evidence.
+   * @returns the incident id with the compatible recorded-only acknowledgement.
    */
   async notify(params: NotifyParams): Promise<RecordedAck & { incidentId: WatchdogIncidentId }> {
-    const { item } = params
+    const ack = await this.deliverNotification(params)
+    return { recorded: true, enforced: false, incidentId: ack.incidentId }
+  }
+
+  /**
+   * Store an incident and retry idempotent inbox delivery.
+   * @param params - notification; a stable incident id makes retries idempotent.
+   * @returns confirmed inbox delivery or pending status after a failed attempt.
+   */
+  async deliverNotification(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }> {
+    this.assertOpen()
+    const { item } = structuredClone(params)
     const incidentId = item.incidentId ?? WatchdogIncidentId(randomUUID())
-    const incident: WatchdogIncident = {
-      id: incidentId,
-      rule: item.rule ?? 'manual-alert',
-      evidence: { title: item.title, body: item.body, kind: item.kind, ...item.evidence },
-      action: item.action ?? 'notify',
-      target: item.target,
-      createdAt: item.createdAt ?? this.now(),
+    return this.serializedDelivery(incidentId, async () => {
+      const table = this.domain.table('watchdog_incidents')
+      let incident = table.get(incidentId)
+      if (incident === undefined) {
+        incident = {
+          id: incidentId,
+          rule: item.rule ?? 'manual-alert',
+          evidence: { title: item.title, body: item.body, kind: item.kind, ...item.evidence },
+          action: item.action ?? 'notify',
+          target: item.target,
+          createdAt: item.createdAt ?? this.now(),
+          ...item.residentId === undefined ? {} : { residentId: item.residentId },
+          delivery: { state: 'pending', attempts: 0 },
+        }
+        await table.put(incidentId, incident)
+        this.ctx.emit('watchdog/alert', { ...item, incidentId })
+      }
+      const delivered = await this.attemptDelivery(incidentId)
+      return { recorded: true as const, enforced: delivered.delivery?.state === 'delivered', incidentId }
+    })
+  }
+
+  /**
+   * Retry every incident whose alert is pending, one at a time.
+   * @returns how many alerts were delivered and how many stay pending.
+   */
+  async retryPendingAlerts(): Promise<{ readonly delivered: number; readonly pending: number }> {
+    this.assertOpen()
+    let delivered = 0
+    let pending = 0
+    for (const incident of this.listIncidents()) {
+      if (this.closed) break
+      if (incident.delivery?.state !== 'pending') continue
+      if ((await this.deliver(incident)).delivery?.state === 'delivered') delivered++
+      else pending++
     }
-    await this.domain.table('watchdog_incidents').put(incidentId, incident)
-    this.ctx.emit('watchdog/alert', { ...item, incidentId })
-    return { recorded: true, enforced: false, incidentId }
+    return { delivered, pending }
   }
 
   /** @returns recorded incidents, oldest first. */
@@ -247,18 +357,91 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
 
   /**
    * @param threadId - thread to check.
-   * @returns whether the watchdog froze it.
+   * @returns whether Resident froze that Session or the watchdog recorded a freeze request for it.
    */
   isThreadFrozen(threadId: string): boolean {
-    return this.domain.table('frozen_threads').get(threadId) !== undefined
+    return this.ctx.get('residentControls')?.isFrozen(SessionId(threadId)) === true
+      || this.domain.table('frozen_threads').get(threadId) !== undefined
   }
 
   /**
    * @param residentId - resident to check.
-   * @returns 1 when the watchdog clamped the resident, otherwise undefined.
+   * @returns 1 for an Autonomy cap or legacy recorded request, otherwise undefined.
    */
   loweredAutonomy(residentId: ResidentId): 1 | undefined {
-    return this.domain.table('autonomy_caps').get(residentId)?.level
+    return this.ctx.get('autonomyCaps')?.capOf(residentId)?.level
+      ?? this.domain.table('autonomy_caps').get(residentId)?.level
+  }
+
+  /** Serialize incident creation and delivery together so concurrent retries cannot reset a delivered record. */
+  private async serializedDelivery<T>(id: WatchdogIncidentId, run: () => Promise<T>): Promise<T> {
+    const attempt = (this.deliveries.get(id) ?? Promise.resolve()).then(run)
+    const tail = attempt.then(() => undefined, (_error: unknown) => undefined)
+    this.deliveries.set(id, tail)
+    try {
+      return await attempt
+    } finally {
+      if (this.deliveries.get(id) === tail) this.deliveries.delete(id)
+    }
+  }
+
+  private deliver(incident: WatchdogIncident): Promise<WatchdogIncident> {
+    return this.serializedDelivery(incident.id, () => this.attemptDelivery(incident.id))
+  }
+
+  private assertOpen(): void {
+    if (this.closed) throw new WatchdogClosed()
+  }
+
+  private async attemptDelivery(id: WatchdogIncidentId): Promise<WatchdogIncident> {
+    const table = this.domain.table('watchdog_incidents')
+    const current = table.get(id)
+    if (current === undefined) throw new WatchdogAlertUnavailable('services-unavailable')
+    if (current.delivery === undefined || current.delivery.state === 'delivered') return current
+    const attempts = current.delivery.attempts + 1
+    try {
+      const item = await this.postAlert(current)
+      const delivered: WatchdogIncident = {
+        ...current,
+        delivery: { state: 'delivered', attempts, lastAttemptAt: this.now(), deliveredAt: this.now(), inboxItem: item },
+      }
+      await table.put(id, delivered)
+      return delivered
+    } catch (error) {
+      this.ctx.logger.warn('Watchdog alert delivery failed; it stays pending and is retried.', { incident: id, error })
+      const pending: WatchdogIncident = {
+        ...current,
+        delivery: { state: 'pending', attempts, lastAttemptAt: this.now(), lastError: String(error).slice(0, MAX_ERROR_CHARS) },
+      }
+      await table.put(id, pending)
+      return pending
+    }
+  }
+
+  /** Post the alert to the current authorized recipients; Human Inbox keeps one alert per incident id. */
+  private async postAlert(incident: WatchdogIncident): Promise<string> {
+    const inbox = this.ctx.get('humanInbox')
+    const controls = this.ctx.get('residentControls')
+    if (inbox === undefined || controls === undefined) throw new WatchdogAlertUnavailable('services-unavailable')
+    const to = incident.residentId === undefined
+      ? await controls.authorizedHumans(this.options.operators ?? [])
+      : await controls.escalationRecipients(incident.residentId)
+    if (to.length === 0) throw new WatchdogAlertUnavailable('no-authorized-recipient')
+    const title = String(incident.evidence['title'])
+    const { item } = await inbox.postSystemAlert({
+      source: ALERT_SOURCE,
+      incidentId: incident.id,
+      to,
+      title,
+      body: [
+        String(incident.evidence['body']),
+        `Rule: ${incident.rule}`,
+        `Action: ${incident.action}`,
+        ...incident.target === undefined ? [] : [`Target: ${incident.target}`],
+      ].join('\n'),
+      basis: { trigger: `watchdog incident ${incident.id}` },
+    })
+    return item.id
   }
 
   private isCurrentTurn(session: Session, turnId: WatchdogTurnId, lastEventSeq: SessionSeq): boolean {

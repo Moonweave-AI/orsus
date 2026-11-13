@@ -105,9 +105,11 @@ export interface AutonomyEvaluation {
   readonly dutyLevel?: AutonomyLevel | undefined
   /** Task override, when bound. */
   readonly taskLevel?: AutonomyLevel | undefined
+  /** Level 1 when a persistent cap applies to the resident, for example one stored for the watchdog. */
+  readonly capLevel?: AutonomyLevel | undefined
   /** Whether untrusted input capped the level. */
   readonly untrusted: boolean
-  /** Zero when unavailable. Otherwise the lowest defined level, capped at 1 while untrusted. */
+  /** Zero when unavailable. Otherwise the lowest defined level, including the persistent cap, capped at 1 while untrusted. */
   readonly effectiveLevel: AutonomyLevel
 }
 

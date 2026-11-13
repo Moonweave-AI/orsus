@@ -13,7 +13,7 @@ import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindi
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import * as Autonomy from '../src/index.ts'
 import { AutonomyDraftId, type AutonomyActionRecord } from '../src/index.ts'
-import { DutyId, WORKTREE, agentOf, boot, charter, mountPolicySeat, textOf, turnToken, type Host } from './harness.ts'
+import { DutyId, WORKTREE, agentOf, boot, charter, mountCapOwners, mountPolicySeat, textOf, turnToken, type Host } from './harness.ts'
 
 function inboxPort() {
   const drafts: AutonomyActionRecord[] = []
@@ -379,6 +379,7 @@ describe('approval', () => {
     ctx.provide('residentCharters', charters as ResidentCharterService)
     const wd: Pick<WorkingDirectoryService, 'get'> = { get: () => '/w' }
     ctx.provide('workingDirectory', wd as WorkingDirectoryService)
+    await mountCapOwners(ctx)
     await ctx.plugin(Autonomy, {})
     session.append('turn/start', { turn: 1 })
     ctx.autonomy.noteInput(session, turnToken(ctx.autonomy, session), 'verified')

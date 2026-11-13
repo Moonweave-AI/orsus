@@ -45,11 +45,13 @@ kind: "package-reference"
 | `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
 | `maxArgumentChars` | 2000 | 草稿或报告正文中保存的参数 JSON 文本的最大长度；更长的文本会被截断并注明原始长度。 |
 
-插件需要 `tools`、`sessions`、`residentBindings`、`residentCharters` 和 `workingDirectory`。缺少 `residentToolPolicy` 时加载会以 `AutonomyPolicySeatMissing` 失败，因为 resident 插件只在 `requireToolPolicy: true` 时挂载该席位。相反的不匹配（`requireToolPolicy: true` 但本插件缺席）会拒绝每个已绑定常驻智能体的调用，并提示 "Resident tool policy is unavailable."。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
+插件需要 `tools`、`sessions`、`storageDomain`、`residentBindings`、`residentCharters`、`residentControls`、`residents` 和 `workingDirectory`。缺少 `residentToolPolicy` 时加载会以 `AutonomyPolicySeatMissing` 失败，因为 resident 插件只在 `requireToolPolicy: true` 时挂载该席位。相反的不匹配（`requireToolPolicy: true` 但本插件缺席）会拒绝每个已绑定常驻智能体的调用，并提示 "Resident tool policy is unavailable."。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
 
 在 `resident` 插件上设置 `requireToolPolicy: true`，使绑定的调用在本插件挂载前一直被拒绝。
 
 ### 使用服务
+
+`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` 复核确切的已观测 Session 绑定和有效常驻智能体后，持久保存 L1 上限。每次动作准入和工具主体执行都会复核当前上限，包括此前已批准的调用。`capOf(residentId)` 读取上限。`release(residentId, approval)` 要求通过验证的当前人格页面人类编辑者批准；验证失败时保留上限。上限保存在 `autonomy_cap` 存储域中，可跨 Host 重启保留。
 
 `ctx.autonomy` 是 `AutonomyService`：
 
@@ -90,7 +92,7 @@ kind: "package-reference"
 
 ### 级别
 
-有效级别取章程、职责和任务限制中的最低值。未知或不可信输入将上限设为 L1。路径越界时，在应用级别策略前直接拒绝。
+有效级别取章程、职责、任务和常驻智能体持久上限限制中的最低值。未知或不可信输入将上限设为 L1。路径越界时，在应用级别策略前直接拒绝。
 
 | 级别 | 结果 |
 |---|---|

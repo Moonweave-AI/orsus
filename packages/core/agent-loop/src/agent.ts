@@ -99,6 +99,7 @@ export class ReactLoopAgent implements Agent {
   readonly inbox: ReactLoopInbox
   private phase: Phase
   private activityDone: Promise<void> = Promise.resolve()
+  private preserveCancelledInbox = false
 
   /** The agent-scoped registration boundary; the lifecycle owner unwinds it after the driver exits. */
   readonly scope: Scope
@@ -173,7 +174,9 @@ export class ReactLoopAgent implements Agent {
   }
 
   cancel(cause: AgentCancelCause, options: CancelOptions = {}): void {
-    if (!options.keepInbox) {
+    const keepInbox = options.keepInbox ?? (cause.kind === 'disposed' && this.preserveCancelledInbox)
+    this.preserveCancelledInbox = keepInbox
+    if (!keepInbox) {
       this.inbox.clear()
       if (this.phase.kind !== 'idle') this.phase.wakeRequested = false
     }
@@ -182,6 +185,7 @@ export class ReactLoopAgent implements Agent {
 
   runMaintenance<T>(job: (signal: AbortSignal) => Promise<T>): Promise<T> {
     if (this.phase.kind !== 'idle') throw new Error(`agent "${this.id}" already has active work`)
+    this.preserveCancelledInbox = false
     const done = Promise.withResolvers<void>()
     const maintenance: Phase = {
       kind: 'maintenance',
@@ -222,6 +226,7 @@ export class ReactLoopAgent implements Agent {
       }
       return
     }
+    this.preserveCancelledInbox = false
     const driver = Promise.withResolvers<void>()
     this.activityDone = driver.promise
     this.setPhase({

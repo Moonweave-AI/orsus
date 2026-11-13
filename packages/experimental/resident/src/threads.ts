@@ -21,6 +21,8 @@ import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { registerResidentIdentity } from './context.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
+import { THREAD_FREEZE_CANCEL_REASON } from './controls.ts'
+import { ResidentThreadFrozen } from './controls-errors.ts'
 import { ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
 import type { ResidentTriageRequest } from './service.ts'
@@ -100,6 +102,7 @@ export class ResidentThreads {
   constructor(private readonly options: ResidentThreadsOptions) {
     this.stopIdle = options.ctx.on('agent/status', ({ agent, status }) => {
       if (status === 'idle') this.noteIdle(agent)
+      else if (this.isFrozen(agent.id)) this.stopFrozen(agent)
     })
     // Storage emits after publishing the archived row. Cancel before asynchronous Agent publication resumes.
     this.stopArchive = options.ctx.on('domain/changed', ({ domain, table, key, operation }) => {
@@ -187,6 +190,8 @@ export class ResidentThreads {
   readonly authorizeSessionUse: SessionUseAuthority = (request) => {
     const binding = this.options.domain.table('resident_thread').get(request.sessionId)
     if (binding === undefined) return undefined
+    const freeze = this.options.domain.table('thread_freezes').get(request.sessionId)
+    if (freeze !== undefined) return { allowed: false, reason: new ResidentThreadFrozen(request.sessionId, freeze.reason).message }
     if (binding.kind !== 'triage') return { allowed: true }
     if (!this.disposed && (
       (request.operation === 'open' && request.requester === this.options.triageOwner.fiber)
@@ -263,6 +268,7 @@ export class ResidentThreads {
         : managed?.model ?? agentOptions(services)
       const now = this.options.clock.now().getTime()
       const stored = this.findThread(residentId, topicKey)
+      if (stored !== undefined) this.assertNotFrozen(stored.sessionId)
       const sessionId = stored?.sessionId ?? SessionId(`resident-${randomUUID()}`)
       if (managed !== undefined && services.agents.get(sessionId) !== undefined) {
         if (managed.kind === 'maintenance') throw new ResidentMaintenanceOccupied(sessionId)
@@ -294,6 +300,7 @@ export class ResidentThreads {
         try {
           managed?.signal.throwIfAborted()
           this.activeResident(residentId)
+          this.assertNotFrozen(sessionId)
         } catch (error: unknown) {
           await handle.dispose()
           throw error
@@ -339,6 +346,20 @@ export class ResidentThreads {
 
   private assertOpen(): void {
     if (this.disposed) throw new ResidentThreadsClosed()
+  }
+
+  private isFrozen(sessionId: SessionId): boolean {
+    return this.options.domain.table('thread_freezes').get(sessionId) !== undefined
+  }
+
+  private assertNotFrozen(sessionId: SessionId): void {
+    const freeze = this.options.domain.table('thread_freezes').get(sessionId)
+    if (freeze !== undefined) throw new ResidentThreadFrozen(sessionId, freeze.reason)
+  }
+
+  /** Cancel a turn that started on a frozen thread; its pending input stays in the Session inbox. */
+  private stopFrozen(agent: Agent): void {
+    agent.cancel({ kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON }, { keepInbox: true })
   }
 
   private activeResident(residentId: ResidentId): ResidentView {

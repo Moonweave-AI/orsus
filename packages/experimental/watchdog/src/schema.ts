@@ -20,6 +20,15 @@ export const watchdogIncidentSchema: z.ZodType<WatchdogIncident> = z.object({
   action: z.enum(WATCHDOG_REMEDIATION_ACTIONS),
   target: z.string().optional(),
   createdAt: epochMs,
+  residentId: residentId.optional(),
+  delivery: z.object({
+    state: z.enum(['pending', 'delivered']),
+    attempts: z.number().int().nonnegative(),
+    lastAttemptAt: epochMs.optional(),
+    lastError: z.string().optional(),
+    deliveredAt: epochMs.optional(),
+    inboxItem: z.string().min(1).optional(),
+  }).optional(),
 })
 
 /** A thread the watchdog froze. */

@@ -1070,8 +1070,8 @@ export interface Config {
 
 ## `@moonweaveai/dsh-experimental-autonomy`
 
-- `inject`: `tools` · `sessions` · `residentBindings` · `residentCharters` · `workingDirectory`
-- `source`: [`packages/experimental/autonomy/src/index.ts:33`](../packages/experimental/autonomy/src/index.ts)
+- `inject`: `tools` · `sessions` · `storageDomain` · `residentBindings` · `residentCharters` · `residentControls` · `residents` · `workingDirectory`
+- `source`: [`packages/experimental/autonomy/src/index.ts:42`](../packages/experimental/autonomy/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the autonomy gate. */
@@ -1827,7 +1827,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:56`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:59`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2100,7 +2100,7 @@ export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ## `@moonweaveai/dsh-experimental-watchdog`
 
 - `inject`: `typert` · `storageDomain` · `connection` · `sessionQuery` · `sessions`
-- `source`: [`packages/experimental/watchdog/src/index.ts:66`](../packages/experimental/watchdog/src/index.ts)
+- `source`: [`packages/experimental/watchdog/src/index.ts:70`](../packages/experimental/watchdog/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the Host-side watchdog plugin. */
@@ -2111,6 +2111,10 @@ export interface Config {
   tokenEnv: string
   /** Host environment variable containing the credential's Unix expiry in milliseconds. */
   tokenExpiresAtEnv: string
+  /** Principals that receive Host-wide alerts after the resident directory confirms them as human members. */
+  operators?: string[] | undefined
+  /** Seconds between retries of alerts that Human Inbox has not yet confirmed. */
+  alertRetrySeconds?: number | undefined
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
