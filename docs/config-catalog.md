@@ -1927,6 +1927,20 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text-sensevoice -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-task-market -->
+<a id="moonweaveaidsh-experimental-task-market"></a>
+
+## `@moonweaveai/dsh-experimental-task-market`
+
+- `inject`: `storageDomain` · `org` · `agentBus` · `projectGraph` · `tools` · `residents` · `residentBindings`
+- `source`: [`packages/experimental/task-market/src/index.ts:46`](../packages/experimental/task-market/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the task market. The award floor is a protocol constant, not a tunable. */
+export interface Config {}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-task-market -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-agent-team -->
 <a id="moonweaveaidsh-experimental-tool-agent-team"></a>
 
@@ -3246,7 +3260,7 @@ export interface Config {
 ## `@moonweaveai/dsh-project-graph`
 
 - `inject`: `spaceRegistry` · `storageDomain`
-- `source`: [`packages/workspace/project-graph/src/index.ts:23`](../packages/workspace/project-graph/src/index.ts)
+- `source`: [`packages/workspace/project-graph/src/index.ts:30`](../packages/workspace/project-graph/src/index.ts)
 
 ```ts config-catalog
 /** Deployment caps; requests may select smaller complete-response limits. */

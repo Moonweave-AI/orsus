@@ -3266,7 +3266,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'projectGraph',
     summary: 'Replaceable query service.',
-    description: 'Replaceable query service. All mutations remain with the owning project, task and review modules.',
+    description: 'Replaceable query service. Task-owner compare-and-set is the only write; other mutations remain with Space owners.',
     methods: [
       {
         signature: 'registerSource(name: string, source: ProjectGraphSource): () => void',
@@ -3315,6 +3315,35 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create or read an idempotent metadata-only project checkpoint after current authorization.',
         parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Existing checkpoint id, or stable request id and title for creation.' }],
         returns: 'Durable observed watermarks; no file snapshot, execution resume, or rollback is implied.',
+      },
+      {
+        signature: 'setTaskOwner(access: ProjectGraphAccess, request: ProjectGraphSetTaskOwnerRequest): Promise<number>',
+        description: 'Replace the task owner when the agreement revision still matches. The agreement stores one owner principal; a successful write is the sole owner at that instant.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Task page, expected agreement revision, and the next owner.' }],
+        returns: 'The agreement revision after the write.',
+      },
+      {
+        signature: 'taskRevision(access: ProjectGraphAccess, taskPageId: string): number',
+        description: 'Agreement revision currently stored for a visible task.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'taskPageId', description: 'Task page.' }],
+        returns: 'The current agreement revision, or 1 when none is stored.',
+      },
+      {
+        signature: 'candidateAuthors(access: ProjectGraphAccess, taskPageId: string): readonly string[]',
+        description: 'Principals who authored a candidate on the task, plus the current owner and assignee.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'taskPageId', description: 'Task page.' }],
+        returns: 'Unique principal ids, sorted.',
+      },
+      {
+        signature: 'independentAcceptance(access: ProjectGraphAccess, request: ProjectGraphIndependentAcceptanceRequest): ProjectGraphIndependentAcceptance',
+        description: 'Whether a principal may accept the task: they must not have authored any candidate on it.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'request', description: 'Task page and the principal offering acceptance evidence.' }],
+        returns: 'authors and whether the actor is independent of them.',
+      },
+      {
+        signature: 'assertIndependentReviewer(access: ProjectGraphAccess, taskPageId: string, acceptorId: string): void',
+        description: 'Refuse an acceptor who authored any candidate on the task.',
+        parameters: [{ name: 'access', description: 'Trusted current caller scope.' }, { name: 'taskPageId', description: 'Task page.' }, { name: 'acceptorId', description: 'Principal who would accept the task.' }],
       },
     ],
   },
@@ -7098,6 +7127,57 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'taskMarket',
+    summary: 'Task market: coordinators post calls, the bus records bids, and award claims the single task owner through project-graph compare-and-set.',
+    description: 'Task market: coordinators post calls, the bus records bids, and award claims the single task owner through project-graph compare-and-set.',
+    methods: [
+      {
+        signature: 'callForProposals(actor: MemberRef, request: CallForProposalsRequest): Promise<TaskCall>',
+        description: 'Post a `cfp` envelope to the circle. The caller must currently fill that circle\'s coordinator role.',
+        parameters: [{ name: 'actor', description: 'coordinator posting the call.' }, { name: 'request', description: 'task, circle, skills, deadline, and graph access.' }],
+        returns: 'the stored open call.',
+        throws: ['TaskMarketCallFailed when CFP delivery fails. Inspect `recorded`; false means failure storage is unconfirmed.'],
+      },
+      {
+        signature: 'observeEnvelope(envelope: BusEnvelope): Promise<BidOutcome>',
+        description: 'Record a `bid` envelope against an open call. An envelope that cannot be a bid is ignored with a reason. A bid must cite the task, arrive on the call\'s thread from a current circle member before the deadline, and match a skill.',
+        parameters: [{ name: 'envelope', description: 'delivered envelope.' }],
+        returns: 'whether the bid was stored, or why it was ignored.',
+      },
+      {
+        signature: 'award(actor: MemberRef, id: TaskCallId): Promise<AwardResult>',
+        description: 'Award the highest-scoring bid: compare-and-set the task owner against a freshly read revision, then send `award` and `handoff`. A conflict is retried once with a newer revision; a second conflict marks the call `failed`. Ties choose the lower load. The actor must be both the stored coordinator and the circle\'s current coordinator.',
+        parameters: [{ name: 'actor', description: 'coordinator awarding the call.' }, { name: 'id', description: 'open call.' }],
+        returns: 'the awarded call and winning score, with notificationFailure when ownership committed but delivery is unconfirmed.',
+        throws: ['TaskMarketCallFailed when owner assignment or award storage fails. Inspect `recorded` and the failure detail before retrying.'],
+      },
+      {
+        signature: 'sweep(): Promise<readonly SweepOutcome[]>',
+        description: 'Resolve due open calls. Calls with bids are awarded; calls with none expire with a capability gap; a call that cannot be awarded is stored as `failed`. One call\'s failure never stops the others. A host scheduler must call this; the market has no timer.',
+        parameters: [],
+        returns: 'one outcome per due call, in call-id order.',
+      },
+      {
+        signature: 'call(id: TaskCallId): TaskCall | undefined',
+        description: 'Read one call.',
+        parameters: [{ name: 'id', description: 'stored call id.' }],
+        returns: 'the call, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'calls(): readonly TaskCall[]',
+        description: 'List stored calls, newest first by deadline.',
+        parameters: [],
+        returns: 'every stored call.',
+      },
+      {
+        signature: 'capabilityGaps(): readonly TaskCall[]',
+        description: 'Calls that expired with no bids.',
+        parameters: [],
+        returns: 'capability-gap records for workforce (P4).',
+      },
+    ],
+  },
+  {
     key: 'teamController',
     summary: 'Owns member projections and committed message dispatch; reads never start execution.',
     description: 'Owns member projections and committed message dispatch; reads never start execution.',
@@ -9128,6 +9208,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AutonomyTurnToken = symbol & {\n    readonly [autonomyTurnTokenBrand]: true;\n};',
   },
   {
+    name: 'AwardResult',
+    declaration: 'export interface AwardResult {\n    readonly call: TaskCall;\n    readonly score?: number | undefined;\n    readonly notificationFailure?: string | undefined;\n}',
+  },
+  {
     name: 'BackendRegistry',
     declaration: 'export class BackendRegistry {\n    register(name: string, backend: StorageBackend): () => void;\n    get(name: string): StorageBackend;\n    names(): string[];\n}',
   },
@@ -9162,6 +9246,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BeRealNativeConnection',
     declaration: 'export interface BeRealNativeConnection {\n    readonly account: string;\n}',
+  },
+  {
+    name: 'BidIgnoredReason',
+    declaration: 'export type BidIgnoredReason = \'closed\' | \'not-a-bid\' | \'malformed-json\' | \'invalid-bid\' | \'missing-task-ref\' | \'no-open-call\' | \'wrong-thread\' | \'not-in-circle\' | \'late\' | \'no-skill-match\';',
+  },
+  {
+    name: 'BidOutcome',
+    declaration: 'export type BidOutcome = {\n    readonly recorded: true;\n    readonly callId: TaskCallId;\n} | {\n    readonly recorded: false;\n    readonly reason: BidIgnoredReason;\n    readonly detail: string;\n};',
   },
   {
     name: 'BlobRecord',
@@ -9286,6 +9378,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ButtonProps',
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
+  },
+  {
+    name: 'CallForProposalsRequest',
+    declaration: 'export interface CallForProposalsRequest {\n    readonly taskRef: string;\n    readonly circleId: CircleId;\n    readonly skills: readonly string[];\n    readonly deadline: Date;\n    readonly criteria: string;\n    readonly access: ProjectGraphAccess;\n    readonly budgetRef: string;\n    readonly threadId?: string | undefined;\n}',
   },
   {
     name: 'CantiluneArguments',
@@ -11796,6 +11892,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProjectGraphExpandRequest extends ProjectGraphOptions {\n    readonly focus: string;\n    readonly direction?: \'in\' | \'out\' | \'both\';\n    readonly depth?: number;\n    readonly nodeKinds?: readonly ProjectGraphNodeKind[];\n    readonly edgeKinds?: readonly ProjectGraphEdgeKind[];\n}',
   },
   {
+    name: 'ProjectGraphIndependentAcceptance',
+    declaration: 'export interface ProjectGraphIndependentAcceptance {\n    readonly allowed: boolean;\n    readonly authors: readonly string[];\n}',
+  },
+  {
+    name: 'ProjectGraphIndependentAcceptanceRequest',
+    declaration: 'export interface ProjectGraphIndependentAcceptanceRequest {\n    readonly taskPageId: string;\n    readonly actorId: string;\n}',
+  },
+  {
     name: 'ProjectGraphInspectRequest',
     declaration: 'export interface ProjectGraphInspectRequest extends ProjectGraphOptions {\n    readonly nodeId: string;\n}',
   },
@@ -11830,6 +11934,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProjectGraphRevision',
     declaration: 'export type ProjectGraphRevision = Branded<\'ProjectGraphRevision\'>;',
+  },
+  {
+    name: 'ProjectGraphSetTaskOwnerRequest',
+    declaration: 'export interface ProjectGraphSetTaskOwnerRequest {\n    readonly taskPageId: string;\n    readonly expectedRevision: number;\n    readonly ownerPrincipalId: string;\n}',
   },
   {
     name: 'ProjectGraphSource',
@@ -13856,6 +13964,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SurfaceSnapshot {\n    readonly generation: number;\n    readonly tree: readonly SerializedNode[] | null;\n}',
   },
   {
+    name: 'SweepOutcome',
+    declaration: 'export type SweepOutcome = {\n    readonly kind: \'awarded\';\n    readonly call: TaskCall;\n    readonly score?: number | undefined;\n    readonly notificationFailure?: string | undefined;\n} | {\n    readonly kind: \'expired\';\n    readonly call: TaskCall;\n} | {\n    readonly kind: \'failed\';\n    readonly id: TaskCallId;\n    readonly taskRef: string;\n    readonly reason: TaskCallFailure;\n    readonly call?: TaskCall | undefined;\n};',
+  },
+  {
     name: 'SystemMessage',
     declaration: 'export interface SystemMessage extends MessageBase {\n    readonly role: \'system\';\n    readonly source: MessageSourceMap[\'system-prompt\'];\n}',
   },
@@ -13892,8 +14004,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TaskAcceptanceReason = \'recheck_required\' | \'artifact_changed\' | \'evidence_missing\';',
   },
   {
+    name: 'TaskBid',
+    declaration: 'export interface TaskBid {\n    readonly resident: ResidentId;\n    readonly estimateMicros: number;\n    readonly load: number;\n    readonly acceptanceRate: number;\n    readonly skills: readonly string[];\n    readonly history: string;\n    readonly at: number;\n}',
+  },
+  {
     name: 'TaskBuckets',
     declaration: 'export interface TaskBuckets {\n    readonly start: number;\n    readonly active: number;\n    readonly review: number;\n    readonly done: number;\n}',
+  },
+  {
+    name: 'TaskCall',
+    declaration: 'export interface TaskCall {\n    readonly id: TaskCallId;\n    readonly taskRef: string;\n    readonly circleId: CircleId;\n    readonly skills: readonly string[];\n    readonly deadline: number;\n    readonly criteria: string;\n    readonly state: TaskCallState;\n    readonly bids: readonly TaskBid[];\n    readonly awardee?: ResidentId | undefined;\n    readonly capabilityGap?: true | undefined;\n    readonly failure?: TaskCallFailure | undefined;\n    readonly threadId: string;\n    readonly spaceId: string;\n    readonly projectId: string;\n    readonly taskRevision: number;\n    readonly coordinator: MemberRef;\n    readonly actorId: string;\n}',
+  },
+  {
+    name: 'TaskCallFailure',
+    declaration: 'export interface TaskCallFailure {\n    readonly code: (typeof TASK_CALL_FAILURE_CODES)[number];\n    readonly detail: string;\n}',
+  },
+  {
+    name: 'TaskCallId',
+    declaration: 'export type TaskCallId = Branded<\'TaskCallId\'>;',
+  },
+  {
+    name: 'TaskCallState',
+    declaration: 'export type TaskCallState = (typeof TASK_CALL_STATES)[number];',
   },
   {
     name: 'TaskDependency',

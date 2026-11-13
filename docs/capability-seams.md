@@ -172,6 +172,7 @@ flowchart LR
   pkg_cantilune_tools["cantilune-tools"]
   pkg_project_graph["project-graph"]
   svc_projectGraph["ctx.projectGraph<br/>Authorized project navigation"]
+  pkg_experimental_task_market["experimental-task-market"]
   svc_cantiluneTools["ctx.cantiluneTools<br/>Scoped native capability providers"]
   svc_sessionQuery["ctx.sessionQuery<br/>Session reads, traces, filters, and search"]
   pkg_session_reference["session-reference"]
@@ -343,6 +344,7 @@ flowchart LR
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
   pkg_experimental_org["experimental-org"]
   svc_org["ctx.org<br/>Organization registry"]
+  svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -438,6 +440,7 @@ flowchart LR
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
+  pkg_experimental_task_market --> svc_taskMarket
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
   pkg_experimental_worktree --> svc_worktrees
@@ -549,6 +552,7 @@ flowchart LR
   pkg_working_directory --> svc_workingDirectory
   pkg_workspace --> svc_workspaceRegistry
   pkg_workspace_changes --> svc_workspaceChanges
+  svc_agentBus --> pkg_experimental_task_market
   svc_agentBus --> pkg_experimental_tool_agent_bus
   svc_agentDefaultModel --> pkg_api_session_controller
   svc_agentDefaultModel --> pkg_headless
@@ -610,6 +614,7 @@ flowchart LR
   svc_nativeProjectRuns --> pkg_api_space_controller
   svc_nativeReviews --> pkg_api_space_controller
   svc_officeToPdf --> pkg_client_ui_sidebar_documentpreview
+  svc_org --> pkg_experimental_task_market
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
   svc_pluginManager --> pkg_plugin_manager
@@ -620,6 +625,7 @@ flowchart LR
   svc_profileContext --> pkg_plugin_manager
   svc_projectGraph --> pkg_api_space_controller
   svc_projectGraph --> pkg_cantilune_tools
+  svc_projectGraph --> pkg_experimental_task_market
   svc_ptcRuntime --> pkg_tools
   svc_ptcRuntime --> pkg_workflow_ptc
   svc_remoteAccess --> pkg_api_gateway
@@ -795,7 +801,7 @@ flowchart LR
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | [`api-workspace-controller`](../packages/api/workspace-controller), [`api-session-controller`](../packages/api/session-controller) | - | Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections. |
 | `ctx.spaceRegistry` | `core` | [`space`](../packages/workspace/space) | - | [`api-space-controller`](../packages/api/space-controller) | - | Stores page revisions, typed properties, access grants, comments, agent identities, session bindings, and task execution records through the domain store. |
 | `ctx.dataTree` | `seam` | [`data-tree`](../packages/workspace/data-tree) | [`data-sources`](../packages/workspace/data-sources), [`data-files`](../packages/workspace/data-files) | [`api-space-controller`](../packages/api/space-controller), [`cantilune-tools`](../packages/workspace/cantilune-tools) | - | Source adapters preserve current permissions, stable identities, exact versions and explicit retained-content availability. |
-| `ctx.projectGraph` | `core` | [`project-graph`](../packages/workspace/project-graph) | - | [`api-space-controller`](../packages/api/space-controller), [`cantilune-tools`](../packages/workspace/cantilune-tools) | - | Projects current business authority and source references into bounded navigation without creating a second task or acceptance ledger. |
+| `ctx.projectGraph` | `core` | [`project-graph`](../packages/workspace/project-graph) | - | [`api-space-controller`](../packages/api/space-controller), [`cantilune-tools`](../packages/workspace/cantilune-tools), [`experimental-task-market`](../packages/experimental/task-market) | - | Projects current business authority and source references into bounded navigation without creating a second task or acceptance ledger. |
 | `ctx.cantiluneTools` | `seam` | [`cantilune-tools`](../packages/workspace/cantilune-tools) | [`cantilune-tools`](../packages/workspace/cantilune-tools) | [`api-space-controller`](../packages/api/space-controller) | - | The registry defines Agent-scoped installation and provider withdrawal. Its space, content, work, and agency plugin subpaths provide the groups; the Space Controller supplies authenticated application callbacks without registering global tools. |
 | `ctx.sessionQuery` | `seam` | [`session-query`](../packages/session-query/session-query) | [`session-query-sqlite`](../packages/session-query/session-query-sqlite) | [`session-reference`](../packages/context/session-reference), [`tool-session-query`](../packages/experimental/tool-session-query) | - | The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations, while the model consumer owns workspace authority and cursor-free rendering. |
 | `ctx.fileReferences` | `seam` | [`file-reference`](../packages/context/file-reference) | [`file-reference-local`](../packages/context/file-reference-local) | [`api-session-controller`](../packages/api/session-controller) | - | The interface returns path-only completion candidates within an Agent cwd; providers own namespace access and ranking without reading file contents. |
@@ -849,12 +855,13 @@ flowchart LR
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | Reads the exact stored resident binding even when the resident is archived, so Host consumers can check current authority separately. |
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | Resolves the configured model and opens the same daily Resident Session under an Agent with no tools. |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain. |
-| `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus) | - | Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded. |
+| `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus), [`experimental-task-market`](../packages/experimental/task-market) | - | Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded. |
 | `ctx.spaceChat` | `core` | [`experimental-space-chat`](../packages/experimental/space-chat) | - | - | - | Stores chat channels and messages, delivers mentioned and duty-covered posts as a chat user message, mirrors qualifying bus envelopes, and sends card actions back to the bus. |
 | `ctx.budget` | `core` | [`experimental-budget`](../packages/experimental/budget) | - | - | - | Records resident model spend on budget_entry, charges the resident and any attributed circle and project, and reports a tripped breaker only for that account. |
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps. |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |
-| `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | - | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
+| `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
+| `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | Stores task calls, records bid envelopes, awards the highest-scoring bid, and compare-and-set the single task owner on the project graph. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |
 | `ctx.autonomy` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body. |
 | `ctx.residentToolPolicy` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-autonomy`](../packages/experimental/autonomy) | - | Holds the single body-time authorization delegate and denies bound resident calls while none is installed. |

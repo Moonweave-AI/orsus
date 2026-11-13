@@ -184,6 +184,7 @@ export function projectGraph(registry: SpaceRegistry, access: ProjectGraphAccess
       recheckRequired: meta?.recheckRequired ?? false,
       needsAttention: project.attentionTaskIds.includes(id),
       ownerPrincipalId: owner,
+      taskRevision: meta?.revision ?? 1,
       assigneeAvailable,
       writeAllowed,
       dependencyReady,

@@ -87,6 +87,27 @@ export interface ProjectGraphPathRequest extends ProjectGraphOptions {
 }
 /** Difference against a previously observed, durably retained authorized projection. */
 export interface ProjectGraphChangesRequest extends ProjectGraphOptions { readonly since: string }
+/** Compare-and-set replacement of the single current task owner. */
+export interface ProjectGraphSetTaskOwnerRequest {
+  readonly taskPageId: string
+  /** Space task agreement revision the caller read from the graph or Space. */
+  readonly expectedRevision: number
+  /** Principal who becomes the only current owner. */
+  readonly ownerPrincipalId: string
+}
+/** Independent-acceptance check against candidate authors on one task. */
+export interface ProjectGraphIndependentAcceptanceRequest {
+  readonly taskPageId: string
+  /** Principal offering acceptance evidence. */
+  readonly actorId: string
+}
+/** Result of an independent-acceptance check. */
+export interface ProjectGraphIndependentAcceptance {
+  /** False when `actorId` authored any candidate, owns the task, or is its assignee. */
+  readonly allowed: boolean
+  /** Distinct principals who authored candidates or currently own the work. */
+  readonly authors: readonly string[]
+}
 /** Project-state observation; never an execution checkpoint or atomic data snapshot. */
 export interface ProjectGraphCheckpointRequest extends ProjectGraphOptions {
   readonly checkpointId?: string

@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/task-market/README.md
+/:
+  en: 276c23800791bdc0
+  zh: 89b79bb63cb3685b
+/moonweaveai-dsh-experimental-task-market:
+  en: e8665fc9b4e00d7f
+  zh: 99ad017ccdfcfa80
+/moonweaveai-dsh-experimental-task-market/summary:
+  en: ef9b79e670781cd5
+  zh: fc8a2914c16a0486
+/moonweaveai-dsh-experimental-task-market/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-task-market/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-task-market/use-this-package/when-to-choose-it:
+  en: 673a2157652e44a1
+  zh: ad3ade45b81f01d1
+/moonweaveai-dsh-experimental-task-market/use-this-package/minimal-configuration:
+  en: 40f87de5a7b2b6a9
+  zh: 41e1fa27f9e674a4
+/moonweaveai-dsh-experimental-task-market/use-this-package/using-the-service:
+  en: 40409d4bcee843a0
+  zh: ae2070e92d617bd5
+/moonweaveai-dsh-experimental-task-market/understand-the-implementation:
+  en: cf90ee7da983c7b8
+  zh: cc24c744666ee562
+/moonweaveai-dsh-experimental-task-market/further-exploration:
+  en: 8412c59cbc4a041e
+  zh: 60abbb2f757266b8
+/moonweaveai-dsh-experimental-task-market/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-task-market/model-experience/call-for-proposals:
+  en: 50b9d0f8ea66b6a8
+  zh: ae47e5878107ff04
+/moonweaveai-dsh-experimental-task-market/model-experience/call-for-proposals/what-the-model-sees:
+  en: 1a17df4bca0bb6c4
+  zh: 9aaf1fc43480ec3d
+/moonweaveai-dsh-experimental-task-market/model-experience/call-for-proposals/token-effect:
+  en: c2676cd41dbe6507
+  zh: 63f2a1c6bde82a58
+/moonweaveai-dsh-experimental-task-market/model-experience/call-for-proposals/kv-cache-effect:
+  en: 10817d3aaeb16d09
+  zh: 0048fc6253c1ea21
+/moonweaveai-dsh-experimental-task-market/known-limitations-and-deferred-work:
+  en: 7cbe0a3d88cedb5d
+  zh: 7f14b91f939002ae
+/moonweaveai-dsh-experimental-task-market/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

@@ -607,7 +607,7 @@ const SERVICE_ROLES: ServiceRole[] = [
   },
   {
     key: 'projectGraph', pkg: 'project-graph', title: 'Authorized project navigation', mode: 'core',
-    consumers: ['api-space-controller', 'cantilune-tools'],
+    consumers: ['api-space-controller', 'cantilune-tools', 'experimental-task-market'],
     note: 'Projects current business authority and source references into bounded navigation without creating a second task or acceptance ledger.',
   },
   {
@@ -1052,7 +1052,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-agent-bus',
     title: 'Agent envelope bus',
     mode: 'core',
-    consumers: ['experimental-tool-agent-bus'],
+    consumers: ['experimental-tool-agent-bus', 'experimental-task-market'],
     note: 'Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded.',
   },
   {
@@ -1088,7 +1088,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-org',
     title: 'Organization registry',
     mode: 'core',
+    consumers: ['experimental-task-market'],
     note: 'Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox.',
+  },
+  {
+    key: 'taskMarket',
+    pkg: 'experimental-task-market',
+    title: 'Task market',
+    mode: 'core',
+    note: 'Stores task calls, records bid envelopes, awards the highest-scoring bid, and compare-and-set the single task owner on the project graph.',
   },
   {
     key: 'spaceMemberSearch',
