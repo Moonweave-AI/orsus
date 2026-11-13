@@ -1539,9 +1539,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'unregister disposer that stops the source.',
       },
       {
-        signature: 'deliver(event: TriggerEvent): Promise<AdmissionDecision>',
+        signature: 'deliver(event: TriggerEvent, options?: { readonly deferredRedelivery: \'caller\' }): Promise<AdmissionDecision>',
         description: 'Submit an event to the admission pipeline.',
-        parameters: [{ name: 'event', description: 'incoming trigger event.' }],
+        parameters: [{ name: 'event', description: 'incoming trigger event.' }, { name: 'options', description: 'Omit for Duty-owned quiet-hours timers; `deferredRedelivery: caller` leaves retries to the caller.' }],
         returns: 'final admission decision.',
       },
       {
@@ -3892,6 +3892,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Update the name, instruction, and timing of an active task within the original Session binding without activating the Session or changing saved deliveries.\n\nEach supplied field replaces its stored value; an omitted field keeps it. A name or instruction change alone does not reset the committed target. A Session a delegated child owns returns the non-mutating `subagent_session` result, so an edit cannot re-arm a task bound to a Session delivery can never reach, and the Web editor can explain the refusal through the ordinary result it already renders.',
         parameters: [{ name: 'request', description: 'Task binding, complete observed record, and any combination of timing, name, and instruction.' }, { name: 'signal', description: 'Cancellation checked after domain readiness and FIFO waits, before persistence begins.' }],
         returns: 'The committed record, unchanged record for a no-op, or a non-mutating input/lookup/conflict/refusal result. Storage and lifecycle failures reject; cancellation after a write starts does not roll it back.',
+      },
+    ],
+  },
+  {
+    key: 'scheduleDispatch',
+    summary: 'Schedule-owned Host service for recurring dispatch to trusted local consumers.',
+    description: 'Schedule-owned Host service for recurring dispatch to trusted local consumers. A crash between consumer acceptance and timing acknowledgement can repeat an occurrence.',
+    methods: [
+      {
+        signature: 'register(source: RecurringDispatchSource): RecurringDispatchRegistration',
+        description: 'Register a unique owner without changing its durable schedule until refresh. Consumers register their cleanup with their own plugin effect and refresh after source changes.',
+        parameters: [{ name: 'source', description: 'Live rule reader and dispatch callback for an exact owner.' }],
+        returns: 'The owner\'s refresh and awaitable unregister operations.',
       },
     ],
   },
@@ -12510,6 +12523,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RecordRunReview {\n    executionRoot: {\n        pageId: string;\n        title: string;\n    } | null;\n    command: {\n        mountId: string;\n        command: string;\n    } | null;\n    title: string;\n    agentId: string;\n    agentName: string;\n    instruction: string;\n    inputs: {\n        pageId: string;\n        revisionId: string;\n        title: string;\n        mediaType: string;\n    }[];\n    sessionId: string | null;\n}',
   },
   {
+    name: 'RecurringDispatchOccurrence',
+    declaration: 'export interface RecurringDispatchOccurrence {\n    readonly id: ScheduleDispatchOccurrenceId;\n    readonly ruleId: ScheduleId;\n    readonly scheduledAt: string;\n}',
+  },
+  {
+    name: 'RecurringDispatchRegistration',
+    declaration: 'export interface RecurringDispatchRegistration {\n    refresh(): Promise<void>;\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'RecurringDispatchRule',
+    declaration: 'export interface RecurringDispatchRule {\n    readonly id: ScheduleId;\n    readonly timing: {\n        readonly kind: \'every\';\n        readonly everySeconds: number;\n    } | {\n        readonly kind: \'cron\';\n        readonly cron: CronInput;\n    };\n    readonly jitterMinutes: number;\n}',
+  },
+  {
+    name: 'RecurringDispatchSource',
+    declaration: 'export interface RecurringDispatchSource {\n    readonly owner: ScheduleDispatchOwnerId;\n    rules(): readonly RecurringDispatchRule[];\n    dispatch(occurrence: RecurringDispatchOccurrence, signal: AbortSignal): Promise<void | {\n        readonly retryAt: string;\n    }>;\n}',
+  },
+  {
     name: 'RecurringScheduleRecord',
     declaration: 'export type RecurringScheduleRecord = EveryScheduleRecord | DailyScheduleRecord | WeeklyScheduleRecord | CronScheduleRecord;',
   },
@@ -12920,6 +12949,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScheduleDeliveryRecord',
     declaration: 'export interface ScheduleDeliveryRecord extends ScheduleDeliveryReceipt {\n    readonly prompt?: string;\n}',
+  },
+  {
+    name: 'ScheduleDispatchOccurrenceId',
+    declaration: 'export type ScheduleDispatchOccurrenceId = Branded<\'ScheduleDispatchOccurrenceId\'>;',
+  },
+  {
+    name: 'ScheduleDispatchOwnerId',
+    declaration: 'export type ScheduleDispatchOwnerId = Branded<\'ScheduleDispatchOwnerId\'>;',
   },
   {
     name: 'ScheduledToolDispatch',

@@ -240,9 +240,10 @@ export interface DutyService {
   /**
    * Submit an event to the admission pipeline.
    * @param event - incoming trigger event.
+   * @param options - Omit for Duty-owned quiet-hours timers; `deferredRedelivery: caller` leaves retries to the caller.
    * @returns final admission decision.
    */
-  deliver(event: TriggerEvent): Promise<AdmissionDecision>
+  deliver(event: TriggerEvent, options?: { readonly deferredRedelivery: 'caller' }): Promise<AdmissionDecision>
 
   /**
    * Read duty ledger records for a resident within a date range.

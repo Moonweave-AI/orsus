@@ -2,15 +2,23 @@
 
 [English](writing-a-trigger-source.md) | 中文
 
-触发源把外部发生的事情转换为交给 [duty 准入](../subsystems/duty.zh.md)的 `TriggerEvent`。`packages/experimental/duty/src/sources` 中的三个适配器（心跳、webhook 与 space-event）是参考实现。定时触发目前不可用。
+触发源把外部发生的事情转换为交给 [duty 准入](../subsystems/duty.zh.md)的 `TriggerEvent`。`packages/experimental/duty/src/sources` 中的四个适配器（心跳、定时、webhook 与 space-event）是参考实现。
 
 ## 选择接入点
 
 | 发生的事情 | 接入点 | 示例 |
 |---|---|---|
 | 由触发源自己拥有的定时器 | 通过 `ctx.duties.registerSource` 注册的 `TriggerSource` | `createDutyHeartbeatSource` |
+| 持久的 cron 或固定频率计时 | 调用 `ctx.duties.deliver` 的 Host `scheduleDispatch` 所有者 | `registerDutySchedules` |
 | Host 事件 | 在 `start` 中订阅并返回取消订阅函数的 `TriggerSource` | `createDutySpaceEventSource` |
 | 已认证的提供方投递 | 调用 `ctx.duties.deliver` 的受信 webhook 规则 | `createDutyWebhookRule` |
+
+## 配置 duty 定时触发器
+
+1. 按文档挂载 duty 插件及其 Host 前置服务。插件拥有定时注册，并在需要时挂载 Host 调度提供方。
+2. 每个 duty 触发器必须在 `cron` 与 `everyMinutes` 中选择一个，并可设置 `jitterMinutes`（默认 0）。Cron 使用 `timeZone`（默认 UTC）。分钟数必须为整数；间隔必须为正，抖动必须非负。
+3. 通过 `ctx.residents` 创建、修订或归档常驻智能体；duty 插件通过变化订阅刷新定时配置。无效的启动配置会拒绝加载；无效修订会停止调度并记录错误，直到修正。
+4. 使用 duty 包内的定时测试验证重启补发和投递失败。失败投递会保留待处理发生和持久失败元数据，并记录警告；刷新或重启前应先检查准入。 验证静默时段跨重启保留名义发生和持久唤醒时间，且没有 Duty 重试定时器。自定义适配器应向准入传入 `{ deferredRedelivery: 'caller' }`，推迟时返回 `{ retryAt: decision.until.toISOString() }`，对 activated 或 coalesced 结果先等待 Session 刷盘，再确认游标。
 
 ## 事件规则
 

@@ -26,6 +26,11 @@ export type * from './types.ts'
 export { scheduleDomain } from './storage.ts'
 export type { ScheduleTask } from './storage.ts'
 export type { RecurringOccurrence } from './domain.ts'
+export { ScheduleDispatchService, ScheduleDispatchOwnerId } from './dispatch.ts'
+export type {
+  RecurringDispatchOccurrence, RecurringDispatchRegistration, RecurringDispatchRule, RecurringDispatchSource,
+  ScheduleDispatchOccurrenceId,
+} from './dispatch.ts'
 export {
   SCHEDULE_CHANGE_VERSION,
   MIN_EVERY_INTERVAL_SECONDS,
