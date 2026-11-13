@@ -1,0 +1,117 @@
+---
+description: "常驻智能体、圈子与项目的模型花费账本，以及按账户生效的花费速率熔断。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-budget
+
+[English](README.md) | 中文
+
+## 概述
+
+`ctx.budget` 记录常驻 Session 的提供方 token 与费用。一轮同时记入该常驻账户；若已注册归属，也记入其圈子账户和该轮的项目账户。熔断只作用于花费速率超过自身阈值的那一个账户。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+### 何时使用
+
+用它保存常驻模型花费的微美元账本，并查询某一个账户的花费速率熔断是否已触发。日限额与月限额和熔断一起报告，但它们不会触发熔断。
+
+### 最小配置
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-budget'
+  config:
+    breakerWindowMinutes: 15
+```
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `breakerWindowMinutes` | `15` | 与每个账户的 `breakerRate` 比较的模型花费分钟数。小于 1、非整数，或换算成毫秒后不是安全整数时，加载器读取插件即失败。 |
+
+插件需要 `storageDomain`、`residentBindings`、`tokenMeter` 和 `sessionProjections`。先加载常驻插件和 token meter。
+
+### 使用服务
+
+账户和分录上的金额是一美元的百万分之一整数。`tokensIn` 包含未缓存输入、缓存读取和缓存写入。`tokensOut` 是输出 token。
+
+| 方法 | 作用 |
+|---|---|
+| `createAccount({ id, owner, daily, monthly, breakerRate })` | 保存一个账户。`owner.kind` 为 `resident`、`circle`、`project` 或 `global`。每个付款方一个账户。 |
+| `getAccount(id)` / `accountFor(owner)` | 按 id 或付款方读取账户。 |
+| `isTripped(id, at?)` | 熔断窗口内、最近一次人工重置之后的模型花费高于 `breakerRate` 时为 true。 |
+| `state(id, at?)` | 返回该时刻的熔断、日与月花费。 |
+| `reset(id, actor, sessionId, at?)` | 写入 `human-reset` 标记，使更早的花费不再触发熔断。日与月合计仍包含这些花费。`actor` 必须是非空的人类主体，且不会被保存。 |
+| `registerAttribution({ circleOf, projectOf })` | 指出一轮还要由哪个圈子和项目付费。第一个返回非空 ref 的来源生效。 |
+| `recordUsage(usage)` | 记入常驻账户以及已归属的圈子和项目。同一轮会覆盖该轮的行。 |
+| `entries(id)` | 返回该账户的行，从旧到新。 |
+| `drain()` | 等待由 Session 事件开始的花费写入结束。 |
+
+`isTripped` 在 id 不存在时抛出 `BudgetError`，代码为 `BUDGET_ACCOUNT_NOT_FOUND`。没有账户的付款方使 `accountFor` 返回 `undefined`。`recordUsage` 发现某个付款方没有账户时记一条日志，其余付款方仍会入账。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+账户在域 `budget_account`。分录在域 `budget_entry`。一次存储事务不能跨域，所以扣费只写分录。花费超过 `breakerRate` 时不更新账户行。`isTripped` 只累加该账户在窗口内、且严格晚于查询时刻之前最近一条 `human-reset` 的 `model-usage` 行。其他账户的行不进入这个合计。
+
+对于常驻 Session，插件监听 `session/event`。它在 `turn/start` 开始一轮，保留 `assistant/message` 和 `assistant/attempt` 上的提供方 `costUsd`，并在 `turn/end` 读取 token meter 的 `tokenUsage` 投影。入账 token 是自 `turn/start` 以来投影的增量。提示 token 是未缓存输入加上缓存读取和缓存写入。缺少 `costUsd` 时费用按 0 微美元计。同一轮为每个付款账户写一行，键使重复报告覆盖原行。
+
+Duty 准入不会调用本包。要拒绝一次激活，先用 `accountFor` 找出这次激活要记入的每个账户，再调用 `isTripped(account.id)`。返回 true 时以原因 `budget` 丢弃该激活。
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+- [常驻身份](../resident/README.zh.md) 把 Session 绑定到被扣费的常驻智能体。
+- [Token meter](../../llm/token-meter/README.zh.md) 发布本账本读取的 `tokenUsage` 投影。
+- [Duty 准入](../duty/README.zh.md) 是应当拒绝已熔断账户的调用方。
+
+<a id="model-experience"></a>
+## 模型体验
+
+### 记账
+
+#### 模型看到什么
+
+没有提示文本。一轮写入日志之后，本包读取 `assistant/message` 和 `assistant/attempt` 上的提供方 `usage`。
+
+#### Token 影响
+
+Token 数量来自 token meter 的 `tokenUsage` 投影。记账不增加请求 token。
+
+#### KV Cache 影响
+
+本包不追加模型可见消息，因此已有的提示前缀仍可复用。
+
+## 已知限制与延期工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Duty 准入**不会丢弃激活。请调用 `ctx.budget.isTripped(accountId)`，返回 true 时以原因 `budget` 丢弃。用 `ctx.budget.accountFor` 取得 `accountId`。
+- **圈子和项目付款方**只有在 `registerAttribution` 之后才会入账。这个分支没有组织服务，也没有轮次任务上下文可供注册归属。
+- **没有 `costUsd` 的提供方报告**按 0 微美元入账，因此不能触发熔断。熔断比较的是费用微美元，不是 token。
+- **可以保存全局账户。** 模型记账不会记入 `kind: 'global'`。
+- **只有本进程看到过 `turn/start` 的轮次才会入账。** 插件启动时日志里已有的花费不会再追加。
+- **`reset` 不保存人类主体。** 分录没有行动者字段。标记的 reason 是 `human-reset`。
+- **日限额和月限额**显示在 `state` 上。它们不会使 `isTripped` 为 true。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+无。
+
+</details>

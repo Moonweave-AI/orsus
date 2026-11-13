@@ -1,0 +1,27 @@
+/**
+ * Typed failures raised by the budget ledger.
+ * @module @moonweaveai/dsh-experimental-budget/errors
+ */
+
+import { HarnessError } from '@moonweaveai/dsh-llm'
+
+/**
+ * Stable failure codes for the budget ledger.
+ *
+ * - `BUDGET_INPUT_INVALID`: a caller-supplied id, ref, amount, or time is unusable.
+ * - `BUDGET_ACCOUNT_EXISTS`: the id or owner is already stored.
+ * - `BUDGET_ACCOUNT_NOT_FOUND`: the id is not stored.
+ * - `BUDGET_STORE_INVALID`: stored spend is not a safe integer.
+ * - `BUDGET_CLOSED`: the service has stopped.
+ */
+export type BudgetErrorCode =
+  | 'BUDGET_INPUT_INVALID'
+  | 'BUDGET_ACCOUNT_EXISTS'
+  | 'BUDGET_ACCOUNT_NOT_FOUND'
+  | 'BUDGET_STORE_INVALID'
+  | 'BUDGET_CLOSED'
+
+/** Failure raised by budget account and usage operations. */
+export class BudgetError extends HarnessError {
+  declare readonly code: BudgetErrorCode
+}
