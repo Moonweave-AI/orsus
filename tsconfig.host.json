@@ -541,6 +541,7 @@
     { "path": "./packages/experimental/client-ui-org/tsconfig.host.json" },
     { "path": "./packages/experimental/autonomy" },
     { "path": "./packages/experimental/org" },
+    { "path": "./packages/experimental/rituals" },
     { "path": "./packages/experimental/resident-profile-controller" },
     { "path": "./packages/experimental/space-peer-auth/tsconfig.host.json" },
     { "path": "./packages/experimental/inspector-profile" },

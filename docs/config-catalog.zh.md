@@ -1835,6 +1835,47 @@ export interface EpisodeExtractionConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-rituals -->
+<a id="moonweaveaidsh-experimental-rituals"></a>
+
+## `@moonweaveai/dsh-experimental-rituals`
+
+- `inject`: `storageDomain` · `humanInbox` · `duties` · `org` · `residents`
+- `source`: [`packages/experimental/rituals/src/index.ts:46`](../packages/experimental/rituals/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the ritual engine. */
+export interface Config {
+  /** Human principal who receives an alert when a phase could not reach a member. */
+  ownerPrincipal: string
+  /** IANA zone of the template schedules. */
+  defaultTimeZone: string
+  /** Lines each stand-up participant writes. */
+  standupLines: number
+  /** Minutes from a stand-up or sprint occurrence to the facilitator phase. */
+  facilitatorDelayMinutes: number
+  /** Weeks in a sprint. */
+  sprintWeeks: number
+  /** Local `HH:mm` of the daily stand-up on working days. */
+  standupTime: string
+  /** Local `HH:mm` of the Friday weekly review. */
+  weeklyReviewTime: string
+  /** Local `HH:mm` of the monthly review on the first of the month. */
+  monthlyObjectivesTime: string
+  /** Local `HH:mm` of sprint planning on the first Monday of a sprint. */
+  sprintPlanningTime: string
+  /** Local `HH:mm` of sprint review on the last Friday of a sprint. */
+  sprintReviewTime: string
+  /** Local `HH:mm` of the retrospective on the last Friday of a sprint. */
+  retroTime: string
+  /** Minutes a missed occurrence is still run when the engine starts. */
+  catchUpMinutes: number
+  /** Most participants one ritual may have. */
+  maxParticipants: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-rituals -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text -->
 <a id="moonweaveaidsh-experimental-speech-to-text"></a>
 
