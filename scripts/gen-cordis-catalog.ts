@@ -1326,6 +1326,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   TaskBid: 'bid records are owned by packages/experimental/task-market/README.md',
   TaskCallState: 'call states are owned by packages/experimental/task-market/README.md',
   AwardResult: 'award results are owned by packages/experimental/task-market/README.md',
+  BidOutcome: 'bid outcomes are owned by packages/experimental/task-market/README.md',
+  SweepOutcome: 'sweep outcomes are owned by packages/experimental/task-market/README.md',
   CallForProposalsRequest: 'call fields are owned by packages/experimental/task-market/README.md',
   TaskMarketService: 'the task-market service is owned by packages/experimental/task-market/README.md',
   TaskMarketPlugin: 'the task-market plugin is owned by packages/experimental/task-market/README.md',

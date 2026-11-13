@@ -100,8 +100,8 @@ describe('task market', () => {
     await harness.clock.advance(120_000)
     const changed = await harness.market.sweep()
     expect(changed).toHaveLength(1)
-    expect(changed[0]?.state).toBe('expired')
-    expect(changed[0]?.capabilityGap).toBe(true)
+    expect(changed[0]).toMatchObject({ kind: 'expired', call: { state: 'expired' } })
+    expect(changed[0]).toMatchObject({ call: { capabilityGap: true } })
     expect(harness.market.capabilityGaps().map(item => item.id)).toEqual([gap.id])
 
     harness.revisions.set('task-2', 1)
@@ -119,7 +119,7 @@ describe('task market', () => {
     }), 'task-2'))
     await harness.clock.advance(120_000)
     const later = await harness.market.sweep()
-    expect(later.some(item => item.id === staffed.id && item.state === 'awarded')).toBe(true)
+    expect(later.some(item => item.kind === 'awarded' && item.call.id === staffed.id)).toBe(true)
   })
 
   it('rejects unauthorized, duplicate, and unusable calls', async () => {
@@ -229,7 +229,7 @@ describe('task market', () => {
     expect(() => harness.market.calls()).toThrow(TaskMarketClosed)
     await expect(harness.market.observeEnvelope(bidEnvelope(bidderA, JSON.stringify({
       estimateMicros: 1, load: 0, acceptanceRate: 1,
-    })))).resolves.toBeUndefined()
+    })))).resolves.toMatchObject({ recorded: false, reason: 'closed' })
   })
 
   it('expires several due calls in id order and lists equal deadlines by id', async () => {
@@ -249,7 +249,7 @@ describe('task market', () => {
     expect(harness.market.calls().map(item => item.id)).toEqual([first.id, second.id])
     await harness.clock.advance(120_000)
     const changed = await harness.market.sweep()
-    expect(changed.map(item => item.id)).toEqual([first.id, second.id])
+    expect(changed.map(item => item.kind === 'failed' ? item.id : item.call.id)).toEqual([first.id, second.id])
     expect(harness.market.capabilityGaps()).toHaveLength(2)
   })
 
@@ -295,8 +295,8 @@ describe('task market', () => {
     await harness.market.observeEnvelope(bidEnvelope(bidderA, JSON.stringify({
       estimateMicros: 1, load: 0, acceptanceRate: 1, skills: ['a'],
     })))
-    await expect(harness.market.award(coordinator, first.id)).rejects.toThrow('stale')
-    expect(harness.market.call(first.id)?.state).toBe('open')
+    await expect(harness.market.award(coordinator, first.id)).resolves.toMatchObject({ call: { state: 'awarded', taskRevision: 100 } })
+    expect(harness.market.call(first.id)?.state).toBe('awarded')
     expect(harness.sent.map(item => item.act)).toContain('award')
   })
 

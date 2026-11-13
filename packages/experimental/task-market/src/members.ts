@@ -4,7 +4,7 @@
  */
 
 import type { BusDirectory } from '@moonweaveai/dsh-experimental-agent-bus'
-import type { OrgService } from '@moonweaveai/dsh-experimental-org'
+import type { CircleId, OrgService } from '@moonweaveai/dsh-experimental-org'
 import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 
 /**
@@ -32,26 +32,34 @@ function memberKey(member: MemberRef): string {
 }
 
 /**
+ * Members with an open assignment in any role of the circle, each once.
+ * @param org - organization registry.
+ * @param circleId - circle to expand.
+ * @returns current members in role order.
+ */
+export function currentMembers(org: OrgService, circleId: CircleId): MemberRef[] {
+  const seen = new Set<string>()
+  const members: MemberRef[] = []
+  for (const role of org.roles(circleId)) {
+    for (const assignment of org.assignments(role.id)) {
+      if (assignment.until !== undefined) continue
+      const key = memberKey(assignment.member)
+      if (seen.has(key)) continue
+      seen.add(key)
+      members.push(assignment.member)
+    }
+  }
+  return members
+}
+
+/**
  * Expand current circle assignments for bus `cfp` delivery.
  * @param org - organization registry.
  * @returns a directory the bus can register.
  */
 export function orgBusDirectory(org: OrgService): BusDirectory {
   return {
-    members: async (circleId) => {
-      const seen = new Set<string>()
-      const members: MemberRef[] = []
-      for (const role of org.roles(circleId)) {
-        for (const assignment of org.assignments(role.id)) {
-          if (assignment.until !== undefined) continue
-          const key = memberKey(assignment.member)
-          if (seen.has(key)) continue
-          seen.add(key)
-          members.push(assignment.member)
-        }
-      }
-      return members
-    },
+    members: async circleId => currentMembers(org, circleId),
     coordinatorOf: async () => undefined,
     owner: async () => undefined,
   }

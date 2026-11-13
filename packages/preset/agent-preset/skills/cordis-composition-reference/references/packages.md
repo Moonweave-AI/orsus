@@ -225,6 +225,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-space-peer-auth` | no | Space-authenticated Connection peers for resident profile RPCs |
 | `@moonweaveai/dsh-experimental-speech-to-text` | yes | Experimental speech recognition with independently selectable providers |
 | `@moonweaveai/dsh-experimental-speech-to-text-sensevoice` | yes | Local SenseVoice ONNX transcription with a managed sherpa-onnx process |
+| `@moonweaveai/dsh-experimental-task-market` | yes | Task market: calls for proposals, bids, and compare-and-set awards on project-graph tasks |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | no | Model tools that send, read, and list agent-bus threads for the calling resident |
 | `@moonweaveai/dsh-experimental-tool-agent-team` | yes | Scoped model-facing Agent Teams tools over ctx.agentTeams |
 | `@moonweaveai/dsh-experimental-tool-memory` | yes | Experimental model tools memory_recall, memory_remember, and memory_request_forget over a resident's ctx.memory |

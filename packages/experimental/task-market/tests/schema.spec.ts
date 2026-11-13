@@ -25,6 +25,8 @@ describe('task-call schema', () => {
     expect(parsed.id).toBe('call-1')
     expect(parsed.circleId).toBe('circle-1')
     expect(parsed.awardee).toBe('r1')
+    expect(taskCallSchema.parse({ ...stored, coordinator: { kind: 'human', principal: 'ada' } }).coordinator)
+      .toEqual({ kind: 'human', principal: 'ada' })
   })
 
   it('rejects out-of-range rates, zero revisions, and unknown states', () => {
@@ -33,8 +35,17 @@ describe('task-call schema', () => {
     expect(() => taskCallSchema.parse({ ...stored, bids: [{ ...stored.bids[0], load: 2 }] })).toThrow()
   })
 
+  it('requires a failure reason exactly for failed calls', () => {
+    const failure = { code: 'revision-conflict', detail: 'Inspect owner before retrying.' }
+    expect(taskCallSchema.parse({ ...stored, state: 'failed', failure }).failure).toEqual(failure)
+    expect(() => taskCallSchema.parse({ ...stored, state: 'failed' })).toThrow(/failure/)
+    expect(() => taskCallSchema.parse({ ...stored, failure })).toThrow(/failure/)
+  })
+
   it('accepts a bid payload with optional fields omitted', () => {
     expect(bidPayloadSchema.parse({ estimateMicros: 1, load: 0, acceptanceRate: 1 }).skills).toBeUndefined()
     expect(() => bidPayloadSchema.parse({ estimateMicros: -1, load: 0, acceptanceRate: 1 })).toThrow()
+    expect(() => bidPayloadSchema.parse({ estimateMicros: 0, load: 0, acceptanceRate: 1 })).toThrow()
+    expect(() => taskCallSchema.parse({ ...stored, bids: [{ ...stored.bids[0], estimateMicros: 0 }] })).toThrow()
   })
 })

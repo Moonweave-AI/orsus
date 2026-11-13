@@ -1919,7 +1919,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-task-market`
 
 - `inject`: `storageDomain` · `org` · `agentBus` · `projectGraph` · `tools` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/task-market/src/index.ts:47`](../packages/experimental/task-market/src/index.ts)
+- `source`: [`packages/experimental/task-market/src/index.ts:46`](../packages/experimental/task-market/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the task market. The award floor is a protocol constant, not a tunable. */

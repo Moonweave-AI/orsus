@@ -8,20 +8,21 @@ import { CircleId, type OrgService } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import type ProjectGraph from '@moonweaveai/dsh-project-graph'
+import { ProjectGraphError } from '@moonweaveai/dsh-project-graph'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
-import { assertNever } from '@moonweaveai/dsh-util-values'
 import {
   TaskMarketCallNotFound, TaskMarketCallNotOpen, TaskMarketCallOpen, TaskMarketClosed, TaskMarketInvalid,
-  TaskMarketNoBids, TaskMarketNotCoordinator,
+  TaskMarketNoBids, TaskMarketNotCoordinator, TaskMarketCallFailed,
 } from './errors.ts'
-import { ownerPrincipalOf, sameMember } from './members.ts'
-import { bidPayloadSchema } from './schema.ts'
+import { currentMembers, ownerPrincipalOf, sameMember } from './members.ts'
+import { BID_FORMAT, bidPayloadSchema } from './schema.ts'
 import type { taskCallDomainSpec } from './schema.ts'
-import { pickAwardee, scoreBids, skillMatch } from './score.ts'
+import { pickAwardee, scoreBids, skillMatch, type ScoredBid } from './score.ts'
 import {
   TaskCallId,
-  type AwardResult, type CallForProposalsRequest, type TaskBid, type TaskCall, type TaskMarketService,
+  type AwardResult, type BidOutcome, type CallForProposalsRequest, type SweepOutcome,
+  type TaskBid, type TaskCall, type TaskCallFailure, type TaskMarketService,
 } from './types.ts'
 
 /** Open `task_call` domain. The caller closes it after {@link TaskMarket.close}. */
@@ -59,11 +60,11 @@ export class TaskMarket implements TaskMarketService {
   ) {}
 
   /**
-   * Record a `bid` envelope against an open call. Invalid payloads are ignored so bus delivery still succeeds.
+   * Record a bid or return an actionable rejection reason without rejecting bus delivery.
    * @param envelope - delivered envelope.
-   * @returns after the bid is stored or skipped.
+   * @returns whether the bid was stored, or why it was ignored.
    */
-  observeEnvelope(envelope: BusEnvelope): Promise<void> {
+  observeEnvelope(envelope: BusEnvelope): Promise<BidOutcome> {
     const work = this.serial(() => this.recordBid(envelope))
     this.pending.add(work)
     void work.then(() => this.pending.delete(work), () => this.pending.delete(work))
@@ -92,8 +93,10 @@ export class TaskMarket implements TaskMarketService {
       if (!Number.isFinite(deadline) || deadline <= this.options.clock.now().getTime()) {
         throw new TaskMarketInvalid('deadline must be in the future')
       }
-      for (const [, row] of this.domain.table('records').entries()) {
-        if (row.taskRef === taskRef && row.state === 'open') throw new TaskMarketCallOpen(taskRef)
+      for (const [, row] of [...this.domain.table('records').entries()]) {
+        if (row.taskRef !== taskRef || row.state !== 'open') continue
+        if (row.deadline > this.options.clock.now().getTime()) throw new TaskMarketCallOpen(taskRef)
+        await this.resolveDue(row)
       }
       const taskRevision = this.options.projectGraph.taskRevision(request.access, taskRef)
       const threadId = request.threadId === undefined
@@ -123,16 +126,20 @@ export class TaskMarket implements TaskMarketService {
       await this.domain.transaction((tx) => {
         tx.table('records').put(id, call)
       })
-      await this.options.bus.send(actor, {
-        to: { kind: 'circle', id: CircleId(request.circleId) },
-        act: 'cfp',
-        content: JSON.stringify({
-          id, taskRef, skills, deadline: request.deadline.toISOString(), criteria,
-        }),
-        refs: [{ kind: 'task', id: taskRef }],
-        deadline: request.deadline.toISOString(),
-        threadId,
-      })
+      try {
+        await this.options.bus.send(actor, {
+          to: { kind: 'circle', id: CircleId(request.circleId) },
+          act: 'cfp',
+          content: JSON.stringify({
+            id, taskRef, skills, deadline: request.deadline.toISOString(), criteria, bidFormat: BID_FORMAT,
+          }),
+          refs: [{ kind: 'task', id: taskRef }],
+          deadline: request.deadline.toISOString(),
+          threadId,
+        })
+      } catch (error) {
+        throw await this.fail(call, { code: 'cfp-send-failed', detail: 'CFP delivery failed. Inspect the thread before posting a new call.' }, error)
+      }
       return structuredClone(call)
     })
   }
@@ -143,29 +150,41 @@ export class TaskMarket implements TaskMarketService {
   }
 
   /** @inheritDoc */
-  sweep(): Promise<readonly TaskCall[]> {
+  sweep(): Promise<readonly SweepOutcome[]> {
     return this.serial(async () => {
       this.assertOpen()
       const now = this.options.clock.now().getTime()
-      const changed: TaskCall[] = []
+      const outcomes: SweepOutcome[] = []
       const due = [...this.domain.table('records').entries()]
         .map(([, row]) => row)
         .filter(row => row.state === 'open' && row.deadline <= now)
         .sort((left, right) => left.id.localeCompare(right.id))
       for (const row of due) {
-        if (row.bids.length === 0) {
-          const expired: TaskCall = { ...row, state: 'expired', capabilityGap: true }
-          await this.domain.transaction((tx) => {
-            tx.table('records').put(row.id, expired)
-          })
-          changed.push(structuredClone(expired))
-          continue
+        try {
+          outcomes.push(await this.resolveDue(row))
+        } catch (error) {
+          let reason: TaskCallFailure = error instanceof TaskMarketCallFailed ? error.failure
+            : { code: 'unexpected', detail: 'Call resolution failed. Inspect the call and task owner before retrying.' }
+          let failed: TaskCall | undefined
+          try {
+            const stored = this.requireCall(row.id)
+            if (stored.state !== 'failed') await this.fail(stored, reason, error)
+            failed = this.call(row.id)
+          } catch (failure) {
+            reason = { ...reason, detail: `${reason.detail} Failure recording also failed (${errorDetail(failure)}); stored state is unconfirmed. Ask the host to repair storage before retrying.` }
+          }
+          outcomes.push({ kind: 'failed', id: row.id, taskRef: row.taskRef, reason, call: failed })
         }
-        const awarded = await this.awardOpen(row.coordinator, row.id)
-        changed.push(awarded.call)
       }
-      return changed
+      return outcomes
     })
+  }
+
+  private async resolveDue(row: TaskCall): Promise<SweepOutcome> {
+    if (row.bids.length > 0) return { kind: 'awarded', ...await this.awardOpen(row.coordinator, row.id) }
+    const expired: TaskCall = { ...row, state: 'expired', capabilityGap: true }
+    await this.domain.transaction((tx) => { tx.table('records').put(row.id, expired) })
+    return { kind: 'expired', call: structuredClone(expired) }
   }
 
   /** @inheritDoc */
@@ -192,86 +211,110 @@ export class TaskMarket implements TaskMarketService {
     const current = this.requireCall(id)
     if (current.state !== 'open') throw new TaskMarketCallNotOpen(id, current.state)
     if (!sameMember(actor, current.coordinator)) throw new TaskMarketNotCoordinator()
+    try {
+      this.assertCoordinator(actor, current.circleId)
+    } catch (error) {
+      throw await this.fail(current, { code: 'not-coordinator',
+        detail: 'The stored coordinator is no longer authorized. Ask the current circle coordinator to post a new call.' }, error)
+    }
     if (current.bids.length === 0) throw new TaskMarketNoBids(id)
-    const extras = new Map<ResidentId, readonly string[]>()
-    for (const bid of current.bids) {
-      const resident = this.options.residents.get(bid.resident)
-      extras.set(bid.resident, resident?.charter.accountabilities ?? [])
+    let revision: number
+    let winner: ScoredBid | undefined
+    try {
+      const extras = new Map<ResidentId, readonly string[]>()
+      for (const bid of current.bids) {
+        const resident = this.options.residents.get(bid.resident)
+        extras.set(bid.resident, resident?.charter.accountabilities ?? [])
+      }
+      winner = pickAwardee(scoreBids(current.skills, current.bids, extras))
+      /* v8 ignore next -- scoreBids preserves nonempty bids */
+      if (winner === undefined) throw new TaskMarketNoBids(id)
+      const access = { spaceId: current.spaceId, projectId: current.projectId, actorId: current.actorId }
+      const ownerPrincipalId = ownerPrincipalOf(winner.bid.resident)
+      const claim = () => this.options.projectGraph.setTaskOwner(access, {
+        taskPageId: current.taskRef,
+        expectedRevision: this.options.projectGraph.taskRevision(access, current.taskRef),
+        ownerPrincipalId,
+      })
+      try {
+        revision = await claim()
+      } catch (error) {
+        if (!(error instanceof ProjectGraphError) || error.code !== 'REVISION_CONFLICT') throw error
+        revision = await claim()
+      }
+    } catch (error) {
+      const code = error instanceof ProjectGraphError && error.code === 'REVISION_CONFLICT' ? 'revision-conflict' : 'task-write-failed'
+      throw await this.fail(current, {
+        code, detail: 'Ownership was not confirmed. Inspect the task owner and current coordinator before posting a new call.',
+      }, error)
     }
-    const winner = pickAwardee(scoreBids(current.skills, current.bids, extras))
-    /* v8 ignore next -- scoreBids keeps every bid, and an empty list already threw */
-    if (winner === undefined) throw new TaskMarketNoBids(id)
+    const awarded: TaskCall = { ...current, state: 'awarded', awardee: winner.bid.resident, taskRevision: revision }
+    try {
+      await this.domain.transaction((tx) => { tx.table('records').put(id, awarded) })
+    } catch (error) {
+      throw await this.fail(current, { code: 'task-write-failed',
+        detail: 'Owner assigned, but award recording failed. Inspect the task owner and repair storage before posting a new call.' }, error)
+    }
     const recipient: MemberRef = { kind: 'agent', resident: winner.bid.resident }
-    await this.options.bus.send(actor, {
-      to: recipient,
-      act: 'award',
-      content: JSON.stringify({ id, taskRef: current.taskRef, awardee: winner.bid.resident, score: winner.score }),
-      refs: [{ kind: 'task', id: current.taskRef }],
-      threadId: ThreadId(current.threadId),
-    })
-    await this.options.bus.send(actor, {
-      to: recipient,
-      act: 'handoff',
-      content: JSON.stringify({ id, taskRef: current.taskRef, owner: winner.bid.resident, criteria: current.criteria }),
-      refs: [{ kind: 'task', id: current.taskRef }],
-      threadId: ThreadId(current.threadId),
-    })
-    const access = {
-      spaceId: current.spaceId,
-      projectId: current.projectId,
-      actorId: current.actorId,
+    try {
+      await this.options.bus.send(actor, {
+        to: recipient, act: 'award',
+        content: JSON.stringify({ id, taskRef: current.taskRef, awardee: winner.bid.resident, score: winner.score }),
+        refs: [{ kind: 'task', id: current.taskRef }], threadId: ThreadId(current.threadId),
+      })
+      await this.options.bus.send(actor, {
+        to: recipient, act: 'handoff',
+        content: JSON.stringify({ id, taskRef: current.taskRef, owner: winner.bid.resident, criteria: current.criteria }),
+        refs: [{ kind: 'task', id: current.taskRef }], threadId: ThreadId(current.threadId),
+      })
+    } catch (error) {
+      return { call: structuredClone(awarded), score: winner.score,
+        notificationFailure: `Owner assigned; notification delivery is unconfirmed (${errorDetail(error)}). Inspect the thread and contact the awardee; do not award again.` }
     }
-    const revision = await this.options.projectGraph.setTaskOwner(access, {
-      taskPageId: current.taskRef,
-      expectedRevision: current.taskRevision,
-      ownerPrincipalId: ownerPrincipalOf(winner.bid.resident),
-    })
-    const awarded: TaskCall = {
-      ...current,
-      state: 'awarded',
-      awardee: winner.bid.resident,
-      taskRevision: revision,
-    }
-    await this.domain.transaction((tx) => {
-      tx.table('records').put(id, awarded)
-    })
     return { call: structuredClone(awarded), score: winner.score }
   }
 
-  private async recordBid(envelope: BusEnvelope): Promise<void> {
-    if (this.closed || envelope.act !== 'bid' || envelope.from.kind !== 'agent') return
+  private async fail(call: TaskCall, failure: TaskCallFailure, cause: unknown): Promise<TaskMarketCallFailed> {
+    try {
+      await this.domain.transaction((tx) => { tx.table('records').put(call.id, { ...call, state: 'failed', failure }) })
+    } catch (error) {
+      throw new TaskMarketCallFailed(call.id, { ...failure,
+        detail: `${failure.detail} Failed state could not be saved; repair storage and inspect the task owner before retrying.` },
+      { cause: new AggregateError([cause, error], 'Call operation and failure recording both failed.') }, false)
+    }
+    return new TaskMarketCallFailed(call.id, failure, { cause })
+  }
+
+  private async recordBid(envelope: BusEnvelope): Promise<BidOutcome> {
+    if (this.closed) return ignored('closed', 'Market closed; ask the host to restart it.')
+    if (envelope.act !== 'bid' || envelope.from.kind !== 'agent') return ignored('not-a-bid', 'Use act=bid from a resident agent.')
     const bidder = envelope.from.resident
     const taskRef = envelope.refs.find(ref => ref.kind === 'task')?.id
-    const payload = parseBid(envelope.content)
-    if (payload === undefined) return
-    const now = this.options.clock.now().getTime()
+    if (taskRef === undefined) return ignored('missing-task-ref', 'Add refs: [{kind:"task",id:"<taskRef>"}].')
+    const parsed = parseBid(envelope.content)
+    if (!parsed.success) return parsed.outcome
+    const payload = parsed.payload
+    const target = [...this.domain.table('records').entries()].map(([, row]) => row)
+      .find(row => row.state === 'open' && row.taskRef === taskRef)
+    if (target === undefined) return ignored('no-open-call', 'Ask the coordinator for an open call for this task.')
+    if (envelope.threadId !== target.threadId) return ignored('wrong-thread', `Reply on thread ${target.threadId}.`)
+    if (!currentMembers(this.options.org, target.circleId).some(member => sameMember(member, envelope.from))) {
+      return ignored('not-in-circle', 'Join a current role in the call circle before bidding.')
+    }
+    if (target.deadline <= this.options.clock.now().getTime()) return ignored('late', 'The deadline passed; ask for a new call.')
     const extra = this.options.residents.get(bidder)?.charter.accountabilities ?? []
+    const offered = [...payload.skills ?? [], ...extra]
+    if (target.skills.length > 0 && skillMatch(target.skills, offered) === 0) {
+      return ignored('no-skill-match', `Offer at least one required skill: ${target.skills.join(', ')}.`)
+    }
+    const bid: TaskBid = {
+      resident: bidder, estimateMicros: payload.estimateMicros, load: payload.load,
+      acceptanceRate: payload.acceptanceRate, skills: payload.skills ?? [], history: payload.history ?? '', at: envelope.createdAt,
+    }
     await this.domain.transaction((tx) => {
-      const table = tx.table('records')
-      let target: TaskCall | undefined
-      for (const [, row] of table.entries()) {
-        if (row.state !== 'open') continue
-        if (taskRef !== undefined && row.taskRef === taskRef) {
-          target = row
-          break
-        }
-      }
-      if (target === undefined) return
-      if (target.deadline <= now) return
-      const offered = [...payload.skills ?? [], ...extra]
-      if (target.skills.length > 0 && skillMatch(target.skills, offered) === 0) return
-      const bid: TaskBid = {
-        resident: bidder,
-        estimateMicros: payload.estimateMicros,
-        load: payload.load,
-        acceptanceRate: payload.acceptanceRate,
-        skills: payload.skills ?? [],
-        history: payload.history ?? '',
-        at: envelope.createdAt,
-      }
-      const bids = [...target.bids.filter(item => item.resident !== bidder), bid]
-      table.put(target.id, { ...target, bids })
+      tx.table('records').put(target.id, { ...target, bids: [...target.bids.filter(item => item.resident !== bidder), bid] })
     })
+    return { recorded: true, callId: target.id }
   }
 
   private requireCall(id: TaskCallId): TaskCall {
@@ -315,30 +358,24 @@ function labels(values: readonly string[], field: string): string[] {
   return result
 }
 
-function parseBid(content: string): ReturnType<typeof bidPayloadSchema.parse> | undefined {
+function parseBid(content: string):
+  | { success: true; payload: ReturnType<typeof bidPayloadSchema.parse> }
+  | { success: false; outcome: BidOutcome } {
+  let value: unknown
   try {
-    const value: unknown = JSON.parse(content)
-    return bidPayloadSchema.parse(value)
+    value = JSON.parse(content)
   } catch (error) {
-    // Non-JSON or schema-invalid bid text is dropped; the bus still delivered the envelope.
-    void error
-    return undefined
+    return { success: false, outcome: ignored('malformed-json', `Send a JSON object (${errorDetail(error)}). ${BID_FORMAT}`) }
   }
+  const parsed = bidPayloadSchema.safeParse(value)
+  if (!parsed.success) return { success: false, outcome: ignored('invalid-bid', `${parsed.error.message}. ${BID_FORMAT}`) }
+  return { success: true, payload: parsed.data }
 }
 
-/**
- * Exhaustiveness helper retained so a later call-state branch cannot drop a tag.
- * @param state - stored call state.
- * @returns never when the union is closed.
- */
-export function assertCallState(state: TaskCall['state']): 'open' | 'awarded' | 'expired' {
-  switch (state) {
-    case 'open':
-    case 'awarded':
-    case 'expired':
-      return state
-    /* v8 ignore next -- TaskCallState is a closed union */
-    default:
-      return assertNever(state)
-  }
+function ignored(reason: Extract<BidOutcome, { recorded: false }>['reason'], detail: string): BidOutcome {
+  return { recorded: false, reason, detail }
+}
+
+function errorDetail(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

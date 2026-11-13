@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-experimental-task-market/errors
  */
 
-import type { TaskCallId } from './types.ts'
+import type { TaskCallFailure, TaskCallId } from './types.ts'
 
 /** Base of every failure the task market raises. Switch on `code`. */
 export abstract class TaskMarketError extends Error {
@@ -88,5 +88,39 @@ export class TaskMarketCallOpen extends TaskMarketError {
   /** @param taskRef - task that already has an open call. */
   constructor(readonly taskRef: string) {
     super(`Task '${taskRef}' already has an open call for proposals.`)
+  }
+}
+
+/** A call operation failed. Inspect `recorded` before trusting the stored state or retrying. */
+export class TaskMarketCallFailed extends TaskMarketError {
+  readonly code = 'call-failed'
+
+  /**
+   * @param id - the failed call.
+   * @param failure - failure reason.
+   * @param options - underlying cause.
+   * @param recorded - whether the failed state was persisted. False requires storage repair before retry.
+   */
+  constructor(readonly id: TaskCallId, readonly failure: TaskCallFailure, options?: ErrorOptions, readonly recorded = true) {
+    super(`Task call '${id}' failed (${failure.code}): ${failure.detail}`, options)
+  }
+}
+
+/** A market tool ran without the calling Agent. */
+export class TaskMarketNoAgent extends TaskMarketError {
+  readonly code = 'no-agent'
+
+  /** @param tool - tool that needs a calling Agent. */
+  constructor(readonly tool: string) {
+    super(`${tool} requires a calling Agent.`)
+  }
+}
+
+/** The calling Session is not bound to a resident. */
+export class TaskMarketNotResident extends TaskMarketError {
+  readonly code = 'not-resident'
+
+  constructor() {
+    super('This session does not belong to a resident, so it cannot use the task market.')
   }
 }

@@ -4429,30 +4429,36 @@ Task market: coordinators post calls, the bus records bids, and award claims the
  * @param actor - coordinator posting the call.
  * @param request - task, circle, skills, deadline, and graph access.
  * @returns the stored open call.
+ * @throws TaskMarketCallFailed when CFP delivery fails. Inspect `recorded`; false means failure storage is unconfirmed.
  */
 callForProposals(actor: MemberRef, request: CallForProposalsRequest): Promise<TaskCall>
 
 /**
- * Record a `bid` envelope against an open call. Invalid payloads are ignored.
+ * Record a `bid` envelope against an open call. An envelope that cannot be a bid is ignored with a reason.
+ * A bid must cite the task, arrive on the call's thread from a current circle member before the deadline, and match a skill.
  * @param envelope - delivered envelope.
- * @returns after the bid is stored or skipped.
+ * @returns whether the bid was stored, or why it was ignored.
  */
-observeEnvelope(envelope: BusEnvelope): Promise<void>
+observeEnvelope(envelope: BusEnvelope): Promise<BidOutcome>
 
 /**
- * Award the highest-scoring bid, send `award` and `handoff`, then compare-and-set the task owner.
- * Ties choose the lower load. The actor must be the stored coordinator.
+ * Award the highest-scoring bid: compare-and-set the task owner against a freshly read revision, then send
+ * `award` and `handoff`. A conflict is retried once with a newer revision; a second conflict marks the call `failed`.
+ * Ties choose the lower load. The actor must be both the stored coordinator and the circle's current coordinator.
  * @param actor - coordinator awarding the call.
  * @param id - open call.
- * @returns the awarded call and winning score.
+ * @returns the awarded call and winning score, with notificationFailure when ownership committed but delivery is unconfirmed.
+ * @throws TaskMarketCallFailed when owner assignment or award storage fails. Inspect `recorded` and the failure detail before retrying.
  */
 award(actor: MemberRef, id: TaskCallId): Promise<AwardResult>
 
 /**
- * Expire due open calls. Calls with bids are awarded; calls with none record a capability gap.
- * @returns calls that changed state.
+ * Resolve due open calls. Calls with bids are awarded; calls with none expire with a capability gap; a call
+ * that cannot be awarded is stored as `failed`. One call's failure never stops the others.
+ * A host scheduler must call this; the market has no timer.
+ * @returns one outcome per due call, in call-id order.
  */
-sweep(): Promise<readonly TaskCall[]>
+sweep(): Promise<readonly SweepOutcome[]>
 
 /**
  * Read one call.

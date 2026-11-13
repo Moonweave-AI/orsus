@@ -27,7 +27,6 @@ export * from './score.ts'
 export * from './members.ts'
 export { TaskMarket } from './service.ts'
 export type { TaskCallDomain, TaskMarketOptions } from './service.ts'
-export { assertCallState } from './service.ts'
 export { createMarketTools, AWARD_OUTPUT, AWARD_PARAMETERS, CALL_OUTPUT, CALL_PARAMETERS } from './tools.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -129,8 +128,13 @@ async function start(ctx: Context, options: TaskMarketPluginOptions): Promise<vo
     ctx.effect(function* () {
       yield ctx.agentBus.registerDirectory(orgBusDirectory(ctx.org))
       yield ctx.agentBus.onEnvelope((envelope) => {
-        /* v8 ignore next -- bid write failures must not reject bus delivery */
-        void market.observeEnvelope(envelope).then(() => undefined, () => undefined)
+        void market.observeEnvelope(envelope).then((outcome) => {
+          if (!outcome.recorded && envelope.act === 'bid') {
+            ctx.logger.warn('Task-market bid ignored', { envelopeId: envelope.id, ...outcome })
+          }
+        }, (error) => {
+          ctx.logger.error('Task-market bid recording failed; inspect the call before resending the bid.', error)
+        })
       })
       for (const tool of createMarketTools({ market, bindings: ctx.residentBindings })) {
         yield ctx.tools.register(tool)

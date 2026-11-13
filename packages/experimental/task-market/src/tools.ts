@@ -3,11 +3,14 @@
  * @module @moonweaveai/dsh-experimental-task-market/tools
  */
 
+import { z } from 'zod'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
 import { type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import { TaskMarketInvalid, TaskMarketNoAgent, TaskMarketNotResident } from './errors.ts'
+import { BID_FORMAT } from './schema.ts'
 import { TaskCallId, type TaskMarketService } from './types.ts'
 
 /** Services the tool calls. */
@@ -39,10 +42,10 @@ export const CALL_PARAMETERS = {
   skills: {
     type: 'array',
     required: true,
-    description: 'Skill tags bidders should match.',
+    description: 'Array of unique nonempty skill strings, for example ["typescript"]. Empty array accepts any skills.',
     items: { type: 'string' },
   },
-  deadline: { type: 'string', required: true, description: 'ISO instant after which the call expires.' },
+  deadline: { type: 'string', required: true, description: 'Future ISO 8601 UTC instant, for example 2026-12-01T00:00:00.000Z.' },
   criteria: { type: 'string', required: true, description: 'Acceptance criteria posted with the call.' },
   spaceId: { type: 'string', required: true, description: 'Space that owns the task.' },
   projectId: { type: 'string', required: true, description: 'Project that contains the task.' },
@@ -65,6 +68,7 @@ export const AWARD_OUTPUT = {
     state: { type: 'string', required: true },
     awardee: { type: 'string', required: true },
     score: { type: 'number' },
+    notificationFailure: { type: 'string' },
   },
 } as const
 
@@ -82,14 +86,14 @@ export const CALL_OUTPUT = {
 } as const
 
 function agentOf(exec: ToolRunContext, tool: string): Agent {
-  if (exec.agent === undefined) throw new Error(`${tool} requires a calling Agent.`)
+  if (exec.agent === undefined) throw new TaskMarketNoAgent(tool)
   return exec.agent
 }
 
 function residentOf(deps: MarketToolDeps, agent: Agent): MemberRef & { kind: 'agent' } {
   const resident = deps.bindings.boundResidentId(agent.session.id)
   if (resident === undefined) {
-    throw new Error('This session does not belong to a resident, so it cannot use the task market.')
+    throw new TaskMarketNotResident()
   }
   return { kind: 'agent', resident }
 }
@@ -102,7 +106,7 @@ function residentOf(deps: MarketToolDeps, agent: Agent): MemberRef & { kind: 'ag
 export function createMarketTools(deps: MarketToolDeps): ToolDefinition[] {
   const call = defineTool({
     name: 'call_for_proposals',
-    description: 'Post a call for proposals on a task to a circle. Only that circle\'s coordinator may call this. Residents bid with bus_send act=bid.',
+    description: 'Post a call for proposals on a task to a circle. Only that circle\'s coordinator may call this. ' + BID_FORMAT,
     parameters: CALL_PARAMETERS,
     output: {
       schema: CALL_OUTPUT,
@@ -114,7 +118,7 @@ export function createMarketTools(deps: MarketToolDeps): ToolDefinition[] {
       exec.signal.throwIfAborted()
       const actor = residentOf(deps, agent)
       const deadline = new Date(args.deadline)
-      if (Number.isNaN(deadline.getTime())) throw new Error('deadline must be an ISO instant.')
+      if (!z.iso.datetime().safeParse(args.deadline).success) throw new TaskMarketInvalid('deadline must be an ISO 8601 UTC instant')
       const stored = await deps.market.callForProposals(actor, {
         taskRef: args.taskRef,
         circleId: CircleId(args.circleId),
@@ -142,7 +146,7 @@ export function createMarketTools(deps: MarketToolDeps): ToolDefinition[] {
   })
   const award = defineTool({
     name: 'award',
-    description: 'Award an open call to the highest-scoring bid. Only the stored coordinator may call this. Sends award and handoff, then compare-and-set the single task owner.',
+    description: 'Assign the task owner to the highest-scoring bid, then send award and handoff. You must be the stored and current circle coordinator. Next, monitor delivery and request work against the call criteria. no-bids: wait for bids; not-coordinator: ask the current coordinator; call-not-found: check callId; call-not-open: inspect the completed call; call-failed: ownership is unconfirmed, inspect the task owner and failure reason before opening another call; closed: ask the host to restart the market; no-agent or not-resident: use a resident-bound Session. notificationFailure means ownership succeeded but delivery is unconfirmed: inspect the thread and contact the awardee without awarding again.',
     parameters: AWARD_PARAMETERS,
     output: {
       schema: AWARD_OUTPUT,
@@ -160,6 +164,7 @@ export function createMarketTools(deps: MarketToolDeps): ToolDefinition[] {
         state: result.call.state,
         awardee: result.call.awardee ?? '',
         ...(result.score === undefined ? {} : { score: result.score }),
+        ...(result.notificationFailure === undefined ? {} : { notificationFailure: result.notificationFailure }),
       }
     },
     presentCall: args => ({ card: 'generic', kind: 'execute', title: 'Award call', rawInput: args.callId }),

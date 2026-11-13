@@ -41,19 +41,19 @@ kind: "package-reference"
 
 | 成员 | 作用 |
 |---|---|
-| `callForProposals(actor, request)` | 保存开放招标，并向圈子发送 `cfp` 信封。`actor` 必须是 `org.coordinatorOf(circleId)`。每个任务同时只能有一个开放招标。 |
-| `award(actor, id)` | 选取中标投标，发送 `award` 与 `handoff`，再按发布时保存的任务协议修订比较并交换写入 `ownerPrincipalId`。协调者还会得到 `award` 工具。 |
-| `sweep()` | 到期开放招标。有投标的按所存协调者中标；没有投标的变为 `expired` 并带 `capabilityGap: true`。 |
+| `callForProposals(actor, request)` | 保存开放招标，并发送带投标说明的 `cfp` 信封。`actor` 必须是 `org.coordinatorOf(circleId)`。每个任务最多有一个未到期的开放招标；新请求会先处理已到期的前序招标。CFP 投递失败将招标标记为 `failed`。 |
+| `award(actor, id)` | 选取中标投标，按最新任务协议修订比较并交换写入 `ownerPrincipalId`，修订冲突重试一次。保存中标记录后发送 `award` 与 `handoff`。调用者必须同时是所存协调者和圈子当前协调者。 |
+| `sweep()` | 按招标 ID 顺序，为每个到期招标返回带类型的 `awarded`、`expired` 或 `failed` 结果。有投标的进行中标；没有投标的到期并带 `capabilityGap: true`。一个招标失败不会跳过后续招标。 |
 | `call` / `calls` / `capabilityGaps` | 读取已存招标。缺口记录供 P4 劳动力包使用。 |
 
-投标信封必须是 JSON `{ estimateMicros, load, acceptanceRate, skills?, history? }`，其中 `load` 与 `acceptanceRate` 位于 `[0, 1]`，并引用该任务。同一常驻成员的后一次投标替换前一次。截止后的投标，或对非空技能列表技能匹配为 0 的投标，会被忽略。`cfp` 信封发给圈子；匹配的技能标签决定谁可以投标。
+投标必须来自圈子当前成员，位于 CFP 线程中，带 `act: "bid"`、`refs: [{"kind":"task","id":"<taskRef>"}]`，JSON 内容示例为 `{"estimateMicros":100,"load":0.25,"acceptanceRate":0.9,"skills":["typescript"],"history":"Previous accepted work"}`。`estimateMicros` 必须是严格正整数；`load` 和 `acceptanceRate` 必须位于 `[0, 1]`。`skills`（非空字符串标签）和 `history`（字符串）可省略。同一常驻成员的后一次投标替换前一次。对于无效 JSON、无效字段、缺少任务引用、错误线程、非成员、迟到投标，以及与非空招标技能零匹配的投标，`observeEnvelope` 返回可操作的拒绝原因；插件会记录被拒投标。工具截止时间使用 ISO 8601 UTC，例如 `2026-12-01T00:00:00.000Z`。
 
 `ctx.projectGraph.setTaskOwner` 是比较并交换写入。`ctx.projectGraph.independentAcceptance` / `assertIndependentReviewer` 拒绝撰写过候选、当前拥有任务、或担任执行人的验收者。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-招标存放在域 `task_call` 的 `records` 表。一次事务不离开该域。中标先发送 `award` 与 `handoff`，再通过项目图写入 Space 任务协议；该写入不在同一存储事务中。总线发送失败时不会中标。比较并交换在信封之后失败时招标保持开放。
+招标存放在域 `task_call` 的 `records` 表。图谱负责人写入和市场存储使用不同事务。两次修订冲突、失去协调者权限或其他负责人写入失败会将招标标记为 `failed`，记录带类型的原因，并抛出 `TaskMarketCallFailed`；负责人写入前不会发送中标通知。保存中标后通知失败会保留 `awarded` 状态并返回 `notificationFailure`：检查线程并联系中标者，不要再次中标。负责人写入后若中标记录保存失败，失败详情会指出负责人已提交。若失败记录也无法保存，sweep 返回不带已确认存储招标的失败结果；重试前检查任务负责人并修复存储。
 
 技能匹配是招标技能标签出现在投标或该常驻章程 `accountabilities` 中的比例。空技能列表视为完全匹配。
 
@@ -71,11 +71,11 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-绑定到 Session 的常驻成员可以调用 `call_for_proposals` 和 `award`。投标使用 [tool-agent-bus](../tool-agent-bus/README.zh.md) 的 `bus_send` 且 `act=bid`。
+绑定到 Session 的常驻成员可以调用 `call_for_proposals` 和 `award`。CFP 和工具描述包含完整投标格式。中标说明解释失败及后续操作。投标使用 [tool-agent-bus](../tool-agent-bus/README.zh.md) 的 `bus_send` 且 `act=bid`。
 
 #### Token 影响
 
-每个工具结果都是小型 JSON。`call_for_proposals` 返回 `id`、`taskRef`、`threadId`、`state`、`deadline`。`award` 返回 `id`、`taskRef`、`state`、`awardee` 和可选的 `score`。`cfp`、`award` 和 `handoff` 信封是另外的总线投递。
+每个工具结果都是小型 JSON。`call_for_proposals` 返回 `id`、`taskRef`、`threadId`、`state`、`deadline`。`award` 返回 `id`、`taskRef`、`state`、`awardee` 和可选的 `score`、`notificationFailure`。`cfp`、`award` 和 `handoff` 信封是另外的总线投递。
 
 #### KV Cache 影响
 
@@ -85,7 +85,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 截止时不会自动中标；宿主必须调用 `sweep`。
+- 宿主调度器必须调用 `sweep()`；市场没有定时器。重试前检查失败结果和通知警告。
 - 技能标签是字符串。没有向量匹配。
 - 未实现 bandit 选择器。
 - 能力缺口行只保存。劳动力包（P4）稍后消费。

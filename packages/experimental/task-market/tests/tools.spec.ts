@@ -5,12 +5,19 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type { ToolRunContext } from '@moonweaveai/dsh-tools'
 import { createMarketTools, AWARD_PARAMETERS, CALL_PARAMETERS, CALL_OUTPUT } from '../src/tools.ts'
-import type { TaskMarketService } from '../src/types.ts'
+import { TaskMarketInvalid, TaskMarketNoAgent, TaskMarketNotResident } from '../src/errors.ts'
+import { BID_FORMAT } from '../src/schema.ts'
+import { TaskCallId, type AwardResult, type TaskCall, type TaskMarketService } from '../src/types.ts'
 
 const resident = ResidentId('coord-1')
 
 function agent(id: string): Agent {
   return { session: { id: SessionId(id) } } as Agent
+}
+
+/** Build a TaskCall test double from the fields a case reads. */
+function callOf(fields: Partial<TaskCall>): TaskCall {
+  return fields as TaskCall
 }
 
 function exec(next?: Agent, signal = new AbortController().signal): ToolRunContext {
@@ -22,26 +29,29 @@ describe('call_for_proposals tool', () => {
     const posted: unknown[] = []
     const awarded: unknown[] = []
     const market = {
-      callForProposals: async (actor, request) => {
+      callForProposals: async (actor, request): Promise<TaskCall> => {
         posted.push({ actor, request })
-        return {
-          id: 'call-1',
+        return callOf({
+          id: TaskCallId('call-1'),
           taskRef: request.taskRef,
           threadId: request.threadId ?? 'thread-1',
           state: 'open',
           deadline: request.deadline.getTime(),
-        }
+        })
       },
-      award: async (actor, id) => {
+      award: async (actor, id): Promise<AwardResult> => {
         awarded.push({ actor, id })
-        if (id === 'call-noscore') {
-          return { call: { id, taskRef: 'task-1', state: 'awarded', awardee: resident } }
+        if (id === TaskCallId('call-warning')) {
+          return { call: callOf({ id: TaskCallId(id), taskRef: 'task-1', state: 'awarded', awardee: resident }), notificationFailure: 'Inspect thread; do not award again.' }
         }
-        if (id === 'call-empty') {
-          return { call: { id, taskRef: 'task-1', state: 'awarded' } }
+        if (id === TaskCallId('call-noscore')) {
+          return { call: callOf({ id: TaskCallId(id), taskRef: 'task-1', state: 'awarded', awardee: resident }) }
+        }
+        if (id === TaskCallId('call-empty')) {
+          return { call: callOf({ id: TaskCallId(id), taskRef: 'task-1', state: 'awarded' }) }
         }
         return {
-          call: { id, taskRef: 'task-1', state: 'awarded', awardee: resident },
+          call: callOf({ id: TaskCallId(id), taskRef: 'task-1', state: 'awarded', awardee: resident }),
           score: 1,
         }
       },
@@ -55,6 +65,10 @@ describe('call_for_proposals tool', () => {
     expect(AWARD_PARAMETERS.callId.required).toBe(true)
     expect(CALL_PARAMETERS.taskRef.required).toBe(true)
     expect(CALL_OUTPUT.properties.id.required).toBe(true)
+    expect(tool?.description).toContain(BID_FORMAT)
+    expect(CALL_PARAMETERS.deadline.description).toContain('ISO 8601 UTC')
+    expect(CALL_PARAMETERS.skills.description).toContain('unique nonempty skill strings')
+    expect(award?.description).toMatchInlineSnapshot('"Assign the task owner to the highest-scoring bid, then send award and handoff. You must be the stored and current circle coordinator. Next, monitor delivery and request work against the call criteria. no-bids: wait for bids; not-coordinator: ask the current coordinator; call-not-found: check callId; call-not-open: inspect the completed call; call-failed: ownership is unconfirmed, inspect the task owner and failure reason before opening another call; closed: ask the host to restart the market; no-agent or not-resident: use a resident-bound Session. notificationFailure means ownership succeeded but delivery is unconfirmed: inspect the thread and contact the awardee without awarding again."')
     const result = await tool?.execute({
       taskRef: 'task-1',
       circleId: 'circle-1',
@@ -102,7 +116,7 @@ describe('call_for_proposals tool', () => {
       spaceId: 's',
       projectId: 'p',
       budgetRef: 'b',
-    }, exec(agent('sess-coord')))).rejects.toThrow(/ISO/)
+    }, exec(agent('sess-coord')))).rejects.toBeInstanceOf(TaskMarketInvalid)
     await expect(tool?.execute({
       taskRef: 'task-1',
       circleId: 'c',
@@ -112,7 +126,7 @@ describe('call_for_proposals tool', () => {
       spaceId: 's',
       projectId: 'p',
       budgetRef: 'b',
-    }, exec(agent('other')))).rejects.toThrow(/resident/)
+    }, exec(agent('other')))).rejects.toBeInstanceOf(TaskMarketNotResident)
     await expect(tool?.execute({
       taskRef: 'task-1',
       circleId: 'c',
@@ -122,7 +136,7 @@ describe('call_for_proposals tool', () => {
       spaceId: 's',
       projectId: 'p',
       budgetRef: 'b',
-    }, exec())).rejects.toThrow(/Agent/)
+    }, exec())).rejects.toBeInstanceOf(TaskMarketNoAgent)
     const aborted = new AbortController()
     aborted.abort()
     await expect(tool?.execute({
@@ -143,8 +157,11 @@ describe('call_for_proposals tool', () => {
     expect(award?.presentResult?.({ callId: 'call-1' }, { content: [], isError: false })).toMatchObject({ title: 'Awarded task call' })
     expect(award?.presentResult?.({ callId: 'call-1' }, { content: [], isError: true })).toBeUndefined()
     await expect(award?.execute({ callId: 'call-1' }, exec(agent('sess-coord'), aborted.signal))).rejects.toThrow()
-    await expect(award?.execute({ callId: 'call-1' }, exec())).rejects.toThrow(/Agent/)
+    await expect(award?.execute({ callId: 'call-1' }, exec())).rejects.toBeInstanceOf(TaskMarketNoAgent)
     expect(awarded).toHaveLength(1)
+    const warning = await award?.execute({ callId: 'call-warning' }, exec(agent('sess-coord')))
+    expect(warning).toEqual({ id: 'call-warning', taskRef: 'task-1', state: 'awarded', awardee: resident,
+      notificationFailure: 'Inspect thread; do not award again.' })
     const noScore = await award?.execute({ callId: 'call-noscore' }, exec(agent('sess-coord')))
     expect(noScore).toMatchObject({ id: 'call-noscore', state: 'awarded' })
     expect(noScore).not.toHaveProperty('score')

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { ESTIMATE_FLOOR_MICROS, awardScore, pickAwardee, skillMatch, scoreBids } from '../src/score.ts'
 import { sameMember, ownerPrincipalOf } from '../src/members.ts'
-import { assertCallState } from '../src/service.ts'
 import { TaskCallId } from '../src/types.ts'
 import type { TaskBid } from '../src/types.ts'
 
@@ -39,10 +38,6 @@ describe('award score', () => {
     expect(sameMember({ kind: 'human', principal: 'ada' }, { kind: 'agent', resident: ResidentId('r') })).toBe(false)
     expect(sameMember({ kind: 'agent', resident: ResidentId('r') }, { kind: 'agent', resident: ResidentId('r') })).toBe(true)
     expect(sameMember({ kind: 'agent', resident: ResidentId('r') }, { kind: 'agent', resident: ResidentId('q') })).toBe(false)
-    expect(assertCallState('open')).toBe('open')
-    expect(assertCallState('awarded')).toBe('awarded')
-    expect(assertCallState('expired')).toBe('expired')
-    expect(() => assertCallState('other' as 'open')).toThrow()
     expect(TaskCallId('call-1')).toBe('call-1')
   })
 })

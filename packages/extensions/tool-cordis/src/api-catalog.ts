@@ -7058,24 +7058,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Post a `cfp` envelope to the circle. The caller must currently fill that circle\'s coordinator role.',
         parameters: [{ name: 'actor', description: 'coordinator posting the call.' }, { name: 'request', description: 'task, circle, skills, deadline, and graph access.' }],
         returns: 'the stored open call.',
+        throws: ['TaskMarketCallFailed when CFP delivery fails. Inspect `recorded`; false means failure storage is unconfirmed.'],
       },
       {
-        signature: 'observeEnvelope(envelope: BusEnvelope): Promise<void>',
-        description: 'Record a `bid` envelope against an open call. Invalid payloads are ignored.',
+        signature: 'observeEnvelope(envelope: BusEnvelope): Promise<BidOutcome>',
+        description: 'Record a `bid` envelope against an open call. An envelope that cannot be a bid is ignored with a reason. A bid must cite the task, arrive on the call\'s thread from a current circle member before the deadline, and match a skill.',
         parameters: [{ name: 'envelope', description: 'delivered envelope.' }],
-        returns: 'after the bid is stored or skipped.',
+        returns: 'whether the bid was stored, or why it was ignored.',
       },
       {
         signature: 'award(actor: MemberRef, id: TaskCallId): Promise<AwardResult>',
-        description: 'Award the highest-scoring bid, send `award` and `handoff`, then compare-and-set the task owner. Ties choose the lower load. The actor must be the stored coordinator.',
+        description: 'Award the highest-scoring bid: compare-and-set the task owner against a freshly read revision, then send `award` and `handoff`. A conflict is retried once with a newer revision; a second conflict marks the call `failed`. Ties choose the lower load. The actor must be both the stored coordinator and the circle\'s current coordinator.',
         parameters: [{ name: 'actor', description: 'coordinator awarding the call.' }, { name: 'id', description: 'open call.' }],
-        returns: 'the awarded call and winning score.',
+        returns: 'the awarded call and winning score, with notificationFailure when ownership committed but delivery is unconfirmed.',
+        throws: ['TaskMarketCallFailed when owner assignment or award storage fails. Inspect `recorded` and the failure detail before retrying.'],
       },
       {
-        signature: 'sweep(): Promise<readonly TaskCall[]>',
-        description: 'Expire due open calls. Calls with bids are awarded; calls with none record a capability gap.',
+        signature: 'sweep(): Promise<readonly SweepOutcome[]>',
+        description: 'Resolve due open calls. Calls with bids are awarded; calls with none expire with a capability gap; a call that cannot be awarded is stored as `failed`. One call\'s failure never stops the others. A host scheduler must call this; the market has no timer.',
         parameters: [],
-        returns: 'calls that changed state.',
+        returns: 'one outcome per due call, in call-id order.',
       },
       {
         signature: 'call(id: TaskCallId): TaskCall | undefined',
@@ -9129,7 +9131,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AwardResult',
-    declaration: 'export interface AwardResult {\n    readonly call: TaskCall;\n    readonly score?: number | undefined;\n}',
+    declaration: 'export interface AwardResult {\n    readonly call: TaskCall;\n    readonly score?: number | undefined;\n    readonly notificationFailure?: string | undefined;\n}',
   },
   {
     name: 'BackendRegistry',
@@ -9166,6 +9168,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BeRealNativeConnection',
     declaration: 'export interface BeRealNativeConnection {\n    readonly account: string;\n}',
+  },
+  {
+    name: 'BidIgnoredReason',
+    declaration: 'export type BidIgnoredReason = \'closed\' | \'not-a-bid\' | \'malformed-json\' | \'invalid-bid\' | \'missing-task-ref\' | \'no-open-call\' | \'wrong-thread\' | \'not-in-circle\' | \'late\' | \'no-skill-match\';',
+  },
+  {
+    name: 'BidOutcome',
+    declaration: 'export type BidOutcome = {\n    readonly recorded: true;\n    readonly callId: TaskCallId;\n} | {\n    readonly recorded: false;\n    readonly reason: BidIgnoredReason;\n    readonly detail: string;\n};',
   },
   {
     name: 'BlobRecord',
@@ -13788,6 +13798,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SurfaceSnapshot {\n    readonly generation: number;\n    readonly tree: readonly SerializedNode[] | null;\n}',
   },
   {
+    name: 'SweepOutcome',
+    declaration: 'export type SweepOutcome = {\n    readonly kind: \'awarded\';\n    readonly call: TaskCall;\n    readonly score?: number | undefined;\n    readonly notificationFailure?: string | undefined;\n} | {\n    readonly kind: \'expired\';\n    readonly call: TaskCall;\n} | {\n    readonly kind: \'failed\';\n    readonly id: TaskCallId;\n    readonly taskRef: string;\n    readonly reason: TaskCallFailure;\n    readonly call?: TaskCall | undefined;\n};',
+  },
+  {
     name: 'SystemMessage',
     declaration: 'export interface SystemMessage extends MessageBase {\n    readonly role: \'system\';\n    readonly source: MessageSourceMap[\'system-prompt\'];\n}',
   },
@@ -13833,7 +13847,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskCall',
-    declaration: 'export interface TaskCall {\n    readonly id: TaskCallId;\n    readonly taskRef: string;\n    readonly circleId: CircleId;\n    readonly skills: readonly string[];\n    readonly deadline: number;\n    readonly criteria: string;\n    readonly state: TaskCallState;\n    readonly bids: readonly TaskBid[];\n    readonly awardee?: ResidentId | undefined;\n    readonly capabilityGap?: true | undefined;\n    readonly threadId: string;\n    readonly spaceId: string;\n    readonly projectId: string;\n    readonly taskRevision: number;\n    readonly coordinator: MemberRef;\n    readonly actorId: string;\n}',
+    declaration: 'export interface TaskCall {\n    readonly id: TaskCallId;\n    readonly taskRef: string;\n    readonly circleId: CircleId;\n    readonly skills: readonly string[];\n    readonly deadline: number;\n    readonly criteria: string;\n    readonly state: TaskCallState;\n    readonly bids: readonly TaskBid[];\n    readonly awardee?: ResidentId | undefined;\n    readonly capabilityGap?: true | undefined;\n    readonly failure?: TaskCallFailure | undefined;\n    readonly threadId: string;\n    readonly spaceId: string;\n    readonly projectId: string;\n    readonly taskRevision: number;\n    readonly coordinator: MemberRef;\n    readonly actorId: string;\n}',
+  },
+  {
+    name: 'TaskCallFailure',
+    declaration: 'export interface TaskCallFailure {\n    readonly code: (typeof TASK_CALL_FAILURE_CODES)[number];\n    readonly detail: string;\n}',
   },
   {
     name: 'TaskCallId',

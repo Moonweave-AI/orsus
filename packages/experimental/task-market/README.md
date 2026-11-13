@@ -41,19 +41,19 @@ The plugin needs `storageDomain`, `org`, `agentBus`, `projectGraph`, `tools`, `r
 
 | Member | Purpose |
 |---|---|
-| `callForProposals(actor, request)` | Store an open call and send a `cfp` envelope to the circle. `actor` must be `org.coordinatorOf(circleId)`. One open call per task. |
-| `award(actor, id)` | Pick the winning bid, send `award` and `handoff`, then compare-and-set `ownerPrincipalId` on the task agreement revision stored at post time. Coordinators also get the `award` tool. |
-| `sweep()` | Expire due open calls. Calls with bids are awarded as the stored coordinator; calls with none become `expired` with `capabilityGap: true`. |
+| `callForProposals(actor, request)` | Store an open call and send a `cfp` envelope with bid instructions. `actor` must be `org.coordinatorOf(circleId)`. A task has at most one unexpired open call; a new request resolves an expired predecessor first. Failed CFP delivery marks the call `failed`. |
+| `award(actor, id)` | Pick the winning bid and compare-and-set `ownerPrincipalId` against a fresh task agreement revision, retrying one revision conflict. Save the award before sending `award` and `handoff`. The actor must be the stored and current circle coordinator. |
+| `sweep()` | Return one typed `awarded`, `expired`, or `failed` outcome per due call, in call-id order. Calls with bids are awarded; calls with none expire with `capabilityGap: true`. One call failure does not skip later calls. |
 | `call` / `calls` / `capabilityGaps` | Read stored calls. Gaps are the P4 workforce input. |
 
-A bid envelope must be JSON `{ estimateMicros, load, acceptanceRate, skills?, history? }` with `load` and `acceptanceRate` in `[0, 1]`, and must cite the task. A later bid from the same resident replaces the earlier one. Bids after the deadline, or with skill match 0 against a non-empty call, are ignored. The `cfp` envelope is addressed to the circle; matching skill tags decide who can bid.
+A bid must come from a current circle member on the CFP thread with `act: "bid"`, `refs: [{"kind":"task","id":"<taskRef>"}]`, and JSON content such as `{"estimateMicros":100,"load":0.25,"acceptanceRate":0.9,"skills":["typescript"],"history":"Previous accepted work"}`. `estimateMicros` must be a strictly positive integer; `load` and `acceptanceRate` must be in `[0, 1]`. `skills` (nonempty string tags) and `history` (string) are optional. A later bid from the same resident replaces the earlier one. `observeEnvelope` returns an actionable rejection reason for invalid JSON, invalid fields, missing task references, wrong threads, nonmembers, late bids, and zero skill matches against nonempty call skills; the plugin logs rejected bids. Tool deadlines use ISO 8601 UTC, for example `2026-12-01T00:00:00.000Z`.
 
 `ctx.projectGraph.setTaskOwner` is the compare-and-set write. `ctx.projectGraph.independentAcceptance` / `assertIndependentReviewer` refuse an acceptor who authored a candidate, owns the task, or is its assignee.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-Calls live in domain `task_call`, table `records`. A transaction stays in that domain. Award sends `award` and `handoff`, then writes the Space task agreement through project-graph; that write is not in the same storage transaction. If a bus send fails, nothing is awarded. If compare-and-set fails after the envelopes, the call stays open.
+Calls live in domain `task_call`, table `records`. Graph ownership and market storage use separate transactions. Two revision conflicts, loss of coordinator authority, or another owner-write failure mark the call `failed` with a typed reason and raise `TaskMarketCallFailed`; no award notification precedes the ownership write. Notification failure after a saved award leaves the call `awarded` and returns `notificationFailure`: inspect the thread and contact the awardee without awarding again. If award storage fails after the owner write, the failure detail states that ownership committed. If failure recording also fails, sweep returns a failed outcome without a confirmed stored call; inspect the task owner and repair storage before retrying.
 
 Skill match is the fraction of call skill tags present on the bid or the resident's charter `accountabilities`. Empty call skills match completely.
 
@@ -71,11 +71,11 @@ Skill match is the fraction of call skill tags present on the bid or the residen
 
 #### What the model sees
 
-A resident Session can call `call_for_proposals` and `award`. Bids use `bus_send` with `act=bid` from [tool-agent-bus](../tool-agent-bus/README.md).
+A resident Session can call `call_for_proposals` and `award`. The CFP and tool description include the complete bid format. Award instructions explain failures and the next action. Bids use `bus_send` with `act=bid` from [tool-agent-bus](../tool-agent-bus/README.md).
 
 #### Token effect
 
-Each tool result is a small JSON object. `call_for_proposals` returns `id`, `taskRef`, `threadId`, `state`, `deadline`. `award` returns `id`, `taskRef`, `state`, `awardee`, and optional `score`. The `cfp`, `award`, and `handoff` envelopes are separate bus delivery.
+Each tool result is a small JSON object. `call_for_proposals` returns `id`, `taskRef`, `threadId`, `state`, `deadline`. `award` returns `id`, `taskRef`, `state`, `awardee`, and optional `score` and `notificationFailure`. The `cfp`, `award`, and `handoff` envelopes are separate bus delivery.
 
 #### KV Cache effect
 
@@ -85,7 +85,7 @@ A successful call appends a tool result. It does not rewrite earlier Session his
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Award does not automatically run at the deadline; a host must call `sweep`.
+- A host scheduler must call `sweep()`; the market has no timer. Inspect failed outcomes and notification warnings before retrying.
 - Skill tags are string labels. There is no embedding match.
 - A bandit selector is not implemented.
 - Capability-gap rows are stored only. Workforce (P4) consumes them later.

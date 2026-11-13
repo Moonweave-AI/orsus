@@ -4,9 +4,11 @@ import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { AgentBusService, BusDraft, BusEnvelope, BusThread, SendReceipt } from '@moonweaveai/dsh-experimental-agent-bus'
 import { CircleId, EnvelopeId, ThreadId } from '@moonweaveai/dsh-experimental-agent-bus'
+import { RoleId } from '@moonweaveai/dsh-experimental-org'
 import type { OrgService } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+import { ProjectGraphError } from '@moonweaveai/dsh-project-graph'
 import type ProjectGraph from '@moonweaveai/dsh-project-graph'
 import type { ProjectGraphAccess, ProjectGraphSetTaskOwnerRequest } from '@moonweaveai/dsh-project-graph'
 import { SessionId } from '@moonweaveai/dsh-session'
@@ -82,6 +84,8 @@ export async function setup(): Promise<MarketHarness> {
   }
   const bus = busParts as AgentBusService
   const orgParts: Partial<OrgService> = {
+    roles: circleId => [{ id: RoleId('role-1'), circleId, name: 'Members', purpose: 'Work', accountabilities: [] }],
+    assignments: roleId => [coordinator, bidderA, bidderB, { kind: 'agent' as const, resident: ResidentId('explode') }].map(member => ({ roleId, member, since: 1 })),
     coordinatorOf: (id: ReturnType<typeof CircleId>) => {
       if (String(id) !== 'circle-1') throw new Error('missing circle')
       return coordinator
@@ -92,7 +96,7 @@ export async function setup(): Promise<MarketHarness> {
     taskRevision: (_access: ProjectGraphAccess, taskPageId: string) => revisions.get(taskPageId) ?? 1,
     setTaskOwner: async (_access: ProjectGraphAccess, request: ProjectGraphSetTaskOwnerRequest) => {
       const current = revisions.get(request.taskPageId) ?? 1
-      if (current !== request.expectedRevision) throw new Error('stale')
+      if (current !== request.expectedRevision) throw new ProjectGraphError('REVISION_CONFLICT', 'stale')
       owners.push(request.ownerPrincipalId)
       const next = current + 1
       revisions.set(request.taskPageId, next)
