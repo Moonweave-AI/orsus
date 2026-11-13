@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button, IconSendOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { insertMention, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { ChatMemberView } from './types.ts'
@@ -10,6 +10,10 @@ export interface ComposerProps {
   readonly residents: readonly ChatMemberView[]
   /** Translate in the chat namespace. */
   readonly t: SpaceChatTranslate
+  /** Draft text, owned by the page so it survives a channel switch. */
+  readonly draft: string
+  /** Replace the draft. */
+  readonly onDraft: (text: string) => void
   /** Send the text. Resolves to a notice when the post failed, so the draft is kept; otherwise resolves to nothing. */
   readonly onSend: (content: string) => Promise<Notice | undefined>
 }
@@ -20,13 +24,14 @@ export interface ComposerProps {
  * @param props - the mentionable residents, translator, and send callback.
  * @returns the composer.
  */
-export function Composer({ residents, t, onSend }: ComposerProps): ReactNode {
-  const [draft, setDraft] = useState('')
+export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps): ReactNode {
   const [menu, setMenu] = useState(false)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Notice>()
   const area = useRef<HTMLTextAreaElement>(null)
   const mentionButton = useRef<HTMLButtonElement>(null)
+  const inflight = useRef(false)
+  const wrap = useRef<HTMLDivElement>(null)
   const caret = useRef<number>()
   const selection = useRef({ start: 0, end: 0 })
   const menuId = useId()
@@ -39,13 +44,14 @@ export function Composer({ residents, t, onSend }: ComposerProps): ReactNode {
   }, [draft])
 
   const send = (): void => {
-    if (sending || draft.trim() === '') return
+    if (inflight.current || draft.trim() === '') return
+    inflight.current = true
     setSending(true)
     setProblem(undefined)
     void onSend(draft).then((notice) => {
+      inflight.current = false
       setSending(false)
-      if (notice === undefined) setDraft('')
-      else setProblem(notice)
+      setProblem(notice)
     })
   }
   const remember = (target: HTMLTextAreaElement): void => {
@@ -59,9 +65,17 @@ export function Composer({ residents, t, onSend }: ComposerProps): ReactNode {
   const mention = (residentId: string): void => {
     const next = insertMention(draft, selection.current, residentId)
     caret.current = next.caret
-    setDraft(next.text)
+    onDraft(next.text)
     setMenu(false)
   }
+  useEffect(() => {
+    if (!menu) return undefined
+    const away = (event: PointerEvent): void => {
+      if (!wrap.current?.contains(event.target as Node)) setMenu(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => { document.removeEventListener('pointerdown', away) }
+  }, [menu])
   const menuKey = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return
     event.stopPropagation()
@@ -80,17 +94,23 @@ export function Composer({ residents, t, onSend }: ComposerProps): ReactNode {
         value={draft}
         placeholder={t('composer.placeholder')}
         aria-describedby={`${menuId}-hint`}
-        disabled={sending}
-        onChange={(event) => { remember(event.target); setDraft(event.target.value) }}
+        readOnly={sending}
+        aria-busy={sending}
+        onChange={(event) => { remember(event.target); onDraft(event.target.value) }}
         onBlur={(event) => { remember(event.target) }}
         onKeyDown={keyDown}
       />
       <p id={`${menuId}-hint`} className={css.hint}>{t('composer.hint')}</p>
       {problem === undefined ? null : <p className={css.problem} role="alert">{t(problem.key, problem.params)}</p>}
       <div className={css.composerBar}>
-        <div className={css.mentionWrap} onKeyDown={menuKey}>
+        <div
+          ref={wrap}
+          className={css.mentionWrap}
+          onKeyDown={menuKey}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false) }}
+        >
           <Button
-            ref={mentionButton} variant="ghost" size="sm" aria-expanded={menu} aria-controls={menuId}
+            ref={mentionButton} variant="ghost" size="sm" aria-haspopup="true" aria-expanded={menu} aria-controls={menuId}
             onClick={() => { setMenu(open => !open) }}
           >
             {t('composer.mention')}

@@ -123,6 +123,20 @@ describe('reassign', () => {
     await screen.findByRole('status')
   })
 
+  it('ignores a second submit while the first call is still pending', async () => {
+    const pending = deferred<RemoteResult<{ taskWrite: 'not-linked' }>>()
+    const scripted = port({ reassign: () => pending.promise })
+    setup({ port: scripted })
+    fireEvent.click(button(en['action.reassign']))
+    fireEvent.change(screen.getByLabelText(en['action.reassign.owner']), { target: { value: 'res-builder' } })
+    const form = screen.getByLabelText(en['action.reassign.owner']).closest('form') as HTMLFormElement
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    expect(scripted.reassign).toHaveBeenCalledTimes(1)
+    pending.resolve(ok({ taskWrite: 'not-linked' }))
+    await screen.findByRole('status')
+  })
+
   it('says so when the channel has no resident to take over', () => {
     const scriptedNone = port()
     setup({ port: scriptedNone, channel: channel({ members: [ME] }) })

@@ -3,7 +3,7 @@ import { Button, IconRefreshOutlineRegular, StateDot, Tooltip } from '@moonweave
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import { Thread } from './Thread.tsx'
-import type { ChatChannelList, ChatChannelView } from './types.ts'
+import type { ChatChannelList, ChatChannelView, ChatDeliveryView } from './types.ts'
 import css from './SpaceChat.module.css'
 
 /** Port supplied by the registration owner. */
@@ -16,6 +16,12 @@ export interface SpaceChatInjected {
 export interface SpaceChatProps extends SpaceChatInjected {
   /** Translate in the chat namespace. */
   readonly t: SpaceChatTranslate
+}
+
+/** Delivery results of one posted message, kept by the page so they outlive the thread. */
+interface KeptDeliveries {
+  readonly channelId: string
+  readonly deliveries: readonly ChatDeliveryView[]
 }
 
 type Load =
@@ -34,7 +40,15 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
   const [attempt, setAttempt] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
   const [pane, setPane] = useState<'list' | 'thread'>('list')
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
+  const [kept, setKept] = useState<Readonly<Record<string, KeptDeliveries>>>({})
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
+  const keep = useCallback((channelId: string, messageId: string, deliveries: readonly ChatDeliveryView[]) => {
+    setKept(current => ({ ...current, [messageId]: { channelId, deliveries } }))
+  }, [])
+  const dismiss = useCallback((messageId: string) => {
+    setKept(({ [messageId]: _dismissed, ...rest }) => rest)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -78,6 +92,11 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
   }
   const { list } = load
   const selected = list.channels.find(channel => channel.id === selectedId) ?? list.channels[0]
+  const keptFor = (channelId: string): Readonly<Record<string, readonly ChatDeliveryView[]>> => Object.fromEntries(
+    Object.entries(kept).filter(([, entry]) => entry.channelId === channelId).map(([messageId, entry]) => [messageId, entry.deliveries]),
+  )
+  const failedIn = (channelId: string): boolean => Object.values(keptFor(channelId)).some(rows => rows.some(row => row.status === 'failed'))
+  const elsewhere = list.channels.filter(channel => channel.id !== selected?.id && failedIn(channel.id))
   return (
     <article className={css.page} data-pane={pane} aria-labelledby="space-chat-title">
       <PageHeader t={t} onRefresh={reload} busy={load.refreshing} />
@@ -87,6 +106,14 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
           <Button variant="outline" size="sm" onClick={reload} disabled={load.refreshing}>{t('page.retry')}</Button>
         </div>
       )}
+      {elsewhere.map(channel => (
+        <div key={channel.id} className={css.notice}>
+          <p className={css.problem} role="alert">{t('notice.deliveryFailed', { name: channel.name })}</p>
+          <Button variant="outline" size="sm" onClick={() => { setSelectedId(channel.id); setPane('thread') }}>
+            {t('notice.view', { name: channel.name })}
+          </Button>
+        </div>
+      ))}
       {selected === undefined ? <p className={css.empty}>{t('page.empty')}</p> : (
         <div className={css.layout}>
           <nav className={css.channels} aria-label={t('page.channels')}>
@@ -96,6 +123,7 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
                   <ChannelRow
                     channel={channel}
                     current={channel.id === selected.id}
+                    failed={failedIn(channel.id)}
                     t={t}
                     onOpen={() => { setSelectedId(channel.id); setPane('thread') }}
                   />
@@ -104,7 +132,19 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
             </ul>
           </nav>
           <div className={css.threadPane}>
-            <Thread key={selected.id} channel={selected} viewerId={list.viewerId} port={port} t={t} onBack={() => { setPane('list') }} />
+            <Thread
+              key={selected.id}
+              channel={selected}
+              viewerId={list.viewerId}
+              port={port}
+              t={t}
+              onBack={() => { setPane('list') }}
+              draft={drafts[selected.id] ?? ''}
+              onDraft={(update) => { setDrafts(current => ({ ...current, [selected.id]: update(current[selected.id] ?? '') })) }}
+              deliveries={keptFor(selected.id)}
+              onDeliveries={(messageId, rows) => { keep(selected.id, messageId, rows) }}
+              onDismiss={dismiss}
+            />
           </div>
         </div>
       )}
@@ -113,10 +153,11 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
 }
 
 function ChannelRow({
-  channel, current, t, onOpen,
+  channel, current, failed, t, onOpen,
 }: {
   readonly channel: ChatChannelView
   readonly current: boolean
+  readonly failed: boolean
   readonly t: SpaceChatTranslate
   readonly onOpen: () => void
 }): ReactNode {
@@ -133,6 +174,7 @@ function ChannelRow({
         <span>{t(`channel.scope.${channel.scopeKind}`)}</span>
         <span>{t('channel.members', { count: String(channel.members.length) })}</span>
         {channel.projection ? <span>{t('channel.projection')}</span> : null}
+        {failed ? <span className={css.badge}>{t('channel.deliveryBadge')}</span> : null}
       </span>
     </button>
   )

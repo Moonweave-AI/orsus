@@ -186,6 +186,16 @@ button.back {
   display: none;
 }
 
+.badge {
+  color: var(--dsw-alias-state-error-primary);
+  font-weight: 500;
+}
+
+.log:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
 .log {
   max-height: 56vh;
   min-width: 0;
@@ -407,6 +417,12 @@ button.mentionItem:focus-visible {
 }
 
 @media (pointer: coarse) {
+  .textarea,
+  .field select,
+  .field input {
+    font-size: 16px;
+  }
+
   button.channel,
   button.mentionItem {
     min-height: 44px;

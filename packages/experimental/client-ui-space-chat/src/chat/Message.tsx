@@ -60,6 +60,7 @@ export function Message({
   const [outcome, setOutcome] = useState<Outcome>()
   const trigger = useRef<HTMLButtonElement | null>(null)
   const result = useRef<HTMLParagraphElement>(null)
+  const inflight = useRef(false)
   const mine = message.author.kind === 'human' && message.author.id === viewerId
   const card = message.card
   const open = card?.threadState === 'open'
@@ -90,9 +91,12 @@ export function Message({
     onChanged()
   }
   const run = <T,>(call: () => Promise<RemoteResult<T>>, success: (value: T) => Outcome): void => {
+    if (inflight.current) return
+    inflight.current = true
     setBusy(true)
     setOutcome(undefined)
-    void call().then((result) => { finish(result, success) }, () => {
+    void call().then((result) => { inflight.current = false; finish(result, success) }, () => {
+      inflight.current = false
       setBusy(false)
       setOutcome({ tone: 'error', notice: { key: 'error.generic' } })
     })

@@ -289,7 +289,7 @@ describe('posting', () => {
     expect(area.value).toBe('hi @agent:res-analyst')
   })
 
-  it('does not touch state when the page unmounts before the post finishes', async () => {
+  it('does not reload when the page unmounts before the post finishes', async () => {
     const slow = deferred<RemoteResult<{ message: ReturnType<typeof message>; deliveries: ChatDeliveryView[] }>>()
     const scripted = port({ post: () => slow.promise })
     const { unmount } = await open(scripted)
@@ -302,6 +302,94 @@ describe('posting', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(scripted.getTimeline).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('channel switches', () => {
+  const other = channel({ id: 'chan-2', name: 'Knowledge' })
+  const two = () => port({
+    listChannels: () => Promise.resolve(ok(list({ channels: [channel(), other] }))),
+    getTimeline: request => Promise.resolve(ok(request.channelId === 'chan-2' ? timeline({ channel: other, messages: [] }) : timeline())),
+  })
+  const failure: ChatDeliveryView = { status: 'failed', resident: ANALYST, phase: 'deliver', outcome: 'unknown', message: 'steer threw' }
+  const goto = (name: string): void => {
+    fireEvent.click(screen.getByRole('button', { name: en['channel.open'].replace('{name}', name) }))
+  }
+
+  it('keeps a failed delivery that resolves after the member left, marks the channel, and shows it on return', async () => {
+    const slow = deferred<RemoteResult<{ message: ReturnType<typeof message>; deliveries: ChatDeliveryView[] }>>()
+    const scripted = two()
+    scripted.post.mockImplementation(() => slow.promise)
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'hello' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    goto('Knowledge')
+    await screen.findByText(en['thread.empty'])
+    slow.resolve(ok({ message: message({ id: 'sent-1', author: ME, content: 'hello' }), deliveries: [failure] }))
+    const alert = await screen.findByText(en['notice.deliveryFailed'].replace('{name}', 'Product engineering'))
+    expect(alert.getAttribute('role')).toBe('alert')
+    expect(within(screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Product engineering') })).getByText(en['channel.deliveryBadge'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['notice.view'].replace('{name}', 'Product engineering') }))
+    await screen.findByText('Plain text')
+    expect(screen.queryByText(en['notice.deliveryFailed'].replace('{name}', 'Product engineering'))).toBeNull()
+  })
+
+  it('shows kept results under their message after returning and forgets them once dismissed', async () => {
+    const sent = message({ id: 'sent-1', author: ME, content: 'hello' })
+    const scripted = two()
+    scripted.post.mockResolvedValue(ok({ message: sent, deliveries: [failure] }))
+    scripted.getTimeline.mockImplementation(request => Promise.resolve(ok(request.channelId === 'chan-2'
+      ? timeline({ channel: other, messages: [] })
+      : timeline({ messages: [message(), sent] }))))
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'hello' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    await screen.findByRole('alert', { name: en['delivery.title'] })
+    goto('Knowledge')
+    await screen.findByText(en['thread.empty'])
+    goto('Product engineering')
+    fireEvent.click(await screen.findByRole('button', { name: en['delivery.dismiss'] }))
+    expect(screen.queryByRole('alert', { name: en['delivery.title'] })).toBeNull()
+    goto('Knowledge')
+    goto('Product engineering')
+    await screen.findByText('hello')
+    expect(screen.queryByRole('alert', { name: en['delivery.title'] })).toBeNull()
+  })
+
+  it('keeps each channel\'s draft across switches', async () => {
+    await open(two())
+    await screen.findByText('Plain text')
+    fireEvent.change(screen.getByLabelText(en['composer.label']), { target: { value: 'unsent' } })
+    goto('Knowledge')
+    await screen.findByText(en['thread.empty'])
+    expect(screen.getByLabelText<HTMLTextAreaElement>(en['composer.label']).value).toBe('')
+    goto('Product engineering')
+    await screen.findByText('Plain text')
+    expect(screen.getByLabelText<HTMLTextAreaElement>(en['composer.label']).value).toBe('unsent')
+  })
+
+  it('does not clear a draft the member changed while the post was pending', async () => {
+    const slow = deferred<RemoteResult<{ message: ReturnType<typeof message>; deliveries: ChatDeliveryView[] }>>()
+    const scripted = two()
+    scripted.post.mockImplementation(() => slow.promise)
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const area = screen.getByLabelText(en['composer.label'])
+    fireEvent.change(area, { target: { value: 'first' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    goto('Knowledge')
+    await screen.findByText(en['thread.empty'])
+    goto('Product engineering')
+    await screen.findByText('Plain text')
+    fireEvent.change(screen.getByLabelText(en['composer.label']), { target: { value: 'second' } })
+    slow.resolve(ok({ message: message({ id: 'sent-1', author: ME }), deliveries: [] }))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(screen.getByLabelText<HTMLTextAreaElement>(en['composer.label']).value).toBe('second')
   })
 })
 

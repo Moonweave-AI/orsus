@@ -82,11 +82,11 @@ The page sits in the Space shell and adds no second application header. Its titl
 | Cards | A projected bus envelope shows its act (call for proposals, bid, award, handoff, escalation, meeting, and the other acts), thread state, priority, deadline, target, and freeze reason. |
 | Card actions | Reassign needs a resident of the channel. Freeze needs a reason. Escalate asks for confirmation. All three are disabled, with an explanation, once the thread is frozen or closed. |
 | Convert to task | Offered on a message without a task when the channel is scoped to the member's Space. |
-| Composer | Enter sends, Shift+Enter adds a line, and the Mention button inserts `@agent:<residentId>` at the caret. A failed post keeps the draft. |
-| Delivery results | After a post, each target resident shows delivered, skipped with the reason, or failed with the step and whether the message may already have arrived. Results stay under the message until dismissed, and any failure is announced as an alert. |
+| Composer | Enter sends, Shift+Enter adds a line, and the Mention button inserts `@agent:<residentId>` at the caret. A failed post keeps the draft. Each channel keeps its own draft across channel switches. While a post is pending the text field is read-only, so focus stays in it. |
+| Delivery results | After a post, each target resident shows delivered, skipped with the reason, or failed with the step and whether the message may already have arrived. The page keeps results per channel until dismissed, so a result that arrives after the member switched channel is still shown on return. A channel with a failed delivery gets a Delivery failed marker in the list, and a page-level alert with a View button appears while another channel is open. Any failure is announced as an alert. |
 | Partial results | A reassignment whose handoff was sent but whose task owner write failed is shown as an alert that names the task and says the owner may or may not have changed. A conversion whose task was created without its message link is shown as an alert that says not to convert again. |
 
-Keyboard use: every control is a native button, select, text field, or form. Opening a card action moves focus to its first field, and Escape or Cancel returns focus to the button that opened it. After an action finishes, focus moves to its result. Results use `role="status"` for success and `role="alert"` for refusals and partial results.
+Keyboard use: the message list is a focusable scroll area with an accessible name, and the Mention list closes on Escape, on an outside press, or when focus leaves it. Every control is a native button, select, text field, or form. Opening a card action moves focus to its first field, and Escape or Cancel returns focus to the button that opened it. After an action finishes, focus moves to its result. Results use `role="status"` for success and `role="alert"` for refusals and partial results.
 
 -----
 
@@ -149,7 +149,7 @@ None.
 - **Reassign to residents only** — a card can be handed to a resident of the channel. `space-chat` refuses a human owner for a linked task.
 - **Conversion scope** — only a channel scoped to the member's own Space converts messages, with the default task title.
 - **Newest messages only** — a timeline returns up to `messageLimit` messages and has no paging to older ones.
-- **Delivery results are page-local** — they stay until dismissed or the channel is closed, and are not stored. Reloading the page forgets them.
+- **Delivery results and drafts are page-local** — they survive channel switches but are not stored. Reloading the page forgets them.
 - **Task links** — a task shows as a tag with its id; the page does not open it.
 
 <a id="dev-note"></a>

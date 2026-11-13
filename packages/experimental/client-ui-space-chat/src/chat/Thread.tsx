@@ -19,6 +19,16 @@ export interface ThreadProps {
   readonly t: SpaceChatTranslate
   /** Return to the channel list. Shown only where the list and the thread do not fit side by side. */
   readonly onBack: () => void
+  /** Draft text of this channel, kept by the page so it survives a channel switch. */
+  readonly draft: string
+  /** Replace the draft with the result of an update function. */
+  readonly onDraft: (update: (current: string) => string) => void
+  /** Delivery results kept by the page for this channel, by message id. */
+  readonly deliveries: Readonly<Record<string, readonly ChatDeliveryView[]>>
+  /** Keep delivery results for a message. Called even after this thread unmounted, so a late result is not lost. */
+  readonly onDeliveries: (messageId: string, deliveries: readonly ChatDeliveryView[]) => void
+  /** Drop the kept delivery results of a message. */
+  readonly onDismiss: (messageId: string) => void
 }
 
 type Load =
@@ -33,18 +43,13 @@ type Load =
  * @param props - the channel, viewer, port, translator, and back callback.
  * @returns the thread surface.
  */
-export function Thread({ channel, viewerId, port, t, onBack }: ThreadProps): ReactNode {
+export function Thread({
+  channel, viewerId, port, t, onBack, draft, onDraft, deliveries, onDeliveries, onDismiss,
+}: ThreadProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [deliveries, setDeliveries] = useState<Readonly<Record<string, readonly ChatDeliveryView[]>>>({})
   const log = useRef<HTMLDivElement>(null)
-  const mounted = useRef(true)
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
-
-  useEffect(() => {
-    mounted.current = true
-    return () => { mounted.current = false }
-  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -72,16 +77,15 @@ export function Thread({ channel, viewerId, port, t, onBack }: ThreadProps): Rea
     try {
       const result = await port.post({ channelId: channel.id, content })
       if (!result.ok) return failureNotice(result.error)
-      if (mounted.current) {
-        const posted = result.value
-        if (posted.deliveries.length > 0) setDeliveries(current => ({ ...current, [posted.message.id]: posted.deliveries }))
-        reload()
-      }
+      const posted = result.value
+      if (posted.deliveries.length > 0) onDeliveries(posted.message.id, posted.deliveries)
+      onDraft(current => current === content ? '' : current)
+      reload()
       return undefined
     } catch {
       return { key: 'error.generic' }
     }
-  }, [port, channel.id, reload])
+  }, [port, channel.id, reload, onDeliveries, onDraft])
 
   const residents = channel.members.filter(member => member.kind === 'agent')
   return (
@@ -110,7 +114,7 @@ export function Thread({ channel, viewerId, port, t, onBack }: ThreadProps): Rea
             </div>
           )}
           {load.timeline.truncated ? <p className={css.hint}>{t('thread.truncated', { count: String(load.timeline.messages.length) })}</p> : null}
-          <div ref={log} className={css.log} role="log" aria-label={t('thread.log', { name: channel.name })}>
+          <div ref={log} className={css.log} role="log" tabIndex={0} aria-label={t('thread.log', { name: channel.name })}>
             {load.timeline.messages.length === 0 ? <p className={css.empty}>{t('thread.empty')}</p> : (
               <ol className={css.messages}>
                 {load.timeline.messages.map(message => (
@@ -124,7 +128,7 @@ export function Thread({ channel, viewerId, port, t, onBack }: ThreadProps): Rea
                     t={t}
                     deliveries={deliveries[message.id]}
                     onChanged={reload}
-                    onDismissDeliveries={() => { setDeliveries(({ [message.id]: _dismissed, ...rest }) => rest) }}
+                    onDismissDeliveries={() => { onDismiss(message.id) }}
                   />
                 ))}
               </ol>
@@ -132,7 +136,7 @@ export function Thread({ channel, viewerId, port, t, onBack }: ThreadProps): Rea
           </div>
         </>
       ) : null}
-      <Composer residents={residents} t={t} onSend={send} />
+      <Composer residents={residents} t={t} draft={draft} onDraft={(text) => { onDraft(() => text) }} onSend={send} />
     </section>
   )
 }
