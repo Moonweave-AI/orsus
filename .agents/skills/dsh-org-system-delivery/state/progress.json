@@ -423,7 +423,8 @@
     "2026-11-12 P3-B3 merged at 9f2baa88 after independent review and coverage tests. Tables keep agent-bus, org, and budget. Pairing hashes rewritten. Started P3-B4. Independent review started for P3-B7 (0c43aba1) and P3-B1-token-charge-fix (2ae05cdd). P3-B5 waits for a B slot. G2 trial and G3 stay closed.",
     "2026-11-12 Lead re-run of budget ADV-08 on org/integration after P3-B3 merge did not complete. Extra P3-B3-adv08-drain queued. B lane full (P3-B4, P3-B6, P3-B7, P3-B1-token-charge-fix).",
     "2026-11-12 P3-B4 builder died before commit. Uncommitted task-market and project-graph files remain on org/P3/P3-B4. A new builder resumed that work.",
-    "2026-11-12 Owner required a single main conversation. Sole Lead is 73c60017-a4a5-4e9d-af0b-eed4a9000980. Other chats running the same goal must stop."
+    "2026-11-12 Owner required a single main conversation. Sole Lead is 73c60017-a4a5-4e9d-af0b-eed4a9000980. Other chats running the same goal must stop.",
+    "2026-11-12 Owner handed full Lead authority to conversation 495ccc99 (replaces the earlier sole-Lead entry). Reconciled: no live subagents from earlier conversations; stale pre-push and tsc processes from them were still running. P3 packages in progress with no live builder: U3-3, P3-B6, P3-B7, P3-B1-token-charge-fix, U3-2, P3-B4. P2-Q1 stays parked (14-day trial spends money)."
   ],
   "extra": {
     "clock-port-1": {
