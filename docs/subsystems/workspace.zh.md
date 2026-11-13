@@ -1355,7 +1355,7 @@ Source: [`packages/api/space-controller/src/native-review.ts`](../../packages/ap
 
 ### `ctx.projectGraph` — `ProjectGraph`
 
-Replaceable query service. All mutations remain with the owning project, task and review modules.
+Replaceable query service. Task-owner compare-and-set is the only write; other mutations remain with Space owners.
 
 ```ts cordis-catalog
 /** Register current metadata from an owning business module; callers own the returned disposer with ctx.effect.
@@ -1413,6 +1413,47 @@ executionNext(access: ProjectGraphAccess, options: ProjectGraphOptions = {}): Pr
  * @returns Durable observed watermarks; no file snapshot, execution resume, or rollback is implied.
  */
 checkpoint(access: ProjectGraphAccess, request: ProjectGraphCheckpointRequest): Promise<ProjectGraphResult>
+
+/**
+ * Replace the task owner when the agreement revision still matches.
+ * The agreement stores one owner principal; a successful write is the sole owner at that instant.
+ * @param access - Trusted current caller scope.
+ * @param request - Task page, expected agreement revision, and the next owner.
+ * @returns The agreement revision after the write.
+ */
+setTaskOwner(access: ProjectGraphAccess, request: ProjectGraphSetTaskOwnerRequest): Promise<number>
+
+/**
+ * Agreement revision currently stored for a visible task.
+ * @param access - Trusted current caller scope.
+ * @param taskPageId - Task page.
+ * @returns The current agreement revision, or 1 when none is stored.
+ */
+taskRevision(access: ProjectGraphAccess, taskPageId: string): number
+
+/**
+ * Principals who authored a candidate on the task, plus the current owner and assignee.
+ * @param access - Trusted current caller scope.
+ * @param taskPageId - Task page.
+ * @returns Unique principal ids, sorted.
+ */
+candidateAuthors(access: ProjectGraphAccess, taskPageId: string): readonly string[]
+
+/**
+ * Whether a principal may accept the task: they must not have authored any candidate on it.
+ * @param access - Trusted current caller scope.
+ * @param request - Task page and the principal offering acceptance evidence.
+ * @returns authors and whether the actor is independent of them.
+ */
+independentAcceptance(access: ProjectGraphAccess, request: ProjectGraphIndependentAcceptanceRequest): ProjectGraphIndependentAcceptance
+
+/**
+ * Refuse an acceptor who authored any candidate on the task.
+ * @param access - Trusted current caller scope.
+ * @param taskPageId - Task page.
+ * @param acceptorId - Principal who would accept the task.
+ */
+assertIndependentReviewer(access: ProjectGraphAccess, taskPageId: string, acceptorId: string): void
 ```
 
 Source: [`packages/workspace/project-graph/src/index.ts`](../../packages/workspace/project-graph/src/index.ts)
@@ -4375,6 +4416,67 @@ async previewOperation(input: { pageId: string op: 'edit' | 'move' | 'restore' a
 Types: [ActivityOrigin](../../packages/workspace/space/README.zh.md#activity-origin) · [ActivityOriginAccess](../../packages/workspace/space/README.zh.md#activity-origin) · [CredentialRecord](credentials.zh.md) · [EnsureVerificationCase](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [LegacyVerificationMapping](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [PageRevisionsPage](../../packages/api/space-controller/README.zh.md#page-revision-results) · [ReferenceOwner](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceQuery](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceRelationRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceSourceGroup](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceView](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidate](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateAdoption](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateSelection](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceInputBinding](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceRead](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceReadId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceReadRequest](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskOutputHistoryPage](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskOutputView](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskWorkingCopyDrift](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TeamActivityPage](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [TeamDispatchRecord](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [TeamMessageRequest](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [VerificationAttachmentId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationAttachmentRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationAttemptId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationCaseId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationCaseRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationHistory](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationProducerAdmission](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationTargetId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationTargetView](../../packages/workspace/space/README.zh.md#access-and-durable-writes)
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
+
+<a id="ctxtaskmarket--taskmarketservice"></a>
+
+### `ctx.taskMarket` — `TaskMarketService`
+
+Task market: coordinators post calls, the bus records bids, and award claims the single task owner through project-graph compare-and-set.
+
+```ts cordis-catalog
+/**
+ * Post a `cfp` envelope to the circle. The caller must currently fill that circle's coordinator role.
+ * @param actor - coordinator posting the call.
+ * @param request - task, circle, skills, deadline, and graph access.
+ * @returns the stored open call.
+ */
+callForProposals(actor: MemberRef, request: CallForProposalsRequest): Promise<TaskCall>
+
+/**
+ * Record a `bid` envelope against an open call. Invalid payloads are ignored.
+ * @param envelope - delivered envelope.
+ * @returns after the bid is stored or skipped.
+ */
+observeEnvelope(envelope: BusEnvelope): Promise<void>
+
+/**
+ * Award the highest-scoring bid, send `award` and `handoff`, then compare-and-set the task owner.
+ * Ties choose the lower load. The actor must be the stored coordinator.
+ * @param actor - coordinator awarding the call.
+ * @param id - open call.
+ * @returns the awarded call and winning score.
+ */
+award(actor: MemberRef, id: TaskCallId): Promise<AwardResult>
+
+/**
+ * Expire due open calls. Calls with bids are awarded; calls with none record a capability gap.
+ * @returns calls that changed state.
+ */
+sweep(): Promise<readonly TaskCall[]>
+
+/**
+ * Read one call.
+ * @param id - stored call id.
+ * @returns the call, or `undefined` when none has that id.
+ */
+call(id: TaskCallId): TaskCall | undefined
+
+/**
+ * List stored calls, newest first by deadline.
+ * @returns every stored call.
+ */
+calls(): readonly TaskCall[]
+
+/**
+ * Calls that expired with no bids.
+ * @returns capability-gap records for workforce (P4).
+ */
+capabilityGaps(): readonly TaskCall[]
+```
+
+Types: [BusEnvelope](agent-bus.zh.md) · [MemberRef](resident.zh.md)
+
+Source: [`packages/experimental/task-market/src/types.ts`](../../packages/experimental/task-market/src/types.ts)
 
 <a id="ctxteamcontroller--teamcontroller"></a>
 

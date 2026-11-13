@@ -302,6 +302,7 @@ flowchart TD
     pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
     pkg_experimental_speech_to_text["experimental-speech-to-text"]
     pkg_experimental_speech_to_text_sensevoice["experimental-speech-to-text-sensevoice"]
+    pkg_experimental_task_market["experimental-task-market"]
     pkg_experimental_terminal_bundle["experimental-terminal-bundle"]
     pkg_experimental_tool_agent_bus["experimental-tool-agent-bus"]
     pkg_experimental_tool_agent_team["experimental-tool-agent-team"]
@@ -1547,6 +1548,13 @@ flowchart TD
   pkg_api_space_controller --> pkg_web
   pkg_api_space_controller --> pkg_working_directory
   pkg_api_space_controller --> pkg_workspace
+  pkg_experimental_task_market --> pkg_agent
+  pkg_experimental_task_market --> pkg_experimental_agent_bus
+  pkg_experimental_task_market --> pkg_experimental_org
+  pkg_experimental_task_market --> pkg_experimental_resident
+  pkg_experimental_task_market --> pkg_project_graph
+  pkg_experimental_task_market --> pkg_storage_domain
+  pkg_experimental_task_market --> pkg_tools
   pkg_experimental_tool_agent_bus --> pkg_agent
   pkg_experimental_tool_agent_bus --> pkg_experimental_agent_bus
   pkg_experimental_tool_agent_bus --> pkg_experimental_autonomy
@@ -2001,6 +2009,7 @@ flowchart TD
 | [`sdk-protocol`](../packages/sdk/protocol) | `sdk` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`subagent`](../packages/subagent/subagent) |
 | [`workflow-ptc`](../packages/workflow/workflow-ptc) | `workflow` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`subagent`](../packages/subagent/subagent), [`tools`](../packages/core/tools), [`workflow`](../packages/workflow/workflow), [`working-directory`](../packages/session/working-directory) |
 | [`api-space-controller`](../packages/api/space-controller) | `api` | [`agent`](../packages/core/agent), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`api-session-controller`](../packages/api/session-controller), [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`client-file-upload`](../packages/client/file-upload), [`data-sources`](../packages/workspace/data-sources), [`data-tree`](../packages/workspace/data-tree), [`fs`](../packages/fs/fs), [`goal`](../packages/goal/goal), [`llm`](../packages/llm/llm), [`permission-presets`](../packages/interaction/permission-presets), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`session-projection`](../packages/session/session-projection), [`session-query`](../packages/session-query/session-query), [`session-turn-outline`](../packages/session/session-turn-outline), [`shell`](../packages/shell/shell), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`subagent`](../packages/subagent/subagent), [`system-prompt`](../packages/core/system-prompt), [`tool-web`](../packages/web/tool-web), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`user-approval`](../packages/interaction/user-approval), [`user-questions`](../packages/interaction/user-questions), [`web`](../packages/web/web), [`working-directory`](../packages/session/working-directory), [`workspace`](../packages/workspace/workspace) |
+| [`experimental-task-market`](../packages/experimental/task-market) | `experimental` | [`agent`](../packages/core/agent), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`project-graph`](../packages/workspace/project-graph), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools) |
 | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus) | `experimental` | [`agent`](../packages/core/agent), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`session`](../packages/core/session), [`tools`](../packages/core/tools) |
 | [`experimental-tool-agent-team`](../packages/experimental/tool-agent-team) | `experimental` | [`agent`](../packages/core/agent), [`experimental-agent-team`](../packages/experimental/agent-team), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`experimental-tool-resident`](../packages/experimental/tool-resident) | `experimental` | [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`tools`](../packages/core/tools) |

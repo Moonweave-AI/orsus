@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import { createHash } from 'node:crypto'
 import Storage, { type KvUnit } from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry from '@moonweaveai/dsh-space'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/dsh-space'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import ProjectGraph, { type Config } from '../src/index.ts'
 import type { ProjectGraphAccess } from '../src/types.ts'
@@ -575,4 +575,110 @@ it('keeps evidence and Session nodes owned only by historical reviews out of the
   expect(history.nodes.find(node => node.id === 'old-review-session')?.details['historical']).toBe(true)
   const denied = await graph.overview({ ...access, canRead: pageId => pageId !== task.page.id }, { history: true })
   expect(denied.nodes.some(node => node.id === 'old-review' || node.id === 'old-review-evidence')).toBe(false)
+})
+
+it('compare-and-set replaces the single task owner and rejects a stale revision', async () => {
+  const { graph, access, registry, task } = await fixture()
+  const overview = await graph.overview(access)
+  expect(overview.nodes.find(node => node.entityId === task.page.id)?.details['taskRevision']).toBe(1)
+  expect(graph.taskRevision(access, task.page.id)).toBe(1)
+  const next = await graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 1, ownerPrincipalId: 'worker' })
+  expect(next).toBe(2)
+  expect(registry.snapshot(access.spaceId).taskMeta.find(meta => meta.pageId === task.page.id)?.ownerPrincipalId).toBe('worker')
+  await expect(graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 1, ownerPrincipalId: 'other' }))
+    .rejects.toMatchObject({ code: 'REVISION_CONFLICT' })
+  expect(registry.snapshot(access.spaceId).taskMeta.find(meta => meta.pageId === task.page.id)?.ownerPrincipalId).toBe('worker')
+  await expect(graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 2, ownerPrincipalId: '  ' }))
+    .rejects.toMatchObject({ code: 'INVALID_ARGUMENT' })
+  await expect(graph.setTaskOwner({ ...access, canWrite: () => false },
+    { taskPageId: task.page.id, expectedRevision: 2, ownerPrincipalId: 'other' })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  await expect(graph.setTaskOwner(access, { taskPageId: access.projectId, expectedRevision: 1, ownerPrincipalId: 'worker' }))
+    .rejects.toMatchObject({ code: 'NOT_FOUND' })
+  vi.spyOn(registry, 'saveTask').mockRejectedValueOnce(new SpaceStateError('page/revision-conflict', 'task revision is stale'))
+  await expect(graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 2, ownerPrincipalId: 'other' }))
+    .rejects.toMatchObject({ code: 'REVISION_CONFLICT' })
+  vi.spyOn(registry, 'saveTask').mockRejectedValueOnce(new Error('save failed'))
+  await expect(graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 2, ownerPrincipalId: 'other' }))
+    .rejects.toThrow('save failed')
+  vi.spyOn(registry, 'saveTask').mockRejectedValueOnce(new SpaceStateError('not-a-task', 'only a task has an agreement'))
+  await expect(graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 2, ownerPrincipalId: 'other' }))
+    .rejects.toBeInstanceOf(SpaceStateError)
+  expect(graph.candidateAuthors(access, task.page.id)).toEqual(expect.arrayContaining(['worker']))
+  expect(() => graph.taskRevision(access, 'missing-page')).toThrow(/unavailable/)
+})
+
+it('refuses acceptance evidence from a candidate author and allows an independent member', async () => {
+  const { graph, access, registry, task } = await fixture()
+  const producer = await registry.upsertAgent({ spaceId: access.spaceId, name: 'Maker', duty: '', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  await registry.transitionTask(task.page.id, 'queued', 'owner')
+  const run = (await registry.startRun({ taskPageId: task.page.id, ownerPrincipalId: producer.id,
+    readablePageIds: [task.page.id], toolPreset: 'write' })).run
+  await registry.registerRunArtifacts(run.id, 'owner', [{ kind: 'page', pageId: task.page.id,
+    revisionId: task.revision.id, version: 'result', evidence: 'Candidate from the producer' }])
+  const authors = graph.candidateAuthors(access, task.page.id)
+  expect(authors).toEqual(expect.arrayContaining([producer.id, 'owner']))
+  expect(graph.independentAcceptance(access, { taskPageId: task.page.id, actorId: producer.id }).allowed).toBe(false)
+  expect(graph.independentAcceptance(access, { taskPageId: task.page.id, actorId: 'reviewer' }).allowed).toBe(true)
+  graph.assertIndependentReviewer(access, task.page.id, 'reviewer')
+  await registry.updatePage(task.page.id, { assigneeAgentId: producer.id })
+  expect(graph.candidateAuthors(access, task.page.id)).toEqual(expect.arrayContaining([producer.id]))
+  expect(() => graph.taskRevision({ ...access, spaceId: 'missing-space' }, task.page.id)).toThrow(/unavailable/)
+  const original = registry.snapshot.bind(registry)
+  vi.spyOn(registry, 'snapshot').mockImplementation((spaceId, actor) => {
+    const snap = original(spaceId, actor)
+    const runs = snap.runs.map(run => ({
+      ...run,
+      artifacts: run.artifacts.map(artifact => ({
+        ...artifact,
+        evidenceHistory: [...artifact.evidenceHistory, { evidence: 'prior', submittedAt: 't', submittedBy: 'historian' }],
+      })),
+    }))
+    const elsewhere = { ...runs[0]!, taskPageId: 'other-task', ownerPrincipalId: 'stranger' }
+    return { ...snap, runs: [...runs, elsewhere] }
+  })
+  const withHistory = graph.candidateAuthors(access, task.page.id)
+  expect(withHistory).toEqual(expect.arrayContaining(['historian']))
+  expect(withHistory).not.toContain('stranger')
+  vi.spyOn(registry, 'snapshot').mockImplementation((spaceId, actor) => {
+    const snap = original(spaceId, actor)
+    return {
+      ...snap,
+      taskMeta: snap.taskMeta.map(meta => meta.pageId === task.page.id
+        ? { ...meta, humanTask: { startedAt: null, submission: { submittedBy: 'submitter', submittedAt: 't', note: 'n' }, acceptance: null } }
+        : meta),
+    }
+  })
+  expect(graph.candidateAuthors(access, task.page.id)).toEqual(expect.arrayContaining(['submitter']))
+  expect(() => graph.assertIndependentReviewer(access, task.page.id, producer.id)).toThrow(/authored a candidate/)
+  expect(() => graph.assertIndependentReviewer(access, task.page.id, '  ')).toThrow(/acceptor/)
+  expect(() => graph.candidateAuthors({ ...access, canRead: () => false }, task.page.id)).toThrow(/unavailable/)
+  vi.spyOn(registry, 'resolveReadableRevision').mockReturnValueOnce(undefined)
+  expect(() => graph.taskRevision(access, task.page.id)).toThrow(/unavailable/)
+})
+
+it('lets a claim run after an earlier queued claim was rejected', async () => {
+  const { graph, access, task } = await fixture()
+  const results = await Promise.allSettled([
+    graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 9, ownerPrincipalId: 'stale' }),
+    graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 1, ownerPrincipalId: 'fresh' }),
+  ])
+  expect(results.map(result => result.status)).toEqual(['rejected', 'fulfilled'])
+})
+
+it('keeps one owner when two claims use the same agreement revision', async () => {
+  const { graph, access, registry, task } = await fixture()
+  const results = await Promise.allSettled([
+    graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 1, ownerPrincipalId: 'owner-a' }),
+    graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 1, ownerPrincipalId: 'owner-b' }),
+  ])
+  expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+  expect(results.filter(result => result.status === 'rejected')).toHaveLength(1)
+  const owner = registry.snapshot(access.spaceId).taskMeta.find(meta => meta.pageId === task.page.id)?.ownerPrincipalId
+  expect(owner === 'owner-a' || owner === 'owner-b').toBe(true)
+  const again = await graph.taskRevision(access, task.page.id)
+  await expect(graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 1, ownerPrincipalId: 'owner-c' }))
+    .rejects.toMatchObject({ code: 'REVISION_CONFLICT' })
+  expect(registry.snapshot(access.spaceId).taskMeta.find(meta => meta.pageId === task.page.id)?.ownerPrincipalId).toBe(owner)
+  expect(again).toBeGreaterThan(1)
 })

@@ -8,15 +8,22 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { projectGraphDomainSpec } from './spec.ts'
+import { ProjectGraphError } from './errors.ts'
+import {
+  candidateAuthors as authorsOf, independentAcceptance as independenceOf, setTaskOwner as claimTaskOwner,
+  taskAgreementRevision,
+} from './ownership.ts'
 import { digest, projectGraph, type Projection } from './projection.ts'
 import type { ProjectGraphAccess, ProjectGraphChangesRequest, ProjectGraphCheckpoint, ProjectGraphCheckpointId,
   ProjectGraphCheckpointRequest,
   ProjectGraphCursor, ProjectGraphEdge, ProjectGraphEdgeId, ProjectGraphExpandRequest, ProjectGraphInspectRequest, ProjectGraphNode,
   ProjectGraphNodeId, ProjectGraphOptions, ProjectGraphOverviewRequest, ProjectGraphRevision, ProjectGraphSource, ProjectGraphPathRequest,
-  ProjectGraphResult } from './types.ts'
+  ProjectGraphIndependentAcceptance, ProjectGraphIndependentAcceptanceRequest, ProjectGraphResult,
+  ProjectGraphSetTaskOwnerRequest } from './types.ts'
 import '@moonweaveai/dsh-space'
 
 export type * from './types.ts'
+export { ProjectGraphError } from './errors.ts'
 declare module '@moonweaveai/cordis' { interface Context { projectGraph: ProjectGraph } }
 
 /** Deployment caps; requests may select smaller complete-response limits. */
@@ -34,16 +41,6 @@ export interface Config {
   /** Maximum durable project checkpoints per actor and scope; defaults to 1000. */
   maxCheckpoints?: number
 }
-/** A graph read failed before returning any source metadata. */
-export class ProjectGraphError extends Error {
-  /**
-   * @param code - Stable failure code for API and tool adapters.
-   * @param message - Actionable failure detail.
-   */
-  constructor(readonly code: 'INVALID_ARGUMENT' | 'REVISION_CONFLICT' | 'NOT_FOUND' | 'UNAVAILABLE', message: string) {
-    super(message); this.name = 'ProjectGraphError'
-  }
-}
 const bytes = (value: object): number => Buffer.byteLength(JSON.stringify(value))
 const scopeOf = (access: ProjectGraphAccess): string => digest({ actor: access.actorId, space: access.spaceId,
   project: access.projectId, scope: access.scopeKey ?? 'principal' })
@@ -55,7 +52,7 @@ interface ResultExtras {
   summary?: Record<string, JsonValue>
 }
 
-/** Replaceable query service. All mutations remain with the owning project, task and review modules. */
+/** Replaceable query service. Task-owner compare-and-set is the only write; other mutations remain with Space owners. */
 export default class ProjectGraph extends Service {
   static inject = ['spaceRegistry', 'storageDomain']
   static Config = z.object({ maxPageSize: z.natural().min(1).default(100), maxResultBytes: z.natural().min(1).default(65536),
@@ -492,5 +489,72 @@ export default class ProjectGraph extends Service {
     const release = (): void => { if (this.checkpointLocks.get(scopeKey) === operation) this.checkpointLocks.delete(scopeKey) }
     void operation.then(release, release)
     return operation
+  }
+  /**
+   * Replace the task owner when the agreement revision still matches.
+   * The agreement stores one owner principal; a successful write is the sole owner at that instant.
+   * @param access - Trusted current caller scope.
+   * @param request - Task page, expected agreement revision, and the next owner.
+   * @returns The agreement revision after the write.
+   */
+  setTaskOwner(access: ProjectGraphAccess, request: ProjectGraphSetTaskOwnerRequest): Promise<number> {
+    this.requireDomain()
+    const key = `${access.spaceId}:${request.taskPageId}`
+    const previous = this.checkpointLocks.get(key) ?? Promise.resolve()
+    const operation = this.track(async () => {
+      await previous.catch(() => undefined)
+      return claimTaskOwner(this.ctx.spaceRegistry, access, request.taskPageId, request.expectedRevision, request.ownerPrincipalId)
+    })
+    this.checkpointLocks.set(key, operation)
+    const release = (): void => { if (this.checkpointLocks.get(key) === operation) this.checkpointLocks.delete(key) }
+    void operation.then(release, release)
+    return operation
+  }
+  /**
+   * Agreement revision currently stored for a visible task.
+   * @param access - Trusted current caller scope.
+   * @param taskPageId - Task page.
+   * @returns The current agreement revision, or 1 when none is stored.
+   */
+  taskRevision(access: ProjectGraphAccess, taskPageId: string): number {
+    this.requireDomain()
+    return taskAgreementRevision(this.ctx.spaceRegistry, access, taskPageId)
+  }
+  /**
+   * Principals who authored a candidate on the task, plus the current owner and assignee.
+   * @param access - Trusted current caller scope.
+   * @param taskPageId - Task page.
+   * @returns Unique principal ids, sorted.
+   */
+  candidateAuthors(access: ProjectGraphAccess, taskPageId: string): readonly string[] {
+    this.requireDomain()
+    return authorsOf(this.ctx.spaceRegistry, access, taskPageId)
+  }
+  /**
+   * Whether a principal may accept the task: they must not have authored any candidate on it.
+   * @param access - Trusted current caller scope.
+   * @param request - Task page and the principal offering acceptance evidence.
+   * @returns authors and whether the actor is independent of them.
+   */
+  independentAcceptance(access: ProjectGraphAccess,
+    request: ProjectGraphIndependentAcceptanceRequest): ProjectGraphIndependentAcceptance {
+    this.requireDomain()
+    if (request.actorId.trim().length === 0) {
+      throw new ProjectGraphError('INVALID_ARGUMENT', 'An acceptor principal is required.')
+    }
+    return independenceOf(this.ctx.spaceRegistry, access, request.taskPageId, request.actorId)
+  }
+  /**
+   * Refuse an acceptor who authored any candidate on the task.
+   * @param access - Trusted current caller scope.
+   * @param taskPageId - Task page.
+   * @param acceptorId - Principal who would accept the task.
+   */
+  assertIndependentReviewer(access: ProjectGraphAccess, taskPageId: string, acceptorId: string): void {
+    const check = this.independentAcceptance(access, { taskPageId, actorId: acceptorId })
+    if (!check.allowed) {
+      throw new ProjectGraphError('REVIEWER_CONFLICT',
+        `Principal '${acceptorId}' authored a candidate on this task and cannot accept it.`)
+    }
   }
 }
