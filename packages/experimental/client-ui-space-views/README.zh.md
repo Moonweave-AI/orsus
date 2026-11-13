@@ -1,5 +1,5 @@
 ---
-description: "通过注册在插槽中的各视图类型渲染器显示空间已保存视图，自行绘制列表、看板、甘特和活动视图，没有插件渲染的类型显示安装提示。"
+description: "通过注册在插槽中的各视图类型渲染器显示空间已保存视图，自行绘制列表、看板、甘特、负载和活动视图，没有插件渲染的类型显示安装提示。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。渲染器按视图类型注册。只要某类型注册了渲染器，数据库页面就把视图交给插槽；其他未注册类型显示指向插件页面的安装提示。列表行可分组并在行内修改状态。看板列支持泳道、WIP 限制和拖拽。甘特图绘制开始与截止日期条、依赖、关键路径和今天。活动视图显示当前查看者可读的 Space 活动。本包还导出成员选择器与头像组件。其他渲染器由后续包加入。
+本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。渲染器按视图类型注册。只要某类型注册了渲染器，数据库页面就把视图交给插槽；其他未注册类型显示指向插件页面的安装提示。列表行可分组并在行内修改状态。看板列支持泳道、WIP 限制和拖拽。甘特图绘制开始与截止日期条、依赖、关键路径和今天。负载视图显示工时、预算和并发。活动视图显示当前查看者可读的 Space 活动。本包还导出成员选择器与头像组件。其他渲染器由后续包加入。
 
 ## 目录
 
@@ -73,6 +73,26 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
 | 拖拽 | 条形按整天移动，并通过可选的 `onCell` 写入开始和截止日期属性。没有 `onCell` 时，图表发出警告并保留已存储的日期。截止日期写入失败时会恢复原来的开始日期。恢复失败时，提示写明开始日期已保存、结束日期未保存。 |
 | 窗口 | 行高 56 px。视口之外再加少量预渲染行，其余行不渲染。跨越视口的依赖仍会画出曲线。 |
 
+### 负载视图
+
+`workload` 渲染器以键 `workload` 和 `space-workload` 词典注册。它列出成员的计划工时与每周容量之比，以及智能体的每日预算使用与并发。`config.capacity` 为 `fixed`（所有人共用一个 `hoursPerWeek`）或 `property`（每人各自的每周工时，由宿主提供）。`config.window` 为 `week` 或 `month`；容量乘以时间范围包含的周数，`week` 为 1，`month` 为 4，宿主传入 `windowWeeks` 时以其为准。`config.members` 保留全部成员、人类、智能体或所选成员 id。配置无法读取的视图显示提示，不显示数字。
+
+页面必须以属性提供数据，因为数据库页面目前不传这些数据：
+
+| 属性 | 含义 |
+|---|---|
+| `people` | 每位人类的 `{ id, name, plannedHours, capacityHours? }`。`capacityHours` 是每周容量，仅 `property` 来源读取。 |
+| `agents` | 每个常驻智能体的 `{ id, name, budgetUsed, budgetLimit, running, maxConcurrency, unit? }`。上限为 null 表示未设置。 |
+| `windowWeeks` | 可选，时间范围的周数。不是大于零的有限数时被忽略，改用该时间范围的默认值。 |
+| `loading`、`error`、`onRetry` | 加载状态。只有传入 `onRetry` 时，错误提示才显示“重试”按钮。错误优先于加载。 |
+
+| 部分 | 行为 |
+|---|---|
+| 行 | 成员与智能体分为两个列表，按使用率从高到低，再按名称和 id 排序。没有上限的行排在后面。上限为零且使用量大于零的行排在最前并视为超出；零使用量对零上限视为在容量内。智能体的使用率取预算比与并发比中较高者。 |
+| 仪表 | 每个比率是一个带名称、数值文本和可见百分比的 `meter`。条形最多到 100%，文本保留真实百分比。超过 100% 时增加“超出容量”字样并使用错误色填充，因此颜色不是唯一信号。对零上限，视图显示真实数字和该文字，不显示百分比。 |
+| 状态 | 配置无法读取、加载中、出错和列表为空，都在视图内以文字显示。 |
+| 布局 | 行是卡片，网格在 390 px 宽度折为单列，没有横向滚动。 |
+
 ### 活动视图
 
 添加数据库视图时选择 **活动**。时间线按时间倒序列出当前查看者可读的 Space 活动。可以从活动行打开相关页面，或选择 **更多** 加载更早的记录。新视图默认包含所有动作和参与者。展开 **活动筛选条件**，选择动作以及所有参与者、仅人类、仅 Agent 或指定 Space 成员。选择 **保存** 将筛选条件应用到视图。筛选条件保存在 `config.actions` 和 `config.actors` 中。渲染器通过 `space.activity.timeline` 将筛选条件和宿主提供的 `openOrigin` 处理器交给 Space 界面。带有驻留记录来源的代理行显示“为什么”；没有来源的行不显示。
@@ -116,6 +136,10 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/gantt/model.ts`](src/gantt/model.ts) | 纯函数：日期、阻塞关系、关键路径与日期写入 |
 | [`src/gantt/window.ts`](src/gantt/window.ts) | 行窗口、日刻度与依赖曲线 |
 | [`src/gantt/locales.ts`](src/gantt/locales.ts) | 甘特中英文文案 |
+| [`src/workload/mount.ts`](src/workload/mount.ts) | `registerWorkloadView`：`workload` 渲染器与 `space-workload` 词典 |
+| [`src/workload/WorkloadView.tsx`](src/workload/WorkloadView.tsx) | 成员与智能体卡片、仪表，以及加载、错误和空状态 |
+| [`src/workload/model.ts`](src/workload/model.ts) | 纯函数模型：配置、容量比、成员过滤、排序和数字文本 |
+| [`src/workload/locales.ts`](src/workload/locales.ts) | 负载视图中英文文案 |
 
 </details>
 
@@ -143,10 +167,11 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **其他视图类型** — `workload`、`calendar`、`form` 或插件注册的视图在安装渲染器之前显示安装提示。
+- **其他视图类型** — `calendar`、`form` 或插件注册的视图在安装渲染器之前显示安装提示。
 - **项目图阻塞关系** — 数据库页面尚未传入 `blockedBy`，因此 `config.dependencies` 为 `project-graph` 的甘特图只绘制条形和今天标记：在宿主提供 `blockedBy` 之前没有依赖箭头、关键路径或依赖警告。`config.dependencies` 指向某个属性的甘特图从已存储的单元格文本读取阻塞关系，并绘制条形、今天标记、箭头、关键路径和依赖警告。
 - **改期写入** — 数据库页面同样尚未向甘特图传入 `onCell`。拖动条形或按方向键会调用可选的 `onCell`；没有该回调时，移动显示依赖警告或只读提示，不修改已存储的日期。把 `blockedBy` 和 `onCell` 接入页面是本包之外的后续工作。
 - **列表数据来自页面** — 插槽所有者属性目前不携带成员列表和单元格保存回调，因此 `members` 和 `onCell` 是可选的：在数据库页面提供它们之前，人员单元格显示已存储的 id，状态单元格只读。
+- **页面提供负载数据** — 插槽属主属性目前不含工时、预算或并发数据，因此 `people` 与 `agents` 是可选属性：数据库页面提供之前，负载视图显示空列表。`property` 来源的 `capacityHours` 由宿主读取，因为视图配置没有指定工时属性。
 - **公式** — 公式单元格显示其已存储的表达式，而不是计算结果。
 - **列表选择不保存** — 分组、列和已折叠的分组在切换视图或重新加载时重置。
 - **没有本包时** — 数据库页面对无法绘制的类型的视图显示通用提示，已保存的视图保持不变。
