@@ -1301,6 +1301,33 @@ export interface OrgChartConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
+<a id="moonweaveaidsh-experimental-client-ui-space-chat"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-space-chat`
+
+- `source`: [`packages/experimental/client-ui-space-chat/src/index.ts:21`](../packages/experimental/client-ui-space-chat/src/index.ts)
+
+```ts config-catalog
+/** Chat page tunables. */
+export type PluginConfig = SpaceChatControllerConfig
+
+/** Plugin configuration after defaults are applied. */
+export interface SpaceChatControllerConfig {
+  /** Chat page tunables. */
+  readonly spaceChat: SpaceChatClientConfig
+}
+
+/** Tunables of the chat page, set under `spaceChat` in the plugin configuration. */
+export interface SpaceChatClientConfig {
+  /** Most recent messages returned with one timeline. */
+  messageLimit: number
+  /** Longest message text, and longest freeze reason, in UTF-16 code units. */
+  contentMaxChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp -->
 <a id="moonweaveaidsh-experimental-computer-use-cua-driver-mcp"></a>
 

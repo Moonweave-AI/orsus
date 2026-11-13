@@ -1,0 +1,262 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Button, Input, Tag, type TagTone } from '@moonweaveai/dsh-client-ui-primitives'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { DeliveryResults } from './DeliveryResults.tsx'
+import { failureNotice, formatTime, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
+import type { SpaceChatPort } from './port.ts'
+import type {
+  ChatCardAct, ChatCardView, ChatChannelView, ChatDeliveryView, ChatMessageView, ChatReassignResult,
+} from './types.ts'
+import css from './SpaceChat.module.css'
+
+/** Props of one message row with its card, task link, actions, and delivery results. */
+export interface MessageProps {
+  /** The message. */
+  readonly message: ChatMessageView
+  /** The channel the message belongs to. */
+  readonly channel: ChatChannelView
+  /** Principal id of the signed-in member. */
+  readonly viewerId: string
+  /** Epoch milliseconds the page was assembled, for short times. */
+  readonly generatedAt: number
+  /** Port that serves the card actions and the conversion. */
+  readonly port: SpaceChatPort
+  /** Translate in the chat namespace. */
+  readonly t: SpaceChatTranslate
+  /** Delivery results kept from posting this message. */
+  readonly deliveries: readonly ChatDeliveryView[] | undefined
+  /** Called after an action changed server state, so the timeline reloads. */
+  readonly onChanged: () => void
+  /** Called when the member dismisses the delivery results. */
+  readonly onDismissDeliveries: () => void
+}
+
+type Panel = 'reassign' | 'freeze' | 'escalate'
+
+interface Outcome {
+  readonly tone: 'info' | 'warning' | 'error'
+  readonly notice: Notice
+}
+
+const ACT_TONE: Readonly<Record<ChatCardAct, TagTone>> = {
+  inform: 'neutral', request: 'info', accept: 'success', reject: 'danger', handoff: 'neutral',
+  cfp: 'info', bid: 'neutral', award: 'success', escalate: 'warning', meeting: 'info',
+}
+
+const STATE_TONE: Readonly<Record<ChatCardView['threadState'], TagTone>> = { open: 'success', frozen: 'warning', closed: 'neutral' }
+
+/**
+ * Render one message: author, time, text with mentions, a structured card for a bus envelope, a task link, the
+ * actions the viewer may take, and the delivery results kept from posting it. Every action result is shown in place:
+ * a refusal or a partial result is never reduced to a silent success.
+ * @param props - the message, its channel, the port, and callbacks.
+ * @returns the message row.
+ */
+export function Message({
+  message, channel, viewerId, generatedAt, port, t, deliveries, onChanged, onDismissDeliveries,
+}: MessageProps): ReactNode {
+  const [panel, setPanel] = useState<Panel>()
+  const [busy, setBusy] = useState(false)
+  const [outcome, setOutcome] = useState<Outcome>()
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const result = useRef<HTMLParagraphElement>(null)
+  const mine = message.author.kind === 'human' && message.author.id === viewerId
+  const card = message.card
+  const open = card?.threadState === 'open'
+  const canConvert = channel.canConvert && message.taskId === undefined
+  const owners = channel.members.filter(member => member.kind === 'agent')
+
+  useEffect(() => {
+    if (outcome !== undefined && panel === undefined) result.current?.focus()
+  }, [outcome, panel])
+
+  const close = (): void => {
+    setPanel(undefined)
+    trigger.current?.focus()
+  }
+  const show = (next: Panel, button: HTMLButtonElement): void => {
+    trigger.current = button
+    setOutcome(undefined)
+    setPanel(next)
+  }
+  const finish = <T,>(result: RemoteResult<T>, success: (value: T) => Outcome): void => {
+    setBusy(false)
+    if (!result.ok) {
+      setOutcome({ tone: 'error', notice: failureNotice(result.error) })
+      return
+    }
+    setOutcome(success(result.value))
+    setPanel(undefined)
+    onChanged()
+  }
+  const run = <T,>(call: () => Promise<RemoteResult<T>>, success: (value: T) => Outcome): void => {
+    setBusy(true)
+    setOutcome(undefined)
+    void call().then((result) => { finish(result, success) }, () => {
+      setBusy(false)
+      setOutcome({ tone: 'error', notice: { key: 'error.generic' } })
+    })
+  }
+
+  const convert = (): void => {
+    run(() => port.convertToTask({ messageId: message.id }), (value) => {
+      const params = { id: value.taskId }
+      if (value.backlink === 'failed') return { tone: 'warning', notice: { key: 'result.convert.failed', params } }
+      return { tone: 'info', notice: { key: value.backlink === 'existing' ? 'result.convert.existing' : 'result.convert.written', params } }
+    })
+  }
+  const reassign = (owner: { readonly id: string; readonly name: string }): void => {
+    run(() => port.reassign({ messageId: message.id, residentId: owner.id }), value => reassignOutcome(value, owner.name))
+  }
+  const freeze = (reason: string): void => {
+    run(() => port.freeze({ messageId: message.id, reason }), (): Outcome => ({ tone: 'info', notice: { key: 'result.freeze' } }))
+  }
+  const escalate = (): void => {
+    run(() => port.escalate({ messageId: message.id }), (value): Outcome => ({
+      tone: 'info', notice: { key: 'result.escalate', params: { name: value.target } },
+    }))
+  }
+
+  const runs = mentionRuns(message.content, channel.members)
+  return (
+    <li className={css.message} data-card={card === undefined ? undefined : card.act}>
+      <p className={css.byline}>
+        <span className={css.author}>{mine ? t('message.you') : message.author.name}</span>
+        <time dateTime={new Date(message.createdAt).toISOString()}>{formatTime(message.createdAt, generatedAt)}</time>
+        {message.editedAt === undefined ? null : <span>{t('message.edited')}</span>}
+      </p>
+      {card === undefined ? null : <CardHeader card={card} t={t} />}
+      <p className={css.content}>
+        {runs.map((run, index) => run.mention
+          ? <span key={index} className={css.mention}>{run.text}</span>
+          : <span key={index}>{run.text}</span>)}
+      </p>
+      {message.refs.length === 0 && message.taskId === undefined ? null : (
+        <ul className={css.refs}>
+          {message.refs.map(ref => <li key={`${ref.kind}:${ref.id}`}><Tag tone={ref.kind === 'task' ? 'info' : 'outline'}>{t(`card.ref.${ref.kind}`, { id: ref.id })}</Tag></li>)}
+        </ul>
+      )}
+      {card === undefined && !canConvert ? null : (
+        <div className={css.actions} role="group" aria-label={t('action.group', { act: card === undefined ? message.author.name : t(`card.act.${card.act}`) })}>
+          {card === undefined ? null : (
+            <>
+              <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'reassign'} onClick={(event) => { show('reassign', event.currentTarget) }}>
+                {t('action.reassign')}
+              </Button>
+              <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'freeze'} onClick={(event) => { show('freeze', event.currentTarget) }}>
+                {t('action.freeze')}
+              </Button>
+              <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'escalate'} onClick={(event) => { show('escalate', event.currentTarget) }}>
+                {t('action.escalate')}
+              </Button>
+            </>
+          )}
+          {canConvert ? <Button variant="outline" size="sm" disabled={busy} onClick={convert}>{t('action.convert')}</Button> : null}
+        </div>
+      )}
+      {card === undefined || open ? null : (
+        <p className={css.hint}>{t('card.locked', { state: t(`card.state.${card.threadState}`) })}</p>
+      )}
+      {panel === undefined ? null : (
+        <ActionPanel
+          panel={panel} owners={owners} busy={busy} t={t} onCancel={close}
+          onReassign={reassign} onFreeze={freeze} onEscalate={escalate}
+        />
+      )}
+      {outcome === undefined ? null : (
+        <p ref={result} tabIndex={-1} className={outcome.tone === 'info' ? css.result : css.problem} role={outcome.tone === 'info' ? 'status' : 'alert'}>
+          {t(outcome.notice.key, outcome.notice.params)}
+        </p>
+      )}
+      {deliveries === undefined ? null : <DeliveryResults deliveries={deliveries} t={t} onDismiss={onDismissDeliveries} />}
+    </li>
+  )
+}
+
+function reassignOutcome(value: ChatReassignResult, name: string): Outcome {
+  switch (value.taskWrite) {
+    case 'failed':
+      return {
+        tone: 'warning',
+        notice: { key: 'result.reassign.failed', params: { name, id: value.taskId, detail: value.taskError.message } },
+      }
+    case 'assigned':
+      return { tone: 'info', notice: { key: 'result.reassign.assigned', params: { name, id: value.taskId } } }
+    case 'not-linked':
+      return { tone: 'info', notice: { key: 'result.reassign.notLinked', params: { name } } }
+  }
+}
+
+function CardHeader({ card, t }: { readonly card: ChatCardView; readonly t: SpaceChatTranslate }): ReactNode {
+  return (
+    <div className={css.card}>
+      <Tag tone={ACT_TONE[card.act]}>{t(`card.act.${card.act}`)}</Tag>
+      <Tag tone={STATE_TONE[card.threadState]}>{t(`card.state.${card.threadState}`)}</Tag>
+      {card.priority === undefined || card.priority === 'normal' ? null : <Tag tone={card.priority === 'low' ? 'quiet' : 'warning'}>{t(`card.priority.${card.priority}`)}</Tag>}
+      <span className={css.cardText}>{t('card.to', { name: card.to })}</span>
+      {card.deadline === undefined ? null : <span className={css.cardText}>{t('card.deadline', { date: card.deadline })}</span>}
+      {card.frozenReason === undefined ? null : <span className={css.cardText}>{t('card.frozen', { reason: card.frozenReason })}</span>}
+    </div>
+  )
+}
+
+function ActionPanel({
+  panel, owners, busy, t, onCancel, onReassign, onFreeze, onEscalate,
+}: {
+  readonly panel: Panel
+  readonly owners: readonly { readonly id: string; readonly name: string }[]
+  readonly busy: boolean
+  readonly t: SpaceChatTranslate
+  readonly onCancel: () => void
+  readonly onReassign: (owner: { readonly id: string; readonly name: string }) => void
+  readonly onFreeze: (reason: string) => void
+  readonly onEscalate: () => void
+}): ReactNode {
+  const [ownerId, setOwnerId] = useState('')
+  const [reason, setReason] = useState('')
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => { form.current?.querySelector<HTMLElement>('select, input, button')?.focus() }, [])
+  const chosen = owners.find(member => member.id === ownerId)
+  const submit = (event: FormEvent): void => {
+    event.preventDefault()
+    if (panel === 'reassign') {
+      if (chosen !== undefined) onReassign(chosen)
+    } else if (panel === 'freeze') onFreeze(reason.trim())
+    else onEscalate()
+  }
+  const key = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      event.stopPropagation()
+      onCancel()
+    }
+  }
+  const ready = panel === 'reassign' ? chosen !== undefined : panel === 'freeze' ? reason.trim() !== '' : true
+  return (
+    <form ref={form} className={css.panel} onSubmit={submit} onKeyDown={key} aria-busy={busy}>
+      {panel === 'reassign' ? (
+        owners.length === 0 ? <p className={css.hint}>{t('action.reassign.none')}</p> : (
+          <label className={css.field}>
+            <span>{t('action.reassign.owner')}</span>
+            <select value={ownerId} onChange={(event) => { setOwnerId(event.target.value) }} disabled={busy}>
+              <option value="">{t('action.reassign.pick')}</option>
+              {owners.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+            </select>
+          </label>
+        )
+      ) : null}
+      {panel === 'freeze' ? (
+        <label className={css.field}>
+          <span>{t('action.freeze.reason')}</span>
+          <Input value={reason} onChange={(event) => { setReason(event.target.value) }} disabled={busy} required />
+        </label>
+      ) : null}
+      {panel === 'escalate' ? <p className={css.hint}>{t('action.escalate.help')}</p> : null}
+      <div className={css.panelButtons}>
+        <Button variant="primary" size="sm" type="submit" disabled={busy || !ready}>
+          {busy ? t('action.busy') : t('action.confirm')}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>{t('action.cancel')}</Button>
+      </div>
+    </form>
+  )
+}

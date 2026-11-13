@@ -1,0 +1,163 @@
+---
+description: "显示空间聊天频道、带移交、冻结、升级操作的结构化总线卡片，以及消息转任务。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-client-ui-space-chat
+
+[English](README.md) | 中文
+
+## 概述
+
+本包加入聊天页面。它是带侧栏入口的 Web 主面板，Host 控制器位于 `chatPage`，由 [`space-chat`](../space-chat/README.zh.md) 提供数据。页面列出已登录成员的频道，显示每个频道的消息和投影总线信封的结构化卡片，提供可提及常驻智能体的输入框，并把消息转成空间任务。每个失败或部分完成的结果都会就地显示给成员。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+在挂载了 [`space-chat`](../space-chat/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`resident`](../resident/README.zh.md)、[`org`](../org/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 半部；缺少服务会在加载时失败。把本包作为 Web Client 插件启用后，侧栏会出现「聊天」。浏览器半部等待 `remote.chatPage`，因此在控制器挂载之前页面保持闲置。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
+  config:
+    spaceChat:
+      messageLimit: 200
+      contentMaxChars: 4000
+```
+
+### 页面必须由谁提供什么
+
+| 提供方 | 提供内容 |
+|---|---|
+| Host | 下列七条 Remote 路由，由 `chatPage` 下的 `SpaceChatController` 提供，每条只为已核验的空间成员 Peer 执行。 |
+| `space-peer-auth` | 成员的证明。它的一元允许列表恰好列出 `chatPage/listChannels`、`chatPage/getTimeline`、`chatPage/post`、`chatPage/convertToTask`、`chatPage/reassign`、`chatPage/freeze` 和 `chatPage/escalate`。调用其他路由不会携带证明。 |
+| `space-chat` | 频道、成员校验、送达结果、卡片操作和幂等转换。页面不自行增加授权。 |
+| `agent-bus` 与 `org` | 卡片背后的信封和线程，以及频道和卡片目标显示用的圈子名称。 |
+| `resident` 与空间注册表 | 常驻智能体和 principal 的显示名。 |
+| 浏览器 | `remote.chatPage`、`slots` 和 `locale`。页面不需要宿主面板提供档案、路由或空间 id：空间就是已核验成员自己的空间。 |
+
+每次调用都需要通过 `space-peer-auth` 登录的空间成员。Host 以 `space-chat/unauthenticated` 拒绝其他调用者，页面会提示成员先登录。
+
+### 配置
+
+所有字段可选，位于 `spaceChat` 下。
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `messageLimit` | 200 | 一次时间线返回的最新消息条数。更早的消息被省略时，页面会说明。 |
+| `contentMaxChars` | 4000 | 消息文本和冻结原因的最大长度，按 UTF-16 码元计。更长的文本在调用服务之前被拒绝。 |
+
+### Remote 路由
+
+| 路由 | 作用 |
+|---|---|
+| `chatPage/listChannels` | 成员在其成员列表中的频道，含成员名称。 |
+| `chatPage/getTimeline` | 一个频道及其最新消息。投影消息带有其卡片。 |
+| `chatPage/post` | 存储消息，并为每个目标常驻智能体返回一条送达结果。 |
+| `chatPage/convertToTask` | 以成员自己的空间调用 `convertToTask`。已有任务的消息返回该任务。 |
+| `chatPage/reassign` | 向常驻智能体发送 `handoff` 并更改关联任务的负责人。 |
+| `chatPage/freeze` | 以原因冻结卡片的总线线程。 |
+| `chatPage/escalate` | 在卡片的总线线程上发送 `escalate`。 |
+
+`space-chat` 或总线的拒绝会成为带来源和错误码的 `space-chat/rejected`，页面对已知错误码显示本地化文本。字段为空或过长的请求会成为 `space-chat/invalid-request`。其他失败会向上传播，页面显示通用提示。
+
+### 页面显示内容
+
+页面位于空间壳层中，不另加一层应用页头。标题是「聊天」。宽度不小于 720px 时，频道列表与当前线程并排。小于 720px 时只显示其中之一，「返回」回到列表。
+
+| 部分 | 行为 |
+|---|---|
+| 频道 | 每个频道一个按钮，显示范围、成员数，投影频道还有圈子总线标签。默认打开第一个频道。 |
+| 消息 | 由旧到新。频道成员中常驻智能体的提及 `@agent:<residentId>` 显示为 `@名称`。任务和页面引用显示为标签。带任务引用的消息表示已转换。 |
+| 卡片 | 投影的总线信封显示其动作（征集、投标、授予、移交、升级、会议等）、线程状态、优先级、截止时间、目标和冻结原因。 |
+| 卡片操作 | 移交需要选择频道中的一个常驻智能体。冻结需要原因。升级会先请求确认。线程一旦冻结或关闭，三个操作都会禁用并给出说明。 |
+| 转成任务 | 频道属于成员所在空间且消息还没有任务时提供。 |
+| 输入框 | 回车发送，Shift+回车换行，「提到」按钮在光标处插入 `@agent:<residentId>`。发送失败会保留草稿。 |
+| 送达结果 | 发送后，每个目标常驻智能体显示已送达、跳过及原因，或失败及失败步骤和消息是否可能已送达。结果留在该消息下方直到被关闭，任何失败都会作为警告播报。 |
+| 部分结果 | 移交已发送但任务负责人写入失败时，页面显示警告，指明任务并说明负责人可能已更改也可能没有。任务已创建但没有写入消息链接时，页面显示警告，说明不要再次转换。 |
+
+键盘使用：每个控件都是原生按钮、下拉框、文本框或表单。打开卡片操作会把焦点移到其第一个字段，按 Escape 或「取消」会把焦点还给打开它的按钮。操作完成后焦点移到其结果。成功使用 `role="status"`，拒绝和部分结果使用 `role="alert"`。
+
+-----
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+<details>
+<summary>实现细节——点击展开</summary>
+
+Host 入口 `apply` 把 `SpaceChatController` 挂到 `chatPage` 命名空间；命名空间不叫 `spaceChat`，因为 Remote 命名空间同时会注册同名的 Context 服务。控制器从 `ctx.verifiedSpaceMember(invocation.peer)` 构造操作者 `{ kind: 'human', principal }`，从不从请求中读取操作者、作者或空间 id。`getTimeline` 对频道成员参与的每个总线线程只读取一次，以附上卡片。浏览器半部渲染返回的视图，并把每次失败的调用映射为本地化提示。
+
+本包把 Host 与 Client 编译面分开。`src/chat/types.ts` 中的线上类型没有值导入，双方共用；`src/chat/controller.ts` 仅 Host 使用。
+
+| 文件 | 作用 |
+|---|---|
+| [`src/index.ts`](src/index.ts) | Host 入口：配置和控制器挂载 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：页面注册 |
+| [`src/chat/controller.ts`](src/chat/controller.ts) | 聊天控制器及其配置 |
+| [`src/chat/types.ts`](src/chat/types.ts) | 线上类型和 `space-chat/*` 错误码 |
+| [`src/chat/mount.ts`](src/chat/mount.ts) | 文案、主面板和侧栏注册 |
+| [`src/chat/port.ts`](src/chat/port.ts) | `chatPage` Remote 命名空间的类型视图 |
+| [`src/chat/SpaceChat.tsx`](src/chat/SpaceChat.tsx) | 页面：频道列表和窗格切换 |
+| [`src/chat/Thread.tsx`](src/chat/Thread.tsx) | 单个频道：时间线加载、发送和送达结果 |
+| [`src/chat/Message.tsx`](src/chat/Message.tsx) | 消息、卡片和卡片操作 |
+| [`src/chat/Composer.tsx`](src/chat/Composer.tsx) | 输入框和提及列表 |
+| [`src/chat/DeliveryResults.tsx`](src/chat/DeliveryResults.tsx) | 每个常驻智能体的送达结果 |
+| [`src/chat/model.ts`](src/chat/model.ts) | 时间、提及解析和失败提示 |
+| [`src/chat/locales.ts`](src/chat/locales.ts) | 中英文文案 |
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## 进一步探索
+
+- [空间聊天](../space-chat/README.zh.md) — 频道、送达和卡片操作。
+- [智能体总线](../agent-bus/README.zh.md) — 卡片背后的信封和线程。
+- [空间 Peer 认证](../space-peer-auth/README.zh.md) — 已核验的成员身份和路由允许列表。
+- [组织图](../client-ui-org/README.zh.md) — 使用同一 Host 模式的相邻页面。
+- [实验包](../README.zh.md) — 孵化状态和发布策略。
+
+-----
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为该插件不注册任何面向模型的输入。在此发送的消息通过 `space-chat` 到达常驻智能体，该帧由 `space-chat` 负责。
+
+#### KV Cache 影响
+
+无。
+
+## 已知限制与延期工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **无实时更新** — 页面在打开、刷新以及每次发送或卡片操作之后加载，不会跟踪他人发送的消息。
+- **用按钮提及** — 输入 `@` 不会弹出列表。请使用「提到」按钮，或自己输入 `@agent:<residentId>`。
+- **只能移交给常驻智能体** — 卡片可移交给频道中的常驻智能体。对已关联任务，`space-chat` 拒绝把负责人改为真人。
+- **转换范围** — 只有属于成员自己空间的频道才能转换消息，且使用默认任务标题。
+- **只有最新消息** — 时间线最多返回 `messageLimit` 条消息，不能翻到更早的消息。
+- **送达结果只在页面内保留** — 结果保留到被关闭或频道关闭，不会存储。重新加载页面后会丢失。
+- **任务链接** — 任务显示为带 id 的标签，页面不会打开它。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+无。
+
+</details>

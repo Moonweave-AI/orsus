@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+/** Composer: sending keys, mention insertion, and failure handling. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { Composer } from '../src/chat/Composer.tsx'
+import type { Notice } from '../src/chat/model.ts'
+import { en } from '../src/chat/locales.ts'
+import { ANALYST, BUILDER } from './support.client.ts'
+
+afterEach(cleanup)
+
+type Send = (content: string) => Promise<Notice | undefined>
+
+function setup(onSend: Send = () => Promise.resolve(undefined), residents = [ANALYST, BUILDER]) {
+  const send = vi.fn(onSend)
+  render(<Composer residents={residents} t={makeTranslate(en)} onSend={send} />)
+  const area = screen.getByLabelText(en['composer.label']) as HTMLTextAreaElement
+  return { send, area }
+}
+
+describe('sending', () => {
+  it('sends on Enter, clears the draft after success, and ignores Shift+Enter, composing Enter, and a blank draft', async () => {
+    const { send, area } = setup()
+    fireEvent.keyDown(area, { key: 'Enter' })
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.change(area, { target: { value: 'hello' } })
+    fireEvent.keyDown(area, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(area, { key: 'a' })
+    fireEvent.keyDown(area, { key: 'Enter', isComposing: true })
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.keyDown(area, { key: 'Enter' })
+    expect(send).toHaveBeenCalledWith('hello')
+    await waitFor(() => { expect(area.value).toBe('') })
+  })
+
+  it('disables Send for a blank draft and sends from the button', async () => {
+    const { send, area } = setup()
+    const button = screen.getByRole('button', { name: en['composer.send'] }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    fireEvent.change(area, { target: { value: '  hi  ' } })
+    expect(button.disabled).toBe(false)
+    fireEvent.click(button)
+    expect(send).toHaveBeenCalledWith('  hi  ')
+    await waitFor(() => { expect(area.value).toBe('') })
+  })
+
+  it('keeps the draft and shows the reason when the post fails, and blocks a second send while one is pending', async () => {
+    let settle: (notice: Notice | undefined) => void = () => undefined
+    const { send, area } = setup(() => new Promise((resolve) => { settle = resolve }))
+    fireEvent.change(area, { target: { value: 'hello' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    expect(area.disabled).toBe(true)
+    fireEvent.submit(area.closest('form') as HTMLFormElement)
+    expect(send).toHaveBeenCalledTimes(1)
+    settle({ key: 'reject.not-member' })
+    expect((await screen.findByRole('alert')).textContent).toBe(en['reject.not-member'])
+    expect(area.value).toBe('hello')
+    expect(area.disabled).toBe(false)
+    fireEvent.keyDown(area, { key: 'Enter' })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('mentions', () => {
+  it('lists resident names, inserts the token at the caret, closes the list, and returns focus to the text', async () => {
+    const { area } = setup()
+    fireEvent.change(area, { target: { value: 'hello world' } })
+    area.setSelectionRange(5, 5)
+    fireEvent.blur(area)
+    const toggle = screen.getByRole('button', { name: en['composer.mention'] })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const list = screen.getByRole('list', { name: en['composer.mentionList'] })
+    expect(Array.from(list.querySelectorAll('button')).map(node => node.textContent)).toEqual(['Analyst', 'Builder'])
+    fireEvent.click(screen.getByRole('button', { name: 'Builder' }))
+    expect(area.value).toBe('hello @agent:res-builder  world')
+    expect(screen.queryByRole('list', { name: en['composer.mentionList'] })).toBeNull()
+    await waitFor(() => { expect(document.activeElement).toBe(area) })
+  })
+
+  it('closes the list on Escape and returns focus to the Mention button, ignoring other keys', () => {
+    setup()
+    const toggle = screen.getByRole('button', { name: en['composer.mention'] })
+    fireEvent.click(toggle)
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Analyst' }), { key: 'ArrowDown' })
+    expect(screen.getByRole('list', { name: en['composer.mentionList'] })).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Analyst' }), { key: 'Escape' })
+    expect(screen.queryByRole('list', { name: en['composer.mentionList'] })).toBeNull()
+    expect(document.activeElement).toBe(toggle)
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('list', { name: en['composer.mentionList'] })).toBeNull()
+  })
+
+  it('says when the channel has no resident to mention', () => {
+    setup(undefined, [])
+    fireEvent.click(screen.getByRole('button', { name: en['composer.mention'] }))
+    expect(screen.getByText(en['composer.mentionNone'])).toBeTruthy()
+  })
+})
