@@ -91,9 +91,9 @@
 | `tools/ptc-dispatch-log` | `waterfall` | [`packages/core/tools/src/index.ts:190`](../packages/core/tools/src/index.ts) | [`tools`](../packages/core/tools) (`waterfall`) | [`spill-policy`](../packages/spill/spill-policy) |
 | `tools/result` | `emit` | [`packages/core/tools/src/index.ts:198`](../packages/core/tools/src/index.ts) | [`tools`](../packages/core/tools) (`events.dispatch`) | [`agent-instructions`](../packages/context/agent-instructions), `autonomy`, `claude-code-mods`, [`subagent`](../packages/subagent/subagent), [`tool-present`](../packages/deliverables/tool-present) |
 | `user-questions/request` | `waterfall` | [`packages/interaction/user-questions/src/types.ts:157`](../packages/interaction/user-questions/src/types.ts) | [`user-questions`](../packages/interaction/user-questions) (`waterfall`) | `remotes` |
-| `watchdog/alert` | `emit` | [`packages/experimental/watchdog/src/index.ts:40`](../packages/experimental/watchdog/src/index.ts) | `watchdog` (`emit`) | - |
-| `watchdog/autonomy-lowered` | `emit` | [`packages/experimental/watchdog/src/index.ts:54`](../packages/experimental/watchdog/src/index.ts) | `watchdog` (`emit`) | - |
-| `watchdog/thread-frozen` | `emit` | [`packages/experimental/watchdog/src/index.ts:47`](../packages/experimental/watchdog/src/index.ts) | `watchdog` (`emit`) | - |
+| `watchdog/alert` | `emit` | [`packages/experimental/watchdog/src/index.ts:41`](../packages/experimental/watchdog/src/index.ts) | `watchdog` (`emit`) | - |
+| `watchdog/autonomy-lowered` | `emit` | [`packages/experimental/watchdog/src/index.ts:55`](../packages/experimental/watchdog/src/index.ts) | `watchdog` (`emit`) | - |
+| `watchdog/thread-frozen` | `emit` | [`packages/experimental/watchdog/src/index.ts:48`](../packages/experimental/watchdog/src/index.ts) | `watchdog` (`emit`) | - |
 | `webserver/index-inject` | `emit` | [`packages/host/webserver/src/index.ts:39`](../packages/host/webserver/src/index.ts) | `webserver` (`emit`) | `connection`, `inspector`, `modules`, `remote-access`, `shortcuts`, `ui-sidebar-documentpreview`, `ui-theme` |
 | `workflow/agent-end` | `emit` | [`packages/workflow/workflow/src/index.ts:79`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |
 | `workflow/agent-start` | `emit` | [`packages/workflow/workflow/src/index.ts:68`](../packages/workflow/workflow/src/index.ts) | [`workflow`](../packages/workflow/workflow) (`events.dispatch`) | [`tool-workflow`](../packages/workflow/tool-workflow) |

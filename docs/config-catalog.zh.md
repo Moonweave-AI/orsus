@@ -1977,7 +1977,7 @@ export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ## `@moonweaveai/dsh-experimental-watchdog`
 
 - `inject`: `typert` · `storageDomain` · `connection` · `sessionQuery` · `sessions`
-- `source`: [`packages/experimental/watchdog/src/index.ts:65`](../packages/experimental/watchdog/src/index.ts)
+- `source`: [`packages/experimental/watchdog/src/index.ts:66`](../packages/experimental/watchdog/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the Host-side watchdog plugin. */

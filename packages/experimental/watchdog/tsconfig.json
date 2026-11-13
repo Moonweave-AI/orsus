@@ -15,6 +15,9 @@
       "path": "../duty"
     },
     {
+      "path": "../agent-bus"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {
