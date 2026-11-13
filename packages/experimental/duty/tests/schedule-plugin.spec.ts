@@ -98,7 +98,7 @@ describe('duty plugin schedule ownership', () => {
     const entered = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
     const deliver = vi.spyOn(host.ctx.duties, 'deliver').mockImplementation(async (event: TriggerEvent) => {
-      entered.resolve()
+      entered.resolve(undefined)
       await release.promise
       return original(event)
     })
@@ -109,7 +109,7 @@ describe('duty plugin schedule ownership', () => {
       const disposing = host.plugin.dispose().then(finished)
       await Promise.resolve()
       expect(finished).not.toHaveBeenCalled()
-      release.resolve()
+      release.resolve(undefined)
       await disposing
       await advancing
       expect(await deliver.mock.results[0]?.value).toMatchObject({ decision: 'dropped', reason: 'triage-noop', message: 'No work needed.' })
@@ -118,7 +118,7 @@ describe('duty plugin schedule ownership', () => {
       expect(deliver).toHaveBeenCalledOnce()
       expect(host.ctx.get('scheduleDispatch')).toBeUndefined()
     } finally {
-      release.resolve()
+      release.resolve(undefined)
       await advancing
       await stopHost(host.ctx)
     }
@@ -127,7 +127,7 @@ describe('duty plugin schedule ownership', () => {
   it('fails startup for invalid schedule config and reports invalid charter amendments', async () => {
     const host = await boot()
     const reported = Promise.withResolvers<undefined>()
-    const report = vi.spyOn(host.ctx.logger, 'error').mockImplementation(() => { reported.resolve() })
+    const report = vi.spyOn(host.ctx.logger, 'error').mockImplementation(() => { reported.resolve(undefined) })
     await host.ctx.residents.amendCharter(host.resident.id, {
       duties: [{ ...host.duty, triggers: [{ kind: 'schedule', config: { everyMinutes: 0 } }] }],
     }, 1)
