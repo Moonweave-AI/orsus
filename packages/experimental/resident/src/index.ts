@@ -23,7 +23,7 @@ import type {} from './service.ts'
 import { ResidentThreads } from './threads.ts'
 import { ResidentToolPolicySeat } from './tool-policy.ts'
 
-export type { ResidentBindingService } from './binding.ts'
+export { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 export { ResidentToolPolicySeat, type ResidentToolGuard, type ResidentToolPolicy } from './tool-policy.ts'
 export * from './charter-errors.ts'
 export * from './controls-errors.ts'
@@ -233,7 +233,8 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     boundResidentId: session => domain.table('resident_thread').get(session)?.residentId,
   }
   if (policyTools !== undefined) {
-    const seat = new ResidentToolPolicySeat(bindings)
+    // oxlint-disable-next-line typescript/no-non-null-assertion -- requireToolPolicy checks sessions before installing the policy
+    const seat = new ResidentToolPolicySeat(bindings, id => ctx.get('sessions')!.get(id))
     toolPolicy = seat
     ctx.effect(function* () {
       yield policyTools.guardBody(seat.guard)

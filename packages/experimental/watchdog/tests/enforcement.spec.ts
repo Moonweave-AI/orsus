@@ -87,7 +87,7 @@ describe('additive enforcement', () => {
       turn: 1, step: 1, callId: ToolCallId(id), name: 'send_email', arguments: '{}',
     })
     expect((await service.queryActiveTurns()).map(turn => [turn.sessionId, turn.residentId])).toEqual([
-      [session.id, residentId], [ordinary.id, undefined], [fork.id, undefined],
+      [session.id, residentId], [ordinary.id, undefined], [fork.id, residentId],
     ])
     const lower = vi.spyOn(service, 'lowerAutonomy')
     const runner = new WatchdogRunner(service, {
@@ -97,7 +97,16 @@ describe('additive enforcement', () => {
     })
     expect(await runner.tick()).toMatchObject([{ rule: 'external-send-rate', action: 'notify', target: residentId }])
     expect(lower).toHaveBeenCalledWith({ residentId, toLevel: 1, reason: 'Watchdog: external-send-rate' })
-    expect(service.loweredAutonomy(residentId)).toBe(1)
+    expect(ctx.get('autonomyCaps')).toBeUndefined()
+    expect(service.listIncidents()).toMatchObject([{ action: 'notify' }])
+    const lowerOwner = vi.fn(async () => ({
+      alreadyCapped: false,
+      cap: { residentId, level: 1 as const, reason: 'sends', cappedAt: 0, observedSession: session.id },
+    }))
+    ctx.provide('autonomyCaps', caps({ lower: lowerOwner }))
+    expect(await runner.tick()).toEqual([])
+    expect(lowerOwner).toHaveBeenCalledWith({ residentId, sessionId: session.id, reason: 'Watchdog: external-send-rate' })
+    expect(service.listIncidents()).toHaveLength(1)
   })
 
   it('withholds resident attribution after directory changes or binding-provider replacement', async () => {
@@ -349,4 +358,16 @@ it('skips delivered and historical incidents during retry and reports a withdraw
     return snapshot
   })
   await expect(service.retryPendingAlerts()).rejects.toMatchObject({ code: 'WATCHDOG_ALERT_UNAVAILABLE' })
+})
+
+it('does not attribute a child whose parent is no longer live', async () => {
+  const { ctx, service } = await host()
+  const parent = ctx.sessions.create()
+  const child = ctx.sessions.fork(parent)
+  ctx.provide('residentMemory', { residentOf: async () => undefined } as never)
+  const get = ctx.sessions.get.bind(ctx.sessions)
+  vi.spyOn(ctx.sessions, 'get').mockImplementation(id => id === parent.id ? undefined : get(id))
+  child.append('turn/start', { turn: 1 })
+  expect(await service.queryActiveTurns()).toMatchObject([{ sessionId: child.id }])
+  expect((await service.queryActiveTurns())[0]?.residentId).toBeUndefined()
 })

@@ -122,7 +122,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       try {
         using cut = await this.ctx.sessionQuery.observeSession(session.id, { projectionMode: 'none' })
         if (cut.source !== 'live' || cut.cursor !== lastEventSeq || !this.isCurrentTurn(session, turnId, lastEventSeq)) continue
-        const residentId = await this.residentForTurn(session)
+        const binding = await this.residentForTurn(session)
         if (!this.isCurrentTurn(session, turnId, lastEventSeq)) continue
         observed.push({
           sessionId: session.id,
@@ -132,7 +132,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
           lastEventTime: turn.lastEventTime,
           recentToolCalls: turn.recentToolCalls,
           externalSendCount: turn.externalSendCount,
-          ...(residentId === undefined ? {} : { residentId }),
+          ...binding,
         })
       } catch (error) {
         if (!this.isCurrentTurn(session, turnId, lastEventSeq)) continue
@@ -448,18 +448,30 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     return this.ctx.sessions.get(session.id) === session && session.seq === lastEventSeq + 1 && this.tracker.matches(session, turnId)
   }
 
-  private async residentForTurn(session: Session): Promise<ResidentId | undefined> {
+  private async residentForTurn(session: Session): Promise<{ residentId: ResidentId; residentSessionId?: string } | undefined> {
     const link = this.ctx.get('residentMemory')
-    if (link === undefined || session.header.parentSession !== undefined) return undefined
-    const residentId = await link.residentOf(session.id)
+    if (link === undefined) return undefined
+    const visited = new Set<string>()
+    let ancestor = session
+    let residentId: ResidentId | undefined
+    while (!visited.has(ancestor.id)) {
+      visited.add(ancestor.id)
+      residentId = await link.residentOf(ancestor.id)
+      if (residentId !== undefined || ancestor.header.parentSession === undefined) break
+      const parent = this.ctx.sessions.get(ancestor.header.parentSession)
+      if (parent === undefined) return undefined
+      ancestor = parent
+    }
     const current = this.ctx.get('residentMemory')
     // Cordis creates a new service proxy on each lookup.
     if (current === undefined || Reflect.get(current, symbols.original) !== Reflect.get(link, symbols.original)
       || residentId === undefined) return undefined
     const residents = this.ctx.get('residents')
-    if (residents === undefined) return residentId
-    const state = residents.get(residentId)?.state
-    return state === undefined || state === 'archived' ? undefined : residentId
+    if (residents !== undefined) {
+      const state = residents.get(residentId)?.state
+      if (state === undefined || state === 'archived') return undefined
+    }
+    return { residentId, ...ancestor === session ? {} : { residentSessionId: ancestor.id } }
   }
 
   private ledgerRange(windowMinutes: number, limit: number): { since: Date; until: Date; limit: number } {

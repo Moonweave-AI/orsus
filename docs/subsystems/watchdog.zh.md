@@ -2,15 +2,15 @@
 
 [English](watchdog.md) | 中文
 
-watchdog 子系统让独立的监控进程停止卡住、循环或超支的 resident 工作。`ctx.watchdog` 运行在 Host 内，向一个受限 Peer 提供九个 `watchdog.*` Remote 方法；[包契约](../../packages/experimental/watchdog/README.zh.md)记录配置、规则与限制。监控进程只读取 Session 标识、事件时间和工具参数摘要，不会追加 Session 事件。
+watchdog 子系统让独立的监控进程停止卡住、循环或超支的 resident 工作。`ctx.watchdog` 运行在 Host 内，向一个受限 Peer 提供受限的 `watchdog.*` Remote 方法；[包契约](../../packages/experimental/watchdog/README.zh.md)记录配置、规则与限制。监控进程只读取 Session 标识、事件时间和工具参数摘要，不会追加 Session 事件。
 
 ## 控制接口
 
-监控进程在回环地址上使用专用、可撤销的 bearer 凭据认证。Connection 将其作为仅限这九个方法的私有 Peer 接纳，Gateway 在每次调用前复核该授权。浏览器所有者无法进入控制器，该凭据也无法访问其他端点。`cancelTurn` 携带观察到的 `sessionId`、`turnId` 和 `lastEventSeq`；之后出现新事件或轮次被替换时返回 `accepted: false`。
+监控进程在回环地址上使用专用、可撤销的 bearer 凭据认证。Connection 将其作为仅限已声明方法的私有 Peer 接纳，Gateway 在每次调用前复核该授权。浏览器所有者无法进入控制器，该凭据也无法访问其他端点。`cancelTurn` 携带观察到的 `sessionId`、`turnId` 和 `lastEventSeq`；之后出现新事件或轮次被替换时返回 `accepted: false`。
 
 ## 事件记录
 
-`notify` 将 `WatchdogIncident` 存入 `watchdog_incident` 域并发出 `watchdog/alert`。`freezeThread` 与 `lowerAutonomy` 保存各自记录并发出 `watchdog/thread-frozen` 与 `watchdog/autonomy-lowered`；目前没有包消费这些事件，因此这三个方法返回 `{ recorded: true, enforced: false }`，不改变其他状态。`pauseAdmissions` 接受一个常驻智能体 id，并以 `watchdog` 执行者身份调用 `ctx.duties.pause`；它与 `cancelTurn` 是仅有的会改变 Host 状态的方法。
+`freezeThread` 与 `lowerAutonomy` 记录请求并返回 `{ recorded: true, enforced: false }`。`enforceFreezeThread` 与 `enforceLowerAutonomy` 通过 Resident 与 Autonomy 持久保存限制，只有所有者确认后才确认强制执行。`queryCapabilities` 声明可用的所有者操作。发现查询失败时，监视器保留上次成功发现的能力，并在后续巡检中重试未确认的上限；每个轮次的每条规则只通知一次。`notify` 记录事件；`deliverNotification` 只有在 Human Inbox 存储告警后才确认送达。`pauseAdmissions` 以 `watchdog` 执行者调用 Duty，`cancelTurn` 取消确切的已观测轮次。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

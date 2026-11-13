@@ -39,10 +39,15 @@ export interface CancelOptions {
   /**
    * Preserve queued and steering inbox items instead of discarding them. The
    * active turn is still aborted, but un-started and pending work survives for a
-   * later turn and no canceled inbox splice is logged. A retained inbox also
-   * survives disposal until new activity starts or cancellation explicitly clears it.
+   * later turn and no canceled inbox splice is logged.
    */
   keepInbox?: boolean | undefined
+  /**
+   * Recheck owner-managed retention on subsequent disposal. Maintenance does not
+   * consume this check; claiming input or cancellation that clears the inbox does.
+   * The callback must remain readable until Agent disposal and must not throw.
+   */
+  keepInboxOnDispose?: (() => boolean) | undefined
 }
 
 /** Agent-owned access to pending work; concrete storage belongs to the driver. */

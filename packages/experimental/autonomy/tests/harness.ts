@@ -92,7 +92,7 @@ export interface Host {
 
 /** Install the same fallback seat as an opted-in Resident plugin. */
 export function mountPolicySeat(ctx: Context, bindings: ResidentBindingService): void {
-  const seat = new ResidentToolPolicySeat(bindings)
+  const seat = new ResidentToolPolicySeat(bindings, id => ctx.sessions.get(id))
   ctx.effect(function* () {
     yield ctx.tools.guardBody(seat.guard)
     yield seat.activate()

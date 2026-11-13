@@ -359,7 +359,9 @@ export class ResidentThreads {
 
   /** Cancel a turn that started on a frozen thread; its pending input stays in the Session inbox. */
   private stopFrozen(agent: Agent): void {
-    agent.cancel({ kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON }, { keepInbox: true })
+    agent.cancel({ kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON }, {
+      keepInbox: true, keepInboxOnDispose: () => this.isFrozen(agent.id),
+    })
   }
 
   private activeResident(residentId: ResidentId): ResidentView {

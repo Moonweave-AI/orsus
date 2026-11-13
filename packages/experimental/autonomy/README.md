@@ -51,7 +51,7 @@ Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denie
 
 ### Using the service
 
-`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` stores a persistent L1 cap after rechecking the exact observed Session binding and live resident. Every action admission and tool body rechecks the current cap, including previously approved calls. `capOf(residentId)` reads it. `release(residentId, approval)` requires a verified human editor of the current persona page; failed verification keeps the cap. Caps survive Host restarts in the `autonomy_cap` storage domain.
+`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` stores a persistent L1 cap after rechecking the exact observed Session binding and live resident. Every action admission and tool body rechecks the current cap, including previously approved calls. `capOf(residentId)` reads it. `release(residentId, approval)` requires a verified human editor of the current persona page; failed verification keeps the cap. Caps survive Host restarts in the `autonomy_cap` storage domain. Descendant Sessions resolve the nearest bound ancestor for the charter and cap at both pre-execute and body entry; an unavailable or cyclic parent chain refuses authorization.
 
 `ctx.autonomy` is an `AutonomyService`:
 

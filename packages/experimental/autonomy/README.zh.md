@@ -51,7 +51,7 @@ kind: "package-reference"
 
 ### 使用服务
 
-`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` 复核确切的已观测 Session 绑定和有效常驻智能体后，持久保存 L1 上限。每次动作准入和工具主体执行都会复核当前上限，包括此前已批准的调用。`capOf(residentId)` 读取上限。`release(residentId, approval)` 要求通过验证的当前人格页面人类编辑者批准；验证失败时保留上限。上限保存在 `autonomy_cap` 存储域中，可跨 Host 重启保留。
+`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` 复核确切的已观测 Session 绑定和有效常驻智能体后，持久保存 L1 上限。每次动作准入和工具主体执行都会复核当前上限，包括此前已批准的调用。`capOf(residentId)` 读取上限。`release(residentId, approval)` 要求通过验证的当前人格页面人类编辑者批准；验证失败时保留上限。上限保存在 `autonomy_cap` 存储域中，可跨 Host 重启保留。 子 Session 在 pre-execute 和主体入口均沿父链解析最近的已绑定祖先，并使用其章程与上限；父链不可用或成环时拒绝授权。
 
 `ctx.autonomy` 是 `AutonomyService`：
 

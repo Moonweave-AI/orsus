@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-看门狗在 Host 进程之外监视常驻工作。监视进程轮询 Host 的存活状态、运行中的轮次和花费。它取消卡住或循环的轮次，对超支的常驻智能体暂停准入，在外部发送过多后请求限制自主级别，并将获准的干预记录为 `watchdog_incident`。Host 侧的 `ctx.watchdog` 提供只读查询和五个控制操作。监视器收到 Session 标识、时间和工具参数摘要，无法通过此服务读取消息内容或凭据，也无法向 Session 追加事件。Host 侧的 `installBusLoopDetector` 观察 `ctx.agentBus` 因果链，并通过总线冻结陷入循环的线程。
+看门狗在 Host 进程之外监视常驻工作。监视进程轮询 Host 的存活状态、运行中的轮次和花费。它取消卡住或循环的轮次，对超支的常驻智能体暂停准入，在外部发送过多后请求限制自主级别，并将获准的干预记录为 `watchdog_incident`。Host 侧的 `ctx.watchdog` 提供只读查询和受限控制操作。监视器收到 Session 标识、时间和工具参数摘要，无法通过此服务读取消息内容或凭据，也无法向 Session 追加事件。Host 侧的 `installBusLoopDetector` 观察 `ctx.agentBus` 因果链，并通过总线冻结陷入循环的线程。
 
 ## 目录
 
@@ -150,7 +150,7 @@ SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常�
 - **旧确认响应保留仅记录语义。** `freezeThread` 和 `lowerAutonomy` 记录请求但不执行限制。`notify` 尝试收件箱投递，同时保留仅记录的响应。请使用已声明支持的所有者确认操作获取执行或投递确认。
 - **总线环检测是词面相似且只看单条因果链。** 默认相似度是 token 与字符三元组计数的余弦，不是内容 embedding；设计要求 embedding，但此代码树中没有不经过付费模型路由的 embedding。词汇重合很少的改写会被漏掉；可提供 `contentSimilarity` 来改变这一点。每个尖端信封只比较一条 `causedBy` 链：分散在兄弟分支上，或在同一线程中以新的根信封重新开始的循环不会被计数。总线没有更窄的读取，因此检测器在每个回复信封上读取整条线程实录。
 - **只有 `agentBus.freeze` 会强制执行总线冻结。** 检测器调用的 `watchdog.freezeThread` 和 `notify` 只记录（`enforced: false`）。若总线拒绝冻结，线程继续运行，只有 `report` 会显示。检测器的可调项传给安装函数，不从 `cordis.yml` 读取；插件 Config 封装尚未提供。记住的线程超过 `maxTrackedThreads` 后，最旧的冻结时间会被丢弃，此后解冻的该线程会把窗口内旧的循环信封再次计入。
-- **旧 Host 仅记录外发上限请求。** 未声明支持强制执行时，监视器将动作记录为 `notify`；支持时则向 Autonomy 提交确切的已观测绑定。没有常驻绑定的 Session 会被取消轮次。
+- **旧 Host 仅记录外发上限请求。** 未声明支持强制执行时，监视器将动作记录为 `notify`。后续巡检会重试未确认的上限，每个轮次的每条规则只通知一次；发现查询失败时保留上次已知能力。
 - **监视规则仍然不会冻结线程。** 没有监视巡检调用 `freezeThread` 或请求全局停止。Host 侧的 `installBusLoopDetector` 在安装后通过 `ctx.agentBus` 冻结；Host 插件的 `apply` 不会安装它。`evaluateGoalHijack` 和 `evaluateRogueAgent` 是没有任何监视巡检调用的规则函数，`global-stop` 只是动作名。ADV-01 与 ADV-10 测试是规则单元测试，不是端到端遏制。
 - **宕机警报等待恢复。** 监视器在内存中保留带稳定事件 id 的未投递警报，并在恢复后重试。停止监视器会丢失这些未发送警报；Host 会持久重试已存储的事件。
 - **精确序号取消可能被拒绝。** 观测之后只要有事件到达，`cancelTurn` 就会拒绝，因此非常繁忙的循环轮次可能持续被拒绝，直到某次巡检观测到安静时刻。监视器每次巡检都会重试。
@@ -158,7 +158,7 @@ SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常�
 - **暂停只覆盖一名常驻智能体。** `pauseAdmissions` 接受一个常驻智能体 id。v1 不提供暂停所有常驻智能体或某个 circle。
 - **单个失败的 Session 被跳过。** `queryActiveTurns` 记录读取失败的 Session 并返回其他 Session；该 Session 在下一次成功读取前不被观测。
 - **重启是一个信号。** `restartOnHeartbeatTimeout` 发送 `SIGTERM`；需要监督者重启进程。
-- **常驻智能体归属。** 活动轮次只有存在确切且未归档的常驻智能体绑定时才能确定归属。未绑定的 Session 或分叉超出外发限额时，该轮次会被取消。
+- **常驻智能体归属。** 子轮次沿 `parentSession` 查找最近的未归档常驻绑定。`residentSessionId` 标识用于强制执行上限的祖先 Session。没有常驻绑定的 Session 链会被取消轮次。
 
 <a id="dev-note"></a>
 ### 开发备注

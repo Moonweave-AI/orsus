@@ -1,8 +1,9 @@
 /** Invocation policy registration owned by the opt-in Resident service. */
 
+import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { ToolDefinition, ToolExecution } from '@moonweaveai/dsh-tools'
-import type { ResidentBindingService } from './binding.ts'
+import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import type { ResidentId } from './types.ts'
 
 const POLICY_UNAVAILABLE = 'Resident tool policy is unavailable.'
@@ -11,7 +12,7 @@ const POLICY_UNAVAILABLE = 'Resident tool policy is unavailable.'
  * Authorize the exact body about to enter on behalf of a bound resident.
  * @param execution - immutable call identity and arguments.
  * @param tool - the resolved definition.
- * @param resident - the exact durable owner of the calling Session.
+ * @param resident - the durable owner of the nearest bound Session in the parent chain.
  * @param agent - the Agent that owns the execution.
  * @returns a denial reason, or undefined if the delegate permits invocation.
  */
@@ -33,13 +34,19 @@ export interface ResidentToolPolicy {
   register(guard: ResidentToolGuard): () => void
 }
 
-/** Resident's durable lookup and opt-in fallback at the tool body. */
+/** Resident's ancestor binding lookup and opt-in fallback at the tool body. */
 export class ResidentToolPolicySeat implements ResidentToolPolicy {
   private delegate: { readonly guard: ResidentToolGuard } | undefined
   private installed = false
 
-  /** @param bindings - exact resident Session ownership, including archived associations. */
-  constructor(private readonly bindings: ResidentBindingService) {}
+  /**
+   * @param bindings - exact resident Session ownership, including archived associations.
+   * @param getSession - live parent lookup; absent parents refuse descendant authorization.
+   */
+  constructor(
+    private readonly bindings: ResidentBindingService,
+    private readonly getSession: (id: SessionId) => Session | undefined = () => undefined,
+  ) {}
 
   /** Whether the body check is installed and available to the Session-use authority. */
   get active(): boolean { return this.installed }
@@ -76,7 +83,7 @@ export class ResidentToolPolicySeat implements ResidentToolPolicy {
   readonly guard = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>): string | undefined => {
     const agent = execution.agent
     if (agent === undefined) return undefined
-    const resident = this.bindings.boundResidentId(agent.id)
+    const resident = residentBindingForSession(this.bindings, agent.session, this.getSession)?.residentId
     if (resident === undefined) return undefined
     const delegate = this.delegate
     if (delegate === undefined) return POLICY_UNAVAILABLE

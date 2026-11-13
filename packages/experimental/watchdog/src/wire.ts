@@ -89,6 +89,7 @@ const turn = z.object({
   lastEventSeq,
   lastEventTime: z.number(),
   residentId: residentId.optional(),
+  residentSessionId: z.string().optional(),
   recentToolCalls: z.array(z.object({ name: z.string(), argumentsDigest: z.string(), timestamp: z.number() })).optional(),
   externalSendCount: z.number().optional(),
 })

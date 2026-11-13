@@ -2,9 +2,11 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { ToolExecutionToken } from '@moonweaveai/dsh-tools'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { CharterApprovalRejected } from '@moonweaveai/dsh-experimental-resident'
-import type { ApprovalRef } from '@moonweaveai/dsh-experimental-resident'
+import type { ApprovalRef, ResidentToolGuard } from '@moonweaveai/dsh-experimental-resident'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import {
   AutonomyCaps, AutonomyCapsClosed, AutonomyCapStale, AutonomyDraftId, AutonomyNotCapped, autonomyCapDomainSpec, type AutonomyActionRecord,
@@ -127,16 +129,21 @@ describe('admission', () => {
     expect(host.service.evaluate(bob, 'inspect_local', {}, charter({}, 'bob'), true).effectiveLevel).toBe(4)
   })
 
-  it('refuses a body that entered before the cap landed', async () => {
+  it('refuses the body when the cap lands after pre-execute allowed the call', async () => {
     const host = await boot()
     const agent = resident(host)
     const ran = registerRead(host)
-    host.owners.residents.set('ada', residentView('ada'))
-    const evaluation = host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), true)
-    expect(evaluation.effectiveLevel).toBe(4)
-    await host.ctx.autonomyCaps.lower({ residentId: ResidentId('ada'), sessionId: agent.id, reason: 'x' })
-    host.ctx.autonomyCaps.capOf(ResidentId('ada'))
+    const allowed = vi.fn()
+    host.ctx.on('tools/pre-execute', async (_exec, next) => {
+      const decision = await next()
+      expect(decision.kind).toBe('allow')
+      allowed()
+      await host.ctx.autonomyCaps.lower({ residentId: ResidentId('ada'), sessionId: agent.id, reason: 'x' })
+      return decision
+    }, { prepend: true })
     expect((await host.run(agent, 'inspect_local')).isError).toBe(true)
+    expect(allowed).toHaveBeenCalledOnce()
+    expect(host.ctx.autonomyCaps.capOf(ResidentId('ada'))).toMatchObject({ level: 1, reason: 'x', observedSession: agent.id })
     expect(ran).not.toHaveBeenCalled()
   })
 })
@@ -151,9 +158,15 @@ describe('release', () => {
 
   it('lets only a verified editor release and restores the charter level', async () => {
     const { host, agent } = await capped()
-    registerRead(host)
+    const ran = registerRead(host)
     await expect(host.ctx.autonomyCaps.release(ResidentId('ada'), OUTSIDER)).rejects.toBeInstanceOf(CharterApprovalRejected)
-    expect(host.ctx.autonomyCaps.capOf(ResidentId('ada'))).toBeDefined()
+    expect(host.ctx.autonomyCaps.capOf(ResidentId('ada'))).toMatchObject({
+      level: 1, reason: 'sends', observedSession: agent.id,
+    })
+    expect(ran).not.toHaveBeenCalled()
+    expect(host.ctx.residentBindings.boundResidentId(agent.id)).toBe(ResidentId('ada'))
+    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), true).effectiveLevel).toBe(1)
+    expect((await host.run(agent, 'inspect_local')).isError).toBe(true)
 
     await expect(host.ctx.autonomyCaps.release(ResidentId('ada'), EDITOR)).resolves.toMatchObject({ reason: 'sends' })
     expect(host.ctx.autonomyCaps.capOf(ResidentId('ada'))).toBeUndefined()
@@ -210,4 +223,27 @@ describe('stored cap schema', () => {
     expect(schema.safeParse({ ...cap, level: 2 }).success).toBe(false)
     expect(schema.safeParse({ ...cap, incidentId: '' }).success).toBe(false)
   })
+})
+
+it('refuses body authority when a captured binding was withdrawn or replaced', async () => {
+  let guard: ResidentToolGuard | undefined
+  const host = await boot({}, [], 'native', async (ctx) => {
+    const register = ctx.residentToolPolicy.register.bind(ctx.residentToolPolicy)
+    vi.spyOn(ctx.residentToolPolicy, 'register').mockImplementation((installed) => {
+      guard = installed
+      return register(installed)
+    })
+  })
+  const agent = resident(host)
+  const definition = host.ctx.tools.get('read', agent)
+  if (guard === undefined || definition === undefined) throw new Error('missing installed policy')
+  const execution = {
+    name: 'read', arguments: {}, agent,
+    callId: ToolCallId('captured'), rootCallId: ToolCallId('captured'), token: Symbol('captured') as ToolExecutionToken,
+    signal: new AbortController().signal,
+  }
+  host.bindings.set(agent.id, ResidentId('bob'))
+  expect(guard(execution, definition, ResidentId('ada'), agent)).toContain('authority could not be verified')
+  host.bindings.delete(agent.id)
+  expect(guard(execution, definition, ResidentId('ada'), agent)).toContain('authority could not be verified')
 })

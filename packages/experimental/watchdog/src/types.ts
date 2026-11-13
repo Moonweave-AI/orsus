@@ -151,6 +151,8 @@ export interface ActiveTurnInfo {
   readonly lastEventTime: number
   /** Resident running this session, when the Host can attribute it. */
   readonly residentId?: ResidentId | undefined
+  /** Bound ancestor Session used for resident enforcement; absent for an exact binding or an ordinary Session. */
+  readonly residentSessionId?: string | undefined
   /** Tool calls observed in this turn, oldest first. */
   readonly recentToolCalls?: readonly ObservedToolCall[] | undefined
   /** External-send tool calls observed in the last minute. */

@@ -1,7 +1,8 @@
 /** Resident thread controls: persistent freezes, kept input, stale bindings, and editor-only release. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId, SessionUseDenied } from '@moonweaveai/dsh-session'
 import {
   CharterApprovalRejected, CharterVerificationFailed, ResidentArchived, ResidentControlsClosed, ResidentId, ResidentNotFound,
@@ -174,6 +175,7 @@ describe('enforcement on a frozen thread', () => {
     agent.followup(message('keep me'))
     await first.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'loop' })
     await agent.whenIdle()
+    await agent.runMaintenance(async () => {})
     await first.ctx.sessionPersistence.flush()
     await stopHost(first.ctx)
 
@@ -219,7 +221,14 @@ describe('releaseThread', () => {
     const released = await host.ctx.residentControls.releaseThread(agent.id, EDITOR)
     expect(released).toMatchObject({ residentId: id, sessionId: agent.id })
     expect(host.ctx.residentControls.isFrozen(agent.id)).toBe(false)
-    expect(() => host.ctx.sessions.assertToolUse(agent.id, agent.session)).not.toThrow()
+    const reopened = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
+    expect(reopened.id).toBe(agent.id)
+    await running(host, () => reopened.followup(message('after release')))
+    await reopened.whenIdle()
+    expect(reopened.session.snapshotEvents().filter(event => event.type === 'user/message'))
+      .toContainEqual(expect.objectContaining({ data: expect.objectContaining({
+        content: [{ type: 'text', text: 'after release' }],
+      }) }))
   })
 
   it('keeps the freeze when the approval cannot be verified', async () => {
@@ -299,4 +308,49 @@ it('refuses tools on an owned Session when its required policy seat becomes unav
   } finally {
     policy.mockRestore()
   }
+})
+
+it.each([true, false])('retains an idle frozen inbox at disposal only while its freeze remains (%s)', async (keepFreeze) => {
+  const host = await bootHost(await makeDisk(), { charterResolver: directory })
+  const id = await provisioned(host)
+  const agent = await host.ctx.residents.openThread(id, TopicKey('feature/idle'))
+  agent.inject(message('pending'))
+  await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'idle' })
+  await agent.runMaintenance(async () => {})
+  if (!keepFreeze) await host.ctx.residentControls.releaseThread(agent.id, EDITOR)
+  await stopHost(host.ctx)
+  const restarted = await bootHost(host.disk, { charterResolver: directory })
+  if (keepFreeze) await restarted.ctx.residentControls.releaseThread(agent.id, EDITOR)
+  const reopened = await restarted.ctx.residents.openThread(id, TopicKey('feature/idle'))
+  expect(reopened.inbox.nextStep).toHaveLength(keepFreeze ? 1 : 0)
+})
+
+it('applies the resident body policy to a child of a bound thread', async () => {
+  const host = await bootHost(await makeDisk(), { config: { requireToolPolicy: true } })
+  const id = await provisioned(host)
+  const parent = await host.ctx.residents.openThread(id, TopicKey('feature/policy'))
+  const session = host.ctx.sessions.fork(parent.session)
+  const child = { ...parent, id: session.id, session }
+  const ran = vi.fn(async () => 'ran')
+  const definition: ToolDefinition = {
+    name: 'child_action', description: 'Test action', parameters: {}, execute: ran,
+    output: { schema: { type: 'string' }, render: () => [{ type: 'text' as const, text: 'ran' }] },
+  }
+  host.ctx.tools.register(definition)
+  const result = await host.ctx.tools.execute({
+    name: definition.name, arguments: {}, agent: child,
+    callId: ToolCallId('child'), signal: new AbortController().signal,
+  })
+  expect(result.isError).toBe(true)
+  expect(ran).not.toHaveBeenCalled()
+})
+
+
+it('stores a freeze when the bound Agent has already left the live registry', async () => {
+  const host = await bootHost(await makeDisk())
+  const id = await provisioned(host)
+  const agent = await host.ctx.residents.openThread(id, TopicKey('feature/detached'))
+  vi.spyOn(host.ctx.agents, 'get').mockReturnValueOnce(undefined)
+  expect(await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'closed' }))
+    .toMatchObject({ turnCancelled: false, freeze: { residentId: id, sessionId: agent.id } })
 })

@@ -822,7 +822,7 @@ export class AgentLoop extends Service implements AgentFactory {
           return await initialize()
         } catch (error: unknown) {
           // Teardown owns inbox cleanup and may already have removed its projection.
-          prepared.agent.cancel({ kind: 'disposed' }, { keepInbox: true })
+          prepared.agent.cancel({ kind: 'disposed' }, { keepInbox: true, keepInboxOnDispose: () => true })
           throw error
         }
       })

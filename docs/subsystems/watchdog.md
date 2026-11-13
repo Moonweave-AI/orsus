@@ -2,15 +2,15 @@
 
 English | [中文](watchdog.zh.md)
 
-The watchdog subsystem lets a separate monitor process stop stuck, looping, or over-spending resident work. `ctx.watchdog` runs inside the Host and serves nine `watchdog.*` Remote methods to one restricted Peer; the [package contract](../../packages/experimental/watchdog/README.md) records configuration, rules, and limits. The monitor reads Session identifiers, event times, and tool-argument digests only, and it never appends Session events.
+The watchdog subsystem lets a separate monitor process stop stuck, looping, or over-spending resident work. `ctx.watchdog` runs inside the Host and serves restricted `watchdog.*` Remote methods to one restricted Peer; the [package contract](../../packages/experimental/watchdog/README.md) records configuration, rules, and limits. The monitor reads Session identifiers, event times, and tool-argument digests only, and it never appends Session events.
 
 ## Control interface
 
-The monitor authenticates with a dedicated, revocable bearer credential on loopback. Connection admits it as a private Peer limited to the nine methods, and Gateway rechecks that grant before each call. The browser owner cannot enter the controller, and the credential reaches no other endpoint. `cancelTurn` carries the observed `sessionId`, `turnId`, and `lastEventSeq`; a later event or a replaced turn returns `accepted: false`.
+The monitor authenticates with a dedicated, revocable bearer credential on loopback. Connection admits it as a private Peer limited to the declared methods, and Gateway rechecks that grant before each call. The browser owner cannot enter the controller, and the credential reaches no other endpoint. `cancelTurn` carries the observed `sessionId`, `turnId`, and `lastEventSeq`; a later event or a replaced turn returns `accepted: false`.
 
 ## Incidents
 
-`notify` stores a `WatchdogIncident` in the `watchdog_incident` domain and emits `watchdog/alert`. `freezeThread` and `lowerAutonomy` store their records and emit `watchdog/thread-frozen` and `watchdog/autonomy-lowered`; no package consumes those events yet, so these three methods return `{ recorded: true, enforced: false }` and change nothing else. `pauseAdmissions` accepts one resident id and calls `ctx.duties.pause` as the `watchdog` actor; it and `cancelTurn` are the only methods that change Host state.
+`freezeThread` and `lowerAutonomy` record requests and return `{ recorded: true, enforced: false }`. `enforceFreezeThread` and `enforceLowerAutonomy` persist restrictions through Resident and Autonomy and acknowledge enforcement only after owner confirmation. `queryCapabilities` advertises available owner operations. The monitor retains its last successful discovery after a query failure and retries unconfirmed caps on later ticks, notifying once per turn and rule. `notify` records an incident; `deliverNotification` confirms delivery only after Human Inbox stores the alert. `pauseAdmissions` calls Duty as the `watchdog` actor, and `cancelTurn` cancels the exact observed turn.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

@@ -123,9 +123,12 @@ export class ResidentControls implements ResidentControlService {
 
   private stopTurn(sessionId: SessionId): boolean {
     const agent = this.options.ctx.get('agents')?.get(sessionId)
-    if (agent?.status !== 'running') return false
-    agent.cancel({ kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON }, { keepInbox: true })
-    return true
+    if (agent === undefined) return false
+    const running = agent.status === 'running'
+    agent.cancel({ kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON }, {
+      keepInbox: true, keepInboxOnDispose: () => this.isFrozen(agent.id),
+    })
+    return running
   }
 
   private assertOpen(): void {

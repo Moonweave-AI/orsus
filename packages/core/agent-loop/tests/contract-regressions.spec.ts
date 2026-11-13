@@ -1522,7 +1522,7 @@ describe('disposal and cancellation during pre-step assembly', () => {
 })
 
 describe('retained cancellation input at disposal', () => {
-  it.each([true, false])('preserves pending input through disposal only when keepInbox is %s', async (keepInbox) => {
+  it.each([true, false])('clears input on disposal after ordinary keepInbox cancellation (%s)', async (keepInbox) => {
     const ctx = await harness(new MockAdapter([]))
     try {
       const handle = await ctx.agents.create({
@@ -1534,7 +1534,7 @@ describe('retained cancellation input at disposal', () => {
       handle.agent.cancel({ kind: 'user' }, { keepInbox })
       await handle.dispose()
       const state = ctx.sessionProjections.stateOf(handle.agent.session, 'inbox')
-      expect(state?.['next-step']).toHaveLength(keepInbox ? 1 : 0)
+      expect(state?.['next-step']).toHaveLength(0)
     } finally {
       await ctx.fiber.dispose()
     }

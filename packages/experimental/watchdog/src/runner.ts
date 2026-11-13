@@ -60,6 +60,7 @@ export class WatchdogRunner {
   private hostDown = false
   private enforcementMethods = new Set<WatchdogEnforcementMethod>()
   private readonly handledTurns = new Map<string, Set<string>>()
+  private readonly notifiedTurns = new Map<string, Set<string>>()
   private readonly pausedResidents = new Set<string>()
   /** Incident alerts the Host has not acknowledged; each keeps its id so a retry cannot duplicate the incident. */
   private readonly unsentAlerts = new Map<WatchdogIncidentId, WatchdogNotificationItem>()
@@ -109,7 +110,8 @@ export class WatchdogRunner {
     const probe = await this.guarded(() => this.client.heartbeat())
     if (probe?.alive === true) {
       const capabilities = this.client.queryCapabilities
-      this.enforcementMethods = new Set(capabilities === undefined ? [] : await this.guarded(() => capabilities.call(this.client)) ?? [])
+      const methods = capabilities === undefined ? [] : await this.guarded(() => capabilities.call(this.client))
+      this.enforcementMethods = new Set(methods ?? this.enforcementMethods)
       this.lastHeartbeatAt = probe.timestamp
       this.hostDown = false
       return true
@@ -131,6 +133,9 @@ export class WatchdogRunner {
     const live = new Set(turns.map(turnKey))
     for (const key of this.handledTurns.keys()) {
       if (!live.has(key)) this.handledTurns.delete(key)
+    }
+    for (const key of this.notifiedTurns.keys()) {
+      if (!live.has(key)) this.notifiedTurns.delete(key)
     }
     for (const turn of turns) {
       for (const stuck of evaluateStuckTurns([turn], now, this.options.stuckTurnMinutes)) {
@@ -155,7 +160,7 @@ export class WatchdogRunner {
   private lowerAutonomy(turn: ActiveTurnInfo, residentId: ResidentId, rule: string): Promise<EnforcementAck> {
     const params = { residentId, toLevel: 1 as const, reason: `Watchdog: ${rule}` }
     if (this.enforcementMethods.has('enforceLowerAutonomy') && this.client.enforceLowerAutonomy !== undefined) {
-      return this.client.enforceLowerAutonomy({ ...params, sessionId: turn.sessionId })
+      return this.client.enforceLowerAutonomy({ ...params, sessionId: turn.residentSessionId ?? turn.sessionId })
     }
     return this.client.lowerAutonomy(params)
   }
@@ -177,9 +182,14 @@ export class WatchdogRunner {
     if (rules.has(result.rule)) return
     const ack = await this.guarded(request)
     if (ack === undefined || ('accepted' in ack && !ack.accepted) || ('recorded' in ack && !ack.recorded)) return
-    rules.add(result.rule)
-    this.handledTurns.set(turnKey(turn), rules)
-    // An owner that did not confirm enforcement leaves the effect undone, so the incident must not claim the remediation.
+    if (!('enforced' in ack) || ack.enforced) {
+      rules.add(result.rule)
+      this.handledTurns.set(turnKey(turn), rules)
+    }
+    const notified = this.notifiedTurns.get(turnKey(turn)) ?? new Set<string>()
+    if (notified.has(result.rule)) return
+    notified.add(result.rule)
+    this.notifiedTurns.set(turnKey(turn), notified)
     await this.record('enforced' in ack && !ack.enforced ? { ...result, action: 'notify' } : result, title, tripped, turn.residentId)
   }
 
