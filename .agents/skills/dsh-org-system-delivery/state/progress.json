@@ -106,23 +106,19 @@
     "U2-1",
     "U2-2",
     "U2-3",
-    "P3-B1"
+    "P3-B1",
+    "P3-B2"
   ],
   "inProgress": {
-    "P3-B2": {
-      "branch": "org/P3/P3-B2",
-      "worktree": "../cantilune-org-worktrees/P3-B2",
-      "note": "Pushed. Circles, roles, assignments, and decisions. Independent review started."
-    },
     "P3-B3": {
       "branch": "org/P3/P3-B3",
       "worktree": "../cantilune-org-worktrees/P3-B3",
-      "note": "Pushed. Per-account breakers. Duty is not wired. Independent review started."
+      "note": "Independent review approved. Lead coverage 23 tests, 100% stmts/branches/funcs/lines on budget src (304/304, 159/159, 65/65, 257/257). Ready to merge; next invocation merges into org/integration."
     },
     "U3-3": {
       "branch": "org/P3/U3-3",
       "worktree": "../cantilune-org-worktrees/U3-3",
-      "note": "Review refused. Dark bars match the schedule fill, off-window arrows are dropped, and a failed due write still claims dates were kept. Fix started. GIF parked."
+      "note": "Fixes pushed (c1af2367). Independent re-review started. GIF parked (no ffmpeg)."
     },
     "P3-B6": {
       "branch": "org/P3/P3-B6",
@@ -133,6 +129,16 @@
       "branch": "org/P3/P3-B7",
       "worktree": "../cantilune-org-worktrees/P3-B7",
       "note": "Watchdog loop detection on bus causal chains. Write only packages/experimental/watchdog/src/loops*."
+    },
+    "P3-B1-token-charge-fix": {
+      "branch": "org/P3/P3-B1-token-charge-fix",
+      "worktree": "../cantilune-org-worktrees/P3-B1-token-charge-fix",
+      "note": "Bind later bus_envelope turns on a reused session. Started after P3-B2 merge freed a B slot."
+    },
+    "U3-2": {
+      "branch": "org/P3/U3-2",
+      "worktree": "../cantilune-org-worktrees/U3-2",
+      "note": "Org chart client. P3-B2 merged. GIF parked if ffmpeg is missing; still need light/dark/empty/390px screenshots."
     }
   },
   "parked": {
@@ -409,7 +415,10 @@
     "2026-11-12 P3-B3 budget is pushed at a1433f06. Builder reported 22 tests at 100% package coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Duty was not edited. Independent review started. Not merged. P3-B1 is still uncommitted: host aggregate fails on bus_envelope SessionEvent typing and tool-agent-bus tests; verify-package-dependencies named the pre-existing space-peer-auth imports; verify-no-unknown-casts named duty.spec.ts which is outside this package.",
     "2026-11-12 U3-3 review refused. Dark ordinary bars share the schedule fill, arrows whose ends leave the render window are dropped, and a failed due write still claims the previous dates are kept. Fix started. Not merged. GIF remains parked.",
     "2026-11-12 P3-B1 bus is pushed at 0c1feeb4. Builder reported 4 files and 23 tests at 100% new source coverage, build:artifacts 7/7, build:check 2/2, and catalogs. Independent review started. Session snapshot recording is not started because test:snapshot:record is a live API and would spend money. SDK expected outputs that need that recording are likewise deferred. Not merged.",
-    "2026-11-12 P3-B1 merged after independent review approved with no blocking findings. Lead ran agent-bus and tool-agent-bus tests, 4 files and 23 passed, new source coverage 100% (481/481 statements, 276/276 branches, 130/130 functions, 401/401 lines). Push typecheck is recorded with the integration push. Session snapshot recording stays parked. Non-blocking leftovers: in-flight observe is not drained on unload, circle members delivered to are not always written as participants. Started P3-B6 and P3-B7."
+    "2026-11-12 P3-B1 merged after independent review approved with no blocking findings. Lead ran agent-bus and tool-agent-bus tests, 4 files and 23 passed, new source coverage 100% (481/481 statements, 276/276 branches, 130/130 functions, 401/401 lines). Push typecheck is recorded with the integration push. Session snapshot recording stays parked. Non-blocking leftovers: in-flight observe is not drained on unload, circle members delivered to are not always written as participants. Started P3-B6 and P3-B7.",
+    "2026-11-12 A later independent review of P3-B1, after merge, found that a reused bus: session copies the leftover openTurn onto the next bus_envelope cause, so later assistant usage is not charged. Lead confirmed observe() in service.ts 216-241: user/message sets cause.turn from openTurn, and turn/start only binds when cause.turn is undefined. Extra work package P3-B1-token-charge-fix is queued. B lane is full (P3-B2, P3-B3, P3-B6, P3-B7), so the fix starts when a B slot opens.",
+    "2026-11-12 P3-B2 merged at 1140ca6a after independent review and 100% org coverage. Tables keep agent-bus and org. Pairing hashes rewritten. Accidental P3-B3 merge aborted: Lead coverage on budget was not 100%. Started P3-B1-token-charge-fix and U3-2.",
+    "2026-11-12 Lead coverage on P3-B3 after the apply/openEntries/logger tests: 23 passed, 100% V8 on budget src. U3-3 fix commits pushed. P3-B3 merge into integration was started then lost (MERGE_HEAD gone, working tree clean at 35fb53d2); merge is the next Lead action."
   ],
   "extra": {
     "clock-port-1": {
@@ -1392,6 +1401,21 @@
     },
     "activity-origin": {
       "note": "Done: additive optional origin on TeamActivity and the audit row, registerActivityOriginAccess with per-row fail-closed reader containment; no domain version change."
+    },
+    "P3-B1-token-charge-fix": {
+      "title": "Charge tokens for later envelopes on a reused bus session",
+      "deps": [
+        "P3-B1"
+      ],
+      "paths": [
+        "packages/experimental/agent-bus"
+      ],
+      "out": "A bus_envelope user message on a session that already has an openTurn binds the next turn/start, not the leftover turn. Assistant usage on that later turn is charged and can freeze the thread. Add a test for a second envelope on the same bus: session.",
+      "verify": "test:coverage on agent-bus; independent review",
+      "mustLandBefore": [
+        "P3-Q1"
+      ],
+      "reason": "A second independent review after merge found that observe copies the previous openTurn onto a new bus_envelope cause, so later turn/start never rebinds and later assistant usage is not charged."
     }
   },
   "approvedDecisions": {

@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for org.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/org.md
+/organization-registry:
+  en: 0ce1bb3ebeabfea3
+  zh: 86f5f07aad2cd052
+/organization-registry/circles-and-roles:
+  en: 5a5e79e28477649a
+  zh: 6b3fc344f22412ad
+/organization-registry/integrative-decisions:
+  en: 63ec5c3a3dacfbfa
+  zh: 92036d1206c0c6e3
