@@ -111,7 +111,8 @@
     "P3-B3",
     "P3-B7",
     "U3-3",
-    "U3-2"
+    "U3-2",
+    "U3-5"
   ],
   "inProgress": {
     "P3-B6": {
@@ -128,11 +129,6 @@
       "branch": "org/P3/P3-B5",
       "worktree": "../cantilune-org-worktrees/P3-B5",
       "note": "rituals engine; builder started"
-    },
-    "U3-5": {
-      "branch": "org/P3/U3-5",
-      "worktree": "../cantilune-org-worktrees/U3-5",
-      "note": "workload view; builder started"
     }
   },
   "parked": {
@@ -420,7 +416,8 @@
     "2026-11-12 Owner handed full Lead authority to conversation  (replaces the earlier sole-Lead entry). Reconciled: no live subagents from earlier conversations; stale pre-push and tsc processes from them were still running. P3 packages progress with no live builder: U3-3, P3-B6, P3-B7, P3-B1-token-charge-fix, U3-2, P3-B4. P2-Q1 stays parked (14-day trial spends money).",
     "2026-11-12 Merged P3-B7, the token-charge fix, doc-sync fixes and the families spec fix. Checks on the merged tip: typecheck 5/5, doc-sync 43/43, agent-bus and watchdog vitest 137 pass. Owner answers: trial stays off, embeddings preferred (follow-up to replace the token cosine), ffmpeg installed.",
     "2026-11-12 Merged U3-3 and U3-2 after independent approval. P3-B6 review requested changes; fix builder started. Parked decision: space-peer-auth dependency classification.",
-    "2026-11-12 Claude usage limit hit by two fix builders; fixes for P3-B6 and P3-B4 handed to Codex with written briefs. P3-B5 and U3-5 started."
+    "2026-11-12 Claude usage limit hit by two fix builders; fixes for P3-B6 and P3-B4 handed to Codex with written briefs. P3-B5 and U3-5 started.",
+    "2026-11-12 Merged U3-5 after independent approval. Checks on merged tip: typecheck 5/5, doc-sync 43/43. Database page must still supply people, agents, windowWeeks to the workload view."
   ],
   "extra": {
     "clock-port-1": {
