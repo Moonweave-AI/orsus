@@ -555,12 +555,12 @@ describe('space-chat', () => {
     const ctx = new Context()
     const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
     await mountMemoryStorageDomain(ctx)
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
         ...item, id: InboxItemId('in-1'), state: 'open' as const, createdAt: 1, basis: item.basis ?? {},
       }),
-    } as HumanInboxService)
+    } as Partial<HumanInboxService> as HumanInboxService)
     await ctx.plugin(createAgentBusPlugin({ clock }), BusConfig({}))
     await apply(ctx, Config({}))
     expect(ctx.spaceChat.channels()).toEqual([])
@@ -638,10 +638,10 @@ describe('space-chat', () => {
     const agent = { kind: 'agent' as const, resident: ResidentId('resident-a') }
     ctx.provide('residents', {
       openThread: () => Promise.resolve({
-        id: 'sess-a', status: 'idle', steer: () => {}, followup: () => {},
-      } as Agent),
+        id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
+      } as Partial<Agent> as Agent),
       list: () => [],
-    } as ResidentService)
+    } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const threadId = ThreadId('thread-1')
@@ -666,7 +666,7 @@ describe('space-chat', () => {
       }),
       send: () => Promise.reject(new Error('unused')),
       freeze: () => Promise.reject(new Error('unused')),
-    } as AgentBusService
+    } as Partial<AgentBusService> as AgentBusService
     const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => '1', undefined, undefined)
     await chat.createChannel({
       scope: { kind: 'dm', ref: 'other' },
@@ -692,7 +692,7 @@ describe('space-chat', () => {
       ...bus,
       thread: () => undefined,
       threads: () => [],
-    } as AgentBusService, clock, () => '2', undefined, undefined)
+    } as Partial<AgentBusService> as AgentBusService, clock, () => '2', undefined, undefined)
     await expect(missingThread.freeze(ChatMessageId('msg-ghost'), 'x', human))
       .rejects.toMatchObject({ code: 'not-projection' })
     await chat.createChannel({
@@ -738,13 +738,13 @@ describe('space-chat', () => {
           },
         })
       },
-    } as AgentBusService
+    } as Partial<AgentBusService> as AgentBusService
     const circleChat = new SpaceChat(channels, messages, ctx.residents, circleBus, clock, () => '3', undefined, undefined)
     await circleChat.escalate(ChatMessageId('msg-ghost'), human)
     const noThreadBus = {
       ...circleBus,
       thread: () => undefined,
-    } as AgentBusService
+    } as Partial<AgentBusService> as AgentBusService
     const noThreadChat = new SpaceChat(channels, messages, ctx.residents, noThreadBus, clock, () => '4', undefined, undefined)
     await noThreadChat.escalate(ChatMessageId('msg-ghost'), human)
   })
@@ -755,15 +755,15 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     ctx.provide('residents', {
       openThread: () => Promise.resolve({
-        id: 'sess-a', status: 'idle', steer: () => {}, followup: () => {},
-      } as Agent),
+        id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
+      } as Partial<Agent> as Agent),
       list: () => [],
-    } as ResidentService)
+    } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
         ...item, id: InboxItemId('in-1'), state: 'open' as const, createdAt: 1, basis: item.basis ?? {},
       }),
-    } as HumanInboxService)
+    } as Partial<HumanInboxService> as HumanInboxService)
     const created: string[] = []
     const assignees: (string | null | undefined)[] = []
     ctx.provide('spaceRegistry', {
@@ -853,12 +853,12 @@ describe('space-chat', () => {
     const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
         ...item, id: InboxItemId('in-1'), state: 'open' as const, createdAt: 1, basis: item.basis ?? {},
       }),
-    } as HumanInboxService)
+    } as Partial<HumanInboxService> as HumanInboxService)
     await ctx.plugin(createAgentBusPlugin({ clock }), BusConfig({}))
     const store = { createTask: () => Promise.resolve({ id: 'task-fixed' }), assignTask: () => Promise.resolve() }
     await ctx.plugin(createSpaceChatPlugin({ clock, createId: () => 'x', taskStore: store }), Config({}))
@@ -1001,15 +1001,15 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     ctx.provide('residents', {
       openThread: () => Promise.resolve({
-        id: 'sess-a', status: 'idle', steer: () => {}, followup: () => {},
-      } as Agent),
+        id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
+      } as Partial<Agent> as Agent),
       list: () => [],
-    } as ResidentService)
+    } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
         ...item, id: InboxItemId('in-1'), state: 'open' as const, createdAt: 1, basis: item.basis ?? {},
       }),
-    } as HumanInboxService)
+    } as Partial<HumanInboxService> as HumanInboxService)
     const errors: unknown[] = []
     let busIds = 0
     await ctx.plugin(createAgentBusPlugin({ clock, createId: () => `bus-${++busIds}` }), BusConfig({}))
@@ -1093,8 +1093,8 @@ describe('space-chat', () => {
         })
       },
       freeze: () => Promise.reject(new Error('unused')),
-    } as AgentBusService
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as ResidentService)
+    } as Partial<AgentBusService> as AgentBusService
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     let seq = 0
@@ -1175,7 +1175,7 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
     const agent = { kind: 'agent' as const, resident: ResidentId('resident-a') }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const threadId = ThreadId('thread-extra')
@@ -1220,7 +1220,7 @@ describe('space-chat', () => {
         })
       },
       freeze: () => Promise.reject(new Error('unused')),
-    } as AgentBusService
+    } as Partial<AgentBusService> as AgentBusService
     let seq = 0
     const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => `extra-${++seq}`, undefined, undefined)
     const channel = await chat.createChannel({
@@ -1251,7 +1251,7 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
     const agent = { kind: 'agent' as const, resident: ResidentId('resident-a') }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const threadId = ThreadId('thread-plain')
@@ -1278,7 +1278,7 @@ describe('space-chat', () => {
       read: () => ({ thread: storedThread, envelopes: [envelope] }),
       send: () => Promise.reject(new Error('unused')),
       freeze: () => Promise.reject(new Error('unused')),
-    } as AgentBusService
+    } as Partial<AgentBusService> as AgentBusService
     let seq = 0
     const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => `plain-${++seq}`, undefined, undefined)
     const none = await chat.createChannel({
@@ -1304,10 +1304,10 @@ describe('space-chat', () => {
     const agent = { kind: 'agent' as const, resident: ResidentId('resident-a') }
     ctx.provide('residents', {
       openThread: () => Promise.resolve({
-        id: 'sess-a', status: 'idle', steer: () => {}, followup: () => {},
-      } as Agent),
+        id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
+      } as Partial<Agent> as Agent),
       list: () => [],
-    } as ResidentService)
+    } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const threadId = ThreadId('thread-walk')
@@ -1339,7 +1339,7 @@ describe('space-chat', () => {
         thread: storedThread,
       }),
       freeze: () => Promise.resolve(storedThread),
-    } as AgentBusService
+    } as Partial<AgentBusService> as AgentBusService
     let seq = 0
     const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => `walk-${++seq}`, undefined, undefined)
     const other = await chat.createChannel({

@@ -27,7 +27,7 @@ export interface ChatHarness {
   steered: UserMessage[]
   followups: UserMessage[]
   running: Set<string>
-  tasks: { id: string; title: string; body: string; owner?: MemberRef }[]
+  tasks: { id: string; title: string; body: string; owner?: MemberRef | undefined }[]
   dutyEvents: TriggerEvent[]
   residents: Map<string, ResidentView>
 }
@@ -62,7 +62,7 @@ export async function setup(options: {
         status,
         steer: (message: UserMessage) => { steered.push(message) },
         followup: (message: UserMessage) => { followups.push(message) },
-      } as Agent)
+      } as Partial<Agent> as Agent)
     },
     list: () => [...residents.values()],
     get: (id: ResidentId) => {
@@ -70,7 +70,7 @@ export async function setup(options: {
       if (found === undefined) throw new Error(`missing resident ${id}`)
       return found
     },
-  } as ResidentService
+  } as Partial<ResidentService> as ResidentService
   const inbox: NewInboxItem[] = []
   const humanInbox = {
     post: (item: NewInboxItem) => {
@@ -83,7 +83,7 @@ export async function setup(options: {
         basis: item.basis ?? {},
       })
     },
-  } as HumanInboxService
+  } as Partial<HumanInboxService> as HumanInboxService
   ctx.provide('residents', residentService)
   ctx.provide('humanInbox', humanInbox)
   let next = 0
@@ -112,9 +112,9 @@ export async function setup(options: {
         dutyEvents.push(event)
         return Promise.resolve({ decision: 'dropped', eventId: event.id, reason: 'no-route' })
       },
-    } as DutyService)
+    } as Partial<DutyService> as DutyService)
   }
-  await ctx.plugin(createSpaceChatPlugin({ clock, createId, taskStore }), Config({}))
+  await ctx.plugin(createSpaceChatPlugin({ clock, createId, ...(taskStore === undefined ? {} : { taskStore }) }), Config({}))
   return {
     ctx, clock, chat: ctx.spaceChat, bus: ctx.agentBus,
     agentA, agentB, human, steered, followups, running, tasks, dutyEvents, residents,
