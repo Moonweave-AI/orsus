@@ -264,6 +264,14 @@ describe('buildCalendar rows', () => {
     expect(offset.items[0]?.startDay).toBe(day('2026-03-09'))
     const local = build({ rows: [makeRow('a', 'Local')], values: [cell('a', 'start', '2026-03-08T23:30:00')], timeZone: 'Asia/Tokyo' })
     expect(local.items[0]?.startDay).toBe(day('2026-03-08'))
+    const spaced = build({ rows: [makeRow('a', 'Spaced')], values: [cell('a', 'start', '2026-03-08 23:30:00-05:00')], timeZone: 'Asia/Tokyo' })
+    expect(spaced.items[0]?.startDay).toBe(day('2026-03-09'))
+    for (const text of ['2026-02-30T10:00:00Z', '2026-04-31T10:00:00Z', '2027-02-29T10:00:00Z', '2026-02-30 10:00:00+01:00', '2026-03-08T25:99:00Z']) {
+      const rolled = build({ rows: [makeRow('a', 'Rolled')], values: [cell('a', 'start', text)] })
+      expect(rolled.items).toEqual([])
+      expect(rolled.undated).toBe(1)
+    }
+    expect(build({ rows: [makeRow('a', 'Leap')], values: [cell('a', 'start', '2028-02-29T10:00:00Z')] }).items[0]?.startDay).toBe(day('2028-02-29'))
     const impossible = build({ rows: [makeRow('a', 'Bad')], values: [cell('a', 'start', '2026-13-45T10:00:00Z')] })
     expect(impossible.items).toEqual([])
     expect(impossible.undated).toBe(1)
@@ -311,6 +319,16 @@ describe('item cap', () => {
     const model = build({ rows, values })
     expect(model.items).toHaveLength(CALENDAR_ITEM_CAP)
     expect(model.dropped).toBe(3)
+  })
+
+  it('counts undated rows and unusable occurrences past the cap as such, not as dropped', () => {
+    const rows = Array.from({ length: CALENDAR_ITEM_CAP + 2 }, (_value, index) => makeRow(`r${String(index)}`, 'Row'))
+    const values = rows.slice(0, CALENDAR_ITEM_CAP).map(row => cell(row.id, 'start', '2026-11-05'))
+    const model = build({ rows, values, occurrences: [occurrence('bad', Number.NaN), occurrence('ok', NOW)] })
+    expect(model.items).toHaveLength(CALENDAR_ITEM_CAP)
+    expect(model.undated).toBe(2)
+    expect(model.skipped).toBe(1)
+    expect(model.dropped).toBe(1)
   })
 
   it('drops occurrences once rows and occurrences reach the cap', () => {

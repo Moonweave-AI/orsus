@@ -252,8 +252,10 @@ export function calendarSettings(view: CalendarSourceView): CalendarSettings | n
 
 function rowDay(text: string, zone: CalendarZone): number | null {
   const trimmed = text.trim()
-  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})$/.test(trimmed)) {
-    const instant = Date.parse(trimmed)
+  if (/^\d{4}-\d{2}-\d{2}[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})$/.test(trimmed)) {
+    // Date.parse rolls an impossible date such as February 30 into the next month, so the date part is checked first.
+    if (parseDay(trimmed.slice(0, 10)) === null) return null
+    const instant = Date.parse(trimmed.replace(' ', 'T'))
     return Number.isNaN(instant) ? null : zone.localDay(instant)
   }
   const day = parseDay(trimmed)
@@ -305,13 +307,13 @@ export function buildCalendar(input: {
   let skipped = 0
   let dropped = 0
   for (const row of input.rows) {
-    if (rows.length >= CALENDAR_ITEM_CAP) {
-      dropped += 1
-      continue
-    }
     const startDay = rowDay(cellText(row, startProperty, values), zone)
     if (startDay === null) {
       undated += 1
+      continue
+    }
+    if (rows.length >= CALENDAR_ITEM_CAP) {
+      dropped += 1
       continue
     }
     const endDay = endProperty === undefined ? null : rowDay(cellText(row, endProperty, values), zone)
@@ -323,13 +325,13 @@ export function buildCalendar(input: {
   }
   if (settings.includeRituals) {
     for (const occurrence of input.occurrences) {
-      if (rows.length + rituals.length >= CALENDAR_ITEM_CAP) {
-        dropped += 1
-        continue
-      }
       const day = zone.localDay(occurrence.at)
       if (day === null) {
         skipped += 1
+        continue
+      }
+      if (rows.length + rituals.length >= CALENDAR_ITEM_CAP) {
+        dropped += 1
         continue
       }
       rituals.push({

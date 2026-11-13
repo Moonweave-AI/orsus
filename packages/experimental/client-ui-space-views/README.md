@@ -109,12 +109,12 @@ The page must supply the data as props, because the database page passes none of
 
 | Part | Behavior |
 |---|---|
-| Dates | A row date is `YYYY-MM-DD` (with an optional `T` or space suffix) and is a calendar date in no zone. A timestamp with `Z` or an offset, and the created and last-edited property types, are placed on their local date in `timeZone`. Years before 0100 and after 9999 are not shown. A row with no valid start date is counted in a notice. An end date before the start, or one that does not parse, leaves the row on its start day. |
+| Dates | A row date is `YYYY-MM-DD` (with an optional `T` or space time without a zone) and is a calendar date in no zone. A timestamp with `Z` or an offset after a `T` or a space, and the created and last-edited property types, are placed on their local date in `timeZone`. Years before 0100 and after 9999 are not shown. A row with no valid start date is counted in a notice. An end date before the start, or one that does not parse, leaves the row on its start day. |
 | Grid | Month and week views are `grid` elements with `row`, `columnheader`, and `gridcell` roles. Each day is one button with a roving tab stop: arrow keys move by day and week, Home and End to the week edges, Page Up and Page Down by month (by week in the week view). Moving past the visible month changes the month. Days outside the month are shown and navigable. |
 | Day list | Activating a day (Enter, Space, or click) opens a list of everything on that day below the grid and moves focus to it; Escape or Close returns focus to the day. A month cell draws 3 items and a week cell 8, then "+N more" counts the rest, so the day button is the keyboard path to the full list. A row spanning several days appears on each of them, marked "cont." after its first day. |
 | Rows and rituals | Ritual occurrences carry the word "Ritual" and their kind and `HH:mm` time; rows carry no such label and list as "Row" in the day list. A dashed border is an extra cue; text is the signal. |
 | Today | The cell shows the word "Today" and `aria-current="date"`. |
-| Caps | At most 20,000 rows plus occurrences are processed; a notice reports the number dropped. A day lists at most 100 items and a notice gives the total. Only the visible range is bucketed. |
+| Caps | At most 20,000 rows plus occurrences are processed; a notice reports the number dropped; rows without a valid date are counted as undated, not dropped. A day lists at most 100 items and a notice gives the total. Only the visible range is bucketed. |
 | Narrow containers | Below 520 px the grid is replaced by an agenda list of the days that have items, so a 390 px viewport needs no horizontal scroll. |
 | States | An unreadable configuration, missing date property, unknown zone, invalid week start, loading, error, and an empty calendar each show text in the view. |
 

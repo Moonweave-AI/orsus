@@ -122,6 +122,12 @@ function CalendarBody({
 
   const ready = model.problem === null && !error && !loading
   const compact = width > 0 && width < CALENDAR_COMPACT_WIDTH
+  useLayoutEffect(() => {
+    if (!compact || selectedDay === null || root === null) return
+    // The agenda replaces the grid and its day list, so focus moves to the period heading instead of being lost.
+    setSelectedDay(null)
+    for (const heading of root.querySelectorAll<HTMLElement>('[data-period-heading]')) heading.focus()
+  }, [compact, selectedDay, root])
   const grid = useMemo(() => buildGrid(focusDay, mode, weekStart >= 1 && weekStart <= 7 ? weekStart : 1), [focusDay, mode, weekStart])
   const periodFirst = mode === 'month' ? grid.monthFirst : grid.first
   const periodLast = mode === 'month' ? grid.monthLast : grid.last
@@ -229,7 +235,7 @@ function CalendarBody({
               {model.missingEnd ? <p className={css.note}>{t('calendar.missingEnd')}</p> : null}
               {model.dropped > 0 ? <p className={css.note}>{t('calendar.truncated', { shown: model.items.length, total: model.items.length + model.dropped })}</p> : null}
             </div>
-            <h3 id={headingId} className={css.heading}>{periodLabel}</h3>
+            <h3 id={headingId} className={css.heading} tabIndex={-1} data-period-heading="">{periodLabel}</h3>
             {cells === null
               ? <Agenda buckets={period} today={model.today} dayText={dayText} onOpen={onOpen} t={t} />
               : (

@@ -538,6 +538,19 @@ describe('CalendarView agenda fallback', () => {
     expect(screen.getByRole('grid', { name: 'December 2026' })).toBeTruthy()
   })
 
+  it('closes an open day list and keeps focus on the heading when the width drops to the agenda', () => {
+    const { resize } = narrow(900)
+    render(<CalendarView {...make()} />)
+    fireEvent.click(dayButton(/^Friday, November 20/))
+    expect(screen.getByRole('region', { name: 'Friday, November 20, 2026' })).toBeTruthy()
+    act(() => { resize(358) })
+    expect(screen.queryByRole('region', { name: 'Friday, November 20, 2026' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Agenda' })).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'November 2026' }))
+    act(() => { resize(900) })
+    expect(screen.queryByRole('region', { name: 'Friday, November 20, 2026' })).toBeNull()
+  })
+
   it('lists one week in week mode', () => {
     narrow(358)
     render(<CalendarView {...make()} />)
