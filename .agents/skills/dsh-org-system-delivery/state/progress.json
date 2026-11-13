@@ -123,6 +123,16 @@
       "branch": "org/P3/U3-4",
       "worktree": "../cantilune-org-worktrees/U3-4",
       "note": "Calendar view; builder started"
+    },
+    "P2-B4b": {
+      "branch": "org/P2/P2-B4b",
+      "worktree": "../cantilune-org-worktrees/P2-B4b",
+      "note": "Follow-up: Host schedule dispatch and duty schedule adapter; builder started"
+    },
+    "P2-B9-stage3": {
+      "branch": "org/P2/P2-B9-stage3",
+      "worktree": "../cantilune-org-worktrees/P2-B9s3",
+      "note": "Follow-up: watchdog enforced controls (resident freeze, autonomy L1 cap, inbox alerts); builder started"
     }
   },
   "parked": {
@@ -421,7 +431,8 @@
     "2026-11-12 Merged P3-B6 after Codex fixes and independent approval. Checks on the merged tip: build:artifacts 7/7, typecheck 5/5, build:check 2/2, doc-sync 43/43 (the last after resolving generated-doc conflicts). Owner debt for P3-B6: no recorded snapshot or SDK expected output for the chat message source; duty-path chat framing follow-up.",
     "2026-11-13 Merged P3-B4 after Codex fixes and independent approval. Checks on the merged tip: typecheck 5/5, build:check 2/2, doc-sync 43/43. Follow-ups: rejected bids reach only the log, not the bidder; owner write committed before a storage failure leaves the call failed (documented).",
     "2026-11-13 Merged U3-1 and P3-B5 after Codex and builder fixes and independent approval. Checks on the merged tip: build:artifacts, typecheck 5/5, build:check 2/2, doc-sync 43/43. Follow-ups: U3-1 rejected-post notice after channel switch and non-idempotent post on remount; no screenshots or GIFs for U3-1, U3-2, U3-3, U3-5 (ffmpeg now installed); rituals pre-read providers and action sink not registered by any package yet.",
-    "2026-11-13 P3-Q1 parked: G3 needs the G2 trial result and a model-backed drill. P4 to P6 blocked behind it. U3-4 started."
+    "2026-11-13 P3-Q1 parked: G3 needs the G2 trial result and a model-backed drill. P4 to P6 blocked behind it. U3-4 started.",
+    "2026-11-13 Owner kept the trial off. Started follow-up work P2-B4b and P2-B9 stage 3 while G3 stays parked."
   ],
   "extra": {
     "clock-port-1": {
