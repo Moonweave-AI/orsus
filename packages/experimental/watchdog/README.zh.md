@@ -49,7 +49,7 @@ kind: "package-reference"
 
 | 选项 | 默认值 | 含义 |
 |---|---|---|
-| `report` | 必填 | 接收检测器无法恢复的每个失败：`{ stage, threadId, error, outcome }`。请接到日志或运维通道；它不得抛出异常。 |
+| `report` | 必填 | 接收检测器无法恢复的每个失败：`{ stage, threadId, error, outcome }`。请接到日志或运维通道。若它抛出异常，错误会写入 stderr，检测器继续运行。 |
 | `loopRepeatThreshold` | `4` | 触发规则的相似信封数。最小为 2。 |
 | `windowMinutes` | `15` | 信封 `createdAt` 的窗口。 |
 | `similarityThreshold` | `0.85` | 含边界的相似度，范围 `(0, 1]`。 |
@@ -60,7 +60,7 @@ kind: "package-reference"
 | `contentSimilarity` | token 余弦 | 自定义相似度。结果为 NaN 或超出 `[0, 1]` 时，该次检查失败并被报告。 |
 | `freezeActor` | human `watchdog` | 传给 `agentBus.freeze` 的主体。 |
 
-失败可见，而非静默。总线拒绝的冻结（例如 `freeze-forbidden`）会被报告，线程保持打开；退避期过去之前，检测器不会对该线程重复执行冻结、线程或读取调用。冻结之后 `watchdog.freezeThread` 或 `watchdog.notify` 的拒绝会连同冻结结果一并报告，并注明告警状态未知；告警不会重试。存在 `ctx.watchdog` 时，检测器通过 `ctx.watchdog.notify` 告警。只有总线冻结成功时，告警标题才写 `frozen`；总线报告线程已冻结或已关闭时使用其他标题。
+失败可见，而非静默。总线拒绝的冻结（例如 `freeze-forbidden`）会被报告，线程保持打开；退避期过去之前，检测器不会对该线程重复执行冻结、线程或读取调用。退避和解冻后的截止时间比较的是信封的 `createdAt`，因此假定总线时钟不会倒退。冻结之后 `watchdog.freezeThread` 或 `watchdog.notify` 的拒绝会连同冻结结果一并报告，并注明告警状态未知；告警不会重试。存在 `ctx.watchdog` 时，检测器通过 `ctx.watchdog.notify` 告警。只有总线冻结成功时，告警标题才写 `frozen`；总线报告线程已冻结或已关闭时使用其他标题。
 
 总线有自己的保护：完全相同的有向边重复和线程 token 预算耗尽都会在本检测器看到之前冻结线程。本检测器在整条因果链上增加内容相似度信号，不替代这两者。
 
@@ -139,7 +139,7 @@ SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常�
 
 - **三个控制只存储记录。** `freezeThread`、`lowerAutonomy` 和 `notify` 写入一行表数据并发出 `watchdog/thread-frozen`、`watchdog/autonomy-lowered` 或 `watchdog/alert`。没有任何包消费这些事件，因此没有线程被冻结，没有自主级别上限生效，也不会产生收件箱条目。它们返回 `{ recorded: true, enforced: false }`，从不返回 `accepted: true`。只有 `cancelTurn` 和 `pauseAdmissions` 会改变 Host 状态。由 Resident、Autonomy 和 Human Inbox 执行是单独的后续工作。
 - **总线环检测是词面相似且只看单条因果链。** 默认相似度是 token 与字符三元组计数的余弦，不是内容 embedding；设计要求 embedding，但此代码树中没有不经过付费模型路由的 embedding。词汇重合很少的改写会被漏掉；可提供 `contentSimilarity` 来改变这一点。每个尖端信封只比较一条 `causedBy` 链：分散在兄弟分支上，或在同一线程中以新的根信封重新开始的循环不会被计数。总线没有更窄的读取，因此检测器在每个回复信封上读取整条线程实录。
-- **只有 `agentBus.freeze` 会强制执行总线冻结。** 检测器调用的 `watchdog.freezeThread` 和 `notify` 只记录（`enforced: false`）。若总线拒绝冻结，线程继续运行，只有 `report` 会显示。检测器的可调项传给安装函数，不从 `cordis.yml` 读取；插件 Config 封装尚未提供。
+- **只有 `agentBus.freeze` 会强制执行总线冻结。** 检测器调用的 `watchdog.freezeThread` 和 `notify` 只记录（`enforced: false`）。若总线拒绝冻结，线程继续运行，只有 `report` 会显示。检测器的可调项传给安装函数，不从 `cordis.yml` 读取；插件 Config 封装尚未提供。记住的线程超过 `maxTrackedThreads` 后，最旧的冻结时间会被丢弃，此后解冻的该线程会把窗口内旧的循环信封再次计入。
 - **外发超限只记录请求。** 外发超过限额的常驻智能体会得到一次 `lowerAutonomy` 请求，事件记录的动作是 `notify`，因为没有任何组件执行该上限。没有绑定的 Session 会被取消轮次。
 - **监视规则仍然不会冻结线程。** 没有监视巡检调用 `freezeThread` 或请求全局停止。Host 侧的 `installBusLoopDetector` 在安装后通过 `ctx.agentBus` 冻结；Host 插件的 `apply` 不会安装它。`evaluateGoalHijack` 和 `evaluateRogueAgent` 是没有任何监视巡检调用的规则函数，`global-stop` 只是动作名。ADV-01 与 ADV-10 测试是规则单元测试，不是端到端遏制。
 - **Host 宕机事件只存在于 stderr。** 宕机的 Host 无法存储事件，因此 `host-heartbeat-missing` 事件只出现在监视器的 `onIncident` 日志行中。

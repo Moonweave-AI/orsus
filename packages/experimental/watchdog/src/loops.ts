@@ -161,7 +161,7 @@ export interface BusLoopDetectorOptions {
   /**
    * Receives every failure the detector cannot recover from, including a freeze the bus
    * refused and an alert whose delivery is unknown. Required so no failure is silent. It
-   * must not throw.
+   * should not throw; a throw is written to stderr and the detector continues.
    * @param failure - failed step, thread, error, and resulting state.
    */
   readonly report: (failure: BusLoopFailure) => void
@@ -379,17 +379,22 @@ export function evaluateBusCausalLoop(
   let tipSimilarity: number | null = null
   const tipIndex = compared.length - 1
   const tipCompared = compared[tipIndex] === tip
-  for (const [later, laterEnvelope] of compared.entries()) {
-    for (const [earlier, earlierEnvelope] of compared.slice(0, later).entries()) {
-      const similarity = options.contentSimilarity(earlierEnvelope.content, laterEnvelope.content)
-      if (later === tipIndex && tipCompared) {
-        tipSimilarity = tipSimilarity === null ? similarity : Math.max(tipSimilarity, similarity)
-      }
-      if (similarity >= options.similarityThreshold) {
-        similar.add(earlier)
-        similar.add(later)
+  activeBagCache = new Map()
+  try {
+    for (const [later, laterEnvelope] of compared.entries()) {
+      for (const [earlier, earlierEnvelope] of compared.slice(0, later).entries()) {
+        const similarity = options.contentSimilarity(earlierEnvelope.content, laterEnvelope.content)
+        if (later === tipIndex && tipCompared) {
+          tipSimilarity = tipSimilarity === null ? similarity : Math.max(tipSimilarity, similarity)
+        }
+        if (similarity >= options.similarityThreshold) {
+          similar.add(earlier)
+          similar.add(later)
+        }
       }
     }
+  } finally {
+    activeBagCache = undefined
   }
   const members = compared.filter((_, index) => similar.has(index))
   const triggered = members.length >= options.loopRepeatThreshold
@@ -493,7 +498,7 @@ async function check(
   const threadId = envelope.threadId
   const failBackoff = (stage: BusLoopFailureStage, error: unknown, outcome: string): void => {
     remember(state.retryAt, threadId, envelope.createdAt + config.failureBackoffMs, config.maxTrackedThreads)
-    config.report({ stage, threadId, error, outcome })
+    safeReport(config, { stage, threadId, error, outcome })
   }
   let thread: BusLoopThread | undefined
   try {
@@ -562,7 +567,7 @@ async function freezeAndAlert(
     try {
       await watchdog.freezeThread({ threadId, reason: BUS_LOOP_FREEZE_REASON })
     } catch (error: unknown) {
-      config.report({
+      safeReport(config, {
         stage: 'record',
         threadId,
         error,
@@ -573,7 +578,7 @@ async function freezeAndAlert(
   try {
     await watchdog.notify({ item: alertItem(verdict, outcome) })
   } catch (error: unknown) {
-    config.report({
+    safeReport(config, {
       stage: 'notify',
       threadId,
       error,
@@ -642,7 +647,18 @@ function emptyEvaluation(threadId: ThreadId, threshold: number): BusLoopEvaluati
   }
 }
 
+/** Feature bags of the bodies in the evaluation running now; the evaluation is synchronous. */
+let activeBagCache: Map<string, Map<string, number>> | undefined
+
 function featureBag(text: string): Map<string, number> {
+  const cached = activeBagCache?.get(text)
+  if (cached !== undefined) return cached
+  const bag = buildFeatureBag(text)
+  activeBagCache?.set(text, bag)
+  return bag
+}
+
+function buildFeatureBag(text: string): Map<string, number> {
   const normalized = text.normalize('NFKC').toLowerCase()
   const bag = new Map<string, number>()
   const bump = (key: string): void => {
@@ -656,6 +672,17 @@ function featureBag(text: string): Map<string, number> {
     bump(`g:${compact}`)
   }
   return bag
+}
+
+/** Deliver a failure; a throwing `report` is written to stderr so no failure path rejects. */
+function safeReport(config: ResolvedBusLoopDetectorOptions, failure: BusLoopFailure): void {
+  try {
+    config.report(failure)
+  } catch (reportError: unknown) {
+    process.stderr.write(
+      `bus-loop-detector: report threw while reporting a ${failure.stage} failure on thread ${failure.threadId}: ${String(reportError)}\n`,
+    )
+  }
 }
 
 function isOpen(state: BusLoopThreadState): boolean {

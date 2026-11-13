@@ -619,4 +619,38 @@ describe('installBusLoopDetector', () => {
     await detector.idle()
     expect(bus.frozen).toHaveLength(3)
   })
+  it('keeps running when report throws at the freeze, record, and notify stages', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    const throwing = (): void => { throw new Error('sink down') }
+
+    const freeze = new FakeBus()
+    freeze.threads.set(T1, openThread())
+    freeze.freezeImpl = async () => { throw new Error('freeze boom') }
+    const freezeHost = host(freeze, undefined, { report: throwing })
+    deliverAll(freeze, pingPong(3))
+    await expect(freezeHost.detector.idle()).resolves.toBeUndefined()
+
+    const record = new FakeBus()
+    record.threads.set(T1, openThread())
+    const alerts: unknown[] = []
+    const recordHost = host(record, {
+      freezeThread: async () => { throw new Error('record boom') },
+      notify: async (p) => { alerts.push(p) },
+    }, { report: throwing })
+    deliverAll(record, pingPong(3))
+    await expect(recordHost.detector.idle()).resolves.toBeUndefined()
+    expect(alerts).toHaveLength(1)
+
+    const notify = new FakeBus()
+    notify.threads.set(T1, openThread())
+    const notifyHost = host(notify, { notify: async () => { throw new Error('notify boom') } }, { report: throwing })
+    deliverAll(notify, pingPong(3))
+    await expect(notifyHost.detector.idle()).resolves.toBeUndefined()
+
+    const written = stderr.mock.calls.map(call => String(call[0]))
+    expect(written).toHaveLength(3)
+    expect(written[0]).toContain('freeze failure')
+    expect(written[1]).toContain('record failure')
+    expect(written[2]).toContain('notify failure')
+  })
 })
