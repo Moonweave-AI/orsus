@@ -9,6 +9,8 @@ The [Duty package](../packages/experimental/duty/README.md) queues messages with
 
 The [agent bus](../packages/experimental/agent-bus/README.md) delivers an envelope as a `user/message` whose source kind is `bus_envelope`. A running resident thread receives it with `steer`; an idle thread receives it with `followup` after `openThread` resumes the session. See [Agent bus](subsystems/agent-bus.md#envelope-message) for the frame and source fields.
 
+The [space-chat package](../packages/experimental/space-chat/README.md) delivers a channel message as a `user/message` whose source kind is `chat`. A running resident thread receives it with `steer`; an idle thread receives it with `followup` after `openThread` resumes the session. See [Space platform](subsystems/space-platform.md#chat-message) for the frame and source fields.
+
 <!-- BEGIN GENERATED event-producer-consumer:events -->
 | Event | Mode | Declared in | Dispatchers | Listeners |
 | --- | --- | --- | --- | --- |

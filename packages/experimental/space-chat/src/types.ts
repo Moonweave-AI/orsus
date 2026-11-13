@@ -1,0 +1,334 @@
+/**
+ * Browser-safe space-chat vocabulary: branded ids, channels, messages, and the
+ * `ctx.spaceChat` Service Definition.
+ * @module @moonweaveai/dsh-experimental-space-chat/types
+ */
+
+import type { SpaceChatError } from './errors.ts'
+import type { Branded } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { CircleId, EnvelopeId } from '@moonweaveai/dsh-experimental-agent-bus/types'
+import type { BusEnvelope, BusThread, SendReceipt } from '@moonweaveai/dsh-experimental-agent-bus/types'
+import type { MemberRef, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { DropReason, TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
+
+export type { BusEnvelope, BusThread, CircleId, EnvelopeId, SendReceipt, ThreadId } from '@moonweaveai/dsh-experimental-agent-bus/types'
+export type { MemberRef, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+export type { TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
+
+/** Identifies one chat channel. */
+export type ChannelId = Branded<'ChannelId'>
+
+/**
+ * Brand a chat channel id.
+ * @param value - id minted by space-chat or read from storage.
+ * @returns the same string with its compile-time brand.
+ */
+export function ChannelId(value: string): ChannelId {
+  return brandString<ChannelId>(value)
+}
+
+/** Identifies one chat message. */
+export type ChatMessageId = Branded<'ChatMessageId'>
+
+/**
+ * Brand a chat message id.
+ * @param value - id minted by space-chat or read from storage.
+ * @returns the same string with its compile-time brand.
+ */
+export function ChatMessageId(value: string): ChatMessageId {
+  return brandString<ChatMessageId>(value)
+}
+
+/** Every channel scope kind. */
+export const CHANNEL_SCOPE_KINDS = ['space', 'list', 'project', 'dm', 'group'] as const
+
+/** Where a channel is attached. */
+export type ChannelScopeKind = (typeof CHANNEL_SCOPE_KINDS)[number]
+
+/** Space, list, project, DM, or group the channel belongs to. */
+export interface ChannelScope {
+  readonly kind: ChannelScopeKind
+  readonly ref: string
+}
+
+/** Every chat reference kind. */
+export const CHAT_REF_KINDS = ['task', 'page', 'signal', 'message'] as const
+
+/** A task, page, signal, or message a chat message points at. */
+export interface ChatRef {
+  readonly kind: (typeof CHAT_REF_KINDS)[number]
+  readonly id: string
+}
+
+/** One stored chat channel. */
+export interface ChatChannel {
+  readonly id: ChannelId
+  readonly scope: ChannelScope
+  readonly members: readonly MemberRef[]
+  /** Circle this channel projects, when it mirrors that circle's bus traffic. */
+  readonly projectionOf?: CircleId | undefined
+}
+
+/** Fields a caller supplies to create a channel. The service mints the id. */
+export interface CreateChannelRequest {
+  readonly scope: ChannelScope
+  readonly members: readonly MemberRef[]
+  readonly projectionOf?: CircleId
+}
+
+/** One stored chat message. */
+export interface ChatMessage {
+  readonly id: ChatMessageId
+  readonly channelId: ChannelId
+  readonly author: MemberRef
+  readonly content: string
+  readonly refs: readonly ChatRef[]
+  /** Bus envelope this row mirrors, when it is a projection. */
+  readonly envelopeId?: EnvelopeId | undefined
+  /** Epoch milliseconds. */
+  readonly createdAt: number
+  /** Epoch milliseconds of the last edit, when the row was edited. */
+  readonly editedAt?: number | undefined
+}
+
+/** Fields a caller supplies to post a message. */
+export interface PostMessageRequest {
+  readonly channelId: ChannelId
+  readonly content: string
+  readonly refs?: readonly ChatRef[]
+}
+
+/**
+ * How a delivered message reached a resident thread. `steer` and `followup` are direct chat
+ * deliveries. `activated` and `coalesced` are duty admission deliveries.
+ */
+export type ChatDeliveryMode = 'steer' | 'followup' | 'activated' | 'coalesced'
+
+/** Duty drop reason, quiet-hours deferral, or unavailable duty admission for a duty-only target. */
+export type ChatSkipReason = DropReason | 'deferred' | 'duties-unavailable'
+
+/** Step at which a resident delivery failed. */
+export type ChatFailurePhase = 'admission' | 'open-thread' | 'deliver'
+
+/** The resident thread received the message. */
+export interface ChatDelivered {
+  readonly status: 'delivered'
+  readonly resident: ResidentId
+  readonly mode: ChatDeliveryMode
+  /** `direct` when this package wrote the `chat` user message; `duty` when duty admission delivered it. */
+  readonly via: 'direct' | 'duty'
+  readonly sessionId: string
+}
+
+/** The resident was deliberately not delivered to. The stored message is unaffected. */
+export interface ChatSkipped {
+  readonly status: 'skipped'
+  readonly resident: ResidentId
+  readonly reason: ChatSkipReason
+  /** Duty admission explanation, when it gave one. */
+  readonly detail?: string | undefined
+}
+
+/**
+ * Delivery to the resident failed. `not-delivered` means no thread received the message.
+ * `unknown` means the failing step may have delivered it already (duty admission or the
+ * thread's own steer or followup threw), so a retry can duplicate.
+ */
+export interface ChatFailed {
+  readonly status: 'failed'
+  readonly resident: ResidentId
+  readonly phase: ChatFailurePhase
+  readonly outcome: 'not-delivered' | 'unknown'
+  readonly message: string
+  /** Typed failure preserving the underlying cause. Inspect phase and outcome before retrying. */
+  readonly error: SpaceChatError
+}
+
+/** One resident's delivery result for a stored chat message. */
+export type ChatDelivery = ChatDelivered | ChatSkipped | ChatFailed
+
+/** Result of posting a message, including the TriggerEvent and per-resident delivery results. */
+export interface PostedChat {
+  readonly message: ChatMessage
+  /** Aggregate event naming every target. Duty admission receives one event per resident instead. */
+  readonly trigger: TriggerEvent
+  /** One entry per target resident, in target order. */
+  readonly deliveries: readonly ChatDelivery[]
+}
+
+/** Space task created from a chat message. */
+export interface ChatTask {
+  readonly id: string
+}
+
+/** Creates and reassigns Space tasks from chat. The default adapter uses `ctx.spaceRegistry`. */
+export interface ChatTaskStore {
+  /**
+   * Create a task whose body includes a backlink to the chat message.
+   * @param input - title, body, space, actor, and optional assignee.
+   * @returns the created task id.
+   */
+  createTask(input: {
+    readonly title: string
+    readonly body: string
+    readonly spaceId: string
+    readonly actor: MemberRef
+    readonly assignee?: MemberRef
+  }): Promise<ChatTask>
+
+  /**
+   * Change the task owner.
+   * @param taskId - Space task page id.
+   * @param owner - new owner. Agent owners use `assigneeAgentId`.
+   * @param actor - human who commanded the change.
+   */
+  assignTask(taskId: string, owner: MemberRef, actor: MemberRef): Promise<void>
+}
+
+/** Result of converting a message to a task. */
+export interface ConvertToTaskResult {
+  readonly task: ChatTask
+  /** The message with the task ref when `backlink` is `written`; otherwise the stored message unchanged. */
+  readonly message: ChatMessage
+  /** `existing` when the message already had a task and none was created. `failed` when the task exists but the ref write failed. */
+  readonly backlink: 'written' | 'existing' | 'failed'
+}
+
+/** Result of a card reassignment. */
+export interface ReassignResult {
+  readonly receipt: SendReceipt
+  readonly thread: BusThread
+  readonly taskId: string | undefined
+  /**
+   * `not-linked` when no task is linked, `assigned` when the owner change succeeded, `failed` when
+   * the handoff was sent but the task owner write failed (see `taskError`).
+   */
+  readonly taskWrite: 'not-linked' | 'assigned' | 'failed'
+  readonly taskError?: SpaceChatError | undefined
+}
+
+/** Space-chat Service Definition. */
+export interface SpaceChatService {
+  /**
+   * Store a channel.
+   * @param request - scope, members, and optional circle projection.
+   * @returns the stored channel.
+   * @throws SpaceChatError `scope-invalid` when `scope.ref` is blank.
+   * @throws SpaceChatError `members-invalid` when `members` is empty.
+   * @throws SpaceChatError `stopped` when the service has stopped.
+   */
+  createChannel(request: CreateChannelRequest): Promise<ChatChannel>
+
+  /**
+   * Read one channel.
+   * @param channelId - channel to read.
+   * @param actor - verified caller. Only channel members can read.
+   * @returns the channel, or `undefined` when none has that id or `actor` is not a member.
+   */
+  channel(channelId: ChannelId, actor: MemberRef): ChatChannel | undefined
+
+  /**
+   * List the channels `actor` belongs to, by id.
+   * @param actor - verified caller.
+   * @returns channels where `actor` is a member.
+   */
+  channels(actor: MemberRef): readonly ChatChannel[]
+
+  /**
+   * Store a message, then deliver to mentioned residents and residents whose `respond` duty covers
+   * the channel. The message is stored before any delivery, and delivery never throws: each target's
+   * outcome is in `deliveries`.
+   *
+   * With `ctx.duties` mounted, each target goes through duty admission as its own `chat`
+   * TriggerEvent and receives the message only when admitted (the duty pipeline writes that
+   * delivery; this package writes none). Every dropped or deferred target is skipped, including
+   * mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message;
+   * duty-only targets are skipped with `duties-unavailable` because admission cannot run.
+   * @param author - verified caller. Stored as the author and the only identity trusted: nothing in
+   *   `request` can set or override it. Must be a channel member.
+   * @param request - channel, content, and optional refs. `task` refs are written only by `convertToTask`.
+   * @returns the stored message, the aggregate TriggerEvent, and per-resident results.
+   * @throws SpaceChatError `channel-not-found` when the channel is unknown.
+   * @throws SpaceChatError `not-member` when the author is not in the channel.
+   * @throws SpaceChatError `content-invalid` when content is blank.
+   * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` ref is supplied.
+   */
+  postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
+
+  /**
+   * List messages in a channel, oldest first.
+   * @param channelId - channel to read.
+   * @param actor - verified caller. Must be a channel member.
+   * @returns stored messages.
+   * @throws SpaceChatError `channel-not-found` when the channel is unknown.
+   * @throws SpaceChatError `not-member` when `actor` is not in the channel.
+   */
+  messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[]
+
+  /**
+   * Create a task with a backlink to the message. This is the RPC entry. A message that already
+   * has a task ref returns that task without creating another. If its backlink write fails, the
+   * result is retained until this service stops; after restart, reconcile the task before retrying.
+   * @param messageId - message to convert.
+   * @param actor - human who commanded the conversion. Must be a member of the message's channel.
+   * @param spaceId - Space that owns the new task page. Must equal the channel's space scope.
+   * @param title - task title; defaults to a prefix of the message content.
+   * @returns the task, the message, and whether the backlink write succeeded.
+   * @throws SpaceChatError `actor-not-human` when `actor` is not a human.
+   * @throws SpaceChatError `task-store-required` when no task store is mounted.
+   * @throws SpaceChatError `space-invalid` when `spaceId` is blank.
+   * @throws SpaceChatError `space-mismatch` when the channel scope is not `space` with `ref` equal to `spaceId`.
+   * @throws SpaceChatError `message-not-found` when the message is unknown.
+   * @throws SpaceChatError `not-member` when `actor` is not in the channel.
+   */
+  convertToTask(messageId: ChatMessageId, actor: MemberRef, spaceId: string, title?: string): Promise<ConvertToTaskResult>
+
+  /**
+   * Reassign from a projected envelope card: send `handoff` on the bus as the
+   * human actor and change the linked task owner. The task write follows the send; when it fails the
+   * handoff stays sent and the result reports `taskWrite: 'failed'` with a typed `taskError`.
+   * The task write outcome is unknown; inspect the owner before retrying.
+   * @param messageId - projected chat message with `envelopeId`.
+   * @param owner - new owner.
+   * @param actor - human actor passed to the bus. Must be a member of the message's channel.
+   * @returns the bus send receipt, thread, task id when a task ref exists, and the task write outcome.
+   * @throws SpaceChatError `actor-not-human` when `actor` is not a human.
+   * @throws SpaceChatError `not-member` when `actor` is not in the channel.
+   * @throws SpaceChatError `not-projection` when the message has no envelope.
+   * @throws SpaceChatError `task-store-required` when a task ref exists and no store is mounted.
+   * @throws SpaceChatError `task-owner-seam` when the new owner is a human principal.
+   */
+  reassign(messageId: ChatMessageId, owner: MemberRef, actor: MemberRef): Promise<ReassignResult>
+
+  /**
+   * Freeze the bus thread of a projected envelope card.
+   * @param messageId - projected chat message with `envelopeId`.
+   * @param reason - freeze reason stored on the thread.
+   * @param actor - human actor passed to the bus. Must be a member of the message's channel.
+   * @returns the frozen thread.
+   * @throws SpaceChatError `not-member` when `actor` is not in the channel.
+   */
+  freeze(messageId: ChatMessageId, reason: string, actor: MemberRef): Promise<BusThread>
+
+  /**
+   * Send an `escalate` envelope on the bus thread of a projected envelope card.
+   * @param messageId - projected chat message with `envelopeId`.
+   * @param actor - human actor passed to the bus. Must be a member of the message's channel.
+   * @returns the bus send receipt.
+   * @throws SpaceChatError `not-member` when `actor` is not in the channel.
+   */
+  escalate(messageId: ChatMessageId, actor: MemberRef): Promise<SendReceipt>
+
+  /**
+   * Mirror a stored bus envelope into projecting channels.
+   * The plugin registers this on `agentBus.onEnvelope`.
+   * @param envelope - stored envelope after delivery records are written.
+   */
+  projectEnvelope(envelope: BusEnvelope): Promise<void>
+
+  /**
+   * Stop accepting calls.
+   */
+  stop(): void
+}

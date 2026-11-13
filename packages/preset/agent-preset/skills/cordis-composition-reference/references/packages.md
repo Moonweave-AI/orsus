@@ -222,6 +222,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | no | Host controller for resident profiles, memory corrections, and charter drafts |
 | `@moonweaveai/dsh-experimental-session-inspector` | no | Experimental virtualized Session log and live Chat group/node inspectors |
+| `@moonweaveai/dsh-experimental-space-chat` | yes | Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus |
 | `@moonweaveai/dsh-experimental-space-peer-auth` | no | Space-authenticated Connection peers for resident profile RPCs |
 | `@moonweaveai/dsh-experimental-speech-to-text` | yes | Experimental speech recognition with independently selectable providers |
 | `@moonweaveai/dsh-experimental-speech-to-text-sensevoice` | yes | Local SenseVoice ONNX transcription with a managed sherpa-onnx process |

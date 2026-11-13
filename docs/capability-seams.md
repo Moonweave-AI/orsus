@@ -334,6 +334,8 @@ flowchart LR
   pkg_experimental_agent_bus["experimental-agent-bus"]
   svc_agentBus["ctx.agentBus<br/>Agent envelope bus"]
   pkg_experimental_tool_agent_bus["experimental-tool-agent-bus"]
+  pkg_experimental_space_chat["experimental-space-chat"]
+  svc_spaceChat["ctx.spaceChat<br/>Space chat channels"]
   pkg_experimental_budget["experimental-budget"]
   svc_budget["ctx.budget<br/>Budget ledger"]
   pkg_experimental_watchdog["experimental-watchdog"]
@@ -432,6 +434,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residentToolPolicy
   pkg_experimental_resident --> svc_residentTriage
   pkg_experimental_resident --> svc_residents
+  pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
@@ -847,6 +850,7 @@ flowchart LR
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | Resolves the configured model and opens the same daily Resident Session under an Agent with no tools. |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain. |
 | `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus) | - | Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded. |
+| `ctx.spaceChat` | `core` | [`experimental-space-chat`](../packages/experimental/space-chat) | - | - | - | Stores chat channels and messages, delivers mentioned and duty-covered posts as a chat user message, mirrors qualifying bus envelopes, and sends card actions back to the bus. |
 | `ctx.budget` | `core` | [`experimental-budget`](../packages/experimental/budget) | - | - | - | Records resident model spend on budget_entry, charges the resident and any attributed circle and project, and reports a tripped breaker only for that account. |
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps. |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |

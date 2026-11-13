@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/space-chat/README.md
+/:
+  en: 5cc233c26e95d0f6
+  zh: 5ef5d94a79b1ecb1
+/moonweaveai-dsh-experimental-space-chat:
+  en: f26f86ec5e5127c7
+  zh: d53960b04a182763
+/moonweaveai-dsh-experimental-space-chat/summary:
+  en: b061cf732250ed0e
+  zh: 17eafffe76957395
+/moonweaveai-dsh-experimental-space-chat/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 97c8bce6f125b5b5
+/moonweaveai-dsh-experimental-space-chat/use-this-package:
+  en: 2e32bc385a99f3e3
+  zh: 7f207f83f85be469
+/moonweaveai-dsh-experimental-space-chat/use-this-package/service:
+  en: c0b1c6a86b6cbd3f
+  zh: 1a5dc4aae3543ab7
+/moonweaveai-dsh-experimental-space-chat/understand-the-implementation:
+  en: 8868ad20971a1496
+  zh: f5eac3876ed6b460
+/moonweaveai-dsh-experimental-space-chat/further-exploration:
+  en: 8666e652c1df7c1f
+  zh: b483c8ec9b3c2d0d
+/moonweaveai-dsh-experimental-space-chat/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-space-chat/model-experience/chat-message:
+  en: 5cb8f8e1eced53b0
+  zh: 7eafd24f3459052c
+/moonweaveai-dsh-experimental-space-chat/model-experience/chat-message/what-the-model-sees:
+  en: 606fe1dd280c9d82
+  zh: 2a1bdb1ec04d6771
+/moonweaveai-dsh-experimental-space-chat/model-experience/chat-message/what-the-model-sees/chat-frame:
+  en: 4ce644211d9e1be3
+  zh: 853319dc869e5b20
+/moonweaveai-dsh-experimental-space-chat/model-experience/chat-message/token-effect:
+  en: 688846db8791f50f
+  zh: c01273764f88461e
+/moonweaveai-dsh-experimental-space-chat/model-experience/chat-message/kv-cache-effect:
+  en: 2024ba65eacf8c32
+  zh: dff70c0290829a70
+/moonweaveai-dsh-experimental-space-chat/known-limitations-and-deferred-work:
+  en: 5a96359f9935dc5c
+  zh: 229e7193b4a01a20
+/moonweaveai-dsh-experimental-space-chat/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

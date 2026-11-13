@@ -1833,6 +1833,20 @@ export interface EpisodeExtractionConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
+<a id="moonweaveaidsh-experimental-space-chat"></a>
+
+## `@moonweaveai/dsh-experimental-space-chat`
+
+- `inject`: `storageDomain` · `residents` · `agentBus`
+- `source`: [`packages/experimental/space-chat/src/index.ts:43`](../packages/experimental/space-chat/src/index.ts)
+
+```ts config-catalog
+/** Configuration of space-chat. The plugin has no deployment tunables. */
+export interface Config {}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text -->
 <a id="moonweaveaidsh-experimental-speech-to-text"></a>
 

@@ -1056,6 +1056,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded.',
   },
   {
+    key: 'spaceChat',
+    pkg: 'experimental-space-chat',
+    title: 'Space chat channels',
+    mode: 'core',
+    note: 'Stores chat channels and messages, delivers mentioned and duty-covered posts as a chat user message, mirrors qualifying bus envelopes, and sends card actions back to the bus.',
+  },
+  {
     key: 'budget',
     pkg: 'experimental-budget',
     title: 'Budget ledger',
@@ -1720,6 +1727,8 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
     'The [Duty package](../packages/experimental/duty/README.md) queues messages with the `duty-trigger` source through the Agent inbox. Session records each accepted message as `user/message`. Model assembly reads it through Session projection, and the SDKs preserve its data in raw `session.event` notifications. See [Duty admission](subsystems/duty.md#trigger-message) for metadata and historical records. The `duty-triage` source records each classification batch in its restricted daily Session.',
     '',
     'The [agent bus](../packages/experimental/agent-bus/README.md) delivers an envelope as a `user/message` whose source kind is `bus_envelope`. A running resident thread receives it with `steer`; an idle thread receives it with `followup` after `openThread` resumes the session. See [Agent bus](subsystems/agent-bus.md#envelope-message) for the frame and source fields.',
+    '',
+    'The [space-chat package](../packages/experimental/space-chat/README.md) delivers a channel message as a `user/message` whose source kind is `chat`. A running resident thread receives it with `steer`; an idle thread receives it with `followup` after `openThread` resumes the session. See [Space platform](subsystems/space-platform.md#chat-message) for the frame and source fields.',
     '',
   )
   const rows = ['| Event | Mode | Declared in | Dispatchers | Listeners |', '| --- | --- | --- | --- | --- |']

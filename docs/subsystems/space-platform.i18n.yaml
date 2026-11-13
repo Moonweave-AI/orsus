@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for space-platform.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/space-platform.md
+/space-platform:
+  en: 4d6b5060105b7504
+  zh: d387b2691dc39082
+/space-platform/identities:
+  en: ca30530f9427e185
+  zh: ff813880a6b72671
+/space-platform/channels-and-messages:
+  en: d80d88b0a11bb67d
+  zh: 1028b9565e93bd11
+/space-platform/chat-message:
+  en: 4e31473cce5041b9
+  zh: 4cd0a7b0d3b3bf98
+/space-platform/bus-projection-and-card-actions:
+  en: d05d43e13eb15079
+  zh: 4f8e9ce0cc45dc6e
+/space-platform/convert-to-task:
+  en: 95f3565580bbd31f
+  zh: c4b1d9cfde81b21b
