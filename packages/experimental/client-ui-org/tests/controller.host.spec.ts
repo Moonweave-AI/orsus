@@ -1,0 +1,342 @@
+/** Host tests for the organization-chart controller: authorization and circle assembly. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import type { Circle, Role } from '@moonweaveai/dsh-experimental-org'
+import { CircleId, RoleId } from '@moonweaveai/dsh-experimental-org'
+import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
+import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import * as plugin from '../src/index.ts'
+import { Config, OrgChartController, type OrgChartControllerConfigInput } from '../src/chart/controller.ts'
+import OrgChartControllerDefault from '../src/chart/controller.ts'
+
+vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
+
+const NOW = new Date('2026-11-12T15:00:00.000Z')
+const SPACE = 'space-1'
+const ME = 'principal-me'
+const roots: Context[] = []
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: ME } as never)
+})
+
+afterEach(async () => {
+  vi.useRealTimers()
+  await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReset()
+})
+
+function circle(id: string, patch: Partial<Circle> = {}): Circle {
+  return {
+    id: CircleId(id), name: `Circle ${id}`, purpose: `Purpose ${id}`, domains: ['ops'],
+    coordinatorRole: RoleId(`coord-${id}`), ...patch,
+  }
+}
+
+function role(id: string, circleId: string, name = `Role ${id}`): Role {
+  return { id: RoleId(id), circleId: CircleId(circleId), name, purpose: `Purpose ${id}`, accountabilities: [] }
+}
+
+function resident(id: string, patch: {
+  state?: ResidentView['state']
+  spaceId?: string
+  budget?: ResidentView['charter']['budget']
+  autonomy?: ResidentView['charter']['autonomy']
+  name?: string
+} = {}): ResidentView {
+  return {
+    id, name: patch.name ?? `Resident ${id}`, state: patch.state ?? 'active', charterRevision: 1, createdAt: 0,
+    charter: {
+      residentId: ResidentId(id), revision: 1, role: { title: 'Analyst' }, purpose: '', domains: [], accountabilities: [],
+      duties: [], autonomy: patch.autonomy ?? { read: 2, task: 3 }, budget: patch.budget ?? {}, scopes: [],
+      escalation: [], quietHours: [], presetId: 'p',
+      personaPage: { spaceId: patch.spaceId ?? SPACE, pageId: `persona-${id}` }, kpis: [],
+    },
+  } as never
+}
+
+interface Options {
+  readonly circles?: readonly Circle[]
+  readonly roles?: readonly Role[]
+  readonly assignments?: Readonly<Record<string, readonly { member: { kind: 'agent'; resident: string } | { kind: 'human'; principal: string }; until?: number }[]>>
+  readonly residents?: readonly ResidentView[]
+  readonly config?: OrgChartControllerConfigInput
+  readonly paused?: readonly string[]
+  readonly running?: readonly string[]
+  readonly threads?: Record<string, readonly { sessionId: string; lastActivityAt: number }[]>
+  readonly ledger?: Record<string, readonly { cost?: number; decision: string }[]>
+  readonly invocation?: object | undefined
+  readonly deniedPersona?: readonly string[]
+  readonly missingPersona?: readonly string[]
+  readonly brokenPersona?: boolean
+  readonly principals?: Readonly<Record<string, string>>
+}
+
+function fixture(options: Options = {}) {
+  const ctx = new Context()
+  roots.push(ctx)
+  const invocation = 'invocation' in options ? options.invocation : { peer: {} }
+  ctx.root.accessor('invocation', { get: () => invocation })
+  const circles = options.circles ?? []
+  const roles = options.roles ?? []
+  ctx.provide('org', {
+    circles: () => circles,
+    circle: (id: string) => circles.find(row => row.id === id),
+    roles: (circleId: string) => roles.filter(row => row.circleId === circleId),
+    assignments: (roleId: string) => (options.assignments?.[roleId] ?? []).map(row => ({
+      roleId, member: row.member, since: 1, ...row.until === undefined ? {} : { until: row.until },
+    })),
+  } as never)
+  const residents = options.residents ?? []
+  ctx.provide('residents', {
+    get: (id: string) => residents.find(candidate => candidate.id === id),
+    threads: (id: string) => (options.threads?.[id] ?? []).map(thread => ({ residentId: id, ...thread })),
+  } as never)
+  const ledger = vi.fn((id: string, _range?: { readonly since: Date; readonly limit: number }) => Promise.resolve(
+    (options.ledger?.[id] ?? []).map(record => ({
+      cost: record.cost, decision: { decision: record.decision },
+    })),
+  ))
+  ctx.provide('duties', {
+    ledger,
+    isPaused: (id: string) => options.paused?.includes(id) ?? false,
+  } as never)
+  ctx.provide('agents', {
+    get: (sessionId: string) => ({ status: options.running?.includes(sessionId) === true ? 'running' : 'idle' }),
+  } as never)
+  const assertPageAction = vi.fn((pageId: string) => {
+    if (options.brokenPersona === true) throw new Error('registry offline')
+    if (options.deniedPersona?.some(id => pageId === `persona-${id}`) === true) throw new SpaceStateError('page/forbidden', 'denied')
+    if (options.missingPersona?.some(id => pageId === `persona-${id}`) === true) throw new SpaceStateError('page/not-found', 'missing')
+  })
+  ctx.provide('spaceRegistry', {
+    assertPageAction,
+    getPrincipal: (id: string) => {
+      const name = options.principals?.[id]
+      return name === undefined ? undefined : { displayName: name }
+    },
+  } as never)
+  ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
+  const controller = new OrgChartController(ctx, Config({ ...options.config }))
+  return { controller, ctx, assertPageAction, ledger }
+}
+
+const signal = () => new AbortController().signal
+
+describe('authorization', () => {
+  it('refuses a call outside a Remote invocation', async () => {
+    const { controller } = fixture({ invocation: undefined })
+    await expect(controller.getChart(signal())).rejects.toMatchObject({ code: 'org-chart/unauthenticated' })
+  })
+
+  it('refuses a Peer without a verified Space member', async () => {
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+    const { controller } = fixture()
+    const failure = await controller.getChart(signal()).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(RemoteError)
+    expect(failure).toMatchObject({ code: 'org-chart/unauthenticated', details: { reason: 'authenticated Space member peer is required' } })
+  })
+
+  it('stops for an aborted request before and after reading residents', async () => {
+    const { controller } = fixture()
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(controller.getChart(aborted.signal)).rejects.toBeDefined()
+    const late = new AbortController()
+    const { controller: second, ledger } = fixture({
+      circles: [circle('a'), circle('b')],
+      roles: [role('coord-a', 'a'), role('coord-b', 'b')],
+      assignments: {
+        'coord-a': [{ member: { kind: 'agent', resident: 'r1' } }],
+        'coord-b': [{ member: { kind: 'agent', resident: 'r2' } }],
+      },
+      residents: [resident('r1'), resident('r2')],
+    })
+    ledger.mockImplementation((id: string) => {
+      if (id === 'r1') late.abort()
+      return Promise.resolve([])
+    })
+    await expect(second.getChart(late.signal)).rejects.toBeDefined()
+    const after = new AbortController()
+    const { controller: third, ledger: thirdLedger } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c')],
+      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r3' } }] },
+      residents: [resident('r3')],
+    })
+    thirdLedger.mockImplementation(() => { after.abort(); return Promise.resolve([]) })
+    await expect(third.getChart(after.signal)).rejects.toBeDefined()
+  })
+})
+
+describe('circles', () => {
+  it('returns an empty chart when the registry has no circles', async () => {
+    const { controller } = fixture()
+    expect(await controller.getChart(signal())).toEqual({ generatedAt: NOW.getTime(), circles: [] })
+  })
+
+  it('assembles members, vacant roles, parent name, heartbeat, and autonomy', async () => {
+    const parent = circle('root', { name: 'Root', parent: undefined })
+    const child = circle('child', { name: 'Child', parent: CircleId('root'), domains: ['eng'] })
+    const { controller } = fixture({
+      circles: [parent, child],
+      roles: [
+        role('coord-root', 'root', 'Owner'),
+        role('coord-child', 'child', 'Lead'),
+        role('empty', 'child', 'Vacant'),
+      ],
+      assignments: {
+        'coord-root': [{ member: { kind: 'human', principal: 'ada' } }],
+        'coord-child': [{ member: { kind: 'agent', resident: 'r1' } }],
+        empty: [{ member: { kind: 'agent', resident: 'r1' }, until: 10 }],
+      },
+      residents: [resident('r1', { autonomy: { read: 1, task: 4 } })],
+      principals: { ada: 'Ada' },
+      threads: { r1: [
+        { sessionId: 's0', lastActivityAt: 10 },
+        { sessionId: 's1', lastActivityAt: 99 },
+        { sessionId: 's2', lastActivityAt: 50 },
+      ] },
+      running: ['s1'],
+    })
+    const chart = await controller.getChart(signal())
+    expect(chart.circles[0]).toMatchObject({
+      id: 'root', name: 'Root', heartbeat: 'idle', members: [{ kind: 'human', id: 'ada', name: 'Ada', coordinator: true }],
+    })
+    expect(chart.circles[0]?.autonomyLevel).toBeUndefined()
+    expect(chart.circles[1]).toMatchObject({
+      name: 'Child', parentName: 'Root', heartbeat: 'running', autonomyLevel: 4,
+    })
+    expect(chart.circles[1]?.roles.map(row => [row.name, row.filled])).toEqual([['Lead', true], ['Vacant', false]])
+    expect(chart.circles[1]?.members[0]).toMatchObject({
+      kind: 'agent', id: 'r1', coordinator: true, heartbeat: 'running', lastActivityAt: 99, autonomyLevel: 4,
+    })
+  })
+
+  it('hides archived, missing, other-space, and unreadable residents, and uses the principal id without a display name', async () => {
+    const { controller } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c'), role('a', 'c', 'A'), role('b', 'c', 'B'), role('d', 'c', 'D'), role('e', 'c', 'E')],
+      assignments: {
+        'coord-c': [{ member: { kind: 'human', principal: 'ghost' } }],
+        a: [{ member: { kind: 'agent', resident: 'gone' } }],
+        b: [{ member: { kind: 'agent', resident: 'archived' } }],
+        d: [{ member: { kind: 'agent', resident: 'other' } }],
+        e: [{ member: { kind: 'agent', resident: 'denied' } }],
+      },
+      residents: [
+        resident('archived', { state: 'archived' }),
+        resident('other', { spaceId: 'other-space' }),
+        resident('denied'),
+      ],
+      deniedPersona: ['denied'],
+    })
+    const [row] = (await controller.getChart(signal())).circles
+    expect(row?.members).toEqual([expect.objectContaining({ kind: 'human', id: 'ghost', name: 'ghost' })])
+  })
+
+  it('hides a missing persona the same way as a denied one', async () => {
+    const { controller } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c')],
+      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
+      residents: [resident('r1')],
+      missingPersona: ['r1'],
+    })
+    expect((await controller.getChart(signal())).circles[0]?.members).toEqual([])
+  })
+
+  it('rethrows a registry failure that is not a Space state error', async () => {
+    const { controller } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c')],
+      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
+      residents: [resident('r1')],
+      brokenPersona: true,
+    })
+    await expect(controller.getChart(signal())).rejects.toThrow('registry offline')
+  })
+})
+
+describe('heartbeat warnings', () => {
+  it('marks paused, over budget, near budget, and idle residents', async () => {
+    const { controller } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c'), role('a', 'c', 'A'), role('b', 'c', 'B'), role('d', 'c', 'D')],
+      assignments: {
+        'coord-c': [{ member: { kind: 'agent', resident: 'paused' } }],
+        a: [{ member: { kind: 'agent', resident: 'over' } }],
+        b: [{ member: { kind: 'agent', resident: 'near' } }],
+        d: [{ member: { kind: 'agent', resident: 'idle' } }],
+      },
+      residents: [
+        resident('paused', { autonomy: {} }),
+        resident('over', { budget: { dailyCostLimitUsd: 5 } }),
+        resident('near', { budget: { dailyCostLimitUsd: 10 } }),
+        resident('idle', { budget: { dailyCostLimitUsd: 0 } }),
+      ],
+      paused: ['paused'],
+      ledger: {
+        over: [{ cost: 9, decision: 'activated' }],
+        near: [{ cost: 9, decision: 'activated' }],
+      },
+    })
+    const members = (await controller.getChart(signal())).circles[0]?.members ?? []
+    expect(members.map(row => [row.id, row.heartbeat, row.warning])).toEqual([
+      ['paused', 'warning', 'paused'],
+      ['over', 'warning', 'budget-exceeded'],
+      ['near', 'warning', 'budget-near'],
+      ['idle', 'idle', undefined],
+    ])
+    expect((await controller.getChart(signal())).circles[0]?.heartbeat).toBe('warning')
+  })
+
+  it('treats a ledger record without a cost as zero', async () => {
+    const { controller } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c')],
+      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
+      residents: [resident('r1', { budget: { dailyCostLimitUsd: 10 } })],
+      ledger: { r1: [{ decision: 'activated' }] },
+    })
+    expect((await controller.getChart(signal())).circles[0]?.members[0]?.warning).toBeUndefined()
+  })
+
+  it('applies the configured near-budget percent and ledger page size', async () => {
+    const { controller, ledger } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c')],
+      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
+      residents: [resident('r1', { budget: { dailyCostLimitUsd: 10 } })],
+      ledger: { r1: [{ cost: 5, decision: 'activated' }] },
+      config: { orgChart: { budgetNearPercent: 50, ledgerReadLimit: 7 } },
+    })
+    expect((await controller.getChart(signal())).circles[0]?.members[0]?.warning).toBe('budget-near')
+    expect(ledger.mock.calls[0]?.[1]).toMatchObject({ limit: 7 })
+  })
+})
+
+describe('plugin export', () => {
+  it('mounts the controller and applies defaults', async () => {
+    const { ctx } = fixture()
+    await ctx.plugin(plugin, plugin.Config({}))
+    expect(OrgChartControllerDefault).toBe(OrgChartController)
+    expect(plugin.name).toBe('client-ui-org')
+    expect(plugin.inject).toEqual(['org', 'residents', 'duties', 'agents', 'verifiedSpaceMember', 'spaceRegistry'])
+    expect(ctx.get('orgChart')).toBeInstanceOf(OrgChartController)
+    const resolved = plugin.Config({})
+    expect(resolved.orgChart.ledgerReadLimit).toBe(1000)
+    expect(resolved.orgChart.budgetNearPercent).toBe(90)
+  })
+
+  it('rejects a near-budget percentage outside 1 to 100', () => {
+    expect(() => Config({ orgChart: { budgetNearPercent: 101 } })).toThrow()
+    expect(() => Config({ orgChart: { budgetNearPercent: 0 } })).toThrow()
+    expect(() => Config({ orgChart: { ledgerReadLimit: 0 } })).toThrow()
+  })
+})

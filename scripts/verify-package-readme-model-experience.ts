@@ -134,6 +134,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/experimental/client-ui-agent-team': { kind: 'none', reason: 'The browser projection and task controls register no model-facing input.' },
   'packages/experimental/client-ui-resident': { kind: 'none', reason: 'The browser page reads a resident profile and sends human corrections and charter drafts through the Host controller; it registers no model-facing input.' },
   'packages/experimental/client-ui-home-inbox': { kind: 'none', reason: 'The browser page reads tasks, inbox items, and resident status through the Host controller and registers no model-facing input.' },
+  'packages/experimental/client-ui-org': { kind: 'none', reason: 'The browser page reads circles, members, heartbeat, and autonomy through the Host controller and registers no model-facing input.' },
   'packages/experimental/client-ui-space-views': { kind: 'none', reason: 'The browser slot dispatches saved views to renderers and registers no model-facing input.' },
   'packages/experimental/client-ui-command-palette': { kind: 'none', reason: 'The browser palette navigates pages and Sessions, runs registered commands, and presents search results without contributing model input.' },
   'packages/experimental/client-ui-claude-code-mods': { kind: 'none', reason: 'The browser draws Host-held mod trees and relays clicks; the mods\' own hooks own any model-visible effect.' },

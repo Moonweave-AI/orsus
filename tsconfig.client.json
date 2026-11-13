@@ -118,6 +118,7 @@
     { "path": "./packages/experimental/client-ui-agent-team" },
     { "path": "./packages/experimental/client-ui-resident" },
     { "path": "./packages/experimental/client-ui-home-inbox/tsconfig.client.json" },
+    { "path": "./packages/experimental/client-ui-org/tsconfig.client.json" },
     { "path": "./packages/experimental/client-ui-space-views" },
     { "path": "./packages/experimental/client-ui-command-palette" },
     { "path": "./packages/client/ui-dockkit" },
