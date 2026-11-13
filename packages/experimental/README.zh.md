@@ -78,6 +78,7 @@ kind: "package-group"
 | [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |
 | [`duty`](duty/README.zh.md) | 常驻智能体 duty 准入管线、触发源、静默时段门禁与准入账本 | `ctx.duties` |
 | [`agent-bus`](agent-bus/README.zh.md) | 常驻智能体、圈子和人之间的信封、线程、跳数与预算限制，以及投递 | `ctx.agentBus` |
+| [`space-chat`](space-chat/README.zh.md) | 聊天频道、常驻智能体聊天投递、总线投影，以及写回总线的卡片操作 | `ctx.spaceChat` |
 | [`tool-agent-bus`](tool-agent-bus/README.zh.md) | 供模型发送、读取和列出 agent-bus 线程的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.agentBus` |
 | [`human-inbox`](human-inbox/README.zh.md) | 常驻 agent 的人类收件箱队列、决定审计与审批桥接 | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.zh.md) | 常驻智能体自治矩阵执行：动作类别、pre-execute 闸门，以及越级动作转为收件箱草稿或审批 | `ctx.autonomy` |
@@ -116,6 +117,7 @@ kind: "package-group"
 - [Agent Teams 子系统](../../docs/subsystems/agent-team.zh.md)——持久 Team 类型与 `ctx.agentTeams` 服务 API。
 - [记忆子系统](../../docs/subsystems/memory.zh.md)——resident 事实、可信等级与 as-of 召回。
 - [智能体总线](../../docs/subsystems/agent-bus.zh.md)——信封、线程、投递与限制。
+- [Space 平台](../../docs/subsystems/space-platform.zh.md) — 聊天频道、`chat` 投递、总线投影与卡片操作。
 - [实验子树规则](AGENTS.md)——实验状态放宽了什么、不放宽什么。
 
 -----

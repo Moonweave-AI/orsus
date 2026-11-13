@@ -78,6 +78,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`memory-sqlite`](memory-sqlite/README.md) | SQLite provider for `ctx.memory`: valid-time facts, FTS5 recall, nightly consolidation, optional vector index | `ctx.memory` |
 | [`duty`](duty/README.md) | Duty admission pipeline, trigger sources, quiet hours gating, and admission ledger | `ctx.duties` |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |
+| [`space-chat`](space-chat/README.md) | Chat channels, resident chat delivery, bus projection, and card actions that write back to the bus | `ctx.spaceChat` |
 | [`tool-agent-bus`](tool-agent-bus/README.md) | Model tools to send, read, and list agent-bus threads | registers tools on `ctx.tools`; consumes `ctx.agentBus` |
 | [`human-inbox`](human-inbox/README.md) | Human inbox queue, decision audit, and approval bridge for resident agents | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.md) | Autonomy matrix enforcement for resident agents: action classes, the pre-execute gate, and out-of-level actions as inbox drafts or approvals | `ctx.autonomy` |
@@ -116,6 +117,7 @@ Promotion requires a named product role, documented public behavior and limitati
 - [Agent Teams subsystem](../../docs/subsystems/agent-team.md) — durable Team types and the `ctx.agentTeams` service API.
 - [Memory subsystem](../../docs/subsystems/memory.md) — resident facts, trust levels, and as-of recall.
 - [Agent bus](../../docs/subsystems/agent-bus.md) — envelopes, threads, delivery, and limits.
+- [Space platform](../../docs/subsystems/space-platform.md) — chat channels, `chat` delivery, bus projection, and card actions.
 - [Experimental subtree rules](AGENTS.md) — what experimental status does and does not relax.
 
 -----

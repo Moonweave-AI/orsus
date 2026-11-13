@@ -531,6 +531,7 @@
     { "path": "./packages/experimental/agent-team-profile" },
     { "path": "./packages/experimental/resident" },
     { "path": "./packages/experimental/agent-bus" },
+    { "path": "./packages/experimental/space-chat" },
     { "path": "./packages/experimental/tool-agent-bus" },
     { "path": "./packages/experimental/duty" },
     { "path": "./packages/experimental/watchdog" },

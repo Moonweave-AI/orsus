@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-11-12-chat-source.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-11-12-chat-source.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-11-12-chat-source:
+  en: 1ab2a9d1c8ea2f6b
+  zh: 07149250066281cb
+/2026-11-12-chat-source/summary:
+  en: 3dfce9076d0a8237
+  zh: 7969db6b61420e03
+/2026-11-12-chat-source/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-11-12-chat-source/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-11-12-chat-source/compatibility:
+  en: c269c0fc0def35e4
+  zh: 034a28c9964d9ea5
+/2026-11-12-chat-source/verification:
+  en: aa5695ca83f54a18
+  zh: 37e36be0d52e0210
+/2026-11-12-chat-source/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

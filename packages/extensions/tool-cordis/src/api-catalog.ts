@@ -4286,6 +4286,81 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'spaceChat',
+    summary: 'Space-chat Service Definition.',
+    description: 'Space-chat Service Definition.',
+    methods: [
+      {
+        signature: 'createChannel(request: CreateChannelRequest): Promise<ChatChannel>',
+        description: 'Store a channel.',
+        parameters: [{ name: 'request', description: 'scope, members, and optional circle projection.' }],
+        returns: 'the stored channel.',
+        throws: ['SpaceChatError `scope-invalid` when `scope.ref` is blank.', 'SpaceChatError `members-invalid` when `members` is empty.', 'SpaceChatError `stopped` when the service has stopped.'],
+      },
+      {
+        signature: 'channel(channelId: ChannelId): ChatChannel | undefined',
+        description: 'Read one channel.',
+        parameters: [{ name: 'channelId', description: 'channel to read.' }],
+        returns: 'the channel, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'channels(): readonly ChatChannel[]',
+        description: 'List stored channels, newest id last.',
+        parameters: [],
+        returns: 'every channel.',
+      },
+      {
+        signature: 'postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>',
+        description: 'Store a message, deliver TriggerEvent kind `chat` to mentioned residents and residents whose `respond` duty covers the channel, and return the event.',
+        parameters: [{ name: 'author', description: 'member who posted.' }, { name: 'request', description: 'channel, content, and optional refs.' }],
+        returns: 'the stored message, the TriggerEvent, and resident deliveries.',
+        throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when the author is not in the channel.', 'SpaceChatError `content-invalid` when content is blank.', 'SpaceChatError `refs-invalid` when a reference id is blank.'],
+      },
+      {
+        signature: 'messages(channelId: ChannelId): readonly ChatMessage[]',
+        description: 'List messages in a channel, oldest first.',
+        parameters: [{ name: 'channelId', description: 'channel to read.' }],
+        returns: 'stored messages.',
+      },
+      {
+        signature: 'convertToTask(messageId: ChatMessageId, actor: MemberRef, spaceId: string, title?: string): Promise<ConvertToTaskResult>',
+        description: 'Create a task with a backlink to the message. This is the RPC entry.',
+        parameters: [{ name: 'messageId', description: 'message to convert.' }, { name: 'actor', description: 'human who commanded the conversion.' }, { name: 'spaceId', description: 'Space that owns the new task page.' }, { name: 'title', description: 'task title; defaults to a prefix of the message content.' }],
+        returns: 'the task and the message with a task ref.',
+        throws: ['SpaceChatError `actor-not-human` when `actor` is not a human.', 'SpaceChatError `task-store-required` when no task store is mounted.', 'SpaceChatError `space-invalid` when `spaceId` is blank.', 'SpaceChatError `message-not-found` when the message is unknown.'],
+      },
+      {
+        signature: 'reassign(messageId: ChatMessageId, owner: MemberRef, actor: MemberRef): Promise<ReassignResult>',
+        description: 'Reassign from a projected envelope card: send `handoff` on the bus as the human actor and change the linked task owner.',
+        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'owner', description: 'new owner.' }, { name: 'actor', description: 'human actor passed to the bus.' }],
+        returns: 'the bus send receipt, thread, and task id when a task ref exists.',
+        throws: ['SpaceChatError `actor-not-human` when `actor` is not a human.', 'SpaceChatError `not-projection` when the message has no envelope.', 'SpaceChatError `task-store-required` when a task ref exists and no store is mounted.', 'SpaceChatError `task-owner-seam` when the new owner is a human principal.'],
+      },
+      {
+        signature: 'freeze(messageId: ChatMessageId, reason: string, actor: MemberRef): Promise<BusThread>',
+        description: 'Freeze the bus thread of a projected envelope card.',
+        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'reason', description: 'freeze reason stored on the thread.' }, { name: 'actor', description: 'human actor passed to the bus.' }],
+        returns: 'the frozen thread.',
+      },
+      {
+        signature: 'escalate(messageId: ChatMessageId, actor: MemberRef): Promise<SendReceipt>',
+        description: 'Send an `escalate` envelope on the bus thread of a projected envelope card.',
+        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'actor', description: 'human actor passed to the bus.' }],
+        returns: 'the bus send receipt.',
+      },
+      {
+        signature: 'projectEnvelope(envelope: BusEnvelope): Promise<void>',
+        description: 'Mirror a stored bus envelope into projecting channels. The plugin registers this on `agentBus.onEnvelope`.',
+        parameters: [{ name: 'envelope', description: 'stored envelope after delivery records are written.' }],
+      },
+      {
+        signature: 'stop(): void',
+        description: 'Stop accepting calls.',
+        parameters: [],
+      },
+    ],
+  },
+  {
     key: 'spaceController',
     summary: 'Remote namespace `space`.',
     description: 'Remote namespace `space`. Disk writes happen on this host, which owns the mounted directory.',
@@ -9037,6 +9112,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    restartReason?: RestartReason;\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
   },
   {
+    name: 'ChannelId',
+    declaration: 'export type ChannelId = Branded<\'ChannelId\'>;',
+  },
+  {
+    name: 'ChannelScope',
+    declaration: 'export interface ChannelScope {\n    readonly kind: ChannelScopeKind;\n    readonly ref: string;\n}',
+  },
+  {
+    name: 'ChannelScopeKind',
+    declaration: 'export type ChannelScopeKind = (typeof CHANNEL_SCOPE_KINDS)[number];',
+  },
+  {
     name: 'Charter',
     declaration: 'export interface Charter {\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role: RoleRef;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n}',
   },
@@ -9059,6 +9146,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CharterResolver',
     declaration: 'export interface CharterResolver {\n    hasPreset?(presetId: PresetId): boolean | Promise<boolean>;\n    hasSkill?(name: string): boolean | Promise<boolean>;\n    hasScope?(scope: ScopeRef): boolean | Promise<boolean>;\n    hasHuman?(principal: PrincipalId): boolean | Promise<boolean>;\n    verifyApproval?(approval: ApprovalRef, personaPage: PageRef): ApprovalVerdict | Promise<ApprovalVerdict>;\n}',
+  },
+  {
+    name: 'ChatChannel',
+    declaration: 'export interface ChatChannel {\n    readonly id: ChannelId;\n    readonly scope: ChannelScope;\n    readonly members: readonly MemberRef[];\n    readonly projectionOf?: CircleId | undefined;\n}',
+  },
+  {
+    name: 'ChatDelivery',
+    declaration: 'export interface ChatDelivery {\n    readonly resident: ResidentId;\n    readonly mode: ChatDeliveryMode;\n    readonly sessionId: string;\n}',
+  },
+  {
+    name: 'ChatDeliveryMode',
+    declaration: 'export type ChatDeliveryMode = \'steer\' | \'followup\';',
+  },
+  {
+    name: 'ChatMessage',
+    declaration: 'export interface ChatMessage {\n    readonly id: ChatMessageId;\n    readonly channelId: ChannelId;\n    readonly author: MemberRef;\n    readonly content: string;\n    readonly refs: readonly ChatRef[];\n    readonly envelopeId?: EnvelopeId | undefined;\n    readonly createdAt: number;\n    readonly editedAt?: number | undefined;\n}',
+  },
+  {
+    name: 'ChatMessageId',
+    declaration: 'export type ChatMessageId = Branded<\'ChatMessageId\'>;',
+  },
+  {
+    name: 'ChatRef',
+    declaration: 'export interface ChatRef {\n    readonly kind: (typeof CHAT_REF_KINDS)[number];\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ChatTask',
+    declaration: 'export interface ChatTask {\n    readonly id: string;\n}',
   },
   {
     name: 'CheckReportRecord',
@@ -9285,6 +9400,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ContinuableCreateSpec {\n    readonly seed?: readonly SessionEvent[];\n}',
   },
   {
+    name: 'ConvertToTaskResult',
+    declaration: 'export interface ConvertToTaskResult {\n    readonly task: ChatTask;\n    readonly message: ChatMessage;\n}',
+  },
+  {
     name: 'CordisDynamicPackageId',
     declaration: 'export type CordisDynamicPackageId = Branded<\'CordisDynamicPackageId\'>;',
   },
@@ -9363,6 +9482,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CreateAgentOptions',
     declaration: 'export interface CreateAgentOptions {\n    readonly sessionId: SessionId;\n    readonly parentAgent?: Agent;\n    readonly meta?: {\n        readonly cwd?: string;\n        readonly parentSession?: SessionId;\n        readonly isSeeded?: boolean;\n        readonly origin?: \'subagent\';\n        readonly delegationDepth?: number;\n        readonly agentPreset?: string;\n    };\n    readonly inheritedEventCount?: SessionLogOffset;\n    readonly seed?: readonly SessionEvent[];\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
+  },
+  {
+    name: 'CreateChannelRequest',
+    declaration: 'export interface CreateChannelRequest {\n    readonly scope: ChannelScope;\n    readonly members: readonly MemberRef[];\n    readonly projectionOf?: CircleId;\n}',
   },
   {
     name: 'CreatedWorktree',
@@ -11229,6 +11352,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PluginSpecInspection = {\n    readonly status: \'accepted\';\n    readonly kind: InstallSpecKind;\n    readonly name?: string;\n    readonly version?: string;\n    readonly description?: string;\n    readonly bundle: boolean | null;\n    readonly registry: Registry;\n    readonly host?: string;\n} | {\n    readonly status: \'refused\';\n    readonly problem: PluginInspectProblem;\n    readonly reason: string;\n    readonly registries?: Registry[];\n};',
   },
   {
+    name: 'PostedChat',
+    declaration: 'export interface PostedChat {\n    readonly message: ChatMessage;\n    readonly trigger: TriggerEvent;\n    readonly deliveries: readonly ChatDelivery[];\n}',
+  },
+  {
+    name: 'PostMessageRequest',
+    declaration: 'export interface PostMessageRequest {\n    readonly channelId: ChannelId;\n    readonly content: string;\n    readonly refs?: readonly ChatRef[];\n}',
+  },
+  {
     name: 'PostToolDecision',
     declaration: 'export type PostToolDecision = {\n    kind: \'accept\';\n    content?: ContentBlock[];\n    value?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'accept\';\n    value: JsonValue;\n    content?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'block\';\n    feedback: ContentBlock[];\n    additionalContexts?: UserMessage[];\n};',
   },
@@ -11619,6 +11750,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReasoningEffortId',
     declaration: 'export type ReasoningEffortId = Branded<\'ReasoningEffortId\'>;',
+  },
+  {
+    name: 'ReassignResult',
+    declaration: 'export interface ReassignResult {\n    readonly receipt: SendReceipt;\n    readonly thread: BusThread;\n    readonly taskId: string | undefined;\n}',
   },
   {
     name: 'RecallQuery',

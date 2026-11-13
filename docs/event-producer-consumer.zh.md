@@ -11,6 +11,8 @@
 
 [智能体总线](../packages/experimental/agent-bus/README.zh.md)把信封投递为来源类型是 `bus_envelope` 的 `user/message`。正在运行的常驻线程用 `steer` 接收；空闲线程在 `openThread` 恢复会话后用 `followup` 接收。框和来源字段见 [智能体总线](subsystems/agent-bus.zh.md#envelope-message)。
 
+[space-chat 包](../packages/experimental/space-chat/README.zh.md)把频道消息投递为来源类型是 `chat` 的 `user/message`。正在运行的常驻线程用 `steer` 接收；空闲线程在 `openThread` 恢复会话后用 `followup` 接收。框和来源字段见 [Space 平台](subsystems/space-platform.zh.md#chat-message)。
+
 <!-- BEGIN GENERATED event-producer-consumer:events -->
 | Event | Mode | Declared in | Dispatchers | Listeners |
 | --- | --- | --- | --- | --- |
