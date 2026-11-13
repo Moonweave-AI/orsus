@@ -71,3 +71,9 @@ Answered 2026-11-09: ui-space coverage scope, option 1 (widen the ratchet to eve
 ### Sole Lead
 
 Only conversation `495ccc99-8126-41f3-a4d6-2e98a98c8065` (Claude Code desktop session "DSH org system delivery") may change org/integration, worktrees, or package branches. The owner handed full authority to this conversation on 2026-11-12 and replaced the earlier entry for conversation `73c60017-a4a5-4e9d-af0b-eed4a9000980`. Any other chat running this goal must stop without further writes.
+
+### Owner answers of 2026-11-12
+
+- P2-Q1: the 14-day trial stays off until the owner opens it. The package remains parked.
+- P3-B7 similarity: the owner prefers content embeddings over the token and trigram cosine. P3-B7 merges with the token cosine as an interim measure, and a follow-up work package replaces it with embeddings from a configured provider.
+- ffmpeg: installed on the owner's machine on 2026-11-12, so GIF recording is no longer blocked by a missing tool.
