@@ -5,10 +5,11 @@
 
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { BindingInvalidReading } from './errors.ts'
+import { MAX_MAGNITUDE, MAX_SAMPLE_SKEW_MS } from './types.ts'
 import type { BindingReading, HistoryPoint, KeyResult, KeyResultView } from './types.ts'
 
 function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value))
+  return value > 0 ? Math.min(1, value) : 0
 }
 
 /**
@@ -48,7 +49,7 @@ export function weightedProgress(keyResults: readonly KeyResultView[]): number {
     total += keyResult.weight * keyResult.progress
     weights += keyResult.weight
   }
-  return weights === 0 ? 0 : total / weights
+  return weights > 0 ? clamp01(total / weights) : 0
 }
 
 /**
@@ -62,36 +63,73 @@ export function appendHistory(history: readonly HistoryPoint[], point: HistoryPo
   return [...history, point].slice(-max)
 }
 
+/** Timing and limits of one reading write. */
+export interface ReadingContext {
+  /** Epoch milliseconds of the write. */
+  readonly now: number
+  /** Epoch milliseconds at which the refresh that produced the reading started. */
+  readonly startedAt: number
+  /** Most history points to keep. */
+  readonly maxHistory: number
+}
+
+function readingShape(keyResult: KeyResult, reading: BindingReading, now: number): 'missing' | 'denominator' | 'value' {
+  const keys = Object.keys(reading)
+  const record = reading as Readonly<Record<string, unknown>>
+  if (keys.length === 1 && keys[0] === 'missing' && record.missing === true) return 'missing'
+  if (keys.length === 1 && keys[0] === 'denominator' && record.denominator === 0) return 'denominator'
+  const { value, sampledAt } = record
+  const exact = keys.length === 2 && keys.includes('value') && keys.includes('sampledAt')
+  if (!exact || typeof value !== 'number' || typeof sampledAt !== 'number') {
+    throw new BindingInvalidReading(
+      keyResult.id,
+      'a reading must be exactly { value, sampledAt }, { missing: true }, or { denominator: 0 }',
+    )
+  }
+  if (!Number.isFinite(value) || Math.abs(value) > MAX_MAGNITUDE) {
+    throw new BindingInvalidReading(keyResult.id, `the value is not a finite number within ${String(MAX_MAGNITUDE)}`)
+  }
+  if (!Number.isSafeInteger(sampledAt) || sampledAt < 0 || sampledAt > now + MAX_SAMPLE_SKEW_MS) {
+    throw new BindingInvalidReading(keyResult.id, 'the sample time is not an epoch millisecond count near the service clock')
+  }
+  return 'value'
+}
+
 /**
  * Apply a resolver reading to a bound key result.
+ * A reading is exactly `{ value, sampledAt }`, `{ missing: true }`, or `{ denominator: 0 }`; own properties only.
  * `missing` keeps the last value and marks the source missing. `denominator: 0` marks `no-data`.
- * A value must be finite and its sample time a non-negative integer, and a value sampled before the stored
- * newest sample is ignored.
+ * Every reading from a refresh that started before the newest committed refresh is ignored.
+ * A value sampled before the newest stored sample is ignored; an equal sample time never replaces a stored value.
+ * An equal value with a newer sample time only advances the stored sample time.
  * @param keyResult - key result at the time of the write.
  * @param reading - what the resolver returned.
- * @param now - epoch milliseconds of the write.
- * @param maxHistory - most history points to keep.
- * @returns the same object when nothing changed, a new key result, or `undefined` when the reading is older than the stored one.
- * @throws BindingInvalidReading when the value or sample time is not usable.
+ * @param context - write time, refresh start time, and history limit.
+ * @returns the same object when nothing changed, a new key result, or `undefined` when the reading is stale.
+ * @throws BindingInvalidReading when the reading is not one of the exact shapes or its numbers are out of range.
  */
-export function applyReading(keyResult: KeyResult, reading: BindingReading, now: number, maxHistory: number): KeyResult | undefined {
-  if ('missing' in reading) {
-    return keyResult.state === 'source-missing' ? keyResult : { ...keyResult, state: 'source-missing', updatedAt: now }
+export function applyReading(keyResult: KeyResult, reading: BindingReading, context: ReadingContext): KeyResult | undefined {
+  const { now, startedAt, maxHistory } = context
+  const shape = readingShape(keyResult, reading, now)
+  if (keyResult.lastRefreshStartedAt !== undefined && startedAt < keyResult.lastRefreshStartedAt) return undefined
+  const stamped = { lastRefreshStartedAt: startedAt, updatedAt: now }
+  if (shape === 'missing') {
+    return keyResult.state === 'source-missing' ? keyResult : { ...keyResult, ...stamped, state: 'source-missing' }
   }
-  if ('denominator' in reading) return keyResult.state === 'no-data' ? keyResult : { ...keyResult, state: 'no-data', updatedAt: now }
-  const { value, sampledAt } = reading
-  if (!Number.isFinite(value)) throw new BindingInvalidReading(keyResult.id, 'the value is not a finite number')
-  if (!Number.isSafeInteger(sampledAt) || sampledAt < 0) {
-    throw new BindingInvalidReading(keyResult.id, 'the sample time is not an epoch millisecond count')
-  }
-  if (keyResult.lastSampledAt !== undefined && sampledAt < keyResult.lastSampledAt) return undefined
-  if (keyResult.state === 'ok' && keyResult.current === value) return keyResult
+  if (shape === 'denominator') return keyResult.state === 'no-data' ? keyResult : { ...keyResult, ...stamped, state: 'no-data' }
+  const { value, sampledAt } = reading as { readonly value: number; readonly sampledAt: number }
+  const { lastSampledAt } = keyResult
+  if (lastSampledAt !== undefined && sampledAt < lastSampledAt) return undefined
+  const same = keyResult.state === 'ok' && keyResult.current === value
+  if (same && sampledAt === lastSampledAt) return keyResult
+  if (!same && keyResult.state === 'ok' && sampledAt === lastSampledAt) return undefined
+  if (same) return { ...keyResult, ...stamped, lastSampledAt: sampledAt }
   return {
     ...keyResult,
+    ...stamped,
     current: value,
     state: 'ok',
     lastSampledAt: sampledAt,
     history: appendHistory(keyResult.history, { at: now, value, state: 'ok', by: 'binding' }, maxHistory),
-    updatedAt: now,
   }
 }

@@ -77,11 +77,13 @@ describe('creating key results', () => {
   it('rejects bad weights, bad initial values, blank titles, and a missing objective', async () => {
     const h = await boot()
     const o = await objective(h)
-    for (const weight of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    for (const weight of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1e6 + 1, Number.MAX_VALUE]) {
       await expect(keyResult(h, o.id, { weight })).rejects.toBeInstanceOf(ObjectivesInvalid)
     }
     await expect(keyResult(h, o.id, { target: { kind: 'boolean' }, current: 2 })).rejects.toBeInstanceOf(ObjectivesInvalid)
     await expect(keyResult(h, o.id, { current: Number.NaN })).rejects.toBeInstanceOf(ObjectivesInvalid)
+    await expect(keyResult(h, o.id, { current: 1e13 })).rejects.toBeInstanceOf(ObjectivesInvalid)
+    await expect(keyResult(h, o.id, { target: { kind: 'number', start: -1e308, goal: 1e308 } })).rejects.toBeInstanceOf(ObjectivesInvalid)
     await expect(keyResult(h, o.id, { title: ' ' })).rejects.toBeInstanceOf(ObjectivesInvalid)
     await expect(keyResult(h, 'ghost' as ObjectiveId)).rejects.toBeInstanceOf(ObjectiveNotFound)
     expect(() => h.objectives.keyResults('ghost' as ObjectiveId)).toThrow(ObjectiveNotFound)

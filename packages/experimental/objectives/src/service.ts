@@ -13,7 +13,7 @@ import {
 import { appendHistory, applyReading, keyResultProgress, weightedProgress } from './progress.ts'
 import { bindingSchema, NORTH_STAR_KEY, targetSchema } from './schema.ts'
 import type { objectiveDomainSpec } from './schema.ts'
-import { KeyResultId, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, ObjectiveId } from './types.ts'
+import { KeyResultId, MAX_MAGNITUDE, MAX_WEIGHT, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, ObjectiveId } from './types.ts'
 import type {
   BindingChange, BindingReading, KeyResult, KeyResultBinding, KeyResultPatch, KeyResultTarget, KeyResultView, MemberRef,
   NewKeyResult, NewNorthStar, NewObjective, NorthStar, Objective, ObjectiveBindingResolver, ObjectiveNode, ObjectivePatch,
@@ -73,12 +73,16 @@ function checkPeriod(period: ObjectivePeriod): ObjectivePeriod {
 }
 
 function checkWeight(weight: number): number {
-  if (!Number.isFinite(weight) || weight <= 0) throw new ObjectivesInvalid('weight must be a positive finite number')
+  if (!Number.isFinite(weight) || weight <= 0 || weight > MAX_WEIGHT) {
+    throw new ObjectivesInvalid(`weight must be above 0 and at most ${String(MAX_WEIGHT)}`)
+  }
   return weight
 }
 
 function checkValue(target: KeyResultTarget, value: number): number {
-  if (!Number.isFinite(value)) throw new ObjectivesInvalid('value must be a finite number')
+  if (!Number.isFinite(value) || Math.abs(value) > MAX_MAGNITUDE) {
+    throw new ObjectivesInvalid(`value must be a finite number of at most ${String(MAX_MAGNITUDE)} in magnitude`)
+  }
   if (target.kind === 'boolean' && value !== 0 && value !== 1) throw new ObjectivesInvalid('a boolean key result takes 0 or 1')
   return value
 }
@@ -302,8 +306,10 @@ export class ObjectivesEngine implements ObjectivesService {
       const nextBinding = binding ?? current.binding
       checkFit(nextTarget, nextBinding)
       const rebound = !sameBinding(nextBinding, current.binding)
+      const sampling = rebound ? { lastSampledAt: undefined, lastRefreshStartedAt: undefined } : {}
       const next: KeyResult = {
         ...current,
+        ...sampling,
         title: title ?? current.title,
         target: nextTarget,
         weight: weight ?? current.weight,
@@ -519,6 +525,7 @@ export class ObjectivesEngine implements ObjectivesService {
     const { binding } = row
     if (binding.kind === 'manual') return { id: row.id, status: 'unchanged' }
     try {
+      const startedAt = this.now()
       const reading = await this.resolve(row, binding)
       this.assertOpen()
       const now = this.now()
@@ -526,7 +533,7 @@ export class ObjectivesEngine implements ObjectivesService {
         const table = tx.table('key_results')
         const live = table.get(row.id)
         if (live === undefined || live.binding !== binding) return 'superseded'
-        const next = applyReading(live, reading, now, this.options.maxHistory)
+        const next = applyReading(live, reading, { now, startedAt, maxHistory: this.options.maxHistory })
         if (next === undefined) return 'superseded'
         if (next === live) return 'unchanged'
         table.put(row.id, next)

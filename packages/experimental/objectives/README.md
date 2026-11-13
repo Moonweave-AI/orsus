@@ -81,7 +81,7 @@ A numeric or currency key result has progress `clamp((current - start) / (goal -
 | `no-data` | A bound key result has no reading yet, or its denominator is 0. | 0 |
 | `source-missing` | The bound source is gone. `current` keeps the last value. | From the last value. |
 
-A non-finite value is rejected as `binding-invalid-reading`, and a reading older than the newest applied one is ignored, so a late resolver cannot overwrite a newer value.
+A reading must be exactly `{ value, sampledAt }`, `{ missing: true }`, or `{ denominator: 0 }` with own properties only; anything else, a non-finite value, a value or target bound beyond 10^12 in magnitude, or a `sampledAt` more than a day ahead of the service clock is rejected as `binding-invalid-reading`. Weights are at most 10^6, and binding text is at most 200 characters, so progress is always finite between 0 and 1. A value sampled before the newest stored sample is ignored, an equal sample time never replaces a stored value, and an equal value with a newer sample time only advances the stored sample time. Every reading, including `missing` and `denominator: 0`, is ignored when its refresh started before the newest committed refresh, so a slow refresh cannot overwrite a newer one. Changing a binding clears the stored sample time and refresh start.
 
 ### Refresh
 

@@ -214,6 +214,36 @@ describe('refreshing a bound key result', () => {
   })
 })
 
+describe('ordering of readings', () => {
+  it('accepts an earlier sample from a new binding and drops the old sample time', async () => {
+    const h = await boot()
+    const k = await bound(h)
+    let reading: BindingReading = { value: 10, sampledAt: 5000 }
+    h.objectives.registerResolver('record-aggregate', scripted(() => reading))
+    await h.objectives.refresh(k.id)
+    await h.objectives.updateKeyResult(k.id, { binding: { ...sumAmount, op: 'max' } }, ada)
+    expect(h.objectives.keyResult(k.id)).toMatchObject({ lastSampledAt: undefined, lastRefreshStartedAt: undefined })
+    reading = { value: 3, sampledAt: 100 }
+    expect(await h.objectives.refresh(k.id)).toMatchObject({ status: 'changed' })
+    expect(h.objectives.keyResult(k.id)).toMatchObject({ current: 3, state: 'ok' })
+  })
+
+  it('does not let a slower, older refresh turn a newer value into no-data', async () => {
+    const h = await boot()
+    const k = await bound(h)
+    const slow = deferred<BindingReading>()
+    let calls = 0
+    const fast: BindingReading = { value: 40, sampledAt: 50 }
+    h.objectives.registerResolver('record-aggregate', { resolve: () => (calls++ === 0 ? slow.promise : Promise.resolve(fast)) })
+    const first = h.objectives.refresh(k.id)
+    await h.clock.advance(5)
+    expect(await h.objectives.refresh(k.id)).toMatchObject({ status: 'changed' })
+    slow.resolve({ denominator: 0 })
+    expect(await first).toMatchObject({ status: 'superseded' })
+    expect(h.objectives.keyResult(k.id)).toMatchObject({ state: 'ok', current: 40, progress: 0.4 })
+  })
+})
+
 describe('resolver registry', () => {
   it('allows one resolver per kind and releases it on dispose', async () => {
     const h = await boot()

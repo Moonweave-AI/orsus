@@ -9,12 +9,15 @@ import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { CircleId } from '@moonweaveai/dsh-experimental-org/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  AGGREGATE_OPS, BindingSourceId, KEY_RESULT_STATES, KeyResultId, MAX_FILTER_ENTRIES, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS,
+  AGGREGATE_OPS, BindingSourceId, KEY_RESULT_STATES, KeyResultId, MAX_BINDING_TEXT_CHARS, MAX_FILTER_ENTRIES, MAX_MAGNITUDE,
+  MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT,
   MAX_UNIT_CHARS, OBJECTIVE_STATES, ObjectiveId,
 } from './types.ts'
 import type { KeyResult, KeyResultBinding, KeyResultTarget, NorthStar, Objective } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
+const magnitude = z.number().min(-MAX_MAGNITUDE).max(MAX_MAGNITUDE)
+const bindingText = z.string().min(1).max(MAX_BINDING_TEXT_CHARS)
 const title = z.string().min(1).max(MAX_TITLE_CHARS)
 
 const memberRef = z.discriminatedUnion('kind', [
@@ -31,30 +34,30 @@ const owner = z.union([
 export const targetSchema: z.ZodType<KeyResultTarget> = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('number'),
-    start: z.number(),
-    goal: z.number(),
+    start: magnitude,
+    goal: magnitude,
     unit: z.string().min(1).max(MAX_UNIT_CHARS).optional(),
   }).strict(),
-  z.object({ kind: z.literal('currency'), start: z.number(), goal: z.number(), currency: z.string().regex(/^[A-Z]{3}$/) }).strict(),
+  z.object({ kind: z.literal('currency'), start: magnitude, goal: magnitude, currency: z.string().regex(/^[A-Z]{3}$/) }).strict(),
   z.object({ kind: z.literal('boolean') }).strict(),
   z.object({ kind: z.literal('task-rate') }).strict(),
 ])
 
-const filterValue = z.union([z.string(), z.number(), z.boolean()])
+const filterValue = z.union([z.string().max(MAX_BINDING_TEXT_CHARS), z.number(), z.boolean()])
 
 /** Schema of a key result binding. `property` is required for every op except `count` and rejected for `count`. */
 export const bindingSchema: z.ZodType<KeyResultBinding> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('manual') }).strict(),
   z.object({
     kind: z.literal('task-rate'),
-    scope: z.object({ kind: z.string().min(1), id: z.string().min(1) }).strict(),
+    scope: z.object({ kind: bindingText, id: bindingText }).strict(),
   }).strict(),
   z.object({
     kind: z.literal('record-aggregate'),
-    source: z.string().min(1).transform(value => BindingSourceId(value)),
+    source: bindingText.transform(value => BindingSourceId(value)),
     op: z.enum(AGGREGATE_OPS),
-    property: z.string().min(1).optional(),
-    filter: z.record(z.string().min(1), filterValue).refine(
+    property: bindingText.optional(),
+    filter: z.record(bindingText, filterValue).refine(
       filter => Object.keys(filter).length <= MAX_FILTER_ENTRIES,
       `a filter holds at most ${String(MAX_FILTER_ENTRIES)} entries`,
     ).optional(),
@@ -101,12 +104,13 @@ export const keyResultSchema: z.ZodType<KeyResult> = z.object({
   objectiveId: z.string().min(1).transform(value => ObjectiveId(value)),
   title,
   target: targetSchema,
-  weight: z.number().positive(),
+  weight: z.number().positive().max(MAX_WEIGHT),
   binding: bindingSchema,
   current: z.number(),
   state: z.enum(KEY_RESULT_STATES),
   setBy: memberRef,
   lastSampledAt: epochMs.optional(),
+  lastRefreshStartedAt: epochMs.optional(),
   history: z.array(historyPoint),
   createdAt: epochMs,
   updatedAt: epochMs,

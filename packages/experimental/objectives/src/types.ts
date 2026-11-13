@@ -61,6 +61,14 @@ export const MAX_TITLE_CHARS = 200
 export const MAX_STATEMENT_CHARS = 2000
 /** Longest target unit, in characters. */
 export const MAX_UNIT_CHARS = 32
+/** Largest absolute value of a target bound, current value, or reading. It keeps progress arithmetic finite. */
+export const MAX_MAGNITUDE = 1e12
+/** Largest key result weight. */
+export const MAX_WEIGHT = 1e6
+/** Longest binding text (source, property, scope part, filter key or text value), in characters. */
+export const MAX_BINDING_TEXT_CHARS = 200
+/** Furthest a reading's `sampledAt` may lie ahead of the service clock, in milliseconds. */
+export const MAX_SAMPLE_SKEW_MS = 24 * 60 * 60_000
 /** Most entries one binding filter may hold. */
 export const MAX_FILTER_ENTRIES = 16
 
@@ -200,8 +208,10 @@ export interface KeyResult {
   readonly state: KeyResultState
   /** Who last set the target, weight, or binding. An agent cannot change a human's. */
   readonly setBy: MemberRef
-  /** Epoch milliseconds of the newest reading a binding applied. */
+  /** Epoch milliseconds of the newest value reading a binding applied. Cleared when the binding changes. */
   readonly lastSampledAt?: number | undefined
+  /** Service clock time at which the newest committed refresh started. Cleared when the binding changes. */
+  readonly lastRefreshStartedAt?: number | undefined
   /** Value changes, oldest first, at most the configured `maxHistory`. */
   readonly history: readonly HistoryPoint[]
   readonly createdAt: number

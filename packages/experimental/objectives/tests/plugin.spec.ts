@@ -115,6 +115,9 @@ describe('stored schemas', () => {
 
   it('rejects stored rows that break an invariant', () => {
     expect(() => keyResultSchema.parse({ ...base, weight: 0 })).toThrow()
+    expect(() => keyResultSchema.parse({ ...base, weight: 1e7 })).toThrow()
+    expect(() => targetSchema.parse({ kind: 'number', start: -1e13, goal: 1 })).toThrow()
+    expect(() => bindingSchema.parse({ kind: 'task-rate', scope: { kind: 'x'.repeat(201), id: 'a' } })).toThrow()
     expect(() => keyResultSchema.parse({ ...base, state: 'weird' })).toThrow()
     const counting = { kind: 'record-aggregate', source: 's', op: 'count', property: 'p' }
     expect(() => keyResultSchema.parse({ ...base, binding: counting })).toThrow()
