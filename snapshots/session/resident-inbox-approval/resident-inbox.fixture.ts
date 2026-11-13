@@ -93,5 +93,10 @@ export function apply(ctx: Context): void {
     }))
     await work.whenIdle()
     if (!completed) throw new Error('The resident did not complete its inbox approvals.')
+    await ctx.get('residentControls')!.freezeThread({ sessionId: work.id, residentId: id, reason: 'fixture-freeze' })
+    work.inject(createUserMessage({
+      source: { kind: 'user' }, content: [{ type: 'text', text: 'Keep this input while the thread is frozen.' }],
+    }))
+    await work.runMaintenance(async () => {})
   })
 }

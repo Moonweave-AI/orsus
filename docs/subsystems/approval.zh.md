@@ -164,6 +164,18 @@ Human inbox Service Definition. Providers store items and the audit log; consume
 post(item: NewInboxItem): Promise<HumanInboxItem>
 
 /**
+ * Queue the alert of a system service once per incident. The item is an `alert` addressed to the given humans,
+ * attributed to `source`, and its `posted` audit entry names that source. A repeated call for the same
+ * `source` and `incidentId` returns the stored item without a second item, audit entry, or change notification,
+ * so a caller can retry after an unknown outcome.
+ * @param alert - the alert and its incident identity.
+ * @returns the stored item and whether this call created it.
+ * @throws InboxItemInvalid when `source` or `incidentId` is malformed, a recipient is empty, or the title is blank.
+ * @throws InboxClosed when the inbox is shutting down.
+ */
+postSystemAlert(alert: NewSystemAlert): Promise<SystemAlertReceipt>
+
+/**
  * Settle an open item and append its audit entry in the same transaction.
  * Agents can never decide; the actor must be a human the item is addressed to.
  * @param id - item to settle.

@@ -48,6 +48,8 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 
 ### Using the service
 
+`ctx.residentControls` persistently freezes an exact `{ sessionId, residentId }` binding. `freezeThread` stores the restriction before cancelling a running turn with `keepInbox: true`; frozen threads reject opening, resuming, and tool execution. `releaseThread(sessionId, approval)` requires a verified human editor of the resident’s current persona page. Failed verification keeps the freeze. `frozenThreads` and `isFrozen` read restrictions; `escalationRecipients` and `authorizedHumans` resolve currently authorized human recipients. Pending input survives maintenance and disposal only while the freeze record remains.
+
 `ctx.residents` is the `ResidentService` type exported by this package. The package also provides `ctx.residentMemory` for memory tools. It resolves an exact Session id through the durable thread binding and records one pending forget request per resident and fact. A request needs a capable memory provider and a current fact owned by the calling resident. A later approval must recheck ownership and validity before withdrawing the fact.
 
 | Call | Result |
@@ -60,7 +62,7 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
 
-`ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately.
+`ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately. `residentBindingForSession` follows live `parentSession` links to the nearest binding for tool authorization; missing parents and cycles refuse authorization. Exact binding reads and cap writes do not follow parents.
 
 `ctx.residentCharters` is the `ResidentCharterService` owned by the registry.
 

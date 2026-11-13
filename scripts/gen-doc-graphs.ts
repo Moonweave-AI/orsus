@@ -1113,6 +1113,22 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Searches current readable Space pages for the member verified on the active unary connection and returns page identities.',
   },
   {
+    key: 'autonomyCaps',
+    pkg: 'experimental-autonomy',
+    title: 'Autonomy ceiling controls',
+    mode: 'core',
+    consumers: ['experimental-watchdog'],
+    note: 'Stores owner-confirmed autonomy ceilings that only lower a resident level until the owner releases them.',
+  },
+  {
+    key: 'residentControls',
+    pkg: 'experimental-resident',
+    title: 'Resident thread controls',
+    mode: 'core',
+    consumers: ['experimental-watchdog'],
+    note: 'Freezes and releases resident threads durably and keeps pending input across restarts.',
+  },
+  {
     key: 'autonomy',
     pkg: 'experimental-autonomy',
     title: 'Resident tool authorization',

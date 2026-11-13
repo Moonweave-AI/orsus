@@ -61,6 +61,22 @@ export type WatchdogEvidenceValue = string | number | boolean | null | readonly 
 /** Structured evidence of a tripped rule. */
 export type WatchdogEvidence = Readonly<Record<string, WatchdogEvidenceValue>>
 
+/** Where an incident's inbox alert stands. */
+export interface AlertDelivery {
+  /** `pending` until Human Inbox confirms the alert; a pending alert is retried. */
+  readonly state: 'pending' | 'delivered'
+  /** Delivery attempts made so far. */
+  readonly attempts: number
+  /** Epoch milliseconds of the latest attempt. */
+  readonly lastAttemptAt?: number | undefined
+  /** Why the latest attempt failed, truncated; absent after delivery. */
+  readonly lastError?: string | undefined
+  /** Epoch milliseconds when Human Inbox confirmed the alert. */
+  readonly deliveredAt?: number | undefined
+  /** Inbox item that holds the alert, once delivered. */
+  readonly inboxItem?: string | undefined
+}
+
 /** A durable incident recorded when a watchdog threshold or rule trips. */
 export interface WatchdogIncident {
   /** Unique incident identity. */
@@ -75,6 +91,10 @@ export interface WatchdogIncident {
   readonly target?: string | undefined
   /** Epoch milliseconds when this incident was recorded. */
   readonly createdAt: number
+  /** Resident the incident concerns; its alert goes to the resident's charter escalation. Absent for Host-wide incidents. */
+  readonly residentId?: ResidentId | undefined
+  /** Alert delivery state. Absent on incidents stored before delivery was tracked; those are never retried. */
+  readonly delivery?: AlertDelivery | undefined
 }
 
 /** Alert or notification item delivered by the watchdog. */
@@ -91,6 +111,10 @@ export interface WatchdogNotificationItem {
   readonly incidentId?: WatchdogIncidentId | undefined
   /** Target resource identifier, if any. */
   readonly target?: string | undefined
+  /**
+   * Resident whose current charter escalation receives the alert; absent for alerts to configured Host operators.
+   */
+  readonly residentId?: ResidentId | undefined
   /** Remediation the watchdog applied before notifying; defaults to `notify`. */
   readonly action?: WatchdogRemediationAction | undefined
   /** Structured evidence for the incident record. */
@@ -127,6 +151,8 @@ export interface ActiveTurnInfo {
   readonly lastEventTime: number
   /** Resident running this session, when the Host can attribute it. */
   readonly residentId?: ResidentId | undefined
+  /** Bound ancestor Session used for resident enforcement; absent for an exact binding or an ordinary Session. */
+  readonly residentSessionId?: string | undefined
   /** Tool calls observed in this turn, oldest first. */
   readonly recentToolCalls?: readonly ObservedToolCall[] | undefined
   /** External-send tool calls observed in the last minute. */
@@ -208,8 +234,12 @@ export interface CancelTurnParams {
 
 /** Parameters for freezing a thread. */
 export interface FreezeThreadParams {
-  /** Thread or topic key to freeze. */
+  /**
+   * Thread to record. Owner enforcement uses `EnforceFreezeThreadParams`.
+   */
   readonly threadId: string
+  /** Optional resident attribution on a recorded request. */
+  readonly residentId?: ResidentId | undefined
   /** Optional reason for freezing the thread. */
   readonly reason?: string | undefined
 }
@@ -232,6 +262,37 @@ export interface LowerAutonomyParams {
   readonly reason?: string | undefined
 }
 
+/** Observed binding required for a verified resident thread freeze. */
+export interface EnforceFreezeThreadParams extends FreezeThreadParams {
+  /** Resident observed owning this exact thread Session. */
+  readonly residentId: ResidentId
+}
+
+/** Observed binding required for a verified autonomy cap. */
+export interface EnforceLowerAutonomyParams extends LowerAutonomyParams {
+  /** Session observed acting for this resident; the owner rechecks the durable binding. */
+  readonly sessionId: string
+}
+
+/** Legacy acknowledgement: the request was recorded without an enforcement guarantee. */
+export interface RecordedAck {
+  /** The request was stored. */
+  readonly recorded: true
+  /** Legacy methods never claim enforcement. */
+  readonly enforced: false
+}
+
+/** Advertised Host support for additive owner-confirmed operations. */
+export interface WatchdogHeartbeat {
+  /** Whether the Host is alive. */
+  readonly alive: boolean
+  /** Host epoch milliseconds. */
+  readonly timestamp: number
+}
+
+/** Owner-confirmed methods advertised by `queryCapabilities`. */
+export type WatchdogEnforcementMethod = 'enforceFreezeThread' | 'enforceLowerAutonomy' | 'deliverNotification'
+
 /** Parameters for dispatching a watchdog notification. */
 export interface NotifyParams {
   /** Notification payload. */
@@ -245,14 +306,14 @@ export interface ControlAck {
 }
 
 /**
- * Acknowledgement of a request that is only stored and announced. No owner enforces the effect
- * or delivers the alert, so this is never evidence that the effect happened.
+ * Acknowledgement of a request that an owning service enforces or delivers.
+ * `enforced` is true only after that service confirmed the effect; it is never inferred from a stored record.
  */
-export interface RecordedAck {
-  /** The Host stored the record and emitted its event. */
-  readonly recorded: true
-  /** Always false: no owner has confirmed enforcement or delivery. */
-  readonly enforced: false
+export interface EnforcementAck {
+  /** Whether the watchdog or an owner stored the request or alert. False when the owner refused it. */
+  readonly recorded: boolean
+  /** Whether the owning service confirmed enforcement, or Human Inbox confirmed delivery. */
+  readonly enforced: boolean
 }
 
 /**
@@ -261,7 +322,12 @@ export interface RecordedAck {
  */
 export interface WatchdogControlApi {
   /** Probe Host liveness. */
-  heartbeat(): Promise<{ alive: boolean; timestamp: number }>
+  heartbeat(): Promise<WatchdogHeartbeat>
+  /**
+   * Discover supported additive enforcement operations.
+   * @returns method names supported by this Host; older Hosts have no such endpoint.
+   */
+  queryCapabilities?(): Promise<readonly WatchdogEnforcementMethod[]>
   /** Read active turns with last-event times and tool-call digests. */
   queryActiveTurns(): Promise<readonly ActiveTurnInfo[]>
   /**
@@ -274,14 +340,44 @@ export interface WatchdogControlApi {
   queryBudgetRates(params: BudgetRatesParams): Promise<readonly ResidentSpendRate[]>
   /** Cancel an active turn. */
   cancelTurn(params: CancelTurnParams): Promise<ControlAck>
-  /** Record a thread freeze request; no owner enforces it yet. */
+  /**
+   * Record a legacy freeze request.
+   * @param params - thread, owner, and reason.
+   * @returns a recorded-only acknowledgement.
+   */
   freezeThread(params: FreezeThreadParams): Promise<RecordedAck>
   /** Pause duty admissions for one resident. */
   pauseAdmissions(params: PauseAdmissionsParams): Promise<ControlAck>
-  /** Record a request to clamp a resident's autonomy to level 1; no owner enforces it yet. */
+  /**
+   * Record a legacy autonomy cap request.
+   * @param params - resident and reason.
+   * @returns a recorded-only acknowledgement.
+   */
   lowerAutonomy(params: LowerAutonomyParams): Promise<RecordedAck>
-  /** Store an incident and emit an alert event; no consumer delivers it yet. */
+  /**
+   * Store an incident once per incident id and deliver its alert through Human Inbox.
+   * @param params - notification.
+   * @returns a recorded-only acknowledgement; delivery failures remain pending.
+   */
   notify(params: NotifyParams): Promise<RecordedAck & { incidentId: WatchdogIncidentId }>
+  /**
+   * Freeze an observed resident thread through its owning service.
+   * @param params - exact Session and resident binding.
+   * @returns owner confirmation; failures never acknowledge enforcement.
+   */
+  enforceFreezeThread?(params: EnforceFreezeThreadParams): Promise<EnforcementAck>
+  /**
+   * Cap an observed resident through Autonomy.
+   * @param params - exact observed Session and resident binding.
+   * @returns owner confirmation; failures never acknowledge enforcement.
+   */
+  enforceLowerAutonomy?(params: EnforceLowerAutonomyParams): Promise<EnforcementAck>
+  /**
+   * Store an incident and attempt idempotent inbox delivery.
+   * @param params - notification with a stable incident id for retries.
+   * @returns delivery confirmation; failures remain pending.
+   */
+  deliverNotification?(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }>
 }
 
 /** Client the monitor process uses to reach the Host. */
@@ -290,22 +386,51 @@ export type WatchdogHostClient = WatchdogControlApi
 /** Host-side service behind the control interface. */
 export interface WatchdogHostService extends WatchdogControlApi {
   /**
+   * Report which enforcement operations this Host supports.
+   * @returns supported operations; a missing operation means the monitor must not rely on it.
+   */
+  queryCapabilities(): Promise<readonly WatchdogEnforcementMethod[]>
+  /**
+   * Freeze a resident thread after owner confirmation.
+   * @param params - thread to freeze with the incident and owner confirmation.
+   * @returns enforcement acknowledgement; failures remain pending.
+   */
+  enforceFreezeThread(params: EnforceFreezeThreadParams): Promise<EnforcementAck>
+  /**
+   * Lower a resident's autonomy ceiling after owner confirmation.
+   * @param params - resident, new level, incident and owner confirmation.
+   * @returns enforcement acknowledgement; failures remain pending.
+   */
+  enforceLowerAutonomy(params: EnforceLowerAutonomyParams): Promise<EnforcementAck>
+  /**
+   * Deliver one watchdog notification to the human inbox, idempotent by incident id.
+   * @param params - notification with a stable incident id for retries.
+   * @returns delivery confirmation; failures remain pending.
+   */
+  deliverNotification(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }>
+
+  /**
    * Read recorded incidents, oldest first.
    * @returns every recorded incident.
    */
   listIncidents(): readonly WatchdogIncident[]
   /**
-   * Whether a thread is frozen.
+   * Whether a thread is frozen: Resident's freeze for a resident Session, or the watchdog's request record otherwise.
    * @param threadId - thread to look up.
-   * @returns true while the freeze record exists.
+   * @returns true while the freeze stands.
    */
   isThreadFrozen(threadId: string): boolean
   /**
-   * Autonomy level a resident was clamped to, if any.
+   * Autonomy level Autonomy currently caps a resident to, if any.
    * @param residentId - resident to look up.
-   * @returns the clamped level, or undefined when no clamp is recorded.
+   * @returns the capped level, or undefined when the resident is not capped or Autonomy is not mounted.
    */
   loweredAutonomy(residentId: ResidentId): 1 | undefined
+  /**
+   * Retry every incident whose alert is still pending.
+   * @returns how many alerts were delivered and how many stay pending.
+   */
+  retryPendingAlerts(): Promise<{ readonly delivered: number; readonly pending: number }>
 }
 
 /** Names of the control-interface methods; the exact methods the dedicated watchdog Peer can call. */
@@ -319,6 +444,10 @@ export const WATCHDOG_METHODS = [
   'pauseAdmissions',
   'lowerAutonomy',
   'notify',
+  'enforceFreezeThread',
+  'enforceLowerAutonomy',
+  'deliverNotification',
+  'queryCapabilities',
 ] as const
 
 /** One control-interface method name. */

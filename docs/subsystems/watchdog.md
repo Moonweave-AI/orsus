@@ -2,15 +2,15 @@
 
 English | [中文](watchdog.zh.md)
 
-The watchdog subsystem lets a separate monitor process stop stuck, looping, or over-spending resident work. `ctx.watchdog` runs inside the Host and serves nine `watchdog.*` Remote methods to one restricted Peer; the [package contract](../../packages/experimental/watchdog/README.md) records configuration, rules, and limits. The monitor reads Session identifiers, event times, and tool-argument digests only, and it never appends Session events.
+The watchdog subsystem lets a separate monitor process stop stuck, looping, or over-spending resident work. `ctx.watchdog` runs inside the Host and serves restricted `watchdog.*` Remote methods to one restricted Peer; the [package contract](../../packages/experimental/watchdog/README.md) records configuration, rules, and limits. The monitor reads Session identifiers, event times, and tool-argument digests only, and it never appends Session events.
 
 ## Control interface
 
-The monitor authenticates with a dedicated, revocable bearer credential on loopback. Connection admits it as a private Peer limited to the nine methods, and Gateway rechecks that grant before each call. The browser owner cannot enter the controller, and the credential reaches no other endpoint. `cancelTurn` carries the observed `sessionId`, `turnId`, and `lastEventSeq`; a later event or a replaced turn returns `accepted: false`.
+The monitor authenticates with a dedicated, revocable bearer credential on loopback. Connection admits it as a private Peer limited to the declared methods, and Gateway rechecks that grant before each call. The browser owner cannot enter the controller, and the credential reaches no other endpoint. `cancelTurn` carries the observed `sessionId`, `turnId`, and `lastEventSeq`; a later event or a replaced turn returns `accepted: false`.
 
 ## Incidents
 
-`notify` stores a `WatchdogIncident` in the `watchdog_incident` domain and emits `watchdog/alert`. `freezeThread` and `lowerAutonomy` store their records and emit `watchdog/thread-frozen` and `watchdog/autonomy-lowered`; no package consumes those events yet, so these three methods return `{ recorded: true, enforced: false }` and change nothing else. `pauseAdmissions` accepts one resident id and calls `ctx.duties.pause` as the `watchdog` actor; it and `cancelTurn` are the only methods that change Host state.
+`freezeThread` and `lowerAutonomy` record requests and return `{ recorded: true, enforced: false }`. `enforceFreezeThread` and `enforceLowerAutonomy` persist restrictions through Resident and Autonomy and acknowledge enforcement only after owner confirmation. `queryCapabilities` advertises available owner operations. The monitor retains its last successful discovery after a query failure and retries unconfirmed caps on later ticks, notifying once per turn and rule. `notify` records an incident; `deliverNotification` confirms delivery only after Human Inbox stores the alert. `pauseAdmissions` calls Duty as the `watchdog` actor, and `cancelTurn` cancels the exact observed turn.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -28,24 +28,57 @@ Host-side service behind the control interface.
 
 ```ts cordis-catalog
 /**
+ * Report which enforcement operations this Host supports.
+ * @returns supported operations; a missing operation means the monitor must not rely on it.
+ */
+queryCapabilities(): Promise<readonly WatchdogEnforcementMethod[]>
+
+/**
+ * Freeze a resident thread after owner confirmation.
+ * @param params - thread to freeze with the incident and owner confirmation.
+ * @returns enforcement acknowledgement; failures remain pending.
+ */
+enforceFreezeThread(params: EnforceFreezeThreadParams): Promise<EnforcementAck>
+
+/**
+ * Lower a resident's autonomy ceiling after owner confirmation.
+ * @param params - resident, new level, incident and owner confirmation.
+ * @returns enforcement acknowledgement; failures remain pending.
+ */
+enforceLowerAutonomy(params: EnforceLowerAutonomyParams): Promise<EnforcementAck>
+
+/**
+ * Deliver one watchdog notification to the human inbox, idempotent by incident id.
+ * @param params - notification with a stable incident id for retries.
+ * @returns delivery confirmation; failures remain pending.
+ */
+deliverNotification(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }>
+
+/**
  * Read recorded incidents, oldest first.
  * @returns every recorded incident.
  */
 listIncidents(): readonly WatchdogIncident[]
 
 /**
- * Whether a thread is frozen.
+ * Whether a thread is frozen: Resident's freeze for a resident Session, or the watchdog's request record otherwise.
  * @param threadId - thread to look up.
- * @returns true while the freeze record exists.
+ * @returns true while the freeze stands.
  */
 isThreadFrozen(threadId: string): boolean
 
 /**
- * Autonomy level a resident was clamped to, if any.
+ * Autonomy level Autonomy currently caps a resident to, if any.
  * @param residentId - resident to look up.
- * @returns the clamped level, or undefined when no clamp is recorded.
+ * @returns the capped level, or undefined when the resident is not capped or Autonomy is not mounted.
  */
 loweredAutonomy(residentId: ResidentId): 1 | undefined
+
+/**
+ * Retry every incident whose alert is still pending.
+ * @returns how many alerts were delivered and how many stay pending.
+ */
+retryPendingAlerts(): Promise<{ readonly delivered: number; readonly pending: number }>
 ```
 
 Types: [ResidentId](resident.md)
@@ -60,11 +93,12 @@ Source: [`packages/experimental/watchdog/src/types.ts`](../../packages/experimen
 
 #### `watchdog/alert` — emit
 
-A watchdog incident needs a person. The inbox plugin turns it into an `alert` item.
+The watchdog stored a new incident. Human Inbox delivery is attempted by the watchdog itself, so this event is an observation point and not the delivery path.
 
 ```ts cordis-catalog
 /**
- * A watchdog incident needs a person. The inbox plugin turns it into an `alert` item.
+ * The watchdog stored a new incident. Human Inbox delivery is attempted by the watchdog itself, so this
+ * event is an observation point and not the delivery path.
  * @param item - the notification, with its incident id.
  * @mode emit
  */
@@ -77,12 +111,12 @@ Source: [`packages/experimental/watchdog/src/index.ts`](../../packages/experimen
 
 #### `watchdog/autonomy-lowered` — emit
 
-The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.
+A level 1 cap request was recorded or Autonomy confirmed it. Use the method acknowledgement for enforcement.
 
 ```ts cordis-catalog
 /**
- * The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.
- * @param residentId - clamped resident.
+ * A level 1 cap request was recorded or Autonomy confirmed it. Use the method acknowledgement for enforcement.
+ * @param residentId - capped resident.
  * @param reason - why it was clamped.
  * @mode emit
  */
@@ -97,12 +131,12 @@ Source: [`packages/experimental/watchdog/src/index.ts`](../../packages/experimen
 
 #### `watchdog/thread-frozen` — emit
 
-The watchdog froze a thread; owners of that thread must start no further turns on it.
+A freeze request was recorded or Resident confirmed a freeze. Use the method acknowledgement for enforcement.
 
 ```ts cordis-catalog
 /**
- * The watchdog froze a thread; owners of that thread must start no further turns on it.
- * @param threadId - frozen thread or topic key.
+ * A freeze request was recorded or Resident confirmed a freeze. Use the method acknowledgement for enforcement.
+ * @param threadId - frozen Session id or other thread key.
  * @param reason - why it was frozen.
  * @mode emit
  */

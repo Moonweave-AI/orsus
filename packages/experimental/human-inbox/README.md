@@ -49,6 +49,8 @@ The plugin needs `storageDomain`, `residents`, and `residentBindings`.
 
 ### Using the service
 
+`postSystemAlert({ source, incidentId, to, title, body, basis? })` atomically stores one attributed alert and system audit entry per source and incident id. Concurrent retries return the first stored item, including after a human settles it; they do not duplicate the item or its audit. The trusted calling service must resolve currently authorized human recipients before posting. A failed transaction creates neither record and can be retried with the same id.
+
 | Member | Purpose |
 |---|---|
 | `post(item)` | Queues an item and returns it with its id, `open` state, and `createdAt`. Rejects invalid fields, blank titles, expiries that are due or past, and pressured approvals. |

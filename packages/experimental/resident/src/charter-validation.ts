@@ -85,6 +85,17 @@ export class CharterValidator {
     await this.requireQualified(approval, charter.personaPage)
   }
 
+  /**
+   * Check that an approval comes from a human editor of a resident's persona page.
+   * @param charter - the resident's current charter.
+   * @param approval - the approval, judged against the persona page.
+   * @throws CharterApprovalRejected when the approval's principal may not approve.
+   * @throws CharterVerificationFailed when the check cannot run.
+   */
+  async checkEditor(charter: Charter, approval: ApprovalRef): Promise<void> {
+    await this.requireQualified(approval, charter.personaPage)
+  }
+
   private async requireQualified(approval: ApprovalRef, personaPage: PageRef): Promise<void> {
     const verdict = await this.resolvers.verifyApproval(approval, personaPage)
     if (verdict !== 'accepted') throw new CharterApprovalRejected(approval.principal, verdict)

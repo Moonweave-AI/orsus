@@ -274,3 +274,134 @@ describe('WatchdogRunner timer', () => {
     await expect(setup().runner.dispose()).resolves.toBeUndefined()
   })
 })
+
+describe('WatchdogRunner advertised enforcement', () => {
+  it('uses the observed binding and retries refused enforcement before marking the turn handled', async () => {
+    const { runner, client, state } = setup()
+    const advertised = Object.assign(client, {
+      queryCapabilities: vi.fn(async () => ['enforceLowerAutonomy', 'deliverNotification'] as const),
+      enforceLowerAutonomy: vi.fn(async () => ({ recorded: true, enforced: true })),
+      deliverNotification: vi.fn(async (_params: NotifyParams) => ({
+        recorded: true, enforced: true, incidentId: WatchdogIncidentId('delivered'),
+      })),
+    })
+    advertised.enforceLowerAutonomy.mockResolvedValueOnce({ recorded: false, enforced: false })
+    state.turns = [{
+      sessionId: 'observed', turnId: WatchdogTurnId('turn-1'), turn: 1, lastEventSeq: SessionSeq(0),
+      lastEventTime: START, residentId: ResidentId('ada'), externalSendCount: 6,
+    }]
+    expect(await runner.tick()).toEqual([])
+    expect(await runner.tick()).toMatchObject([{ action: 'lower-autonomy' }])
+    expect(await runner.tick()).toEqual([])
+    expect(advertised.enforceLowerAutonomy).toHaveBeenCalledTimes(2)
+    expect(advertised.enforceLowerAutonomy).toHaveBeenCalledWith({
+      residentId: 'ada', sessionId: 'observed', toLevel: 1, reason: 'Watchdog: external-send-rate',
+    })
+    expect(client.lowerAutonomy).not.toHaveBeenCalled()
+    expect(advertised.deliverNotification).toHaveBeenCalledOnce()
+    expect(client.notify).not.toHaveBeenCalled()
+  })
+
+  it('retries pending delivery with the same incident id without repeating an enforced control', async () => {
+    const { runner, client, state } = setup()
+    const advertised = Object.assign(client, {
+      queryCapabilities: vi.fn(async () => ['enforceLowerAutonomy', 'deliverNotification'] as const),
+      enforceLowerAutonomy: vi.fn(async () => ({ recorded: true, enforced: true })),
+      deliverNotification: vi.fn(async (_params: NotifyParams) => ({
+        recorded: true, enforced: true, incidentId: WatchdogIncidentId('delivered'),
+      })),
+    })
+    advertised.deliverNotification.mockResolvedValueOnce({ recorded: true, enforced: false, incidentId: WatchdogIncidentId('pending') })
+    state.turns = [{
+      sessionId: 'observed', turnId: WatchdogTurnId('turn-1'), turn: 1, lastEventSeq: SessionSeq(0),
+      lastEventTime: START, residentId: ResidentId('ada'), externalSendCount: 6,
+    }]
+    await runner.tick()
+    await runner.tick()
+    await runner.tick()
+    expect(advertised.deliverNotification).toHaveBeenCalledTimes(2)
+    const items = advertised.deliverNotification.mock.calls.map(([params]) => params.item)
+    expect(items[0]?.incidentId).toBeDefined()
+    expect(items[1]).toEqual(items[0])
+    expect(advertised.enforceLowerAutonomy).toHaveBeenCalledOnce()
+  })
+
+  it('preserves the client receiver during discovery and falls back when discovery is unavailable', async () => {
+    const { runner, client, state, onError } = setup()
+    const advertised = Object.assign(client, {
+      queryCapabilities: vi.fn(async function(this: WatchdogHostClient) {
+        expect(this).toBe(client)
+        throw new Error('old Host has no discovery endpoint')
+      }),
+      enforceLowerAutonomy: vi.fn(),
+    })
+    state.turns = [{
+      sessionId: 'observed', turnId: WatchdogTurnId('turn-1'), turn: 1, lastEventSeq: SessionSeq(0),
+      lastEventTime: START, residentId: ResidentId('ada'), externalSendCount: 6,
+    }]
+    expect(await runner.tick()).toMatchObject([{ action: 'notify' }])
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'old Host has no discovery endpoint' }))
+    expect(advertised.enforceLowerAutonomy).not.toHaveBeenCalled()
+    expect(client.lowerAutonomy).toHaveBeenCalledWith({ residentId: 'ada', toLevel: 1, reason: 'Watchdog: external-send-rate' })
+  })
+})
+
+it('retains an undelivered alert through repeated delivery failures', async () => {
+  const { runner, state, client } = setup()
+  state.turns = [{
+    sessionId: 's', turnId: WatchdogTurnId('t'), turn: 1, lastEventSeq: SessionSeq(0),
+    lastEventTime: START, externalSendCount: 6,
+  }]
+  client.notify.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('still offline'))
+  expect(await runner.tick()).toHaveLength(1)
+  expect(await runner.tick()).toEqual([])
+  expect(await runner.tick()).toEqual([])
+  const items = client.notify.mock.calls.map(([params]) => params.item)
+  expect(items).toHaveLength(3)
+  expect(items[1]).toEqual(items[0])
+  expect(items[2]).toEqual(items[0])
+  expect(client.cancelTurn).toHaveBeenCalledOnce()
+})
+
+it('retains discovered enforcement across discovery failure and retries unconfirmed caps with one alert', async () => {
+  const { runner, client, state, onError } = setup()
+  const advertised = Object.assign(client, {
+    queryCapabilities: vi.fn(async () => ['enforceLowerAutonomy'] as const),
+    enforceLowerAutonomy: vi.fn(async () => ({ recorded: true, enforced: true })),
+  })
+  await runner.tick()
+  advertised.queryCapabilities.mockRejectedValueOnce(new Error('discovery offline'))
+  advertised.enforceLowerAutonomy.mockResolvedValueOnce({ recorded: true, enforced: false })
+  state.turns = [{
+    sessionId: 'child', residentSessionId: 'parent', turnId: WatchdogTurnId('child-1'),
+    lastEventSeq: SessionSeq(0), turn: 1, lastEventTime: START, residentId: ResidentId('ada'), externalSendCount: 6,
+  }]
+  expect(await runner.tick()).toMatchObject([{ action: 'notify' }])
+  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'discovery offline' }))
+  expect(await runner.tick()).toEqual([])
+  expect(await runner.tick()).toEqual([])
+  expect(advertised.enforceLowerAutonomy).toHaveBeenCalledTimes(2)
+  expect(advertised.enforceLowerAutonomy).toHaveBeenLastCalledWith({
+    residentId: 'ada', sessionId: 'parent', toLevel: 1, reason: 'Watchdog: external-send-rate',
+  })
+  expect(client.lowerAutonomy).not.toHaveBeenCalled()
+  expect(client.notify).toHaveBeenCalledOnce()
+  state.turns = []
+  await runner.tick()
+  state.turns = [{
+    sessionId: 'child', turnId: WatchdogTurnId('child-1'), lastEventSeq: SessionSeq(0),
+    turn: 1, lastEventTime: START, residentId: ResidentId('ada'), externalSendCount: 6,
+  }]
+  expect(await runner.tick()).toMatchObject([{ action: 'lower-autonomy' }])
+})
+
+it('keeps unknown capabilities after a first discovery failure and retries discovery later', async () => {
+  const { runner, client } = setup()
+  const advertised = Object.assign(client, {
+    queryCapabilities: vi.fn(async () => ['enforceLowerAutonomy'] as const),
+  })
+  advertised.queryCapabilities.mockRejectedValueOnce(new Error('initial discovery failed'))
+  expect(await runner.tick()).toEqual([])
+  expect(await runner.tick()).toEqual([])
+  expect(advertised.queryCapabilities).toHaveBeenCalledTimes(2)
+})

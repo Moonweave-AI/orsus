@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, onTestFinished } from 'vitest'
 import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
@@ -10,6 +10,28 @@ function resident(id: string, dailyCostLimitUsd?: number): ResidentView {
 }
 
 describe('WatchdogHostServiceImpl', () => {
+  it('returns a bounded redacted Duty ledger and distinguishes missing Duty from an empty ledger', async () => {
+    const { ctx, service, domain } = await hostHarness()
+    onTestFinished(async () => { await service.dispose(); await domain.close(); await ctx.fiber.dispose() })
+    const request = { residentId: ResidentId('ada'), windowMinutes: 1, limit: 2 }
+    expect(await service.queryDutyLedger(request)).toBeNull()
+    const ledger = vi.fn(async () => [
+      { occurredAt: START, cost: undefined, decision: { decision: 'dropped' } },
+      { occurredAt: START - 1, cost: 0, decision: { decision: 'admitted' } },
+      { occurredAt: START - 2, cost: 1, decision: { decision: 'admitted' } },
+    ])
+    ctx.provide('duties', { ledger } as never)
+    expect(await service.queryDutyLedger(request)).toEqual({ records: [
+      { occurredAt: START, costUsd: null, outcome: 'dropped' },
+      { occurredAt: START - 1, costUsd: 0, outcome: 'admitted' },
+    ], truncated: true })
+    expect(ledger).toHaveBeenCalledWith(request.residentId, {
+      since: new Date(START - 60_000), until: new Date(START), limit: 3,
+    })
+    ledger.mockResolvedValueOnce([])
+    expect(await service.queryDutyLedger(request)).toEqual({ records: [], truncated: false })
+  })
+
   it('answers heartbeat with the Host clock', async () => {
     const { service } = await hostHarness()
     expect(await service.heartbeat()).toEqual({ alive: true, timestamp: START })

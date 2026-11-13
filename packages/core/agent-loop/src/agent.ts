@@ -99,6 +99,7 @@ export class ReactLoopAgent implements Agent {
   readonly inbox: ReactLoopInbox
   private phase: Phase
   private activityDone: Promise<void> = Promise.resolve()
+  private preserveCancelledInbox: (() => boolean) | undefined
 
   /** The agent-scoped registration boundary; the lifecycle owner unwinds it after the driver exits. */
   readonly scope: Scope
@@ -173,7 +174,10 @@ export class ReactLoopAgent implements Agent {
   }
 
   cancel(cause: AgentCancelCause, options: CancelOptions = {}): void {
-    if (!options.keepInbox) {
+    this.preserveCancelledInbox = options.keepInboxOnDispose ?? this.preserveCancelledInbox
+    const keepInbox = options.keepInbox ?? (cause.kind === 'disposed' && this.preserveCancelledInbox?.() === true)
+    if (!keepInbox) {
+      this.preserveCancelledInbox = undefined
       this.inbox.clear()
       if (this.phase.kind !== 'idle') this.phase.wakeRequested = false
     }
@@ -269,6 +273,7 @@ export class ReactLoopAgent implements Agent {
     if (this.phase.kind !== 'running') throw new Error(`agent "${this.id}": pre-step outside running phase`)
     const signal = this.phase.abort.signal
     const claimed = this.inbox.claim(target, position.turn)
+    if (claimed.length > 0) this.preserveCancelledInbox = undefined
     const assembly = await this.loopCtx.systemPrompt.assemble(assembleContextFor(this, signal))
     signal.throwIfAborted()
     const decision = await this.dispatch.waterfall(

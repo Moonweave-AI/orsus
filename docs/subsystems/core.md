@@ -285,6 +285,12 @@ interface CancelOptions {
    * later turn and no canceled inbox splice is logged.
    */
   keepInbox?: boolean | undefined
+  /**
+   * Recheck owner-managed retention on subsequent disposal. Maintenance does not
+   * consume this check; claiming input or cancellation that clears the inbox does.
+   * The callback must remain readable until Agent disposal and must not throw.
+   */
+  keepInboxOnDispose?: (() => boolean) | undefined
 }
 ```
 

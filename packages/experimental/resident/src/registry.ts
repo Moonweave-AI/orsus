@@ -22,7 +22,7 @@ import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevi
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
 import type { CharterProposalRequest, ProvisionRequest, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentService } from './service.ts'
 import { ResidentId } from './types.ts'
-import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, ResidentState, ResidentView, TopicKey } from './types.ts'
+import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, PrincipalId, ResidentState, ResidentView, TopicKey } from './types.ts'
 
 /** Where listener failures are reported. */
 export interface ResidentLogger {
@@ -344,6 +344,34 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     })
     this.notify({ kind: 'archived', resident: view })
     return view
+  }
+
+  /**
+   * Judge an approval against the persona page of an existing resident, archived or not.
+   * @param id - resident whose persona page judges the approval.
+   * @param approval - approval to judge.
+   * @throws ResidentNotFound when no resident has that id.
+   * @throws CharterApprovalRejected when the approval's principal may not approve.
+   * @throws CharterVerificationFailed when the check cannot run.
+   */
+  async verifyEditor(id: ResidentId, approval: ApprovalRef): Promise<void> {
+    const record = this.domain.table('residents').get(id)
+    if (record === undefined) throw new ResidentNotFound(id)
+    await this.validator.checkEditor(this.currentCharter(record), approval)
+  }
+
+  /**
+   * Keep the principals the registered resolvers confirm as human members.
+   * @param principals - candidate principals.
+   * @returns the confirmed principals in input order.
+   * @throws CharterVerificationFailed when no resolver implements the check or one fails.
+   */
+  async authorizedHumans(principals: readonly PrincipalId[]): Promise<readonly PrincipalId[]> {
+    const confirmed: PrincipalId[] = []
+    for (const principal of principals) {
+      if (await this.resolvers.exists('member', resolver => resolver.hasHuman?.(principal))) confirmed.push(principal)
+    }
+    return confirmed
   }
 
   registerCharterResolver(resolver: CharterResolver): () => void {

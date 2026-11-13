@@ -48,7 +48,9 @@
     "@moonweaveai/dsh-api-remote-access": "workspace:*",
     "@moonweaveai/dsh-client-connection": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-query": "workspace:*",
@@ -56,16 +58,22 @@
     "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-experimental-agent-bus": {
-      "optional": true
-    },
     "@moonweaveai/dsh-agent": {
       "optional": true
     },
     "@moonweaveai/dsh-api-remote-access": {
       "optional": true
     },
+    "@moonweaveai/dsh-experimental-agent-bus": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-autonomy": {
+      "optional": true
+    },
     "@moonweaveai/dsh-experimental-duty": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-human-inbox": {
       "optional": true
     }
   },
@@ -77,7 +85,9 @@
     "@moonweaveai/dsh-api-remote-access": "workspace:*",
     "@moonweaveai/dsh-client-connection": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-host-webserver": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",

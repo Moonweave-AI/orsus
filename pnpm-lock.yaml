@@ -8451,9 +8451,15 @@ importers:
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/dsh-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -8485,6 +8491,9 @@ importers:
       '@moonweaveai/dsh-session-projection':
         specifier: workspace:*
         version: link:../../session/session-projection
+      '@moonweaveai/dsh-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
       '@moonweaveai/dsh-system-prompt':
         specifier: workspace:*
         version: link:../../core/system-prompt
@@ -11566,9 +11575,15 @@ importers:
       '@moonweaveai/dsh-experimental-agent-bus':
         specifier: workspace:*
         version: link:../agent-bus
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident

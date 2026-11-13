@@ -709,6 +709,33 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'autonomyCaps',
+    summary: 'Persistent cap that limits every action class of one resident to level 1 (draft for human review).',
+    description: 'Persistent cap that limits every action class of one resident to level 1 (draft for human review). The cap applies at every autonomy evaluation, so it also invalidates approvals granted before it.',
+    methods: [
+      {
+        signature: 'lower(request: LowerAutonomyRequest): Promise<AutonomyCapReceipt>',
+        description: 'Store a level 1 cap after rechecking the observed Session and resident. Repeating the call for a capped resident changes nothing.',
+        parameters: [{ name: 'request', description: 'resident, observed Session, reason, and optional incident id.' }],
+        returns: 'the stored cap and whether it already existed.',
+        throws: ['AutonomyCapStale when the Session is not bound to that resident, or the resident is missing or archived.', 'AutonomyCapsClosed when the autonomy plugin unloads.'],
+      },
+      {
+        signature: 'release(residentId: ResidentId, approval: ApprovalRef): Promise<AutonomyCapRecord>',
+        description: 'Remove a cap after verifying that the approval comes from an editor of the resident\'s persona page.',
+        parameters: [{ name: 'residentId', description: 'capped resident.' }, { name: 'approval', description: 'human approval judged against the resident\'s current persona page.' }],
+        returns: 'the removed cap.',
+        throws: ['AutonomyNotCapped when the resident has no cap.', 'CharterApprovalRejected when the approval\'s principal may not approve; the cap stays.', 'CharterVerificationFailed when the approval cannot be checked; the cap stays.', 'AutonomyCapsClosed when the autonomy plugin unloads.'],
+      },
+      {
+        signature: 'capOf(residentId: ResidentId): AutonomyCapRecord | undefined',
+        description: 'Read a resident\'s cap.',
+        parameters: [{ name: 'residentId', description: 'resident to look up.' }],
+        returns: 'the cap, or undefined when the resident is not capped.',
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -2220,6 +2247,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.', 'InboxUrgencyRejected when an `approval` item\'s title or body contains a configured urgency phrase.'],
       },
       {
+        signature: 'postSystemAlert(alert: NewSystemAlert): Promise<SystemAlertReceipt>',
+        description: 'Queue the alert of a system service once per incident. The item is an `alert` addressed to the given humans, attributed to `source`, and its `posted` audit entry names that source. A repeated call for the same `source` and `incidentId` returns the stored item without a second item, audit entry, or change notification, so a caller can retry after an unknown outcome.',
+        parameters: [{ name: 'alert', description: 'the alert and its incident identity.' }],
+        returns: 'the stored item and whether this call created it.',
+        throws: ['InboxItemInvalid when `source` or `incidentId` is malformed, a recipient is empty, or the title is blank.', 'InboxClosed when the inbox is shutting down.'],
+      },
+      {
         signature: 'decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem>',
         description: 'Settle an open item and append its audit entry in the same transaction. Agents can never decide; the actor must be a human the item is addressed to.',
         parameters: [{ name: 'id', description: 'item to settle.' }, { name: 'decision', description: '`approved` or `rejected` for decision kinds, `done` for the others.' }, { name: 'actor', description: 'the deciding member.' }, { name: 'note', description: 'optional explanation recorded in the audit entry.' }],
@@ -3472,6 +3506,59 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'id', description: 'proposal to apply.' }, { name: 'approval', description: 'the human approval for applying the proposal.' }],
         returns: 'the resident with the new applied charter.',
         throws: ['ResidentChartersClosed when the charter service is shutting down.', 'CharterProposalNotFound when no proposal has this id.', 'CharterRevisionConflict when the base revision is stale. The draft stays stored.', 'ResidentArchived, CharterApprovalRejected, CharterInvalid, or CharterVerificationFailed on refusal.'],
+      },
+    ],
+  },
+  {
+    key: 'residentControls',
+    summary: 'Resident-owned restrictions on one resident thread plus approval and recipient checks that reuse the resident\'s charter resolvers.',
+    description: 'Resident-owned restrictions on one resident thread plus approval and recipient checks that reuse the resident\'s charter resolvers.\n\nWhile a thread is frozen no Agent opens or resumes on its Session, `execute-tool` is denied, and a turn that starts on a live Agent is cancelled with its inbox kept. The freeze survives restart.',
+    methods: [
+      {
+        signature: 'freezeThread(request: FreezeThreadRequest): Promise<FreezeReceipt>',
+        description: 'Freeze one exact thread and stop its running turn without discarding pending input. The freeze is stored before the turn is cancelled, so a failed cancel leaves the freeze in force. Repeating the call for a frozen thread changes nothing and reports `alreadyFrozen`.',
+        parameters: [{ name: 'request', description: 'exact Session, observed owner, reason, and optional incident id.' }],
+        returns: 'the stored freeze and whether a turn was cancelled.',
+        throws: ['ThreadFreezeStale when the Session is not bound to that resident or the resident is missing or archived.', 'ResidentControlsClosed when the resident plugin unloads.'],
+      },
+      {
+        signature: 'releaseThread(sessionId: SessionId, approval: ApprovalRef): Promise<ThreadFreezeRecord>',
+        description: 'Lift a freeze after verifying that the approval comes from an editor of the resident\'s persona page.',
+        parameters: [{ name: 'sessionId', description: 'Session of the frozen thread.' }, { name: 'approval', description: 'human approval judged against the resident\'s current persona page.' }],
+        returns: 'the removed freeze record.',
+        throws: ['CharterApprovalRejected when the approval\'s principal may not approve; the freeze stays.', 'CharterVerificationFailed when the approval cannot be checked; the freeze stays.', 'ThreadNotFrozen when the Session has no freeze.', 'ResidentControlsClosed when the resident plugin unloads.'],
+      },
+      {
+        signature: 'frozenThreads(residentId: ResidentId): readonly ThreadFreezeRecord[]',
+        description: 'Read the freezes of one resident.',
+        parameters: [{ name: 'residentId', description: 'resident whose frozen threads to list.' }],
+        returns: 'freezes ordered by `frozenAt`, then Session id.',
+      },
+      {
+        signature: 'isFrozen(sessionId: SessionId): boolean',
+        description: 'Whether a Session is frozen.',
+        parameters: [{ name: 'sessionId', description: 'Session to look up.' }],
+        returns: 'true while its freeze record exists.',
+      },
+      {
+        signature: 'verifyEditor(residentId: ResidentId, approval: ApprovalRef): Promise<void>',
+        description: 'Verify that an approval comes from a human editor of the resident\'s persona page. Archived residents are accepted so their restrictions can be released.',
+        parameters: [{ name: 'residentId', description: 'resident whose persona page judges the approval.' }, { name: 'approval', description: 'approval to judge.' }],
+        throws: ['ResidentNotFound when no resident has that id.', 'CharterApprovalRejected when the approval\'s principal may not approve.', 'CharterVerificationFailed when the check cannot run.'],
+      },
+      {
+        signature: 'authorizedHumans(principals: readonly PrincipalId[]): Promise<readonly PrincipalId[]>',
+        description: 'Keep the principals that the registered charter resolvers currently confirm as human members.',
+        parameters: [{ name: 'principals', description: 'candidate principals.' }],
+        returns: 'the confirmed principals in input order.',
+        throws: ['CharterVerificationFailed when no resolver implements the check or one fails.'],
+      },
+      {
+        signature: 'escalationRecipients(residentId: ResidentId): Promise<readonly PrincipalId[]>',
+        description: 'The humans in the resident\'s current charter escalation that resolvers still confirm.',
+        parameters: [{ name: 'residentId', description: 'resident whose escalation to read.' }],
+        returns: 'confirmed principals; empty when the escalation names no confirmed human.',
+        throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterVerificationFailed when no resolver implements the check or one fails.'],
       },
     ],
   },
@@ -7782,6 +7869,30 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Host-side service behind the control interface.',
     methods: [
       {
+        signature: 'queryCapabilities(): Promise<readonly WatchdogEnforcementMethod[]>',
+        description: 'Report which enforcement operations this Host supports.',
+        parameters: [],
+        returns: 'supported operations; a missing operation means the monitor must not rely on it.',
+      },
+      {
+        signature: 'enforceFreezeThread(params: EnforceFreezeThreadParams): Promise<EnforcementAck>',
+        description: 'Freeze a resident thread after owner confirmation.',
+        parameters: [{ name: 'params', description: 'thread to freeze with the incident and owner confirmation.' }],
+        returns: 'enforcement acknowledgement; failures remain pending.',
+      },
+      {
+        signature: 'enforceLowerAutonomy(params: EnforceLowerAutonomyParams): Promise<EnforcementAck>',
+        description: 'Lower a resident\'s autonomy ceiling after owner confirmation.',
+        parameters: [{ name: 'params', description: 'resident, new level, incident and owner confirmation.' }],
+        returns: 'enforcement acknowledgement; failures remain pending.',
+      },
+      {
+        signature: 'deliverNotification(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }>',
+        description: 'Deliver one watchdog notification to the human inbox, idempotent by incident id.',
+        parameters: [{ name: 'params', description: 'notification with a stable incident id for retries.' }],
+        returns: 'delivery confirmation; failures remain pending.',
+      },
+      {
         signature: 'listIncidents(): readonly WatchdogIncident[]',
         description: 'Read recorded incidents, oldest first.',
         parameters: [],
@@ -7789,15 +7900,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'isThreadFrozen(threadId: string): boolean',
-        description: 'Whether a thread is frozen.',
+        description: 'Whether a thread is frozen: Resident\'s freeze for a resident Session, or the watchdog\'s request record otherwise.',
         parameters: [{ name: 'threadId', description: 'thread to look up.' }],
-        returns: 'true while the freeze record exists.',
+        returns: 'true while the freeze stands.',
       },
       {
         signature: 'loweredAutonomy(residentId: ResidentId): 1 | undefined',
-        description: 'Autonomy level a resident was clamped to, if any.',
+        description: 'Autonomy level Autonomy currently caps a resident to, if any.',
         parameters: [{ name: 'residentId', description: 'resident to look up.' }],
-        returns: 'the clamped level, or undefined when no clamp is recorded.',
+        returns: 'the capped level, or undefined when the resident is not capped or Autonomy is not mounted.',
+      },
+      {
+        signature: 'retryPendingAlerts(): Promise<{ readonly delivered: number; readonly pending: number }>',
+        description: 'Retry every incident whose alert is still pending.',
+        parameters: [],
+        returns: 'how many alerts were delivered and how many stay pending.',
       },
     ],
   },
@@ -8856,25 +8973,25 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'watchdog/alert',
     mode: 'emit',
     signature: '\'watchdog/alert\'(item: WatchdogNotificationItem & { incidentId: WatchdogIncidentId }): void',
-    summary: 'A watchdog incident needs a person.',
-    description: 'A watchdog incident needs a person. The inbox plugin turns it into an `alert` item.',
+    summary: 'The watchdog stored a new incident.',
+    description: 'The watchdog stored a new incident. Human Inbox delivery is attempted by the watchdog itself, so this event is an observation point and not the delivery path.',
     parameters: [{ name: 'item', description: 'the notification, with its incident id.' }],
   },
   {
     name: 'watchdog/autonomy-lowered',
     mode: 'emit',
     signature: '\'watchdog/autonomy-lowered\'(residentId: ResidentId, reason: string): void',
-    summary: 'The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.',
-    description: 'The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.',
-    parameters: [{ name: 'residentId', description: 'clamped resident.' }, { name: 'reason', description: 'why it was clamped.' }],
+    summary: 'A level 1 cap request was recorded or Autonomy confirmed it.',
+    description: 'A level 1 cap request was recorded or Autonomy confirmed it. Use the method acknowledgement for enforcement.',
+    parameters: [{ name: 'residentId', description: 'capped resident.' }, { name: 'reason', description: 'why it was clamped.' }],
   },
   {
     name: 'watchdog/thread-frozen',
     mode: 'emit',
     signature: '\'watchdog/thread-frozen\'(threadId: string, reason: string): void',
-    summary: 'The watchdog froze a thread; owners of that thread must start no further turns on it.',
-    description: 'The watchdog froze a thread; owners of that thread must start no further turns on it.',
-    parameters: [{ name: 'threadId', description: 'frozen thread or topic key.' }, { name: 'reason', description: 'why it was frozen.' }],
+    summary: 'A freeze request was recorded or Resident confirmed a freeze.',
+    description: 'A freeze request was recorded or Resident confirmed a freeze. Use the method acknowledgement for enforcement.',
+    parameters: [{ name: 'threadId', description: 'frozen Session id or other thread key.' }, { name: 'reason', description: 'why it was frozen.' }],
   },
   {
     name: 'webserver/index-inject',
@@ -9117,6 +9234,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AgentStatus = \'idle\' | \'running\';',
   },
   {
+    name: 'AlertDelivery',
+    declaration: 'export interface AlertDelivery {\n    readonly state: \'pending\' | \'delivered\';\n    readonly attempts: number;\n    readonly lastAttemptAt?: number | undefined;\n    readonly lastError?: string | undefined;\n    readonly deliveredAt?: number | undefined;\n    readonly inboxItem?: string | undefined;\n}',
+  },
+  {
     name: 'AnonymousTranslationProvider',
     declaration: 'export type AnonymousTranslationProvider = \'google\' | \'bing\';',
   },
@@ -9317,12 +9438,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AutonomyActionRecord {\n    readonly residentId: ResidentId;\n    readonly session: SessionId;\n    readonly dutyId?: DutyId | undefined;\n    readonly toolName: string;\n    readonly actionClass: ActionClass;\n    readonly level: AutonomyLevel;\n    readonly arguments: unknown;\n    readonly untrusted: boolean;\n}',
   },
   {
+    name: 'AutonomyCapReceipt',
+    declaration: 'export interface AutonomyCapReceipt {\n    readonly cap: AutonomyCapRecord;\n    readonly alreadyCapped: boolean;\n}',
+  },
+  {
     name: 'AutonomyDraftId',
     declaration: 'export type AutonomyDraftId = Branded<\'AutonomyDraftId\'>;',
   },
   {
     name: 'AutonomyEvaluation',
-    declaration: 'export interface AutonomyEvaluation {\n    readonly available: boolean;\n    readonly authority?: symbol | undefined;\n    readonly residentId: ResidentId;\n    readonly dutyId?: DutyId | undefined;\n    readonly classification: ActionClassification;\n    readonly charterLevel: AutonomyLevel;\n    readonly dutyLevel?: AutonomyLevel | undefined;\n    readonly taskLevel?: AutonomyLevel | undefined;\n    readonly untrusted: boolean;\n    readonly effectiveLevel: AutonomyLevel;\n}',
+    declaration: 'export interface AutonomyEvaluation {\n    readonly available: boolean;\n    readonly authority?: symbol | undefined;\n    readonly residentId: ResidentId;\n    readonly dutyId?: DutyId | undefined;\n    readonly classification: ActionClassification;\n    readonly charterLevel: AutonomyLevel;\n    readonly dutyLevel?: AutonomyLevel | undefined;\n    readonly taskLevel?: AutonomyLevel | undefined;\n    readonly capLevel?: AutonomyLevel | undefined;\n    readonly untrusted: boolean;\n    readonly effectiveLevel: AutonomyLevel;\n}',
   },
   {
     name: 'AutonomyInboxPort',
@@ -10421,6 +10546,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EncodedImageAttachment {\n    mediaType: ImageMediaType;\n    data: string;\n    name?: string;\n}',
   },
   {
+    name: 'EnforceFreezeThreadParams',
+    declaration: 'export interface EnforceFreezeThreadParams extends FreezeThreadParams {\n    readonly residentId: ResidentId;\n}',
+  },
+  {
+    name: 'EnforceLowerAutonomyParams',
+    declaration: 'export interface EnforceLowerAutonomyParams extends LowerAutonomyParams {\n    readonly sessionId: string;\n}',
+  },
+  {
+    name: 'EnforcementAck',
+    declaration: 'export interface EnforcementAck {\n    readonly recorded: boolean;\n    readonly enforced: boolean;\n}',
+  },
+  {
     name: 'EnsureVerificationCase',
     declaration: 'export interface EnsureVerificationCase {\n    readonly projectId: string;\n    readonly milestoneId: string | null;\n    readonly projectRunId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly title: string;\n    readonly spec: VerificationCaseSpec;\n    readonly maxAttempts: number;\n    readonly resumeCancelled?: boolean;\n    readonly allowLegacyReuse?: boolean;\n}',
   },
@@ -10609,6 +10746,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ForgetRequestStatus = \'pending\' | \'already-pending\';',
   },
   {
+    name: 'FreezeReceipt',
+    declaration: 'export interface FreezeReceipt {\n    readonly freeze: ThreadFreezeRecord;\n    readonly alreadyFrozen: boolean;\n    readonly turnCancelled: boolean;\n}',
+  },
+  {
+    name: 'FreezeThreadParams',
+    declaration: 'export interface FreezeThreadParams {\n    readonly threadId: string;\n    readonly residentId?: ResidentId | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'FreezeThreadRequest',
+    declaration: 'export interface FreezeThreadRequest {\n    readonly sessionId: SessionId;\n    readonly residentId: ResidentId;\n    readonly reason: string;\n    readonly incidentId?: string | undefined;\n}',
+  },
+  {
     name: 'FrequencyTooHighError',
     declaration: 'export interface FrequencyTooHighError {\n    readonly code: \'frequency_too_high\';\n    readonly message: string;\n}',
   },
@@ -10778,7 +10927,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxAuditActor',
-    declaration: 'export type InboxAuditActor = MemberRef | {\n    readonly kind: \'system\';\n};',
+    declaration: 'export type InboxAuditActor = MemberRef | {\n    readonly kind: \'system\';\n    readonly source?: string | undefined;\n};',
   },
   {
     name: 'InboxAuditEntry',
@@ -11179,6 +11328,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LogExporterOptions',
     declaration: 'export type LogExporterOptions = Omit<OTLPExporterNodeConfigBase, \'selfObsMeterProvider\'> & {\n    url: string;\n};',
+  },
+  {
+    name: 'LowerAutonomyParams',
+    declaration: 'export interface LowerAutonomyParams {\n    readonly residentId: ResidentId;\n    readonly toLevel?: 1 | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'LowerAutonomyRequest',
+    declaration: 'export interface LowerAutonomyRequest {\n    readonly residentId: ResidentId;\n    readonly sessionId: SessionId;\n    readonly reason: string;\n    readonly incidentId?: string | undefined;\n}',
   },
   {
     name: 'LspHover',
@@ -11673,8 +11830,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewRole {\n    readonly id?: RoleId | undefined;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n}',
   },
   {
+    name: 'NewSystemAlert',
+    declaration: 'export interface NewSystemAlert {\n    readonly source: string;\n    readonly incidentId: string;\n    readonly to: readonly PrincipalId[];\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n}',
+  },
+  {
     name: 'NotFutureError',
     declaration: 'export interface NotFutureError {\n    readonly code: \'not_future\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'NotifyParams',
+    declaration: 'export interface NotifyParams {\n    readonly item: WatchdogNotificationItem;\n}',
   },
   {
     name: 'ObjectJsonSchema',
@@ -14197,6 +14362,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SweepOutcome = {\n    readonly kind: \'awarded\';\n    readonly call: TaskCall;\n    readonly score?: number | undefined;\n    readonly notificationFailure?: string | undefined;\n} | {\n    readonly kind: \'expired\';\n    readonly call: TaskCall;\n} | {\n    readonly kind: \'failed\';\n    readonly id: TaskCallId;\n    readonly taskRef: string;\n    readonly reason: TaskCallFailure;\n    readonly call?: TaskCall | undefined;\n};',
   },
   {
+    name: 'SystemAlertReceipt',
+    declaration: 'export interface SystemAlertReceipt {\n    readonly item: HumanInboxItem;\n    readonly created: boolean;\n}',
+  },
+  {
     name: 'SystemMessage',
     declaration: 'export interface SystemMessage extends MessageBase {\n    readonly role: \'system\';\n    readonly source: MessageSourceMap[\'system-prompt\'];\n}',
   },
@@ -14523,6 +14692,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TextProps',
     declaration: 'export interface TextProps {\n    readonly color?: string | undefined;\n    readonly bold?: boolean | undefined;\n    readonly dimColor?: boolean | undefined;\n    readonly italic?: boolean | undefined;\n    readonly underline?: boolean | undefined;\n    readonly children?: UiNode | undefined;\n}',
+  },
+  {
+    name: 'ThreadFreezeRecord',
+    declaration: 'export interface ThreadFreezeRecord {\n    readonly sessionId: SessionId;\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly reason: string;\n    readonly frozenAt: number;\n    readonly incidentId?: string | undefined;\n}',
   },
   {
     name: 'ThreadId',
@@ -15041,6 +15214,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ViewRecord = z.infer<typeof viewRecord>;',
   },
   {
+    name: 'WatchdogEnforcementMethod',
+    declaration: 'export type WatchdogEnforcementMethod = \'enforceFreezeThread\' | \'enforceLowerAutonomy\' | \'deliverNotification\';',
+  },
+  {
     name: 'WatchdogEvidence',
     declaration: 'export type WatchdogEvidence = Readonly<Record<string, WatchdogEvidenceValue>>;',
   },
@@ -15050,7 +15227,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WatchdogIncident',
-    declaration: 'export interface WatchdogIncident {\n    readonly id: WatchdogIncidentId;\n    readonly rule: string;\n    readonly evidence: WatchdogEvidence;\n    readonly action: WatchdogRemediationAction;\n    readonly target?: string | undefined;\n    readonly createdAt: number;\n}',
+    declaration: 'export interface WatchdogIncident {\n    readonly id: WatchdogIncidentId;\n    readonly rule: string;\n    readonly evidence: WatchdogEvidence;\n    readonly action: WatchdogRemediationAction;\n    readonly target?: string | undefined;\n    readonly createdAt: number;\n    readonly residentId?: ResidentId | undefined;\n    readonly delivery?: AlertDelivery | undefined;\n}',
   },
   {
     name: 'WatchdogIncidentId',
@@ -15058,7 +15235,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WatchdogNotificationItem',
-    declaration: 'export interface WatchdogNotificationItem {\n    readonly title: string;\n    readonly body: string;\n    readonly kind: \'alert\' | \'warning\' | \'info\';\n    readonly rule?: string | undefined;\n    readonly incidentId?: WatchdogIncidentId | undefined;\n    readonly target?: string | undefined;\n    readonly action?: WatchdogRemediationAction | undefined;\n    readonly evidence?: WatchdogEvidence | undefined;\n    readonly createdAt?: number | undefined;\n}',
+    declaration: 'export interface WatchdogNotificationItem {\n    readonly title: string;\n    readonly body: string;\n    readonly kind: \'alert\' | \'warning\' | \'info\';\n    readonly rule?: string | undefined;\n    readonly incidentId?: WatchdogIncidentId | undefined;\n    readonly target?: string | undefined;\n    readonly residentId?: ResidentId | undefined;\n    readonly action?: WatchdogRemediationAction | undefined;\n    readonly evidence?: WatchdogEvidence | undefined;\n    readonly createdAt?: number | undefined;\n}',
   },
   {
     name: 'WatchdogRemediationAction',

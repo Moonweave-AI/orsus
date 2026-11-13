@@ -40,3 +40,18 @@ export class WatchdogTransportError extends WatchdogError {
     this.name = 'WatchdogTransportError'
   }
 }
+
+/** Watchdog storage is draining and accepts no new mutations. */
+export class WatchdogClosed extends WatchdogError {
+  constructor() {
+    super('Watchdog is unloading; retry the request after the Host restarts.', 'WATCHDOG_CLOSED')
+  }
+}
+
+/** Alert delivery cannot establish an authorized inbox destination. The incident stays pending. */
+export class WatchdogAlertUnavailable extends WatchdogError {
+  /** @param reason - unavailable dependency or recipient authority. */
+  constructor(readonly reason: 'services-unavailable' | 'no-authorized-recipient') {
+    super(`Watchdog alert stays pending (${reason}); restore inbox and recipient authorization.`, 'WATCHDOG_ALERT_UNAVAILABLE')
+  }
+}

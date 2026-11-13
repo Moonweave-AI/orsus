@@ -631,3 +631,93 @@ describe('stored record schemas', () => {
     expect(audit.safeParse({ seq: 0, itemId: 'i', action: 'expired', actor: { kind: 'system' }, at: 1 }).success).toBe(false)
   })
 })
+
+describe('postSystemAlert', () => {
+  const alert = (overrides: Partial<Parameters<HumanInboxService['postSystemAlert']>[0]> = {}) => ({
+    source: 'watchdog', incidentId: 'incident-1', to: ['alice'], title: 'Turn stuck', body: 'No events for 31 minutes.',
+    basis: { trigger: 'watchdog incident incident-1' }, ...overrides,
+  })
+
+  it('keeps an explicitly selected alert section', async () => {
+    const receipt = await h.ctx.humanInbox.postSystemAlert(alert({ section: 'review', basis: undefined }))
+    expect(receipt.item.section).toBe('review')
+  })
+
+  it('stores one open alert attributed to its source, audits it, and notifies once', async () => {
+    const changes: InboxChange[] = []
+    h.ctx.humanInbox.onChange(change => changes.push(change))
+    const receipt = await h.ctx.humanInbox.postSystemAlert(alert())
+    expect(receipt.created).toBe(true)
+    expect(receipt.item).toMatchObject({
+      id: 'system-alert:watchdog:incident-1', kind: 'alert', section: 'alert', state: 'open', to: ['alice'],
+      from: { kind: 'agent', resident: 'watchdog' }, basis: { trigger: 'watchdog incident incident-1' },
+    })
+    expect(h.ctx.humanInbox.audit(receipt.item.id)).toEqual([
+      expect.objectContaining({ seq: 1, action: 'posted', actor: { kind: 'system', source: 'watchdog' } }),
+    ])
+    expect(changes).toHaveLength(1)
+    expect(h.ctx.humanInbox.list('alice', undefined, { limit: 10 }).items).toHaveLength(1)
+  })
+
+  it('returns the stored item on a retry without a second item, audit entry, or change', async () => {
+    const changes: InboxChange[] = []
+    h.ctx.humanInbox.onChange(change => changes.push(change))
+    const first = await h.ctx.humanInbox.postSystemAlert(alert())
+    const retry = await h.ctx.humanInbox.postSystemAlert(alert({ to: ['bob'], title: 'changed' }))
+    const concurrent = await Promise.all([
+      h.ctx.humanInbox.postSystemAlert(alert({ incidentId: 'incident-2' })),
+      h.ctx.humanInbox.postSystemAlert(alert({ incidentId: 'incident-2' })),
+    ])
+    expect(retry).toEqual({ item: first.item, created: false })
+    expect(concurrent.map(receipt => receipt.created)).toEqual([true, false])
+    expect(h.ctx.humanInbox.audit(first.item.id)).toHaveLength(1)
+    expect(h.ctx.humanInbox.list('bob', undefined, { limit: 10 }).total).toBe(0)
+    expect(changes).toHaveLength(2)
+  })
+
+  it('lets a recipient acknowledge the alert with done and nobody else', async () => {
+    const { item } = await h.ctx.humanInbox.postSystemAlert(alert())
+    await expect(h.ctx.humanInbox.decide(item.id, 'done', bob)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+    await expect(h.ctx.humanInbox.decide(item.id, 'approved', alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+    await expect(h.ctx.humanInbox.decide(item.id, 'done', alice)).resolves.toMatchObject({ state: 'done' })
+    await expect(h.ctx.humanInbox.postSystemAlert(alert())).resolves.toMatchObject({ created: false, item: { state: 'done' } })
+  })
+
+  it.each([
+    ['an uppercase source', { source: 'Watchdog' }],
+    ['a source with a colon', { source: 'a:b' }],
+    ['an empty incident id', { incidentId: '' }],
+    ['no recipient', { to: [] }],
+    ['an empty recipient', { to: [''] }],
+    ['a blank title', { title: '  ' }],
+  ])('rejects %s and stores nothing', async (_name, overrides) => {
+    await expect(h.ctx.humanInbox.postSystemAlert(alert(overrides))).rejects.toBeInstanceOf(InboxItemInvalid)
+    expect(h.ctx.humanInbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
+  })
+
+  it('rejects an alert whose fields violate the stored schema', async () => {
+    await expect(h.ctx.humanInbox.postSystemAlert(alert({ section: '' }))).rejects.toBeInstanceOf(InboxItemInvalid)
+  })
+
+  it('keeps the alert and its audit across a restart and still treats a retry as a repeat', async () => {
+    await h.ctx.humanInbox.postSystemAlert(alert())
+    const media = h.media
+    await h.ctx.fiber.dispose()
+    const restarted = await boot(media)
+    await expect(restarted.ctx.humanInbox.postSystemAlert(alert())).resolves.toMatchObject({ created: false })
+    expect(restarted.ctx.humanInbox.audit(InboxItemId('system-alert:watchdog:incident-1'))).toHaveLength(1)
+  })
+
+  it('rejects after shutdown', async () => {
+    const provider = h.ctx.humanInbox as HumanInboxProvider
+    await provider.close()
+    await expect(provider.postSystemAlert(alert())).rejects.toBeInstanceOf(InboxClosed)
+  })
+
+  it('accepts the system actor with and without a source in stored audit entries', () => {
+    const audit = inboxItemDomainSpec.tables.inbox_audit.valueSchema
+    const entry = { seq: 1, itemId: 'i', action: 'posted', at: 1 }
+    expect(audit.safeParse({ ...entry, actor: { kind: 'system', source: 'watchdog' } }).success).toBe(true)
+    expect(audit.safeParse({ ...entry, actor: { kind: 'system', source: '' } }).success).toBe(false)
+  })
+})

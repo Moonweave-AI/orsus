@@ -95,8 +95,11 @@ export interface NewInboxItem {
   readonly expiresAt?: number | undefined
 }
 
-/** Who performed an audited action: a member, or the inbox itself for expiry and cancelled approval requests. */
-export type InboxAuditActor = MemberRef | { readonly kind: 'system' }
+/**
+ * Who performed an audited action: a member, the inbox itself for expiry and cancelled approval requests,
+ * or a named system service that raised an alert.
+ */
+export type InboxAuditActor = MemberRef | { readonly kind: 'system'; readonly source?: string | undefined }
 
 /** Every audited action. */
 export const INBOX_AUDIT_ACTIONS = ['posted', 'approved', 'rejected', 'done', 'expired'] as const
@@ -115,6 +118,29 @@ export interface InboxAuditEntry {
   readonly at: number
   /** The decider's note, or the reason the inbox expired the item. */
   readonly note?: string | undefined
+}
+
+/** Fields of a system alert; the inbox assigns the item id from `source` and `incidentId`. */
+export interface NewSystemAlert {
+  /** Service that raised the alert: lowercase letters, digits, and hyphens. It is recorded as the item author and audit source. */
+  readonly source: string
+  /** Id of the incident in the source's own records. One alert exists per `source` and `incidentId`. */
+  readonly incidentId: string
+  /** Recipients; at least one human. The recipients of the first post stay for every later call. */
+  readonly to: readonly PrincipalId[]
+  readonly title: string
+  readonly body: string
+  readonly basis?: InboxBasis | undefined
+  /** Defaults to `alert`. */
+  readonly section?: string | undefined
+}
+
+/** Result of {@link HumanInboxService.postSystemAlert}. */
+export interface SystemAlertReceipt {
+  /** The stored alert; the original item when this incident already had one. */
+  readonly item: HumanInboxItem
+  /** Whether this call stored the alert. False on a retry, which changes nothing. */
+  readonly created: boolean
 }
 
 /** Page selection for {@link HumanInboxService.list}. */
@@ -157,6 +183,18 @@ export interface HumanInboxService {
    * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
    */
   post(item: NewInboxItem): Promise<HumanInboxItem>
+
+  /**
+   * Queue the alert of a system service once per incident. The item is an `alert` addressed to the given humans,
+   * attributed to `source`, and its `posted` audit entry names that source. A repeated call for the same
+   * `source` and `incidentId` returns the stored item without a second item, audit entry, or change notification,
+   * so a caller can retry after an unknown outcome.
+   * @param alert - the alert and its incident identity.
+   * @returns the stored item and whether this call created it.
+   * @throws InboxItemInvalid when `source` or `incidentId` is malformed, a recipient is empty, or the title is blank.
+   * @throws InboxClosed when the inbox is shutting down.
+   */
+  postSystemAlert(alert: NewSystemAlert): Promise<SystemAlertReceipt>
 
   /**
    * Settle an open item and append its audit entry in the same transaction.
