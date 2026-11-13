@@ -422,7 +422,8 @@
     "2026-11-12 Lead coverage on P3-B3 after the apply/openEntries/logger tests: 23 passed, 100% V8 on budget src. U3-3 fix commits pushed. P3-B3 merge into integration was started then lost (MERGE_HEAD gone, working tree clean at 35fb53d2); merge is the next Lead action.",
     "2026-11-12 P3-B3 merged at 9f2baa88 after independent review and coverage tests. Tables keep agent-bus, org, and budget. Pairing hashes rewritten. Started P3-B4. Independent review started for P3-B7 (0c43aba1) and P3-B1-token-charge-fix (2ae05cdd). P3-B5 waits for a B slot. G2 trial and G3 stay closed.",
     "2026-11-12 Lead re-run of budget ADV-08 on org/integration after P3-B3 merge did not complete. Extra P3-B3-adv08-drain queued. B lane full (P3-B4, P3-B6, P3-B7, P3-B1-token-charge-fix).",
-    "2026-11-12 P3-B4 builder died before commit. Uncommitted task-market and project-graph files remain on org/P3/P3-B4. A new builder resumed that work."
+    "2026-11-12 P3-B4 builder died before commit. Uncommitted task-market and project-graph files remain on org/P3/P3-B4. A new builder resumed that work.",
+    "2026-11-12 Owner required a single main conversation. Sole Lead is 73c60017-a4a5-4e9d-af0b-eed4a9000980. Other chats running the same goal must stop."
   ],
   "extra": {
     "clock-port-1": {
@@ -1461,5 +1462,10 @@
     "U2-keyless-recording": "reviews/U2-keyless-recording.md",
     "P2-B2": "reviews/P2-B2-triage-ownership.md",
     "P2-B9-controls": "reviews/P2-B9-enforced-controls.md"
+  },
+  "soleLead": {
+    "conversationId": "73c60017-a4a5-4e9d-af0b-eed4a9000980",
+    "since": "2026-11-12T17:41:00-08:00",
+    "rule": "Only conversation 73c60017-a4a5-4e9d-af0b-eed4a9000980 may schedule work, move worktrees, commit, push, or merge. Every other conversation must stop without further writes."
   }
 }

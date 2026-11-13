@@ -67,3 +67,7 @@ Resolved by the Lead on 2026-11-12 without adding a classification. The publishe
 Answered earlier 2026-11-09: U1-1 and Registry coverage gate, option 3 (split and delete first, then a ratchet exception only for files still short; new files keep 100%).
 
 Answered 2026-11-09: ui-space coverage scope, option 1 (widen the ratchet to every currently short file; floors only rise; new files stay at 100%).
+
+### Sole Lead
+
+Only conversation `73c60017-a4a5-4e9d-af0b-eed4a9000980` may change org/integration, worktrees, or package branches. Any other chat running this goal must stop without further writes. Recorded 2026-11-12 after duplicate main conversations were found.
