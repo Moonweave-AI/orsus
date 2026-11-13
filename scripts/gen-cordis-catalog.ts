@@ -161,6 +161,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   duties: 'duty.md',
   agentBus: 'agent-bus.md',
   spaceChat: 'space-platform.md',
+  budget: 'budget.md',
   watchdog: 'watchdog.md',
   humanInbox: 'approval.md',
   org: 'org.md',
@@ -1310,6 +1311,14 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  BudgetAccount: 'account fields are owned by packages/experimental/budget/README.md',
+  BudgetAccountId: 'account identifiers are owned by packages/experimental/budget/README.md',
+  BudgetAccountInput: 'account creation fields are owned by packages/experimental/budget/README.md',
+  BudgetAttribution: 'circle and project lookup is owned by packages/experimental/budget/README.md',
+  BudgetEntry: 'ledger rows are owned by packages/experimental/budget/README.md',
+  BudgetLimitState: 'breaker and cap totals are owned by packages/experimental/budget/README.md',
+  BudgetOwner: 'payer identity is owned by packages/experimental/budget/README.md',
+  BudgetUsage: 'turn charges are owned by packages/experimental/budget/README.md',
   WatchdogIncident: 'incident records are owned by packages/experimental/watchdog/README.md',
   WatchdogIncidentId: 'incident identifiers are owned by packages/experimental/watchdog/README.md',
   WatchdogNotificationItem: 'incident alert fields are owned by packages/experimental/watchdog/README.md',

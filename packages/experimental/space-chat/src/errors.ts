@@ -18,6 +18,9 @@ export const SPACE_CHAT_ERROR_CODES = [
   'task-store-required',
   'task-owner-seam',
   'space-invalid',
+  'space-mismatch',
+  'delivery-failed',
+  'task-write-failed',
 ] as const
 
 /** Stable discriminant of {@link SpaceChatError}. */
@@ -31,9 +34,10 @@ export class SpaceChatError extends Error {
   /**
    * @param code - stable discriminant.
    * @param message - what the caller can change.
+   * @param options - underlying failure, when another operation failed.
    */
-  constructor(code: SpaceChatErrorCode, message: string) {
-    super(message)
+  constructor(code: SpaceChatErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options)
     this.name = 'SpaceChatError'
     this.code = code
   }

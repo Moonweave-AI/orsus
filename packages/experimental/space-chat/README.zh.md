@@ -7,9 +7,9 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
-人和常驻智能体在挂在空间、列表、项目、私信或群组上的频道里发帖。提及或被覆盖的 `respond` 职责会把帖子投递为来源类型为 `chat` 的 `user/message`。圈子总线信封显示为卡片；改派、冻结和升级会以人类操作者调用总线。可以把一条消息转成带反向链接的 Space 任务。
+人和常驻智能体在挂在空间、列表、项目、私信或群组上的频道里发帖。提及和被覆盖的 `respond` 职责指定接收帖子的常驻智能体；挂载 duty 准入时由它控制投递。圈子总线信封显示为卡片；改派、冻结和升级会以人类操作者调用总线。可以把一条消息转成带反向链接的 Space 任务。
 
 ## 目录
 
@@ -18,7 +18,7 @@ kind: "package-reference"
 - [进一步探索](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
-- [开发者注记](#dev-note)
+- [开发备注](#dev-note)
 
 -----
 
@@ -38,12 +38,12 @@ kind: "package-reference"
 | 方法 | 用途 |
 |---|---|
 | `createChannel({ scope, members, projectionOf? })` | 存储一个频道。`scope.kind` 是 `space`、`list`、`project`、`dm` 或 `group`。 |
-| `channel(channelId)` | 读取一个频道，没有则为 `undefined`。 |
-| `channels()` | 列出已存储的频道。 |
-| `postMessage(author, { channelId, content, refs? })` | 存储一条消息，构建 kind 为 `chat` 的 `TriggerEvent`，并投递给被提及或被职责覆盖的常驻智能体。 |
-| `messages(channelId)` | 列出频道中的消息，最早的在前。 |
-| `convertToTask(messageId, actor, spaceId, title?)` | 创建正文含 `chat_message:<id>` 的 Space 任务，并记录任务引用。 |
-| `reassign(messageId, owner, actor)` | 在镜像线程上发送 `handoff`，并更改关联的智能体任务负责人。 |
+| `channel(channelId, actor)` | 读取一个频道；频道未知或 `actor` 不是成员时为 `undefined`。 |
+| `channels(actor)` | 列出 `actor` 所属的频道。 |
+| `postMessage(author, { channelId, content, refs? })` | 存储一条消息，然后投递给被提及或被职责覆盖的常驻智能体。每个常驻智能体返回一个投递结果，消息存储后绝不抛出。 |
+| `messages(channelId, actor)` | 列出频道中的消息，最早的在前。`actor` 必须是成员。 |
+| `convertToTask(messageId, actor, spaceId, title?)` | 创建正文含 `chat_message:<id>` 的 Space 任务，并记录任务引用。`actor` 必须是频道成员，`spaceId` 必须是该频道的空间。已有任务的消息直接返回该任务。 |
+| `reassign(messageId, owner, actor)` | 在镜像线程上发送 `handoff`，并更改关联的智能体任务负责人。发送成功但任务写入失败时报告 `taskWrite: 'failed'`。 |
 | `freeze(messageId, reason, actor)` | 冻结镜像的总线线程。 |
 | `escalate(messageId, actor)` | 在镜像线程上发送 `escalate`。 |
 | `projectEnvelope(envelope)` | 把已存储的信封镜像到投影频道。插件把它注册在 `agentBus.onEnvelope` 上。 |
@@ -54,11 +54,11 @@ kind: "package-reference"
 
 域 `chat_channel` 和 `chat_message` 彼此分开。一个事务不会同时写两者。频道保存 `id`、`scope`、`members` 和可选的 `projectionOf`。消息保存 `id`、`channelId`、`author`、`content`、`refs`、可选的 `envelopeId`、`createdAt` 和可选的 `editedAt`。
 
-`postMessage` 要求作者是频道成员。提及使用 `@agent:<residentId>`。章程中带有 `respond` 职责、且 `chat` 触发器匹配 `channelId`、`ref` 或 `scopeKind` 加 `scopeRef` 的常驻智能体也是目标。作者会被跳过。若挂载了 duties，服务随后调用 `ctx.duties.deliver`，并始终为每个目标打开主题为 `chat:` 加频道 id 的线程。正在运行的智能体用 `steer` 接收；空闲的用 `followup` 接收。消息来源是 `chat`，包含 `messageId`、`channelId` 和 `author`。
+`postMessage` 要求作者是频道成员，且该已验证的 `author` 是唯一被存储的身份：请求中的任何字段都不能设置它。请求中的 `task` 引用会被拒绝，只有 `convertToTask` 写入。提及使用 `@agent:<residentId>`。章程中带有 `respond` 职责、且 `chat` 触发器匹配 `channelId`、`ref` 或 `scopeKind` 加 `scopeRef` 的常驻智能体也是目标。作者会被跳过。每个目标只有一条投递路径。挂载了 `ctx.duties` 时，每个目标作为自己的 `chat` 事件走 duty 准入，仅当准入为 `activated` 或 `coalesced` 时常驻智能体才收到消息，该投递由 duty 管线写入。`dropped`（暂停、超额、无路由）或 `deferred` 的目标被跳过。准入为 `no-route` 的提及也会被跳过。未挂载 `ctx.duties` 时直接投递被提及的常驻智能体；仅因 respond 职责成为目标的常驻智能体以 `duties-unavailable` 被跳过，因为无法执行准入。直接消息打开主题 `chat:` 加频道 id；正在运行的智能体用 `steer` 接收，空闲的用 `followup`，来源是 `chat`，包含 `messageId`、`channelId` 和 `author`。结果为每个目标列出一项：`delivered`、带原因的 `skipped`，或带保留原因的类型化 `SpaceChatError`、阶段并标明结果为 `not-delivered` 或 `unknown`（重试可能重复）的 `failed`。失败同时写入日志；日志失败不会阻止返回结构化结果。目标发现先于存储执行，因此目标发现失败不会留下消息。
 
-带有 `projectionOf` 的频道会在线程的每位参与者都是频道成员时镜像总线信封。卡片操作要求人类操作者和带 `envelopeId` 的消息。`reassign` 发送 `handoff`。当卡片或信封点名一个任务时，服务还会为智能体负责人调用 `ChatTaskStore.assignTask`。人类负责人会以 `task-owner-seam` 失败。该写入是 `ctx.spaceRegistry.saveTask(pageId, expectedRevision, { ownerPrincipalId })`。
+带有 `projectionOf` 的频道会在线程的每位参与者都是频道成员时镜像总线信封。投影是尽力而为：它在信封存储之后运行，失败会写入日志且不撤销信封，聊天行 id 由频道和信封派生，重复调用不会产生重复行。读取和卡片操作要求操作者是频道成员，卡片操作还要求人类操作者和带 `envelopeId` 的消息。`reassign` 先检查任务存储和负责人，再发送 `handoff`。当卡片或信封点名一个任务时，服务随后为智能体负责人调用 `ChatTaskStore.assignTask`。任务写入失败无法撤销已发送的 handoff，因此结果报告 `taskWrite: 'failed'` 和保留原因的类型化 `taskError`（`task-write-failed`）。任务负责人写入可能在失败前已经生效；重试前应检查任务。人类负责人会在发送任何内容之前以 `task-owner-seam` 失败。该写入是 `ctx.spaceRegistry.saveTask(pageId, expectedRevision, { ownerPrincipalId })`。
 
-未传入 `taskStore` 选项时，`convertToTask` 使用 `ctx.spaceRegistry`。默认适配器用 `kind: task` 创建页面，并为智能体负责人写入 `assigneeAgentId`。
+未传入 `taskStore` 选项时，`convertToTask` 使用 `ctx.spaceRegistry`。它要求频道 scope 为 `space` 且 `ref` 等于 `spaceId`（否则为 `space-mismatch`），因此其他 scope 种类不能转换。同一消息的并发调用共用一个任务；后续调用返回已有任务引用。若任务已创建但回链写入失败，结果为 `backlink: 'failed'` 并带任务 id。该结果在服务存活期间保留，后续调用不会重复创建任务；重启后若缺少回链，重试前必须核对任务。默认适配器用 `kind: task` 创建页面，并为智能体负责人写入 `assigneeAgentId`。
 
 <a id="further-exploration"></a>
 ## 进一步探索
@@ -98,14 +98,14 @@ content_json: "<content>"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Duty 框。** `duties.deliver` 记录准入。本包还会写入 `chat` 来源消息。当 duty 准入激活同一常驻智能体时，该管线仍会框出 `duty-trigger` 消息。改变 duty 执行需要编辑 duty 包。
+- **Duty 框。** 挂载 `ctx.duties` 时，被准入的常驻智能体收到 duty 管线的 `duty-trigger` 消息，内含原始聊天文本，而不是 `chat` 框或来源。只有未挂载 duties 时的直接提及使用 `chat` 框。
 - **圈子成员。** 投影检查频道 `members`，而不是实时的组织圈子名册。`projectionOf` 命名该频道所代表的圈子。
 - **人类任务负责人。** 卡片改派会为任何负责人更新总线线程。人类负责人写入是 `ctx.spaceRegistry.saveTask(pageId, expectedRevision, { ownerPrincipalId })`。本包只对智能体负责人调用 `ctx.spaceRegistry.updatePage(pageId, { assigneeAgentId })`。
 - **任务创建。** 该 RPC 通过 `createPage` 写 Space 任务页。它不编辑 project-graph。
 - **会话快照。** `chat` 是可合并扩展的 `MessageSourceMap` 成员。历史读取方保留未知种类。本包不录制实时会话快照。
 
 <a id="dev-note"></a>
-### 开发者注记
+### 开发备注
 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>

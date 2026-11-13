@@ -1063,6 +1063,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores chat channels and messages, delivers mentioned and duty-covered posts as a chat user message, mirrors qualifying bus envelopes, and sends card actions back to the bus.',
   },
   {
+    key: 'budget',
+    pkg: 'experimental-budget',
+    title: 'Budget ledger',
+    mode: 'core',
+    note: 'Records resident model spend on budget_entry, charges the resident and any attributed circle and project, and reports a tripped breaker only for that account.',
+  },
+  {
     key: 'watchdog',
     pkg: 'experimental-watchdog',
     title: 'Watchdog control service',

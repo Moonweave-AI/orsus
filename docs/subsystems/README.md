@@ -67,6 +67,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [agent-bus.md](agent-bus.md) | agent bus: envelopes, threads, `bus_envelope` delivery, hop, pair rate, and token budget |
 | [space-platform.md](space-platform.md) | space chat: channels, `chat` delivery, bus projection, card actions, convert to task |
 | [org.md](org.md) | organization registry: circles, roles, assignments, and integrative decisions on `ctx.org` |
+| [budget.md](budget.md) | the budget ledger: `budget_account` and `budget_entry`, per-account spending-rate breakers, and `ctx.budget.isTripped` |
 | [watchdog.md](watchdog.md) | the restricted monitor control interface: `watchdog.*` methods, incidents, thread freezes and autonomy clamps |
 | [storage.md](storage.md) | the storage subsystem: the backend contract (`StorageBackend`), `StorageForms`, `DomainSpec`/`Domain`, `domain/changed` |
 | [workspace.md](workspace.md) | the workspace registry: `Workspace`/`WorkspaceId`, registration and resolution, the session `cwd` relationship |

@@ -7,7 +7,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
 import { TriggerEventId } from '@moonweaveai/dsh-experimental-duty/types'
-import type { DutyService } from '@moonweaveai/dsh-experimental-duty/types'
+import type { AdmissionDecision, DutyService } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
@@ -19,7 +19,8 @@ import type { chatChannelDomainSpec, chatMessageDomainSpec } from './schema.ts'
 import {
   ChannelId, ChatMessageId,
   type ChatChannel, type ChatDelivery, type ChatMessage, type ChatRef, type ChatTaskStore,
-  type ConvertToTaskResult, type CreateChannelRequest, type PostedChat, type PostMessageRequest,
+  type ChatDeliveryMode, type ChatFailurePhase, type ConvertToTaskResult, type CreateChannelRequest, type PostedChat,
+  type PostMessageRequest,
   type ReassignResult, type SpaceChatService, type TriggerEvent,
 } from './types.ts'
 import type { BusThread, SendReceipt } from '@moonweaveai/dsh-experimental-agent-bus/types'
@@ -34,6 +35,7 @@ const MENTION = /@(agent|human):(\S+)/g
  */
 export class SpaceChat implements SpaceChatService {
   private stopped = false
+  private readonly converting = new Map<ChatMessageId, Promise<ConvertToTaskResult>>()
 
   /**
    * @param channelDomain - open `chat_channel` domain.
@@ -43,7 +45,8 @@ export class SpaceChat implements SpaceChatService {
    * @param clock - clock for timestamps.
    * @param createId - id source. The service prefixes channel and message ids.
    * @param taskStore - Space task create and owner change, when mounted.
-   * @param duties - optional duty admission. Chat deliveries use source kind `chat` from this package.
+   * @param duties - optional duty admission. When mounted, it gates every resident delivery.
+   * @param report - receives each contained failure (delivery, task write, backlink write) that is also in the result.
    */
   constructor(
     private readonly channelDomain: ChannelDomain,
@@ -54,6 +57,7 @@ export class SpaceChat implements SpaceChatService {
     private readonly createId: () => string,
     private readonly taskStore: ChatTaskStore | undefined,
     private readonly duties: DutyService | undefined,
+    private readonly report: (error: unknown) => void,
   ) {}
 
   /**
@@ -80,16 +84,14 @@ export class SpaceChat implements SpaceChatService {
     return channel
   }
 
-  channel(channelId: ChannelId): ChatChannel | undefined {
+  channel(channelId: ChannelId, actor: MemberRef): ChatChannel | undefined {
     this.assertRunning()
-    return this.channelDomain.table('channel').get(channelId)
+    const channel = this.channelDomain.table('channel').get(channelId)
+    return channel !== undefined && isMember(channel, actor) ? channel : undefined
   }
 
-  channels(): readonly ChatChannel[] {
-    this.assertRunning()
-    return [...this.channelDomain.table('channel').entries()]
-      .map(([, channel]) => channel)
-      .sort((left, right) => left.id.localeCompare(right.id))
+  channels(actor: MemberRef): readonly ChatChannel[] {
+    return this.allChannels().filter(channel => isMember(channel, actor))
   }
 
   async postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat> {
@@ -106,23 +108,24 @@ export class SpaceChat implements SpaceChatService {
       refs,
       createdAt: this.clock.now().getTime(),
     }
-    await this.messageDomain.table('message').put(message.id, message)
     const known = new Set(this.residents.list().filter(resident => resident.state !== 'archived').map(resident => resident.id))
     const mentioned = mentionedResidents(content, known)
     const covered = respondResidents(this.residents, channel)
-    const targets = uniqueResidents([...mentioned, ...covered].filter(id => author.kind !== 'agent' || author.resident !== id))
+    const notAuthor = (id: ResidentId): boolean => author.kind !== 'agent' || author.resident !== id
+    const targets = uniqueResidents([...mentioned, ...covered].filter(notAuthor))
+    const mentionedSet = new Set<ResidentId>(mentioned)
     const trigger = this.triggerFor(message, channel, targets)
-    if (this.duties !== undefined) await this.duties.deliver(trigger)
+    await this.messageDomain.table('message').put(message.id, message)
     const deliveries: ChatDelivery[] = []
     for (const resident of targets) {
-      deliveries.push(await this.deliverResident(message, resident))
+      deliveries.push(await this.deliverResident(message, channel, resident, mentionedSet.has(resident)))
     }
     return { message, trigger, deliveries }
   }
 
-  messages(channelId: ChannelId): readonly ChatMessage[] {
+  messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[] {
     this.assertRunning()
-    this.requireChannel(channelId)
+    this.assertMember(this.requireChannel(channelId), actor)
     return [...this.messageDomain.table('message').entries()]
       .map(([, message]) => message)
       .filter(message => message.channelId === channelId)
@@ -135,27 +138,27 @@ export class SpaceChat implements SpaceChatService {
     if (spaceId.trim().length === 0) throw new SpaceChatError('space-invalid', 'spaceId must not be empty.')
     const store = this.requireTaskStore()
     const message = this.requireMessage(messageId)
-    const heading = title === undefined || title.trim().length === 0 ? taskTitle(message.content) : title.trim()
-    const task = await store.createTask({
-      title: heading,
-      body: `${message.content}\n\nchat_message:${message.id}`,
-      spaceId,
-      actor,
-      ...(message.author.kind === 'agent' ? { assignee: message.author } : {}),
-    })
-    const next: ChatMessage = {
-      ...message,
-      refs: withRef(message.refs, { kind: 'task', id: task.id }),
-      editedAt: this.clock.now().getTime(),
+    const channel = this.requireChannel(message.channelId)
+    this.assertMember(channel, actor)
+    if (channel.scope.kind !== 'space' || channel.scope.ref !== spaceId) {
+      throw new SpaceChatError(
+        'space-mismatch',
+        'Only a channel scoped to a space converts messages, and spaceId must be that space.',
+      )
     }
-    await this.messageDomain.table('message').put(next.id, next)
-    return { task, message: next }
+    const pending = this.converting.get(messageId)
+    if (pending !== undefined) return pending
+    const run = this.createLinkedTask(store, message, actor, spaceId, title)
+    this.converting.set(messageId, run)
+    const forget = (): void => { this.converting.delete(messageId) }
+    void run.then((result) => { if (result.backlink !== 'failed') forget() }, forget)
+    return run
   }
 
   async reassign(messageId: ChatMessageId, owner: MemberRef, actor: MemberRef): Promise<ReassignResult> {
     this.assertRunning()
     this.assertHuman(actor)
-    const projected = this.requireProjected(messageId)
+    const projected = this.requireProjected(messageId, actor)
     const threadId = projected.envelope.threadId
     const taskId = taskIdOf(projected.message, projected.envelope)
     if (taskId !== undefined && owner.kind === 'human') {
@@ -164,6 +167,7 @@ export class SpaceChat implements SpaceChatService {
         'Human task owner writes use ctx.spaceRegistry.saveTask(pageId, expectedRevision, { ownerPrincipalId }). This package calls ctx.spaceRegistry.updatePage(pageId, { assigneeAgentId }) for agent owners only.',
       )
     }
+    const store = taskId === undefined ? undefined : this.requireTaskStore()
     const refs = taskId === undefined ? projected.envelope.refs : [{ kind: 'task' as const, id: taskId }]
     const receipt = await this.bus.send(actor, {
       to: owner,
@@ -172,23 +176,34 @@ export class SpaceChat implements SpaceChatService {
       threadId,
       refs,
     })
-    if (taskId !== undefined) {
-      await this.requireTaskStore().assignTask(taskId, owner, actor)
+    if (store === undefined || taskId === undefined) {
+      return { receipt, thread: receipt.thread, taskId, taskWrite: 'not-linked' }
     }
-    return { receipt, thread: receipt.thread, taskId }
+    try {
+      await store.assignTask(taskId, owner, actor)
+    } catch (error: unknown) {
+      const taskError = new SpaceChatError(
+        'task-write-failed',
+        'The handoff was sent; the task owner write has an unknown outcome. Inspect the task before retrying.',
+        { cause: error },
+      )
+      this.reportFailure(taskError)
+      return { receipt, thread: receipt.thread, taskId, taskWrite: 'failed', taskError }
+    }
+    return { receipt, thread: receipt.thread, taskId, taskWrite: 'assigned' }
   }
 
   async freeze(messageId: ChatMessageId, reason: string, actor: MemberRef): Promise<BusThread> {
     this.assertRunning()
     this.assertHuman(actor)
-    const projected = this.requireProjected(messageId)
+    const projected = this.requireProjected(messageId, actor)
     return this.bus.freeze(projected.envelope.threadId, reason, actor)
   }
 
   async escalate(messageId: ChatMessageId, actor: MemberRef): Promise<SendReceipt> {
     this.assertRunning()
     this.assertHuman(actor)
-    const projected = this.requireProjected(messageId)
+    const projected = this.requireProjected(messageId, actor)
     const thread = this.bus.thread(projected.envelope.threadId)
     const extra = projected.envelope.to.kind === 'circle' ? undefined : projected.envelope.to
     const target = escalateTarget(
@@ -210,12 +225,12 @@ export class SpaceChat implements SpaceChatService {
     if (this.stopped) return
     const thread = this.bus.thread(envelope.threadId)
     if (thread === undefined) return
-    for (const channel of this.channels()) {
+    for (const channel of this.allChannels()) {
       if (channel.projectionOf === undefined) continue
       if (!allBelong(thread.participants, channel.members)) continue
       if (this.hasEnvelope(channel.id, envelope.id)) continue
       const message: ChatMessage = {
-        id: ChatMessageId(`msg-${this.createId()}`),
+        id: ChatMessageId(`msg-env-${channel.id}-${envelope.id}`),
         channelId: channel.id,
         author: envelope.from,
         content: envelope.content,
@@ -225,6 +240,44 @@ export class SpaceChat implements SpaceChatService {
       }
       await this.messageDomain.table('message').put(message.id, message)
     }
+  }
+
+  private allChannels(): readonly ChatChannel[] {
+    this.assertRunning()
+    return [...this.channelDomain.table('channel').entries()]
+      .map(([, channel]) => channel)
+      .sort((left, right) => left.id.localeCompare(right.id))
+  }
+
+  private async createLinkedTask(
+    store: ChatTaskStore,
+    message: ChatMessage,
+    actor: MemberRef,
+    spaceId: string,
+    title: string | undefined,
+  ): Promise<ConvertToTaskResult> {
+    const existing = message.refs.find(ref => ref.kind === 'task')
+    if (existing !== undefined) return { task: { id: existing.id }, message, backlink: 'existing' }
+    const heading = title === undefined || title.trim().length === 0 ? taskTitle(message.content) : title.trim()
+    const task = await store.createTask({
+      title: heading,
+      body: `${message.content}\n\nchat_message:${message.id}`,
+      spaceId,
+      actor,
+      ...(message.author.kind === 'agent' ? { assignee: message.author } : {}),
+    })
+    const next: ChatMessage = {
+      ...message,
+      refs: [...message.refs, { kind: 'task', id: task.id }],
+      editedAt: this.clock.now().getTime(),
+    }
+    try {
+      await this.messageDomain.table('message').put(next.id, next)
+    } catch (error: unknown) {
+      this.reportFailure(error)
+      return { task, message, backlink: 'failed' }
+    }
+    return { task, message: next, backlink: 'written' }
   }
 
   private assertRunning(): void {
@@ -249,12 +302,13 @@ export class SpaceChat implements SpaceChatService {
     return message
   }
 
-  private requireProjected(messageId: ChatMessageId): { message: ChatMessage; envelope: BusEnvelope } {
+  private requireProjected(messageId: ChatMessageId, actor: MemberRef): { message: ChatMessage; envelope: BusEnvelope } {
     const message = this.requireMessage(messageId)
+    this.assertMember(this.requireChannel(message.channelId), actor)
     if (message.envelopeId === undefined) {
       throw new SpaceChatError('not-projection', 'Card actions require a chat message that mirrors a bus envelope.')
     }
-    for (const channel of this.channels()) {
+    for (const channel of this.allChannels()) {
       if (channel.id !== message.channelId) continue
       for (const member of channel.members) {
         for (const thread of this.bus.threads(member)) {
@@ -277,7 +331,7 @@ export class SpaceChat implements SpaceChatService {
   }
 
   private assertMember(channel: ChatChannel, member: MemberRef): void {
-    if (!channel.members.some(item => memberKey(item) === memberKey(member))) {
+    if (!isMember(channel, member)) {
       throw new SpaceChatError('not-member', 'The member is not in this channel.')
     }
   }
@@ -286,6 +340,9 @@ export class SpaceChat implements SpaceChatService {
     const list = refs ?? []
     for (const ref of list) {
       if (ref.id.trim().length === 0) throw new SpaceChatError('refs-invalid', 'A reference id must not be empty.')
+      if (ref.kind === 'task') {
+        throw new SpaceChatError('refs-invalid', 'A task reference is written by convertToTask, not supplied by a poster.')
+      }
     }
     return list
   }
@@ -304,20 +361,90 @@ export class SpaceChat implements SpaceChatService {
     }
   }
 
-  private async deliverResident(message: ChatMessage, resident: ResidentId): Promise<ChatDelivery> {
-    const agent = await this.residents.openThread(resident, TopicKey(`chat:${message.channelId}`))
-    const payload = createUserMessage({
-      content: [{ type: 'text', text: frameChatMessage(message) }],
-      source: chatSource(message),
-    })
-    const mode = deliverToAgent(agent, payload)
-    return { resident, mode, sessionId: agent.id }
+  /**
+   * Deliver to one resident without throwing. One delivery path per resident: duty admission when
+   * mounted; without duties only direct mentions receive a `chat` message.
+   */
+  private async deliverResident(
+    message: ChatMessage,
+    channel: ChatChannel,
+    resident: ResidentId,
+    mentioned: boolean,
+  ): Promise<ChatDelivery> {
+    const duties = this.duties
+    if (duties === undefined) {
+      return mentioned
+        ? this.deliverDirect(message, resident)
+        : { status: 'skipped', resident, reason: 'duties-unavailable' }
+    }
+    let decision: AdmissionDecision
+    try {
+      decision = await duties.deliver(this.triggerForResident(message, channel, resident))
+    } catch (error: unknown) {
+      return this.failed(resident, 'admission', 'unknown', error)
+    }
+    if (decision.decision === 'activated' || decision.decision === 'coalesced') {
+      return { status: 'delivered', resident, mode: decision.decision, via: 'duty', sessionId: decision.sessionId }
+    }
+    if (decision.decision === 'deferred') return { status: 'skipped', resident, reason: 'deferred' }
+    return { status: 'skipped', resident, reason: decision.reason, detail: decision.message }
+  }
+
+  private triggerForResident(message: ChatMessage, channel: ChatChannel, resident: ResidentId): TriggerEvent {
+    return { ...this.triggerFor(message, channel, [resident]), id: TriggerEventId(`chat:${message.id}:${resident}`) }
+  }
+
+  private async deliverDirect(message: ChatMessage, resident: ResidentId): Promise<ChatDelivery> {
+    let agent: Agent
+    try {
+      agent = await this.residents.openThread(resident, TopicKey(`chat:${message.channelId}`))
+    } catch (error: unknown) {
+      return this.failed(resident, 'open-thread', 'not-delivered', error)
+    }
+    let mode: ChatDeliveryMode
+    try {
+      mode = deliverToAgent(agent, createUserMessage({
+        content: [{ type: 'text', text: frameChatMessage(message) }],
+        source: chatSource(message),
+      }))
+    } catch (error: unknown) {
+      return this.failed(resident, 'deliver', 'unknown', error)
+    }
+    return { status: 'delivered', resident, mode, via: 'direct', sessionId: agent.id }
+  }
+
+  private failed(
+    resident: ResidentId,
+    phase: ChatFailurePhase,
+    outcome: 'not-delivered' | 'unknown',
+    error: unknown,
+  ): ChatDelivery {
+    const failure = new SpaceChatError('delivery-failed', errorMessage(error), { cause: error })
+    this.reportFailure(failure)
+    return { status: 'failed', resident, phase, outcome, message: failure.message, error: failure }
+  }
+
+  private reportFailure(error: unknown): void {
+    try {
+      this.report(error)
+    } catch (reportError: unknown) {
+      // The structured operation result remains the caller's failure report if logging fails.
+      void reportError
+    }
   }
 
   private hasEnvelope(channelId: ChannelId, envelopeId: BusEnvelope['id']): boolean {
     return [...this.messageDomain.table('message').entries()]
       .some(([, message]) => message.channelId === channelId && message.envelopeId === envelopeId)
   }
+}
+
+function isMember(channel: ChatChannel, member: MemberRef): boolean {
+  return channel.members.some(item => memberKey(item) === memberKey(member))
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 function deliverToAgent(agent: Agent, message: ReturnType<typeof createUserMessage>): 'steer' | 'followup' {
@@ -404,11 +531,6 @@ function taskTitle(content: string): string {
   const newline = trimmed.indexOf('\n')
   const line = newline === -1 ? trimmed : trimmed.slice(0, newline)
   return line.length <= 80 ? line : `${line.slice(0, 79)}…`
-}
-
-function withRef(refs: readonly ChatRef[], extra: ChatRef): readonly ChatRef[] {
-  if (refs.some(ref => ref.kind === extra.kind && ref.id === extra.id)) return refs
-  return [...refs, extra]
 }
 
 function taskIdOf(message: ChatMessage, envelope: BusEnvelope): string | undefined {

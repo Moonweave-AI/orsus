@@ -722,6 +722,82 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'budget',
+    summary: 'Ledger of model spend and per-account spending-rate breakers.',
+    description: 'Ledger of model spend and per-account spending-rate breakers. A tripped breaker is visible only on that account.',
+    methods: [
+      {
+        signature: 'createAccount(input: BudgetAccountInput): Promise<BudgetAccount>',
+        description: 'Store an account. Amounts are integer micros.',
+        parameters: [{ name: 'input', description: 'id, owner, and caps.' }],
+        returns: 'the stored account.',
+        throws: ['BudgetError `BUDGET_INPUT_INVALID` when an id, ref, or amount is unusable.', 'BudgetError `BUDGET_ACCOUNT_EXISTS` when the id or owner is already stored.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'getAccount(id: BudgetAccountId): BudgetAccount | undefined',
+        description: 'Read one account.',
+        parameters: [{ name: 'id', description: 'account to read.' }],
+        returns: 'the account, or `undefined` when none has that id.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'accountFor(owner: BudgetOwner): BudgetAccount | undefined',
+        description: 'Read the account for one payer.',
+        parameters: [{ name: 'owner', description: 'payer kind and ref.' }],
+        returns: 'the account, or `undefined` when that payer has none.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'isTripped(id: BudgetAccountId, at?: Date): boolean',
+        description: 'Whether window spend after the latest human reset is above `breakerRate`.',
+        parameters: [{ name: 'id', description: 'account to test.' }, { name: 'at', description: 'instant to test; omitted, the service clock.' }],
+        returns: 'true only for this account.',
+        throws: ['BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.', 'BudgetError `BUDGET_INPUT_INVALID` when `at` is not a valid time.', 'BudgetError `BUDGET_STORE_INVALID` when stored spend is not a safe integer.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'state(id: BudgetAccountId, at?: Date): BudgetLimitState',
+        description: 'Read breaker, daily, and monthly spend at one instant.',
+        parameters: [{ name: 'id', description: 'account to read.' }, { name: 'at', description: 'instant to test; omitted, the service clock.' }],
+        returns: 'spend and whether each cap is exceeded.',
+        throws: ['BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.', 'BudgetError `BUDGET_INPUT_INVALID` when `at` is not a valid time.', 'BudgetError `BUDGET_STORE_INVALID` when stored spend is not a safe integer.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'reset(id: BudgetAccountId, actor: string, sessionId: SessionId, at?: Date): Promise<BudgetEntry>',
+        description: 'Ignore model spend at or before this instant for the breaker only. Daily and monthly totals still include that spend.',
+        parameters: [{ name: 'id', description: 'account to reset.' }, { name: 'actor', description: 'non-empty human principal. The entry does not store it.' }, { name: 'sessionId', description: 'session the human is acting in.' }, { name: 'at', description: 'reset instant; omitted, the service clock.' }],
+        returns: 'the stored marker.',
+        throws: ['BudgetError `BUDGET_ACCOUNT_NOT_FOUND` when no account has that id.', 'BudgetError `BUDGET_INPUT_INVALID` when the actor, session, or time is unusable.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'recordUsage(usage: BudgetUsage): Promise<readonly BudgetEntry[]>',
+        description: 'Charge the resident account and, when attribution names them, its circle and project accounts. One turn overwrites that turn\'s rows.',
+        parameters: [{ name: 'usage', description: 'provider usage for one resident turn.' }],
+        returns: 'the rows written, resident then circle then project.',
+        throws: ['BudgetError `BUDGET_INPUT_INVALID` when a count or time is unusable.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'drain(): Promise<void>',
+        description: 'Wait until usage writes started by session events have settled. Session delivery does not wait for those writes.',
+        parameters: [],
+        returns: 'after the writes settle. A write that failed has already been logged.',
+      },
+      {
+        signature: 'registerAttribution(source: BudgetAttribution): () => void',
+        description: 'Register who else pays for a resident turn.',
+        parameters: [{ name: 'source', description: 'circle and project lookup.' }],
+        returns: 'a disposer. Calling it again has no effect.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'entries(id: BudgetAccountId): readonly BudgetEntry[]',
+        description: 'Read every entry for one account, oldest first.',
+        parameters: [{ name: 'id', description: 'account whose entries to read.' }],
+        returns: 'stored entries. An unknown account yields an empty list.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+    ],
+  },
+  {
     key: 'cantiluneAccount',
     summary: 'Account operations; only Host consumers can obtain a request credential.',
     description: 'Account operations; only Host consumers can obtain a request credential.',
@@ -4403,55 +4479,58 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['SpaceChatError `scope-invalid` when `scope.ref` is blank.', 'SpaceChatError `members-invalid` when `members` is empty.', 'SpaceChatError `stopped` when the service has stopped.'],
       },
       {
-        signature: 'channel(channelId: ChannelId): ChatChannel | undefined',
+        signature: 'channel(channelId: ChannelId, actor: MemberRef): ChatChannel | undefined',
         description: 'Read one channel.',
-        parameters: [{ name: 'channelId', description: 'channel to read.' }],
-        returns: 'the channel, or `undefined` when none has that id.',
+        parameters: [{ name: 'channelId', description: 'channel to read.' }, { name: 'actor', description: 'verified caller. Only channel members can read.' }],
+        returns: 'the channel, or `undefined` when none has that id or `actor` is not a member.',
       },
       {
-        signature: 'channels(): readonly ChatChannel[]',
-        description: 'List stored channels, newest id last.',
-        parameters: [],
-        returns: 'every channel.',
+        signature: 'channels(actor: MemberRef): readonly ChatChannel[]',
+        description: 'List the channels `actor` belongs to, by id.',
+        parameters: [{ name: 'actor', description: 'verified caller.' }],
+        returns: 'channels where `actor` is a member.',
       },
       {
         signature: 'postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>',
-        description: 'Store a message, deliver TriggerEvent kind `chat` to mentioned residents and residents whose `respond` duty covers the channel, and return the event.',
-        parameters: [{ name: 'author', description: 'member who posted.' }, { name: 'request', description: 'channel, content, and optional refs.' }],
-        returns: 'the stored message, the TriggerEvent, and resident deliveries.',
-        throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when the author is not in the channel.', 'SpaceChatError `content-invalid` when content is blank.', 'SpaceChatError `refs-invalid` when a reference id is blank.'],
+        description: 'Store a message, then deliver to mentioned residents and residents whose `respond` duty covers the channel. The message is stored before any delivery, and delivery never throws: each target\'s outcome is in `deliveries`.\n\nWith `ctx.duties` mounted, each target goes through duty admission as its own `chat` TriggerEvent and receives the message only when admitted (the duty pipeline writes that delivery; this package writes none). Every dropped or deferred target is skipped, including mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message; duty-only targets are skipped with `duties-unavailable` because admission cannot run.',
+        parameters: [{ name: 'author', description: 'verified caller. Stored as the author and the only identity trusted: nothing in `request` can set or override it. Must be a channel member.' }, { name: 'request', description: 'channel, content, and optional refs. `task` refs are written only by `convertToTask`.' }],
+        returns: 'the stored message, the aggregate TriggerEvent, and per-resident results.',
+        throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when the author is not in the channel.', 'SpaceChatError `content-invalid` when content is blank.', 'SpaceChatError `refs-invalid` when a reference id is blank or a `task` ref is supplied.'],
       },
       {
-        signature: 'messages(channelId: ChannelId): readonly ChatMessage[]',
+        signature: 'messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[]',
         description: 'List messages in a channel, oldest first.',
-        parameters: [{ name: 'channelId', description: 'channel to read.' }],
+        parameters: [{ name: 'channelId', description: 'channel to read.' }, { name: 'actor', description: 'verified caller. Must be a channel member.' }],
         returns: 'stored messages.',
+        throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when `actor` is not in the channel.'],
       },
       {
         signature: 'convertToTask(messageId: ChatMessageId, actor: MemberRef, spaceId: string, title?: string): Promise<ConvertToTaskResult>',
-        description: 'Create a task with a backlink to the message. This is the RPC entry.',
-        parameters: [{ name: 'messageId', description: 'message to convert.' }, { name: 'actor', description: 'human who commanded the conversion.' }, { name: 'spaceId', description: 'Space that owns the new task page.' }, { name: 'title', description: 'task title; defaults to a prefix of the message content.' }],
-        returns: 'the task and the message with a task ref.',
-        throws: ['SpaceChatError `actor-not-human` when `actor` is not a human.', 'SpaceChatError `task-store-required` when no task store is mounted.', 'SpaceChatError `space-invalid` when `spaceId` is blank.', 'SpaceChatError `message-not-found` when the message is unknown.'],
+        description: 'Create a task with a backlink to the message. This is the RPC entry. A message that already has a task ref returns that task without creating another. If its backlink write fails, the result is retained until this service stops; after restart, reconcile the task before retrying.',
+        parameters: [{ name: 'messageId', description: 'message to convert.' }, { name: 'actor', description: 'human who commanded the conversion. Must be a member of the message\'s channel.' }, { name: 'spaceId', description: 'Space that owns the new task page. Must equal the channel\'s space scope.' }, { name: 'title', description: 'task title; defaults to a prefix of the message content.' }],
+        returns: 'the task, the message, and whether the backlink write succeeded.',
+        throws: ['SpaceChatError `actor-not-human` when `actor` is not a human.', 'SpaceChatError `task-store-required` when no task store is mounted.', 'SpaceChatError `space-invalid` when `spaceId` is blank.', 'SpaceChatError `space-mismatch` when the channel scope is not `space` with `ref` equal to `spaceId`.', 'SpaceChatError `message-not-found` when the message is unknown.', 'SpaceChatError `not-member` when `actor` is not in the channel.'],
       },
       {
         signature: 'reassign(messageId: ChatMessageId, owner: MemberRef, actor: MemberRef): Promise<ReassignResult>',
-        description: 'Reassign from a projected envelope card: send `handoff` on the bus as the human actor and change the linked task owner.',
-        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'owner', description: 'new owner.' }, { name: 'actor', description: 'human actor passed to the bus.' }],
-        returns: 'the bus send receipt, thread, and task id when a task ref exists.',
-        throws: ['SpaceChatError `actor-not-human` when `actor` is not a human.', 'SpaceChatError `not-projection` when the message has no envelope.', 'SpaceChatError `task-store-required` when a task ref exists and no store is mounted.', 'SpaceChatError `task-owner-seam` when the new owner is a human principal.'],
+        description: 'Reassign from a projected envelope card: send `handoff` on the bus as the human actor and change the linked task owner. The task write follows the send; when it fails the handoff stays sent and the result reports `taskWrite: \'failed\'` with a typed `taskError`. The task write outcome is unknown; inspect the owner before retrying.',
+        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'owner', description: 'new owner.' }, { name: 'actor', description: 'human actor passed to the bus. Must be a member of the message\'s channel.' }],
+        returns: 'the bus send receipt, thread, task id when a task ref exists, and the task write outcome.',
+        throws: ['SpaceChatError `actor-not-human` when `actor` is not a human.', 'SpaceChatError `not-member` when `actor` is not in the channel.', 'SpaceChatError `not-projection` when the message has no envelope.', 'SpaceChatError `task-store-required` when a task ref exists and no store is mounted.', 'SpaceChatError `task-owner-seam` when the new owner is a human principal.'],
       },
       {
         signature: 'freeze(messageId: ChatMessageId, reason: string, actor: MemberRef): Promise<BusThread>',
         description: 'Freeze the bus thread of a projected envelope card.',
-        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'reason', description: 'freeze reason stored on the thread.' }, { name: 'actor', description: 'human actor passed to the bus.' }],
+        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'reason', description: 'freeze reason stored on the thread.' }, { name: 'actor', description: 'human actor passed to the bus. Must be a member of the message\'s channel.' }],
         returns: 'the frozen thread.',
+        throws: ['SpaceChatError `not-member` when `actor` is not in the channel.'],
       },
       {
         signature: 'escalate(messageId: ChatMessageId, actor: MemberRef): Promise<SendReceipt>',
         description: 'Send an `escalate` envelope on the bus thread of a projected envelope card.',
-        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'actor', description: 'human actor passed to the bus.' }],
+        parameters: [{ name: 'messageId', description: 'projected chat message with `envelopeId`.' }, { name: 'actor', description: 'human actor passed to the bus. Must be a member of the message\'s channel.' }],
         returns: 'the bus send receipt.',
+        throws: ['SpaceChatError `not-member` when `actor` is not in the channel.'],
       },
       {
         signature: 'projectEnvelope(envelope: BusEnvelope): Promise<void>',
@@ -9105,8 +9184,44 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BrowserUseProviderName = Branded<\'BrowserUseProviderName\'>;',
   },
   {
+    name: 'BudgetAccount',
+    declaration: 'export interface BudgetAccount {\n    readonly id: BudgetAccountId;\n    readonly owner: BudgetOwner;\n    readonly daily: number;\n    readonly monthly: number;\n    readonly breakerRate: number;\n}',
+  },
+  {
+    name: 'BudgetAccountId',
+    declaration: 'export type BudgetAccountId = Branded<\'BudgetAccountId\'>;',
+  },
+  {
+    name: 'BudgetAccountInput',
+    declaration: 'export interface BudgetAccountInput {\n    readonly id: BudgetAccountId;\n    readonly owner: BudgetOwner;\n    readonly daily: number;\n    readonly monthly: number;\n    readonly breakerRate: number;\n}',
+  },
+  {
+    name: 'BudgetAttribution',
+    declaration: 'export interface BudgetAttribution {\n    circleOf(residentId: ResidentId): string | undefined;\n    projectOf(sessionId: SessionId, turn: number): string | undefined;\n}',
+  },
+  {
+    name: 'BudgetEntry',
+    declaration: 'export interface BudgetEntry {\n    readonly accountId: BudgetAccountId;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n    readonly sessionId: SessionId;\n    readonly reason: BudgetEntryReason;\n}',
+  },
+  {
+    name: 'BudgetEntryReason',
+    declaration: 'export type BudgetEntryReason = \'model-usage\' | \'human-reset\';',
+  },
+  {
+    name: 'BudgetLimitState',
+    declaration: 'export interface BudgetLimitState {\n    readonly tripped: boolean;\n    readonly windowSpendMicros: number;\n    readonly dailySpendMicros: number;\n    readonly monthlySpendMicros: number;\n    readonly dailyExceeded: boolean;\n    readonly monthlyExceeded: boolean;\n}',
+  },
+  {
+    name: 'BudgetOwner',
+    declaration: 'export type BudgetOwner = {\n    readonly kind: \'resident\';\n    readonly ref: string;\n} | {\n    readonly kind: \'circle\';\n    readonly ref: string;\n} | {\n    readonly kind: \'project\';\n    readonly ref: string;\n} | {\n    readonly kind: \'global\';\n    readonly ref: string;\n};',
+  },
+  {
     name: 'BudgetPolicy',
     declaration: 'export interface BudgetPolicy {\n    readonly dailyTokenLimit?: number | undefined;\n    readonly dailyCostLimitUsd?: number | undefined;\n}',
+  },
+  {
+    name: 'BudgetUsage',
+    declaration: 'export interface BudgetUsage {\n    readonly residentId: ResidentId;\n    readonly sessionId: SessionId;\n    readonly turn: number;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n}',
   },
   {
     name: 'BundleInfo',
@@ -9261,12 +9376,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ChatChannel {\n    readonly id: ChannelId;\n    readonly scope: ChannelScope;\n    readonly members: readonly MemberRef[];\n    readonly projectionOf?: CircleId | undefined;\n}',
   },
   {
+    name: 'ChatDelivered',
+    declaration: 'export interface ChatDelivered {\n    readonly status: \'delivered\';\n    readonly resident: ResidentId;\n    readonly mode: ChatDeliveryMode;\n    readonly via: \'direct\' | \'duty\';\n    readonly sessionId: string;\n}',
+  },
+  {
     name: 'ChatDelivery',
-    declaration: 'export interface ChatDelivery {\n    readonly resident: ResidentId;\n    readonly mode: ChatDeliveryMode;\n    readonly sessionId: string;\n}',
+    declaration: 'export type ChatDelivery = ChatDelivered | ChatSkipped | ChatFailed;',
   },
   {
     name: 'ChatDeliveryMode',
-    declaration: 'export type ChatDeliveryMode = \'steer\' | \'followup\';',
+    declaration: 'export type ChatDeliveryMode = \'steer\' | \'followup\' | \'activated\' | \'coalesced\';',
+  },
+  {
+    name: 'ChatFailed',
+    declaration: 'export interface ChatFailed {\n    readonly status: \'failed\';\n    readonly resident: ResidentId;\n    readonly phase: ChatFailurePhase;\n    readonly outcome: \'not-delivered\' | \'unknown\';\n    readonly message: string;\n    readonly error: SpaceChatError;\n}',
+  },
+  {
+    name: 'ChatFailurePhase',
+    declaration: 'export type ChatFailurePhase = \'admission\' | \'open-thread\' | \'deliver\';',
   },
   {
     name: 'ChatMessage',
@@ -9279,6 +9406,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ChatRef',
     declaration: 'export interface ChatRef {\n    readonly kind: (typeof CHAT_REF_KINDS)[number];\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ChatSkipped',
+    declaration: 'export interface ChatSkipped {\n    readonly status: \'skipped\';\n    readonly resident: ResidentId;\n    readonly reason: ChatSkipReason;\n    readonly detail?: string | undefined;\n}',
+  },
+  {
+    name: 'ChatSkipReason',
+    declaration: 'export type ChatSkipReason = DropReason | \'deferred\' | \'duties-unavailable\';',
   },
   {
     name: 'ChatTask',
@@ -9510,7 +9645,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConvertToTaskResult',
-    declaration: 'export interface ConvertToTaskResult {\n    readonly task: ChatTask;\n    readonly message: ChatMessage;\n}',
+    declaration: 'export interface ConvertToTaskResult {\n    readonly task: ChatTask;\n    readonly message: ChatMessage;\n    readonly backlink: \'written\' | \'existing\' | \'failed\';\n}',
   },
   {
     name: 'CordisDynamicPackageId',
@@ -11902,7 +12037,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ReassignResult',
-    declaration: 'export interface ReassignResult {\n    readonly receipt: SendReceipt;\n    readonly thread: BusThread;\n    readonly taskId: string | undefined;\n}',
+    declaration: 'export interface ReassignResult {\n    readonly receipt: SendReceipt;\n    readonly thread: BusThread;\n    readonly taskId: string | undefined;\n    readonly taskWrite: \'not-linked\' | \'assigned\' | \'failed\';\n    readonly taskError?: SpaceChatError | undefined;\n}',
   },
   {
     name: 'RecallQuery',
@@ -13175,6 +13310,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SpaceBodyValue',
     declaration: 'export type SpaceBodyValue = {\n    readonly kind: \'text\';\n    readonly text: string;\n    readonly mediaType: string;\n} | {\n    readonly kind: \'bytes\';\n    readonly mediaType: string;\n    readonly data: string;\n    readonly preview?: {\n        readonly mediaType: string;\n        readonly data: string;\n    };\n    readonly previewError?: string;\n} | {\n    readonly kind: \'unavailable\';\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'SpaceChatError',
+    declaration: 'export class SpaceChatError extends Error {\n    readonly code: SpaceChatErrorCode;\n    constructor(code: SpaceChatErrorCode, message: string, options?: ErrorOptions);\n}',
+  },
+  {
+    name: 'SpaceChatErrorCode',
+    declaration: 'export type SpaceChatErrorCode = (typeof SPACE_CHAT_ERROR_CODES)[number];',
   },
   {
     name: 'SpaceCommentRequest',

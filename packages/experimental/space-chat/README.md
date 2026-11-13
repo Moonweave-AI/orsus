@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-People and residents post in channels on a space, list, project, DM, or group. A mention or a covered `respond` duty delivers the post as a `user/message` with source kind `chat`. Circle bus envelopes appear as cards; reassign, freeze, and escalate call the bus with the human actor. Convert a message into a Space task that keeps a backlink.
+People and residents post in channels on a space, list, project, DM, or group. Mentions and covered `respond` duties target residents for delivery; duty admission controls delivery when mounted. Circle bus envelopes appear as cards; reassign, freeze, and escalate call the bus with the human actor. Convert a message into a Space task that keeps a backlink.
 
 ## Table of Contents
 
@@ -38,12 +38,12 @@ The package has no config fields.
 | Method | Purpose |
 |---|---|
 | `createChannel({ scope, members, projectionOf? })` | Stores a channel. `scope.kind` is `space`, `list`, `project`, `dm`, or `group`. |
-| `channel(channelId)` | Reads one channel, or `undefined`. |
-| `channels()` | Lists stored channels. |
-| `postMessage(author, { channelId, content, refs? })` | Stores a message, builds a `TriggerEvent` of kind `chat`, and delivers mentioned or duty-covered residents. |
-| `messages(channelId)` | Lists messages in a channel, oldest first. |
-| `convertToTask(messageId, actor, spaceId, title?)` | Creates a Space task whose body includes `chat_message:<id>` and records a task ref. |
-| `reassign(messageId, owner, actor)` | Sends `handoff` on the mirrored thread and changes the linked agent task owner. |
+| `channel(channelId, actor)` | Reads one channel, or `undefined` when it is unknown or `actor` is not a member. |
+| `channels(actor)` | Lists the channels `actor` belongs to. |
+| `postMessage(author, { channelId, content, refs? })` | Stores a message, then delivers to mentioned or duty-covered residents. Returns one delivery result per resident and never throws after the message is stored. |
+| `messages(channelId, actor)` | Lists messages in a channel, oldest first. `actor` must be a member. |
+| `convertToTask(messageId, actor, spaceId, title?)` | Creates a Space task whose body includes `chat_message:<id>` and records a task ref. `actor` must be a channel member and `spaceId` the channel's space. A message that already has a task returns it. |
+| `reassign(messageId, owner, actor)` | Sends `handoff` on the mirrored thread and changes the linked agent task owner. Reports `taskWrite: 'failed'` when the send succeeded but the task write did not. |
 | `freeze(messageId, reason, actor)` | Freezes the mirrored bus thread. |
 | `escalate(messageId, actor)` | Sends `escalate` on the mirrored thread. |
 | `projectEnvelope(envelope)` | Mirrors a stored envelope into projecting channels. The plugin registers this on `agentBus.onEnvelope`. |
@@ -54,11 +54,11 @@ The package has no config fields.
 
 Domains `chat_channel` and `chat_message` are separate. A transaction never writes both. A channel stores `id`, `scope`, `members`, and optional `projectionOf`. A message stores `id`, `channelId`, `author`, `content`, `refs`, optional `envelopeId`, `createdAt`, and optional `editedAt`.
 
-`postMessage` requires the author to be a channel member. Mentions use `@agent:<residentId>`. A resident whose charter has a `respond` duty with a `chat` trigger matching `channelId`, `ref`, or `scopeKind` plus `scopeRef` is also a target. The author is skipped. The service then calls `ctx.duties.deliver` when duties are mounted, and always opens topic `chat:` plus the channel id for each target. A running agent receives `steer`; an idle agent receives `followup`. The message source is `chat` with `messageId`, `channelId`, and `author`.
+`postMessage` requires the author to be a channel member, and that verified `author` is the only identity stored: nothing in the request can set it. A `task` ref in the request is rejected; only `convertToTask` writes one. Mentions use `@agent:<residentId>`. A resident whose charter has a `respond` duty with a `chat` trigger matching `channelId`, `ref`, or `scopeKind` plus `scopeRef` is also a target. The author is skipped. Each target gets exactly one delivery path. With `ctx.duties` mounted, each target goes through duty admission as its own `chat` event, and the resident receives the message only when admission is `activated` or `coalesced`; the duty pipeline writes that delivery. A `dropped` (paused, capped, no route) or `deferred` target is skipped. Mentions with `no-route` are also skipped. Without `ctx.duties`, direct mentions are delivered, while residents targeted only by a respond duty are skipped with `duties-unavailable` because admission cannot run. The direct message opens topic `chat:` plus the channel id; a running agent receives `steer`, an idle agent `followup`, with source `chat` and `messageId`, `channelId`, and `author`. The result lists one entry per target: `delivered`, `skipped` with a reason, or `failed` with a typed `SpaceChatError` preserving its cause, its phase and whether the outcome is `not-delivered` or `unknown` (a retry can duplicate). Failures are also logged; a logging failure cannot prevent returning the structured result. Target discovery runs before storage, so its failure leaves no message.
 
-A channel with `projectionOf` mirrors a bus envelope when every thread participant is a channel member. Card actions require a human actor and a message with `envelopeId`. `reassign` sends `handoff`. When the card or envelope names a task, the service also calls `ChatTaskStore.assignTask` for an agent owner. A human owner fails with `task-owner-seam`. The write is `ctx.spaceRegistry.saveTask(pageId, expectedRevision, { ownerPrincipalId })`.
+A channel with `projectionOf` mirrors a bus envelope when every thread participant is a channel member. Projection is best-effort: it runs after the envelope is stored, a failure is logged and does not undo the envelope, and the chat row id is derived from the channel and envelope so a repeat cannot duplicate it. Reads and card actions require the actor to be a channel member, and card actions also require a human actor and a message with `envelopeId`. `reassign` checks the task store and owner, then sends `handoff`. When the card or envelope names a task, the service then calls `ChatTaskStore.assignTask` for an agent owner. A failed task write cannot undo the sent handoff, so the result reports `taskWrite: 'failed'` with a typed `taskError` (`task-write-failed`) preserving the cause. The task owner write may have taken effect before failing; inspect the task before retrying. A human owner fails with `task-owner-seam` before anything is sent. The write is `ctx.spaceRegistry.saveTask(pageId, expectedRevision, { ownerPrincipalId })`.
 
-`convertToTask` uses `ctx.spaceRegistry` when no `taskStore` option is passed. The default adapter creates a `kind: task` page and writes `assigneeAgentId` for an agent owner.
+`convertToTask` uses `ctx.spaceRegistry` when no `taskStore` option is passed. It requires a channel with scope `space` whose `ref` equals `spaceId` (`space-mismatch` otherwise), so other scope kinds cannot convert. Concurrent calls for one message share one task; later calls return its existing task reference. If the task is created but the backlink write fails, the result has `backlink: 'failed'` and the task id. That result is retained for later calls during this service lifetime to prevent duplicate tasks; after restart, a missing backlink requires reconciliation before retrying. The default adapter creates a `kind: task` page and writes `assigneeAgentId` for an agent owner.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -98,7 +98,7 @@ Delivery appends one message after the thread's existing history. It does not re
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Duty framing.** `duties.deliver` records admission. This package also writes the `chat` source message. When duty admission activates the same resident, that pipeline still frames a `duty-trigger` message. Changing duty execution requires editing the duty package.
+- **Duty framing.** With `ctx.duties` mounted, an admitted resident receives the duty pipeline's `duty-trigger` message with the raw chat text, not the `chat` frame or source. Only direct mentions without duties use the `chat` frame.
 - **Circle membership.** Projection tests channel `members`, not a live org circle roster. `projectionOf` names the circle the channel represents.
 - **Human task owner.** Card reassignment updates the bus thread for any owner. A human owner is `ctx.spaceRegistry.saveTask(pageId, expectedRevision, { ownerPrincipalId })`. This package calls `ctx.spaceRegistry.updatePage(pageId, { assigneeAgentId })` for agent owners only.
 - **Task create.** The RPC writes a Space task page through `createPage`. It does not edit project-graph.

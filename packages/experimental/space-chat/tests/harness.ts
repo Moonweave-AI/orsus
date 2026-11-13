@@ -6,7 +6,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-experimental-agent-bus'
 import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
+import type { AdmissionDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import {
   DutyId, ResidentId, TopicKey, type Charter, type DutySpec, type MemberRef, type ResidentView,
@@ -29,6 +29,12 @@ export interface ChatHarness {
   running: Set<string>
   tasks: { id: string; title: string; body: string; owner?: MemberRef | undefined }[]
   dutyEvents: TriggerEvent[]
+  /** Duty admission stub. Defaults to a `no-route` drop. Replace `current` per test. */
+  admit: { current: (event: TriggerEvent) => Promise<AdmissionDecision> }
+  /** Resident ids the duty stub reports as paused. */
+  paused: Set<string>
+  /** Errors the resident stub throws on the next open or delivery. */
+  failures: { openThread?: Error; deliver?: unknown; assign?: Error }
   residents: Map<string, ResidentView>
 }
 
@@ -51,17 +57,25 @@ export async function setup(options: {
   const steered: UserMessage[] = []
   const followups: UserMessage[] = []
   const running = new Set<string>()
+  const failures: ChatHarness['failures'] = {}
   const residents = new Map<string, ResidentView>()
   residents.set(agentA.resident, view(agentA.resident, 'Ada', []))
   residents.set(agentB.resident, view(agentB.resident, 'Bea', []))
   const residentService = {
     openThread: (id: ResidentId, _topic: ReturnType<typeof TopicKey>) => {
+      if (failures.openThread !== undefined) return Promise.reject(failures.openThread)
       const status = running.has(id) ? 'running' as const : 'idle' as const
       return Promise.resolve({
         id: SessionId(`sess-${id}`),
         status,
-        steer: (message: UserMessage) => { steered.push(message) },
-        followup: (message: UserMessage) => { followups.push(message) },
+        steer: (message: UserMessage) => {
+          if (failures.deliver !== undefined) throw failures.deliver
+          steered.push(message)
+        },
+        followup: (message: UserMessage) => {
+          if (failures.deliver !== undefined) throw failures.deliver
+          followups.push(message)
+        },
       } as Partial<Agent> as Agent)
     },
     list: () => [...residents.values()],
@@ -99,6 +113,7 @@ export async function setup(options: {
         return Promise.resolve({ id })
       },
       assignTask: (taskId, owner) => {
+        if (failures.assign !== undefined) return Promise.reject(failures.assign)
         const task = tasks.find(item => item.id === taskId)
         if (task !== undefined) task.owner = owner
         return Promise.resolve()
@@ -106,18 +121,23 @@ export async function setup(options: {
     }
   }
   const dutyEvents: TriggerEvent[] = []
+  const admit: ChatHarness['admit'] = {
+    current: event => Promise.resolve({ decision: 'dropped', eventId: event.id, reason: 'no-route' }),
+  }
+  const paused = new Set<string>()
   if (options.duties === true) {
     ctx.provide('duties', {
       deliver: (event) => {
         dutyEvents.push(event)
-        return Promise.resolve({ decision: 'dropped', eventId: event.id, reason: 'no-route' })
+        return admit.current(event)
       },
+      isPaused: (id: ResidentId) => paused.has(id),
     } as Partial<DutyService> as DutyService)
   }
   await ctx.plugin(createSpaceChatPlugin({ clock, createId, ...(taskStore === undefined ? {} : { taskStore }) }), Config({}))
   return {
     ctx, clock, chat: ctx.spaceChat, bus: ctx.agentBus,
-    agentA, agentB, human, steered, followups, running, tasks, dutyEvents, residents,
+    agentA, agentB, human, steered, followups, running, tasks, dutyEvents, residents, admit, paused, failures,
   }
 }
 

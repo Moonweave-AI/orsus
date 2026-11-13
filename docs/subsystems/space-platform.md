@@ -53,58 +53,78 @@ createChannel(request: CreateChannelRequest): Promise<ChatChannel>
 /**
  * Read one channel.
  * @param channelId - channel to read.
- * @returns the channel, or `undefined` when none has that id.
+ * @param actor - verified caller. Only channel members can read.
+ * @returns the channel, or `undefined` when none has that id or `actor` is not a member.
  */
-channel(channelId: ChannelId): ChatChannel | undefined
+channel(channelId: ChannelId, actor: MemberRef): ChatChannel | undefined
 
 /**
- * List stored channels, newest id last.
- * @returns every channel.
+ * List the channels `actor` belongs to, by id.
+ * @param actor - verified caller.
+ * @returns channels where `actor` is a member.
  */
-channels(): readonly ChatChannel[]
+channels(actor: MemberRef): readonly ChatChannel[]
 
 /**
- * Store a message, deliver TriggerEvent kind `chat` to mentioned residents and
- * residents whose `respond` duty covers the channel, and return the event.
- * @param author - member who posted.
- * @param request - channel, content, and optional refs.
- * @returns the stored message, the TriggerEvent, and resident deliveries.
+ * Store a message, then deliver to mentioned residents and residents whose `respond` duty covers
+ * the channel. The message is stored before any delivery, and delivery never throws: each target's
+ * outcome is in `deliveries`.
+ *
+ * With `ctx.duties` mounted, each target goes through duty admission as its own `chat`
+ * TriggerEvent and receives the message only when admitted (the duty pipeline writes that
+ * delivery; this package writes none). Every dropped or deferred target is skipped, including
+ * mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message;
+ * duty-only targets are skipped with `duties-unavailable` because admission cannot run.
+ * @param author - verified caller. Stored as the author and the only identity trusted: nothing in
+ *   `request` can set or override it. Must be a channel member.
+ * @param request - channel, content, and optional refs. `task` refs are written only by `convertToTask`.
+ * @returns the stored message, the aggregate TriggerEvent, and per-resident results.
  * @throws SpaceChatError `channel-not-found` when the channel is unknown.
  * @throws SpaceChatError `not-member` when the author is not in the channel.
  * @throws SpaceChatError `content-invalid` when content is blank.
- * @throws SpaceChatError `refs-invalid` when a reference id is blank.
+ * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` ref is supplied.
  */
 postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
 
 /**
  * List messages in a channel, oldest first.
  * @param channelId - channel to read.
+ * @param actor - verified caller. Must be a channel member.
  * @returns stored messages.
+ * @throws SpaceChatError `channel-not-found` when the channel is unknown.
+ * @throws SpaceChatError `not-member` when `actor` is not in the channel.
  */
-messages(channelId: ChannelId): readonly ChatMessage[]
+messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[]
 
 /**
- * Create a task with a backlink to the message. This is the RPC entry.
+ * Create a task with a backlink to the message. This is the RPC entry. A message that already
+ * has a task ref returns that task without creating another. If its backlink write fails, the
+ * result is retained until this service stops; after restart, reconcile the task before retrying.
  * @param messageId - message to convert.
- * @param actor - human who commanded the conversion.
- * @param spaceId - Space that owns the new task page.
+ * @param actor - human who commanded the conversion. Must be a member of the message's channel.
+ * @param spaceId - Space that owns the new task page. Must equal the channel's space scope.
  * @param title - task title; defaults to a prefix of the message content.
- * @returns the task and the message with a task ref.
+ * @returns the task, the message, and whether the backlink write succeeded.
  * @throws SpaceChatError `actor-not-human` when `actor` is not a human.
  * @throws SpaceChatError `task-store-required` when no task store is mounted.
  * @throws SpaceChatError `space-invalid` when `spaceId` is blank.
+ * @throws SpaceChatError `space-mismatch` when the channel scope is not `space` with `ref` equal to `spaceId`.
  * @throws SpaceChatError `message-not-found` when the message is unknown.
+ * @throws SpaceChatError `not-member` when `actor` is not in the channel.
  */
 convertToTask(messageId: ChatMessageId, actor: MemberRef, spaceId: string, title?: string): Promise<ConvertToTaskResult>
 
 /**
  * Reassign from a projected envelope card: send `handoff` on the bus as the
- * human actor and change the linked task owner.
+ * human actor and change the linked task owner. The task write follows the send; when it fails the
+ * handoff stays sent and the result reports `taskWrite: 'failed'` with a typed `taskError`.
+ * The task write outcome is unknown; inspect the owner before retrying.
  * @param messageId - projected chat message with `envelopeId`.
  * @param owner - new owner.
- * @param actor - human actor passed to the bus.
- * @returns the bus send receipt, thread, and task id when a task ref exists.
+ * @param actor - human actor passed to the bus. Must be a member of the message's channel.
+ * @returns the bus send receipt, thread, task id when a task ref exists, and the task write outcome.
  * @throws SpaceChatError `actor-not-human` when `actor` is not a human.
+ * @throws SpaceChatError `not-member` when `actor` is not in the channel.
  * @throws SpaceChatError `not-projection` when the message has no envelope.
  * @throws SpaceChatError `task-store-required` when a task ref exists and no store is mounted.
  * @throws SpaceChatError `task-owner-seam` when the new owner is a human principal.
@@ -115,16 +135,18 @@ reassign(messageId: ChatMessageId, owner: MemberRef, actor: MemberRef): Promise<
  * Freeze the bus thread of a projected envelope card.
  * @param messageId - projected chat message with `envelopeId`.
  * @param reason - freeze reason stored on the thread.
- * @param actor - human actor passed to the bus.
+ * @param actor - human actor passed to the bus. Must be a member of the message's channel.
  * @returns the frozen thread.
+ * @throws SpaceChatError `not-member` when `actor` is not in the channel.
  */
 freeze(messageId: ChatMessageId, reason: string, actor: MemberRef): Promise<BusThread>
 
 /**
  * Send an `escalate` envelope on the bus thread of a projected envelope card.
  * @param messageId - projected chat message with `envelopeId`.
- * @param actor - human actor passed to the bus.
+ * @param actor - human actor passed to the bus. Must be a member of the message's channel.
  * @returns the bus send receipt.
+ * @throws SpaceChatError `not-member` when `actor` is not in the channel.
  */
 escalate(messageId: ChatMessageId, actor: MemberRef): Promise<SendReceipt>
 

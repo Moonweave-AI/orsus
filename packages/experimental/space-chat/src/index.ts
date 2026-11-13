@@ -134,6 +134,7 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     options.createId ?? randomUUID,
     taskStore,
     ctx.get('duties'),
+    (error) => { ctx.logger.error(error) },
   )
   ctx.effect(function* () {
     yield () => channels.close()
