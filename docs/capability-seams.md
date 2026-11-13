@@ -341,6 +341,8 @@ flowchart LR
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
   pkg_experimental_org["experimental-org"]
   svc_org["ctx.org<br/>Organization registry"]
+  pkg_experimental_rituals["experimental-rituals"]
+  svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -432,6 +434,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residentToolPolicy
   pkg_experimental_resident --> svc_residentTriage
   pkg_experimental_resident --> svc_residents
+  pkg_experimental_rituals --> svc_rituals
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
@@ -851,6 +854,7 @@ flowchart LR
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps. |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | - | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
+| `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |
 | `ctx.autonomy` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body. |
 | `ctx.residentToolPolicy` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-autonomy`](../packages/experimental/autonomy) | - | Holds the single body-time authorization delegate and denies bound resident calls while none is installed. |

@@ -1084,6 +1084,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox.',
   },
   {
+    key: 'rituals',
+    pkg: 'experimental-rituals',
+    title: 'Ritual scheduling service',
+    mode: 'core',
+    note: 'Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox.',
+  },
+  {
     key: 'spaceMemberSearch',
     pkg: 'experimental-space-peer-auth',
     title: 'Space member search',

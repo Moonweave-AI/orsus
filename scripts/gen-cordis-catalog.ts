@@ -164,6 +164,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   watchdog: 'watchdog.md',
   humanInbox: 'approval.md',
   org: 'org.md',
+  rituals: 'org.md',
   spaceRegistry: 'workspace.md',
   dataTree: 'workspace.md',
   nativeProjectRuns: 'workspace.md',
@@ -1293,6 +1294,18 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  Ritual: 'ritual records are owned by packages/experimental/rituals/README.md',
+  NewRitual: 'ritual creation fields are owned by packages/experimental/rituals/README.md',
+  NewRitualItem: 'ritual item creation fields are owned by packages/experimental/rituals/README.md',
+  ParkedDecision: 'parked decision records are owned by packages/experimental/rituals/README.md',
+  PreReadProvider: 'pre-read providers are owned by packages/experimental/rituals/README.md',
+  RitualActionSink: 'ritual action sinks are owned by packages/experimental/rituals/README.md',
+  RitualId: 'ritual identifiers are owned by packages/experimental/rituals/README.md',
+  RitualKind: 'ritual kinds are owned by packages/experimental/rituals/README.md',
+  RitualRun: 'ritual run records are owned by packages/experimental/rituals/README.md',
+  RitualRunId: 'ritual run identifiers are owned by packages/experimental/rituals/README.md',
+  RitualTemplate: 'ritual templates are owned by packages/experimental/rituals/README.md',
+  TemplateOptions: 'template creation options are owned by packages/experimental/rituals/README.md',
   BudgetAccount: 'account fields are owned by packages/experimental/budget/README.md',
   BudgetAccountId: 'account identifiers are owned by packages/experimental/budget/README.md',
   BudgetAccountInput: 'account creation fields are owned by packages/experimental/budget/README.md',

@@ -174,4 +174,183 @@ decision(id: DecisionRecordId): DecisionRecord | undefined
 Types: [CircleId](agent-bus.zh.md) · [MemberRef](resident.zh.md)
 
 Source: [`packages/experimental/org/src/types.ts`](../../packages/experimental/org/src/types.ts)
+
+<a id="ctxrituals--ritualservice"></a>
+
+### `ctx.rituals` — `RitualService`
+
+Ritual engine. The provider stores definitions, runs, and parked decisions in one domain, schedules occurrences on the configured clock, and delivers each phase through duty admission and the human inbox.
+
+```ts cordis-catalog
+/**
+ * Kind templates in {@link RITUAL_KINDS} order, with configured schedule overrides applied.
+ * @returns one template per kind.
+ */
+templates(): readonly RitualTemplate[]
+
+/**
+ * Read the template of one kind.
+ * @param kind - ritual kind.
+ * @returns the template.
+ */
+template(kind: RitualKind): RitualTemplate
+
+/**
+ * Store a ritual and schedule its next occurrence.
+ * @param input - ritual fields.
+ * @returns the stored ritual.
+ * @throws RitualInvalid when a field breaks its rule or a participant resident does not exist.
+ * @throws RitualCircleNotFound when `circleId` names no circle.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+define(input: NewRitual): Promise<Ritual>
+
+/**
+ * Store a ritual built from its kind's template.
+ * @param kind - ritual kind.
+ * @param options - circle, members, and optional replacements for the template fields.
+ * @returns the stored ritual.
+ * @throws RitualInvalid when the members cannot be resolved or a field breaks its rule.
+ * @throws RitualCircleNotFound when `circleId` names no circle.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+defineFromTemplate(kind: RitualKind, options?: TemplateOptions): Promise<Ritual>
+
+/**
+ * Read one ritual.
+ * @param id - ritual id.
+ * @returns the ritual, or `undefined` when none has that id.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+ritual(id: RitualId): Ritual | undefined
+
+/**
+ * Read rituals in definition order.
+ * @param circleId - read only this circle's rituals.
+ * @returns the stored rituals.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+rituals(circleId?: CircleId): readonly Ritual[]
+
+/**
+ * Enable or disable scheduling of a ritual. A disabled ritual starts only through {@link start}.
+ * @param id - ritual id.
+ * @param enabled - the new setting.
+ * @returns the stored ritual.
+ * @throws RitualNotFound when no ritual has that id.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+setEnabled(id: RitualId, enabled: boolean): Promise<Ritual>
+
+/**
+ * Delete a ritual with its parked decisions and cancel its timers. Runs stay stored.
+ * @param id - ritual id.
+ * @throws RitualNotFound when no ritual has that id.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+remove(id: RitualId): Promise<void>
+
+/**
+ * Next scheduled instant of an enabled ritual.
+ * @param id - ritual id.
+ * @returns epoch milliseconds, or `undefined` for a manual or disabled ritual.
+ * @throws RitualNotFound when no ritual has that id.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+nextOccurrence(id: RitualId): number | undefined
+
+/**
+ * Open a run now, for a war room or an extra meeting.
+ * @param id - ritual id.
+ * @param reason - why the run starts. Required and shown to recipients.
+ * @returns the new run with its first due phases delivered.
+ * @throws RitualNotFound when no ritual has that id.
+ * @throws RitualInvalid when `reason` is blank.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+start(id: RitualId, reason: string): Promise<RitualRun>
+
+/**
+ * Read one run.
+ * @param id - run id.
+ * @returns the run, or `undefined` when none has that id.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+run(id: RitualRunId): RitualRun | undefined
+
+/**
+ * Read the runs of one ritual, oldest first.
+ * @param id - ritual id.
+ * @returns the stored runs.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+runs(id: RitualId): readonly RitualRun[]
+
+/**
+ * Hold a decision for the next review of a ritual.
+ * @param id - ritual id.
+ * @param decision - decision record that is not yet accepted or rejected.
+ * @param note - why it is parked.
+ * @returns the parked decision.
+ * @throws RitualNotFound when no ritual has that id.
+ * @throws RitualInvalid when the decision does not exist, is already accepted or rejected, or `note` is blank.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+parkDecision(id: RitualId, decision: DecisionRecordId, note: string): Promise<ParkedDecision>
+
+/**
+ * Add a decision taken in a run to its decision log.
+ * @param run - run id.
+ * @param decision - decision record.
+ * @param summary - one-line outcome.
+ * @returns the run.
+ * @throws RitualRunNotFound when no run has that id.
+ * @throws RitualRunClosed when the run is closed.
+ * @throws RitualInvalid when the decision does not exist or `summary` is blank.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+logDecision(run: RitualRunId, decision: DecisionRecordId, summary: string): Promise<RitualRun>
+
+/**
+ * Route an item through the registered action sink and store it on the run.
+ * @param run - run id.
+ * @param item - the blocker or action item.
+ * @returns the run.
+ * @throws RitualRunNotFound when no run has that id.
+ * @throws RitualRunClosed when the run is closed.
+ * @throws RitualInvalid when the item breaks its rule.
+ * @throws RitualNoActionSink when no sink is registered.
+ * @throws RitualActionFailed when the sink rejects the item. Nothing is stored.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+recordItem(run: RitualRunId, item: NewRitualItem): Promise<RitualRun>
+
+/**
+ * Close a run so that it accepts no further decisions or items.
+ * @param run - run id.
+ * @returns the run.
+ * @throws RitualRunNotFound when no run has that id.
+ * @throws RitualClosed when the engine is shutting down.
+ */
+closeRun(run: RitualRunId): Promise<RitualRun>
+
+/**
+ * Register a pre-read provider for weekly and monthly reviews.
+ * @param provider - section provider.
+ * @returns disposer that unregisters it.
+ */
+registerPreRead(provider: PreReadProvider): () => void
+
+/**
+ * Register the sink that turns items into tasks or charter proposals. One sink at a time.
+ * @param sink - the sink.
+ * @returns disposer that unregisters it.
+ * @throws RitualInvalid when a sink is already registered.
+ */
+registerActionSink(sink: RitualActionSink): () => void
+```
+
+Types: [CircleId](agent-bus.zh.md)
+
+Source: [`packages/experimental/rituals/src/types.ts`](../../packages/experimental/rituals/src/types.ts)
 <!-- END GENERATED cordis-surface -->
