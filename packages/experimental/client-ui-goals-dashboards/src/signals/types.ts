@@ -77,7 +77,7 @@ export interface SignalsListRequest {
 export interface SignalsRadarView {
   /** Stories ordered by relevance, then most recent activity. */
   readonly stories: readonly SignalsStoryView[]
-  /** Stories of the window that the viewer may not see: message-derived or of unknown provenance. */
+  /** Stories of the window that the viewer may not see: message-derived or with no recorded source. */
   readonly withheld: number
   /** True when more stories matched than `storyLimit` returned. */
   readonly truncated: boolean
