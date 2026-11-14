@@ -208,7 +208,7 @@ it('withdraws the member access projection on a Host permission notification and
   onTestFinished(stop)
   await host.space.removeMember(space.id, 'owner', member.principalId)
   expect(current.signal?.aborted).toBe(true)
-  expect(access.getSnapshot().signal?.aborted).toBe(false)
+  expect(access.getSnapshot().signal).toBeUndefined()
   expect(access.getSnapshot().revision).toBe(current.revision + 1)
   lease.abort()
   expect(access.getSnapshot().signal).toBeUndefined()
@@ -236,4 +236,28 @@ it('ends the verified member lease when the Host no longer lists the active Spac
   expect(active.signal?.aborted).toBe(true)
   expect(access.getSnapshot().signal).toBeUndefined()
   expect(store.getSnapshot().actorId).toBeNull()
+})
+
+it('holds new authorization until a fresh Space snapshot validates the bound member', async () => {
+  const host = await api()
+  onTestFinished(host.dispose)
+  const space = await host.space.createSpace('Permission refresh')
+  await host.space.inviteMember(space.id, 'owner', 'Reader', 'member', 'lease-fixture-password')
+  const lease = new AbortController()
+  const store = new SpaceScreenStore(host.api, {
+    binding: () => ({ bind: async () => ({ signal: lease.signal, search: async () => new Set() }) }),
+    bindingFailureMessage: () => 'Sign in again',
+  })
+  const access = createSpaceMemberAccess(store)
+  onTestFinished(access.dispose)
+  await store.refresh()
+  await store.login('Reader', 'lease-fixture-password')
+  const active = access.getSnapshot().signal
+  store.invalidateReferenceAccess('member-role')
+  expect(active?.aborted).toBe(true)
+  expect(access.getSnapshot().signal).toBeUndefined()
+  await store.refresh()
+  expect(access.getSnapshot().signal?.aborted).toBe(false)
+  expect(access.getSnapshot().signal).not.toBe(active)
+  expect(lease.signal.aborted).toBe(false)
 })

@@ -64,6 +64,7 @@ describe('Space peer Client authentication', () => {
       async () => ({ ok: false, error: new Error('member search refused') }),
     )
     const unmount = vi.fn(async () => {})
+    ctx.provide('remote.spaceMemberSearch', { search })
     ctx.provide('remote', {
       $mount: async (value: typeof contribution) => { expect(value).toBe(contribution); return unmount },
       spaceMemberSearch: { search },
@@ -112,9 +113,11 @@ describe('Space peer Client authentication', () => {
     const { transport, released } = fixture(1000)
     const { ctx, connection } = clientRoot({ fetch: transport })
     const result = Promise.withResolvers<{ ok: true; value: { pageIds: string[] } }>()
+    const search = { search: () => result.promise }
+    ctx.provide('remote.spaceMemberSearch', search)
     ctx.provide('remote', {
       $mount: async () => () => {},
-      spaceMemberSearch: { search: () => result.promise },
+      spaceMemberSearch: search,
     })
     await ctx.plugin({ inject, apply }).await()
     connection.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {

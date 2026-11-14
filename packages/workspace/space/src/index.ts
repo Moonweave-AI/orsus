@@ -6568,8 +6568,8 @@ export default class SpaceRegistry extends Service {
       void this.ctx.parallel('space/member-removed', { spaceId, principalId }).catch((error: unknown) => {
         this.ctx.logger.error('Space membership was removed, but a revocation listener failed.', error)
       })
-      await this.note(spaceId, 'remove-member', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: 'removed' }])
       this.changed(spaceId, 'member')
+      await this.note(spaceId, 'remove-member', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: 'removed' }])
       return next
     })
   }
@@ -6588,8 +6588,8 @@ export default class SpaceRegistry extends Service {
       const current = this.requireMembers().get(`${spaceId}\0${principalId}`)
       if (current?.role === 'owner' && role !== 'owner') this.assertOwnerRemains(spaceId, principalId)
       const saved = await this.setMember(spaceId, principalId, role)
-      await this.note(spaceId, 'set-role', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: `${current?.role ?? 'none'} → ${role}` }])
       this.changed(spaceId, 'member-role')
+      await this.note(spaceId, 'set-role', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: `${current?.role ?? 'none'} → ${role}` }])
       return saved
     })
   }

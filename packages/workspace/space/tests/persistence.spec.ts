@@ -9,7 +9,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility, descriptorOf } from '@moonweaveai/dsh-storage-domain'
 import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
 import { Config, SqliteStorageBackend } from '@moonweaveai/dsh-storage-sqlite'
-import SpaceRegistry, { pageMutationRevision } from '../src/index.ts'
+import SpaceRegistry, { pageMutationRevision, resolvePeerLogin } from '../src/index.ts'
 import { spaceDomainSpec } from '../src/spec.ts'
 import { spaceBlobPath } from '../src/blob-file.ts'
 
@@ -40,7 +40,10 @@ async function boot(storageKind: 'sqlite' | 'json' = 'sqlite') {
   await ctx.plugin(SpaceRegistry)
   const registry = ctx.spaceRegistry
   const space = await registry.createSpace('Research')
-  return { ctx, registry, space, directory, backend, reopen: async (beforeOpen?: () => Promise<void> | Promise<typeof backend>) => {
+  return { ctx, registry, space, directory, backend, reopen: async (
+    beforeOpen?: () => Promise<void> | Promise<typeof backend>,
+    register?: (next: Context) => void,
+  ) => {
     await ctx.fiber.dispose()
     const restoredBackend = await beforeOpen?.() ?? backend
     const next = new Context()
@@ -51,6 +54,7 @@ async function boot(storageKind: 'sqlite' | 'json' = 'sqlite') {
     next.storage.mount('domain', reopened)
     next.provide('storageDomain', reopened)
     await next.plugin(SpaceRegistry)
+    register?.(next)
     return next.spaceRegistry
   } }
 }
@@ -3344,4 +3348,34 @@ it.each(['json', 'sqlite'] as const)('reopens explicit submitted prerequisites t
     dependencies: [{ taskId: source.page.id, requires: 'submitted' }] })
   expect(restored.snapshot(space.id).dependencies).toContainEqual(expect.objectContaining({
     fromTaskPageId: reviewer.page.id, toTaskPageId: source.page.id, requires: 'submitted' }))
+})
+
+it('announces durable member removal even if the later audit write fails', async () => {
+  const { backend, registry, space, reopen } = await boot('json')
+  const member = await registry.inviteMember(space.id, 'owner', 'Reader', 'member', 'fixture-password')
+  const login = await registry.login(space.id, member.name, 'fixture-password')
+  const auditFailure = new Error('audit unavailable')
+  const openSpace = backend.kv.open.bind(backend.kv)
+  const onOpen = vi.spyOn(backend.kv, 'open').mockImplementation(async (descriptor) => {
+    const unit = await openSpace(descriptor)
+    const update = unit.putRecord.bind(unit)
+    vi.spyOn(unit, 'putRecord').mockImplementation(async (table, key, value) => {
+      if (table === 'audits') throw auditFailure
+      await update(table, key, value)
+    })
+    return unit
+  })
+  try {
+    const observed = vi.fn()
+    const restored = await reopen(undefined, (next) => {
+      next.on('space/changed', ({ reason }) => {
+        if (reason === 'member') observed(next.spaceRegistry.listMembers(space.id).some(item => item.principalId === member.principalId))
+      })
+    })
+    await expect(restored.removeMember(space.id, 'owner', member.principalId)).rejects.toThrow(auditFailure)
+    expect(observed).toHaveBeenCalledExactlyOnceWith(false)
+    expect(restored[resolvePeerLogin](login.token)).toBeUndefined()
+  } finally {
+    onOpen.mockRestore()
+  }
 })

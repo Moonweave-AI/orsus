@@ -108,6 +108,7 @@ export class SpaceScreenStore {
   private identityGeneration = 0
   private memberSignIn: AbortController | undefined
   private memberPeerLease: SpaceMemberPeerLease | undefined
+  private memberAccessPending = true
   private projectFileNoticeSerial = 0
   private contentNavigationGeneration = 0
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
@@ -180,6 +181,8 @@ export class SpaceScreenStore {
    */
   invalidateReferenceAccess(reason: string | null): void {
     if (reason !== null && !contentReferenceAccessChanged(reason)) return
+    this.memberAccessPending = true
+    ++this.refreshGeneration
     this.replace({ ...this.screen, referenceAccessVersion: (this.screen.referenceAccessVersion ?? 0) + 1 })
   }
 
@@ -241,6 +244,7 @@ export class SpaceScreenStore {
       if (generation !== this.refreshGeneration) return
       const avatars = await this.avatarsFor(snapshot.value.agents, bindings.ok ? bindings.value.bindings : [], snapshot.value.principals)
       if (generation !== this.refreshGeneration) return
+      this.memberAccessPending = false
       this.replace({
         status: 'ready',
         referenceAccessVersion: this.screen.referenceAccessVersion ?? 0,
@@ -2101,6 +2105,7 @@ export class SpaceScreenStore {
           this.clearMemberSignIn()
           void this.refresh()
         }, { once: true })
+        this.memberAccessPending = true
         this.memberPeerLease = bound
       } catch {
         await this.failMemberSignIn(attempt, peer.bindingFailureMessage())
@@ -2119,7 +2124,7 @@ export class SpaceScreenStore {
    * @returns display keys for matching pages, empty without a bound member.
    */
   async searchMemberPages(query: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
-    return await this.memberPeerLease?.search(query, signal) ?? new Set()
+    return this.memberAccessPending ? new Set() : (await this.memberPeerLease?.search(query, signal) ?? new Set())
   }
 
   /**
@@ -2127,7 +2132,7 @@ export class SpaceScreenStore {
    * @returns the lease lifetime while the signed-in member is bound.
    */
   memberPeerSignal(): AbortSignal | undefined {
-    return this.memberPeerLease?.signal
+    return this.memberAccessPending ? undefined : this.memberPeerLease?.signal
   }
 
   /** Withdraw pending sign-in and clear any member selected through a bound connection. */

@@ -28,25 +28,33 @@ export async function mountSpacePeerAuth(ctx: Context, contribution: TypertRemot
   const owner = new AbortController()
   ctx.effect(() => () => { owner.abort() }, 'space-peer-auth: Client lifetime')
   const unmountRemote = await ctx.remote.$mount(contribution)
-  const memberPeer: SpaceMemberPeerBinding = {
-    bind: async (token, signal) => {
-      if (connection.generation.getSnapshot() === undefined) throw new SpacePeerBindError('connection-unavailable')
-      const binding = new AbortController()
-      const scope = AbortSignal.any([owner.signal, signal, binding.signal])
-      scope.throwIfAborted()
-      const stop = connection.generation.subscribe(() => { binding.abort() })
-      scope.addEventListener('abort', stop, { once: true })
-      try {
-        await bindSpacePeerUntil(connection, token, scope, binding)
-        return memberLease(ctx.remote.spaceMemberSearch, scope)
-      } catch (error: unknown) {
-        binding.abort()
-        throw error
-      }
-    },
+  const memberBinding = ctx.inject(['remote.spaceMemberSearch'], (searchCtx) => {
+    const search = searchCtx.remote.spaceMemberSearch
+    const memberPeer: SpaceMemberPeerBinding = {
+      bind: async (token, signal) => {
+        if (connection.generation.getSnapshot() === undefined) throw new SpacePeerBindError('connection-unavailable')
+        const binding = new AbortController()
+        const scope = AbortSignal.any([owner.signal, signal, binding.signal])
+        scope.throwIfAborted()
+        const stop = connection.generation.subscribe(() => { binding.abort() })
+        scope.addEventListener('abort', stop, { once: true })
+        try {
+          await bindSpacePeerUntil(connection, token, scope, binding)
+          return memberLease(search, scope)
+        } catch (error: unknown) {
+          binding.abort()
+          throw error
+        }
+      },
+    }
+    return searchCtx.provide('spaceMemberPeerBinding', memberPeer)
+  })
+  await memberBinding.await()
+  return async () => {
+    owner.abort()
+    await memberBinding.dispose()
+    await unmountRemote()
   }
-  const unprovide = ctx.provide('spaceMemberPeerBinding', memberPeer)
-  return async () => { owner.abort(); unprovide(); await unmountRemote() }
 }
 
 function memberLease(remote: Context['remote']['spaceMemberSearch'], scope: AbortSignal): SpaceMemberPeerLease {
