@@ -67,58 +67,81 @@ describe('appendHistory', () => {
 })
 
 const bad = (json: string): BindingReading => JSON.parse(json) as BindingReading
-const ctx = (now: number, startedAt = now, maxHistory = 10) => ({ now, startedAt, maxHistory })
+const ctx = (now: number, startedAt = now, startedSeq = 1, maxHistory = 10) => ({ now, startedAt, startedSeq, maxHistory })
 
 describe('applyReading', () => {
   const target: KeyResultTarget = { kind: 'number', start: 0, goal: 10 }
   const base = kr(target, 0, { state: 'no-data' })
 
   it('stores a value and appends history', () => {
-    const next = applyReading(base, { value: 4, sampledAt: 100 }, ctx(200))
-    expect(next).toMatchObject({ current: 4, state: 'ok', lastSampledAt: 100, lastRefreshStartedAt: 200, updatedAt: 200 })
-    expect(next?.history).toEqual([{ at: 200, value: 4, state: 'ok', by: 'binding' }])
+    const applied = applyReading(base, { value: 4, sampledAt: 100 }, ctx(200))
+    expect(applied?.changed).toBe(true)
+    expect(applied?.next).toMatchObject({
+      current: 4, state: 'ok', lastSampledAt: 100, lastRefreshStartedAt: 200, lastRefreshSeq: 1, updatedAt: 200,
+    })
+    expect(applied?.next.history).toEqual([{ at: 200, value: 4, state: 'ok', by: 'binding' }])
   })
 
   it('advances the sample time for an equal value without history, and ignores older samples afterwards', () => {
     const ok = kr(target, 10, { lastSampledAt: 100 })
     const advanced = applyReading(ok, { value: 10, sampledAt: 300 }, ctx(400))
-    expect(advanced).toMatchObject({ current: 10, lastSampledAt: 300, history: [] })
-    expect(applyReading(advanced!, { value: 1, sampledAt: 200 }, ctx(401))).toBeUndefined()
+    expect(advanced?.changed).toBe(false)
+    expect(advanced?.next).toMatchObject({ current: 10, lastSampledAt: 300, history: [] })
+    expect(applyReading(advanced!.next, { value: 1, sampledAt: 200 }, ctx(401, 401, 2))).toBeUndefined()
   })
 
-  it('returns the same object for an equal value at the same sample time and never replaces a value at an equal time', () => {
-    const ok = kr(target, 4, { lastSampledAt: 100 })
-    expect(applyReading(ok, { value: 4, sampledAt: 100 }, ctx(400))).toBe(ok)
+  it('still advances the refresh stamp for an identical value and sample time, and never replaces a value at an equal time', () => {
+    const ok = kr(target, 4, { lastSampledAt: 100, lastRefreshStartedAt: 50, lastRefreshSeq: 1 })
+    const same = applyReading(ok, { value: 4, sampledAt: 100 }, ctx(400, 300, 2))
+    expect(same).toMatchObject({ changed: false, next: { lastRefreshStartedAt: 300, lastRefreshSeq: 2, updatedAt: 1 } })
     expect(applyReading(ok, { value: 9, sampledAt: 100 }, ctx(400))).toBeUndefined()
     expect(applyReading(ok, { value: 9, sampledAt: 99 }, ctx(400))).toBeUndefined()
   })
 
   it('accepts an equal sample time again once the key result is not ok', () => {
     const empty = kr(target, 4, { lastSampledAt: 100, state: 'no-data' })
-    expect(applyReading(empty, { value: 4, sampledAt: 100 }, ctx(400))).toMatchObject({ state: 'ok' })
+    expect(applyReading(empty, { value: 4, sampledAt: 100 }, ctx(400))?.next).toMatchObject({ state: 'ok' })
   })
 
   it('rewrites an equal value when the state was not ok', () => {
     const missing = kr(target, 4, { state: 'source-missing' })
-    expect(applyReading(missing, { value: 4, sampledAt: 1 }, ctx(2))).toMatchObject({ state: 'ok' })
+    expect(applyReading(missing, { value: 4, sampledAt: 1 }, ctx(2))).toMatchObject({ changed: true, next: { state: 'ok' } })
   })
 
-  it('marks a missing source and a zero denominator once', () => {
+  it('marks a missing source and a zero denominator, and advances the stamp when the state already holds', () => {
     const ok = kr({ kind: 'task-rate' }, 0.5)
     const missing = applyReading(ok, { missing: true }, ctx(5))
-    expect(missing).toMatchObject({ state: 'source-missing', current: 0.5, updatedAt: 5, lastRefreshStartedAt: 5 })
-    expect(applyReading(missing!, { missing: true }, ctx(6))).toBe(missing)
+    expect(missing).toMatchObject({ changed: true, next: { state: 'source-missing', current: 0.5, updatedAt: 5 } })
+    const again = applyReading(missing!.next, { missing: true }, ctx(9, 9, 2))
+    expect(again).toMatchObject({ changed: false, next: { lastRefreshStartedAt: 9, lastRefreshSeq: 2, updatedAt: 5 } })
     const empty = applyReading(ok, { denominator: 0 }, ctx(7))
-    expect(empty).toMatchObject({ state: 'no-data', current: 0.5 })
-    expect(applyReading(empty!, { denominator: 0 }, ctx(8))).toBe(empty)
+    expect(empty).toMatchObject({ changed: true, next: { state: 'no-data', current: 0.5 } })
+    const emptyAgain = applyReading(empty!.next, { denominator: 0 }, ctx(11, 11, 2))
+    expect(emptyAgain).toMatchObject({ changed: false, next: { lastRefreshStartedAt: 11, lastRefreshSeq: 2 } })
   })
 
-  it('ignores any reading from a refresh that started before the committed one', () => {
-    const newer = kr(target, 10, { lastSampledAt: 500, lastRefreshStartedAt: 600 })
-    expect(applyReading(newer, { denominator: 0 }, ctx(700, 550))).toBeUndefined()
-    expect(applyReading(newer, { missing: true }, ctx(700, 550))).toBeUndefined()
-    expect(applyReading(newer, { value: 1, sampledAt: 900 }, ctx(700, 550))).toBeUndefined()
-    expect(applyReading(newer, { denominator: 0 }, ctx(700, 600))).toMatchObject({ state: 'no-data' })
+  it('lets a refresh that confirmed the same state block an older refresh', () => {
+    const held = kr(target, 4, { state: 'source-missing', lastRefreshStartedAt: 100, lastRefreshSeq: 1 })
+    const confirmed = applyReading(held, { missing: true }, ctx(310, 300, 2))
+    expect(applyReading(confirmed!.next, { value: 1, sampledAt: 80 }, ctx(320, 150, 1))).toBeUndefined()
+  })
+
+  it('ignores any reading from a refresh that started before the committed one, ordering ties by start sequence', () => {
+    const newer = kr(target, 10, { lastSampledAt: 500, lastRefreshStartedAt: 600, lastRefreshSeq: 5 })
+    expect(applyReading(newer, { denominator: 0 }, ctx(700, 550, 9))).toBeUndefined()
+    expect(applyReading(newer, { missing: true }, ctx(700, 550, 9))).toBeUndefined()
+    expect(applyReading(newer, { value: 1, sampledAt: 900 }, ctx(700, 550, 9))).toBeUndefined()
+    expect(applyReading(newer, { denominator: 0 }, ctx(700, 600, 4))).toBeUndefined()
+    expect(applyReading(newer, { denominator: 0 }, ctx(700, 600, 6))?.next).toMatchObject({ state: 'no-data' })
+    const legacy = kr(target, 10, { lastRefreshStartedAt: 600 })
+    expect(applyReading(legacy, { denominator: 0 }, ctx(700, 600, 0))?.next).toMatchObject({ state: 'no-data' })
+  })
+
+  it('never stores a refresh start later than the write time', () => {
+    const applied = applyReading(base, { denominator: 0 }, ctx(100, 5000, 1))
+    expect(applied?.next.lastRefreshStartedAt).toBe(100)
+    const after = applyReading(applied!.next, { value: 2, sampledAt: 1 }, ctx(110, 110, 2))
+    expect(after?.next).toMatchObject({ current: 2, state: 'ok' })
   })
 
   it('accepts only the exact reading shapes with own properties', () => {
@@ -139,7 +162,7 @@ describe('applyReading', () => {
     for (const sampledAt of [-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER, 2 + 86_400_001]) {
       expect(() => applyReading(base, { value: 1, sampledAt }, ctx(2))).toThrow(BindingInvalidReading)
     }
-    expect(applyReading(base, { value: 1e12, sampledAt: 2 + 86_400_000 }, ctx(2))).toMatchObject({ current: 1e12 })
+    expect(applyReading(base, { value: 1e12, sampledAt: 2 + 86_400_000 }, ctx(2))?.next).toMatchObject({ current: 1e12 })
   })
 })
 

@@ -137,6 +137,7 @@ interface MutableNode {
 export class ObjectivesEngine implements ObjectivesService {
   private closed = false
   private ticking = false
+  private refreshSeq = 0
   private timer: TimerHandle | undefined
   private readonly resolvers = new Map<ResolvableBindingKind, ObjectiveBindingResolver>()
   private readonly inflight = new Set<Promise<unknown>>()
@@ -306,7 +307,7 @@ export class ObjectivesEngine implements ObjectivesService {
       const nextBinding = binding ?? current.binding
       checkFit(nextTarget, nextBinding)
       const rebound = !sameBinding(nextBinding, current.binding)
-      const sampling = rebound ? { lastSampledAt: undefined, lastRefreshStartedAt: undefined } : {}
+      const sampling = rebound ? { lastSampledAt: undefined, lastRefreshStartedAt: undefined, lastRefreshSeq: undefined } : {}
       const next: KeyResult = {
         ...current,
         ...sampling,
@@ -526,6 +527,7 @@ export class ObjectivesEngine implements ObjectivesService {
     if (binding.kind === 'manual') return { id: row.id, status: 'unchanged' }
     try {
       const startedAt = this.now()
+      const startedSeq = ++this.refreshSeq
       const reading = await this.resolve(row, binding)
       this.assertOpen()
       const now = this.now()
@@ -533,11 +535,10 @@ export class ObjectivesEngine implements ObjectivesService {
         const table = tx.table('key_results')
         const live = table.get(row.id)
         if (live === undefined || live.binding !== binding) return 'superseded'
-        const next = applyReading(live, reading, { now, startedAt, maxHistory: this.options.maxHistory })
-        if (next === undefined) return 'superseded'
-        if (next === live) return 'unchanged'
-        table.put(row.id, next)
-        return 'changed'
+        const applied = applyReading(live, reading, { now, startedAt, startedSeq, maxHistory: this.options.maxHistory })
+        if (applied === undefined) return 'superseded'
+        table.put(row.id, applied.next)
+        return applied.changed ? 'changed' : 'unchanged'
       })
       return { id: row.id, status }
     } catch (error) {

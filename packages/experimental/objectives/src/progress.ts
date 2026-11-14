@@ -69,8 +69,18 @@ export interface ReadingContext {
   readonly now: number
   /** Epoch milliseconds at which the refresh that produced the reading started. */
   readonly startedAt: number
+  /** Position of that refresh in the service's start order. It orders refreshes that start in the same millisecond. */
+  readonly startedSeq: number
   /** Most history points to keep. */
   readonly maxHistory: number
+}
+
+/** Outcome of applying a fresh reading. */
+export interface AppliedReading {
+  /** The key result to store. It always carries the advanced refresh stamp. */
+  readonly next: KeyResult
+  /** True when `current` or `state` differs from the key result before the reading. */
+  readonly changed: boolean
 }
 
 function readingShape(keyResult: KeyResult, reading: BindingReading, now: number): 'missing' | 'denominator' | 'value' {
@@ -99,37 +109,46 @@ function readingShape(keyResult: KeyResult, reading: BindingReading, now: number
  * Apply a resolver reading to a bound key result.
  * A reading is exactly `{ value, sampledAt }`, `{ missing: true }`, or `{ denominator: 0 }`; own properties only.
  * `missing` keeps the last value and marks the source missing. `denominator: 0` marks `no-data`.
- * Every reading from a refresh that started before the newest committed refresh is ignored.
+ * A refresh is stale when it started before the newest committed refresh, ordered by start time and then start sequence;
+ * its reading is ignored. Every fresh reading advances that stored stamp, even when nothing visible changes.
+ * The stored start time never exceeds `now`, so a clock set back cannot park the stamp in the future.
  * A value sampled before the newest stored sample is ignored; an equal sample time never replaces a stored value.
  * An equal value with a newer sample time only advances the stored sample time.
  * @param keyResult - key result at the time of the write.
  * @param reading - what the resolver returned.
- * @param context - write time, refresh start time, and history limit.
- * @returns the same object when nothing changed, a new key result, or `undefined` when the reading is stale.
+ * @param context - write time, refresh start stamp, and history limit.
+ * @returns the key result to store and whether its value or state changed, or `undefined` when the reading is stale.
  * @throws BindingInvalidReading when the reading is not one of the exact shapes or its numbers are out of range.
  */
-export function applyReading(keyResult: KeyResult, reading: BindingReading, context: ReadingContext): KeyResult | undefined {
-  const { now, startedAt, maxHistory } = context
+export function applyReading(keyResult: KeyResult, reading: BindingReading, context: ReadingContext): AppliedReading | undefined {
+  const { now, startedAt, startedSeq, maxHistory } = context
   const shape = readingShape(keyResult, reading, now)
-  if (keyResult.lastRefreshStartedAt !== undefined && startedAt < keyResult.lastRefreshStartedAt) return undefined
-  const stamped = { lastRefreshStartedAt: startedAt, updatedAt: now }
+  const { lastRefreshStartedAt: storedAt, lastRefreshSeq: storedSeq } = keyResult
+  if (storedAt !== undefined && (startedAt < storedAt || (startedAt === storedAt && startedSeq < (storedSeq ?? 0)))) return undefined
+  const stamped = { ...keyResult, lastRefreshStartedAt: Math.min(startedAt, now), lastRefreshSeq: startedSeq }
   if (shape === 'missing') {
-    return keyResult.state === 'source-missing' ? keyResult : { ...keyResult, ...stamped, state: 'source-missing' }
+    const changed = keyResult.state !== 'source-missing'
+    return { next: changed ? { ...stamped, state: 'source-missing', updatedAt: now } : stamped, changed }
   }
-  if (shape === 'denominator') return keyResult.state === 'no-data' ? keyResult : { ...keyResult, ...stamped, state: 'no-data' }
+  if (shape === 'denominator') {
+    const changed = keyResult.state !== 'no-data'
+    return { next: changed ? { ...stamped, state: 'no-data', updatedAt: now } : stamped, changed }
+  }
   const { value, sampledAt } = reading as { readonly value: number; readonly sampledAt: number }
   const { lastSampledAt } = keyResult
   if (lastSampledAt !== undefined && sampledAt < lastSampledAt) return undefined
   const same = keyResult.state === 'ok' && keyResult.current === value
-  if (same && sampledAt === lastSampledAt) return keyResult
   if (!same && keyResult.state === 'ok' && sampledAt === lastSampledAt) return undefined
-  if (same) return { ...keyResult, ...stamped, lastSampledAt: sampledAt }
+  if (same) return { next: { ...stamped, lastSampledAt: sampledAt }, changed: false }
   return {
-    ...keyResult,
-    ...stamped,
-    current: value,
-    state: 'ok',
-    lastSampledAt: sampledAt,
-    history: appendHistory(keyResult.history, { at: now, value, state: 'ok', by: 'binding' }, maxHistory),
+    next: {
+      ...stamped,
+      current: value,
+      state: 'ok',
+      lastSampledAt: sampledAt,
+      history: appendHistory(keyResult.history, { at: now, value, state: 'ok', by: 'binding' }, maxHistory),
+      updatedAt: now,
+    },
+    changed: true,
   }
 }

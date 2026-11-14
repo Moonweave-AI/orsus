@@ -111,6 +111,7 @@ export const keyResultSchema: z.ZodType<KeyResult> = z.object({
   setBy: memberRef,
   lastSampledAt: epochMs.optional(),
   lastRefreshStartedAt: epochMs.optional(),
+  lastRefreshSeq: epochMs.optional(),
   history: z.array(historyPoint),
   createdAt: epochMs,
   updatedAt: epochMs,

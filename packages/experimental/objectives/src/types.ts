@@ -212,6 +212,8 @@ export interface KeyResult {
   readonly lastSampledAt?: number | undefined
   /** Service clock time at which the newest committed refresh started. Cleared when the binding changes. */
   readonly lastRefreshStartedAt?: number | undefined
+  /** Start order of that refresh within the service run; breaks ties between refreshes that start in one millisecond. */
+  readonly lastRefreshSeq?: number | undefined
   /** Value changes, oldest first, at most the configured `maxHistory`. */
   readonly history: readonly HistoryPoint[]
   readonly createdAt: number

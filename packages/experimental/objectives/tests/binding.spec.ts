@@ -244,6 +244,40 @@ describe('ordering of readings', () => {
   })
 })
 
+describe('ordering of overlapping refreshes', () => {
+  it('orders two refreshes that start at the same clock instant by start order', async () => {
+    const h = await boot()
+    const k = await bound(h)
+    const gates = [deferred<BindingReading>(), deferred<BindingReading>()]
+    let calls = 0
+    h.objectives.registerResolver('record-aggregate', { resolve: () => gates[calls++]!.promise })
+    const first = h.objectives.refresh(k.id)
+    const second = h.objectives.refresh(k.id)
+    gates[1]!.resolve({ value: 40, sampledAt: 10 })
+    expect(await second).toMatchObject({ status: 'changed' })
+    gates[0]!.resolve({ denominator: 0 })
+    expect(await first).toMatchObject({ status: 'superseded' })
+    expect(h.objectives.keyResult(k.id)).toMatchObject({ state: 'ok', current: 40 })
+  })
+
+  it('keeps the watermark moving when a later refresh confirms the stored state', async () => {
+    const h = await boot()
+    const k = await bound(h)
+    const slow = deferred<BindingReading>()
+    let calls = 0
+    const readings: BindingReading[] = [{ missing: true }, { missing: true }]
+    const next = (): Promise<BindingReading> => Promise.resolve(readings.shift()!)
+    h.objectives.registerResolver('record-aggregate', { resolve: () => (calls++ === 0 ? slow.promise : next()) })
+    const old = h.objectives.refresh(k.id)
+    await h.clock.advance(5)
+    expect(await h.objectives.refresh(k.id)).toMatchObject({ status: 'changed' })
+    await h.clock.advance(5)
+    slow.resolve({ value: 1, sampledAt: 1 })
+    expect(await old).toMatchObject({ status: 'superseded' })
+    expect(h.objectives.keyResult(k.id)).toMatchObject({ state: 'source-missing' })
+  })
+})
+
 describe('resolver registry', () => {
   it('allows one resolver per kind and releases it on dispose', async () => {
     const h = await boot()
