@@ -28,7 +28,7 @@ import type { Disk } from './threads-fixtures.ts'
 const instant = '2026-11-08T09:00:00.000Z'
 const response = JSON.stringify({
   summary: 'Ada completed the work.',
-  facts: [{ statement: 'Ada completed the work.', entities: ['Ada'], validFrom: instant }],
+  facts: [{ statement: 'Ada completed the work.', entities: ['Ada'], entity: 'Ada', predicate: 'work-status', validFrom: instant }],
   commitments: [{ to: 'Bea', what: 'Share the result', due: instant }],
 })
 const limits: EpisodeExtractionConfig = {
@@ -78,6 +78,11 @@ describe('episode extraction', () => {
           expect(log).toContain('"type":"request/header"')
           expect(log).toContain('"kind":"resident-extraction"')
           expect(JSON.stringify(request.messages)).not.toContain('Unrelated Host working directory.')
+          const input = request.messages.flatMap(message => message.content.flatMap(part => part.type === 'text' ? [part.text] : [])).join('\n')
+          expect(input).toContain('optional entity, optional predicate')
+          expect(input).toContain('entity is the subject name (also include it in entities)')
+          expect(input).toContain('predicate is a stable property name such as city or preferred-drink, not its value')
+          expect(input).toContain('Omit both when the subject or property is unclear.')
           return textResponse(response)
         },
       ],
@@ -99,8 +104,15 @@ describe('episode extraction', () => {
     expect(host.adapter.requests.at(-1)?.tools ?? []).toEqual([])
     const facts = await host.ctx.memory.listCurrent(id, { limit: 5 })
     expect(facts.items).toEqual([expect.objectContaining({
-      statement: 'Ada completed the work.', trust: 'untrusted', source: { session: agent.id, seq: expect.any(Number) },
+      statement: 'Ada completed the work.', entity: 'Ada', predicate: 'work-status', trust: 'untrusted', source: { session: agent.id, seq: expect.any(Number) },
     })])
+    const old = await host.ctx.memory.remember({ resident: id, statement: 'Ada started the work.',
+      entities: ['Ada'], entity: 'Ada', predicate: 'work-status', validFrom: new Date('2026-11-07T09:00:00Z'),
+      trust: 'untrusted', source: { session: agent.id, seq: 1 } })
+    const report = await host.ctx.memory.consolidate(id, {
+      from: new Date('2026-11-07T00:00:00Z'), to: new Date('2026-11-09T00:00:00Z'),
+    })
+    expect(report.invalidated).toEqual([old])
     await stopHost(host.ctx)
     const next = await bootHost(disk, { config, setup: compose(disk) })
     expect(next.adapter.requests).toHaveLength(0)

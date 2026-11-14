@@ -205,3 +205,13 @@ it('rejects two copies of one receipt fact id when the extraction committed two 
     db.close()
   }
 })
+
+it('roundtrips explicit predicates and rejects changes to metadata under an existing extraction key', async () => {
+  const { memory } = await mount()
+  const input = { ...batch, facts: [{ ...batch.facts[0]!, entity: 'Ada', predicate: 'work-status' }] }
+  const receipt = await memory.commitExtraction(input)
+  expect(await memory.commitExtraction(input)).toEqual(receipt)
+  expect((await memory.listCurrent(alice, { limit: 10 })).items[0]).toMatchObject({ entity: 'Ada', predicate: 'work-status' })
+  await expect(memory.commitExtraction({ ...input, facts: [{ ...input.facts[0]!, predicate: 'other' }] }))
+    .rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+})

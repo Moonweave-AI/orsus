@@ -3808,6 +3808,36 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentMaintenance',
+    summary: 'Shared Host admission for episode extraction and consolidation.',
+    description: 'Shared Host admission for episode extraction and consolidation.',
+    methods: [
+      {
+        signature: 'readSummary(id: ResidentId): string',
+        description: 'Read the durable summary without opening a Session.',
+        parameters: [{ name: 'id', description: 'resident to read.' }],
+        returns: 'the summary, empty before the first successful consolidation.',
+      },
+      {
+        signature: 'async writeSummary(id: ResidentId, summary: string): Promise<void>',
+        description: 'Replace a summary after checking the resident and the 200-word limit. Rejection writes nothing.',
+        parameters: [{ name: 'id', description: 'resident to update.' }, { name: 'summary', description: 'plain summary text, at most 200 whitespace-separated words and 8000 characters.' }],
+        returns: 'after the replacement is durable.',
+      },
+      {
+        signature: 'async run<T>(id: ResidentId, day: string, request: MaintenanceRequest, run: (agent: Agent) => Promise<T>): Promise<T>',
+        description: 'Await earlier maintenance leases, run one isolated turn, and dispose its Agent before releasing admission.',
+        parameters: [{ name: 'id', description: 'owning resident.' }, { name: 'day', description: 'UTC maintenance date.' }, { name: 'request', description: 'model, scope, cancellation, and restrictions installed before Agent publication.' }, { name: 'run', description: 'operation using the admitted Agent; must honor request cancellation.' }],
+        returns: 'the operation\'s result after releasing the Agent.',
+      },
+      {
+        signature: 'async close(): Promise<void>',
+        description: 'Stop admission, cancel the active turn, and drain all operations before resident storage closes.',
+        parameters: [],
+      },
+    ],
+  },
+  {
     key: 'residentMemory',
     summary: 'Resident capabilities used by memory tools.',
     description: 'Resident capabilities used by memory tools.',
@@ -12123,6 +12153,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MaimaiNativeConnection {\n    account: string;\n}',
   },
   {
+    name: 'MaintenanceRequest',
+    declaration: 'export interface MaintenanceRequest {\n    readonly owner: Context;\n    readonly model: AgentOptions;\n    readonly signal: AbortSignal;\n    readonly setup: (ctx: Context, agent: Agent) => void;\n}',
+  },
+  {
     name: 'ManagedSessionNamespace',
     declaration: 'export type ManagedSessionNamespace = typeof managedSessionNamespaces[number][\'name\'];',
   },
@@ -12272,7 +12306,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryFact',
-    declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly invalidAt?: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
+    declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string;\n    readonly predicate?: string;\n    readonly validFrom: Date;\n    readonly invalidAt?: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
   },
   {
     name: 'MemoryItem',
@@ -12296,7 +12330,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryWrite',
-    declaration: 'export interface MemoryWrite {\n    readonly resident: ResidentId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly supersedes?: FactId;\n}',
+    declaration: 'export interface MemoryWrite {\n    readonly resident: ResidentId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string;\n    readonly predicate?: string;\n    readonly validFrom: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly supersedes?: FactId;\n}',
   },
   {
     name: 'Message',

@@ -7,7 +7,7 @@ import z from '@moonweaveai/schemastery'
 import type { GoalsNode, GoalsView } from './types.ts'
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
-export interface Config {
+export interface GoalsConfig {
   /** Space whose verified members may read this Host's shared objectives. */
   readonly spaceId: string
 }
@@ -26,7 +26,7 @@ export class GoalsController extends TypertRemoteService {
    * @param ctx - Host with objectives and verified Space peer authentication.
    * @param config - validated Space binding.
    */
-  constructor(ctx: Context, private readonly config: Config) {
+  constructor(ctx: Context, private readonly config: GoalsConfig) {
     super(ctx, 'goalsPage')
   }
 

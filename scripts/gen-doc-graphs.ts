@@ -1049,6 +1049,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Resolves the configured model and opens the same daily Resident Session under an Agent with no tools.',
   },
   {
+    key: 'residentMaintenance',
+    pkg: 'experimental-resident',
+    title: 'Resident maintenance admission',
+    mode: 'core',
+    consumers: ['experimental-memory-sqlite'],
+    note: 'Serializes isolated maintenance turns per resident and releases each maintenance Agent before admitting the next.',
+  },
+  {
     key: 'duties',
     pkg: 'experimental-duty',
     title: 'Duty admission service',

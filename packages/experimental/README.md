@@ -72,6 +72,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
 | [`client-ui-resident`](client-ui-resident/README.md) | Profile and memory page of a resident agent: charter, duties, autonomy matrix, threads, facts, corrections, and charter drafts | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.md) | Home page: tasks due, decisions waiting, the latest brief, and resident status with daily budget | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Dashboard pages whose cards recheck the viewer's access on every read, and the signal radar: this week's stories with relevance components, routed residents, and proposal state | `ctx.dashboardPage`, `ctx.signalsPage` |
 | [`client-ui-org`](client-ui-org/README.md) | Organization chart: circles with members, roles, heartbeat, autonomy, and a resident profile entry | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owner identities, and value history | — |
 | [`client-ui-space-chat`](client-ui-space-chat/README.md) | Chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion | — |

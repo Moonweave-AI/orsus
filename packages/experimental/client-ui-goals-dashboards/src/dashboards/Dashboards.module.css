@@ -1,0 +1,144 @@
+/* At 390px the card grid collapses to one column and titles wrap inside the reading measure. */
+.page {
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  min-width: 0;
+  margin-inline: auto;
+  padding: 28px 40px 80px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+:global([data-platform='darwin']) .page {
+  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+}
+
+.heading,
+.notice,
+.create,
+.series li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.heading {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.page h1,
+.page h2,
+.page p {
+  margin: 0;
+  font-weight: 400;
+}
+
+.page h1 {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 28px;
+}
+
+.page h2 {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.card,
+.create {
+  min-width: 0;
+  padding: 12px;
+  background: var(--dsw-specific-bubble);
+  border-radius: var(--dsw-radius-md);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.select,
+.create input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 12px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-specific-bubble);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+}
+
+.select:focus-visible,
+.create input:focus-visible {
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 2px;
+}
+
+.series {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.track {
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.bar {
+  display: block;
+  height: 8px;
+  background: var(--dsw-alias-label-primary);
+}
+
+.line {
+  display: block;
+  width: 100%;
+  height: 40px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.notice {
+  margin-bottom: 12px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.create {
+  margin-top: 16px;
+}
+
+@media (hover: hover) {
+  .card:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+@media (max-width: 520px) {
+  .page {
+    padding-inline: 20px;
+    padding-bottom: 56px;
+  }
+}

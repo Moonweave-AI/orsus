@@ -4,15 +4,51 @@
     "rootDir": "src",
     "outDir": "lib/types"
   },
-  "include": ["src"],
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "../../../vendor/cordis" },
-    { "path": "../../../vendor/schemastery" },
-    { "path": "../memory" },
-    { "path": "../../util/home-paths" },
-    { "path": "../../llm/llm" },
-    { "path": "../../schedule/schedule" },
-    { "path": "../../core/session" },
-    { "path": "../../util/time" }
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../memory"
+    },
+    {
+      "path": "../../util/home-paths"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
+      "path": "../../schedule/schedule"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../util/time"
+    },
+    {
+      "path": "../resident"
+    },
+    {
+      "path": "../../jobs/jobs"
+    },
+    {
+      "path": "../../session/session-persistence"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../core/system-prompt"
+    }
   ]
 }

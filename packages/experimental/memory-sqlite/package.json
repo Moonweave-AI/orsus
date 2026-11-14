@@ -36,7 +36,13 @@
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*"
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-jobs": "workspace:*",
+    "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -45,6 +51,13 @@
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*"
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-jobs": "workspace:*",
+    "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-jobs-local": "workspace:*"
   }
 }

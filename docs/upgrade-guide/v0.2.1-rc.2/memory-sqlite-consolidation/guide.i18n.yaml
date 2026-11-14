@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/memory-sqlite-consolidation/guide.md
+/:
+  en: f0851619277ae94f
+  zh: 4dc6f9e1d1ff77c1
+/memory-sqlite-schema-3-and-60-day-decay:
+  en: ec6054768de45b42
+  zh: 80fc9be252614c48
+/memory-sqlite-schema-3-and-60-day-decay/change:
+  en: ce12ade1a68f09f9
+  zh: cf6378b23d70ab04
+/memory-sqlite-schema-3-and-60-day-decay/migration:
+  en: 40732a893861fbfd
+  zh: 5255ecef67c38520
