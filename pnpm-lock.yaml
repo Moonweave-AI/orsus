@@ -10979,12 +10979,24 @@ importers:
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-org':
+        specifier: workspace:*
+        version: link:../org
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-project-graph':
+        specifier: workspace:*
+        version: link:../../workspace/project-graph
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain

@@ -20,9 +20,13 @@
 
 关注职责用 `signal` 及 `{ entities?: string[], objectives?: string[] }` 订阅。无效订阅会被报告并跳过。事件指定一个常驻成员与 `targetDutyId`。同一职责的多条匹配订阅仅尝试一次。`routedDuties` 保存准入前提交的预留；明确拒绝或延期释放预留，异常则保留预留以抑制结果未知的重试。Signals 管理静默时段定时器；启动恢复用已存分数重试未预留路由。参见[投递保证](../../packages/experimental/signals/README.zh.md#known-limitations-and-deferred-work)。
 
+## 重新规划提案
+
+`ctx.replans` 来自独立的 `signals-replans` 插件，把常驻成员提出的项目图修改提案存入领域 `replan_proposal`。提案引用故事的信号并声明其影响。只有当它不影响任何关键结果和里程碑、日程偏移不超过 `lowImpactMaxScheduleDeltaDays`、修改数不超过 `lowImpactMaxChanges` 且证据受信任时，才留给圈子协调人；否则作为种类为 `proposal` 的条目投递到负责人的收件箱。作为智能体的协调人需要 `task` 自治级别 3，且不能决定自己的提案。应用时用提案 id 和批准人调用已注册的应用方；抛出异常或被中断的应用存为结果未知的 `failed`，不会重试。`metrics()` 报告门禁 G5 使用的采纳率和信号到提案的延迟。[包参考](../../packages/experimental/signals/README.zh.md#re-plan-proposals)列出配置与限制。
+
 ## 失败
 
-`SignalsError` 带有 `code`。`invalid` 拒绝流水线不会存储的字段。`payload-too-large` 拒绝超过 `maxSignalChars` 的文本。`not-permitted` 拒绝没有任何章程允许的消息。`not-found` 表示故事不存在。`attach-failed` 表示信号行已存储而故事写入没有完成；`recover()` 会挂上这些信号。`closed` 拒绝关闭之后的调用。`invalid`、`payload-too-large` 和 `not-permitted` 不会写入新的信号行或故事行。
+`SignalsError` 带有 `code`。`invalid` 拒绝流水线不会存储的字段。`payload-too-large` 拒绝超过 `maxSignalChars` 的文本。`not-permitted` 拒绝没有任何章程允许的消息。`not-found` 表示故事不存在。`attach-failed` 表示信号行已存储而故事写入没有完成；`recover()` 会挂上这些信号。`closed` 拒绝关闭之后的调用。提案抛出 `ReplanError`，它带有自己的 `code`，例如 `invalid`、`not-permitted`、`expired` 与 `applier-missing`。`invalid`、`payload-too-large` 和 `not-permitted` 不会写入新的信号行或故事行。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -31,6 +35,108 @@
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxreplans--replanservice"></a>
+
+### `ctx.replans` — `ReplanService`
+
+Re-plan proposals provided at `ctx.replans`.
+
+```ts cordis-catalog
+/**
+ * Capture a deep-frozen copy before queuing validation and storage, then route it.
+ * Owner-route proposals post an inbox item of kind `proposal`.
+ * @param input - author, circle, impact, changes, and evidence.
+ * @returns the stored proposal, with `inboxItemId` set on the owner route.
+ * @throws ReplanInvalid when a field violates the rules.
+ * @throws ReplanNotPermitted when the author is archived, unknown, or below autonomy level 1 for `task`.
+ * @throws ReplanLimitExceeded when `maxOpenProposals` proposals already wait.
+ * @throws ReplanInboxUndelivered when the owner item was not posted. The proposal stays stored; `recover()` retries.
+ * @throws ReplanClosed when the service is shutting down.
+ */
+submit(input: NewReplanProposal): Promise<ReplanProposal>
+
+/**
+ * Apply a coordinator-route proposal. The actor must currently fill the circle's coordinator role.
+ * Owner-route proposals are applied through {@link ReplanService.settle} after the owner approves.
+ * @param id - proposal to apply.
+ * @param actor - member requesting the apply.
+ * @returns the proposal in state `applied`, or `failed` when the applier threw.
+ * @throws ReplanNotFound when no proposal has that id.
+ * @throws ReplanNotProposed when the state is not `proposed`.
+ * @throws ReplanExpired when the proposal passed `expiresAt`; it is stored as `expired`.
+ * @throws ReplanNotPermitted when the route is `owner`, the actor is not the coordinator, is the author,
+ *   or is an agent below autonomy level 3 for `task`.
+ * @throws ReplanApplierMissing when no applier is registered. The proposal stays `proposed`.
+ * @throws ReplanClosed when the service is shutting down.
+ */
+apply(id: ProposalId, actor: MemberRef): Promise<ReplanProposal>
+
+/**
+ * Reject a coordinator-route proposal. Same permission rules as {@link ReplanService.apply}.
+ * @param id - proposal to reject.
+ * @param actor - member rejecting it.
+ * @returns the proposal in state `rejected`.
+ * @throws ReplanNotFound, ReplanNotProposed, ReplanExpired, ReplanNotPermitted, or ReplanClosed as for `apply`.
+ */
+reject(id: ProposalId, actor: MemberRef): Promise<ReplanProposal>
+
+/**
+ * Follow the owner's inbox decision on an owner-route proposal: approved applies it, rejected or expired
+ * records that. An item still open changes nothing.
+ * @param id - proposal whose inbox item to read.
+ * @returns the proposal after the settlement.
+ * @throws ReplanNotFound when no proposal has that id.
+ * @throws ReplanNotProposed when the state is not `proposed`.
+ * @throws ReplanNotPermitted when the route is `coordinator`, or the inbox has no item for it.
+ * @throws ReplanApplierMissing when the owner approved and no applier is registered. The proposal stays `proposed`.
+ * @throws ReplanClosed when the service is shutting down.
+ */
+settle(id: ProposalId): Promise<ReplanProposal>
+
+/**
+ * Read one proposal.
+ * @param id - proposal id.
+ * @returns an isolated, deep-frozen proposal, or `undefined` when none has that id.
+ */
+proposal(id: ProposalId): ReplanProposal | undefined
+
+/**
+ * Read every proposal.
+ * @returns isolated, deep-frozen proposals ordered by `createdAt`, then id.
+ */
+proposals(): readonly ReplanProposal[]
+
+/**
+ * Compute acceptance and latency over stored proposals.
+ * @returns the metrics recorded for gate G5.
+ */
+metrics(): ReplanMetrics
+
+/**
+ * Register the writer of project-graph changes and queue recovery of pending owner approvals.
+ * @param applier - the explicit writer. One is allowed at a time and takes precedence over the default adapter.
+ * @returns disposer that removes it and restores the default adapter, if available.
+ * @throws ReplanInvalid when an explicit applier is already registered.
+ */
+registerApplier(applier: ReplanApplier): () => void
+
+/**
+ * Expire proposals past their deadline, mark interrupted applies `failed`, retry unposted owner items, and settle owner decisions.
+ * @returns how many proposals changed.
+ */
+recover(): Promise<number>
+
+/**
+ * Reject later calls. The caller closes the domain after this resolves.
+ * @returns when queued work has finished.
+ */
+close(): Promise<void>
+```
+
+Types: [MemberRef](resident.zh.md)
+
+Source: [`packages/experimental/signals/src/proposals-types.ts`](../../packages/experimental/signals/src/proposals-types.ts)
 
 <a id="ctxsignals--signalsservice"></a>
 
