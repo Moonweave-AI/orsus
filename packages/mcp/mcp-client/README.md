@@ -58,7 +58,8 @@ Add one entry per server; nothing else is required. After the harness starts, th
 | `serverName` | required | Namespace for the server's tool names; `[A-Za-z0-9_-]{1,32}`, unique inside one registration scope |
 | `command` / `args` / `env` / `cwd` | — | stdio: executable, arguments, extra env merged over scrubbed ambient env, working directory |
 | `url` / `headers` | — | streamable-http: endpoint URL and extra request headers |
-| `toolCallTimeoutMs` | `60,000` | Timeout per `tools/call` or resource request |
+| `toolCallTimeoutMs` | `60,000` | Timeout for a complete tool call, including Tasks polling, or one resource request |
+| `taskPollIntervalMs` | `1,000` | Positive integer minimum and fallback Tasks polling interval; at most 2,147,483,647 ms |
 | `maxInstructionBytes` | `32,768` | Maximum UTF-8 bytes of server instructions including attribution; an oversized value rejects the connection |
 | `failOnStartupError` | `false` | Reject plugin activation when the initial connection or tool synchronization fails |
 | `reconnect.enabled` | `true` | Reconnect automatically after a lost connection |
@@ -130,7 +131,16 @@ The SDK receives tool-list changes through legacy notifications or a modern subs
 
 ### Tool execution internals
 
-A tool call uses the SDK with the raw name, complete tool definition, JSON arguments, abort signal, and configured timeout. The SDK owns protocol validation, advertised output-schema validation, and modern request headers. Canonical success is `{ content: JsonValue[], structuredContent? }`, preserving valid MCP JSON blocks for programmatic and PTC mode callers. An MCP `isError` result throws before image persistence. The bridge validates each image batch before saving it; a refusal projects every image as diagnostic text.
+A tool call uses the SDK with the raw name, complete tool definition, JSON arguments, abort signal, and configured timeout. The SDK owns core protocol validation, advertised output-schema validation, and modern request headers; the bridge validates Tasks extension replies. Canonical success is `{ content: JsonValue[], structuredContent? }`, preserving valid MCP JSON blocks for programmatic and PTC mode callers. An MCP `isError` result throws before image persistence. The bridge validates each image batch before saving it; a refusal projects every image as diagnostic text.
+
+
+### Protocol versions and Tasks
+
+The SDK negotiates MCP 2026-07-28 with per-request protocol version and capabilities in `_meta`, and falls back to the 2025-11-25 handshake. Legacy negotiation emits a deprecation warning. Existing synchronous tool and resource results retain SDK validation. The pinned SDK result decoder does not support modern Tasks, so the bridge sends Tasks requests directly over the negotiated connection transport and validates replies before returning the final tool result to the SDK.
+
+The [Tasks extension](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks) is advertised in client capabilities. A declared server may return a task handle for `tools/call`; the bridge polls `tasks/get` until completion and projects the final result through the existing tool renderer. Polling respects the greater of `taskPollIntervalMs` and the server interval. Invalid task data, changed task IDs, remote failure, and cancellation fail the tool call. The original tool deadline covers the entire operation.
+
+No interactive, sampling, or roots handlers are mounted: elicitation requests receive `decline` through `tasks/update`, once per input key; other input methods fail the call and request task cancellation. Caller cancellation, deadline expiry, invalid polling replies, and plugin disposal request `tasks/cancel`; acknowledgement does not guarantee the remote work stopped. Failed cancellation is logged with an unknown remote outcome.
 
 ### Environment scrubbing (stdio)
 
@@ -210,7 +220,7 @@ These limits describe what you cannot do with this plugin and when it needs oper
 - **Reconnect handles failed negotiation and transport close** — a failed initial probe or crashed stdio child uses the configured reconnect budget. Once HTTP is connected, request failures use the SDK transport's recovery rather than respawning the connection.
 - **Image is the only durable rich-result bridge** — PNG, JPEG, WebP, and GIF enter Native context after exact capability proof. Audio and embedded-resource payloads remain execution-local with explicit diagnostics, while resource links preserve only their name and URI as text.
 - **Invalid protocol results or output schemas fail through the SDK** — the bridge does not accept legacy `toolResult` substitutes or bypass advertised schema validation.
-- **Task-required MCP tools are rejected at call time** — a tool that requires the task-based execution extension throws instead of bridging; the extension is not implemented.
+- **Legacy core Tasks remain unsupported** — task-required 2025-11-25 tools reject at call time. Modern Tasks use `tasks/get` and `tasks/update`; elicitation is declined and other unsupported input methods fail the call and request cancellation. Task handles are execution-local, so reconnect or restart does not resume them.
 
 <a id="dev-note"></a>
 ### Dev Note

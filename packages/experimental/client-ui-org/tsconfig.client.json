@@ -8,10 +8,12 @@
   "include": [
     "src/client",
     "src/chart",
+    "src/workforce",
     "src/css-modules.d.ts"
   ],
   "exclude": [
-    "src/chart/controller.ts"
+    "src/chart/controller.ts",
+    "src/workforce/controller.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
