@@ -1,0 +1,545 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { compileDraft } from './compile.ts'
+import {
+  addAction, addCondition, blankDraft, editActionField, editActionKind, editApproval, editCombiner, editConditionField,
+  editConditionKind, editEnabled, editName, editScope, editTriggerField, editTriggerKind, removeAction, removeCondition,
+  unlockConditions,
+} from './edit.ts'
+import { zh, type AutomationsKey } from './locales.ts'
+import {
+  dropRule, failureKey, formatTime, outcomeKey, replaceRule, selectionAfterLoad, statusKey, type AutomationsTranslate,
+} from './model.ts'
+import type { AutomationsPort } from './port.ts'
+import type { AutomationCard, AutomationList, EditorDraft, HistoryView, PageOption, TestView } from './types.ts'
+import {
+  ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, CONDITION_KINDS, TRIGGER_FIELDS, TRIGGER_KINDS, fieldsFor, type FieldSpec,
+} from './vocabulary.ts'
+import css from './Automations.module.css'
+
+/** Port supplied by the registration owner. */
+export interface AutomationsInjected {
+  /** The `automationsPage` Remote namespace. */
+  readonly port: AutomationsPort
+}
+
+/** Props of the automation editor. */
+export interface AutomationsProps extends AutomationsInjected {
+  /** Translate in the automation editor namespace. */
+  readonly t: AutomationsTranslate
+}
+
+type Gate = { readonly status: 'loading' } | { readonly status: 'failed'; readonly key: AutomationsKey } | { readonly status: 'ready' }
+
+type HistoryState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'loading' }
+  | { readonly status: 'failed'; readonly key: AutomationsKey }
+  | { readonly status: 'ready'; readonly view: HistoryView }
+
+/**
+ * Edit a trigger, conditions, and actions, dry-run a saved rule, and read its history.
+ * The first load centers a spinner. A later failure keeps the form. A superseded request cannot replace it.
+ * @param props - the Remote port and translator.
+ * @returns the editor, a centered spinner, or a load failure.
+ */
+export function Automations({ port, t }: AutomationsProps): ReactNode {
+  const [gate, setGate] = useState<Gate>({ status: 'loading' })
+  const [view, setView] = useState<AutomationList | undefined>(undefined)
+  const [failure, setFailure] = useState<AutomationsKey | undefined>(undefined)
+  const [notice, setNotice] = useState<AutomationsKey | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState('new')
+  const [draft, setDraft] = useState<EditorDraft>(() => blankDraft(''))
+  const [sample, setSample] = useState('')
+  const [testResult, setTestResult] = useState<TestView | undefined>(undefined)
+  const [history, setHistory] = useState<HistoryState>({ status: 'idle' })
+  const [attempt, setAttempt] = useState(0)
+  const selectedRef = useRef(selected)
+  const draftRef = useRef(draft)
+  const edited = useRef(false)
+  const mutation = useRef<AbortController | undefined>(undefined)
+  selectedRef.current = selected
+  draftRef.current = draft
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setBusy(true)
+    void port.list(controller.signal).then((result) => {
+      if (controller.signal.aborted) return
+      setBusy(false)
+      if (!result.ok) {
+        const key = failureKey(result.error)
+        setFailure(key)
+        setGate(current => current.status === 'ready' ? current : { status: 'failed', key })
+        return
+      }
+      const next = selectionAfterLoad(result.value, selectedRef.current, edited.current ? draftRef.current : undefined)
+      if (!(edited.current && next.draft === draftRef.current)) edited.current = false
+      setSelected(next.selected)
+      setDraft(next.draft)
+      setView(result.value)
+      setFailure(undefined)
+      setNotice(undefined)
+      setTestResult(undefined)
+      setGate({ status: 'ready' })
+      setSample(current => result.value.pages.some(page => page.id === current) ? current : firstPage(result.value.pages))
+    }, () => {
+      if (controller.signal.aborted) return
+      setBusy(false)
+      setFailure('error.generic')
+      setGate(current => current.status === 'ready' ? current : { status: 'failed', key: 'error.generic' })
+    })
+    return () => { controller.abort() }
+  }, [port, attempt])
+
+  useEffect(() => {
+    if (gate.status !== 'ready' || selected === 'new') {
+      setHistory({ status: 'idle' })
+      return
+    }
+    const controller = new AbortController()
+    const id = selected
+    setHistory({ status: 'loading' })
+    void port.history({ id }, controller.signal).then((result) => {
+      if (controller.signal.aborted) return
+      setHistory(result.ok ? { status: 'ready', view: result.value } : { status: 'failed', key: failureKey(result.error) })
+    }, () => {
+      if (controller.signal.aborted) return
+      setHistory({ status: 'failed', key: 'error.generic' })
+    })
+    return () => { controller.abort() }
+  }, [port, gate.status, selected, attempt])
+
+  useEffect(() => () => { mutation.current?.abort() }, [])
+
+  const reload = (): void => { setAttempt(value => value + 1) }
+  const changeDraft = (next: EditorDraft): void => {
+    edited.current = true
+    setDraft(next)
+  }
+  if (view === undefined) {
+    if (gate.status === 'failed') {
+      return (
+        <article className={css.page}>
+          <div className={css.loading}>
+            <p className={css.failure} role="alert">{t(gate.key)}</p>
+            <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('retry')}</Button>
+          </div>
+        </article>
+      )
+    }
+    return (
+      <div className={css.page}>
+        <div className={css.loading} role="status" aria-label={t('loading')}><StateDot state="ongoing" /></div>
+      </div>
+    )
+  }
+
+  const card = view.rules.find(rule => rule.id === selected)
+  const readOnly = card !== undefined && (card.origin !== 'native' || !card.authorizerActive)
+  const begin = (): AbortSignal => {
+    const controller = new AbortController()
+    mutation.current = controller
+    return controller.signal
+  }
+  const save = (): void => {
+    if (compileDraft(draft, view.limits) === undefined) {
+      setNotice('error.invalid')
+      return
+    }
+    if (selected !== 'new' && card === undefined) {
+      setNotice('error.notFound')
+      return
+    }
+    const signal = begin()
+    const request = card === undefined
+      ? { draft }
+      : { id: card.id, expectedRevision: card.revision, draft }
+    setBusy(true)
+    void port.save(request, signal).then((result) => {
+      if (signal.aborted) return
+      setBusy(false)
+      if (!result.ok) {
+        setNotice(failureKey(result.error))
+        return
+      }
+      setView(replaceRule(view, result.value))
+      setSelected(result.value.id)
+      setDraft(result.value.draft)
+      edited.current = false
+      setNotice('saved')
+      setTestResult(undefined)
+    }, () => {
+      if (signal.aborted) return
+      setBusy(false)
+      setNotice('error.generic')
+    })
+  }
+  const deleteRule = (current: AutomationCard): void => {
+    const signal = begin()
+    setBusy(true)
+    void port.remove({ id: current.id, expectedRevision: current.revision }, signal).then((result) => {
+      if (signal.aborted) return
+      setBusy(false)
+      if (!result.ok) {
+        setNotice(failureKey(result.error))
+        return
+      }
+      const nextView = dropRule(view, current.id)
+      setView(nextView)
+      setSelected('new')
+      setDraft(blankDraft(writablePage(nextView)))
+      edited.current = false
+      setNotice('removed')
+      setTestResult(undefined)
+    }, () => {
+      if (signal.aborted) return
+      setBusy(false)
+      setNotice('error.generic')
+    })
+  }
+  const runTest = (): void => {
+    if (card === undefined || !card.authorizerActive || sample === '') {
+      setNotice('testEmpty')
+      return
+    }
+    const signal = begin()
+    setBusy(true)
+    void port.test({ id: card.id, samplePageId: sample }, signal).then((result) => {
+      if (signal.aborted) return
+      setBusy(false)
+      if (!result.ok) {
+        setNotice(failureKey(result.error))
+        return
+      }
+      setNotice(undefined)
+      setTestResult(result.value)
+    }, () => {
+      if (signal.aborted) return
+      setBusy(false)
+      setNotice('error.generic')
+    })
+  }
+  const choose = (id: string): void => {
+    setSelected(id)
+    setNotice(undefined)
+    setTestResult(undefined)
+    edited.current = false
+    if (id === 'new') {
+      setDraft(blankDraft(writablePage(view)))
+      return
+    }
+    const next = view.rules.find(rule => rule.id === id)
+    if (next === undefined) return
+    setDraft(next.draft)
+  }
+
+  return (
+    <article className={css.page}>
+      <header className={css.heading}>
+        <h1>{t('panel')}</h1>
+        <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('refresh')}</Button>
+      </header>
+      <p className={css.summary}>{t('pluginSummary')}</p>
+      {failure === undefined ? null : <p className={css.failure} role="alert">{t(failure)}</p>}
+      {notice === undefined ? null : <p className={css.notice} role="status">{t(notice)}</p>}
+      {view.rules.length === 0 ? <p>{t('empty')}</p> : null}
+      {view.truncated ? <p>{t('truncated')}</p> : null}
+      <label className={css.field}>
+        <span>{t('chooseRule')}</span>
+        <select
+          aria-label={t('chooseRule')}
+          value={view.rules.some(rule => rule.id === selected) ? selected : 'new'}
+          disabled={busy}
+          onChange={(event) => { choose(event.target.value) }}
+        >
+          <option value="new">{t('newRule')}</option>
+          {view.rules.map(rule => <option key={rule.id} value={rule.id}>{rule.name}</option>)}
+        </select>
+      </label>
+      {card === undefined ? null : <p>{card.name}</p>}
+      {card !== undefined && card.origin !== 'native' ? <p>{t('legacyNotice')}</p> : null}
+      {card !== undefined && !card.authorizerActive ? <p>{t('authorizerInactive')}</p> : null}
+      {readOnly ? <p>{t('readOnly')}</p> : null}
+      <div className={css.section}>
+        <label className={css.field}>
+          <span>{t('name')}</span>
+          <input
+            aria-label={t('name')}
+            value={draft.name}
+            disabled={readOnly || busy}
+            onChange={(event) => { changeDraft(editName(draft, event.target.value)) }}
+          />
+        </label>
+        <label className={css.field}>
+          <span>{t('scope')}</span>
+          <select
+            aria-label={t('chooseScope')}
+            value={draft.scopePage}
+            disabled={selected !== 'new' || readOnly || busy}
+            onChange={(event) => { changeDraft(editScope(draft, event.target.value)) }}
+          >
+            {view.pages.length === 0 ? <option value="">{t('noPages')}</option> : null}
+            {view.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
+          </select>
+        </label>
+        <div className={css.checks}>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.enabled}
+              disabled={readOnly || busy}
+              onChange={(event) => { changeDraft(editEnabled(draft, event.target.checked)) }}
+            />
+            {t('enabled')}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.approveExternal}
+              disabled={readOnly || busy}
+              onChange={(event) => { changeDraft(editApproval(draft, event.target.checked)) }}
+            />
+            {t('approveExternal')}
+          </label>
+        </div>
+        {card?.externalApproved === true ? <p>{t('externalApproved')}</p> : null}
+      </div>
+      <section className={css.section}>
+        <h2>{t('trigger')}</h2>
+        <label className={css.field}>
+          <span>{t('trigger')}</span>
+          <select
+            aria-label={t('trigger')}
+            value={draft.triggerKind}
+            disabled={readOnly || busy}
+            onChange={(event) => { changeDraft(editTriggerKind(draft, event.target.value)) }}
+          >
+            {TRIGGER_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'trigger', kind)}</option>)}
+            {TRIGGER_KINDS.some(kind => kind === draft.triggerKind) ? null : (
+              <option value={draft.triggerKind}>{kindLabel(t, 'trigger', draft.triggerKind)}</option>
+            )}
+          </select>
+        </label>
+        <Fields
+          specs={fieldsFor(TRIGGER_FIELDS, draft.triggerKind)}
+          values={draft.triggerFields}
+          disabled={readOnly || busy}
+          onChange={(key, value) => { changeDraft(editTriggerField(draft, key, value)) }}
+          t={t}
+        />
+      </section>
+      <section className={css.section}>
+        <h2>{t('conditions')}</h2>
+        {draft.conditionsLocked ? <p>{t('conditionsLocked')}</p> : null}
+        {draft.conditionsLocked && !readOnly ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => { changeDraft(unlockConditions(draft)) }}
+            disabled={busy}
+          >{t('unlockConditions')}</Button>
+        ) : null}
+        <label className={css.field}>
+          <span>{t('combiner')}</span>
+          <select
+            aria-label={t('combiner')}
+            value={draft.combiner}
+            disabled={readOnly || draft.conditionsLocked || busy}
+            onChange={(event) => { changeDraft(editCombiner(draft, event.target.value)) }}
+          >
+            <option value="all">{t('combiner.all')}</option>
+            <option value="any">{t('combiner.any')}</option>
+          </select>
+        </label>
+        {draft.conditions.map((row, index) => (
+          <div className={css.row} key={`${row.kind}:${String(index)}`}>
+            <label className={css.field}>
+              <span>{t('conditions')}</span>
+              <select
+                aria-label={t('conditions')}
+                value={row.kind}
+                disabled={readOnly || draft.conditionsLocked || busy}
+                onChange={(event) => { changeDraft(editConditionKind(draft, index, event.target.value)) }}
+              >
+                {CONDITION_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'condition', kind)}</option>)}
+              </select>
+            </label>
+            <Fields
+              specs={fieldsFor(CONDITION_FIELDS, row.kind)}
+              values={row.fields}
+              disabled={readOnly || draft.conditionsLocked || busy}
+              onChange={(key, value) => { changeDraft(editConditionField(draft, index, key, value)) }}
+              t={t}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => { changeDraft(removeCondition(draft, index)) }}
+              disabled={readOnly || draft.conditionsLocked || busy}
+            >{t('removeCondition')}</Button>
+          </div>
+        ))}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => { changeDraft(addCondition(draft)) }}
+          disabled={readOnly || draft.conditionsLocked || draft.conditions.length >= view.limits.maxConditions || busy}
+        >{t('addCondition')}</Button>
+      </section>
+      <section className={css.section}>
+        <h2>{t('actions')}</h2>
+        {draft.actions.map((row, index) => (
+          <div className={css.row} key={`${row.kind}:${String(index)}`}>
+            <label className={css.field}>
+              <span>{t('actions')}</span>
+              <select
+                aria-label={t('actions')}
+                value={row.kind}
+                disabled={readOnly || busy}
+                onChange={(event) => { changeDraft(editActionKind(draft, index, event.target.value)) }}
+              >
+                {ACTION_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'action', kind)}</option>)}
+              </select>
+            </label>
+            <Fields
+              specs={fieldsFor(ACTION_FIELDS, row.kind)}
+              values={row.fields}
+              disabled={readOnly || busy}
+              onChange={(key, value) => { changeDraft(editActionField(draft, index, key, value)) }}
+              t={t}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => { changeDraft(removeAction(draft, index)) }}
+              disabled={readOnly || busy}
+            >{t('removeAction')}</Button>
+          </div>
+        ))}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => { changeDraft(addAction(draft)) }}
+          disabled={readOnly || draft.actions.length >= view.limits.maxActions || busy}
+        >{t('addAction')}</Button>
+      </section>
+      <div className={css.toolbar}>
+        <Button variant="primary" size="sm" onClick={save} disabled={busy}>{t('save')}</Button>
+        {card !== undefined && !readOnly ? (
+          <Button variant="outline" size="sm" onClick={() => { deleteRule(card) }} disabled={busy}>{t('remove')}</Button>
+        ) : null}
+      </div>
+      <section className={css.section}>
+        <h2>{t('test')}</h2>
+        {selected === 'new' ? <p>{t('testEmpty')}</p> : null}
+        <label className={css.field}>
+          <span>{t('sample')}</span>
+          <select aria-label={t('sample')} value={sample} disabled={busy} onChange={(event) => { setSample(event.target.value) }}>
+            {view.pages.length === 0 ? <option value="">{t('noPages')}</option> : null}
+            {view.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
+          </select>
+        </label>
+        <Button variant="outline" size="sm" onClick={runTest} disabled={busy}>{t('test')}</Button>
+        {testResult === undefined ? null : <TestResult result={testResult} t={t} />}
+      </section>
+      {selected === 'new' ? null : (
+        <section className={css.section}>
+          <h2>{t('history')}</h2>
+          <History history={history} t={t} />
+        </section>
+      )}
+    </article>
+  )
+}
+
+function Fields({ specs, values, disabled, onChange, t }: {
+  readonly specs: readonly FieldSpec[]
+  readonly values: Readonly<Record<string, string>>
+  readonly disabled: boolean
+  readonly onChange: (key: string, value: string) => void
+  readonly t: AutomationsTranslate
+}): ReactNode {
+  return specs.map(spec => (
+    <label className={css.field} key={spec.key}>
+      <span>{t(spec.label)}</span>
+      {spec.input === 'select' ? (
+        <select
+          aria-label={t(spec.label)}
+          value={values[spec.key] ?? ''}
+          disabled={disabled}
+          onChange={(event) => { onChange(spec.key, event.target.value) }}
+        >
+          {spec.options.map(option => <option key={option.id} value={option.id}>{t(option.label)}</option>)}
+        </select>
+      ) : (
+        <input
+          aria-label={t(spec.label)}
+          value={values[spec.key] ?? ''}
+          disabled={disabled}
+          onChange={(event) => { onChange(spec.key, event.target.value) }}
+        />
+      )}
+    </label>
+  ))
+}
+
+function TestResult({ result, t }: { readonly result: TestView; readonly t: AutomationsTranslate }): ReactNode {
+  const ran = result.wouldRun.length === 0 ? t('testNone') : `${t('testWouldRun')} ${result.wouldRun.join(', ')}`
+  return (
+    <div>
+      <p>{t('dryRun')}</p>
+      <p>{result.matched ? t('testMatched') : t('testUnmatched')}</p>
+      <p>{result.conditionsPassed ? t('testConditionsPassed') : t('testConditionsFailed')}</p>
+      <p>{ran}</p>
+      <p>{result.needsApproval ? t('testNeedsApproval') : t('testNoApproval')}</p>
+    </div>
+  )
+}
+
+function History({ history, t }: { readonly history: HistoryState; readonly t: AutomationsTranslate }): ReactNode {
+  if (history.status === 'idle' || history.status === 'loading') {
+    return <div role="status" aria-label={t('loading')}><StateDot state="ongoing" /></div>
+  }
+  if (history.status === 'failed') return <p className={css.failure} role="alert">{t(history.key)}</p>
+  if (history.view.runs.length === 0) return <p>{t('historyEmpty')}</p>
+  return (
+    <ul className={css.history}>
+      {history.view.runs.map(run => (
+        <li className={css.historyItem} key={run.id}>
+          <p>{formatTime(run.startedAt)} {t(outcomeKey(run.outcome))}</p>
+          {run.finishedAt === undefined ? null : <p>{formatTime(run.finishedAt)}</p>}
+          {run.reason === undefined ? null : <p>{run.reason}</p>}
+          <ul className={css.receipts}>
+            {run.receipts.map(receipt => (
+              <li key={`${run.id}:${String(receipt.index)}`}>
+                {receipt.detail === undefined
+                  ? t('receipt.line', { index: receipt.index, kind: receipt.kind, status: t(statusKey(receipt.status)) })
+                  : t('receipt.detail', {
+                    index: receipt.index,
+                    kind: receipt.kind,
+                    status: t(statusKey(receipt.status)),
+                    detail: receipt.detail,
+                  })}
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function kindLabel(t: AutomationsTranslate, group: 'trigger' | 'action' | 'condition', kind: string): string {
+  const key = `${group}.${kind}`
+  return Object.hasOwn(zh, key) ? t(key as AutomationsKey) : kind
+}
+
+function writablePage(view: AutomationList): string {
+  return view.pages.find(page => page.canWrite)?.id ?? ''
+}
+
+function firstPage(pages: readonly PageOption[]): string {
+  return pages[0]?.id ?? ''
+}

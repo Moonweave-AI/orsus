@@ -9,14 +9,14 @@
   en: 0a6e047c737db752
   zh: 93de641ed72cf36a
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/summary:
-  en: f95521f7d9ef174a
-  zh: 6f558859afb07835
+  en: 5a6707556db89188
+  zh: ce609f7672583b9f
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package:
-  en: 5d0703710f9907b5
-  zh: 77ffa42ef1b005d6
+  en: 85866185d2a613c1
+  zh: 91663a963aa6fc59
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/dashboards:
   en: b2a9a7ec84f788dc
   zh: 1e0aeb5beae3e8b5
@@ -29,15 +29,18 @@
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/signal-radar/what-the-page-shows:
   en: ec9bd205f008d03f
   zh: 2165edb8e8a805b3
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/automation-editor:
+  en: 203c01002965fb93
+  zh: 943bda17a5aa3369
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/goals:
   en: 84ef6007c3b95426
   zh: e97da7e91aa17e09
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/understand-the-implementation:
-  en: 00457b9ba9b38347
-  zh: 3d8ff1823070dee9
+  en: db220781f922c1a7
+  zh: 056ab473ecf4cb26
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/further-exploration:
-  en: e637ff35d2cfbfbe
-  zh: 433db374894368da
+  en: 19749e4695a7bdca
+  zh: 39ed3545003d7b65
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/model-experience:
   en: c7b98fd4f93a5fa3
   zh: 4e31442f903d9b1b
@@ -45,8 +48,8 @@
   en: 4f0eadf94828e66e
   zh: 97d3eb3e79199354
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work:
-  en: e050aeb0f89a4040
-  zh: 0e54322c14c6d3e5
+  en: d08a19060773b8d7
+  zh: cdd47cd18ff20150
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work/dev-note:
-  en: 9a72d1da1b5e26bd
-  zh: 3e942c9752ebb582
+  en: da1b992424fd7c6f
+  zh: 51d6ea347cd4cef3

@@ -1375,12 +1375,12 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject])`
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:26`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...automationsInject])`
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:30`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
-/** Goals Space binding, dashboard limits, and the signal radar tunables under `signals`. */
-export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig
+/** Goals Space binding, dashboard limits, the signal radar tunables under `signals`, and the editor under `automations`. */
+export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AutomationsControllerConfig
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
 export interface GoalsConfig {
@@ -1410,6 +1410,12 @@ export interface SignalsControllerConfig {
   readonly signals: SignalsConfig
 }
 
+/** Plugin configuration of this controller after defaults are applied. */
+export interface AutomationsControllerConfig {
+  /** Editor tunables. */
+  readonly automations: AutomationsConfig
+}
+
 /** Tunables of the signal radar, set under `signals` in the plugin configuration. */
 export interface SignalsConfig {
   /** Space whose active human members may read this Host's signal stories. */
@@ -1422,6 +1428,27 @@ export interface SignalsConfig {
   signalPreviewLimit: number
   /** Most inbox items scanned per call to find proposals that cite stories. */
   inboxScanLimit: number
+}
+
+/** Counts and the Space binding of the editor. */
+export interface AutomationsConfig {
+  /**
+   * Space whose members may edit rules. Null uses the Goals `spaceId` so an existing deployment
+   * keeps loading.
+   */
+  spaceId: string | null
+  /** Most readable rules returned by one list. */
+  maxListedRules: number
+  /** Most runs returned for one rule. */
+  maxRuns: number
+  /** Most characters of one draft field. */
+  maxFieldChars: number
+  /** Most readable pages offered as a scope or a sample. */
+  samplePageLimit: number
+  /** Most actions in one draft. */
+  maxActions: number
+  /** Most condition rows in one draft. */
+  maxConditions: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->

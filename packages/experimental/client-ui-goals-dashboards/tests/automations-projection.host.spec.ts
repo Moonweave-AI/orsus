@@ -1,0 +1,117 @@
+/** Projection into engine values, flat drafts, and dry-run events. */
+import { describe, expect, it } from 'vitest'
+import type { AutomationAction, AutomationRuleView, AutomationTrigger } from '@moonweaveai/dsh-experimental-automations/types'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { compileDraft } from '../src/automations/compile.ts'
+import { draftFromRule } from '../src/automations/draft-from-rule.ts'
+import { engineAction, engineCondition, engineTrigger } from '../src/automations/engine.ts'
+import { sampleEvent } from '../src/automations/sample-event.ts'
+
+const limits = { maxActions: 20, maxConditions: 20, maxFieldChars: 500 }
+const resident = ResidentId('resident')
+const actor = ResidentId('actor')
+
+function rule(patch: Partial<AutomationRuleView>): AutomationRuleView {
+  return {
+    id: 'rule', scopePage: 'page', authorizer: 'user', name: 'Rule', enabled: true, revision: 2, createdAt: 1, updatedAt: 3,
+    trigger: { kind: 'record.created' }, conditions: { kind: 'all', of: [] },
+    actions: [{ kind: 'set-property', propertyId: 'status', value: 'done' }], origin: { kind: 'native' }, ...patch,
+  } as AutomationRuleView
+}
+
+const triggers: readonly AutomationTrigger[] = [
+  { kind: 'record.created' },
+  { kind: 'record.status.changed', from: 'a', to: 'b' },
+  { kind: 'record.status.changed' },
+  { kind: 'record.property.changed', propertyId: 'p' },
+  { kind: 'record.due', leadMinutes: 5 },
+  { kind: 'record.button', propertyId: 'go' },
+  { kind: 'comment.created' },
+  { kind: 'mention' },
+  { kind: 'chat.message', channel: 'c' },
+  { kind: 'chat.message' },
+  { kind: 'form.submitted', formPageId: 'form' },
+  { kind: 'form.submitted' },
+  { kind: 'signal', entity: 'ent' },
+  { kind: 'signal' },
+  { kind: 'webhook', hook: 'h' },
+  { kind: 'schedule', everyMinutes: 15 },
+]
+
+const actions: readonly AutomationAction[] = [
+  { kind: 'set-property', propertyId: 'status', value: 'done' },
+  { kind: 'move', parentId: null },
+  { kind: 'move', parentId: 'parent' },
+  { kind: 'create-record', title: 'T', recordKind: 'task', parentId: 'parent' },
+  { kind: 'create-record', title: 'T', recordKind: 'content' },
+  { kind: 'assign', agentId: null },
+  { kind: 'assign', agentId: 'agent' },
+  { kind: 'notify', to: ['a', 'b'], text: 'hi' },
+  { kind: 'ask-resident', resident, instruction: 'do', autonomyCap: 2, budgetCap: 1 },
+  { kind: 'mcp-call', server: 's', tool: 't', args: { a: [1, { b: true }], c: null } },
+  { kind: 'http', method: 'POST', url: 'https://example.test', body: 'payload' },
+  { kind: 'http', method: 'GET', url: 'https://example.test' },
+  { kind: 'a2a-call', peer: 'p', text: 'hi', actor, taskId: 'task', contextId: 'ctx' },
+  { kind: 'a2a-call', peer: 'p', text: 'hi', actor },
+]
+
+describe('stored rules become drafts', () => {
+  it('flattens leaves and locks a nested group', () => {
+    for (const trigger of triggers) expect(draftFromRule(rule({ trigger })).triggerKind).toBe(trigger.kind)
+    const flat = draftFromRule(rule({
+      conditions: { kind: 'any', of: [
+        { kind: 'property', propertyId: 'p', op: 'empty' },
+        { kind: 'property', propertyId: 'p', op: 'eq', value: 'open' },
+        { kind: 'member', field: 'assignee', in: ['a'] },
+        { kind: 'label', mode: 'all', labels: ['x'] },
+        { kind: 'time-window', days: [1, 2], fromMinute: 0, toMinute: 60, utcOffsetMinutes: 0 },
+      ] },
+    }))
+    expect(flat.conditionsLocked).toBe(false)
+    expect(flat.combiner).toBe('any')
+    const leaf = draftFromRule(rule({ conditions: { kind: 'property', propertyId: 'p', op: 'eq', value: 2 } }))
+    expect(leaf.conditions[0]?.fields.value).toBe('2')
+    const nested = draftFromRule(rule({ conditions: { kind: 'all', of: [{ kind: 'all', of: [] }] } }))
+    expect(nested).toMatchObject({ conditionsLocked: true, conditions: [], approveExternal: false })
+    const drafted = draftFromRule(rule({ actions }))
+    expect(drafted.actions.map(row => row.kind)).toEqual(actions.map(action => action.kind))
+    expect(compileDraft(drafted, limits)).toBeDefined()
+  })
+})
+
+describe('compiled drafts become engine values', () => {
+  it('brands resident ids and passes the other values through', () => {
+    const drafted = draftFromRule(rule({ actions, trigger: { kind: 'schedule', everyMinutes: 15 } }))
+    const compiled = compileDraft(drafted, limits)
+    if (compiled === undefined) throw new Error('draft did not compile')
+    expect(engineTrigger(compiled.trigger)).toEqual(compiled.trigger)
+    expect(engineCondition(compiled.conditions).kind).toBe('all')
+    for (const action of compiled.actions) {
+      const stored = engineAction(action)
+      expect(stored.kind).toBe(action.kind)
+    }
+    const ask = compiled.actions.find(action => action.kind === 'ask-resident')
+    const call = compiled.actions.find(action => action.kind === 'a2a-call')
+    if (ask === undefined || call === undefined) throw new Error('missing branded action')
+    expect(engineAction(ask)).toMatchObject({ resident })
+    expect(engineAction(call)).toMatchObject({ actor })
+  })
+})
+
+describe('sample events', () => {
+  it('fills the fields a trigger match needs and caps the event id', () => {
+    for (const trigger of triggers) {
+      const event = sampleEvent('rule', trigger, 'page', 'user', 5)
+      expect(event).toMatchObject({ kind: trigger.kind, pageId: 'page', actor: 'user', trust: 'verified', at: 5 })
+      if (trigger.kind === 'schedule') expect(event.data.rule).toBe('rule')
+      if (trigger.kind === 'webhook') expect(event.data.hook).toBe('h')
+      if (trigger.kind === 'record.due') expect(event.data.leadMinutes).toBe(5)
+      if (trigger.kind === 'record.status.changed' && trigger.from !== undefined) expect(event.data.from).toBe('a')
+      if (trigger.kind === 'record.property.changed' || trigger.kind === 'record.button') expect(event.data.propertyId).toBe(trigger.propertyId)
+      if (trigger.kind === 'chat.message' && trigger.channel !== undefined) expect(event.data.channel).toBe('c')
+      if (trigger.kind === 'form.submitted' && trigger.formPageId !== undefined) expect(event.data.formPageId).toBe('form')
+      if (trigger.kind === 'signal' && trigger.entity !== undefined) expect(event.data.entity).toBe('ent')
+    }
+    expect(sampleEvent('x'.repeat(400), { kind: 'mention' }, 'y'.repeat(200), 'user', 1).id).toHaveLength(500)
+  })
+})

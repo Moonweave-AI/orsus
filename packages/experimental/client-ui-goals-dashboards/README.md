@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Three Web main panels share this plugin. Goals shows the north star, an expandable objective tree, and key results with progress bars and history sparklines, read without refreshing bindings or changing records. Dashboards read cards stored with an ordinary Space content page. The Signal radar tabulates stories with relevance, routed residents, and the viewer's proposal state. Every read rechecks the caller's current Space access, and the Host serves the pages under `goalsPage`, `dashboardPage`, and `signalsPage`.
+Four Web main panels share this plugin. Goals shows the north star, an expandable objective tree, and key results with progress bars and history sparklines, read without refreshing bindings or changing records. Dashboards read cards stored with an ordinary Space content page. The Signal radar tabulates stories with relevance, routed residents, and the viewer's proposal state. The automation editor writes a trigger, flat conditions, and actions, dry-runs one sample record, and reads run history. Every read rechecks the caller's current Space access, and the Host serves the pages under `goalsPage`, `dashboardPage`, `signalsPage`, and `automationsPage`.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Three Web main panels share this plugin. Goals shows the north star, an expandab
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host plugin beside Space, space-peer-auth, objectives, signals, human-inbox, workforce, and residents. A missing service fails at load. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, and sidebar to add the Goals, Dashboards, and Signal radar sidebar entries. Each browser page waits for its Remote namespace, `goalsPage`, `dashboardPage`, or `signalsPage`, and stays idle until the Host controller is mounted.
+Mount the Host plugin beside Space, space-peer-auth, objectives, signals, human-inbox, workforce, residents, and automations. A missing service fails at load. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, and sidebar to add the Goals, Dashboards, Signal radar, and automation editor sidebar entries. Each browser page waits for its Remote namespace, `goalsPage`, `dashboardPage`, `signalsPage`, or `automationsPage`, and stays idle until the Host controller is mounted.
 
 ### Dashboards
 
@@ -72,6 +72,30 @@ The plugin requires the top-level Goals `spaceId` and `signals.spaceId`; the rad
 
 The minimum-relevance filter sends the floor to the Host. Stories derived from messages, or whose signals can no longer be read, are not shown; the page states how many were withheld.
 
+### Automation editor
+
+The editor needs [`automations`](../automations/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Nest its settings under `automations`. A null `automations.spaceId` uses the Goals `spaceId`, so a deployment that only sets `spaceId` and `signals.spaceId` still loads.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
+  config:
+    spaceId: space-1
+    automations:
+      spaceId: null
+      maxListedRules: 100
+      maxRuns: 50
+      maxFieldChars: 500
+      samplePageLimit: 50
+      maxActions: 10
+      maxConditions: 20
+```
+
+Every call needs an active human member of that Space, kind `local-user` or `account`, who signed in through `space-peer-auth`. Agents are refused. The allowlist entries are `automationsPage/list`, `automationsPage/save`, `automationsPage/remove`, `automationsPage/test`, and `automationsPage/history`. Create sets the authorizer to the caller. Update, delete, and a dry run require that same caller to still authorize the rule and to be able to write its scope page. A reader who is not the authorizer can list the rule and read its history. `authorizerActive` is false when the authorizer can no longer write the scope. A missing page, a page in another Space, an inactive page, and a page the caller cannot read are the same not-found result, so a probe does not confirm that a rule exists.
+
+The page edits a flat draft. A nested condition tree stays locked and is stored unchanged until the authorizer unlocks it, which clears the rows. An update ignores a submitted scope page. `test` calls `ctx.automations.test` with one sample record and never calls `ingest`. A sample outside the rule's scope is an unmatched dry run. A rule that has not been saved cannot be tested. A legacy Space trigger is read-only.
+
+The sidebar entry is `automations`, order 16.
+
 ### Goals
 
 Mount the Host plugin beside `objectives` and `space-peer-auth`, and mount its `/client` entry in a Web composition with slots, locale, layout, renderer, and sidebar. The Host configuration requires `spaceId`: a nonempty Space identity without whitespace. There is no default because the objectives service has no per-record Space identity; the deployment must explicitly assign this Host's shared objective collection to one Space.
@@ -88,7 +112,7 @@ The `dashboardPage` Remote namespace is separate from objectives, signals, and w
 
 Cards live in the revision text of a content page whose media type is `application/vnd.cantilune.dashboard+json`. This package does not add a page kind. The saved database view kind `dashboard` is unchanged and still stores no config. The Host parser is a copy of the Space parser so this package does not take a runtime dependency on the ledger. A contract test compares them. Principals of kind `local-user`, `account`, or `agent` may call. `automation` may not. A routine that rewrites a summary must present a verified member peer.
 
-The sidebar entry is `dashboards`, order 14. The radar's entry is `signals`, order 12. Native controls keep keyboard access. The card grid collapses to one column at 390px. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
+The sidebar entry is `dashboards`, order 14. The radar's entry is `signals`, order 12. The editor's entry is `automations`, order 16. Native controls keep keyboard access. The card grid collapses to one column at 390px. The editor stacks fields and wraps history in the reading column. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
 
 The Host entry `apply` mounts `SignalsController` on the `signalsPage` namespace. `listStories` verifies the member, reads `ctx.signals.stories()`, resolves each story's signals, and reads the viewer's proposal items from `ctx.humanInbox`. It changes no state and adds no storage. Story and signal titles come from feeds, webhooks, and external agents; the page renders them as text and never as links or markup.
 
@@ -102,10 +126,13 @@ Sparklines plot persisted values against their sample times, break at missing-so
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the three controllers |
-| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the three page registrations |
+| [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the four controllers |
+| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the four page registrations |
 | [`src/goals/controller.ts`](src/goals/controller.ts) | Goals controller and its Space binding |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | Signal radar controller and its configuration |
+| [`src/automations/controller.ts`](src/automations/controller.ts) | Automation editor controller and its configuration |
+| [`src/automations/mount.ts`](src/automations/mount.ts) | Dictionary, main panel, and sidebar registration |
+| [`src/automations/Automations.tsx`](src/automations/Automations.tsx) | Editor page |
 | [`src/signals/types.ts`](src/signals/types.ts) | Wire types and the `signalsPage` error codes |
 | [`src/signals/mount.ts`](src/signals/mount.ts) | Dictionary, main panel, and sidebar registration |
 | [`src/signals/port.ts`](src/signals/port.ts) | Typed view of the `signalsPage` Remote namespace |
@@ -123,6 +150,7 @@ Sparklines plot persisted values against their sample times, break at missing-so
 - [Space](../../workspace/space/README.md) stores the content page and its revision text.
 - [Space peer authentication](../space-peer-auth/README.md) owns the exact unary proof allowlist and verified member identity.
 - [Objectives](../objectives/README.md), [signals](../signals/README.md), and [workforce](../workforce/README.md) own the records a dashboard card summarizes; signals also owns stories, scoring, and routing.
+- [Automations](../automations/README.md) owns stored rules, dry runs, and dispatch. This page does not replace `ctx.automations`.
 - [Human inbox](../human-inbox/README.md) holds the proposal items.
 - [Experimental packages](../README.md) explains incubation status.
 
@@ -163,12 +191,23 @@ Goals:
 - The page is read-only and refreshes only on opening or explicit reload. Resolver failures are not persisted by the objectives service and cannot be shown here beyond the recorded measurement state.
 - Historical objective progress is unavailable; each key result displays its retained value history.
 
+Automation editor:
+
+- Conditions on the page are a flat all/any list. A nested tree stays locked until the authorizer unlocks it, which clears the rows. Create ignores the lock because there is no stored tree.
+- Member, label, and day lists are comma-separated. A name that contains a comma does not round-trip.
+- One Space. A null `automations.spaceId` uses the Goals `spaceId`.
+- A dry run never performs an action. Scope cannot change after create. A legacy Space trigger cannot be edited here.
+- List, page, action, and condition counts stop at the configured caps.
+- The controller compares the revision it just read. The engine update has no expected revision; a change during that write is reported as invalid, and this package does not parse engine messages.
+- A cancelled save or delete may already have been stored. The next list shows it.
+- Only human members (`local-user` and `account`) may call. Agents are refused.
+
 <a id="dev-note"></a>
 ### Dev Note
 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Host and browser entries have separate compiler configurations. The controller reads Space through the injected registry and matches ledger errors by name. It does not import the ledger implementation. Do not add a `dashboard` page kind to the domain schema; old readers would reject the record. The flat saved-view kind `dashboard` stays a view with no config. This package shares its directory with the pages of the same capability, each in its own `src/<page>` folder. The Goals controller adapts existing objective data and owns no persistence or refresh timer.
+Host and browser entries have separate compiler configurations. The controller reads Space through the injected registry and matches ledger errors by name. It does not import the ledger implementation. Do not add a `dashboard` page kind to the domain schema; old readers would reject the record. The flat saved-view kind `dashboard` stays a view with no config. This package shares its directory with the pages of the same capability, each in its own `src/<page>` folder. The Goals controller adapts existing objective data and owns no persistence or refresh timer. `editorSpaceId` uses `automations.spaceId` when it is set and otherwise the Goals `spaceId`. Shared registration files stay additive so another page in this package can merge beside the editor.
 
 </details>
