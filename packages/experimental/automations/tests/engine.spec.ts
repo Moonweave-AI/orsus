@@ -108,6 +108,36 @@ describe('rule storage', () => {
     expect(dropped.externalApproval).toBeUndefined()
   })
 
+  it('preserves a concurrent edit when deletion was queued for the prior revision', async () => {
+    const h = await bootEngine()
+    const rule = await createRule(h)
+    const edit = h.engine.update(rule.id, { name: 'Concurrent edit' }, { principal: ada })
+    const deletion = h.engine.remove(rule.id, { principal: ada }, rule.revision)
+    await expect(deletion).rejects.toBeInstanceOf(AutomationInvalid)
+    const current = await edit
+    expect(h.engine.get(rule.id)?.name).toBe('Concurrent edit')
+    await h.engine.remove(rule.id, { principal: ada }, current.revision)
+    expect(h.engine.get(rule.id)).toBeUndefined()
+  })
+
+  it('keeps the rule if scope access is revoked before the deletion transaction', async () => {
+    const h = await bootEngine()
+    const rule = await createRule(h)
+    const deletion = h.engine.remove(rule.id, { principal: ada }, rule.revision)
+    h.space.denied.add(`${ada}:${SCOPE}:write`)
+    await expect(deletion).rejects.toBeInstanceOf(AutomationForbidden)
+    expect(h.engine.get(rule.id)?.revision).toBe(rule.revision)
+  })
+
+  it('reports a concurrent deletion as missing', async () => {
+    const h = await bootEngine()
+    const rule = await createRule(h)
+    const first = h.engine.remove(rule.id, { principal: ada })
+    const second = h.engine.remove(rule.id, { principal: ada })
+    await expect(second).rejects.toBeInstanceOf(AutomationNotFound)
+    await first
+  })
+
   it('removes a stored rule but keeps its runs', async () => {
     const h = await bootEngine()
     const rule = await createRule(h)

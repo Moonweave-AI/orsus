@@ -223,11 +223,19 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   /** @inheritDoc */
-  async remove(id: AutomationId, editor: AutomationEditor): Promise<void> {
+  async remove(id: AutomationId, editor: AutomationEditor, expectedRevision?: number): Promise<void> {
     this.assertOpen()
     const current = this.stored(id)
     this.assertEditor(editor, current.authorizer, current.scopePage)
-    await this.ruleDomain.table('rules').delete(id)
+    const revision = expectedRevision ?? current.revision
+    await this.ruleDomain.transaction((tx) => {
+      const rules = tx.table('rules')
+      const latest = rules.get(id)
+      if (latest === undefined) throw new AutomationNotFound(id)
+      this.assertEditor(editor, latest.authorizer, latest.scopePage)
+      if (latest.revision !== revision) throw new AutomationInvalid('the rule changed while it was being edited; read it again')
+      rules.delete(id)
+    })
   }
 
   /** @inheritDoc */
