@@ -76,7 +76,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-org`](client-ui-org/README.md) | Organization chart: circles with members, roles, heartbeat, autonomy, and a resident profile entry | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owner identities, and value history | — |
 | [`client-ui-space-chat`](client-ui-space-chat/README.md) | Chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion | — |
-| [`client-ui-space-views`](client-ui-space-views/README.md) | Renderer slot and install notice for Space saved view kinds | — |
+| [`client-ui-space-views`](client-ui-space-views/README.md) | Form submission for a saved form view, plus the renderer slot and install notice for other Space saved view kinds | `ctx.form` |
 | [`client-ui-command-palette`](client-ui-command-palette/README.md) | Global command palette for Web: jump, create, commands, and search | `ctx.commandPalette` |
 | [`memory`](memory/README.md) | Resident memory Service Definition: valid-time facts, trust levels, and as-of recall | `ctx.memory` |
 | [`memory-sqlite`](memory-sqlite/README.md) | SQLite provider for `ctx.memory`: valid-time facts, FTS5 recall, nightly consolidation, optional vector index | `ctx.memory` |

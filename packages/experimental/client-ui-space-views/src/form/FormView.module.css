@@ -1,0 +1,94 @@
+/* Embedded in the database page, so the page inset applies and this view does not add frame clearance. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note,
+.status {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.status {
+  min-height: 18px;
+}
+
+.control,
+.submit {
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+}
+
+.control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+}
+
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.submit {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.control:focus-visible,
+.submit:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .submit:hover:not(:disabled) {
+    background: var(--dsw-alias-bg-layer-2);
+  }
+}

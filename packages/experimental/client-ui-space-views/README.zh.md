@@ -1,5 +1,5 @@
 ---
-description: "通过注册在插槽中的各视图类型渲染器显示空间已保存视图，自行绘制列表、看板、甘特、负载、日历和活动视图，没有插件渲染的类型显示安装提示。"
+description: "通过注册在插槽中的各视图类型渲染器显示空间已保存视图，自行绘制列表、看板、甘特、负载、日历、活动和表单视图，没有插件渲染的类型显示安装提示。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。渲染器按视图类型注册。只要某类型注册了渲染器，数据库页面就把视图交给插槽；其他未注册类型显示指向插件页面的安装提示。列表行可分组并在行内修改状态。看板列支持泳道、WIP 限制和拖拽。甘特图绘制开始与截止日期条、依赖和关键路径。负载视图显示工时、预算和并发。日历视图按月或周显示带日期的行和例会场次。活动视图显示查看者可读的 Space 活动。本包还导出成员选择器与头像组件。
+本包占用空间数据库页面的 `space.database.view` 插槽，并声明按键插槽 `space.view`。渲染器按视图类型注册。数据库页面把已注册的视图交给该插槽，其他类型显示安装提示。列表、看板、甘特、负载、日历和活动各自绘制已保存的布局。表单为已登录成员保存标题和选定字段，并且只运行该视图列出的自动化。本包还导出成员选择器和头像组件。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将本包作为 Web 客户端插件启用；其 Host 导出不做任何事，包也没有配置字段。哪些类型可以保存由空间账本决定，见[已保存视图类型](../../workspace/space/README.zh.md#saved-view-kinds)。
+将本包作为 Web 客户端插件和 Host 插件启用。Host 在 `ctx.form` 上提供 `form/submit`。表单一节中的每项上限都有默认值。浏览器一侧注册视图时不等待该服务，并在有人提交时读取 `remote.form`。哪些类型可以保存由空间账本决定，见[已保存视图类型](../../workspace/space/README.zh.md#saved-view-kinds)。
 
 ### 注册渲染器
 
@@ -122,6 +122,39 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
 
 添加数据库视图时选择 **活动**。时间线按时间倒序列出当前查看者可读的 Space 活动。可以从活动行打开相关页面，或选择 **更多** 加载更早的记录。新视图默认包含所有动作和参与者。展开 **活动筛选条件**，选择动作以及所有参与者、仅人类、仅 Agent 或指定 Space 成员。选择 **保存** 将筛选条件应用到视图。筛选条件保存在 `config.actions` 和 `config.actors` 中。渲染器通过 `space.activity.timeline` 将筛选条件和宿主提供的 `openOrigin` 处理器交给 Space 界面。带有驻留记录来源的代理行显示“为什么”；没有来源的行不显示。
 
+### 表单视图
+
+`form` 渲染器使用 `space-form` 词典，注册在键 `form` 下。提交时先用 `createPage` 在表单所属数据库下创建内容页，再用 `setProperty` 写入每个字段，两次都以登录成员的身份进行。控制器不调用 Space 的 `submitForm`，也不传入空参与者或宿主的 `owner` 标记。标记以纯文本存储和显示。
+
+| 部分 | 行为 |
+|---|---|
+| 配置 | `null` 表示仅成员、一个标题、不运行自动化。其他值必须恰好是 `{ fields, submitter, onSubmit }`。已保存的重复标识按顺序只保留一次。无法使用的配置显示提示并且不提交。一次提交里的重复字段会被拒绝。 |
+| 谁可以提交 | `members` 允许有效的所有者、管理员或成员。`guests` 和 `public-link` 也允许有效访客。`public-link` 不接受未登录的调用者。创建页面前，Space 会再次检查对该数据库的写入权限。 |
+| 字段 | 显示的属性类型为 text、number、select、multi-select、status、date、person、checkbox、url、email、phone 和 member。其他已配置标识，包括 `$` 字段以及 formula、rollup、file、relation 和 button，只计数并省略。人员和成员的回答是纯文本。空文本省略。制表符、换行和回车可以保留；其他控制字符会被拒绝。 |
+| 一次回复 | 在回复完整保存或标题冲突之前，浏览器保持同一个请求标识。同一标识和同一标题延续同一页面。该标识配上不同标题会冲突，并且不会新建页面。页面存在之前的拒绝不会写入任何内容。 |
+| 自动化 | 每个被接受的字段都存储之后，控制器列出范围包含新页面的、已启用的原生 `form.submitted` 规则。只有当每一条这样的规则都列在 `onSubmit` 中时才调用 `ingest`。否则跳过摄入，提示说明自动化没有运行。事件标识就是请求标识，信任级别是 `untrusted`，`data` 只携带 `formPageId`。未知的祖先，或长于 `maxScopeDepth` 的链路，都算在范围内。 |
+| 失败 | 字段没有存下、页面已存在之后取消，或自动化出错，都会保留页面并且不摄入。已输入的文字留在表单里。再次提交使用同一个请求标识；标题冲突之后会开始一个新标识。 |
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-client-ui-space-views'
+  config:
+    maxTitleChars: 200
+    maxFieldChars: 8000
+    maxFields: 40
+    maxAutomations: 10
+    maxScopeDepth: 16
+```
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `maxTitleChars` | 200 | 标题的最多字符数。原始标题和去掉两端空白后的标题都必须放下。最多 300，即 Space 页面标题上限。 |
+| `maxFieldChars` | 8000 | 单个字段在去掉两端空白之前的最多字符数。 |
+| `maxFields` | 40 | 已配置字段的最多数量，也是一次提交中字段的最多数量。 |
+| `maxAutomations` | 10 | 表单上保存的自动化标识的最多数量。 |
+| `maxScopeDepth` | 16 | 判断规则是否在范围内时最多向上走的祖先数。 |
+
+`form/submit` 在 Space 对等一元允许列表上，因此已验证成员的证明能到达控制器。已保存表单的字段或自动化列表超过这些上限时，会在创建页面之前被拒绝。
+
 ### 安装提示
 
 交给插槽的已保存视图没有已注册的渲染器时，用提示替代该视图。提示说明此视图不可用，并请用户在“插件”页面安装或启用能显示它的插件。提示从不编辑已保存的视图，空间账本也会拒绝写入类型没有已注册校验器的视图。
@@ -145,7 +178,7 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/client/locales.ts`](src/client/locales.ts) | 中英文提示与选择器文案 |
 | [`src/member/MemberPicker.tsx`](src/member/MemberPicker.tsx) | 可搜索的人类与常驻 agent 选择器 |
 | [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | 圆形（人类）或圆角方形（agent）头像 |
-| [`src/index.ts`](src/index.ts) | 不做任何事的 Host 入口 |
+| [`src/index.ts`](src/index.ts) | 把表单控制器挂到 `ctx.form` 的 Host 插件 |
 | [`src/list/mount.ts`](src/list/mount.ts) | `registerListView`：`list` 渲染器与 `space-list` 词典 |
 | [`src/list/ListView.tsx`](src/list/ListView.tsx) | 列表网格、工具栏、窗口化与行内状态编辑 |
 | [`src/list/model.ts`](src/list/model.ts) | 纯函数：设置、单元格文本、筛选、排序、分组与子任务展平 |
@@ -169,6 +202,15 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/calendar/CalendarView.tsx`](src/calendar/CalendarView.tsx) | 月和周网格、当天列表、议程回退与加载状态 |
 | [`src/calendar/model.ts`](src/calendar/model.ts) | 纯函数模型：配置、时区与周起始日、网格、项目、上限和按日分组 |
 | [`src/calendar/locales.ts`](src/calendar/locales.ts) | 日历中英文文案 |
+| [`src/form/controller.ts`](src/form/controller.ts) | `form/submit`：成员复查、页面、字段和自动化计划 |
+| [`src/form/failure.ts`](src/form/failure.ts) | 把 Space 失败映射为表单远程错误 |
+| [`src/form/plan.ts`](src/form/plan.ts) | 范围遍历和 `onSubmit` 允许列表 |
+| [`src/form/model.ts`](src/form/model.ts) | 配置、可写字段和提交检查 |
+| [`src/form/mount.ts`](src/form/mount.ts) | `registerFormView`；用户提交时读取 `remote.form` |
+| [`src/form/FormView.tsx`](src/form/FormView.tsx) | 表单、提示，以及在完整保存前保留的回答 |
+| [`src/form/locales.ts`](src/form/locales.ts) | 表单中英文文案 |
+| [`src/form/port.ts`](src/form/port.ts) | 客户端端口 `remote.form` |
+| [`src/form/types.ts`](src/form/types.ts) | 线上类型，作为 `./types` 子路径发布 |
 
 </details>
 
@@ -180,6 +222,8 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 - [空间账本](../../workspace/space/README.zh.md) — 已保存视图类型、校验和视图类型注册表。
 - [空间客户端](../../client/ui-space/README.zh.md) — 已发布的数据库页面，拥有 `space.database.view`。
 - [实验性包](../README.zh.md) — 孵化状态与发布策略。
+- [自动化](../automations/README.zh.md) — 表单可以摄入的 `form.submitted` 规则。
+- [空间对等身份](../space-peer-auth/README.zh.md) — `form/submit` 一元路由。
 
 -----
 
@@ -196,7 +240,8 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **其他视图类型** — `form` 或插件注册的视图在安装渲染器之前显示安装提示。
+- **其他视图类型** — 插件注册的视图在安装渲染器之前显示安装提示。
+- **表单编辑** — 数据库页面不传入保存视图的回调，因此表单只显示已保存的策略和字段，并不编辑它们。
 - **项目图阻塞关系** — 数据库页面尚未传入 `blockedBy`，因此 `config.dependencies` 为 `project-graph` 的甘特图只绘制条形和今天标记：在宿主提供 `blockedBy` 之前没有依赖箭头、关键路径或依赖警告。`config.dependencies` 指向某个属性的甘特图从已存储的单元格文本读取阻塞关系，并绘制条形、今天标记、箭头、关键路径和依赖警告。
 - **改期写入** — 数据库页面同样尚未向甘特图传入 `onCell`。拖动条形或按方向键会调用可选的 `onCell`；没有该回调时，移动显示依赖警告或只读提示，不修改已存储的日期。把 `blockedBy` 和 `onCell` 接入页面是本包之外的后续工作。
 - **列表数据来自页面** — 插槽所有者属性目前不携带成员列表和单元格保存回调，因此 `members` 和 `onCell` 是可选的：在数据库页面提供它们之前，人员单元格显示已存储的 id，状态单元格只读。

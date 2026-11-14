@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Space Views",
-    "description": "Show Space saved views through the plugin that renders each view kind."
+    "description": "Show Space saved views, including forms, through the plugin that renders each view kind."
   }
 }

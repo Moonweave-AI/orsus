@@ -45,6 +45,7 @@ export const spacePeerUnaryEndpoints = [
   'chatPage/reassign',
   'chatPage/freeze',
   'chatPage/escalate',
+  'form/submit',
 ] as const
 
 /** Maximum query size measured in UTF-16 code units. */

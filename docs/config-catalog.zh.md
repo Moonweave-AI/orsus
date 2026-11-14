@@ -1544,6 +1544,30 @@ export interface SpaceChatClientConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->
+<a id="moonweaveaidsh-experimental-client-ui-space-views"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-space-views`
+
+- `source`: [`packages/experimental/client-ui-space-views/src/form/controller.ts:19`](../packages/experimental/client-ui-space-views/src/form/controller.ts)
+
+```ts config-catalog
+/** Validated limits for titles, fields, listed automations, and the scope walk. */
+export interface FormConfig {
+  /** Most characters in a title. The raw title and the trimmed title must both fit. At most 300. */
+  readonly maxTitleChars: number
+  /** Most characters in one field before trim. */
+  readonly maxFieldChars: number
+  /** Most configured fields, and most fields in one submission. */
+  readonly maxFields: number
+  /** Most automation ids stored on the form. */
+  readonly maxAutomations: number
+  /** Most ancestors walked while deciding whether a rule is in scope. */
+  readonly maxScopeDepth: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp -->
 <a id="moonweaveaidsh-experimental-computer-use-cua-driver-mcp"></a>
 
@@ -5958,7 +5982,6 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | — | [`packages/experimental/client-ui-command-palette/src/index.ts`](../packages/experimental/client-ui-command-palette/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | — | [`packages/experimental/client-ui-resident/src/index.ts`](../packages/experimental/client-ui-resident/src/index.ts) |
-| `@moonweaveai/dsh-experimental-client-ui-space-views` | — | [`packages/experimental/client-ui-space-views/src/index.ts`](../packages/experimental/client-ui-space-views/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | `spaceRegistry` · `residents` · `memory` · `residentCharters` | [`packages/experimental/resident-profile-controller/src/index.ts`](../packages/experimental/resident-profile-controller/src/index.ts) |

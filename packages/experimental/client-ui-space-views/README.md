@@ -1,5 +1,5 @@
 ---
-description: "Show Space saved views through per-kind renderers registered in a slot, draw list, board, gantt, workload, calendar, and activity views, and show an install notice for kinds no plugin renders."
+description: "Show Space saved views through per-kind renderers registered in a slot, draw list, board, gantt, workload, calendar, activity, and form views, and show an install notice for kinds no plugin renders."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page routes a view to the slot when registered; other kinds show an install notice pointing to the Plugins page. List rows group and edit status inline. Board columns support swimlanes, WIP limits, and drag-and-drop. Gantt draws start and due bars, dependencies, and the critical path. Workload shows hours, budgets, and concurrency. Calendar shows dated rows and ritual occurrences by month or week. Activity shows the viewer’s Space activity. The package also exports member picker and avatar components.
+This package occupies the Space database page's `space.database.view` slot and declares the keyed slot `space.view`. Renderers register by kind. The database page sends a registered view to that slot and shows an install notice for every other kind. List, board, gantt, workload, calendar, and activity each draw their saved layout. A form stores a title and selected fields for the signed-in member and runs only the automations the view lists. Member picker and avatar components are also exported.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ This package occupies the Space database page's `space.database.view` slot and d
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the package as a Web Client plugin; the Host export is inert and the package has no configuration fields. The Space ledger decides which kinds can be saved: see [saved view kinds](../../workspace/space/README.md#saved-view-kinds).
+Enable the package as a Web Client plugin and as a Host plugin. The Host serves `form/submit` on `ctx.form`. Every limit in the form section has a default. The browser half registers views without waiting for that service and reads `remote.form` when someone submits. The Space ledger decides which kinds can be saved: see [saved view kinds](../../workspace/space/README.md#saved-view-kinds).
 
 ### Register a renderer
 
@@ -122,6 +122,39 @@ The page must supply the data as props, because the database page passes none of
 
 Choose **Activity** when adding a database view. The timeline lists Space activity the current viewer can read, newest first. Open an affected page from its row or choose **More** to load older entries. The new view starts with all actions and actors. Expand **Activity filters** to select actions and all actors, humans, agents, or specific Space members. **Save** applies the filters to the view. The filters are stored as `config.actions` and `config.actors`. The renderer passes them, and any host `openOrigin` handler, to the Space UI through `space.activity.timeline`. Agent rows with a resident-ledger origin show a “Why” item; rows without an origin show none.
 
+### Form view
+
+The `form` renderer registers under the key `form` with the `space-form` dictionary. Submitting creates a content page under the form's database with `createPage`, then stores each field with `setProperty`, both as the signed-in member. The controller does not call Space `submitForm`, and it does not pass a null actor or the host `owner` sentinel. Markup is stored and shown as plain text.
+
+| Part | Behavior |
+|---|---|
+| Configuration | `null` means members only, a title, and no automations. Any other value must be exactly `{ fields, submitter, onSubmit }`. Duplicate saved ids are kept once, in order. An unusable configuration shows a notice and does not submit. A duplicate field in one submission is rejected. |
+| Who may submit | `members` allows an active owner, admin, or member. `guests` and `public-link` also allow an active guest. `public-link` does not admit a caller who is not signed in. Space rechecks write permission on the database before creating the page. |
+| Fields | Shown properties are text, number, select, multi-select, status, date, person, checkbox, url, email, phone, and member. Other configured ids, including `$` fields, formula, rollup, file, relation, and button, are counted and omitted. Person and member answers are plain text. Empty text is omitted. Tab, newline, and carriage return are allowed; other control characters are rejected. |
+| Attempt | The browser keeps one request id until the response is fully saved or the title conflicts. The same id and the same title continue one page. A different title with that id conflicts and creates nothing new. A refusal before the page exists writes nothing. |
+| Automations | After every accepted field is stored, the controller lists enabled native `form.submitted` rules whose scope contains the new page. It calls `ingest` only when every such rule is listed in `onSubmit`. Otherwise it skips ingest, and the notice says the automations did not run. The event id is the request id, trust is `untrusted`, and `data` carries only `formPageId`. An unknown ancestor, or a chain longer than `maxScopeDepth`, counts as in scope. |
+| Failure | A field that is not stored, a cancellation after the page exists, or an automation error keeps the page and does not ingest. The entered text stays in the form. Submitting again uses the same request id, except after a title conflict, which starts a new id. |
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-client-ui-space-views'
+  config:
+    maxTitleChars: 200
+    maxFieldChars: 8000
+    maxFields: 40
+    maxAutomations: 10
+    maxScopeDepth: 16
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `maxTitleChars` | 200 | Most characters in a title. The raw title and the trimmed title must both fit. At most 300, the Space page title limit. |
+| `maxFieldChars` | 8000 | Most characters in one field before trim. |
+| `maxFields` | 40 | Most configured fields, and most fields in one submission. |
+| `maxAutomations` | 10 | Most automation ids stored on the form. |
+| `maxScopeDepth` | 16 | Most ancestors walked while deciding whether a rule is in scope. |
+
+`form/submit` is on the Space peer unary allowlist, so a verified member proof reaches the controller. A saved form whose field or automation list exceeds these limits is refused before a page is created.
+
 ### Install notice
 
 A saved view routed to the slot whose kind has no registered renderer shows a notice in place of the view. The notice says that the view is unavailable and asks the user to install or enable a plugin that shows it from the Plugins page. The notice never edits the saved view, and the Space ledger refuses writes to a view whose kind has no registered validator.
@@ -145,7 +178,7 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese notice and picker copy |
 | [`src/member/MemberPicker.tsx`](src/member/MemberPicker.tsx) | Searchable picker of humans and resident agents |
 | [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | Circle (human) or rounded-square (agent) avatar |
-| [`src/index.ts`](src/index.ts) | Inert Host entry |
+| [`src/index.ts`](src/index.ts) | Host plugin that mounts the form controller on `ctx.form` |
 | [`src/list/mount.ts`](src/list/mount.ts) | `registerListView`: `list` renderer and `space-list` dictionary |
 | [`src/list/ListView.tsx`](src/list/ListView.tsx) | List grid, toolbar, windowing, and inline status editor |
 | [`src/list/model.ts`](src/list/model.ts) | Pure settings, cell text, filter, sort, group, and subtask flattening |
@@ -169,6 +202,15 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | [`src/calendar/CalendarView.tsx`](src/calendar/CalendarView.tsx) | Month and week grids, day list, agenda fallback, and load states |
 | [`src/calendar/model.ts`](src/calendar/model.ts) | Pure model: settings, time zone and week start, grids, items, caps, and day buckets |
 | [`src/calendar/locales.ts`](src/calendar/locales.ts) | English and Chinese calendar copy |
+| [`src/form/controller.ts`](src/form/controller.ts) | `form/submit`: member recheck, page, fields, and automation plan |
+| [`src/form/failure.ts`](src/form/failure.ts) | Maps a Space failure to a form remote error |
+| [`src/form/plan.ts`](src/form/plan.ts) | Scope walk and the `onSubmit` allowlist |
+| [`src/form/model.ts`](src/form/model.ts) | Settings, writable fields, and submission checks |
+| [`src/form/mount.ts`](src/form/mount.ts) | `registerFormView`; reads `remote.form` when the user submits |
+| [`src/form/FormView.tsx`](src/form/FormView.tsx) | Form, notices, and answers kept until a full save |
+| [`src/form/locales.ts`](src/form/locales.ts) | English and Chinese form copy |
+| [`src/form/port.ts`](src/form/port.ts) | Client port `remote.form` |
+| [`src/form/types.ts`](src/form/types.ts) | Wire types, published as the `./types` subpath |
 
 </details>
 
@@ -180,6 +222,8 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 - [Space ledger](../../workspace/space/README.md) — saved view kinds, validation, and the view-kind registry.
 - [Space client](../../client/ui-space/README.md) — the shipped database page, which owns `space.database.view`.
 - [Experimental packages](../README.md) — incubation status and publication policy.
+- [Automations](../automations/README.md) — `form.submitted` rules a form may ingest.
+- [Space peer authentication](../space-peer-auth/README.md) — the `form/submit` unary route.
 
 -----
 
@@ -196,7 +240,8 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Other view kinds** — a `form` or plugin-registered view shows the install notice until a renderer is installed.
+- **Other view kinds** — a plugin-registered view shows the install notice until a renderer is installed.
+- **Form editing** — the database page does not pass a callback that saves the view, so the form shows the stored policy and fields and does not edit them.
 - **Project-graph blockers** — the database page does not yet pass `blockedBy`, so a Gantt whose `config.dependencies` is `project-graph` draws bars and the today marker only: no dependency arrows, critical path, or dependency warnings until the host supplies `blockedBy`. A Gantt whose `config.dependencies` names a property reads blockers from stored cell text and draws bars, the today marker, arrows, the critical path, and dependency warnings.
 - **Reschedule writes** — the database page does not yet pass `onCell` to the Gantt either. Dragging a bar or pressing an arrow key calls optional `onCell`; without it the move shows the dependency warning or a read-only notice and does not change stored dates. Wiring `blockedBy` and `onCell` into the page is follow-up work outside this package.
 - **List data from the page** — the slot owner props carry no member list or cell-saving callback yet, so `members` and `onCell` are optional: until the database page supplies them, people cells show stored ids and status cells are read-only.
