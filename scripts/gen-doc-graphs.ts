@@ -1129,6 +1129,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Host-provided port that performs lifecycle, Space, memory, bus, and Session-log effects for offboarding.',
   },
   {
+    key: 'experiments',
+    pkg: 'experimental-workforce',
+    title: 'Role experiments',
+    mode: 'core',
+    note: 'Alternates two charter patches or skill names across admitted triggers of one duty, keeps the scorecard winner after the trial window, and restores the starting charter on a tie or incomparable sample.',
+  },
+  {
     key: 'roleTemplates',
     pkg: 'experimental-workforce',
     title: 'Role templates',

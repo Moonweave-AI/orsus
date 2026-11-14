@@ -15,7 +15,7 @@ import type { DutyActivationPage } from '../src/experiments-ledger.ts'
 import { ExperimentProvider } from '../src/experiments.ts'
 import { experimentDomainSpec } from '../src/experiments-schema.ts'
 import { ExperimentId } from '../src/experiments-types.ts'
-import type { Experiment, ExperimentRequest } from '../src/experiments-types.ts'
+import type { Experiment, ExperimentAssignment, ExperimentRequest } from '../src/experiments-types.ts'
 import { SCORECARD_METRICS } from '../src/scorecard-types.ts'
 import type { MetricResult, ScorecardMetric, ScorecardWindow } from '../src/scorecard-types.ts'
 import { RequisitionId } from '../src/types.ts'
@@ -69,9 +69,7 @@ function manualClock(start = START): ManualClock {
 }
 
 function autonomy(level: AutonomyLevel = 1): Charter['autonomy'] {
-  const matrix = {} as Charter['autonomy']
-  for (const action of ACTION_CLASSES) matrix[action] = level
-  return matrix
+  return Object.fromEntries(ACTION_CLASSES.map(action => [action, level])) as Charter['autonomy']
 }
 
 function makeDuty(id: DutyId, procedure: DutySpec['procedure'] = 'write it'): DutySpec {
@@ -387,7 +385,7 @@ describe('starting a trial', () => {
     await expect(provider.start(charterRequest({ purpose: 'Same' }, { purpose: 'Same' }))).rejects.toMatchObject({ code: 'experiment-invalid' })
     await expect(provider.start(charterRequest({ duties: [] }, { purpose: 'B' }))).rejects.toMatchObject({ code: 'experiment-invalid' })
     await expect(provider.start(charterRequest({ purpose: 'A' }, { duties: [] }))).rejects.toMatchObject({ code: 'experiment-invalid' })
-    const bad = { autonomy: { read: 9 } } as CharterPatch
+    const bad: CharterPatch = JSON.parse('{"autonomy":{"read":9}}')
     await expect(provider.start(charterRequest(bad, { purpose: 'B' }))).rejects.toMatchObject({ code: 'experiment-invalid' })
     await expect(provider.start({
       kind: 'skill', residentId, dutyId, a: 'alpha', b: 'alpha',
@@ -468,7 +466,8 @@ describe('starting a trial', () => {
     const { provider } = await boot()
     const started = await provider.start(charterRequest())
     const copy = provider.get(started.id)
-    copy?.assignments.push({ triggerId: 'extra', variant: 'a', at: started.startedAt })
+    const assignments = copy?.assignments as ExperimentAssignment[] | undefined
+    assignments?.push({ triggerId: 'extra', variant: 'a', at: started.startedAt })
     expect(provider.get(started.id)?.assignments).toEqual([])
   })
 
@@ -515,7 +514,7 @@ describe('assigning triggers', () => {
       residentId, dutyId, triggerId: 't', at: -1,
     })).rejects.toMatchObject({ code: 'experiment-invalid' })
     expect(await provider.noteTrigger({ residentId, dutyId, triggerId: 'early', at: started.startedAt - 1 })).toBeUndefined()
-    expect(await provider.noteTrigger({ residentId, otherDuty, triggerId: 'none' })).toBeUndefined()
+    expect(await provider.noteTrigger({ residentId, dutyId: otherDuty, triggerId: 'none' })).toBeUndefined()
     expect(provider.get(started.id)?.assignments).toEqual([])
   })
 

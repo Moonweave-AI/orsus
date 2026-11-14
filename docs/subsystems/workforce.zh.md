@@ -70,6 +70,79 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxexperiments--experimentservice"></a>
+
+### `ctx.experiments` — `ExperimentService`
+
+Charter and skill trials for one duty. The provider alternates versions on admitted triggers, then keeps the one with the better scorecard sample.
+
+```ts cordis-catalog
+/**
+ * Open a trial for an active or improving resident. The charter is unchanged until the first assigned trigger.
+ * @param request - the duty and the two versions.
+ * @returns the stored trial.
+ * @throws ExperimentInvalid when the resident, duty, or versions cannot be trialed.
+ * @throws ExperimentConflict when that resident and duty already have a trial that is not kept.
+ * @throws ExperimentApprovalRequired when a charter version changes a protected field and no approval is supplied.
+ * @throws ExperimentClosed when the service is closed.
+ */
+start(request: ExperimentRequest): Promise<Experiment>
+
+/**
+ * Assign the next version to an admitted trigger and amend the charter to that version.
+ * A repeated trigger id returns the original assignment and does not amend again.
+ * A trigger outside the trial window, or a resident and duty with no running trial, returns `undefined`.
+ * @param trigger - the admitted trigger.
+ * @returns the assignment, or `undefined` when no running trial takes it.
+ * @throws ExperimentInvalid when the trigger id or time is not storable.
+ * @throws ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.
+ * @throws ExperimentCharterRejected when the amendment fails. The trigger is not recorded.
+ * @throws ExperimentClosed when the service is closed.
+ */
+noteTrigger(trigger: ExperimentTrigger): Promise<ExperimentAssignment | undefined>
+
+/**
+ * Read new duty-ledger activations, assign them, and settle every trial whose window has ended.
+ * The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.
+ * @throws ExperimentClosed when the service is closed.
+ * @throws ExperimentMetricFailed when a due trial's scorecard read fails. That trial stays `running`.
+ * @throws ExperimentCharterRejected when an in-window amendment fails.
+ * @throws ExperimentDecisionFailed when the decision log rejects the result. The trial stays `settling`.
+ */
+run(): Promise<void>
+
+/**
+ * Store a human approval and retry a trial that is waiting on a protected charter change.
+ * @param id - the trial.
+ * @param approval - the human approval `amendCharter` will check.
+ * @returns the trial after the retry, or still `running` when the window has not ended.
+ * @throws ExperimentNotFound when no trial has that id.
+ * @throws ExperimentInvalid when the approval cannot be stored.
+ * @throws ExperimentClosed when the service is closed.
+ */
+supplyApproval(id: ExperimentId, approval: ApprovalRef): Promise<Experiment>
+
+/**
+ * Read one trial.
+ * @param id - the trial.
+ * @returns a copy, or `undefined`.
+ * @throws ExperimentClosed when the service is closed.
+ */
+get(id: ExperimentId): Experiment | undefined
+
+/**
+ * Read trials, oldest start first.
+ * @param residentId - when supplied, only that resident's trials.
+ * @returns copies.
+ * @throws ExperimentClosed when the service is closed.
+ */
+list(residentId?: ResidentId): readonly Experiment[]
+```
+
+Types: [ApprovalRef](resident.zh.md) · [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/workforce/src/experiments-types.ts`](../../packages/experimental/workforce/src/experiments-types.ts)
+
 <a id="ctxroletemplates--roletemplateservice"></a>
 
 ### `ctx.roleTemplates` — `RoleTemplateService`
@@ -148,6 +221,18 @@ card(id: ScorecardId): Scorecard | undefined
  * @returns the cards.
  */
 cards(residentId: ResidentId): readonly Scorecard[]
+
+/**
+ * Read one resident's metrics for a window without storing a card or applying a review.
+ * Charter and skill trials use this to compare the time each version was in effect.
+ * @param residentId - the resident.
+ * @param window - the half-open range to measure.
+ * @returns one result per metric, in report order.
+ * @throws WorkforceClosed when the service is closed.
+ * @throws ScorecardSourceFailed when a source throws.
+ * @throws ScorecardReadingInvalid when a source returns a reading outside its range.
+ */
+measure(residentId: ResidentId, window: ScorecardWindow): Promise<readonly MetricResult[]>
 
 /**
  * Observe applied cards.

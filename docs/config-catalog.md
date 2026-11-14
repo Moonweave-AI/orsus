@@ -2343,7 +2343,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:70`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:83`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2392,6 +2392,14 @@ export interface Config {
   scorecardMaxSafetyEvents: number
   /** Fewest activations per week. */
   scorecardMinWeeklyActivations: number
+  /** Days two charter or skill versions run on one duty before the trial keeps one. */
+  experimentDays: number
+  /** Minutes between duty-ledger reads and trial settlement. */
+  experimentCheckMinutes: number
+  /** Most duty-ledger rows read for one resident in one check. */
+  experimentLedgerLimit: number
+  /** Most triggers one trial records. */
+  experimentMaxAssignments: number
   /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
   assembly?: AssemblyConfig | undefined
 }

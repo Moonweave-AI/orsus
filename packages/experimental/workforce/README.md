@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.workforce` governs how a resident is hired, evaluated, improved, put to sleep, offboarded, archived, and rehired. A requisition asks for a new resident and is approved through the human inbox. Every state change follows one closed transition table and writes history. Guards stop a requester from approving its own requisition, a resident from widening authority, and a resident from offboarding its reviewer. `ctx.experiments` runs two charter patches, or two skill names, on one duty for `experimentDays`, alternates them across admitted triggers, keeps the version that wins more scorecard metrics, restores the charter captured at the start when the versions tie or the sample cannot be compared, and records that result in the organization decision log.
+`ctx.workforce` governs how a resident is hired, evaluated, improved, put to sleep, offboarded, archived, and rehired. A requisition asks for a new resident and is approved through the human inbox. Every state change follows one closed transition table and writes history. Guards stop a requester from approving its own requisition, a resident from widening authority, and a resident from offboarding its reviewer. `ctx.experiments` alternates two charter patches or skill names across one duty's triggers, keeps the scorecard winner, restores the starting charter on a tie, and logs the result.
 
 ## Table of Contents
 

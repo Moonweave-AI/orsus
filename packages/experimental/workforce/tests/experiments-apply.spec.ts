@@ -6,9 +6,7 @@ import {
 } from '../src/experiments-apply.ts'
 
 function autonomy(level: AutonomyLevel = 1): Charter['autonomy'] {
-  const matrix = {} as Charter['autonomy']
-  for (const action of ACTION_CLASSES) matrix[action] = level
-  return matrix
+  return Object.fromEntries(ACTION_CLASSES.map(action => [action, level])) as Charter['autonomy']
 }
 
 function duty(id: DutyId, procedure: DutySpec['procedure'] = 'write it'): DutySpec {

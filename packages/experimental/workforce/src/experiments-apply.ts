@@ -10,7 +10,9 @@ import type {
 } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ExperimentKept, ExperimentSubject } from './experiments-types.ts'
 
-const COPIERS: { [K in keyof CharterDraft]: (patch: CharterPatch, charter: Charter) => void } = {
+type MutablePatch = { -readonly [K in keyof CharterPatch]: CharterPatch[K] }
+
+const COPIERS: { [K in keyof CharterDraft]: (patch: MutablePatch, charter: Charter) => void } = {
   role: (patch, charter) => { patch.role = charter.role },
   purpose: (patch, charter) => { patch.purpose = charter.purpose },
   domains: (patch, charter) => { patch.domains = charter.domains },
@@ -67,7 +69,7 @@ export function charterMatches(charter: Charter, patch: CharterPatch): boolean {
  * @returns a patch that restores those fields.
  */
 export function baselineOf(charter: Charter, left: CharterPatch, right: CharterPatch): CharterPatch {
-  const patch: CharterPatch = {}
+  const patch: MutablePatch = {}
   for (const key of Object.keys(COPIERS) as (keyof CharterDraft)[]) {
     if (Object.hasOwn(left, key) || Object.hasOwn(right, key)) COPIERS[key](patch, charter)
   }
