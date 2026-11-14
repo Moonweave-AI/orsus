@@ -10625,21 +10625,48 @@ importers:
       '@moonweaveai/cordis-plugin-include':
         specifier: workspace:~
         version: link:../../../vendor/include
+      '@moonweaveai/dsh-experimental-agent-bus':
+        specifier: workspace:*
+        version: link:../agent-bus
+      '@moonweaveai/dsh-experimental-budget':
+        specifier: workspace:*
+        version: link:../budget
+      '@moonweaveai/dsh-experimental-org':
+        specifier: workspace:*
+        version: link:../org
+      '@moonweaveai/dsh-experimental-task-market':
+        specifier: workspace:*
+        version: link:../task-market
+      '@moonweaveai/dsh-experimental-workforce':
+        specifier: workspace:*
+        version: link:../workforce
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
       '@moonweaveai/dsh-loader-smoke':
         specifier: workspace:*
         version: link:../../test-support/loader-smoke
+      '@moonweaveai/dsh-project-graph':
+        specifier: workspace:*
+        version: link:../../workspace/project-graph
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
       '@moonweaveai/dsh-session-snapshot':
         specifier: workspace:*
         version: link:../../test-support/session-snapshot
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
       '@moonweaveai/dsh-storage-json':
         specifier: workspace:*
         version: link:../../storage/storage-json
+      '@moonweaveai/dsh-token-meter':
+        specifier: workspace:*
+        version: link:../../llm/token-meter
       js-yaml:
         specifier: ^4.3.2
         version: 4.3.2
