@@ -74,6 +74,8 @@ function newRoot(): Context {
 async function boot(web = false) {
   const ctx = newRoot()
   const entered = Promise.withResolvers<AbortSignal>()
+  const releaseRead = Promise.withResolvers<undefined>()
+  const reading = Promise.withResolvers<undefined>()
   const peers: PeerScope[] = []
   const corrected = vi.fn()
   class ResidentProfileFixture extends TypertRemoteService {
@@ -111,6 +113,13 @@ async function boot(web = false) {
 
     @Remote({ mode: 'stream' })
     async *ownerStream() { yield 'owner stream' }
+
+    @Remote
+    async draftCharter() {
+      reading.resolve(undefined)
+      await releaseRead.promise
+      return 'private completed result'
+    }
 
     @RemoteScope('spacePeerFixtureScope')
     correctFact(): void {
@@ -170,7 +179,7 @@ async function boot(web = false) {
   const member = await ctx.spaceRegistry.inviteMember(id, null, 'Member', 'member', 'fixture-password')
   const signIn = () => ctx.spaceRegistry.login(id, member.name, 'fixture-password')
   const login = await signIn()
-  return { ctx, corrected, entered: entered.promise, peers, plugin, member, login, signIn }
+  return { ctx, corrected, entered: entered.promise, releaseRead, reading: reading.promise, peers, plugin, member, login, signIn }
 }
 
 function webFetch(ctx: Context): Promise<RpcFetch> {
@@ -513,6 +522,39 @@ describe('Space peer authentication', () => {
       await pending
     }
   })
+
+  it.each(['membership removal', 'original expiry', 'request cancellation'])(
+    'withholds a completed protected result after %s during method execution',
+    async (reason) => {
+      const { ctx, login, member, releaseRead, reading } = await boot()
+      const fetch = workerFetch(ctx)
+      const proof = await exchange(fetch, login.token)
+      const original = ctx.spaceRegistry[resolvePeerLogin](login.token)
+      if (original === undefined) throw new Error('fixture has no valid Space login')
+      const endpoint = 'residentProfile/draftCharter'
+      const control = new AbortController()
+      const req = new Request(`http://worker.test/api/${endpoint}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [spacePeerProofHeader]: proof },
+        signal: control.signal,
+        body: JSON.stringify({ type: 'client-request', rpcId: 'held-result', method: endpoint, payload: { args: {} } }),
+      })
+      const pending = ctx.connection.createSharedFetchHandler('/api').fetch(req, ctx.connection.browserPeer)
+      try {
+        await reading
+        if (reason === 'membership removal') await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
+        else if (reason === 'original expiry') vi.setSystemTime(original.expiresAt)
+        else control.abort(new Error('cancelled by browser'))
+        releaseRead.resolve(undefined)
+        const body = await (await pending).text()
+        expect(JSON.parse(body)).toMatchObject({ result: { ok: false, error: { code: 'gateway/cancelled' } } })
+        expect(body).not.toContain('private completed result')
+      } finally {
+        releaseRead.resolve(undefined)
+        await pending
+      }
+    },
+  )
 
   it('rejects a source login at its exact original expiry and drops bindings on plugin unload', async () => {
     const { ctx, login, signIn, plugin, peers } = await boot()

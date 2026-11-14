@@ -510,6 +510,10 @@
     {
       "date": "2026-11-14",
       "event": "The owner approved isolated probation with an external model broker, keyless replay first and all safety tasks required. Independent review found missing production probation, credential and retry problems in offboarding, authority and recovery gaps in automation, and source confidentiality gaps in knowledge. Repair branches are tracked separately from preserved drafts. Baseline 30 adversarial tests and four keyless replays passed."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "The owner approved using existing page share permission to widen private page visibility and total model input plus output token limits per automation trigger, including triage and retries with the existing resident cost budget retained. Focused repair, replay and Web branches remain under test. No new manifest package has been accepted."
     }
   ],
   "extra": {
@@ -1525,7 +1529,51 @@
       "reason": "Lead re-ran ADV-08 on org/integration after merge . The test did not finish (prior full run marked it failed 5780ms; focused run stayed RUN with no result). B lane is full; start when a slot opens."
     },
     "token-charge-fix": "merged; agent-bus bindCauseTurn tracks open turns; first envelope pays whole turn",
-    "doc-sync-fix": "merged; doc-sync 43/43 on integration; families.spec lists all 72 experimental packages"
+    "doc-sync-fix": "merged; doc-sync 43/43 on integration; families.spec lists all 72 experimental packages",
+    "inbox-urgency-closure": {
+      "branch": "org/integration",
+      "commit": "25d8ca2f",
+      "status": "Independently approved. Lead: 73 Inbox tests and 100% focused coverage, one keyless approval replay, 7 artifact and 2 aggregate gates passed. Full doc-sync is running."
+    },
+    "rehire-approval-closure": {
+      "branch": "org/P4/rehire-approval-closure",
+      "commit": "5391fc96",
+      "status": "Standalone audited retry fix; independent review and Lead 327 tests/100% service coverage passed. Integration gates pending."
+    },
+    "browser-remote-closure": {
+      "branch": "org/P6/browser-remote-closure",
+      "status": "Five standard namespaces boot in built Web and unbound Inbox is rejected. Authenticated browser path and benchmark pending."
+    },
+    "signal-gate-replay": {
+      "branch": "org/P5/signal-gate-replay",
+      "commit": "6428c983",
+      "status": "Independently approved scripted replay; 8 inputs, high-priority p50 17 minutes, 3 applied/6 submitted. Live deployment and final property regressions pending."
+    },
+    "cross-circle-drill": {
+      "branch": "org/P3/cross-circle-drill",
+      "status": "Keyless simulation under construction. G2 real trial is deferred."
+    },
+    "docs-closure": {
+      "branch": "org/P6/docs-closure",
+      "commit": "2006c58f",
+      "status": "Independently approved initial architecture and cookbook docs; documentation gates and final closeout pending."
+    },
+    "duty-final-admission": {
+      "branch": "org/P6/duty-final-admission",
+      "status": "Focused late live-control and eligibility checks around recalled context; integration evidence pending."
+    },
+    "knowledge-private-create": {
+      "branch": "org/P5/knowledge-private-create",
+      "status": "Private page publication and owner-approved existing share permission change being tested."
+    },
+    "inbox-stable-approval": {
+      "branch": "org/P5/inbox-stable-approval",
+      "status": "Recovery-safe trusted owner approval creation under development."
+    },
+    "autonomy-seat-inject": {
+      "branch": "org/P6/autonomy-seat-inject",
+      "status": "Actual organization profile loader found missing service injection. Scoped fix under development."
+    }
   },
   "approvedDecisions": {
     "P1-B3": "reviews/P1-B3-proposed.md",
@@ -1550,7 +1598,9 @@
     "P2-B8": "reviews/P2-B8-authorized-promotion.md",
     "U2-keyless-recording": "reviews/U2-keyless-recording.md",
     "P2-B2": "reviews/P2-B2-triage-ownership.md",
-    "P2-B9-controls": "reviews/P2-B9-enforced-controls.md"
+    "P2-B9-controls": "reviews/P2-B9-enforced-controls.md",
+    "P5-B1-trigger-budget": "2026-11-14: per trigger, total model input and output tokens including triage and retries; retain the current resident cost budget; defer calls without enforceable reservation and accounting.",
+    "P5-B7-private-audience": "2026-11-14: widening a private Space page requires its existing share permission; document the upgrade."
   },
   "soleLead": {
     "conversationId": "-a4a5-4e9d-af0b-",
