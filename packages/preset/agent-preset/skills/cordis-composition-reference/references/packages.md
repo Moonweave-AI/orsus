@@ -193,6 +193,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-api-messages` | yes | Authenticated message source status and history management |
 | `@moonweaveai/dsh-experimental-api-speech-to-text` | yes | Authenticated experimental speech transcription for browser clients |
 | `@moonweaveai/dsh-experimental-auto-review` | no | Per-tool LLM authorization review for the Cantilune Auto permission preset |
+| `@moonweaveai/dsh-experimental-automations` | yes | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch |
 | `@moonweaveai/dsh-experimental-autonomy` | yes | Resident tool authorization, invocation checks, and inbox drafts |
 | `@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp` | yes | Experimental per-Session Chromium browser tools through chrome-devtools-mcp |
 | `@moonweaveai/dsh-experimental-browser-use-playwright-mcp` | yes | Experimental per-Session Chromium browser tools through @playwright/mcp |

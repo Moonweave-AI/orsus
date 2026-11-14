@@ -1,0 +1,79 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/automations/README.md
+/:
+  en: 853d29f9f9abc82b
+  zh: 7db49e813ee87d50
+/moonweaveai-dsh-experimental-automations:
+  en: bba9bfe072083525
+  zh: 15fcdfe4616130a4
+/moonweaveai-dsh-experimental-automations/summary:
+  en: 4a452b223173809c
+  zh: 6237ec88ec6f83b3
+/moonweaveai-dsh-experimental-automations/table-of-contents:
+  en: b563e4ec4727d0de
+  zh: f009bdd6b0122ac6
+/moonweaveai-dsh-experimental-automations/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-automations/use-this-package/when-to-choose-it:
+  en: f73fe4fd792de4f3
+  zh: ea75053c58503e13
+/moonweaveai-dsh-experimental-automations/use-this-package/minimal-configuration:
+  en: e9c357a920dbfe08
+  zh: 52b78bf3e6c7f6ba
+/moonweaveai-dsh-experimental-automations/use-this-package/using-the-service:
+  en: 9c63b286d1d82aee
+  zh: 2cfecafd7299d6a5
+/moonweaveai-dsh-experimental-automations/understand-the-implementation:
+  en: ee4615a04fa6503d
+  zh: ee2c5fb2204a43cf
+/moonweaveai-dsh-experimental-automations/understand-the-implementation/rules:
+  en: b7975c7b30f2f2d5
+  zh: a79095142d15adc3
+/moonweaveai-dsh-experimental-automations/understand-the-implementation/conditions:
+  en: 5e9a228847a7a107
+  zh: 55bc31a6d76831c4
+/moonweaveai-dsh-experimental-automations/understand-the-implementation/actions-and-dispatch:
+  en: 0432aa96b1e8c46e
+  zh: 1f910f35eb8670e9
+/moonweaveai-dsh-experimental-automations/understand-the-implementation/external-actions:
+  en: 5d592aec57cbf84a
+  zh: 67103169a4bc18f3
+/moonweaveai-dsh-experimental-automations/understand-the-implementation/existing-space-automations:
+  en: 6e31aad3f31b50e7
+  zh: b0cbb6f6aabc035e
+/moonweaveai-dsh-experimental-automations/understand-the-implementation/runs:
+  en: d3af09fa5298c2b2
+  zh: e07ce3f10b63f8c7
+/moonweaveai-dsh-experimental-automations/understand-the-implementation/timers:
+  en: 16f11809eb59c4da
+  zh: 08278c8b4eb667a8
+/moonweaveai-dsh-experimental-automations/understand-the-implementation/storage:
+  en: 157f2c471e8369a6
+  zh: d084e219e78fa1b8
+/moonweaveai-dsh-experimental-automations/further-exploration:
+  en: 12b517bc64034d3c
+  zh: 8a013d8e02c9994b
+/moonweaveai-dsh-experimental-automations/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-automations/model-experience/automation-rules:
+  en: 92674ce09114904d
+  zh: 7d46ddd6adf5c83c
+/moonweaveai-dsh-experimental-automations/model-experience/automation-rules/what-the-model-sees:
+  en: e27d542bcc2cf320
+  zh: 9c8d8f336c951872
+/moonweaveai-dsh-experimental-automations/model-experience/automation-rules/token-effect:
+  en: e48eebdf6a295cf5
+  zh: 7ecead00bfa87bc0
+/moonweaveai-dsh-experimental-automations/model-experience/automation-rules/kv-cache-effect:
+  en: e9ac04c68b938336
+  zh: 7f9c107a41a62f18
+/moonweaveai-dsh-experimental-automations/known-limitations-and-deferred-work:
+  en: 2701dda0ff17ea46
+  zh: 7c2199e25f58ab80
+/moonweaveai-dsh-experimental-automations/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: bf458931352ca2bf

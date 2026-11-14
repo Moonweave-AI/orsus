@@ -92,6 +92,7 @@ kind: "package-group"
 | [`rituals`](rituals/README.zh.md) | 仪式模板与调度：站会、周会、月会、迭代、作战室与复盘 | `ctx.rituals` |
 | [`signals`](signals/README.zh.md) | 信号管道：把信息流、消息、webhook、Space 与 A2A 输入归一成聚类并打分的故事 | `ctx.signals` |
 | [`objectives`](objectives/README.zh.md) | 目标树：北极星、目标与关键结果，关键结果的取值跟随绑定的记录 | `ctx.objectives` |
+| [`automations`](automations/README.zh.md) | Space 自动化引擎：触发器、条件，以及数据、智能体和外部动作，分派时重新校验授权人 | `ctx.automations` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.zh.md) | 在提示框上方绘制模组树并把按钮点击发回的 Web 横幅 | — |

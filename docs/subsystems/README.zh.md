@@ -65,7 +65,7 @@
 | [resident.md](resident.zh.md) | 常驻 agent 身份：品牌 id、`Charter` 修订、`ResidentView`、比较并交换式修改、`ResidentService` |
 | [duty.md](duty.zh.md) | duty 准入：`TriggerEvent`/`TriggerSource`、六阶段管线、`AdmissionDecision`、`duty_ledger` 领域、暂停与恢复 |
 | [agent-bus.md](agent-bus.zh.md) | 智能体总线：信封、线程、`bus_envelope` 投递、跳数、成对速率和 token 预算 |
-| [space-platform.md](space-platform.zh.md) | Space 聊天：频道、`chat` 投递、总线投影、卡片操作、转为任务 |
+| [space-platform.md](space-platform.zh.md) | Space 聊天与自动化：频道、`chat` 投递、总线投影、卡片操作，以及 Space 规则 |
 | [org.md](org.zh.md) | 组织注册表：圈子、角色、任命，以及 `ctx.org` 上的整合决策 |
 | [signals.md](signals.zh.md) | 信号管道：信息流、消息、webhook、Space 与 A2A 输入聚类为已评分的故事，每个关注职责一份简报 |
 | [budget.md](budget.zh.md) | 预算账本：`budget_account` 与 `budget_entry`、按账户生效的花费速率熔断，以及 `ctx.budget.isTripped` |

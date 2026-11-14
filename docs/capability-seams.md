@@ -353,6 +353,8 @@ flowchart LR
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
   pkg_experimental_signals["experimental-signals"]
   svc_signals["ctx.signals<br/>Signal pipeline"]
+  pkg_experimental_automations["experimental-automations"]
+  svc_automations["ctx.automations<br/>Automation engine"]
   pkg_experimental_objectives["experimental-objectives"]
   svc_objectives["ctx.objectives<br/>Objective tree service"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
@@ -423,6 +425,7 @@ flowchart LR
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
   pkg_experimental_api_speech_to_text --> svc_speechController
+  pkg_experimental_automations --> svc_automations
   pkg_experimental_autonomy --> svc_autonomy
   pkg_experimental_autonomy --> svc_autonomyCaps
   pkg_experimental_browser_use_chrome_devtools_mcp --> svc_browserUse
@@ -889,6 +892,7 @@ flowchart LR
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | Stores task calls, records bid envelopes, awards the highest-scoring bid, and compare-and-set the single task owner on the project graph. |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox. |
 | `ctx.signals` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | Normalizes feed, message, webhook, Space, and A2A inputs into stories and delivers one framed signal brief per matching watch duty. |
+| `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | Stores automation rules and runs, rechecks the authorizer before each action, and passes an a2a-call resident as the A2A client actor after approval. |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | Stores the north star, objectives, and key results, and refreshes bound key results from registered resolvers. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Stores owner-confirmed autonomy ceilings that only lower a resident level until the owner releases them. |

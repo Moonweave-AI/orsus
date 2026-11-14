@@ -1129,6 +1129,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Normalizes feed, message, webhook, Space, and A2A inputs into stories and delivers one framed signal brief per matching watch duty.',
   },
   {
+    key: 'automations',
+    pkg: 'experimental-automations',
+    title: 'Automation engine',
+    mode: 'core',
+    note: 'Stores automation rules and runs, rechecks the authorizer before each action, and passes an a2a-call resident as the A2A client actor after approval.',
+  },
+  {
     key: 'objectives',
     pkg: 'experimental-objectives',
     title: 'Objective tree service',

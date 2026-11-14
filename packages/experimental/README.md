@@ -92,6 +92,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`rituals`](rituals/README.md) | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective | `ctx.rituals` |
 | [`signals`](signals/README.md) | Signal pipeline: normalize feed, message, webhook, Space, and A2A inputs into clustered, scored stories | `ctx.signals` |
 | [`objectives`](objectives/README.md) | Objective tree: north star, objectives, and key results whose values follow bound records | `ctx.objectives` |
+| [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
 | [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |

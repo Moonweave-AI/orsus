@@ -25,6 +25,10 @@ A channel with `projectionOf` set mirrors an envelope when every thread particip
 
 `convertToTask` creates a Space task page whose body includes `chat_message:` plus the message id. The default store is `ctx.spaceRegistry.createPage` with `kind: task`. It does not write project-graph records.
 
+## Automations
+
+`ctx.automations` stores rules and runs for a Space page. Data actions go through Space, `ask-resident` goes through duty admission, and `mcp-call`, `http`, and `a2a-call` wait for the authorizer's approval. An approved `a2a-call` passes its resident into `ctx.a2aPeers` as `actor`. The [package reference](../../packages/experimental/automations/README.md) records triggers, conditions, and limits. Rules and runs are stored in `automation_rule` and `automation_run`.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -32,6 +36,103 @@ A channel with `projectionOf` set mirrors an envelope when every thread particip
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxautomations--automationsservice"></a>
+
+### `ctx.automations` — `AutomationsService`
+
+Space automation engine Service Definition. Providers store rules and runs and dispatch actions; consumers edit rules, feed events, and read run history.
+
+```ts cordis-catalog
+/**
+ * Create a rule. A new rule is disabled unless `enabled` is true.
+ * @param input - rule fields.
+ * @param editor - the editing principal; it must be the authorizer.
+ * @returns the stored rule at revision 1.
+ * @throws AutomationInvalid when a field violates the rule limits.
+ * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
+ * @throws AutomationLimitExceeded when a configured count is reached.
+ */
+create(input: NewAutomationRule, editor: AutomationEditor): Promise<AutomationRule>
+
+/**
+ * Replace fields of a stored rule. Changing an external action voids the stored approval.
+ * @param id - stored rule id.
+ * @param patch - fields to replace.
+ * @param editor - the editing principal; it must be the authorizer.
+ * @returns the stored rule at its next revision.
+ * @throws AutomationNotFound when no stored rule has the id, including a legacy id.
+ * @throws AutomationInvalid when a field violates the rule limits.
+ * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
+ */
+update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor): Promise<AutomationRule>
+
+/**
+ * Delete a stored rule. Its runs stay.
+ * @param id - stored rule id.
+ * @param editor - the editing principal; it must be the authorizer.
+ * @throws AutomationNotFound when no stored rule has the id.
+ * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
+ */
+remove(id: AutomationId, editor: AutomationEditor): Promise<void>
+
+/**
+ * Read one rule, stored or adapted.
+ * @param id - rule id, including `legacy:` ids.
+ * @returns the rule, or undefined.
+ */
+get(id: AutomationId): AutomationRuleView | undefined
+
+/**
+ * List rules of a scope page: stored rules and adapted Space triggers, ordered by creation time.
+ * @param scopePage - owning page id, or undefined for every rule.
+ * @returns the matching rules.
+ */
+list(scopePage?: string): readonly AutomationRuleView[]
+
+/**
+ * Dispatch an event to every matching enabled stored rule. Legacy rules are skipped because Space runs them.
+ * @param event - the occurrence.
+ * @returns the runs started or recorded for it.
+ * @throws AutomationInvalid when the event is malformed.
+ * @throws AutomationClosed after the service closes.
+ */
+ingest(event: AutomationEvent): Promise<readonly AutomationRun[]>
+
+/**
+ * Check what a rule would do for a sample event without writing, delivering, or sending anything.
+ * @param id - rule id, stored or legacy.
+ * @param event - sample occurrence.
+ * @returns the dry-run result.
+ * @throws AutomationNotFound when no rule has the id.
+ */
+test(id: AutomationId, event: AutomationEvent): AutomationTestResult
+
+/**
+ * Read run history, newest first.
+ * @param query - optional rule filter and limit.
+ * @returns matching runs.
+ */
+runs(query?: RunQuery): readonly AutomationRun[]
+
+/**
+ * Register the executor of one external action kind.
+ * @param kind - `mcp-call`, `http`, or `a2a-call`. The plugin registers `a2a-call` itself.
+ * @param executor - the provider.
+ * @returns disposer that removes the executor.
+ * @throws AutomationInvalid when the kind already has an executor.
+ */
+registerExecutor(kind: (typeof EXTERNAL_ACTION_KINDS)[number], executor: ExternalExecutor): () => void
+
+/**
+ * Observe stored run changes.
+ * @param listener - receives each change after it is stored. A throwing listener is reported and skipped.
+ * @returns disposer that removes the listener.
+ */
+onRun(listener: AutomationRunListener): () => void
+```
+
+Source: [`packages/experimental/automations/src/types.ts`](../../packages/experimental/automations/src/types.ts)
 
 <a id="ctxspacechat--spacechatservice"></a>
 

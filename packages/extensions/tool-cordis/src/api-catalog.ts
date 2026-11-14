@@ -628,6 +628,78 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'automations',
+    summary: 'Space automation engine Service Definition.',
+    description: 'Space automation engine Service Definition. Providers store rules and runs and dispatch actions; consumers edit rules, feed events, and read run history.',
+    methods: [
+      {
+        signature: 'create(input: NewAutomationRule, editor: AutomationEditor): Promise<AutomationRule>',
+        description: 'Create a rule. A new rule is disabled unless `enabled` is true.',
+        parameters: [{ name: 'input', description: 'rule fields.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }],
+        returns: 'the stored rule at revision 1.',
+        throws: ['AutomationInvalid when a field violates the rule limits.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.', 'AutomationLimitExceeded when a configured count is reached.'],
+      },
+      {
+        signature: 'update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor): Promise<AutomationRule>',
+        description: 'Replace fields of a stored rule. Changing an external action voids the stored approval.',
+        parameters: [{ name: 'id', description: 'stored rule id.' }, { name: 'patch', description: 'fields to replace.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }],
+        returns: 'the stored rule at its next revision.',
+        throws: ['AutomationNotFound when no stored rule has the id, including a legacy id.', 'AutomationInvalid when a field violates the rule limits.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
+      },
+      {
+        signature: 'remove(id: AutomationId, editor: AutomationEditor): Promise<void>',
+        description: 'Delete a stored rule. Its runs stay.',
+        parameters: [{ name: 'id', description: 'stored rule id.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }],
+        throws: ['AutomationNotFound when no stored rule has the id.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
+      },
+      {
+        signature: 'get(id: AutomationId): AutomationRuleView | undefined',
+        description: 'Read one rule, stored or adapted.',
+        parameters: [{ name: 'id', description: 'rule id, including `legacy:` ids.' }],
+        returns: 'the rule, or undefined.',
+      },
+      {
+        signature: 'list(scopePage?: string): readonly AutomationRuleView[]',
+        description: 'List rules of a scope page: stored rules and adapted Space triggers, ordered by creation time.',
+        parameters: [{ name: 'scopePage', description: 'owning page id, or undefined for every rule.' }],
+        returns: 'the matching rules.',
+      },
+      {
+        signature: 'ingest(event: AutomationEvent): Promise<readonly AutomationRun[]>',
+        description: 'Dispatch an event to every matching enabled stored rule. Legacy rules are skipped because Space runs them.',
+        parameters: [{ name: 'event', description: 'the occurrence.' }],
+        returns: 'the runs started or recorded for it.',
+        throws: ['AutomationInvalid when the event is malformed.', 'AutomationClosed after the service closes.'],
+      },
+      {
+        signature: 'test(id: AutomationId, event: AutomationEvent): AutomationTestResult',
+        description: 'Check what a rule would do for a sample event without writing, delivering, or sending anything.',
+        parameters: [{ name: 'id', description: 'rule id, stored or legacy.' }, { name: 'event', description: 'sample occurrence.' }],
+        returns: 'the dry-run result.',
+        throws: ['AutomationNotFound when no rule has the id.'],
+      },
+      {
+        signature: 'runs(query?: RunQuery): readonly AutomationRun[]',
+        description: 'Read run history, newest first.',
+        parameters: [{ name: 'query', description: 'optional rule filter and limit.' }],
+        returns: 'matching runs.',
+      },
+      {
+        signature: 'registerExecutor(kind: (typeof EXTERNAL_ACTION_KINDS)[number], executor: ExternalExecutor): () => void',
+        description: 'Register the executor of one external action kind.',
+        parameters: [{ name: 'kind', description: '`mcp-call`, `http`, or `a2a-call`. The plugin registers `a2a-call` itself.' }, { name: 'executor', description: 'the provider.' }],
+        returns: 'disposer that removes the executor.',
+        throws: ['AutomationInvalid when the kind already has an executor.'],
+      },
+      {
+        signature: 'onRun(listener: AutomationRunListener): () => void',
+        description: 'Observe stored run changes.',
+        parameters: [{ name: 'listener', description: 'receives each change after it is stored. A throwing listener is reported and skipped.' }],
+        returns: 'disposer that removes the listener.',
+      },
+    ],
+  },
+  {
     key: 'autonomy',
     summary: 'Action-class classification, turn context, and the inbox seam for resident Agents.',
     description: 'Action-class classification, turn context, and the inbox seam for resident Agents.',
@@ -6538,6 +6610,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'pageId', description: 'database row.' }, { name: 'propertyId', description: 'button property with a preauthorized trigger.' }, { name: 'actorId', description: 'principal invoking the operation.' }],
       },
       {
+        signature: 'recordSnapshot(pageId: string): SpaceRecordSnapshot | undefined',
+        description: 'Read the stored fields of a page that automation conditions compare, without an access check. Callers recheck the acting principal with SpaceRegistry.assertPageAction.',
+        parameters: [{ name: 'pageId', description: 'page to read.' }],
+        returns: 'the snapshot, or undefined when no page has that id.',
+      },
+      {
+        signature: 'listPropertyTriggers(spaceId: string): SpacePropertyTrigger[]',
+        description: 'List the stored property automations and button triggers of a space for trusted Host code.',
+        parameters: [{ name: 'spaceId', description: 'space whose triggers to list.' }],
+        returns: 'every trigger whose database page belongs to the space.',
+      },
+      {
         signature: 'databaseRows(viewId: string): Stored<PageRecord>[]',
         description: 'Child pages of a database after the view\'s filter and sort.',
         parameters: [{ name: 'viewId', description: 'view id.' }],
@@ -9276,6 +9360,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: 'the removed membership identity.' }],
   },
   {
+    name: 'space/record-event',
+    mode: 'emit',
+    signature: '\'space/record-event\'(payload: SpaceRecordEvent): void',
+    summary: 'A page was created, changed status, changed a property, or received a comment.',
+    description: 'A page was created, changed status, changed a property, or received a comment. Emitted after the durable write.',
+    parameters: [{ name: 'payload', description: 'the change and its actor.' }],
+  },
+  {
     name: 'subagent/end',
     mode: 'emit',
     signature: '\'subagent/end\'(this: Scoped<SubagentRuntime>, info: SubagentRunEndInfo): void',
@@ -9550,6 +9642,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ActionClassification',
     declaration: 'export type ActionClassification = {\n    readonly kind: \'class\';\n    readonly actionClass: ActionClass;\n} | ScopeViolation;',
+  },
+  {
+    name: 'ActionReceipt',
+    declaration: 'export interface ActionReceipt {\n    readonly index: number;\n    readonly kind: AutomationActionKind;\n    readonly status: ReceiptStatus;\n    readonly detail?: string | undefined;\n    readonly inboxItem?: string | undefined;\n}',
   },
   {
     name: 'ActivatedDecision',
@@ -9846,6 +9942,70 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AuthorizationStatus',
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
+  },
+  {
+    name: 'AutomationAction',
+    declaration: 'export type AutomationAction = {\n    readonly kind: \'set-property\';\n    readonly propertyId: string;\n    readonly value: string;\n} | {\n    readonly kind: \'move\';\n    readonly parentId: string | null;\n} | {\n    readonly kind: \'create-record\';\n    readonly title: string;\n    readonly recordKind: \'content\' | \'task\';\n    readonly parentId?: string | undefined;\n} | {\n    readonly kind: \'assign\';\n    readonly agentId: string | null;\n} | {\n    readonly kind: \'notify\';\n    readonly to: readonly PrincipalId[];\n    readonly text: string;\n} | {\n    readonly kind: \'ask-resident\';\n    readonly resident: ResidentId;\n    readonly instruction: string;\n    readonly autonomyCap: AutonomyLevel;\n    readonly budgetCap: number;\n} | {\n    readonly kind: \'mcp-call\';\n    readonly server: string;\n    readonly tool: string;\n    readonly args: {\n        readonly [key: string]: JsonValue;\n    };\n} | {\n    readonly kind: \'http\';\n    readonly method: (typeof HTTP_METHODS)[number];\n    readonly url: string;\n    readonly body?: string | undefined;\n} | {\n    readonly kind: \'a2a-call\';\n    readonly peer: string;\n    readonly text: string;\n    readonly actor: ResidentId;\n    readonly taskId?: string | undefined;\n    readonly contextId?: string | undefined;\n};',
+  },
+  {
+    name: 'AutomationActionKind',
+    declaration: 'export type AutomationActionKind = (typeof ACTION_KINDS)[number];',
+  },
+  {
+    name: 'AutomationCondition',
+    declaration: 'export type AutomationCondition = {\n    readonly kind: \'property\';\n    readonly propertyId: string;\n    readonly op: PropertyOp;\n    readonly value?: string | number | undefined;\n} | {\n    readonly kind: \'member\';\n    readonly field: MemberField;\n    readonly in: readonly string[];\n} | {\n    readonly kind: \'label\';\n    readonly mode: \'any\' | \'all\' | \'none\';\n    readonly labels: readonly string[];\n} | {\n    readonly kind: \'time-window\';\n    readonly days: readonly number[];\n    readonly fromMinute: number;\n    readonly toMinute: number;\n    readonly utcOffsetMinutes: number;\n} | {\n    readonly kind: \'all\';\n    readonly of: readonly AutomationCondition[];\n} | {\n    readonly kind: \'any\';\n    readonly of: readonly AutomationCondition[];\n};',
+  },
+  {
+    name: 'AutomationEditor',
+    declaration: 'export interface AutomationEditor {\n    readonly principal: PrincipalId;\n    readonly approveExternal?: boolean | undefined;\n}',
+  },
+  {
+    name: 'AutomationEvent',
+    declaration: 'export interface AutomationEvent {\n    readonly id: string;\n    readonly kind: TriggerKind;\n    readonly pageId?: string | undefined;\n    readonly scopePage?: string | undefined;\n    readonly actor: PrincipalId;\n    readonly at: number;\n    readonly trust: EventTrust;\n    readonly data: EventData;\n}',
+  },
+  {
+    name: 'AutomationId',
+    declaration: 'export type AutomationId = Branded<\'AutomationId\'>;',
+  },
+  {
+    name: 'AutomationOrigin',
+    declaration: 'export type AutomationOrigin = {\n    readonly kind: \'native\';\n} | {\n    readonly kind: \'space-property-automation\' | \'space-button\';\n    readonly triggerId: string;\n    readonly agentId: string;\n};',
+  },
+  {
+    name: 'AutomationRule',
+    declaration: 'export interface AutomationRule {\n    readonly id: AutomationId;\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions: AutomationCondition;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled: boolean;\n    readonly revision: number;\n    readonly externalApproval?: ExternalApproval | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'AutomationRulePatch',
+    declaration: 'export interface AutomationRulePatch {\n    readonly name?: string | undefined;\n    readonly trigger?: AutomationTrigger | undefined;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions?: readonly AutomationAction[] | undefined;\n    readonly enabled?: boolean | undefined;\n}',
+  },
+  {
+    name: 'AutomationRuleView',
+    declaration: 'export interface AutomationRuleView extends AutomationRule {\n    readonly origin: AutomationOrigin;\n}',
+  },
+  {
+    name: 'AutomationRun',
+    declaration: 'export interface AutomationRun {\n    readonly id: AutomationRunId;\n    readonly ruleId: AutomationId;\n    readonly ruleRevision: number;\n    readonly eventId: string;\n    readonly eventKind: TriggerKind;\n    readonly pageId?: string | undefined;\n    readonly startedAt: number;\n    readonly finishedAt?: number | undefined;\n    readonly outcome: RunOutcome;\n    readonly reason?: string | undefined;\n    readonly receipts: readonly ActionReceipt[];\n}',
+  },
+  {
+    name: 'AutomationRunChange',
+    declaration: 'export interface AutomationRunChange {\n    readonly runId: AutomationRunId;\n    readonly ruleId: AutomationId;\n}',
+  },
+  {
+    name: 'AutomationRunId',
+    declaration: 'export type AutomationRunId = Branded<\'AutomationRunId\'>;',
+  },
+  {
+    name: 'AutomationRunListener',
+    declaration: 'export type AutomationRunListener = (change: AutomationRunChange) => void;',
+  },
+  {
+    name: 'AutomationTestResult',
+    declaration: 'export interface AutomationTestResult {\n    readonly matched: boolean;\n    readonly conditionsPassed: boolean;\n    readonly wouldRun: readonly AutomationActionKind[];\n    readonly needsApproval: boolean;\n}',
+  },
+  {
+    name: 'AutomationTrigger',
+    declaration: 'export type AutomationTrigger = {\n    readonly kind: \'record.created\';\n} | {\n    readonly kind: \'record.status.changed\';\n    readonly from?: string | undefined;\n    readonly to?: string | undefined;\n} | {\n    readonly kind: \'record.property.changed\';\n    readonly propertyId: string;\n} | {\n    readonly kind: \'record.due\';\n    readonly leadMinutes: number;\n} | {\n    readonly kind: \'record.button\';\n    readonly propertyId: string;\n} | {\n    readonly kind: \'comment.created\';\n} | {\n    readonly kind: \'mention\';\n} | {\n    readonly kind: \'chat.message\';\n    readonly channel?: string | undefined;\n} | {\n    readonly kind: \'form.submitted\';\n    readonly formPageId?: string | undefined;\n} | {\n    readonly kind: \'signal\';\n    readonly entity?: string | undefined;\n} | {\n    readonly kind: \'webhook\';\n    readonly hook: string;\n} | {\n    readonly kind: \'schedule\';\n    readonly everyMinutes: number;\n};',
   },
   {
     name: 'AutonomyActionRecord',
@@ -10640,10 +10800,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DataObservation {\n    readonly target: DataTarget;\n    readonly kind: \'changed\' | \'rescan-required\';\n    readonly sourceCursor?: string | undefined;\n}',
   },
   {
-    name: 'DataOperation',
-    declaration: 'export interface DataOperation {\n    readonly operationId: string;\n    readonly type: \'create\' | \'edit\' | \'move\' | \'rename\' | \'delete\' | \'restore\' | \'link\' | \'unlink\' | \'import\';\n    readonly target: DataTarget;\n    readonly expectedStateRevision?: string | undefined;\n    readonly expectedVersion?: string | undefined;\n    readonly destination?: DataTarget | undefined;\n    readonly name?: string | undefined;\n    readonly content?: string | undefined;\n    readonly encoding?: \'utf8\' | \'base64\' | undefined;\n    readonly restoreVersionId?: string | undefined;\n    readonly objectKind?: \'file\' | \'container\' | undefined;\n}',
-  },
-  {
     name: 'DataOperationReceipt',
     declaration: 'export interface DataOperationReceipt {\n    readonly operationId: string;\n    readonly status: \'complete\' | \'failed\' | \'unknown_outcome\';\n    readonly object?: DataObject | undefined;\n    readonly resultReference?: DataReference | undefined;\n    readonly failure?: DataFailure | undefined;\n}',
   },
@@ -11012,12 +11168,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
   {
+    name: 'EventData',
+    declaration: 'export type EventData = {\n    readonly [key: string]: string | number | boolean | undefined;\n};',
+  },
+  {
     name: 'EventLogOptions',
     declaration: 'export interface EventLogOptions {\n    exporter: LogExporterOptions;\n    resourceAttributes: Attributes;\n    scope: {\n        name: string;\n        version?: string;\n    };\n    processor: Omit<BatchLogRecordProcessorOptions, \'exporter\'>;\n    onFailure: SessionLogOptions[\'onFailure\'];\n}',
   },
   {
     name: 'EventLogReporter',
     declaration: 'export class EventLogReporter {\n    constructor(options: EventLogOptions);\n    emit(record: OTelEventRecord): void;\n    async shutdown(signal?: AbortSignal): Promise<void>;\n}',
+  },
+  {
+    name: 'EventTrust',
+    declaration: 'export type EventTrust = \'verified\' | \'internal\' | \'untrusted\';',
   },
   {
     name: 'EveryScheduleRecord',
@@ -11038,6 +11202,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'ExternalAction',
+    declaration: 'export type ExternalAction = Extract<AutomationAction, {\n    readonly kind: (typeof EXTERNAL_ACTION_KINDS)[number];\n}>;',
+  },
+  {
+    name: 'ExternalApproval',
+    declaration: 'export interface ExternalApproval {\n    readonly digest: string;\n    readonly by: PrincipalId;\n    readonly at: number;\n}',
+  },
+  {
+    name: 'ExternalContext',
+    declaration: 'export interface ExternalContext {\n    readonly ruleId: AutomationId;\n    readonly runId: AutomationRunId;\n    readonly approver: PrincipalId;\n    readonly actor?: ResidentId | undefined;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'ExternalExecutor',
+    declaration: 'export interface ExternalExecutor {\n    run(action: ExternalAction, context: ExternalContext): Promise<string | undefined>;\n}',
   },
   {
     name: 'ExtractionId',
@@ -11660,10 +11840,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type JsonSchemaType = \'object\' | \'array\' | \'string\' | \'number\' | \'integer\' | \'boolean\' | \'null\';',
   },
   {
-    name: 'JsonValue',
-    declaration: 'export type JsonValue = null | boolean | number | string | JsonValue[] | {\n    [key: string]: JsonValue;\n};',
-  },
-  {
     name: 'KeyResult',
     declaration: 'export interface KeyResult {\n    readonly id: KeyResultId;\n    readonly objectiveId: ObjectiveId;\n    readonly title: string;\n    readonly target: KeyResultTarget;\n    readonly weight: number;\n    readonly binding: KeyResultBinding;\n    readonly current: number;\n    readonly state: KeyResultState;\n    readonly setBy: MemberRef;\n    readonly lastSampledAt?: number | undefined;\n    readonly lastRefreshStartedAt?: number | undefined;\n    readonly lastRefreshSeq?: number | undefined;\n    readonly history: readonly HistoryPoint[];\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
@@ -12016,6 +12192,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type McpResourceRequest = {\n    method: \'resources/list\' | \'resources/templates/list\';\n    cursor?: string;\n} | {\n    method: \'resources/read\';\n    uri: string;\n};',
   },
   {
+    name: 'MemberField',
+    declaration: 'export type MemberField = (typeof MEMBER_FIELDS)[number];',
+  },
+  {
     name: 'MemberRecord',
     declaration: 'export type MemberRecord = z.infer<typeof memberRecord>;',
   },
@@ -12298,6 +12478,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NativeReviewRequest',
     declaration: 'export interface NativeReviewRequest {\n    readonly taskId: string;\n    readonly reviewerAgentId: string;\n    readonly requestId: string;\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly toolPreset: string;\n    readonly projectId?: string;\n    readonly authorizationId?: string;\n    readonly sourceRunId?: string;\n    readonly candidateId?: TaskEvidenceCandidateId;\n    readonly evidence?: \'selected\' | \'working\';\n    readonly expectedCandidateId?: TaskEvidenceCandidateId;\n}',
+  },
+  {
+    name: 'NewAutomationRule',
+    declaration: 'export interface NewAutomationRule {\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled?: boolean | undefined;\n}',
   },
   {
     name: 'NewCircle',
@@ -12944,6 +13128,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PropertyDefinitionResult = {\n    readonly previewId: string;\n    readonly propertyId: null;\n    readonly revision: null;\n} | {\n    readonly previewId: null;\n    readonly propertyId: string;\n    readonly revision: number;\n};',
   },
   {
+    name: 'PropertyOp',
+    declaration: 'export type PropertyOp = (typeof PROPERTY_OPS)[number];',
+  },
+  {
     name: 'PropertyValueResult',
     declaration: 'export type PropertyValueResult = {\n    readonly previewId: string;\n    readonly stored: false;\n} | {\n    readonly previewId: null;\n    readonly stored: true;\n};',
   },
@@ -13062,6 +13250,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReceiptRecord',
     declaration: 'export type ReceiptRecord = z.infer<typeof receiptRecord>;',
+  },
+  {
+    name: 'ReceiptStatus',
+    declaration: 'export type ReceiptStatus = \'done\' | \'failed\' | \'skipped\' | \'denied\' | \'pending-approval\' | \'delivered\' | \'deferred\' | \'dropped\';',
   },
   {
     name: 'RecordExecutionSnapshot',
@@ -13476,8 +13668,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RunnerFailureRule {\n    allowedExitCodes?: readonly number[];\n    fatalSignatures: readonly string[];\n    informationalLines?: readonly string[];\n}',
   },
   {
+    name: 'RunOutcome',
+    declaration: 'export type RunOutcome = \'running\' | \'succeeded\' | \'partial\' | \'failed\' | \'skipped\' | \'denied\' | \'pending-approval\';',
+  },
+  {
     name: 'RunPhase',
     declaration: 'export interface RunPhase {\n    readonly name: string;\n    readonly audience: PhaseAudience;\n    readonly dueAt: number;\n    readonly deliveredAt?: number | undefined;\n    readonly deliveries: readonly RitualDelivery[];\n}',
+  },
+  {
+    name: 'RunQuery',
+    declaration: 'export interface RunQuery {\n    readonly ruleId?: AutomationId | undefined;\n    readonly limit?: number | undefined;\n}',
   },
   {
     name: 'RunRecord',
@@ -14608,8 +14808,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceProjectValue {\n    readonly paths: {\n        readonly relativePath: string;\n        readonly pageId: string | null;\n    }[];\n}',
   },
   {
+    name: 'SpacePropertyTrigger',
+    declaration: 'export type SpacePropertyTrigger = TriggerRecord & {\n    readonly id: string;\n    readonly button: boolean;\n};',
+  },
+  {
     name: 'SpaceRecord',
     declaration: 'export type SpaceRecord = z.infer<typeof spaceRecord>;',
+  },
+  {
+    name: 'SpaceRecordEvent',
+    declaration: 'export interface SpaceRecordEvent {\n    readonly spaceId: string;\n    readonly pageId: string;\n    readonly kind: \'created\' | \'status-changed\' | \'property-changed\' | \'comment-created\' | \'button-pressed\';\n    readonly actorId: string;\n    readonly propertyId?: string;\n    readonly from?: string | null;\n    readonly to?: string;\n    readonly commentId?: string;\n}',
   },
   {
     name: 'SpaceRecordRunRequest',
@@ -14622,6 +14830,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SpaceRecordRunValue',
     declaration: 'export type SpaceRecordRunValue = {\n    readonly review: SpaceRecordRunReview;\n    readonly previewId: string;\n    readonly run: null;\n    readonly workSet: null;\n} | {\n    readonly previewId: null;\n    readonly review: SpaceRecordRunReview;\n    readonly run: RunRecord & {\n        readonly id: string;\n    };\n    readonly workSet: WorkSetRecord & {\n        readonly id: string;\n    };\n};',
+  },
+  {
+    name: 'SpaceRecordSnapshot',
+    declaration: 'export interface SpaceRecordSnapshot {\n    readonly id: string;\n    readonly spaceId: string;\n    readonly parentId: string | null;\n    readonly title: string;\n    readonly kind: PageRecord[\'kind\'];\n    readonly lifecycle: PageRecord[\'lifecycle\'];\n    readonly status: string | null;\n    readonly assigneeAgentId: string | null;\n    readonly dueAt: string | null;\n    readonly tags: readonly string[];\n    readonly createdBy: string | null;\n    readonly properties: Readonly<Record<string, string>>;\n}',
   },
   {
     name: 'SpaceReferenceCandidate',
@@ -15626,6 +15838,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TriggerEventId',
     declaration: 'export type TriggerEventId = Branded<\'TriggerEventId\'>;',
+  },
+  {
+    name: 'TriggerKind',
+    declaration: 'export type TriggerKind = (typeof TRIGGER_KINDS)[number];',
+  },
+  {
+    name: 'TriggerRecord',
+    declaration: 'export type TriggerRecord = z.infer<typeof triggerRecord>;',
   },
   {
     name: 'TriggerSpec',

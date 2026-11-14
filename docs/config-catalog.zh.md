@@ -1065,6 +1065,53 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-api-speech-to-text -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-automations -->
+<a id="moonweaveaidsh-experimental-automations"></a>
+
+## `@moonweaveai/dsh-experimental-automations`
+
+- `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
+- `source`: [`packages/experimental/automations/src/index.ts:49`](../packages/experimental/automations/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings. Every field is a tunable with a validated default. */
+export interface Config {
+  /** Most stored rules. */
+  maxRules: number
+  /** Most stored rules per scope page. */
+  maxRulesPerScope: number
+  /** Most actions in one rule. */
+  maxActionsPerRule: number
+  /** Most condition nodes in one rule, counting groups. */
+  maxConditionNodes: number
+  /** Most nested condition groups. */
+  maxConditionDepth: number
+  /** Most characters of one free-text field of a rule. */
+  maxTextChars: number
+  /** Most characters of serialized `mcp-call` arguments. */
+  maxArgsChars: number
+  /** Most stored runs. The oldest finished runs are removed first. */
+  maxRunsRetained: number
+  /** Most ancestors examined when matching a record to a rule's scope. */
+  maxScopeDepth: number
+  /** Seconds in the window that bounds how often one rule fires for one record. */
+  loopWindowSeconds: number
+  /** Most times one rule starts for one record within the window; further events are recorded as skipped. */
+  maxFiresPerRecordInWindow: number
+  /** Seconds between checks for schedule rules. */
+  scheduleTickSeconds: number
+  /** Minutes between scans for due records. */
+  dueScanMinutes: number
+  /** Most due records examined for one rule in one scan. */
+  maxDueRecordsPerScan: number
+  /** Seconds an external executor may run. */
+  externalTimeoutSeconds: number
+  /** Hours before an approval request for an external action lapses. */
+  approvalExpiryHours: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-automations -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
 <a id="moonweaveaidsh-experimental-autonomy"></a>
 

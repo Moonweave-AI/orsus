@@ -1,0 +1,338 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/dsh-space'
+import {
+  apply, Config, createAutomationsPlugin, createSpacePort, fromMention, fromRecordEvent, inject, name,
+  type AutomationRun, type AutomationsService,
+} from '../src/index.ts'
+import { FakeDuties, FakeInbox, START } from './harness.ts'
+
+const contexts: Context[] = []
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await Promise.all(contexts.splice(0).map(context => context.fiber.dispose()))
+})
+
+async function boot(options: { readonly media?: MemoryStorageMedia; readonly inbox?: FakeInbox; readonly prefix?: string } = {}) {
+  const media = options.media ?? new MemoryStorageMedia()
+  const ctx = new Context()
+  contexts.push(ctx)
+  const clock = createFakeClock(START)
+  await mountMemoryStorageDomain(ctx, { media })
+  await ctx.plugin(SpaceRegistry)
+  const duties = new FakeDuties()
+  const inbox = options.inbox ?? new FakeInbox()
+  ctx.provide('duties', duties.service)
+  ctx.provide('humanInbox', inbox.service)
+  const reported: unknown[] = []
+  vi.spyOn(ctx.logger, 'error').mockImplementation((error: unknown) => { reported.push(error) })
+  let n = 0
+  const prefix = options.prefix ?? 'id'
+  await ctx.plugin(createAutomationsPlugin({ clock, ids: () => `${prefix}-${String(n++)}` }), Config({}))
+  const space = ctx.spaceRegistry
+  const created = await space.createSpace('Work')
+  const database = await space.createPage({
+    spaceId: created.id, title: 'Tasks', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain', text: '', organizationRole: 'database',
+  })
+  const defined = await space.defineDatabase(database.page.id, [{ name: 'Status', type: 'text' }, { name: 'Note', type: 'text' }], 'owner')
+  const [status, note] = defined.database.properties
+  if (status === undefined || note === undefined) throw new Error('properties were not defined')
+  const row = await space.createPage({
+    spaceId: created.id, title: 'First', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '', parentId: database.page.id,
+  })
+  return { ctx, clock, media, space, spaceId: created.id, automations: ctx.automations, duties, inbox, reported, database: database.page.id,
+    status: status.id, note: note.id, row: row.page.id, revision: defined.database.revision }
+}
+
+async function runs(service: AutomationsService, count: number): Promise<readonly AutomationRun[]> {
+  await vi.waitFor(() => { expect(service.runs().filter(run => run.outcome !== 'running')).toHaveLength(count) })
+  return service.runs()
+}
+
+describe('plugin wiring', () => {
+  it('declares its name and injected services and validates every tunable', () => {
+    expect(name).toBe('automations')
+    expect(inject).toEqual(['storageDomain', 'duties', 'humanInbox', 'spaceRegistry'])
+    expect(Config({})).toEqual({
+      maxRules: 1000, maxRulesPerScope: 100, maxActionsPerRule: 10, maxConditionNodes: 50, maxConditionDepth: 4, maxTextChars: 8000,
+      maxArgsChars: 8000, maxRunsRetained: 5000, maxScopeDepth: 16, loopWindowSeconds: 60, maxFiresPerRecordInWindow: 5,
+      scheduleTickSeconds: 60, dueScanMinutes: 15, maxDueRecordsPerScan: 500, externalTimeoutSeconds: 30, approvalExpiryHours: 72,
+    })
+    for (const bad of [
+      { maxRules: 0 }, { maxRules: 100_001 }, { maxRulesPerScope: 0 }, { maxActionsPerRule: 101 }, { maxConditionNodes: 0 },
+      { maxConditionDepth: 17 }, { maxTextChars: 0 }, { maxArgsChars: 0 }, { maxRunsRetained: 0 }, { maxScopeDepth: 65 },
+      { loopWindowSeconds: 0 }, { maxFiresPerRecordInWindow: 0 }, { scheduleTickSeconds: 3601 }, { dueScanMinutes: 1441 },
+      { maxDueRecordsPerScan: 0 }, { externalTimeoutSeconds: 0 }, { approvalExpiryHours: 8761 }, { dueScanMinutes: 1.5 },
+    ]) {
+      expect(() => Config(bad as never), JSON.stringify(bad)).toThrow()
+    }
+  })
+
+  it('starts from the module plugin over the system clock and releases its timer on dispose', async () => {
+    const ctx = new Context()
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+    await ctx.plugin(SpaceRegistry)
+    ctx.provide('duties', new FakeDuties().service)
+    ctx.provide('humanInbox', new FakeInbox().service)
+    await ctx.plugin({ name, inject, Config, apply }, Config({}))
+    expect(ctx.automations.list()).toEqual([])
+    await ctx.fiber.dispose()
+  })
+
+  it('persists rules and runs across a restart', async () => {
+    const first = await boot({ prefix: 'a' })
+    const rule = await first.automations.create({
+      scopePage: first.database, authorizer: 'owner', name: 'Persist', trigger: { kind: 'record.created' },
+      actions: [{ kind: 'notify', to: ['bob'], text: 'x' }], enabled: true,
+    }, { principal: 'owner' })
+    await first.automations.ingest({
+      id: 'e1', kind: 'record.created', pageId: first.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    await first.ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(first.ctx), 1)
+    const second = await boot({ media: first.media, prefix: 'b' })
+    expect(second.automations.get(rule.id)).toMatchObject({ name: 'Persist', enabled: true })
+    expect(second.automations.runs().some(run => run.eventId === 'e1' && run.outcome === 'succeeded')).toBe(true)
+  })
+
+  it('releases the rule domain when the run domain cannot open', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+    await ctx.plugin(SpaceRegistry)
+    ctx.provide('duties', new FakeDuties().service)
+    ctx.provide('humanInbox', new FakeInbox().service)
+    const open = ctx.storageDomain.open.bind(ctx.storageDomain)
+    let calls = 0
+    vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (spec: Parameters<typeof open>[0]) => {
+      calls += 1
+      if (calls === 2) throw new Error('run domain unavailable')
+      return await open(spec)
+    })
+    await expect(ctx.plugin(createAutomationsPlugin({ clock: createFakeClock(START) }), Config({}))).rejects.toThrow('run domain unavailable')
+  })
+
+  it('fails to load and releases both domains when recovery cannot read the inbox', async () => {
+    const first = await boot({ prefix: 'a' })
+    await first.automations.create({
+      scopePage: first.database, authorizer: 'owner', name: 'Wait', trigger: { kind: 'record.created' }, enabled: true,
+      actions: [{ kind: 'http', method: 'GET', url: 'https://example.com/' }],
+    }, { principal: 'owner' })
+    await first.automations.ingest({
+      id: 'e1', kind: 'record.created', pageId: first.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    expect(first.inbox.items.size).toBe(1)
+    await first.ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(first.ctx), 1)
+    const broken = new FakeInbox()
+    broken.service.get = () => { throw new Error('inbox unavailable') }
+    await expect(boot({ media: first.media, inbox: broken, prefix: 'b' })).rejects.toThrow('inbox unavailable')
+  })
+})
+
+describe('Space events drive rules', () => {
+  it('runs a property rule as the authorizer through Space and records the receipt', async () => {
+    const h = await boot()
+    await h.automations.create({
+      scopePage: h.database, authorizer: 'owner', name: 'Note done', enabled: true,
+      trigger: { kind: 'record.property.changed', propertyId: h.status },
+      conditions: { kind: 'property', propertyId: h.status, op: 'eq', value: 'Done' },
+      actions: [{ kind: 'set-property', propertyId: h.note, value: 'closed by automation' }],
+    }, { principal: 'owner' })
+    await h.space.setProperty(h.row, h.status, 'Open', 'owner', null)
+    await h.space.setProperty(h.row, h.status, 'Done', 'owner', 'Open')
+    const [run] = await runs(h.automations, 1)
+    expect(run).toMatchObject({ outcome: 'succeeded', pageId: h.row, eventKind: 'record.property.changed' })
+    expect(h.space.recordSnapshot(h.row)?.properties[h.note]).toBe('closed by automation')
+  })
+
+  it('reacts to record creation, status changes, comments, mentions, and buttons', async () => {
+    const h = await boot()
+    const make = (trigger: Parameters<AutomationsService['create']>[0]['trigger']) => h.automations.create({
+      scopePage: h.database, authorizer: 'owner', name: trigger.kind, enabled: true, trigger,
+      actions: [{ kind: 'notify', to: ['bob'], text: trigger.kind }],
+    }, { principal: 'owner' })
+    const button = await h.space.addProperty(h.database, 'Go', 'button', 'owner', h.revision)
+    const buttonId = button.database?.properties.find(item => item.type === 'button')?.id ?? ''
+    for (const trigger of [
+      { kind: 'record.created' }, { kind: 'record.status.changed', to: 'running' }, { kind: 'comment.created' }, { kind: 'mention' },
+      { kind: 'record.button', propertyId: buttonId },
+    ] as const) await make(trigger)
+    const created = await h.space.createPage({
+      spaceId: h.spaceId, title: 'Task', kind: 'task', bodyKind: 'prose', mediaType: 'text/plain', text: '', parentId: h.database,
+    })
+    await h.space.transitionTask(created.page.id, 'queued', 'owner')
+    await h.space.transitionTask(created.page.id, 'running', 'owner')
+    const agent = await h.space.upsertAgent({
+      spaceId: h.spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read',
+      mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
+    })
+    const head = h.space.getPage(h.row)?.headRevisionId ?? ''
+    await h.space.addComment({ pageId: h.row, revisionId: head, anchor: '', anchorUnit: 'none', body: 'hello', authorId: 'owner' })
+    await h.space.addComment({ pageId: h.row, revisionId: head, anchor: '', anchorUnit: 'none', body: '@Scribe please', authorId: 'owner' })
+    await h.space.addTrigger(h.spaceId, h.database, buttonId, agent.id)
+    await h.space.executePropertyButton(h.row, buttonId, 'owner')
+    await vi.waitFor(() => {
+      const kinds = h.automations.runs().map(run => run.eventKind)
+      expect(kinds).toEqual(expect.arrayContaining(['record.created', 'record.status.changed', 'comment.created', 'mention', 'record.button']))
+    })
+    expect(h.reported).toEqual([])
+  })
+
+  it('shows existing property automations and buttons as read-only rules and leaves Space to run them', async () => {
+    const h = await boot()
+    const agent = await h.space.upsertAgent({
+      spaceId: h.spaceId, name: 'Scribe', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read',
+      mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
+    })
+    const button = await h.space.addProperty(h.database, 'Go', 'button', 'owner', h.revision)
+    const buttonId = button.database?.properties.find(item => item.type === 'button')?.id ?? ''
+    await h.space.addTrigger(h.spaceId, h.database, h.status, agent.id)
+    await h.space.addTrigger(h.spaceId, h.database, buttonId, agent.id)
+    const views = h.automations.list(h.database)
+    expect(views.map(view => [view.origin.kind, view.trigger.kind, view.actions.length]).sort()).toEqual([
+      ['space-button', 'record.button', 0], ['space-property-automation', 'record.property.changed', 0],
+    ])
+    await h.space.setProperty(h.row, h.status, 'Done', 'owner', null)
+    const comments = h.space.snapshot(h.spaceId).comments.filter(comment => comment.body.includes('@Scribe'))
+    expect(comments).toHaveLength(1)
+    expect(h.automations.runs()).toEqual([])
+  })
+
+  it('maps events and mentions to automation events', () => {
+    expect(fromRecordEvent({ spaceId: 's', pageId: 'p', kind: 'property-changed', actorId: 'a', propertyId: 'x', from: null, to: 'y' }, 'e1', 5))
+      .toEqual({ id: 'e1', kind: 'record.property.changed', pageId: 'p', actor: 'a', at: 5, trust: 'internal', data: { propertyId: 'x', to: 'y' } })
+    expect(fromRecordEvent({ spaceId: 's', pageId: 'p', kind: 'status-changed', actorId: 'a', from: 'queued', to: 'running' }, 'e2', 5).data)
+      .toEqual({ from: 'queued', to: 'running' })
+    expect(fromRecordEvent({ spaceId: 's', pageId: 'p', kind: 'comment-created', actorId: 'a', commentId: 'c' }, 'e3', 5).data).toEqual({ commentId: 'c' })
+    expect(fromRecordEvent({ spaceId: 's', pageId: 'p', kind: 'created', actorId: 'a' }, 'e4', 5)).toMatchObject({ kind: 'record.created', data: {} })
+    expect(fromRecordEvent({ spaceId: 's', pageId: 'p', kind: 'button-pressed', actorId: 'a', propertyId: 'b' }, 'e5', 5).kind).toBe('record.button')
+    const mention = fromMention({
+      comment: { body: 'x'.repeat(900), authorId: 'bob' }, agent: { id: 'ag' }, page: { id: 'pg' },
+    } as Parameters<typeof fromMention>[0], 'e6', 7)
+    expect(mention).toMatchObject({ kind: 'mention', pageId: 'pg', actor: 'bob', at: 7, data: { agent: 'ag' } })
+    expect(String(mention.data.text)).toHaveLength(500)
+  })
+
+  it('passes the action resident into ctx.a2aPeers and fails when that client is absent', async () => {
+    const calls: unknown[] = []
+    const h = await boot()
+    h.ctx.provide('a2aPeers', {
+      sendMessage: (peer: string, message: unknown, options: unknown) => {
+        calls.push({ peer, message, options })
+        return Promise.resolve({ trust: 'untrusted', task: { id: 'task-1' } })
+      },
+    })
+    await h.automations.create({
+      scopePage: h.database, authorizer: 'owner', name: 'Call out', enabled: true, trigger: { kind: 'record.created' },
+      actions: [{
+        kind: 'a2a-call', peer: 'analyst', text: 'summarize', actor: ResidentId('resident-ada'), taskId: 't1', contextId: 'c1',
+      }],
+    }, { principal: 'owner', approveExternal: true })
+    await h.automations.ingest({
+      id: 'e-a2a', kind: 'record.created', pageId: h.row, actor: 'attacker', at: START.getTime(), trust: 'untrusted', data: {},
+    })
+    expect(calls).toEqual([{
+      peer: 'analyst', message: { text: 'summarize', taskId: 't1', contextId: 'c1' }, options: { actor: 'resident-ada' },
+    }])
+    expect(h.automations.runs()[0]?.receipts[0]).toMatchObject({ status: 'done', detail: 'task-1' })
+
+    const bare = await boot()
+    await bare.automations.create({
+      scopePage: bare.database, authorizer: 'owner', name: 'No client', enabled: true, trigger: { kind: 'record.created' },
+      actions: [{ kind: 'a2a-call', peer: 'analyst', text: 'summarize', actor: ResidentId('resident-ada') }],
+    }, { principal: 'owner', approveExternal: true })
+    const failed = await bare.automations.ingest({
+      id: 'e-missing', kind: 'record.created', pageId: bare.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    expect(failed[0]?.receipts[0]?.status).toBe('failed')
+    expect(failed[0]?.receipts[0]?.detail).toContain('ctx.a2aPeers is not available')
+  })
+
+  it('reports a throwing run listener through the host logger', async () => {
+    const h = await boot()
+    await h.automations.create({
+      scopePage: h.database, authorizer: 'owner', name: 'Listen', trigger: { kind: 'record.created' },
+      actions: [{ kind: 'notify', to: ['bob'], text: 'x' }], enabled: true,
+    }, { principal: 'owner' })
+    h.automations.onRun(() => { throw new Error('listener broke') })
+    await h.automations.ingest({
+      id: 'e-listen', kind: 'record.created', pageId: h.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    expect(h.reported.map(error => (error as Error).message)).toContain('listener broke')
+  })
+
+  it('reports a failed dispatch of a Space event instead of dropping it silently', async () => {
+    const h = await boot()
+    vi.spyOn(h.automations, 'ingest').mockRejectedValue(new Error('ingest broke'))
+    await h.space.setProperty(h.row, h.status, 'x', 'owner', null)
+    await vi.waitFor(() => { expect(h.reported.map(error => (error as Error).message)).toContain('ingest broke') })
+  })
+})
+
+describe('Space port', () => {
+  it('rechecks access, performs every data operation, lists legacy triggers, and finds due records', async () => {
+    const h = await boot()
+    const port = createSpacePort(h.space)
+    expect(port.record(h.row)).toMatchObject({ id: h.row, parentId: h.database, spaceId: h.spaceId, dueAt: null, assignee: null })
+    expect(port.record('nope')).toBeUndefined()
+    expect(port.canAct('owner', h.row, 'write')).toBe(true)
+    expect(port.canAct('stranger', h.row, 'read')).toBe(false)
+    expect(port.canAct('owner', 'nope', 'read')).toBe(false)
+
+    await port.execute('owner', { kind: 'set-property', pageId: h.row, propertyId: h.status, value: 'v1' })
+    await port.execute('owner', { kind: 'set-property', pageId: h.row, propertyId: h.status, value: 'v2' })
+    expect(port.record(h.row)?.properties[h.status]).toBe('v2')
+    const created = await port.execute('owner', {
+      kind: 'create-record', spaceId: h.spaceId, title: 'Child', recordKind: 'content', parentId: h.database,
+    })
+    const task = await port.execute('owner', { kind: 'create-record', spaceId: h.spaceId, title: 'Work', recordKind: 'task', parentId: null })
+    expect(port.record(created.detail ?? '')?.title).toBe('Child')
+    expect(port.record(task.detail ?? '')?.status).toBe('draft')
+    await port.execute('owner', { kind: 'move', pageId: created.detail ?? '', parentId: null })
+    expect(port.record(created.detail ?? '')?.parentId).toBeNull()
+    const agent = await h.space.upsertAgent({
+      spaceId: h.spaceId, name: 'Owner', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read',
+      mayOwnTasks: true, avatar: { kind: 'monogram' }, shareLevel: 'interact',
+    })
+    await port.execute('owner', { kind: 'assign', pageId: task.detail ?? '', agentId: agent.id })
+    expect(port.record(task.detail ?? '')?.assignee).toBe(agent.id)
+    await expect(port.execute('stranger', { kind: 'assign', pageId: task.detail ?? '', agentId: null })).rejects.toThrow()
+
+    await h.space.addTrigger(h.spaceId, h.database, h.status, agent.id)
+    expect(port.legacyTriggers()).toMatchObject([{ propertyId: h.status, agentId: agent.id, authorizedBy: 'owner', kind: 'space-property-automation' }])
+
+    const due = new Date(START.getTime() + 60_000).toISOString()
+    await h.space.updatePage(h.row, { dueAt: due })
+    await h.space.updatePage(created.detail ?? '', { dueAt: due })
+    await h.space.updatePage(task.detail ?? '', { dueAt: 'not a date' })
+    expect(port.dueRecords(h.database, START.getTime() + 120_000).map(item => item.id)).toEqual([h.row])
+    expect(port.dueRecords(h.database, START.getTime())).toEqual([])
+    expect(port.dueRecords('nope', START.getTime() + 120_000)).toEqual([])
+    const read = h.space.recordSnapshot.bind(h.space)
+    vi.spyOn(h.space, 'recordSnapshot').mockImplementation((pageId: string) => pageId === h.row ? undefined : read(pageId))
+    expect(port.dueRecords(h.database, START.getTime() + 120_000)).toEqual([])
+    expect(port.record(task.detail ?? '')?.dueAt).toBeNull()
+  })
+
+  it('refuses a property change that Space holds for a human preview', async () => {
+    const h = await boot()
+    vi.spyOn(h.space, 'setProperty').mockResolvedValue({ stored: false, previewId: 'preview-1' })
+    const port = createSpacePort(h.space)
+    await expect(port.execute('owner', { kind: 'set-property', pageId: h.row, propertyId: h.status, value: 'x' })).rejects.toThrow(/preview/)
+  })
+
+  it('classifies a trigger on a text property as a property automation', async () => {
+    const h = await boot()
+    const agent = await h.space.upsertAgent({
+      spaceId: h.spaceId, name: 'A', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read',
+      mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
+    })
+    await h.space.addTrigger(h.spaceId, h.database, h.note, agent.id)
+    const port = createSpacePort(h.space)
+    expect(port.legacyTriggers()[0]?.kind).toBe('space-property-automation')
+  })
+})
