@@ -74,6 +74,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.md) | Home page: tasks due, decisions waiting, the latest brief, and resident status with daily budget | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Dashboard pages whose cards recheck the viewer's access on every read, and the signal radar: this week's stories with relevance components, routed residents, and proposal state | `ctx.dashboardPage`, `ctx.signalsPage` |
 | [`client-ui-org`](client-ui-org/README.md) | Organization chart: circles with members, roles, heartbeat, autonomy, and a resident profile entry | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owner identities, and value history | — |
 | [`client-ui-space-chat`](client-ui-space-chat/README.md) | Chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion | — |
 | [`client-ui-space-views`](client-ui-space-views/README.md) | Renderer slot and install notice for Space saved view kinds | — |
 | [`client-ui-command-palette`](client-ui-command-palette/README.md) | Global command palette for Web: jump, create, commands, and search | `ctx.commandPalette` |
@@ -93,6 +94,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`rituals`](rituals/README.md) | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective | `ctx.rituals` |
 | [`signals`](signals/README.md) | Signal pipeline: normalize feed, message, webhook, Space, and A2A inputs into clustered, scored stories | `ctx.signals` |
 | [`objectives`](objectives/README.md) | Objective tree: north star, objectives, and key results whose values follow bound records | `ctx.objectives` |
+| [`a2a`](a2a/README.md) | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a client for external agents | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
 | [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |

@@ -1,5 +1,5 @@
 ---
-description: "Read dashboard pages and see this week's signal stories with their relevance, routed residents, and proposal state."
+description: "View shared objectives, read dashboard pages, and see this week's signal stories with their relevance, routed residents, and proposal state."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Dashboards read cards stored with an ordinary Space content page, and each read checks the caller's current access. The Signal radar is a second Web main panel in the same plugin: a table of story, relevance with its components, the residents each story was routed to, and the state of the proposal addressed to the viewer. The Host serves them under `dashboardPage` and `signalsPage`.
+Three Web main panels share this plugin. Goals shows the north star, an expandable objective tree, and key results with progress bars and history sparklines, read without refreshing bindings or changing records. Dashboards read cards stored with an ordinary Space content page. The Signal radar tabulates stories with relevance, routed residents, and the viewer's proposal state. Every read rechecks the caller's current Space access, and the Host serves the pages under `goalsPage`, `dashboardPage`, and `signalsPage`.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Dashboards read cards stored with an ordinary Space content page, and each read 
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host plugin beside Space, space-peer-auth, objectives, signals, human-inbox, workforce, and residents. A missing service fails at load. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, and sidebar to add the Dashboards and Signal radar sidebar entries. Each browser page waits for its Remote namespace, `dashboardPage` or `signalsPage`, and stays idle until the Host controller is mounted.
+Mount the Host plugin beside Space, space-peer-auth, objectives, signals, human-inbox, workforce, and residents. A missing service fails at load. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, and sidebar to add the Goals, Dashboards, and Signal radar sidebar entries. Each browser page waits for its Remote namespace, `goalsPage`, `dashboardPage`, or `signalsPage`, and stays idle until the Host controller is mounted.
 
 ### Dashboards
 
@@ -71,6 +71,12 @@ Only `signals.spaceId` is required; the radar tunables live under `signals`.
 
 The minimum-relevance filter sends the floor to the Host. Stories derived from messages, or whose signals can no longer be read, are not shown; the page states how many were withheld.
 
+### Goals
+
+Mount the Host plugin beside `objectives` and `space-peer-auth`, and mount its `/client` entry in a Web composition with slots, locale, layout, renderer, and sidebar. The Host configuration requires `spaceId`: a nonempty Space identity without whitespace. There is no default because the objectives service has no per-record Space identity; the deployment must explicitly assign this Host's shared objective collection to one Space.
+
+The page reads on opening and on Refresh. Numeric and currency targets show current and goal values, boolean targets show completion, and task rates show percentages. Objective progress is the Host's weighted mean of its own key results; child objectives do not contribute to their parent's progress. Missing sources retain the last value with a visible warning; no-data results display an explicit notice. Open a history disclosure to read every retained sample, including its local date, value, and measurement state.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -89,10 +95,15 @@ Message-derived stories are withheld because a story title is a copy of its firs
 
 The proposal link is a convention: a proposal item names its story as `signal:<storyId>` in `basis.trigger`. The re-plan proposal service that posts such items is a separate work package.
 
+The `goalsPage` Remote namespace is separate from `ctx.objectives`. Every read rechecks verified membership and the configured Space before accessing the north star or tree. Responses omit binding definitions, history actors, and north star authors. These shared objectives are visible to all verified members of the configured Space; the service has no record-level access policy. Failed queries show localized retry notices, and ordinary reload failures retain the previous tree. Authentication or Space denial withdraws the previous tree. Unmounting or replacing the port aborts the previous request and ignores its late result.
+
+Sparklines plot persisted values against their sample times, break at missing-source or no-data samples, and render single samples as dots. History is value history per key result, not reconstructed historical objective progress. Native disclosures retain keyboard access and narrow layouts wrap identity and title text. The macOS inset adds frame clearance to the page's 28px top padding.
+
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Host entry: merged configuration and both controllers |
-| [`src/client/index.ts`](src/client/index.ts) | Browser entry: both page registrations |
+| [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the three controllers |
+| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the three page registrations |
+| [`src/goals/controller.ts`](src/goals/controller.ts) | Goals controller and its Space binding |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | Signal radar controller and its configuration |
 | [`src/signals/types.ts`](src/signals/types.ts) | Wire types and the `signalsPage` error codes |
 | [`src/signals/mount.ts`](src/signals/mount.ts) | Dictionary, main panel, and sidebar registration |
@@ -144,12 +155,19 @@ Signal radar:
 - **Proposal link** — proposal state appears only for inbox items that carry the `signal:<storyId>` trigger.
 - **Host window** — the window follows the Host clock.
 
+Goals:
+
+- Objectives have no Space field or record-level permissions. Configure one Space for the Host's entire shared collection; do not mix private goals into it.
+- The objectives API exposes owner identities but no owner names or avatar images. The page uses identity initials and labels instead of fetching unrelated resident or circle records.
+- The page is read-only and refreshes only on opening or explicit reload. Resolver failures are not persisted by the objectives service and cannot be shown here beyond the recorded measurement state.
+- Historical objective progress is unavailable; each key result displays its retained value history.
+
 <a id="dev-note"></a>
 ### Dev Note
 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Host and browser entries have separate compiler configurations. The controller reads Space through the injected registry and matches ledger errors by name. It does not import the ledger implementation. Do not add a `dashboard` page kind to the domain schema; old readers would reject the record. The flat saved-view kind `dashboard` stays a view with no config. This package shares its directory with the pages of the same capability, each in its own `src/<page>` folder.
+Host and browser entries have separate compiler configurations. The controller reads Space through the injected registry and matches ledger errors by name. It does not import the ledger implementation. Do not add a `dashboard` page kind to the domain schema; old readers would reject the record. The flat saved-view kind `dashboard` stays a view with no config. This package shares its directory with the pages of the same capability, each in its own `src/<page>` folder. The Goals controller adapts existing objective data and owns no persistence or refresh timer.
 
 </details>

@@ -123,7 +123,11 @@
     "P5-B2",
     "P5-B3",
     "P4-B2",
-    "P4-B4"
+    "P4-B4",
+    "P5-B5",
+    "P5-B6",
+    "U4-0",
+    "U4-1"
   ],
   "inProgress": {},
   "parked": {
@@ -431,7 +435,8 @@
     "2026-11-13 Owner decision: the blocked checks (G2 trial, G3 drill and the model-backed gate runs) are done last and no longer block building; where a test is unavoidable it is simulated. P4 to P6 build proceeds; gates G2 to G6 run at the end with simulated inputs.",
     "P2-B9 stage 3 merged: independent re-review no blocking findings; build:artifacts, typecheck, build:check, doc-sync run on merged tip.",
     "P2-B4b and P4-B1 merged after independent re-review (no blocking); build:artifacts, typecheck, build:check, doc-sync green on merged tip.",
-    "Merged P5-B2 (signals), P5-B3 (objectives), P4-B2 (role templates/assembly), P4-B4 (scorecards) into org/integration after independent review (Codex/Cursor) with no blocking findings; gates on P4-B4 merged tip: build:artifacts, typecheck, build:check, doc-sync 43/43, workforce tests 663 pass at 100% coverage."
+    "Merged P5-B2 (signals), P5-B3 (objectives), P4-B2 (role templates/assembly), P4-B4 (scorecards) into org/integration after independent review (Codex/Cursor) with no blocking findings; gates on P4-B4 merged tip: build:artifacts, typecheck, build:check, doc-sync 43/43, workforce tests 663 pass at 100% coverage.",
+    "Merged P5-B6, P5-B5, U4-0, U4-1 into org/integration (P5-B6 fast-forward; U4-1 conflicts in space-peer-auth protocol allowlist and READMEs resolved as union). Commands run: gen-cordis-catalog, gen-doc-graphs, gen-config-catalog, gen-module-graph, gen-plugin-packages, gen-tool-catalog, gen-persistence-catalog, gen-client-catalog, verify-translation-pairing --write on packages/experimental/README.md and space-peer-auth/README.md; on final tip build:artifacts, typecheck, build:check, doc-sync 43/43 all exit 0; vitest on mcp-client, a2a, client-ui-org, client-ui-goals-dashboards, space-peer-auth, workforce: 47 files, 833 tests pass."
   ],
   "extra": {
     "clock-port-1": {

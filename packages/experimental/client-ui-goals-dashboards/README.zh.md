@@ -1,5 +1,5 @@
 ---
-description: "阅读仪表盘页面，并查看本周信号故事的相关度、路由到的常驻智能体和提案状态。"
+description: "查看共享目标，阅读仪表盘页面，并查看本周信号故事的相关度、路由到的常驻智能体和提案状态。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-仪表盘阅读保存在普通空间内容页上的卡片，每次读取都检查调用者当前的访问权。信号雷达是同一插件里的第二个 Web 主面板：一个表格，列出故事、相关度及其构成、每个故事被路由到的常驻智能体，以及发给查看者的提案状态。Host 分别在 `dashboardPage` 和 `signalsPage` 下提供它们。
+这个插件包含三个 Web 主面板。目标页展示北极星、可展开的目标树，以及带进度条和历史迷你图的关键结果，读取时不刷新绑定，也不修改记录。仪表盘阅读保存在普通空间内容页上的卡片。信号雷达以表格列出故事、相关度、被路由到的常驻智能体和发给查看者的提案状态。每次读取都重新检查调用者当前的空间访问权，Host 分别在 `goalsPage`、`dashboardPage` 和 `signalsPage` 下提供这些页面。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-把 Host 插件与 Space、space-peer-auth、objectives、signals、human-inbox、workforce 和 residents 一起挂载；缺少任一服务会在加载时失败。在带有 slots、locale、layout、renderer 和 sidebar 的 Web 组合中挂载它的 `/client` 入口，即可加入仪表盘和信号雷达两个侧边栏入口。每个浏览器页面等待自己的 Remote 命名空间（`dashboardPage` 或 `signalsPage`），在 Host 控制器挂载之前保持空闲。
+把 Host 插件与 Space、space-peer-auth、objectives、signals、human-inbox、workforce 和 residents 一起挂载；缺少任一服务会在加载时失败。在带有 slots、locale、layout、renderer 和 sidebar 的 Web 组合中挂载它的 `/client` 入口，即可加入目标、仪表盘和信号雷达三个侧边栏入口。每个浏览器页面等待自己的 Remote 命名空间（`goalsPage`、`dashboardPage` 或 `signalsPage`），在 Host 控制器挂载之前保持空闲。
 
 ### 仪表盘
 
@@ -71,6 +71,12 @@ kind: "package-reference"
 
 最低相关度筛选会把下限发送给 Host。由消息派生的故事，或其信号已无法读取的故事不显示；页面会说明被隐藏的数量。
 
+### 目标
+
+在 `objectives` 和 `space-peer-auth` 旁挂载 Host 插件，并在具有槽位、语言、布局、渲染器和侧边栏的 Web 组合中挂载其 `/client` 入口。Host 配置必须提供 `spaceId`：不含空白字符的非空空间标识。该字段没有默认值，因为目标服务没有逐记录的空间标识；部署必须将此 Host 的共享目标集合显式分配给一个空间。
+
+页面在打开和点击刷新时读取数据。数值和金额目标显示当前值与目标值，布尔目标显示完成状态，任务比率显示百分比。目标进度采用 Host 对其自身关键结果的加权平均值；子目标不参与父目标进度。数据源缺失时保留上次值并显示警告；无数据的结果显示明确提示。展开历史可阅读每个保留样本，包括本地日期、数值和测量状态。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -89,10 +95,15 @@ Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间
 
 提案关联是一项约定：提案事项在 `basis.trigger` 中以 `signal:<storyId>` 指明所属故事。发布此类事项的重新规划提案服务属于另一个工作包。
 
+`goalsPage` Remote 命名空间与 `ctx.objectives` 分离。每次读取都会先核对已核验成员资格和配置的空间，再访问北极星或目标树。响应省略绑定定义、历史记录操作者和北极星作者。这些共享目标对配置空间的所有已核验成员可见；服务没有记录级访问策略。查询失败时显示本地化重试提示，普通重新加载失败时保留先前的树。身份验证或空间访问被拒绝时撤下先前的树。卸载或替换端口会中止先前请求，并忽略其延迟结果。
+
+迷你图按样本时间绘制持久化值，在数据源缺失或无数据样本处断开，并将单个样本显示为点。历史是每个关键结果的数值历史，不是重建的历史目标进度。原生展开控件保留键盘访问，窄布局允许身份和标题文本换行。macOS 顶部内边距在页面的 28px 基础上叠加窗口框架安全间距。
+
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与两个控制器挂载 |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：两个页面的注册 |
+| [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与三个控制器挂载 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：三个页面的注册 |
+| [`src/goals/controller.ts`](src/goals/controller.ts) | 目标控制器及其空间绑定 |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | 信号雷达控制器及其配置 |
 | [`src/signals/types.ts`](src/signals/types.ts) | 传输类型和 `signalsPage` 错误码 |
 | [`src/signals/mount.ts`](src/signals/mount.ts) | 词典、主面板和侧边栏注册 |
@@ -140,12 +151,19 @@ Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间
 - **提案关联**——仅当收件箱事项带有 `signal:<storyId>` 触发器时才显示提案状态。
 - **Host 窗口**——窗口按 Host 时钟计算。
 
+目标页：
+
+- 目标没有空间字段或记录级权限。为 Host 的整个共享集合配置一个空间，不要将私密目标混入其中。
+- 目标 API 提供负责人身份标识，但没有负责人姓名或头像图像。页面使用身份首字母和标签，不读取无关的常驻成员或圈子记录。
+- 页面只读，仅在打开或显式重新加载时刷新。目标服务不持久化解析器失败，因此这里只能展示已记录的测量状态。
+- 历史目标进度不可用；每个关键结果展示其保留的数值历史。
+
 <a id="dev-note"></a>
 ### 开发备注
 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-Host 和浏览器入口使用分开的编译配置。控制器通过注入的注册表读取 Space，并按错误名称识别账本错误。它不导入账本实现。不要往领域模式里加 `dashboard` 页面类型；旧读者会拒绝整条记录。扁平的已保存视图类型 `dashboard` 仍然是没有 config 的视图。本包与同一能力的其他页面共享目录，各自位于独立的 `src/<页面>` 文件夹。
+Host 和浏览器入口使用分开的编译配置。控制器通过注入的注册表读取 Space，并按错误名称识别账本错误。它不导入账本实现。不要往领域模式里加 `dashboard` 页面类型；旧读者会拒绝整条记录。扁平的已保存视图类型 `dashboard` 仍然是没有 config 的视图。本包与同一能力的其他页面共享目录，各自位于独立的 `src/<页面>` 文件夹。 目标控制器适配现有目标数据，不持有持久化状态或刷新定时器。
 
 </details>

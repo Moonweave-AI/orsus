@@ -1,0 +1,218 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Goals reading > records the localized target tree output without browser-specific timestamps 1`] = `
+<DocumentFragment>
+  <article
+    class="page"
+  >
+    <header
+      class="heading"
+    >
+      <h1>
+        Goals
+      </h1>
+      <button
+        class="button outline sm"
+        type="button"
+      >
+        Refresh
+      </button>
+    </header>
+    <section
+      class="northStar"
+    >
+      <h2>
+        Useful work
+      </h2>
+      <p>
+        Help people ship.
+      </p>
+    </section>
+    <ul
+      class="tree"
+    >
+      <li
+        class="node"
+      >
+        <details
+          open=""
+        >
+          <summary
+            class="summary"
+          >
+            <span
+              class="title"
+            >
+              Grow adoption
+            </span>
+            <span>
+              Active
+            </span>
+          </summary>
+          <div
+            class="body"
+          >
+            <div
+              class="owner"
+            >
+              <span
+                aria-hidden="true"
+                class="avatar"
+              >
+                OW
+              </span>
+              <span>
+                Member owner
+              </span>
+            </div>
+            <div
+              class="progress"
+            >
+              <progress
+                aria-label="Grow adoption"
+                max="1"
+                value="0.5"
+              />
+              <span>
+                50%
+              </span>
+            </div>
+            <ul
+              class="results"
+            >
+              <li
+                class="result"
+              >
+                <h3>
+                  Adoption
+                </h3>
+                <p>
+                  Number · 50 / 100 people
+                </p>
+                <div
+                  class="progress"
+                >
+                  <progress
+                    aria-label="Adoption"
+                    max="1"
+                    value="0.5"
+                  />
+                  <span>
+                    50%
+                  </span>
+                </div>
+                <details
+                  class="history"
+                >
+                  <summary>
+                    Value history for Adoption
+                  </summary>
+                  <p>
+                    No value history yet.
+                  </p>
+                </details>
+              </li>
+              <li
+                class="result"
+              >
+                <h3>
+                  Revenue
+                </h3>
+                <p>
+                  Currency · 50 / 100 USD
+                </p>
+                <div
+                  class="progress"
+                >
+                  <progress
+                    aria-label="Revenue"
+                    max="1"
+                    value="0.5"
+                  />
+                  <span>
+                    50%
+                  </span>
+                </div>
+                <details
+                  class="history"
+                >
+                  <summary>
+                    Value history for Revenue
+                  </summary>
+                  <p>
+                    No value history yet.
+                  </p>
+                </details>
+              </li>
+              <li
+                class="result"
+              >
+                <h3>
+                  Launch
+                </h3>
+                <p>
+                  Completion · Complete
+                </p>
+                <div
+                  class="progress"
+                >
+                  <progress
+                    aria-label="Launch"
+                    max="1"
+                    value="1"
+                  />
+                  <span>
+                    100%
+                  </span>
+                </div>
+                <details
+                  class="history"
+                >
+                  <summary>
+                    Value history for Launch
+                  </summary>
+                  <p>
+                    No value history yet.
+                  </p>
+                </details>
+              </li>
+              <li
+                class="result"
+              >
+                <h3>
+                  Tasks
+                </h3>
+                <p>
+                  Task completion rate · 50%
+                </p>
+                <div
+                  class="progress"
+                >
+                  <progress
+                    aria-label="Tasks"
+                    max="1"
+                    value="0.5"
+                  />
+                  <span>
+                    50%
+                  </span>
+                </div>
+                <details
+                  class="history"
+                >
+                  <summary>
+                    Value history for Tasks
+                  </summary>
+                  <p>
+                    No value history yet.
+                  </p>
+                </details>
+              </li>
+            </ul>
+          </div>
+        </details>
+      </li>
+    </ul>
+  </article>
+</DocumentFragment>
+`;

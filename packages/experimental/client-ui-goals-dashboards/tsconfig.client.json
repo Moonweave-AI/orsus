@@ -8,6 +8,7 @@
   "include": [
     "src/client",
     "src/dashboards",
+    "src/goals",
     "src/signals",
     "src/css-modules.d.ts"
   ],
@@ -15,6 +16,7 @@
     "src/dashboards/controller.ts",
     "src/dashboards/document.ts",
     "src/dashboards/project.ts",
+    "src/goals/controller.ts",
     "src/signals/controller.ts",
     "src/signals/visibility.ts"
   ],
@@ -28,6 +30,7 @@
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-slots" },
     { "path": "../../typert/protocol" },
+    { "path": "../objectives" },
     { "path": "../../util/values" }
   ]
 }

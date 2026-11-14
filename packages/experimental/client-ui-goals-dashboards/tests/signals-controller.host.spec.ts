@@ -117,7 +117,8 @@ describe('configuration and plugin entry', () => {
   it('exposes the host plugin, the default export, and validated defaults', () => {
     expect(SignalsControllerDefault).toBe(SignalsController)
     expect(plugin.SignalsController).toBe(SignalsController)
-    expect(plugin.Config({ signals: { spaceId: SPACE } })).toMatchObject({
+    expect(plugin.Config({ spaceId: SPACE, signals: { spaceId: SPACE } })).toMatchObject({
+      spaceId: SPACE,
       signals: { spaceId: SPACE, windowDays: 7, storyLimit: 100, signalPreviewLimit: 3, inboxScanLimit: 500 },
     })
     expect(plugin.name).toBe('client-ui-goals-dashboards')
@@ -143,7 +144,7 @@ describe('configuration and plugin entry', () => {
     const ctx = new Context()
     roots.push(ctx)
     const spy = vi.spyOn(ctx, 'plugin').mockReturnValue(undefined as never)
-    const config = plugin.Config({ signals: { spaceId: SPACE } })
+    const config = plugin.Config({ spaceId: SPACE, signals: { spaceId: SPACE } })
     plugin.apply(ctx, config)
     expect(spy).toHaveBeenCalledWith(SignalsController, config)
   })

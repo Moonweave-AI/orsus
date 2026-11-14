@@ -74,6 +74,7 @@ kind: "package-group"
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.zh.md) | 首页：到期任务、等待决定的事项、最新简报，以及常驻智能体状态和每日预算 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 仪表盘页面（每次阅读都按查看者当前权限重检卡片），以及信号雷达：本周故事、相关度构成、路由到的常驻智能体和提案状态 | `ctx.dashboardPage`、`ctx.signalsPage` |
 | [`client-ui-org`](client-ui-org/README.zh.md) | 组织图：圈子、成员、角色、心跳、自主权，以及常驻智能体档案入口 | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 目标树、按类型显示的关键结果进度、负责人身份和数值历史 | — |
 | [`client-ui-space-chat`](client-ui-space-chat/README.zh.md) | 聊天页：频道、带移交、冻结、升级操作的结构化总线卡片，以及消息转任务 | — |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 空间已保存视图类型的渲染器插槽与安装提示 | — |
 | [`client-ui-command-palette`](client-ui-command-palette/README.zh.md) | Web 全局命令面板：跳转、新建、命令与搜索 | `ctx.commandPalette` |
@@ -93,6 +94,7 @@ kind: "package-group"
 | [`rituals`](rituals/README.zh.md) | 仪式模板与调度：站会、周会、月会、迭代、作战室与复盘 | `ctx.rituals` |
 | [`signals`](signals/README.zh.md) | 信号管道：把信息流、消息、webhook、Space 与 A2A 输入归一成聚类并打分的故事 | `ctx.signals` |
 | [`objectives`](objectives/README.zh.md) | 目标树：北极星、目标与关键结果，关键结果的取值跟随绑定的记录 | `ctx.objectives` |
+| [`a2a`](a2a/README.zh.md) | 基于智能体总线的 A2A v1.0 适配器：Agent Card、SendMessage、GetTask、CancelTask、ListTasks，以及调用外部智能体的客户端 | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.zh.md) | 在提示框上方绘制模组树并把按钮点击发回的 Web 横幅 | — |

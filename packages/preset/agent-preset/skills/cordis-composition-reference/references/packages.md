@@ -188,6 +188,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@moonweaveai/dsh-experimental-a2a` | yes | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a peer client |
 | `@moonweaveai/dsh-experimental-agent-bus` | yes | Envelopes, threads, and delivery limits between resident agents, circles, and humans |
 | `@moonweaveai/dsh-experimental-agent-team` | yes | Implicit-root Agent Teams roster, direct peer messaging, and shared task DAG |
 | `@moonweaveai/dsh-experimental-api-messages` | yes | Authenticated message source status and history management |
@@ -203,10 +204,10 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
-| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web dashboards and signal radar: cards and stories that recheck the viewer's Space access on every read |
+| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, dashboards, and signal radar: objective trees, cards and stories that recheck the viewer's Space access on every read |
 | `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home, Inbox, and Planner: today's tasks, inbox decisions, and time blocks stored as two date properties |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
-| `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization chart: circles with members, roles, heartbeat, and a resident profile entry |
+| `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization chart and Workforce page: circles with members and roles, requisitions, probation, scorecards, offboarding, and rehire |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web resident profile and memory page: charter, duties, autonomy matrix, threads, and current facts with human corrections |
 | `@moonweaveai/dsh-experimental-client-ui-space-chat` | yes | Web chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion |
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | no | Web renderer slot for Space saved view kinds, with an install notice for kinds no plugin renders |

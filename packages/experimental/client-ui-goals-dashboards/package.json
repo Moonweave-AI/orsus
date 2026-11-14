@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-goals-dashboards",
-  "description": "Web dashboards and signal radar: cards and stories that recheck the viewer's Space access on every read",
+  "description": "Web Goals page, dashboards, and signal radar: objective trees, cards and stories that recheck the viewer's Space access on every read",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -23,16 +23,12 @@
       "default": "./lib/client.js"
     },
     "./types": {
-      "types": "./lib/types/dashboards/types.d.ts",
-      "default": "./lib/types/dashboards/types.js"
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
-    "./package.json": "./package.json",
-    "./signals-types": {
-      "types": "./lib/types/signals/types.d.ts",
-      "default": "./lib/types/signals/types.js"
-    }
+    "./package.json": "./package.json"
   },
   "dsh": {
     "client": {
@@ -95,7 +91,6 @@
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",
-    "lib/types/dashboards/types.js",
-    "lib/types/signals/types.js"
+    "lib/types/types.js"
   ]
 }

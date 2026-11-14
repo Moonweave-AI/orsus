@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import * as plugin from '../src/index.ts'
 import { Config, DashboardsController, type DashboardsConfig } from '../src/dashboards/controller.ts'
+import { GoalsController } from '../src/goals/controller.ts'
 import { DASHBOARD_MEDIA_TYPE } from '../src/dashboards/document.ts'
 import type { DashboardCard } from '../src/dashboards/document.ts'
 import type { DashboardCardView } from '../src/dashboards/types.ts'
@@ -626,13 +627,15 @@ describe('dashboard Host adapter', () => {
     ctx.provide('residents', { get: () => undefined } as never)
     const objectives = ctx.objectives
     ctx.provide('humanInbox', { list: () => [] } as never)
-    const fiber = ctx.plugin(plugin, plugin.Config({ signals: { spaceId: 'space-1' } }))
+    const fiber = ctx.plugin(plugin, plugin.Config({ spaceId: 'space-1', signals: { spaceId: 'space-1' } }))
     await fiber.await()
+    expect(ctx.get('goalsPage')).toBeInstanceOf(GoalsController)
     expect(ctx.get('dashboardPage')).toBeInstanceOf(DashboardsController)
     expect(ctx.get('signalsPage')).toBeInstanceOf(plugin.SignalsController)
     expect(ctx.objectives).toBe(objectives)
     expect(plugin.name).toBe('client-ui-goals-dashboards')
     await fiber.dispose()
+    expect(ctx.get('goalsPage')).toBeUndefined()
     expect(ctx.get('dashboardPage')).toBeUndefined()
     expect(ctx.get('signalsPage')).toBeUndefined()
   })
