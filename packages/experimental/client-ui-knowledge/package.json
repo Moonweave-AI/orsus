@@ -1,0 +1,106 @@
+{
+  "name": "@moonweaveai/dsh-experimental-client-ui-knowledge",
+  "description": "Command-palette knowledge questions with citations the asker can read, saved as a page or a task",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/client-ui-knowledge"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    }
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@moonweaveai/dsh-api-remotes",
+        "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-primitives",
+        "@moonweaveai/dsh-experimental-client-ui-command-palette"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-memory": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-query": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-api-gateway": "workspace:*",
+    "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-ui-command-palette": "workspace:*",
+    "@moonweaveai/dsh-experimental-memory": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-query": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-storage-json": "workspace:*"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/types.js",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/client.js"
+  ]
+}
