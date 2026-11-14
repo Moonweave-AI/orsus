@@ -334,6 +334,7 @@ flowchart LR
   svc_residentBindings["ctx.residentBindings<br/>Resident Session ownership"]
   pkg_experimental_human_inbox["experimental-human-inbox"]
   svc_residentTriage["ctx.residentTriage<br/>Restricted resident triage Sessions"]
+  svc_residentMaintenance["ctx.residentMaintenance<br/>Resident maintenance admission"]
   svc_duties["ctx.duties<br/>Duty admission service"]
   pkg_experimental_agent_bus["experimental-agent-bus"]
   svc_agentBus["ctx.agentBus<br/>Agent envelope bus"]
@@ -455,6 +456,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residentBindings
   pkg_experimental_resident --> svc_residentCharters
   pkg_experimental_resident --> svc_residentControls
+  pkg_experimental_resident --> svc_residentMaintenance
   pkg_experimental_resident --> svc_residentMemory
   pkg_experimental_resident --> svc_residentToolPolicy
   pkg_experimental_resident --> svc_residentTriage
@@ -665,6 +667,7 @@ flowchart LR
   svc_residentBindings --> pkg_experimental_human_inbox
   svc_residentCharters --> pkg_experimental_tool_resident
   svc_residentControls --> pkg_experimental_watchdog
+  svc_residentMaintenance --> pkg_experimental_memory_sqlite
   svc_residentMemory --> pkg_experimental_tool_memory
   svc_residentToolPolicy --> pkg_experimental_autonomy
   svc_residentTriage --> pkg_experimental_duty
@@ -889,6 +892,7 @@ flowchart LR
 | `ctx.residents` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | - | - | 在 resident 存储领域中拥有常驻 agent 身份和只追加的章程修订；只通过对修订号的比较并交换修改章程。 |
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | 即使常驻 agent 已归档，仍读取确切的已存储绑定，供 Host 调用方另行核验当前权限。 |
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | 解析配置的模型，并通过没有工具的 Agent 打开同一个每日分流 Session。 |
+| `ctx.residentMaintenance` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | - | 按居民串行化隔离的维护轮次，并在准入下一个之前释放每个维护 Agent。 |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | 让触发事件经过六阶段准入管线进入常驻 agent 工作线程，并把每个决定追加到 duty_ledger 存储领域。 |
 | `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus), [`experimental-task-market`](../packages/experimental/task-market) | - | 保存总线线程和信封，把每封信封投递为来源是 bus_envelope 的用户消息，并在有向边重复或 token 预算用尽时冻结线程。 |
 | `ctx.spaceChat` | `core` | [`experimental-space-chat`](../packages/experimental/space-chat) | - | - | - | 保存聊天频道和消息，把被提及和被职责覆盖的发言投递为来源是 chat 的用户消息，镜像符合条件的总线信封，并把卡片操作发回总线。 |

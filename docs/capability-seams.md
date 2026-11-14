@@ -332,6 +332,7 @@ flowchart LR
   svc_residentBindings["ctx.residentBindings<br/>Resident Session ownership"]
   pkg_experimental_human_inbox["experimental-human-inbox"]
   svc_residentTriage["ctx.residentTriage<br/>Restricted resident triage Sessions"]
+  svc_residentMaintenance["ctx.residentMaintenance<br/>Resident maintenance admission"]
   svc_duties["ctx.duties<br/>Duty admission service"]
   pkg_experimental_agent_bus["experimental-agent-bus"]
   svc_agentBus["ctx.agentBus<br/>Agent envelope bus"]
@@ -453,6 +454,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residentBindings
   pkg_experimental_resident --> svc_residentCharters
   pkg_experimental_resident --> svc_residentControls
+  pkg_experimental_resident --> svc_residentMaintenance
   pkg_experimental_resident --> svc_residentMemory
   pkg_experimental_resident --> svc_residentToolPolicy
   pkg_experimental_resident --> svc_residentTriage
@@ -663,6 +665,7 @@ flowchart LR
   svc_residentBindings --> pkg_experimental_human_inbox
   svc_residentCharters --> pkg_experimental_tool_resident
   svc_residentControls --> pkg_experimental_watchdog
+  svc_residentMaintenance --> pkg_experimental_memory_sqlite
   svc_residentMemory --> pkg_experimental_tool_memory
   svc_residentToolPolicy --> pkg_experimental_autonomy
   svc_residentTriage --> pkg_experimental_duty
@@ -887,6 +890,7 @@ flowchart LR
 | `ctx.residents` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | - | - | Owns resident identities and append-only charter revisions in the resident storage domain; changes the charter only by compare-and-set on the revision. |
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | Reads the exact stored resident binding even when the resident is archived, so Host consumers can check current authority separately. |
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | Resolves the configured model and opens the same daily Resident Session under an Agent with no tools. |
+| `ctx.residentMaintenance` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | - | Serializes isolated maintenance turns per resident and releases each maintenance Agent before admitting the next. |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain. |
 | `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus), [`experimental-task-market`](../packages/experimental/task-market) | - | Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded. |
 | `ctx.spaceChat` | `core` | [`experimental-space-chat`](../packages/experimental/space-chat) | - | - | - | Stores chat channels and messages, delivers mentioned and duty-covered posts as a chat user message, mirrors qualifying bus envelopes, and sends card actions back to the bus. |

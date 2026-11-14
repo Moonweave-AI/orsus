@@ -50,6 +50,8 @@ A fact holds from `validFrom` inclusive until `invalidAt` exclusive. `validFrom`
 
 Every fact names its source: the Session and the event sequence number it was derived from.
 
+Facts may carry optional `entity` and `predicate` metadata for an explicitly single-valued relationship. Providers may detect conflicts only when both fields are present; absent metadata never licenses inference from prose. A newer `validFrom` wins, with higher trust breaking timestamp ties; equal time and trust remain unresolved.
+
 ### Trust levels
 
 | Level | Meaning |

@@ -1666,7 +1666,7 @@ export interface InspectorOptions {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:73`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:76`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
@@ -1690,18 +1690,36 @@ export interface Config {
   candidateLimit?: number
   /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
   recencyHalfLifeDays?: number
-  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 30. */
+  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 60. */
   decayAfterDays?: number
   /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each pass. Defaults to 0.5. */
   decayFactor?: number
   /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
   decayFloor?: number
+  /** Minimum name similarity for alias discovery supported by two distinct, alone-attributable statements. Defaults to 0.85. */
+  aliasSimilarity?: number
+  /** Enable logged self-summary maintenance turns; requires jobs and resident maintenance services. */
+  consolidationSummary?: ConsolidationSummaryConfig | undefined
   /** Enables the vector index through the named model route; omitted, no vector table exists. */
   embedding?: EmbeddingConfig | undefined
 }
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
+
+/** Explicit model route and bounded input for self-summary turns. */
+export interface ConsolidationSummaryConfig {
+  /** Provider id of the model route. */
+  readonly provider: string
+  /** Model id requested for self-summary turns. */
+  readonly model: string
+  /** Maximum output tokens for the summary turn. */
+  readonly maxOutputTokens: number
+  /** Maximum characters of the complete logged user prompt, including instructions. */
+  readonly maxInputChars: number
+  /** Maximum current facts included in the prompt. */
+  readonly maxFacts: number
+}
 
 /** Names the model route that embeds statements and queries, and the length of its vectors. */
 export interface EmbeddingConfig {
@@ -2021,7 +2039,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:59`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:61`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
