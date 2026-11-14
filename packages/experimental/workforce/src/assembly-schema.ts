@@ -5,7 +5,7 @@
 
 import { z } from 'zod'
 import { charterPatchSchema } from '@moonweaveai/dsh-experimental-resident'
-import type { ActionClass, AutonomyLevel, BudgetPolicy, DutySpec, PageRef } from '@moonweaveai/dsh-experimental-resident/types'
+import type { PageRef } from '@moonweaveai/dsh-experimental-resident/types'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { RoleId } from '@moonweaveai/dsh-experimental-org'
 import { EVALUATION_ROLE_CLASSES, RoleTemplateId } from './assembly-types.ts'
@@ -15,9 +15,15 @@ import { RequisitionId } from './types.ts'
 const text = z.string().min(1)
 
 /** One charter field, judged by the resident package's own charter schema so templates cannot drift from it. */
-function charterField<T>(key: 'duties' | 'autonomy' | 'budget'): z.ZodType<T> {
-  return z.custom<T>(value => charterPatchSchema.safeParse({ [key]: value }).success, {
-    message: `not a valid charter ${key}`,
+function charterField<K extends 'duties' | 'autonomy' | 'budget'>(key: K) {
+  return z.unknown().transform((value, ctx) => {
+    const parsed = charterPatchSchema.safeParse({ [key]: value })
+    const field = parsed.success ? parsed.data[key] : undefined
+    if (field === undefined) {
+      ctx.addIssue({ code: 'custom', message: `not a valid charter ${key}` })
+      return z.NEVER
+    }
+    return field
   })
 }
 
@@ -29,9 +35,9 @@ export const roleTemplateSchema: z.ZodType<RoleTemplate> = z.object({
   presetId: text,
   persona: text.refine(value => value.trim().length > 0, 'persona must not be blank'),
   skills: z.array(text),
-  defaultDuties: charterField<DutySpec[]>('duties'),
-  defaultAutonomy: charterField<Record<ActionClass, AutonomyLevel>>('autonomy'),
-  defaultBudget: charterField<BudgetPolicy>('budget').refine(
+  defaultDuties: charterField('duties'),
+  defaultAutonomy: charterField('autonomy'),
+  defaultBudget: charterField('budget').refine(
     (budget): budget is TemplateBudget => budget.dailyCostLimitUsd !== undefined && budget.dailyCostLimitUsd > 0,
     'defaultBudget needs a positive dailyCostLimitUsd',
   ),

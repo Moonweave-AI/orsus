@@ -6,6 +6,7 @@
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { HumanInboxService, NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
+import { RoleId } from '@moonweaveai/dsh-experimental-org'
 import type { OrgService } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
@@ -264,7 +265,8 @@ export class WorkforceProvider implements WorkforceService {
         note: 'assembled from the approved requisition',
         ...requisition.approval.inboxItemId === undefined ? {} : { approvalRequestId: requisition.approval.inboxItemId },
       }
-      const roleId = this.options.org.roles(requisition.circleId).find(role => role.name === requisition.role)?.id
+      const seatedRole = this.options.residents.get(residentId)?.charter.role?.roleId
+      const roleId = seatedRole === undefined ? undefined : RoleId(seatedRole)
       const record: WorkforceRecord = {
         residentId, state: 'assembly', hiredAt: now, since: now, role: requisition.role, circleId: requisition.circleId,
         kind: requisition.kind, requisitionId: id, history: [entry],

@@ -12,8 +12,11 @@ import type { RoleTemplate, RoleTemplateId, RoleTemplateService } from './assemb
 
 /** Stores role template versions and serves the latest of each id. */
 export class RoleTemplateRegistry implements RoleTemplateService {
-  /** @param domain - the open `role_template` domain, closed by the caller. */
-  constructor(private readonly domain: Domain<typeof roleTemplateDomainSpec>) {}
+  /**
+   * @param domain - the open `role_template` domain, closed by the caller.
+   * @param maxStoredVersions - maximum total template versions retained in the domain.
+   */
+  constructor(private readonly domain: Domain<typeof roleTemplateDomainSpec>, private readonly maxStoredVersions: number) {}
 
   /** @inheritDoc */
   get(id: RoleTemplateId, version?: number): RoleTemplate | undefined {
@@ -41,7 +44,9 @@ export class RoleTemplateRegistry implements RoleTemplateService {
     const stored = parsed.data
     return this.domain.transaction((tx) => {
       const table = tx.table('templates')
-      const latest = latestOf(table.entries())
+      const rows = [...table.entries()]
+      if (rows.length >= this.maxStoredVersions) throw new TemplateConflict('the stored template version limit was reached')
+      const latest = latestOf(rows)
       const wanted = normalizeRoleName(stored.name)
       for (const row of latest.values()) {
         if (row.id !== stored.id && normalizeRoleName(row.name) === wanted) {

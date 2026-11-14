@@ -75,6 +75,7 @@ kind: "package-reference"
 | `assembly.monthlyDays` | 30 | 常驻成员的月度预算上限等于其每日上限乘以该天数。 |
 | `assembly.breakerDailyFraction` | 0.5 | 常驻成员的熔断阈值等于其每日上限乘以该比例，取值 0.01 到 1。 |
 | `assembly.inboxScanPageSize` | 100 | 查找早先的开通审批条目时，每页读取的收件箱条目数。 |
+| `assembly.maxStoredTemplateVersions` | 1024 | 已存模板版本总数上限，包含种子和历史版本；至少为 8。达到上限后拒绝注册。 |
 | `assembly.resumeOnDecision` | true | 所有者决定开通审批条目后自动续跑组装。 |
 
 `ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
@@ -112,7 +113,9 @@ kind: "package-reference"
 
 **开通审批。** `ResidentService.provision` 需要真人批准。所有者已通过收件箱批准需求单时，该决定即为批准。代理协调者批准临时需求单时，组装向所有者投递一个 `approval` 收件箱条目（以需求单 id 和修订为键），并以 `ProvisioningApprovalPending` 停留在 `assembly`。启用 `resumeOnDecision` 时，决定该条目会续跑组装；否则重复调用 `assemble`。拒绝会抛出 `AssemblyRefused`，使需求单进入终态 `rejected`、释放名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。条目过期后会由带 `retry` 后缀的新条目替代。
 
-批准时和保存组装意图前会重新检查临时约束。临时需求单到期且尚无意图时进入终态 `rejected`，释放预留编制名额，并以 `cancellation` 保存时间和原因，同时保留原批准。已保存的意图在到期或容量变化后仍可续跑。需求单条目拒绝默认催促短语，以及收件箱通过可选 `urgencyPhrases` 属性公开的配置短语，并在 `basis.diff` 中列出种类、期限、scope、工具、预算和审核者。组装时若有匹配的注册表角色，会记录其 `roleId`。`role-removed` 要求该已记录角色已消失；无角色 ID 的记录不能证明移除。`failed-improvement` 要求当前改进转换之后有未达标评审。只有人类可提议 `other`。
+批准时和保存组装意图前会重新检查临时约束。临时需求单到期且尚无意图时进入终态 `rejected`，释放预留编制名额，并以 `cancellation` 保存时间和原因，同时保留原批准。已保存的意图在到期或容量变化后仍可续跑。需求单条目拒绝默认催促短语，以及收件箱通过可选 `urgencyPhrases` 属性公开的配置短语，并在 `basis.diff` 中列出种类、期限、scope、工具、预算和审核者。`role-removed` 要求该已记录角色已消失；无角色 ID 的记录不能证明移除。`failed-improvement` 要求当前改进转换之后有未达标评审。只有人类可提议 `other`。
+
+组装通过常驻 Agent 注册表检查章程引用与自主级别规则，然后才创建角色或人设页。确定性的章程拒绝抛出 `AssemblyRefused`，拒绝申请并释放名额；解析服务故障仍可重试。席位分配使用 `assignVacant`，不会替换在任者。编制记录从已创建常驻 Agent 的章程中取得 `roleId`。模板注册保存解析后的章程字段，去除嵌套对象的未知属性。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

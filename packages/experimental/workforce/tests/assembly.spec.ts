@@ -126,7 +126,8 @@ describe('assembly from a human-approved requisition', () => {
   it('selects the template by role name ignoring case and spacing', async () => {
     const h = await boot()
     const requisition = await approvedRequisition(h, standingDraft({ role: '  analyst ' }))
-    await h.workforce.assemble(requisition.id)
+    const record = await h.workforce.assemble(requisition.id)
+    expect(record.roleId).toBe('analyst')
     expect(h.provisions[0]?.request.charter.presetId).toBe(analyst(h).presetId)
   })
 
@@ -137,7 +138,7 @@ describe('assembly from a human-approved requisition', () => {
     const a = await h.workforce.assemble(first.id)
     const b = await h.workforce.assemble(second.id)
     expect(a.roleId).toBe('analyst')
-    expect(b.roleId).toBe('analyst')
+    expect(b.roleId).toBe(h.provisions[1]?.request.charter.role.roleId)
     const created = [...h.roles.values()].filter(role => role.templateRef !== undefined)
     expect(created).toHaveLength(1)
     expect(created[0]).toMatchObject({ circleId: circle, name: 'Analyst', templateRef: 'analyst@1' })
@@ -472,5 +473,67 @@ describe('reassembly', () => {
     const record = await h.workforce.assemble((await approvedRequisition(h)).id)
     await expect(h.assembler.reassemble(record, { kind: 'human', principal: 'owner', at: new Date(0), requestId: 'x' }))
       .rejects.toEqual(new ReassemblyUnavailable())
+  })
+})
+
+
+describe('charter preflight', () => {
+  it.each(['preset', 'autonomy'])('rejects invalid %s before allocating resources and releases the reservation', async (field) => {
+    const h = await boot({ limits: {} })
+    const template = analyst(h)
+    await h.registry.register({
+      ...template, version: 2,
+      ...field === 'preset' ? { presetId: 'unregistered' } : { defaultAutonomy: { ...template.defaultAutonomy, spend: 4 } },
+    })
+    const requisition = await approvedRequisition(h)
+    const roles = [...h.roles.values()]
+    await expect(h.workforce.assemble(requisition.id)).rejects.toBeInstanceOf(AssemblyRefused)
+    expect(h.workforce.requisition(requisition.id)?.state).toBe('rejected')
+    expect(h.domains.record.table('assemblies').get(requisition.id)).toBeUndefined()
+    expect([...h.roles.values()]).toEqual(roles)
+    expect(h.pages.size).toBe(0)
+    expect(h.views).toEqual([])
+    expect(h.accounts).toEqual([])
+    await expect(h.workforce.assemble(requisition.id)).rejects.toBeInstanceOf(RequisitionNotApproved)
+  })
+
+  it('keeps resolver outages retryable without allocating resources', async () => {
+    const h = await boot({ patch: options => ({ ...options, residents: {
+      ...options.residents, validateCharter: async () => { throw new Error('directory unavailable') },
+    } }) })
+    const requisition = await approvedRequisition(h)
+    await expect(h.workforce.assemble(requisition.id)).rejects.toThrow('directory unavailable')
+    expect(h.workforce.requisition(requisition.id)?.state).toBe('assembly')
+    expect(h.pages.size).toBe(0)
+  })
+
+  it('preserves an incumbent seated after the assembler reads a vacancy', async () => {
+    const h = await boot({ patch: options => ({ ...options, org: {
+      ...options.org,
+      assignVacant: async (role, member) => {
+        await options.org.assignVacant(role, { kind: 'human', principal: 'incumbent' })
+        return options.org.assignVacant(role, member)
+      },
+    } }) })
+    const requisition = await approvedRequisition(h)
+    await expect(h.workforce.assemble(requisition.id)).rejects.toMatchObject({ step: 'assignment' })
+    expect(h.assignments.get('analyst')).toEqual([
+      { roleId: 'analyst', member: { kind: 'human', principal: 'incumbent' }, since: h.clock.now().getTime() },
+    ])
+    expect(h.accounts).toEqual([])
+  })
+
+  it('uses the actual second seat when judging role removal', async () => {
+    const h = await boot()
+    await h.workforce.assemble((await approvedRequisition(h)).id)
+    const second = await h.workforce.assemble((await approvedRequisition(h)).id)
+    await h.workforce.startProbation(second.residentId)
+    await h.workforce.completeProbation(second.residentId, { passRate: 1, evaluated: 4 })
+    h.roles.delete('analyst')
+    await expect(h.workforce.proposeOffboarding(second.residentId, { kind: 'role-removed', detail: 'removed' }, owner))
+      .rejects.toMatchObject({ code: 'offboarding-not-due' })
+    h.roles.delete(second.roleId!)
+    await expect(h.workforce.proposeOffboarding(second.residentId, { kind: 'role-removed', detail: 'removed' }, owner))
+      .resolves.toMatchObject({ state: 'pending' })
   })
 })

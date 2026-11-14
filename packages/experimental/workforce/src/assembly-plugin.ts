@@ -28,6 +28,8 @@ export interface AssemblyConfig {
   breakerDailyFraction: number
   /** Inbox items read per page when looking for an earlier provisioning approval item. */
   inboxScanPageSize: number
+  /** Maximum total stored template versions, including seeds and historical versions. */
+  maxStoredTemplateVersions: number
   /** Resume assembly automatically when the owner decides a provisioning approval item. */
   resumeOnDecision: boolean
 }
@@ -42,6 +44,7 @@ export const AssemblyConfig: z<AssemblyConfigInput, AssemblyConfig> = z.object({
   monthlyDays: z.number().step(1).min(1).default(30),
   breakerDailyFraction: z.number().min(0.01).max(1).default(0.5),
   inboxScanPageSize: z.number().step(1).min(1).max(500).default(100),
+  maxStoredTemplateVersions: z.number().step(1).min(8).default(1024),
   resumeOnDecision: z.boolean().default(true),
 })
 
@@ -81,7 +84,7 @@ export function createAssemblyPlugin(options: AssemblyPluginOptions): {
 
 async function startAssembly(ctx: Context, config: AssemblyConfig, options: AssemblyPluginOptions): Promise<void> {
   const domain = await openChecked(ctx, roleTemplateDomainSpec)
-  const registry = new RoleTemplateRegistry(domain)
+  const registry = new RoleTemplateRegistry(domain, config.maxStoredTemplateVersions)
   try {
     await registry.seed(SEED_ROLE_TEMPLATES)
   } catch (error) {

@@ -11,6 +11,7 @@ import type { BudgetAccountId } from '@moonweaveai/dsh-experimental-budget/types
 import type { HumanInboxItem, HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { OrgService, RoleId } from '@moonweaveai/dsh-experimental-org'
+import { CharterInvalid } from '@moonweaveai/dsh-experimental-resident'
 import type { ProvisionRequest, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type {
   ApprovalRef, BudgetPolicy, CharterDraft, MemberRef, PageRef, ResidentId, ResidentView, ScopeRef,
@@ -44,8 +45,8 @@ export interface AssemblerOptions {
   readonly limits: AssemblyLimits
   readonly domain: Domain<typeof roleTemplateDomainSpec>
   readonly templates: Pick<RoleTemplateService, 'get' | 'forRole'>
-  readonly residents: Pick<ResidentService, 'provision' | 'list'>
-  readonly org: Pick<OrgService, 'roles' | 'createRole' | 'assign' | 'assignments'>
+  readonly residents: Pick<ResidentService, 'provision' | 'list' | 'validateCharter'>
+  readonly org: Pick<OrgService, 'roles' | 'createRole' | 'assignVacant' | 'assignments'>
   readonly budget: Pick<BudgetService, 'accountFor' | 'createAccount'>
   readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'audit' | 'list'>
   readonly personas: PersonaPageWriter
@@ -115,6 +116,14 @@ export class RoleAssembler implements WorkforceAssembler {
     const template = this.options.templates.get(progress.template.id, progress.template.version)
     if (template === undefined) throw new TemplateNotFound(requisition.role)
     const found = this.residentOn(progress.personaPage)
+    if (found === undefined) {
+      try {
+        await this.options.residents.validateCharter(this.charterContent(requisition, template))
+      } catch (error) {
+        if (!(error instanceof CharterInvalid)) throw error
+        throw new AssemblyRefused(requisition.id, error.message)
+      }
+    }
     const gate = found === undefined
       ? { approval: await this.provisioningApproval(requisition, approval, template) }
       : { found }
@@ -171,12 +180,18 @@ export class RoleAssembler implements WorkforceAssembler {
     roleId: RoleId,
     personaPage: PageRef,
   ): ProvisionRequest {
+    return {
+      name: requisition.role, state: 'probation',
+      charter: { ...this.charterContent(requisition, template), role: { title: requisition.role, roleId }, personaPage },
+    }
+  }
+
+  private charterContent(requisition: Requisition, template: RoleTemplate): Omit<CharterDraft, 'role' | 'personaPage'> {
     const domains: ScopeRef[] = []
     for (const grant of requisition.scopes) {
       if (!domains.some(scope => scope.kind === grant.scope.kind && scope.id === grant.scope.id)) domains.push(grant.scope)
     }
-    const charter: CharterDraft = {
-      role: { title: requisition.role, roleId },
+    return {
       purpose: requisition.purpose,
       domains,
       accountabilities: requisition.accountabilities,
@@ -187,10 +202,8 @@ export class RoleAssembler implements WorkforceAssembler {
       escalation: [{ kind: 'human', principal: this.options.limits.ownerPrincipal }],
       quietHours: [],
       presetId: template.presetId,
-      personaPage,
       kpis: requisition.kpis,
     }
-    return { name: requisition.role, charter, state: 'probation' }
   }
 
   /** Find a vacant seat in the circle with the requisition's role name, or create one that records the template. */
@@ -214,7 +227,7 @@ export class RoleAssembler implements WorkforceAssembler {
     const { org } = this.options
     const open = org.assignments(roleId).find(assignment => assignment.until === undefined)
     if (open === undefined) {
-      await org.assign(roleId, { kind: 'agent', resident: residentId })
+      await org.assignVacant(roleId, { kind: 'agent', resident: residentId })
       return
     }
     if (!sameMember(open.member, { kind: 'agent', resident: residentId })) {

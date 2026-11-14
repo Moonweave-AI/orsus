@@ -2166,6 +2166,8 @@ export interface AssemblyConfig {
   breakerDailyFraction: number
   /** Inbox items read per page when looking for an earlier provisioning approval item. */
   inboxScanPageSize: number
+  /** Maximum total stored template versions, including seeds and historical versions. */
+  maxStoredTemplateVersions: number
   /** Resume assembly automatically when the owner decides a provisioning approval item. */
   resumeOnDecision: boolean
 }

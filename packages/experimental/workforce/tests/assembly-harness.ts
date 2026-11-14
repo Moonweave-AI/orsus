@@ -4,6 +4,7 @@ import type { BudgetAccount, BudgetService } from '@moonweaveai/dsh-experimental
 import type { Assignment, NewRole, OrgService, Role } from '@moonweaveai/dsh-experimental-org'
 import { RoleId } from '@moonweaveai/dsh-experimental-org'
 import type { ProvisionRequest, ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { CharterInvalid } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ApprovalRef, MemberRef, PageRef, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import {
@@ -39,10 +40,11 @@ export interface AssemblySetup extends SetupOptions {
 
 /** Build a harness whose workforce service uses a real `RoleAssembler` over fake neighbors. */
 export async function assemblySetup(config: AssemblySetup = {}): Promise<AssemblyHarness> {
-  const h = await setup({ ...config, withAssembler: false })
+  const residentViews = new Map<string, ResidentView>()
+  const h = await setup({ ...config, residentViews, withAssembler: false })
   const domain = await h.ctx.storageDomain.open(roleTemplateDomainSpec)
   h.ctx.effect(() => () => domain.close(), 'assembly.test.domain')
-  const registry = new RoleTemplateRegistry(domain)
+  const registry = new RoleTemplateRegistry(domain, 1024)
   await registry.seed(SEED_ROLE_TEMPLATES)
   const views: ResidentView[] = []
   const provisions: AssemblyHarness['provisions'] = []
@@ -55,7 +57,12 @@ export async function assemblySetup(config: AssemblySetup = {}): Promise<Assembl
   const trip = (name: Parameters<typeof failOnce.delete>[0]): void => {
     if (failOnce.delete(name)) throw new Error(`injected ${name} failure`)
   }
-  const residents: Pick<ResidentService, 'provision' | 'list'> = {
+  const residents: Pick<ResidentService, 'provision' | 'list' | 'validateCharter'> = {
+    validateCharter: async (draft) => {
+      if (draft.presetId !== 'resident' || draft.autonomy.spend > 2) {
+        throw new CharterInvalid([{ kind: 'unknown-preset', path: 'presetId', message: 'invalid charter' }])
+      }
+    },
     provision: (request, approval) => {
       trip('provision')
       const id = ResidentId(`resident-${String(views.length + 1)}`)
@@ -64,13 +71,14 @@ export async function assemblySetup(config: AssemblySetup = {}): Promise<Assembl
         charter: { ...request.charter, residentId: id, revision: 1 }, createdAt: 0,
       }
       views.push(view)
+      residentViews.set(id, view)
       provisions.push({ request, approval })
       hooks.afterProvision(view)
       return Promise.resolve(view)
     },
     list: () => views,
   }
-  const org: Pick<OrgService, 'roles' | 'createRole' | 'assign' | 'assignments'> = {
+  const org: Pick<OrgService, 'roles' | 'createRole' | 'assignVacant' | 'assignments'> = {
     roles: circleId => [...h.roles.values()].filter(role => role.circleId === circleId),
     createRole: (input: NewRole) => {
       trip('createRole')
@@ -78,9 +86,10 @@ export async function assemblySetup(config: AssemblySetup = {}): Promise<Assembl
       h.roles.set(role.id, role)
       return Promise.resolve(role)
     },
-    assign: (roleId, member: MemberRef) => {
+    assignVacant: (roleId, member: MemberRef) => {
       trip('assign')
       const list = assignments.get(roleId) ?? []
+      if (list.some(item => item.until === undefined)) throw new Error('role is occupied')
       const now = h.clock.now().getTime()
       const closed = list.map(item => item.until === undefined ? { ...item, until: now } : item)
       const opened: Assignment = { roleId, member, since: now }

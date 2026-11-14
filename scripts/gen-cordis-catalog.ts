@@ -1083,6 +1083,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   SurfaceSnapshot: 'claude-code-mods.md',
   TokenMeasurement: 'token-meter.md',
   ActionClass: 'resident.md',
+  CharterDraft: 'resident.md',
   ActionClassification: 'autonomy.md',
   AutonomyTurnToken: 'autonomy.md',
   ResidentToolGuard: 'resident.md',

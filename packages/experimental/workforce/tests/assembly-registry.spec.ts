@@ -15,13 +15,13 @@ afterEach(async () => {
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
 })
 
-async function open(seed = false): Promise<RoleTemplateRegistry> {
+async function open(seed = false, limit = 1024): Promise<RoleTemplateRegistry> {
   const ctx = new Context()
   contexts.push(ctx)
   await mountMemoryStorageDomain(ctx)
   const domain = await ctx.storageDomain.open(roleTemplateDomainSpec)
   ctx.effect(() => () => domain.close(), 'registry.test.domain')
-  const registry = new RoleTemplateRegistry(domain)
+  const registry = new RoleTemplateRegistry(domain, limit)
   if (seed) await registry.seed(SEED_ROLE_TEMPLATES)
   return registry
 }
@@ -139,6 +139,7 @@ describe('registering templates', () => {
   })
 
   it.each<[string, Partial<Record<keyof RoleTemplate, unknown>>, string]>([
+    ['missing duties', { defaultDuties: undefined }, 'defaultDuties: not a valid charter duties'],
     ['a blank name', { name: '  ' }, 'name: name must not be blank'],
     ['an empty id', { id: '' }, 'id:'],
     ['version zero', { version: 0 }, 'version:'],
@@ -219,4 +220,29 @@ describe('AssemblyStepFailed', () => {
     expect(error.message).toBe("Assembly of requisition 'req-1' failed at step 'budget-account': quota.")
     expect(error.cause).toBe('quota')
   })
+})
+
+
+it('stores parsed template fields without unknown nested properties', async () => {
+  const registry = await open()
+  const template = sample()
+  const autonomy = { ...template.defaultAutonomy, extra: 'discard' }
+  const duties = template.defaultDuties.map(duty => ({ ...duty, extra: 'discard' }))
+  const budget = { ...template.defaultBudget, extra: 'discard' }
+  const stored = await registry.register({ ...template, defaultAutonomy: autonomy, defaultDuties: duties, defaultBudget: budget })
+  expect(stored).toMatchObject({ defaultAutonomy: template.defaultAutonomy, defaultDuties: template.defaultDuties })
+  expect(stored.defaultAutonomy).not.toHaveProperty('extra')
+  expect(stored.defaultDuties[0]).not.toHaveProperty('extra')
+  expect(stored.defaultBudget).not.toHaveProperty('extra')
+  expect(registry.get(template.id)).toEqual(stored)
+})
+
+it('bounds all stored versions and preserves pinned older versions when full', async () => {
+  const registry = await open(false, 2)
+  await registry.register(sample())
+  await registry.register(sample({ version: 2 }))
+  await expect(registry.register(sample({ version: 3 }))).rejects.toBeInstanceOf(TemplateConflict)
+  await expect(registry.register(sample({ id: RoleTemplateId('other'), name: 'Other' }))).rejects.toBeInstanceOf(TemplateConflict)
+  expect(registry.get(RoleTemplateId('custom'), 1)?.version).toBe(1)
+  expect(registry.get(RoleTemplateId('custom'))?.version).toBe(2)
 })

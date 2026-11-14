@@ -57,7 +57,7 @@ async function host(): Promise<Host> {
   const pages: Record<string, unknown>[] = []
   const failures = { provision: false }
   const circleRow: Circle = { id: circle, name: 'C', purpose: 'p', domains: [], coordinatorRole: RoleId('coordinator') }
-  const org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role' | 'createRole' | 'assign' | 'assignments'> = {
+  const org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role' | 'createRole' | 'assignVacant' | 'assignments'> = {
     circle: id => id === circle ? circleRow : undefined,
     coordinatorOf: () => lead,
     roles: () => roles,
@@ -67,16 +67,17 @@ async function host(): Promise<Host> {
       roles.push(role)
       return Promise.resolve(role)
     },
-    assign: (roleId, member) => {
+    assignVacant: (roleId, member) => {
       const assignment: Assignment = { roleId, member, since: clock.now().getTime() }
       assignments.push(assignment)
       return Promise.resolve(assignment)
     },
     assignments: roleId => assignments.filter(item => item.roleId === roleId),
   }
-  const residents: Pick<ResidentService, 'get' | 'provision' | 'list'> = {
+  const residents: Pick<ResidentService, 'get' | 'provision' | 'list' | 'validateCharter'> = {
     get: id => views.find(view => view.id === id) ?? (id === leadId || id === assistantId
       ? { id, charter: { scopes: leadScopes } } as ResidentView : undefined),
+    validateCharter: async () => undefined,
     provision: (request) => {
       if (failures.provision) return Promise.reject(new Error('provision exploded'))
       const id = ResidentId(`resident-${String(views.length + 1)}`)
@@ -135,17 +136,20 @@ const provisioningItem = (h: Host) => h.inbox.list('owner', 'approval', { limit:
 describe('assembly configuration', () => {
   it('needs a Space, and takes defaults for everything else', () => {
     expect(AssemblyConfig({ spaceId: 's' })).toEqual({
-      spaceId: 's', monthlyDays: 30, breakerDailyFraction: 0.5, inboxScanPageSize: 100, resumeOnDecision: true,
+      spaceId: 's', maxStoredTemplateVersions: 1024, monthlyDays: 30, breakerDailyFraction: 0.5,
+      inboxScanPageSize: 100, resumeOnDecision: true,
     })
     expect(AssemblyConfig({ spaceId: 's', parentPageId: 'p' }).parentPageId).toBe('p')
   })
 
   it.each<[string, Record<string, unknown>]>([
     ['a missing Space', {}],
+    ['too few stored versions for seeds', { spaceId: 's', maxStoredTemplateVersions: 7 }],
+    ['a fractional stored version limit', { spaceId: 's', maxStoredTemplateVersions: 8.5 }],
     ['a blank Space', { spaceId: '' }],
     ['a blank parent page', { spaceId: 's', parentPageId: '' }],
-    ['a fractional month', { spaceId: 's', monthlyDays: 1.5 }],
-    ['zero month days', { spaceId: 's', monthlyDays: 0 }],
+    ['a fractional month', { spaceId: 's', maxStoredTemplateVersions: 1024, monthlyDays: 1.5 }],
+    ['zero month days', { spaceId: 's', maxStoredTemplateVersions: 1024, monthlyDays: 0 }],
     ['a breaker fraction above 1', { spaceId: 's', breakerDailyFraction: 1.5 }],
     ['a breaker fraction of 0', { spaceId: 's', breakerDailyFraction: 0 }],
     ['a scan page of 0', { spaceId: 's', inboxScanPageSize: 0 }],
@@ -156,7 +160,8 @@ describe('assembly configuration', () => {
 
   it('is optional in the workforce config and rejected there when invalid', () => {
     expect(Config({ ownerPrincipal: 'o' }).assembly).toBeUndefined()
-    expect(Config({ ownerPrincipal: 'o', assembly: { spaceId: 's' } }).assembly).toMatchObject({ spaceId: 's', monthlyDays: 30 })
+    expect(Config({ ownerPrincipal: 'o', assembly: { spaceId: 's' } }).assembly)
+      .toMatchObject({ spaceId: 's', maxStoredTemplateVersions: 1024, monthlyDays: 30 })
     expect(() => Config({ ownerPrincipal: 'o', assembly: {} } as never)).toThrow()
   })
 
