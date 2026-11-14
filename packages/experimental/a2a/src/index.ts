@@ -11,11 +11,12 @@ import type { AddressInfo } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-experimental-agent-bus'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type { CardSigner } from './card.ts'
-import { A2aPeers, type A2aPeerClient } from './client.ts'
+import { A2aPeers, type A2aPeerClient, type PeerAuthorizer } from './client.ts'
 import { assertA2aConfig, Config, type CardSigningConfig } from './config.ts'
 import { A2aError } from './errors.ts'
 import { A2aGateway } from './gateway.ts'
@@ -126,11 +127,27 @@ export async function loadSigner(signing: CardSigningConfig): Promise<CardSigner
   }
 }
 
+/**
+ * Authorizer that applies the autonomy cap to outbound peer calls. Without `ctx.autonomyCaps` every call is allowed.
+ * With it, a call needs a named calling resident and is denied while that resident is capped at level 1 (draft for review).
+ * @param ctx - host context, read at each call so a later autonomy plugin takes effect.
+ * @returns the authorizer for {@link A2aPeers}.
+ */
+export function autonomyAuthorizer(ctx: Context): PeerAuthorizer {
+  return (request) => {
+    const caps = ctx.get('autonomyCaps')
+    if (caps === undefined) return undefined
+    if (request.actor === undefined) return 'autonomy is active and no calling resident was named.'
+    return caps.capOf(request.actor) === undefined ? undefined : 'the calling resident is capped at autonomy level 1.'
+  }
+}
+
 async function start(ctx: Context, config: Config, options: A2aPluginOptions): Promise<void> {
   assertA2aConfig(config)
   const peers = new A2aPeers(config, {
     fetch: options.fetch ?? fetch,
     env: options.env ?? process.env,
+    authorize: autonomyAuthorizer(ctx),
   })
   if (config.server === undefined) {
     ctx.effect(function* () {
@@ -168,9 +185,12 @@ async function start(ctx: Context, config: Config, options: A2aPluginOptions): P
     throw error
   }
   ctx.effect(function* () {
-    yield () => tasks.close()
-    yield () => { gateway.stop() }
-    yield () => close(listener.server)
+    yield async () => {
+      gateway.stop()
+      await close(listener.server)
+      await gateway.drain()
+      await tasks.close()
+    }
     yield ctx.provide('a2aPeers', peers)
   }, 'a2a.service')
   options.onReady?.({ gateway, address: listener.address, peers })

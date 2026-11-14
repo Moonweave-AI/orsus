@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { BusAct, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { BusError } from '@moonweaveai/dsh-experimental-agent-bus'
-import { A2aGateway, callerMember, type A2aTask, type JsonRpcResponse } from '../src/index.ts'
-import { gatewayOver, rpc, setup, userMessage, view, wrapBus, type A2aHarness } from './harness.ts'
+import { A2aGateway, A2aTaskId, callerMember, type StoredMessage, Config, createA2aPlugin, type A2aTask, type JsonRpcResponse } from '../src/index.ts'
+import { CALLERS, gatewayOver, rpc, setup, userMessage, view, wrapBus, type A2aHarness } from './harness.ts'
 
 const alice = { id: 'alice' }
 const bob = { id: 'bob' }
@@ -328,21 +328,84 @@ describe('thread state', () => {
 })
 
 describe('envelope routing', () => {
-  it('applies an answer to the most recently changed open task of the context, then by id on a tie', async () => {
+  /** Gateway over a bus whose delivered envelopes report `causedBy` as the function chooses. */
+  function withCause(h: A2aHarness, base: A2aGateway, cause: (envelope: BusEnvelope) => BusEnvelope['causedBy']): A2aGateway {
+    const bus = wrapBus(h, {
+      onEnvelope: listener => h.bus.onEnvelope((envelope) => { listener({ ...envelope, causedBy: cause(envelope) }) }),
+    })
+    return new A2aGateway({ ...base['deps'], bus })
+  }
+
+  function storedEnvelopeId(gateway: A2aGateway, task: A2aTask): BusEnvelope['id'] {
+    return gateway['deps'].tasks.table('task').get(task.id as never)!.messages[0]!.envelopeId as BusEnvelope['id']
+  }
+
+  it('applies a thread answer without causedBy to the only unfinished task', async () => {
     const h = await setup()
     const gateway = h.runtime!.gateway!
     const first = await open(h)
-    await h.clock.advance(1_000)
     const second = ok<{ task: A2aTask }>(await sendMessage(gateway, alice, 'm2', 'again', { contextId: first.contextId })).task
-    await reply(h, first, 'inform', 'answer one')
-    expect(textOf(await get(h, second))).toEqual(['again', 'answer one'])
+    await reply(h, first, 'accept', 'done one')
     expect(textOf(await get(h, first))).toEqual(['hello'])
-    await h.clock.advance(1_000)
-    const third = ok<{ task: A2aTask }>(await sendMessage(gateway, alice, 'm3', 'same time', { contextId: first.contextId })).task
-    const fourth = ok<{ task: A2aTask }>(await sendMessage(gateway, alice, 'm4', 'same time too', { contextId: first.contextId })).task
-    await reply(h, first, 'inform', 'tie')
-    const winner = [third, fourth].sort((left, right) => left.id.localeCompare(right.id))[0]!
-    expect(textOf(await get(h, winner)).at(-1)).toBe('tie')
+    expect(textOf(await get(h, second))).toEqual(['again'])
+    await h.bus.send(h.ada, { to: callerMember(alice), act: 'accept', content: 'cancel-less', threadId: first.contextId as never })
+    await gateway.drain()
+    expect((await get(h, first)).status.state).toBe('TASK_STATE_WORKING')
+  })
+
+  it('does not guess between two unfinished tasks when the answer names no cause', async () => {
+    const h = await setup()
+    const gateway = h.runtime!.gateway!
+    const first = await open(h)
+    const second = ok<{ task: A2aTask }>(await sendMessage(gateway, alice, 'm2', 'again', { contextId: first.contextId })).task
+    await reply(h, first, 'accept', 'ambiguous')
+    expect(textOf(await get(h, first))).toEqual(['hello'])
+    expect(textOf(await get(h, second))).toEqual(['again'])
+  })
+
+  it('applies an answer caused by a task envelope to that task even when another task changed later', async () => {
+    const h = await setup({ a2a: false })
+    const plain = await gatewayOver(h)
+    const first = ok<{ task: A2aTask }>(await sendMessage(plain, alice, 'm1', 'hello')).task
+    const second = ok<{ task: A2aTask }>(await sendMessage(plain, alice, 'm2', 'again', { contextId: first.contextId })).task
+    const cause = storedEnvelopeId(plain, first)
+    plain.stop()
+    const gateway = withCause(h, plain, () => cause)
+    await h.bus.send(h.ada, { to: callerMember(alice), act: 'accept', content: 'answer one', threadId: first.contextId as never })
+    await gateway.drain()
+    const tasks = gateway['deps'].tasks.table('task')
+    expect(tasks.get(A2aTaskId(first.id))!.messages.map((message: StoredMessage) => message.text)).toEqual(['hello', 'answer one'])
+    expect(tasks.get(A2aTaskId(first.id))!.state).toBe('TASK_STATE_COMPLETED')
+    expect(tasks.get(A2aTaskId(second.id))!.messages.map((message: StoredMessage) => message.text)).toEqual(['again'])
+    gateway.stop()
+  })
+
+  it('follows a chain of stored reply envelopes and drops answers caused by unknown or finished tasks', async () => {
+    const h = await setup({ a2a: false })
+    const plain = await gatewayOver(h)
+    const first = ok<{ task: A2aTask }>(await sendMessage(plain, alice, 'm1', 'hello')).task
+    const cause = storedEnvelopeId(plain, first)
+    plain.stop()
+    let current: BusEnvelope['causedBy'] = cause
+    const gateway = withCause(h, plain, () => current)
+    const answer = async (act: BusAct, text: string): Promise<void> => {
+      await h.bus.send(h.ada, { to: callerMember(alice), act, content: text, threadId: first.contextId as never })
+      await gateway.drain()
+    }
+    const messages = (): string[] => gateway['deps'].tasks.table('task').get(A2aTaskId(first.id))!.messages.map((message: StoredMessage) => message.text)
+    await answer('inform', 'step one')
+    const replyEnvelope = gateway['deps'].tasks.table('task').get(A2aTaskId(first.id))!.messages[1]!.envelopeId as BusEnvelope['id']
+    current = replyEnvelope
+    await answer('inform', 'step two')
+    current = 'envelope-unknown' as never
+    await answer('inform', 'stray')
+    expect(messages()).toEqual(['hello', 'step one', 'step two'])
+    current = cause
+    await answer('accept', 'done')
+    current = cause
+    await answer('inform', 'after finish')
+    expect(messages()).toEqual(['hello', 'step one', 'step two', 'done'])
+    gateway.stop()
   })
 
   it('drops an answer that was queued before the gateway stopped', async () => {
@@ -539,5 +602,52 @@ describe('dispatch', () => {
     expect(card.description).toBe('Public blurb')
     expect(card.supportedInterfaces[0]!.url).toBe('https://agents.example.com/a2a/ada')
     expect(ResidentId('ada')).toBe('ada')
+  })
+})
+
+describe('teardown', () => {
+  it('waits for an admitted request before the task domain closes', async () => {
+    const h = await setup({ a2a: false })
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const real = h.bus
+    const bus = wrapBus(h, {
+      send: async (...args: Parameters<typeof real.send>) => { await held; return real.send(...args) },
+    })
+    const gateway = await gatewayOver(h, { bus })
+    const pending = sendMessage(gateway, alice, 'm1', 'hello')
+    await Promise.resolve()
+    gateway.stop()
+    let drained = false
+    const drain = gateway.drain().then(() => { drained = true })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 10) })
+    expect(drained).toBe(false)
+    release()
+    await drain
+    expect(ok<{ task: A2aTask }>(await pending).task.status.state).toBe('TASK_STATE_WORKING')
+    expect(failure(await gateway.dispatch(alice, 'ada', rpc('GetTask', { id: 'x' }))).code).toBe(-32603)
+  })
+
+  it('finishes an in-flight request before the plugin disposal closes storage', async () => {
+    const h = await setup({ a2a: false })
+    const plugin = createA2aPlugin({ clock: h.clock, createId: h.ids, onReady: (runtime) => { h.runtime = runtime } })
+    const fiber = await h.ctx.plugin(plugin, Config({
+      residents: [{ id: 'ada' }], callers: CALLERS, server: { port: 0, publicUrl: 'https://agents.example.com' },
+    }))
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const send = h.bus.send.bind(h.bus)
+    h.bus.send = async (...args: Parameters<typeof send>) => { await held; return send(...args) }
+    const gateway = h.runtime!.gateway!
+    const reports: unknown[] = []
+    Object.assign(gateway['deps'], { report: (error: unknown) => { reports.push(error) } })
+    const pending = sendMessage(gateway, alice, 'm1', 'hello')
+    await Promise.resolve()
+    const disposed = fiber.dispose()
+    await new Promise<void>((resolve) => { setTimeout(resolve, 10) })
+    release()
+    await disposed
+    expect(ok<{ task: A2aTask }>(await pending).task.status.state).toBe('TASK_STATE_WORKING')
+    expect(reports).toEqual([])
   })
 })

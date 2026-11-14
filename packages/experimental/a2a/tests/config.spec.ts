@@ -38,6 +38,7 @@ describe('assertA2aConfig', () => {
       [{ defaultPageSize: 50, maxPageSize: 10 }, /defaultPageSize/],
       [{ residents: [{ id: 'a' }, { id: 'a' }], callers: [caller], server }, /residents must not repeat/],
       [{ residents: [{ id: 'a' }], callers: [caller, caller], server }, /callers must not repeat/],
+      [{ residents: [{ id: 'a' }], callers: [caller, { id: 'bob', tokenSha256: caller.tokenSha256 }], server }, /share a token digest/],
       [{ peers: [{ name: 'p', url: 'https://x.test' }, { name: 'p', url: 'https://y.test' }] }, /peers must not repeat/],
       [{ peers: [{ name: 'p', url: 'http://remote.example.com/rpc' }] }, /https/],
       [{ residents: [{ id: 'a' }] }, /need a server/],

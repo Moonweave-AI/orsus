@@ -1379,6 +1379,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ObjectivePatch: 'objective patch fields are owned by packages/experimental/objectives/README.md',
   RefreshOutcome: 'refresh outcomes are owned by packages/experimental/objectives/README.md',
   ResolvableBindingKind: 'resolvable binding kinds are owned by packages/experimental/objectives/README.md',
+  PeerCallOptions: 'peer call options are owned by packages/experimental/a2a/README.md',
   PeerMessage: 'peer message fields are owned by packages/experimental/a2a/README.md',
   PeerTaskResult: 'peer task results are owned by packages/experimental/a2a/README.md',
   BudgetAccount: 'account fields are owned by packages/experimental/budget/README.md',

@@ -84,26 +84,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'a2aPeers',
     summary: 'Service of calls to configured external A2A agents.',
-    description: 'Service of calls to configured external A2A agents. Sending a message is an outbound external send: the caller classifies it as `external-send` under `ctx.autonomy` and obtains approval before calling.',
+    description: 'Service of calls to configured external A2A agents. Every call passes the authorizer first; a denied call sends no request and throws `peer-denied`. The plugin\'s authorizer denies calls of a resident under an autonomy cap (`ctx.autonomyCaps`).',
     methods: [
       {
-        signature: 'sendMessage(peer: string, message: PeerMessage): Promise<PeerTaskResult>',
+        signature: 'sendMessage(peer: string, message: PeerMessage, options?: PeerCallOptions): Promise<PeerTaskResult>',
         description: 'Send one message to a peer.',
-        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'message', description: 'text and optional continuation.' }],
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'message', description: 'text and optional continuation.' }, { name: 'options', description: 'calling resident.' }],
         returns: 'the task the peer returned.',
-        throws: ['A2aError `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`.'],
+        throws: ['A2aError `peer-denied`, `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`.'],
       },
       {
-        signature: 'getTask(peer: string, taskId: string): Promise<PeerTaskResult>',
+        signature: 'getTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>',
         description: 'Read one task from a peer.',
-        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }],
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }, { name: 'options', description: 'calling resident.' }],
         returns: 'the task.',
         throws: ['A2aError as {@link A2aPeerClient.sendMessage} does.'],
       },
       {
-        signature: 'cancelTask(peer: string, taskId: string): Promise<PeerTaskResult>',
+        signature: 'cancelTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>',
         description: 'Ask a peer to cancel one task.',
-        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }],
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }, { name: 'options', description: 'calling resident.' }],
         returns: 'the task after the request.',
         throws: ['A2aError as {@link A2aPeerClient.sendMessage} does.'],
       },
@@ -12459,6 +12459,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PeerAdmission',
     declaration: 'export type PeerAdmission = {\n    readonly peer: PeerScope;\n} | {\n    readonly rejection: 401 | 403;\n};',
+  },
+  {
+    name: 'PeerCallOptions',
+    declaration: 'export interface PeerCallOptions {\n    readonly actor?: ResidentId | undefined;\n}',
   },
   {
     name: 'PeerId',

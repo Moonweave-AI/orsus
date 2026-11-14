@@ -69,7 +69,7 @@ Mount this package with `ctx.storageDomain`, `ctx.residents`, and `ctx.agentBus`
 | `peers` | `[]` | Outside agents the client may call: `name`, JSON-RPC `url`, and `bearerTokenEnv`, the name of the environment variable that holds the token. |
 | `peerTimeoutMs`, `peerMaxResponseBytes` | `30000`, `1048576` | Time and size limits of one peer call. |
 
-Misconfiguration fails when the plugin loads: repeated ids, `residents` or `callers` without `server`, a resident that is not active, `defaultPageSize` above `maxPageSize`, a `publicUrl` or peer URL that is not `https:` (or loopback `http:`), and a signing key that is missing or not P-256. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-a2a) lists the fields.
+Misconfiguration fails when the plugin loads: repeated ids, two callers with the same token digest, `residents` or `callers` without `server`, a resident that is not active, `defaultPageSize` above `maxPageSize`, a `publicUrl` or peer URL that is not `https:` (or loopback `http:`), and a signing key that is missing or not P-256. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-a2a) lists the fields.
 
 ### Endpoint
 
@@ -88,14 +88,14 @@ Authentication runs before the resident is looked up, so an unauthenticated requ
 | `ctx.a2aPeers.getTask(peer, taskId)` | Reads a task from the peer. |
 | `ctx.a2aPeers.cancelTask(peer, taskId)` | Asks the peer to cancel a task. |
 
-Each method returns `{ trust: 'untrusted', task }`; the task keeps text parts only. Failures are `A2aError` with a code: `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`. A peer call does not follow redirects and never logs the token. Sending is an outbound external send. The caller classifies it as `external-send` under `ctx.autonomy` and gets approval before it calls; the client does not decide that.
+Each method returns `{ trust: 'untrusted', task }`; the task keeps text parts only. Failures are `A2aError` with a code: `peer-denied`, `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`. A peer call does not follow redirects and never logs the token. Each method takes an optional last argument `{ actor }` naming the calling resident. Every call first passes the authorizer, and a denied call sends no request and throws `peer-denied`. When `ctx.autonomyCaps` is provided, the plugin's authorizer denies a call that names no resident and a call of a resident that is capped at autonomy level 1. Without `ctx.autonomyCaps` every call is allowed. A body that fails while it is read throws `peer-unreachable`.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
 Domain `a2a_task` stores one record per task: the resident, the caller id, the bus thread id, the first message id, the state, the status text, the text messages, and the artifacts. A transaction never includes bus records.
 
-**Task and thread.** `SendMessage` without `taskId` creates a task. Without `contextId` it also opens a bus thread whose participants are the caller principal and the resident; `contextId` is the thread id. With a `contextId` the caller already holds, the new task shares that thread. With `taskId` the message continues that task. The adapter always answers with a task at once; it never waits for the resident. A repeated `messageId` returns the same task without sending again. Sends from one caller are handled one at a time.
+**Task and thread.** `SendMessage` without `taskId` creates a task. Without `contextId` it also opens a bus thread whose participants are the caller principal and the resident; `contextId` is the thread id. With a `contextId` the caller already holds, the new task shares that thread. With `taskId` the message continues that task. The adapter always answers with a task at once; it never waits for the resident. A repeated `messageId` returns the same task without sending again. Sends from one caller are handled one at a time. An agent answer completes or updates the task that owns the envelope it answers (`causedBy`, matched against the stored message envelope ids, including earlier answers). An answer with no `causedBy` applies to the thread's only unfinished task; with two or more unfinished tasks, or with an unknown `causedBy`, it is dropped. When the plugin unloads it stops admitting requests, waits for every admitted request and queued answer, and only then closes storage.
 
 **Sender.** The bus sees a human member with principal `a2a:<caller id>`. The caller id comes only from the bearer token. Fields in the message or its metadata that name a sender are ignored.
 
@@ -156,7 +156,8 @@ Delivery appends one message after the thread history. It does not replace earli
 - **Exposure.** `residents` in this package's config marks exposed residents. A charter flag `a2aExposed` needs a change in the resident package and is deferred. Only residents in state `active` are served.
 - **Replies to the caller.** An answer to the caller principal also posts a bus inbox item for the principal `a2a:<caller>`. No human holds that principal, so the item stays unread.
 - **Signals.** `SendMessage` creates bus envelopes only. Mapping an outside message to a signal envelope waits for the signals package.
-- **Client approval.** The client does not check autonomy. A caller that wraps it in an `a2a-call` action classifies the call as `external-send` and applies the approval path.
+- **Client approval.** The autonomy check lives in the client: `ctx.autonomyCaps` caps deny outbound calls. The automation `a2a-call` action and per-call `external-send` approval land with the automation package (P5-B1), which passes `actor` and applies the approval path; none is registered here.
+- **Inbound trust.** The agent bus envelope has no trust or origin field, so an outside message reaches the resident as ordinary bus content marked only by the `a2a:` principal and the fixed notice. The resident's turn is not isolated from its tools; the bus must carry the trust marker before the turn can be capped at autonomy input trust `untrusted`. This is an accepted deviation until that field exists.
 - **Peer cards.** The client does not fetch or verify a peer's Agent Card. `verifyAgentCard` is available for a caller that does.
 - **Specification.** The wire spelling follows A2A v1.0 as described in the project's design; it was not checked against the published specification text or a third-party A2A client.
 

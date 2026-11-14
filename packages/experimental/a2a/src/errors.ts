@@ -25,6 +25,7 @@ export const A2A_ERROR_CODES = [
   'peer-unreachable',
   'peer-response-invalid',
   'peer-rejected',
+  'peer-denied',
 ] as const
 
 /** Stable discriminant of {@link A2aError}. */
@@ -52,6 +53,7 @@ const RPC_CODES: Readonly<Record<A2aErrorCode, number>> = {
   'peer-unreachable': -32603,
   'peer-response-invalid': -32603,
   'peer-rejected': -32603,
+  'peer-denied': -32603,
 }
 
 /** Failure raised by the adapter. The message is safe to return to an external caller. */

@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Config, PeerConfig } from './config.ts'
+import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { A2aError } from './errors.ts'
 import { A2A_PROTOCOL_VERSION, A2A_TASK_STATES, type A2aTask } from './types.ts'
 
@@ -25,36 +26,63 @@ export interface PeerMessage {
   readonly contextId?: string | undefined
 }
 
+/** Who asks for a peer call. */
+export interface PeerCallOptions {
+  /** Resident on whose behalf the call is made; the authorizer judges its autonomy cap. */
+  readonly actor?: ResidentId | undefined
+}
+
+/** One outbound peer call as the authorizer sees it. */
+export interface PeerCallRequest {
+  /** Configured peer name. */
+  readonly peer: string
+  /** JSON-RPC method that would be sent. */
+  readonly operation: 'SendMessage' | 'GetTask' | 'CancelTask'
+  /** Resident on whose behalf the call is made, when the caller names one. */
+  readonly actor?: ResidentId | undefined
+}
+
+/**
+ * Decide whether an outbound peer call may leave the process. Runs before any credential lookup or request.
+ * @param request - the call.
+ * @returns `undefined` to allow, or the reason text to deny.
+ */
+export type PeerAuthorizer = (request: PeerCallRequest) => string | undefined
+
 /**
  * Service of calls to configured external A2A agents.
- * Sending a message is an outbound external send: the caller classifies it as `external-send` under `ctx.autonomy`
- * and obtains approval before calling.
+ * Every call passes the authorizer first; a denied call sends no request and throws `peer-denied`.
+ * The plugin's authorizer denies calls of a resident under an autonomy cap (`ctx.autonomyCaps`).
  */
 export interface A2aPeerClient {
   /**
    * Send one message to a peer.
    * @param peer - name of a configured peer.
    * @param message - text and optional continuation.
+   * @param options - calling resident.
    * @returns the task the peer returned.
-   * @throws A2aError `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`.
+   * @throws A2aError `peer-denied`, `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`,
+   *   or `peer-response-invalid`.
    */
-  sendMessage(peer: string, message: PeerMessage): Promise<PeerTaskResult>
+  sendMessage(peer: string, message: PeerMessage, options?: PeerCallOptions): Promise<PeerTaskResult>
   /**
    * Read one task from a peer.
    * @param peer - name of a configured peer.
    * @param taskId - task id the peer returned.
+   * @param options - calling resident.
    * @returns the task.
    * @throws A2aError as {@link A2aPeerClient.sendMessage} does.
    */
-  getTask(peer: string, taskId: string): Promise<PeerTaskResult>
+  getTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>
   /**
    * Ask a peer to cancel one task.
    * @param peer - name of a configured peer.
    * @param taskId - task id the peer returned.
+   * @param options - calling resident.
    * @returns the task after the request.
    * @throws A2aError as {@link A2aPeerClient.sendMessage} does.
    */
-  cancelTask(peer: string, taskId: string): Promise<PeerTaskResult>
+  cancelTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>
 }
 
 /** Same-process dependencies of the client. */
@@ -65,6 +93,8 @@ export interface PeerClientDeps {
   readonly env: Readonly<Record<string, string | undefined>>
   /** Message id source. */
   readonly createId?: () => string
+  /** Authorizer run before every call. Absent allows every call. */
+  readonly authorize?: PeerAuthorizer
 }
 
 const partSchema = z.object({ text: z.string().optional() }).loose()
@@ -101,8 +131,8 @@ export class A2aPeers implements A2aPeerClient {
     this.peers = new Map(config.peers.map(peer => [peer.name, peer]))
   }
 
-  sendMessage(peer: string, message: PeerMessage): Promise<PeerTaskResult> {
-    return this.call(peer, 'SendMessage', {
+  sendMessage(peer: string, message: PeerMessage, options?: PeerCallOptions): Promise<PeerTaskResult> {
+    return this.call(peer, 'SendMessage', options, {
       message: {
         messageId: (this.deps.createId ?? randomUUID)(),
         role: 'ROLE_USER',
@@ -114,15 +144,22 @@ export class A2aPeers implements A2aPeerClient {
     })
   }
 
-  getTask(peer: string, taskId: string): Promise<PeerTaskResult> {
-    return this.call(peer, 'GetTask', { id: taskId })
+  getTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult> {
+    return this.call(peer, 'GetTask', options, { id: taskId })
   }
 
-  cancelTask(peer: string, taskId: string): Promise<PeerTaskResult> {
-    return this.call(peer, 'CancelTask', { id: taskId })
+  cancelTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult> {
+    return this.call(peer, 'CancelTask', options, { id: taskId })
   }
 
-  private async call(name: string, method: string, params: unknown): Promise<PeerTaskResult> {
+  private async call(
+    name: string,
+    method: PeerCallRequest['operation'],
+    options: PeerCallOptions | undefined,
+    params: unknown,
+  ): Promise<PeerTaskResult> {
+    const denied = this.deps.authorize?.({ peer: name, operation: method, actor: options?.actor })
+    if (denied !== undefined) throw new A2aError('peer-denied', `The call to peer ${name} is not allowed: ${denied}`)
     const peer = this.peers.get(name)
     if (peer === undefined) throw new A2aError('peer-unknown', `No peer is configured with the name ${name}.`)
     const headers: Record<string, string> = {
@@ -161,22 +198,28 @@ export class A2aPeers implements A2aPeerClient {
  * @param limit - largest accepted body in bytes.
  * @param peer - peer name for the failure text.
  * @returns the body text.
- * @throws A2aError `peer-response-invalid` when the body exceeds the limit.
+ * @throws A2aError `peer-response-invalid` when the body exceeds the limit, `peer-unreachable` when reading it fails.
  */
 async function readLimited(response: Response, limit: number, peer: string): Promise<string> {
   const reader = response.body?.getReader()
   if (reader === undefined) return ''
   const chunks: Uint8Array[] = []
   let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.length
-    if (size > limit) {
-      await reader.cancel()
-      throw new A2aError('peer-response-invalid', `Peer ${peer} sent a response over ${limit} bytes.`)
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.length
+      if (size > limit) {
+        await reader.cancel()
+        throw new A2aError('peer-response-invalid', `Peer ${peer} sent a response over ${limit} bytes.`)
+      }
+      chunks.push(value)
     }
-    chunks.push(value)
+  } catch (error: unknown) {
+    if (error instanceof A2aError) throw error
+    // A body that fails mid-read is a transport failure; the stream error can carry peer text.
+    throw new A2aError('peer-unreachable', `Peer ${peer} failed while sending its response.`)
   }
   return Buffer.concat(chunks).toString('utf8')
 }

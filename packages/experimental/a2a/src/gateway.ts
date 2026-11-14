@@ -73,6 +73,7 @@ export class A2aGateway {
   private stopped = false
   private readonly locks = new Map<string, Promise<void>>()
   private readonly pending = new Set<Promise<void>>()
+  private readonly inflight = new Set<Promise<unknown>>()
   private readonly disposeListener: () => void
 
   /**
@@ -82,18 +83,22 @@ export class A2aGateway {
     this.disposeListener = deps.bus.onEnvelope((envelope) => { this.observe(envelope) })
   }
 
-  /** Stop serving, detach from the bus, and refuse later calls. Stored tasks stay until the domain closes. */
+  /**
+   * Stop admitting calls, detach from the bus, and refuse later calls.
+   * Admitted calls keep running; {@link A2aGateway.drain} awaits them. Stored tasks stay until the domain closes.
+   */
   stop(): void {
     this.stopped = true
     this.disposeListener()
   }
 
   /**
-   * Wait for every bus envelope observed so far to be applied to its task.
-   * @returns after all queued applications settle.
+   * Wait for every admitted request and every observed bus envelope to finish.
+   * Call after {@link A2aGateway.stop} and before closing the task domain.
+   * @returns after all admitted work settles.
    */
   async drain(): Promise<void> {
-    while (this.pending.size > 0) await Promise.all([...this.pending])
+    while (this.pending.size > 0 || this.inflight.size > 0) await Promise.allSettled([...this.pending, ...this.inflight])
   }
 
   /**
@@ -126,18 +131,29 @@ export class A2aGateway {
    * @param request - parsed JSON body.
    * @returns the JSON-RPC response.
    */
-  async dispatch(caller: A2aCaller, residentId: string, request: unknown): Promise<JsonRpcResponse> {
+  dispatch(caller: A2aCaller, residentId: string, request: unknown): Promise<JsonRpcResponse> {
+    if (this.stopped) return Promise.resolve(this.failed(requestId(request), new A2aError('stopped', 'The A2A adapter has stopped.')))
+    const run = this.serve(caller, residentId, request)
+    const tracked = run.finally(() => { this.inflight.delete(tracked) })
+    this.inflight.add(tracked)
+    return run
+  }
+
+  private failed(id: JsonRpcId, error: unknown): JsonRpcResponse {
+    if (error instanceof A2aError) return { jsonrpc: '2.0', id, error: { code: error.rpcCode, message: error.message } }
+    this.deps.report(error)
+    return { jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error.' } }
+  }
+
+  private async serve(caller: A2aCaller, residentId: string, request: unknown): Promise<JsonRpcResponse> {
     const id = requestId(request)
     try {
-      if (this.stopped) throw new A2aError('stopped', 'The A2A adapter has stopped.')
       const call = parseRequest(request)
       if (!this.isServed(residentId)) throw new A2aError('unsupported-operation', 'This agent is not available.')
       const result = await this.route(caller, ResidentId(residentId), call.method, call.params)
       return { jsonrpc: '2.0', id: call.id, result }
     } catch (error: unknown) {
-      if (error instanceof A2aError) return { jsonrpc: '2.0', id, error: { code: error.rpcCode, message: error.message } }
-      this.deps.report(error)
-      return { jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error.' } }
+      return this.failed(id, error)
     }
   }
 
@@ -414,11 +430,7 @@ export class A2aGateway {
 
   private async applyEnvelope(callerId: string, resident: ResidentId, envelope: BusEnvelope): Promise<void> {
     if (this.stopped) return
-    const task = [...this.deps.tasks.table('task').entries()]
-      .map(([, item]) => item)
-      .filter(item => item.callerId === callerId && item.resident === resident && item.threadId === envelope.threadId)
-      .filter(item => !A2A_TERMINAL_STATES.includes(item.state))
-      .sort((left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id))[0]
+    const task = this.replyTarget(callerId, resident, envelope)
     if (task === undefined) return
     const now = this.deps.clock.now().getTime()
     const max = this.deps.config.maxMessagesPerTask
@@ -432,6 +444,24 @@ export class A2aGateway {
         messages: [...messages, reply],
       }
     })
+  }
+
+  /**
+   * The unfinished task an agent envelope answers. An envelope caused by a stored message of a task belongs to that task.
+   * An envelope with no `causedBy` falls back to the thread, and only when exactly one task of the thread is unfinished.
+   * An envelope caused by an unknown envelope, or one the thread cannot attribute, answers nothing.
+   */
+  private replyTarget(callerId: string, resident: ResidentId, envelope: BusEnvelope): StoredA2aTask | undefined {
+    const open = [...this.deps.tasks.table('task').entries()]
+      .map(([, item]) => item)
+      .filter(item => item.callerId === callerId && item.resident === resident && item.threadId === envelope.threadId)
+    const caused = envelope.causedBy
+    if (caused !== undefined) {
+      const origin = open.find(item => item.messages.some(message => message.envelopeId === caused))
+      return origin === undefined || A2A_TERMINAL_STATES.includes(origin.state) ? undefined : origin
+    }
+    const unfinished = open.filter(item => !A2A_TERMINAL_STATES.includes(item.state))
+    return unfinished.length === 1 ? unfinished[0] : undefined
   }
 
   private async exclusive<T>(key: string, run: () => Promise<T>): Promise<T> {

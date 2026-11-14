@@ -171,7 +171,8 @@ export function parseEndpointUrl(value: string, field: string): URL {
 /**
  * Reject a config the loader did not validate or whose fields conflict.
  * @param config - validated config.
- * @throws A2aError `config-invalid` when ids repeat, page sizes conflict, a URL is unsafe, `server` lacks residents or callers,
+ * @throws A2aError `config-invalid` when ids or caller token digests repeat, page sizes conflict, a URL is unsafe,
+ *   `server` lacks residents or callers,
  *   or residents or callers are set without `server`.
  */
 export function assertA2aConfig(config: Config): void {
@@ -180,6 +181,9 @@ export function assertA2aConfig(config: Config): void {
   }
   assertUnique(config.residents.map(resident => resident.id), 'residents')
   assertUnique(config.callers.map(caller => caller.id), 'callers')
+  if (new Set(config.callers.map(caller => caller.tokenSha256)).size !== config.callers.length) {
+    throw new A2aError('config-invalid', 'callers must not share a token digest.')
+  }
   assertUnique(config.peers.map(peer => peer.name), 'peers')
   for (const peer of config.peers) parseEndpointUrl(peer.url, `peers.${peer.name}.url`)
   if (config.server === undefined) {

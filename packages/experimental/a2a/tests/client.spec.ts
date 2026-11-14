@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { A2aError, A2aPeers, type Config } from '../src/index.ts'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { A2aError, A2aPeers, type Config, type PeerAuthorizer } from '../src/index.ts'
 
 const config: Pick<Config, 'peers' | 'peerTimeoutMs' | 'peerMaxResponseBytes'> = {
   peers: [
@@ -112,5 +113,32 @@ describe('A2aPeers', () => {
     })) as typeof fetch
     const peers = new A2aPeers({ ...config, peerTimeoutMs: 20 }, { fetch: slow, env: {} })
     await expect(peers.getTask('open', 'r')).rejects.toMatchObject({ code: 'peer-unreachable' })
+  })
+
+  it('reports a response body that fails while it is read as peer-unreachable', async () => {
+    const broken = new ReadableStream<Uint8Array>({ pull: () => { throw new Error('secret stream detail') } })
+    const failure = await client(fakeFetch(() => new Response(broken))).getTask('open', 'r').catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(A2aError)
+    expect(failure).toMatchObject({ code: 'peer-unreachable' })
+    expect((failure as Error).message).not.toContain('secret')
+  })
+
+  it('sends no request when the authorizer denies the call', async () => {
+    const seen: Seen[] = []
+    const asked: unknown[] = []
+    const authorize: PeerAuthorizer = (request) => {
+      asked.push(request)
+      return request.operation === 'GetTask' ? undefined : 'capped'
+    }
+    const peers = new A2aPeers(config, {
+      fetch: fakeFetch(() => json({ jsonrpc: '2.0', id: 1, result: { task } }), seen), env: {}, authorize,
+    })
+    const actor = ResidentId('ada')
+    await expect(peers.sendMessage('open', { text: 'x' }, { actor })).rejects.toMatchObject({ code: 'peer-denied' })
+    await expect(peers.cancelTask('open', 'r', { actor })).rejects.toMatchObject({ code: 'peer-denied' })
+    expect(seen).toHaveLength(0)
+    await peers.getTask('open', 'r', { actor })
+    expect(seen).toHaveLength(1)
+    expect(asked[0]).toEqual({ peer: 'open', operation: 'SendMessage', actor })
   })
 })
