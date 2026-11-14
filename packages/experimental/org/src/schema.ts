@@ -95,13 +95,16 @@ export const roleDomainSpec = defineDomain({
   },
 })
 
-/** Assignment domain. Its only table is `records`, keyed by {@link assignmentKey}. */
+const handoffReceipt = z.strictObject({ expected: assignmentSchema, successor: memberRef, result: assignmentSchema })
+
+/** Assignment history and atomic handoff receipts; records are keyed by {@link assignmentKey}. */
 export const assignmentDomainSpec = defineDomain({
   name: 'assignment',
   version: 1,
   layout: 'single',
   tables: {
     records: domainTable<string, Assignment>(assignmentSchema),
+    handoff_receipts: domainTable(handoffReceipt),
   },
 })
 

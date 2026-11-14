@@ -102,6 +102,7 @@ async function boot(options: {
       openThread: vi.fn<ResidentService['openThread']>(),
       threads: () => [],
       archive: vi.fn<ResidentService['archive']>(),
+      reactivate: vi.fn<ResidentService['reactivate']>(),
       registerCharterResolver: () => () => undefined,
       onChange: () => () => undefined,
     }
@@ -497,5 +498,72 @@ describe('plugin wiring', () => {
     })
     const circle = await ctx.storageDomain.open(circleDomainSpec)
     await circle.close()
+  })
+})
+
+describe('seat handoff compare-and-set', () => {
+  it('atomically closes the approved assignment and returns the same successor on immediate retry', async () => {
+    const h = await boot()
+    const { role } = await circleWithRole(h.org)
+    const expected = await h.org.assign(role.id, agent)
+    await h.clock.advance(1)
+    const next = await h.org.handoffAssignment(expected, human)
+    expect(next.member).toEqual(human)
+    expect(h.org.assignments(role.id)).toEqual([{ ...expected, until: next.since }, next])
+    expect(await h.org.handoffAssignment(expected, human)).toEqual(next)
+    expect(h.org.coordinatorOf(role.circleId)).toEqual(human)
+  })
+
+  it('rejects same-tick handoff, closed expectations, missing rows and concurrent changes', async () => {
+    const h = await boot()
+    const { role } = await circleWithRole(h.org)
+    const expected = await h.org.assign(role.id, agent)
+    await expect(h.org.handoffAssignment(expected, human)).rejects.toBeInstanceOf(OrgAssignmentInvalid)
+    await h.clock.advance(1)
+    for (const stale of [{ ...expected, since: expected.since - 1 }, { ...expected, until: expected.since + 1 },
+      { ...expected, member: human }]) {
+      await expect(h.org.handoffAssignment(stale, human)).rejects.toBeInstanceOf(OrgAssignmentInvalid)
+    }
+    await h.org.assign(role.id, { kind: 'human', principal: 'other' })
+    await expect(h.org.handoffAssignment(expected, human)).rejects.toBeInstanceOf(OrgAssignmentInvalid)
+    await h.clock.advance(1)
+    await h.org.assign(role.id, agent)
+    await expect(h.org.handoffAssignment(expected, human)).rejects.toBeInstanceOf(OrgAssignmentInvalid)
+    await h.clock.advance(1)
+    await h.org.endAssignment(role.id)
+    await expect(h.org.handoffAssignment(expected, human)).rejects.toBeInstanceOf(OrgAssignmentInvalid)
+    await expect(h.org.handoffAssignment({ ...expected, roleId: RoleId('missing') }, human)).rejects.toBeInstanceOf(OrgRoleNotFound)
+  })
+
+  it('serializes competing handoffs without overwriting a winner', async () => {
+    const h = await boot()
+    const { role } = await circleWithRole(h.org)
+    const expected = await h.org.assign(role.id, agent)
+    await h.clock.advance(1)
+    const results = await Promise.allSettled([
+      h.org.handoffAssignment(expected, human),
+      h.org.handoffAssignment(expected, { kind: 'human', principal: 'other' }),
+    ])
+    expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
+    expect(h.org.coordinatorOf(role.circleId)).toEqual(human)
+  })
+})
+
+
+describe('durable seat handoff receipts', () => {
+  it('replays the original result after restart and later ownership changes without restoring an old successor', async () => {
+    const h = await boot()
+    const { role } = await circleWithRole(h.org)
+    const expected = await h.org.assign(role.id, agent)
+    await h.clock.advance(1)
+    const result = await h.org.handoffAssignment(expected, human)
+    await h.clock.advance(1)
+    const later = await h.org.assign(role.id, { kind: 'human', principal: 'later' })
+    await h.ctx.fiber.dispose()
+    const restored = await boot({ media: h.media })
+    expect(await restored.org.handoffAssignment(expected, human)).toEqual(result)
+    expect(restored.org.assignments(role.id).at(-1)).toEqual(later)
+    await expect(restored.org.handoffAssignment({ ...expected, until: result.since }, human))
+      .rejects.toBeInstanceOf(OrgAssignmentInvalid)
   })
 })

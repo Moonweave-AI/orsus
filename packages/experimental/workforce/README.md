@@ -75,7 +75,11 @@ A requisition moves `requisition` to `rejected` or `assembly`. A resident's reco
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+`registerOffboarding` journals original Session digests and CAS tokens before handoff, then runs draft export, revocation, budget closure and archival. Install `createOffboardingHostPlugin` over the actual lifecycle, Space, memory, bus and JSONL providers; configure its positive `factPageSize`, circle destinations, resident-to-Space principal resolver and newly approved grant resolver. The adapter includes future commitments, transfers each obligation with an atomic receipt, creates an independently private librarian draft, and revokes pending decisions, charter scopes, Space access and bus subscriptions. Shared provider secrets remain stored. Failures retain admission exclusion and the original journal. The assembler calls `workforceOffboarding.reassemble` after consuming a new rehire approval; only explicitly approved memberships, grants and bus access return.
+
 Requisitions, signals, and daily circle load live in domain `requisition`. Resident records and proposals live in domain `workforce_record`. A transaction never spans the two. A record's `history` holds every transition with its time, actor, and the inbox item that authorized it, and review entries between them.
+
+**Session integrity.** `captureOffboardingGenerations` and `verifyOffboardingGenerations` read every canonical JSONL generation, including compressed files. Changed bytes, added or removed generations, unreadable artifacts, and concurrent writes refuse verification with `OffboardingIntegrityFailed`. The integrating offboarder must exclude writers, resolve every resident Session directory through its persistence provider, and retain the original snapshot durably across retries. The registered offboarder uses these helpers before and after cleanup.
 
 **Approval.** A standing requisition needs the owner. A temporary requisition lasts at most `temporaryMaxDays`, asks for read access only, and sets a daily cost limit within `temporaryMaxDailyCostUsd`; the circle coordinator may also approve it. An approval settles one revision: `decide` carries the revision the decider reviewed, and a revision after that makes the earlier approval `StaleApproval`. A decision already recorded in the inbox by the same person is adopted, so a crash between the inbox write and the requisition write is repaired by repeating `decide`.
 
@@ -123,7 +127,7 @@ This package does not change a model request, so it leaves an already reusable p
 - Rehire keeps the resident's original `kind` and `expiresAt`.
 - A failed requisition write after the inbox accepted its item leaves an open inbox item that no requisition refers to.
 - Offboarding of a temporary resident also needs the owner's approval.
-- Assembly, probation runs, scorecards, and the offboarding steps belong to later packages that register on this service.
+- Assembly, probation runs and scorecards register through their owning providers; deployment-specific offboarding identities and fresh-grant decisions remain Host inputs.
 
 <a id="dev-note"></a>
 ### Dev Note

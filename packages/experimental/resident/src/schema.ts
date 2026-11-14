@@ -139,6 +139,7 @@ export const residentRecordSchema = z.object({
   createdAt: epochMs,
   archivedAt: epochMs.optional(),
   archivedBy: approvalRecordSchema.optional(),
+  reactivation: z.object({ approvedBy: approvalRecordSchema, reason: z.string().trim().min(1) }).optional(),
 }).refine(
   record => (record.archivedAt !== undefined) === (record.state === 'archived'),
   { message: 'archivedAt must be present exactly when state is archived', path: ['archivedAt'] },
@@ -217,6 +218,7 @@ export const residentDomainSpec = defineDomain({
   version: 2,
   tables: {
     residents: domainTable<ResidentId, ResidentRecord>(residentRecordSchema),
+    admission_freezes: domainTable<ResidentId, string>(z.string().min(1)),
     charter_revisions: domainTable<string, CharterRevisionRecord>(charterRevisionRecordSchema),
     resident_thread: domainTable<SessionId, ResidentThreadRecord>(residentThreadRecordSchema),
     episode_extraction_jobs: domainTable<ExtractionId, ExtractionJob>(extractionJobSchema),

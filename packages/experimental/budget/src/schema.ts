@@ -27,6 +27,7 @@ const ownerSchema: z.ZodType<BudgetOwner> = z.discriminatedUnion('kind', [
 export const budgetAccountSchema: z.ZodType<BudgetAccount> = z.object({
   id: accountId,
   owner: ownerSchema,
+  closed: z.boolean().optional(),
   daily: count,
   monthly: count,
   breakerRate: count,

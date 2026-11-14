@@ -154,6 +154,53 @@ export class BudgetServiceImpl implements BudgetService {
     return stored
   }
 
+  /**
+   * Check every attributed account before a resident's new model step; unrelated Sessions are unchanged.
+   * @param sessionId - exact Session of the Agent being admitted.
+   * @param turn - turn whose project attribution is checked.
+   * @throws BudgetError when a paying account is closed or the service has stopped.
+   */
+  admitSession(sessionId: SessionId, turn: number): void {
+    this.assertOpen()
+    const residentId = this.bindings.boundResidentId(sessionId)
+    if (residentId === undefined) return
+    for (const owner of this.ownersFor({ residentId, sessionId, turn })) {
+      const account = this.accountFor(owner)
+      if (account !== undefined) this.assertAdmissible(account.id)
+    }
+  }
+
+  /** @inheritdoc */
+  closeAccount(id: BudgetAccountId): Promise<BudgetAccount> {
+    return this.setAccountClosed(id, true)
+  }
+
+  /** @inheritdoc */
+  reopenAccount(id: BudgetAccountId): Promise<BudgetAccount> {
+    return this.setAccountClosed(id, false)
+  }
+
+  /** @inheritdoc */
+  assertAdmissible(id: BudgetAccountId): void {
+    const account = this.getAccount(id)
+    if (account === undefined) throw missing(id)
+    if (account.closed === true) {
+      throw new BudgetError(`budget account '${id}' is closed`, 'BUDGET_ACCOUNT_CLOSED')
+    }
+  }
+
+  private async setAccountClosed(id: BudgetAccountId, closed: boolean): Promise<BudgetAccount> {
+    this.assertOpen()
+    return this.accountDomain.transaction((tx) => {
+      const accounts = tx.table('accounts')
+      const current = accounts.get(id)
+      if (current === undefined) throw missing(id)
+      const updated = { ...current, closed }
+      accounts.put(id, updated)
+      return updated
+    })
+  }
+
   /** @inheritdoc */
   getAccount(id: BudgetAccountId): BudgetAccount | undefined {
     this.assertOpen()
@@ -358,7 +405,7 @@ export class BudgetServiceImpl implements BudgetService {
     return rows
   }
 
-  private ownersFor(usage: BudgetUsage): BudgetOwner[] {
+  private ownersFor(usage: Pick<BudgetUsage, 'residentId' | 'sessionId' | 'turn'>): BudgetOwner[] {
     const owners: BudgetOwner[] = [{ kind: 'resident', ref: usage.residentId }]
     const circle = this.firstRef(source => source.circleOf(usage.residentId))
     if (circle !== undefined) owners.push({ kind: 'circle', ref: circle })

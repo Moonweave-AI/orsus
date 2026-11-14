@@ -32,6 +32,7 @@ export type ResidentChange =
   | { readonly kind: 'provisioned'; readonly resident: ResidentView }
   | { readonly kind: 'charter-amended'; readonly resident: ResidentView }
   | { readonly kind: 'archived'; readonly resident: ResidentView }
+  | { readonly kind: 'reactivated'; readonly resident: ResidentView }
 
 /**
  * Called after a change is durable. A listener that throws or returns a
@@ -146,6 +147,18 @@ export interface ResidentService {
    * @throws CharterVerificationFailed when the approval cannot be checked.
    */
   archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>
+
+  /**
+   * Restore an archived identity in probation using its latest applied charter. Memory and Session associations stay intact.
+   * No grants are restored; the caller must obtain fresh approvals before granting access.
+   * Repeating the same approval and reason returns the restored identity without another change.
+   * A later archive requires a new approval; its archive approval and previous reactivation approval cannot be reused.
+   * @param id - archived resident to restore.
+   * @param request - qualified human approval and nonblank reason.
+   * @returns the restored resident, retaining its id and charter revision.
+   * @throws ResidentReactivationFailed when validation or storage fails; an archived identity stays archived.
+   */
+  reactivate(id: ResidentId, request: { readonly approvedBy: ApprovalRef; readonly reason: string }): Promise<ResidentView>
 
   /**
    * Contribute answers about the objects charters name and about who may

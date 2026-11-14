@@ -37,6 +37,8 @@ export interface CommitmentSpec {
 /** Durable authoritative commitment in the `commitment` domain. */
 export interface CommitmentRecord extends CommitmentSpec {
   readonly id: CommitmentId
+  /** Current responsible member; absent on original rows means the originating resident. */
+  readonly owner?: MemberRef
   readonly state: CommitmentState
 }
 

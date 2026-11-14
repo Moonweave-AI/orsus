@@ -50,6 +50,8 @@ Amounts on accounts and entries are integer millionths of one US dollar. `tokens
 | Method | Purpose |
 |---|---|
 | `createAccount({ id, owner, daily, monthly, breakerRate })` | Stores one account. `owner.kind` is `resident`, `circle`, `project`, or `global`. One account per owner. |
+| `closeAccount(id)` / `reopenAccount(id)` | Idempotently close or reopen admission, retaining the account id, limits, entries, and breaker history. Delayed `recordUsage` remains accepted while closed. |
+| `assertAdmissible(id)` | Reject a closed account with `BUDGET_ACCOUNT_CLOSED`. The resident pre-step hook performs this check before admitting another model step. Reopening approval belongs to the caller. |
 | `getAccount(id)` / `accountFor(owner)` | Reads an account by id or by payer. |
 | `isTripped(id, at?)` | True when model-usage cost in the breaker window, after the latest human reset, is above `breakerRate`. |
 | `state(id, at?)` | Returns breaker, daily, and monthly spend at that instant. |

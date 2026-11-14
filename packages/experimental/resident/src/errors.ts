@@ -227,3 +227,16 @@ export class CommitmentPromotionRefused extends ResidentError {
     super(`Candidate ${candidate.ordinal} of extraction '${candidate.extraction}' was not promoted. ${REFUSAL_REASONS[reason]} Nothing was written.`)
   }
 }
+
+/** Restoration failed. No identity, charter, memory, or Session association changed. */
+export class ResidentReactivationFailed extends ResidentError {
+  readonly code = 'reactivation-failed'
+
+  /**
+   * @param residentId - identity whose restoration failed.
+   * @param cause - approval, charter, capacity, or persistence failure.
+   */
+  constructor(readonly residentId: ResidentId, cause: unknown) {
+    super(`Resident '${residentId}' could not be restored; correct the cause before retrying.`, { cause })
+  }
+}

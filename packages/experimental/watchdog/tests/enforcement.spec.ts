@@ -37,6 +37,9 @@ const notification = { item: { title: 'Loop stopped', body: 'A repeated call', k
 
 function controls(overrides: Partial<ResidentControlService> = {}): ResidentControlService {
   return {
+    freezeResident: async () => { throw new Error('resident freeze not configured') },
+    releaseResident: async () => { throw new Error('resident release not configured') },
+    isResidentFrozen: () => false,
     freezeThread: async () => { throw new Error('freeze not configured') },
     releaseThread: async () => { throw new Error('release not configured') },
     frozenThreads: () => [], isFrozen: () => false, verifyEditor: async () => {},

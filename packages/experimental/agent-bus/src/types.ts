@@ -262,6 +262,26 @@ export interface BusLimits {
  */
 export interface AgentBusService {
   /**
+   * Durably deny sends and delivery for a departing resident and remove thread subscriptions.
+   * @param resident - identity whose access to revoke; repeating the call is harmless.
+   */
+  revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+  /**
+   * Allow newly approved bus work; historical thread subscriptions stay removed.
+   * @param resident - identity covered by a new approval verified by the caller.
+   */
+  restoreResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+  /**
+   * Persist one handoff envelope under a durable operation key before ownership changes.
+   * Retry preserves its envelope identity; delivery may repeat after an interrupted receipt write.
+   * @param key - durable notification identity.
+   * @param sender - trusted coordinator initiating the handoff.
+   * @param draft - handoff content on an existing thread.
+   * @returns committed notification; conflicting reuse rejects without replacing it.
+   */
+  handoff(key: string, sender: MemberRef, draft: BusDraft): Promise<BusEnvelope>
+
+  /**
    * Open a thread. Circles in `participants` expand to their current members.
    * @param sender - member opening the thread. Stored as the starter and included in `participants`.
    * @param request - topic, participants, and budget account.

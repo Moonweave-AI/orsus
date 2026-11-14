@@ -61,6 +61,8 @@ An objection round is unresolved when one entry is not marked `resolved: true`. 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+`handoffAssignment` compares the complete original open assignment, closes it and assigns the successor with a receipt in one transaction. Replaying the original request preserves later seat changes; a different request or a concurrent ownership change rejects without writing.
+
 ### Storage
 
 Four domains each hold one `records` table: `circle`, `role`, `assignment`, and `decision_record`. A write uses a transaction of that domain only. Creating a circle does not write the role domain; it stores the minted coordinator role id on the circle. Assignment history for one role stays in the assignment domain, keyed by role id and `since`.

@@ -224,6 +224,17 @@ export interface OrgService {
   assign(roleId: RoleId, member: MemberRef): Promise<Assignment>
 
   /**
+   * Transfer one seat only while its original assignment is still current.
+   * A durable receipt returns the original result on replay, even after later seat changes.
+   * A concurrent change before the first successful transfer, even away and back to the expected member, rejects without writing.
+   * @param expected - exact open assignment that was approved for handoff.
+   * @param member - successor of the assignment.
+   * @returns successor assignment, with the previous assignment closed atomically.
+   * @throws OrgAssignmentInvalid when the expected assignment is stale or the clock has not advanced.
+   */
+  handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment>
+
+  /**
    * Set `until` on the role's open assignment.
    * @param roleId - role to vacate.
    * @returns the assignment that was closed.

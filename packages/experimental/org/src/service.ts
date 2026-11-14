@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-org/service
  */
 
+import { isDeepStrictEqual } from 'node:util'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { assertNever } from '@moonweaveai/dsh-util-values'
@@ -154,6 +155,45 @@ export class OrgRegistry implements OrgService {
         return next
       })
       return structuredClone(stored)
+    })
+  }
+
+  /** @inheritDoc */
+  handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment> {
+    const input = structuredClone(expected)
+    const successor = checkedMember(member)
+    return this.serial(async () => {
+      this.requireRole(input.roleId)
+      const result = await this.domains.assignment.transaction((tx) => {
+        const table = tx.table('records')
+        const memberKey = (value: MemberRef): readonly string[] => value.kind === 'human'
+          ? ['human', value.principal] : ['agent', value.resident]
+        const key = JSON.stringify([input.roleId, input.since, memberKey(input.member), memberKey(successor)])
+        const receipts = tx.table('handoff_receipts')
+        const receipt = receipts.get(key)
+        if (receipt !== undefined) {
+          if (!isDeepStrictEqual(receipt.expected, input)) throw new OrgAssignmentInvalid('the handoff receipt differs from the request')
+          return receipt.result
+        }
+        const original = table.get(assignmentKey(input.roleId, input.since))
+        const current = [...table.entries()].map(([, row]) => row)
+          .find(row => row.roleId === input.roleId && row.until === undefined)
+        if (input.until !== undefined || original === undefined || current === undefined
+          || !isDeepStrictEqual(original.member, input.member)) {
+          throw new OrgAssignmentInvalid('the expected open assignment is stale')
+        }
+        if (!isDeepStrictEqual(original, input) || !isDeepStrictEqual(current, input)) {
+          throw new OrgAssignmentInvalid('the expected open assignment is stale')
+        }
+        const since = this.now()
+        if (since <= input.since) throw new OrgAssignmentInvalid('the clock has not moved past the open assignment')
+        const next: Assignment = { roleId: input.roleId, member: successor, since }
+        table.put(assignmentKey(input.roleId, input.since), { ...original, until: since })
+        table.put(assignmentKey(input.roleId, since), next)
+        receipts.put(key, { expected: input, successor, result: next })
+        return next
+      })
+      return structuredClone(result)
     })
   }
 

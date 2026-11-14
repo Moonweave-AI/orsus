@@ -695,3 +695,17 @@ describe('agent bus', () => {
     await ctx.fiber.dispose()
   })
 })
+
+it('refuses new keyed handoffs after the thread exhausts its token budget', async () => {
+  const h = await setup({ config: { perThreadTokenBudget: 1 } })
+  const thread = await h.bus.openThread(h.agentA, { topic: 'budget', participants: [h.agentB], budgetRef: 'budget' })
+  const sent = await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'work', threadId: thread.id })
+  const session = sessionOf(h.agentB.resident)
+  await h.bus.observe({ id: session }, busUser(sent.envelope, 1))
+  await h.bus.observe({ id: session }, turnStart(1, 2))
+  await h.bus.observe({ id: session }, assistant(1, 0, 3, { inputTokens: 2, outputTokens: 0, totalTokens: 2 }))
+  await h.bus.unfreeze(thread.id, h.human)
+  await expect(h.bus.handoff('over-budget', h.agentA, { to: h.agentB, act: 'handoff', content: 'new work', threadId: thread.id }))
+    .rejects.toMatchObject({ code: 'budget-frozen' })
+  await h.ctx.fiber.dispose()
+})

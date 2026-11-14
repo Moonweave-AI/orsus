@@ -14,12 +14,18 @@ import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-task-market'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { requisitionDomainSpec, workforceRecordDomainSpec } from './schema.ts'
+import { registerOffboarding } from './offboarding.ts'
 import { WorkforceProvider } from './service.ts'
 import type { CapabilityGapSource, WorkforceDomains } from './service.ts'
 import type { WorkforceService } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
+export * from './offboarding-integrity.ts'
+export * from './offboarding.ts'
+export * from './offboarding-schema.ts'
+export * from './offboarding-handoffs.ts'
+export * from './offboarding-host.ts'
 export * from './schema.ts'
 export { WorkforceProvider } from './service.ts'
 export type { CapabilityGapSource, WorkforceDomains, WorkforceLimits, WorkforceProviderOptions } from './service.ts'
@@ -168,4 +174,10 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     }
     yield ctx.provide('workforce', workforce)
   }, 'workforce.service')
+  await ctx.inject(['workforce', 'workforceOffboardingHost', 'budget', 'duties', 'residents'], async (scope) => {
+    await registerOffboarding(scope, {
+      workforce: scope.workforce, host: scope.workforceOffboardingHost,
+      budget: scope.budget, duties: scope.duties, residents: scope.residents,
+    })
+  })
 }

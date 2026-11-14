@@ -75,7 +75,11 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+`registerOffboarding` 在交接前记录原始 Session 摘要和 CAS 令牌，随后执行草稿导出、权限撤销、预算关闭和归档。通过实际的生命周期、Space、记忆、总线及 JSONL 提供方安装 `createOffboardingHostPlugin`，配置正整数 `factPageSize`、圈子目标、常驻成员到 Space 主体的解析器，以及新批准权限的解析器。适配器包含未来到期的承诺，为每项义务以原子回执完成转交，创建具有独立私有权限的知识管理员草稿，并撤销待决审批、章程范围、Space 访问及总线订阅。共享提供方密钥继续保留。失败时保留准入冻结和原始日志。组装器消耗新的复聘批准后调用 `workforceOffboarding.reassemble`，只恢复明确获批的成员资格、授权和总线访问。
+
 需求单、信号和圈子每日负载存放在域 `requisition`。常驻成员记录和提案存放在域 `workforce_record`。事务从不跨越这两个域。记录的 `history` 保存每次转换的时间、操作者和授权它的收件箱条目，其间穿插评审条目。
+
+**Session 完整性。** `captureOffboardingGenerations` 与 `verifyOffboardingGenerations` 读取所有规范命名的 JSONL 代际，包括压缩文件。字节变化、新增或删除代际、无法读取的文件及并发写入均以 `OffboardingIntegrityFailed` 拒绝验证。集成这些函数的离职步骤必须排除写入者，通过持久化提供方解析该常驻成员的每个 Session 目录，并在重试期间持久保留原始快照。注册的离职处理器在清理前后调用这些辅助函数。
 
 **审批。** 常任需求单需要所有者。临时需求单最长 `temporaryMaxDays`，只申请读取权限，并设置不超过 `temporaryMaxDailyCostUsd` 的每日成本上限；圈子协调者也可批准。一次批准只对应一个修订：`decide` 携带决定者所审阅的修订，之后若有新修订，早先的批准会变为 `StaleApproval`。同一个人已在收件箱中记录的决定会被采纳，因此收件箱写入与需求单写入之间发生崩溃时，重复调用 `decide` 即可修复。
 
@@ -123,7 +127,7 @@ kind: "package-reference"
 - 重新招募保留常驻成员原来的 `kind` 和 `expiresAt`。
 - 收件箱已接受条目后需求单写入失败，会留下一个无需求单引用的打开条目。
 - 临时常驻成员的离职同样需要所有者批准。
-- 组装、试用期运行、评分卡和离职步骤属于之后注册到本服务的包。
+- 组装、试用期运行和评分卡通过各自的提供方注册；部署特定的离职身份及新授权决策仍由 Host 输入。
 
 <a id="dev-note"></a>
 ### 开发备注
