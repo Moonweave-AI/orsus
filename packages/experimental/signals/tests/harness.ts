@@ -163,6 +163,7 @@ function providePorts(ctx: Context, harness: Harness): void {
     threads: () => [],
     archive: () => Promise.reject(new Error('unused')),
     reactivate: () => Promise.reject(new Error('unused')),
+    validateCharter: () => Promise.resolve(),
     registerCharterResolver: () => () => undefined,
     onChange: () => () => undefined,
   }

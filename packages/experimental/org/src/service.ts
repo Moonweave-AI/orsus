@@ -198,6 +198,24 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
+  assignVacant(roleId: RoleId, member: MemberRef): Promise<Assignment> {
+    return this.serial(async () => {
+      this.requireRole(roleId)
+      const storedMember = checkedMember(member)
+      const stored = await this.domains.assignment.transaction((tx) => {
+        const table = tx.table('records')
+        for (const [, row] of table.entries()) {
+          if (row.roleId === roleId && row.until === undefined) throw new OrgAssignmentInvalid('the role is occupied')
+        }
+        const next: Assignment = { roleId, member: storedMember, since: this.now() }
+        table.put(assignmentKey(roleId, next.since), next)
+        return next
+      })
+      return structuredClone(stored)
+    })
+  }
+
+  /** @inheritDoc */
   endAssignment(roleId: RoleId): Promise<Assignment> {
     return this.serial(async () => {
       this.requireRole(roleId)

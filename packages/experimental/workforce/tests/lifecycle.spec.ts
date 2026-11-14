@@ -60,7 +60,8 @@ describe('lifecycle', () => {
     expect((await h.workforce.wake(id)).state).toBe('active')
     expect((await h.workforce.startImprovement(id, ['accept more first passes'])).improvement?.targets)
       .toEqual(['accept more first passes'])
-    await h.workforce.review(id, { label: 'improvement', outcome: 'below' })
+    await h.workforce.review(id, { label: 'improvement-1', outcome: 'below' })
+    await h.workforce.review(id, { label: 'improvement-2', outcome: 'below' })
     const proposal = await h.workforce.proposeOffboarding(id, { kind: 'failed-improvement', detail: 'targets missed' }, assistant)
     expect(proposal).toMatchObject({ type: 'offboarding', state: 'pending', residentId: id })
     const approval = await ownerApproves(h, proposal.inboxItemId)
@@ -75,7 +76,7 @@ describe('lifecycle', () => {
       'requisition>assembly', 'assembly>probation', 'probation>active', 'active>dormant', 'dormant>active',
       'active>improvement', 'improvement>offboarding', 'offboarding>archived', 'archived>assembly',
     ])
-    expect(back.history.map(entry => entry.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(back.history.map(entry => entry.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
     expect(events.map(event => `${event.from}>${event.to}`)).toEqual([
       'requisition>assembly', 'requisition>assembly', ...transitions.slice(1),
     ])

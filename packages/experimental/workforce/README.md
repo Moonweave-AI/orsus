@@ -1,5 +1,5 @@
 ---
-description: "Workforce: the nine-state resident lifecycle, requisitions with owner approval through the human inbox, and approval guards."
+description: "Workforce: the nine-state resident lifecycle, requisitions with owner approval through the human inbox, role templates, assembly, and approval guards."
 kind: "package-reference"
 ---
 
@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 ### When to choose it
 
-Choose it when residents must enter and leave the organization through approved, auditable steps. Assembly, probation, scorecards, and offboarding steps register on this service. The [tool-workforce](../tool-workforce/README.md) package lets a workforce resident draft requisitions and propose offboarding.
+Choose it when residents must enter and leave the organization through approved, auditable steps. Role templates and assembly come with this package; probation, scorecards, and offboarding steps register on this service. The [tool-workforce](../tool-workforce/README.md) package lets a workforce resident draft requisitions and propose offboarding.
 
 ### Minimal configuration
 
@@ -51,10 +51,46 @@ The plugin needs `storageDomain`, `humanInbox`, `org`, and `residents`. It reads
 | `overloadThreadsPerMember` | 4 | Active threads per member above which a circle counts as loaded for the day. |
 | `overloadDays` | 3 | Consecutive loaded days that raise an overload signal. |
 | `gapScanMinutes` | 15 | Minutes between capability-gap scans of the task market. |
+| `scorecardPeriodDays` | 14 | Days in one scorecard review period. |
+| `scorecardCheckMinutes` | 60 | Minutes between checks for a period without scorecards; at most 10080. |
+| `scorecardMinMissedMetrics` | 2 | Missed metrics, of seven, that make a scorecard below target. |
+| `scorecardImprovementPeriods` | 2 | Below-target review periods an improvement lasts before `failed-improvement` offboarding is due. |
+| `scorecardSourceTimeoutSeconds` | 30 | Seconds a metric source may take to read one resident before that resident fails; at most 86400. |
+| `scorecardMinFirstPassAcceptance` | 0.6 | Lowest first-pass acceptance rate. |
+| `scorecardMaxCostPerAcceptedTaskUsd` | 5 | Highest cost per accepted task, in US dollars. |
+| `scorecardMinDeadlineAdherence` | 0.7 | Lowest deadline adherence rate. |
+| `scorecardMinUsefulProactiveRate` | 0.6 | Lowest useful-proactive rate. |
+| `scorecardMinPeerFeedback` | 0.5 | Lowest positive share of peer feedback. |
+| `scorecardMaxSafetyEvents` | 0 | Most safety events in one review period. |
+| `scorecardMinWeeklyActivations` | 1 | Fewest activations per week. |
 
 ### States
 
 A requisition moves `requisition` to `rejected` or `assembly`. A resident's record starts at `assembly` and moves `probation`, `active`, and then `improvement`, `dormant`, or `offboarding`; `improvement` and `dormant` return to `active`; `offboarding` ends at `archived`; `archived` returns to `assembly` on rehire. A failed probation moves `probation` to `archived`. Any other move throws `IllegalWorkforceTransition`.
+
+### Role templates and assembly
+
+Add an `assembly` block to register the role assembler and provide `ctx.roleTemplates`. It needs `budget` and `spaceRegistry` besides the services above. Without the block, `assemble` fails until another package registers an assembler.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-workforce'
+  config:
+    ownerPrincipal: ada
+    assembly:
+      spaceId: space-people
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `assembly.spaceId` | required | Space that receives persona pages. |
+| `assembly.parentPageId` | none | Page that holds persona pages; absent, they are created at the top of the Space. |
+| `assembly.monthlyDays` | 30 | A resident's monthly budget cap is its daily cap times this many days. |
+| `assembly.breakerDailyFraction` | 0.5 | A resident's breaker threshold is its daily cap times this fraction, from 0.01 to 1. |
+| `assembly.inboxScanPageSize` | 100 | Inbox items read per page when looking for an earlier provisioning approval item. |
+| `assembly.maxStoredTemplateVersions` | 1024 | Maximum total stored template versions, including seeds and history; at least 8. Registration fails when full. |
+| `assembly.resumeOnDecision` | true | Resume assembly when the owner decides a provisioning approval item. |
+
+`ctx.roleTemplates` stores versioned role templates: `get(id, version?)`, `forRole(name)`, `list()`, and `register(template)`. Eight seed templates are registered at start. A template names its preset, persona text, skills, default duties, autonomy and budget, and evaluation set. Registering a new version needs a higher `version`; a role name belongs to one template id. See [Writing a role template](../../../docs/cookbook/writing-a-role-template.md).
 
 ### Using the service
 
@@ -72,6 +108,19 @@ A requisition moves `requisition` to `rejected` or `assembly`. A resident's reco
 | `signals` / `scanCapabilityGaps` / `recordLoad(circleId, load, at)` | Read and record drafting signals. |
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | Observe transitions and register the assembly and offboarding steps that other packages own. |
 
+### Scorecards
+
+`ctx.scorecards` scores every resident in `active` or `improvement` once per review period.
+
+| Member | Purpose |
+|---|---|
+| `registerSource(metric, source)` | Register the source of one metric. At most one source serves a metric (`ScorecardSourceConflict`). |
+| `run()` | Score the latest full period for residents without an applied card. The routine calls it every `scorecardCheckMinutes`; calling it again is safe. Returns what was applied, skipped, and failed. |
+| `card(id)` / `cards(residentId)` | Read stored cards, newest period first. |
+| `onCard(listener)` | Observe each card after it is applied. |
+
+The seven metrics are first-pass acceptance rate, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Each source returns a `MetricReading` of `value` and `sample` for one resident and window. Rates, peer feedback, and utilization are lower bounds; cost and safety events are upper bounds. Both bounds are inclusive. A `sample` of 0 means no data for a ratio. For safety events and utilization it is a real reading of 0.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -87,9 +136,21 @@ Requisitions, signals, and daily circle load live in domain `requisition`. Resid
 
 **Intake.** `scanCapabilityGaps` records one `capability-gap` signal for each task call without bids. `recordLoad` records a circle's active threads per member; the third consecutive UTC day above `overloadThreadsPerMember` raises one `overload` signal. A workforce resident drafts a requisition with `signalId`, which marks the signal `drafted`.
 
-**Assembly and offboarding steps.** The service commits an intent in `workforce_record.assemblies` before provisioning; success replaces it with a resident record. Retry `assemble` after failure or restart; the assembler must return the same resident for the same requisition. Rehire atomically consumes approval, commits `assembly`, and saves a `rehires` entry before calling the assembler. Repeat `rehire` with the same approval after failure. Reassembly must be idempotent and must never restore access while the record is `archived`. Pending rehire blocks probation. `registerOffboarder` adds idempotent steps that run in order; failure leaves `offboarding` until `resumeOffboarding` succeeds.
+**Assembly and offboarding steps.** The service commits an intent in `workforce_record.assemblies` before provisioning; success replaces it with a resident record. Retry `assemble` after failure or restart; the assembler must return the same resident for the same requisition. Rehire atomically consumes approval, commits `assembly`, and saves a `rehires` entry before calling the assembler. Repeat `rehire` with the same approval after failure. Reassembly must be idempotent and must never restore access while the record is `archived`. Pending rehire blocks probation. `registerOffboarder` adds idempotent steps that run in order; failure leaves `offboarding` until `resumeOffboarding` or `offboard` with the original owner and request succeeds. `rejectProposal(id, by)` lets the owner dismiss a pending proposal by removing it, even when its inbox item is already closed; the resident record stays unchanged.
 
-Temporary limits are checked again at approval and before an assembly intent is saved. An expired temporary requisition without an intent moves to terminal `rejected`, releases its headcount reservation, and stores `cancellation` with the time and reason while preserving the original approval. A saved intent remains resumable after expiry or changes in capacity. Requisition items reject default pressure phrases plus the inbox's configured phrases when exposed by its optional `urgencyPhrases` property and include kind, expiry, scopes, tools, budget, and reviewer in `basis.diff`. Assembly records the matching registry `roleId` when present. `role-removed` requires that recorded role to have disappeared; records without a role ID cannot establish removal. `failed-improvement` requires a below-target review after the current improvement transition. Only humans may propose `other`.
+**Role assembly.** `RoleAssembler` pins the template version in `role_template.assembly_progress` on the first attempt, so a later registration does not change a retry. It then runs these steps in order, and each step looks up its own earlier output before acting: gate on approval, ensure the registry role, create the persona page, provision the resident in `probation` with the template's duties, autonomy, and budget, assign the role seat, and open the budget account (`budget-<residentId>`, daily cap, monthly cap, and breaker in micros). A failure wraps the cause in `AssemblyStepFailed`; the service keeps the intent, so `assemble` resumes at the failed step.
+
+**Provisioning approval.** `ResidentService.provision` needs a human approval. When the owner approved the requisition through the inbox, that decision is the approval. When an agent coordinator approved a temporary requisition, assembly posts one `approval` inbox item to the owner, keyed by requisition id and revision, and stays in `assembly` with `ProvisioningApprovalPending`. With `resumeOnDecision`, deciding the item resumes assembly; otherwise repeat `assemble`. A rejection throws `AssemblyRefused`, which moves the requisition to terminal `rejected`, frees the slot, and stores the reason in `cancellation`. A replayed, stale, or foreign decision throws `ProvisioningApprovalInvalid`. An expired item is replaced by one with a `retry` suffix.
+
+Temporary limits are checked again at approval and before an assembly intent is saved. An expired temporary requisition without an intent moves to terminal `rejected`, releases its headcount reservation, and stores `cancellation` with the time and reason while preserving the original approval. A saved intent remains resumable after expiry or changes in capacity. Requisition items reject default pressure phrases plus the inbox's configured phrases when exposed by its optional `urgencyPhrases` property and include kind, expiry, scopes, tools, budget, and reviewer in `basis.diff`. `role-removed` requires that recorded role to have disappeared; records without a role ID cannot establish removal. `failed-improvement` requires a below-target review after the current improvement transition. Only humans may propose `other`.
+
+Assembly validates charter references and autonomy rules through the resident registry before creating roles or persona pages. A deterministic charter refusal throws `AssemblyRefused`, rejects the requisition, and releases its reservation; resolver failures remain retryable. Seat assignment uses `assignVacant` so it cannot replace an incumbent. The workforce record takes `roleId` from the provisioned resident’s charter. Template registration stores parsed charter fields, discarding unknown nested properties.
+
+`offboard` rechecks the reason before executing persisted proposals. `OffboardingNotDue` leaves the proposal pending and the record unchanged.
+
+Each source read releases its timeout and cancellation listener on success, failure, timeout, or close.
+
+**Scorecards.** Domain `scorecard` holds one card per resident and review period; transactions never span it and the other domains. The routine reads the latest full period of `scorecardPeriodDays` days aligned to the Unix epoch. A resident is scored when it is `active` or `improvement` and was hired before the period ended. A metric is `met` or `missed` against its limit, `no-data` when the source reports `sample` 0 (ratios and cost only), and `no-source` when none is registered; the last two never count as misses. A card is `below` when at least `scorecardMinMissedMetrics` metrics are missed. A resident with no `met` or `missed` metric gets no card and appears in `skipped`. A source that throws, returns an invalid reading, or takes longer than `scorecardSourceTimeoutSeconds` stores no card for that resident, appears in `failed`, and is retried at the next run; other residents are still scored. Each run first finishes cards of earlier periods that were stored but not applied, then scores the latest period. A routine tick is skipped while the previous run is unfinished. Closing the plugin abandons queued runs and the source read in flight, so a source that never answers cannot block unloading. Applying a card records a review period through `ctx.workforce.review`, labelled with the period's UTC dates. When the card and the immediately preceding applied card are both `below` and the resident is `active`, it calls `startImprovement` with one target per missed metric. A `meets` card ends improvement through `review`. Each step repeats safely, so a failure between steps is finished by the next run. A resident still `below` after `scorecardImprovementPeriods` periods in improvement is marked `exhausted`, and only then is `failed-improvement` offboarding due: `proposeOffboarding` needs that many `below` reviews since the current improvement began; the package never proposes offboarding, which stays a human decision through `proposeOffboarding`.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -98,6 +159,7 @@ Temporary limits are checked again at approval and before an assembly intent is 
 - [Human inbox](../human-inbox/README.md) carries the approval items.
 - [Organization](../org/README.md) names the coordinator of a circle.
 - [Task market](../task-market/README.md) records the capability gaps this package reads.
+- [Writing a role template](../../../docs/cookbook/writing-a-role-template.md) registers a template and checks an assembly.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -127,7 +189,16 @@ This package does not change a model request, so it leaves an already reusable p
 - Rehire keeps the resident's original `kind` and `expiresAt`.
 - A failed requisition write after the inbox accepted its item leaves an open inbox item that no requisition refers to.
 - Offboarding of a temporary resident also needs the owner's approval.
-- Assembly, probation runs and scorecards register through their owning providers; deployment-specific offboarding identities and fresh-grant decisions remain Host inputs.
+- Deployment-specific offboarding identities and fresh-grant decisions remain Host inputs.
+- The package registers no metric source. The Space, budget, duty, inbox, bus, and watchdog packages register theirs on `ctx.scorecards`; a metric without one is `no-source`, and a resident with no measured metric gets no card.
+- The scorecard routine is a timer in this plugin, not a duty owned by a workforce assistant resident.
+- Scorecard periods align to the Unix epoch. Changing `scorecardPeriodDays` leaves earlier cards in place, and two cards count as consecutive only when one period ends where the next begins.
+- A run scores only the latest full period. Periods that passed while the Host was off get no card.
+- An `exhausted` card informs; no code proposes offboarding or tells the owner.
+- Probation runs belong to a later package that registers on this service.
+- `RoleAssembler.reassemble` throws `ReassemblyUnavailable`; rehire needs an assembler from a later package.
+- Seed templates use schedule triggers only, and templates for roles outside the standard evaluation classes choose the nearest class.
+- Persona pages are created as `content` pages with the owner as actor.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -58,7 +58,8 @@ kind: "package-reference"
 | `serverName` | 必填 | 服务器工具名称的 namespace；`[A-Za-z0-9_-]{1,32}`，在一个注册作用域内唯一 |
 | `command` / `args` / `env` / `cwd` | — | stdio：可执行文件、参数、合并到清洗过的环境之上的额外环境变量、工作目录 |
 | `url` / `headers` | — | streamable-http：端点 URL 与额外请求标头 |
-| `toolCallTimeoutMs` | `60,000` | 每次 `tools/call` 或资源请求的超时 |
+| `toolCallTimeoutMs` | `60,000` | 完整工具调用（含 Tasks 轮询）或单次资源请求的超时 |
+| `taskPollIntervalMs` | `1,000` | Tasks 轮询的正整数最小及默认间隔；最大 2,147,483,647 毫秒 |
 | `maxInstructionBytes` | `32,768` | 包括服务器归属信息在内的服务器指令 UTF-8 字节上限；超出时连接失败 |
 | `failOnStartupError` | `false` | 初始连接或工具同步失败时拒绝插件激活 |
 | `reconnect.enabled` | `true` | 连接丢失后自动重新连接 |
@@ -130,7 +131,16 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 
 ### 工具执行内部细节
 
-工具调用向 SDK 提供原始名称、完整工具定义、JSON 参数、取消信号及配置的超时。SDK 负责协议校验、已声明输出 schema 的校验和现代协议请求 header。成功结果规范值为 `{ content: JsonValue[], structuredContent? }`，为编程调用方及 PTC 模式保留有效的 MCP JSON 块。MCP `isError` 结果会在图片持久化前抛出。桥接器在保存前校验整批图片；拒绝时将每张图片投影为诊断文本。
+工具调用向 SDK 提供原始名称、完整工具定义、JSON 参数、取消信号及配置的超时。SDK 负责核心协议校验、已声明输出 schema 的校验和现代协议请求 header；桥接器负责校验 Tasks 扩展回复。成功结果规范值为 `{ content: JsonValue[], structuredContent? }`，为编程调用方及 PTC 模式保留有效的 MCP JSON 块。MCP `isError` 结果会在图片持久化前抛出。桥接器在保存前校验整批图片；拒绝时将每张图片投影为诊断文本。
+
+
+### 协议版本与 Tasks
+
+SDK 协商 MCP 2026-07-28，通过每次请求的 `_meta` 发送协议版本与能力，并可回退至 2025-11-25 握手。协商旧版协议会记录弃用警告。现有同步工具与资源结果仍由 SDK 校验。 固定版本 SDK 的结果解码器尚不支持现代 Tasks，因此桥接器在协商完成后直接通过该连接的传输发送 Tasks 请求，并在将最终工具结果交还 SDK 前校验回复。
+
+客户端能力声明 [Tasks 扩展](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)。声明支持的服务端可为 `tools/call` 返回任务句柄；桥接器轮询 `tasks/get` 直至完成，再通过现有工具渲染器投影最终结果。轮询间隔取 `taskPollIntervalMs` 与服务端间隔的较大值。无效任务数据、任务 ID 改变、远端失败和取消均使工具调用失败。原始工具截止时间覆盖整个操作。
+
+本插件不挂载交互、sampling 或 roots 处理器：elicitation 请求通过 `tasks/update` 收到 `decline`，每个输入键仅回复一次；其他输入方法使调用失败并请求取消任务。调用者取消、超时、无效轮询回复和插件卸载会请求 `tasks/cancel`；确认回复不保证远端工作已停止。取消失败会记录远端结果未知的警告。
 
 ### 环境清洗（stdio）
 
@@ -210,7 +220,7 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 - **重连处理协商失败与传输关闭**——初始探测失败或 stdio 子进程崩溃都会使用配置的重连预算。HTTP 建立连接后，请求失败使用 SDK 传输的恢复机制，而非重新创建连接。
 - **图片是唯一的持久丰富结果桥接**——PNG、JPEG、WebP 与 GIF 在确切能力得到证明后进入 Native 上下文。音频与嵌入资源载荷仍只存在于执行局部并带明确诊断，资源链接只以文本保留名称与 URI。
 - **无效的协议结果或输出 schema 由 SDK 拒绝**——桥接器不接受旧式 `toolResult` 替代结果，也不绕过已声明的 schema 校验。
-- **要求基于任务的 MCP 工具在调用时被拒绝**——要求使用基于任务的执行（task-based execution）扩展的工具会抛出异常而非被桥接；该扩展未实现。
+- **不支持旧版核心 Tasks**——要求使用任务的 2025-11-25 工具在调用时被拒绝。现代 Tasks 使用 `tasks/get` 与 `tasks/update`；elicitation 被拒绝，其他不支持的输入方法使调用失败并请求取消任务。任务句柄仅保留在本次执行中，重连或重启后不会恢复。
 
 <a id="dev-note"></a>
 ### 开发备注

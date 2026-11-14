@@ -17,7 +17,7 @@ import {
 } from '../src/offboarding.ts'
 import { offboardingDomainSpec } from '../src/offboarding-schema.ts'
 import { Config, createWorkforcePlugin } from '../src/index.ts'
-import type { DutyService } from '@moonweaveai/dsh-experimental-duty'
+import type { MemberRef } from '@moonweaveai/dsh-experimental-org'
 import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { OrgService } from '@moonweaveai/dsh-experimental-org'
 import { RequisitionId, type ApprovalRef, type WorkforceRecord } from '../src/types.ts'
@@ -54,7 +54,7 @@ async function fixture(media = new MemoryStorageMedia()) {
   const host: OffboardingHost = {
     freezeAndDrain: operation('freeze'),
     sessions: vi.fn(async () => [{ sessionId: SessionId('session'), directory }]),
-    successor: vi.fn(async () => ({ kind: 'human', principal: 'successor' })),
+    successor: vi.fn(async (): Promise<MemberRef> => ({ kind: 'human', principal: 'successor' })),
     work: vi.fn(async () => [work]),
     notifyHandoff: operation('notify'), transfer: operation('transfer'), exportKnowledgeDraft: operation('draft'),
     revoke: operation('revoke'),
@@ -276,7 +276,7 @@ describe('durable offboarding orchestration', () => {
     h.ctx.provide('humanInbox', {} as HumanInboxService)
     h.ctx.provide('residents', h.residents as ResidentService)
     h.ctx.provide('budget', h.budget)
-    h.ctx.provide('duties', h.duties as DutyService)
+    h.ctx.provide('duties', Object.assign(Object.create(null), h.duties))
     h.ctx.provide('workforceOffboardingHost', h.host)
     const mounted = await h.ctx.plugin(createWorkforcePlugin({ clock: createFakeClock(new Date(1000)) }),
       Config({ ownerPrincipal: 'owner' }))

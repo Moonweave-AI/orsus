@@ -7,10 +7,9 @@ import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import { FactId, type MemoryFact } from '@moonweaveai/dsh-experimental-memory'
 import { CommitmentLedger, commitmentDomainSpec, ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session-format'
-import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { ThreadId } from '@moonweaveai/dsh-experimental-agent-bus'
-import { CircleId, RoleId } from '@moonweaveai/dsh-experimental-org'
+import { CircleId, RoleId, type MemberRef } from '@moonweaveai/dsh-experimental-org'
 import { RequisitionId, type WorkforceRecord } from '../src/types.ts'
 import { ServiceOffboardingHost, registerOffboardingHost, createOffboardingHostPlugin, OffboardingHostConfig,
   type OffboardingHostServices } from '../src/offboarding-host.ts'
@@ -56,7 +55,7 @@ async function fixture() {
       purpose: 'lead', accountabilities: [] }],
     assignments: () => [{ roleId: RoleId('lead'), member: { kind: 'human', principal: 'owner' }, since: 0 }],
     handoffAssignment: vi.fn(async () => { throw new Error('unused seat') }),
-    coordinatorOf: vi.fn(() => ({ kind: 'human', principal: 'owner' })) },
+    coordinatorOf: vi.fn((): MemberRef => ({ kind: 'human', principal: 'owner' })) },
     bus: { handoff: vi.fn(async () => { throw new Error('no notification configured') }),
       revokeResident: vi.fn(async () => undefined), restoreResident: vi.fn(async () => undefined) },
     inbox: { revokeResident: vi.fn(async () => undefined), postSystemAlert: vi.fn(async () => { throw new Error('unused alert') }) },
@@ -200,8 +199,9 @@ it('resolves historical descendants without opening writable Sessions and refuse
   vi.mocked(h.services.residents.threads).mockReturnValue([{ residentId: resident, sessionId: SessionId('root'),
     topicKey: 'main' as import('@moonweaveai/dsh-experimental-resident').TopicKey,
     kind: 'main', state: 'closed', lastActivityAt: 0 }])
-  const header = (id: string, parent?: string) => ({ version: SESSION_FORMAT_VERSION, id: SessionId(id), createdAt: 0,
-    isSeeded: false, ...(parent === undefined ? {} : { parentSession: SessionId(parent) }) })
+  const header = (id: string, parent?: string) => parent === undefined
+    ? { version: SESSION_FORMAT_VERSION as 4, id: SessionId(id), createdAt: 0, isSeeded: false }
+    : { version: SESSION_FORMAT_VERSION as 4, id: SessionId(id), createdAt: 0, isSeeded: false, parentSession: SessionId(parent) }
   vi.mocked(h.services.logs.list).mockResolvedValue([
     { header: header('grandchild', 'child') }, { header: header('child', 'root') }, { header: header('root') },
     { header: header('unrelated') },
@@ -399,7 +399,7 @@ it('rejects captured task principals or spaces that change before transfer and d
   const seat = { kind: 'seat' as const, id: 'lead' as typeof task.id, revision: '0' as typeof task.revision }
   await expect(h.host.transfer('seat', seat, resident, { kind: 'human', principal: 'owner' })).rejects.toThrow('unused seat')
   // An invalid persisted discriminator reaches the exhaustive failure without selecting an owning service.
-  await expect(h.host.transfer('invalid', { ...task, kind: 'invalid' } as typeof task, resident,
+  await expect(h.host.transfer('invalid', Object.assign({}, task, { kind: 'invalid' }), resident,
     { kind: 'human', principal: 'owner' })).rejects.toThrow()
 })
 
@@ -420,9 +420,9 @@ it('preserves an existing commitment owner and rejects malformed ownership inven
 
 it.each([undefined, 'unsupported'])('rejects persistence backends without usable read-only log paths (%s)', async (value) => {
   const h = await fixture()
-  h.ctx.provide('sessionPersistence', {
+  h.ctx.provide('sessionPersistence', Object.assign(Object.create(null), {
     flush: async () => undefined, list: async () => [], resolveCurrentLog: value,
-  } as typeof h.ctx.sessionPersistence)
+  }))
   await expect(createOffboardingHostPlugin(h.services).apply(h.ctx, { factPageSize: 2 }))
     .rejects.toMatchObject({ stage: 'session-log-paths-unavailable' })
 })

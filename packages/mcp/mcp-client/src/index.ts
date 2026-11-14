@@ -19,6 +19,7 @@ import { scopeOf } from '@moonweaveai/dsh-scope'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { DEFAULT_MAX_INSTRUCTION_BYTES, RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from './connection.ts'
 import type { ReconnectConfig } from './connection.ts'
+import { DEFAULT_TASK_POLL_INTERVAL_MS } from './tasks.ts'
 import { registerServerContext } from './server-context.ts'
 // Side-effect type import: declaration-merges `ctx.tools` onto Context.
 import type {} from '@moonweaveai/dsh-tools'
@@ -74,6 +75,8 @@ export interface StdioConfig {
   maxInstructionBytes?: number
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
   reconnect?: ReconnectConfig
+  /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
+  taskPollIntervalMs?: number
 }
 
 /** Config for connecting to an MCP server over Streamable HTTP (SSE). */
@@ -98,6 +101,8 @@ export interface StreamableHttpConfig {
   maxInstructionBytes?: number
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
   reconnect?: ReconnectConfig
+  /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
+  taskPollIntervalMs?: number
 }
 
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -128,6 +133,7 @@ export const Config = z.union([
     failOnStartupError: z.boolean().default(false),
     maxInstructionBytes: z.number().step(1).min(1).default(DEFAULT_MAX_INSTRUCTION_BYTES),
     reconnect: Reconnect,
+    taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
   }),
   z.object({
     transport: z.const('streamable-http'),
@@ -138,6 +144,7 @@ export const Config = z.union([
     failOnStartupError: z.boolean().default(false),
     maxInstructionBytes: z.number().step(1).min(1).default(DEFAULT_MAX_INSTRUCTION_BYTES),
     reconnect: Reconnect,
+    taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
   }),
 ]) as z<ConfigInput, Config>
 
@@ -156,6 +163,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // construction that bypassed Schemastery) rejects THIS instance before any
   // effect registers.
   const reconnect = resolveReconnectPolicy(config.reconnect, `mcp-client(${config.serverName}): reconnect`)
+
+  if (config.taskPollIntervalMs !== undefined && (!Number.isInteger(config.taskPollIntervalMs)
+    || config.taskPollIntervalMs < 1 || config.taskPollIntervalMs > MAX_TIMER_DELAY_MS)) {
+    throw new Error('mcp-client: taskPollIntervalMs must be a positive timer-safe integer')
+  }
 
   // Reserve the namespace next: a duplicate `serverName` fails THIS instance
   // at load with an actionable error and leaves the earlier instance intact.

@@ -427,7 +427,9 @@ it('applies body admission exclusion even when a caller invokes the policy seat 
   regular.activate()
   regular.register(() => undefined)
   expect(regular.guard(execution, definition)).toBeUndefined()
-  expect(regular.guard({ ...execution, agent: undefined }, definition)).toBeUndefined()
+  const bare: ToolExecution = { callId: execution.callId, rootCallId: execution.rootCallId, name: execution.name,
+    arguments: execution.arguments, token: execution.token, signal: execution.signal }
+  expect(regular.guard(bare, definition)).toBeUndefined()
   const ordinary = new ResidentToolPolicySeat({ boundResidentId: () => undefined })
   expect(ordinary.guard(execution, definition)).toBeUndefined()
   const denied = new ResidentToolPolicySeat(bindings, () => undefined, () => true)

@@ -119,7 +119,10 @@ export class ServiceOffboardingHost implements OffboardingHost {
     this.seats = new OffboardingSeatHandoffs(services.org)
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc
+   * @returns the Host operation completion promise.
+   */
   freezeAndDrain(resident: ResidentId): ReturnType<OffboardingHost['freezeAndDrain']> {
     return this.track(() => this.freezeAndDrainImpl(resident))
   }
@@ -139,32 +142,50 @@ export class ServiceOffboardingHost implements OffboardingHost {
     return this.track(() => this.workImpl(resident))
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc
+   * @returns the Host operation completion promise.
+   */
   notifyHandoff(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): ReturnType<OffboardingHost['notifyHandoff']> {
     return this.track(() => this.notifyHandoffImpl(key, work, from, to))
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc
+   * @returns the Host operation completion promise.
+   */
   transfer(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): ReturnType<OffboardingHost['transfer']> {
     return this.track(() => this.transferImpl(key, work, from, to))
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc
+   * @returns the Host operation completion promise.
+   */
   exportKnowledgeDraft(key: string, record: WorkforceRecord): ReturnType<OffboardingHost['exportKnowledgeDraft']> {
     return this.track(() => this.exportKnowledgeDraftImpl(key, record))
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc
+   * @returns the Host operation completion promise.
+   */
   revoke(key: string, resident: ResidentId): ReturnType<OffboardingHost['revoke']> {
     return this.track(() => this.revokeImpl(key, resident))
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc
+   * @returns the Host operation completion promise.
+   */
   approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): ReturnType<OffboardingHost['approveFreshGrants']> {
     return this.track(() => this.approveFreshGrantsImpl(key, resident, approval))
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc
+   * @returns the Host operation completion promise.
+   */
   unfreeze(resident: ResidentId, approval: ApprovalRef): ReturnType<OffboardingHost['unfreeze']> {
     return this.track(() => this.unfreezeImpl(resident, approval))
   }
@@ -259,7 +280,7 @@ export class ServiceOffboardingHost implements OffboardingHost {
       case 'seat': return this.seats.transfer(work, from, to)
       case 'commitment': {
         const expected = commitmentRecordSchema.parse(JSON.parse(work.revision))
-        if (expected.id !== work.id || (expected.owner === undefined ? expected.residentId !== from
+        if (String(expected.id) !== String(work.id) || (expected.owner === undefined ? expected.residentId !== from
           : expected.owner.kind !== 'agent' || expected.owner.resident !== from)) throw new OffboardingFailed('commitment-inventory')
         return this.services.commitments.handoff(key, expected, to)
       }
@@ -467,7 +488,12 @@ export async function registerOffboardingHost(ctx: Context,
  * @returns a plugin that contributes and removes the real offboarding Host.
  */
 export function createOffboardingHostPlugin(deployment: Pick<OffboardingHostServices,
-  'spacePrincipal' | 'destination' | 'freshGrants'>) {
+  'spacePrincipal' | 'destination' | 'freshGrants'>): {
+  readonly name: 'workforce-offboarding-host'
+  readonly inject: readonly string[]
+  readonly Config: typeof OffboardingHostConfig
+  apply(ctx: Context, config: OffboardingHostConfig): Promise<void>
+} {
   return {
     name: 'workforce-offboarding-host',
     inject: ['storageDomain', 'workforce', 'residents', 'residentControls', 'org', 'spaceRegistry',

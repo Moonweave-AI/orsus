@@ -235,6 +235,17 @@ export interface OrgService {
   handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment>
 
   /**
+   * Assign a vacant role atomically, leaving an incumbent unchanged on failure.
+   * @param roleId - role to fill.
+   * @param member - member to seat.
+   * @returns the opened assignment.
+   * @throws OrgAssignmentInvalid when the role is occupied.
+   * @throws OrgRoleNotFound when the role does not exist.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  assignVacant(roleId: RoleId, member: MemberRef): Promise<Assignment>
+
+  /**
    * Set `until` on the role's open assignment.
    * @param roleId - role to vacate.
    * @returns the assignment that was closed.

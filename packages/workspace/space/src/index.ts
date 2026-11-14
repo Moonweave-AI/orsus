@@ -2880,7 +2880,7 @@ export default class SpaceRegistry extends Service {
             targetSpaceId: null, parentId: page.parentId, granteePrincipalId: page.assigneeAgentId, actions: [], expiresAt: null,
             payload: { page: { ...page, project: page.project ?? null }, execution,
               agreement: agreement === undefined ? null : { ...agreement,
-                candidateId: agreement.candidateId ?? null,
+                candidateId: agreement.candidateId ?? null, handoffReceipts: agreement.handoffReceipts ?? null,
                 acceptedDecisionId: agreement.acceptedDecisionId ?? null, deliveryBaselineId: agreement.deliveryBaselineId ?? null,
                 verificationCaseId: agreement.verificationCaseId ?? null,
                 verificationFor: agreement.verificationFor ?? null,
@@ -7352,7 +7352,7 @@ export default class SpaceRegistry extends Service {
         const page = tx.table('pages').get(pageId)
         if (page === undefined) throw new SpaceStateError('page/not-found', 'task handoff page is unavailable')
         const current = tx.table('task_meta').get(pageId) ?? this.emptyTask()
-        const request = { revision: expectedRevision, from, to, ...(pageRevision === undefined ? {} : { pageRevision }) }
+        const request = { revision: expectedRevision, from, to, pageRevision: pageRevision ?? null }
         const receipt = current?.handoffReceipts?.[key]
         if (receipt !== undefined) {
           if (!isDeepStrictEqual(receipt, request)) throw new SpaceStateError('page/revision-conflict', 'handoff replay differs')

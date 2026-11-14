@@ -56,6 +56,7 @@ kind: "package-reference"
 |---|---|
 | `provision({ name, charter, state? }, approval)` | 校验章程与 `approval`，以章程修订 1 创建常驻 agent，并在其上记录 `approval`。除非请求 `probation`，状态为 `active`。 |
 | `get(id)` / `list()` | 读取常驻 agent 及其当前章程；`list` 包含已归档的，按创建时间再按 id 排序。 |
+| `validateCharter(draft)` | 在分配角色或人设页之前检查引用与自主级别规则，不写入数据或授予审批。`provision` 会再次检查，包括审批。 |
 | `amendCharter(id, patch, expectedRevision, approval?)` | 校验结果后替换补丁中的章程字段。仅当 `expectedRevision` 是当前修订时才成功，成功后追加修订 `expectedRevision + 1`。 |
 | `archive(id, approval)` | 校验 `approval`，把常驻 agent 标记为 `archived`，并把 `approval` 连同 `archivedAt` 记为 `archivedBy`；其章程与各修订仍可读取。 |
 | `reactivate(id, { approvedBy, reason })` | 以最新已应用章程将归档身份恢复为试用期，保留记忆及 Session 关联。相同审批和理由可安全重试；外部授权需要新审批。失败抛出 `ResidentReactivationFailed`，保留归档状态。 |

@@ -145,6 +145,31 @@ While a thread is frozen no Agent opens or resumes on its Session, `execute-tool
 
 ```ts cordis-catalog
 /**
+ * Durably deny new threads and tool calls, cancel and drain every bound live Agent.
+ * Repeating this operation retains the freeze, including for archived residents.
+ * Failures after the freeze is committed keep admissions excluded; the caller must retry draining writers.
+ * @param residentId - identity to exclude.
+ * @param reason - nonempty operator explanation.
+ */
+freezeResident(residentId: ResidentId, reason: string): Promise<void>
+
+/**
+ * Release admission exclusion after verifying the persona editor.
+ * The caller owns consumption of a fresh workflow approval and restoration of new grants.
+ * Rejection keeps admission exclusion intact.
+ * @param residentId - restored identity.
+ * @param approval - approval judged against the current persona page.
+ */
+releaseResident(residentId: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Read durable admission exclusion.
+ * @param residentId - identity to inspect.
+ * @returns whether new work is denied.
+ */
+isResidentFrozen(residentId: ResidentId): boolean
+
+/**
  * Freeze one exact thread and stop its running turn without discarding pending input.
  * The freeze is stored before the turn is cancelled, so a failed cancel leaves the freeze in force.
  * Repeating the call for a frozen thread changes nothing and reports `alreadyFrozen`.
@@ -269,6 +294,14 @@ Failures are typed: see the `ResidentError` subclasses. Every failure that names
 provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>
 
 /**
+ * Validate charter content before allocating a role or persona page. Approval is checked by provision.
+ * @param draft - charter fields independent of the role and persona page.
+ * @throws CharterInvalid when references or autonomy rules fail.
+ * @throws CharterVerificationFailed when a resolver cannot complete.
+ */
+validateCharter(draft: Omit<CharterDraft, 'role' | 'personaPage'>): Promise<void>
+
+/**
  * Read one resident with its current charter.
  * @param id - resident to read.
  * @returns the resident, or `undefined` when none has that id.
@@ -339,6 +372,18 @@ threads(id: ResidentId): readonly ResidentThreadRecord[]
  * @throws CharterVerificationFailed when the approval cannot be checked.
  */
 archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>
+
+/**
+ * Restore an archived identity in probation using its latest applied charter. Memory and Session associations stay intact.
+ * No grants are restored; the caller must obtain fresh approvals before granting access.
+ * Repeating the same approval and reason returns the restored identity without another change.
+ * A later archive requires a new approval; its archive approval and previous reactivation approval cannot be reused.
+ * @param id - archived resident to restore.
+ * @param request - qualified human approval and nonblank reason.
+ * @returns the restored resident, retaining its id and charter revision.
+ * @throws ResidentReactivationFailed when validation or storage fails; an archived identity stays archived.
+ */
+reactivate(id: ResidentId, request: { readonly approvedBy: ApprovalRef; readonly reason: string }): Promise<ResidentView>
 
 /**
  * Contribute answers about the objects charters name and about who may

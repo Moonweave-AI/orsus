@@ -538,7 +538,7 @@ const blockedReason = z.union([
 export const taskMetaRecord = z.object({
   /** Atomic ownership handoff receipts; retained across later agreement revisions. */
   handoffReceipts: z.record(z.string(), z.object({
-    revision: z.number().int().positive(), from: id, to: id, pageRevision: z.string().min(1).optional(),
+    revision: z.number().int().positive(), from: id, to: id, pageRevision: z.string().min(1).nullable(),
   })).optional(),
   /** Working-page edits do not advance this immutable evidence selection. */
   candidateId: id.transform(TaskEvidenceCandidateId).nullable().optional(),

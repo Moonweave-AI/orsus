@@ -1108,6 +1108,34 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox.',
   },
   {
+    key: 'scorecards',
+    pkg: 'experimental-workforce',
+    title: 'Resident scorecards',
+    mode: 'core',
+    note: 'Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards.',
+  },
+  {
+    key: 'workforceOffboarding',
+    pkg: 'experimental-workforce',
+    title: 'Resident offboarding',
+    mode: 'core',
+    note: 'Runs offboarding as ordered handoff, draft-export, revocation, budget-close, and archive steps, and reactivates a rehired resident only for explicitly approved memberships.',
+  },
+  {
+    key: 'workforceOffboardingHost',
+    pkg: 'experimental-workforce',
+    title: 'Offboarding Host adapters',
+    mode: 'core',
+    note: 'Host-provided port that performs lifecycle, Space, memory, bus, and Session-log effects for offboarding.',
+  },
+  {
+    key: 'roleTemplates',
+    pkg: 'experimental-workforce',
+    title: 'Role templates',
+    mode: 'core',
+    note: 'Stores versioned role templates and serves the latest of each; the workforce assembler composes a resident from one template and its requisition.',
+  },
+  {
     key: 'taskMarket',
     pkg: 'experimental-task-market',
     title: 'Task market',
@@ -1134,6 +1162,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Objective tree service',
     mode: 'core',
     note: 'Stores the north star, objectives, and key results, and refreshes bound key results from registered resolvers.',
+  },
+  {
+    key: 'a2aPeers',
+    pkg: 'experimental-a2a',
+    title: 'A2A peer client',
+    mode: 'core',
+    note: 'Sends messages to configured external A2A agents and marks every answer untrusted.',
   },
   {
     key: 'spaceMemberSearch',

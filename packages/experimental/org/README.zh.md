@@ -50,6 +50,7 @@ kind: "package-reference"
 |---|---|
 | `createCircle` / `circle` / `circles` | 保存圈子。返回的 `coordinatorRole` 只是 id；角色行要稍后用 `createRole` 写入。 |
 | `createRole` / `role` / `roles` | 在已有圈子中保存角色。该圈子的协调者角色要把 `coordinatorRole` 作为 `id` 传入。 |
+| `assignVacant` | 原子地填补空席；角色已有在任者时以 `OrgAssignmentInvalid` 拒绝，不结束现有任命。 |
 | `assign` / `endAssignment` / `assignments` | 开放一项任命，或给当前开放任命写上 `until`。同一角色的新任命会在同一次写入中结束上一项开放任命。 |
 | `coordinatorOf(circleId)` | 返回当前担任该圈子协调者角色的成员。 |
 | `openDecision` / `addRound` / `resolve` / `decision` | 打开提案，追加 `clarify`、`react`、`amend` 或 `object` 轮次，并记录 `accepted` 或 `rejected`。 |

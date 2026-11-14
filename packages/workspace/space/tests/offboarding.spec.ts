@@ -59,8 +59,11 @@ describe('offboarding Space writes', () => {
     expect(h.space.snapshot(h.root.id).pageMeta.find(item => item.pageId === draft.page.id)?.audience).toBe('private')
     expect(h.space.resolveReadableRevision(draft.page.id, other.principalId)).toBeUndefined()
     expect((await h.space.createPage(input)).page.id).toBe(draft.page.id)
-    await expect(h.space.createPage({ ...input, requestId: undefined })).rejects.toThrow()
-    await expect(h.space.createPage({ ...input, actorId: undefined })).rejects.toThrow()
+    const { requestId, ...withoutRequest } = input
+    const { actorId, ...withoutActor } = input
+    expect([requestId, actorId]).toEqual([input.requestId, input.actorId])
+    await expect(h.space.createPage(withoutRequest)).rejects.toThrow()
+    await expect(h.space.createPage(withoutActor)).rejects.toThrow()
     await expect(h.space.createPage({ ...input, kind: 'task' })).rejects.toThrow()
   })
 })

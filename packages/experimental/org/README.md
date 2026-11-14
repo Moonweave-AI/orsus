@@ -50,6 +50,7 @@ Create a circle, then store its coordinator role with the minted id, then assign
 |---|---|
 | `createCircle` / `circle` / `circles` | Store a circle. The returned `coordinatorRole` is an id only; the role row is a later `createRole`. |
 | `createRole` / `role` / `roles` | Store a role in an existing circle. Pass the circle's `coordinatorRole` as `id` for that role. |
+| `assignVacant` | Atomically fill a vacant role; an occupied role fails with `OrgAssignmentInvalid` without ending its assignment. |
 | `assign` / `endAssignment` / `assignments` | Open an assignment, or set `until` on the open one. A new assignment closes the previous open assignment of that role. |
 | `coordinatorOf(circleId)` | Return the member who currently fills the circle's coordinator role. |
 | `openDecision` / `addRound` / `resolve` / `decision` | Open a proposal, append a `clarify`, `react`, `amend`, or `object` round, and record `accepted` or `rejected`. |

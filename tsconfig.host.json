@@ -549,6 +549,7 @@
     { "path": "./packages/experimental/rituals" },
     { "path": "./packages/experimental/signals" },
     { "path": "./packages/experimental/objectives" },
+    { "path": "./packages/experimental/a2a" },
     { "path": "./packages/experimental/resident-profile-controller" },
     { "path": "./packages/experimental/space-peer-auth/tsconfig.host.json" },
     { "path": "./packages/experimental/inspector-profile" },
