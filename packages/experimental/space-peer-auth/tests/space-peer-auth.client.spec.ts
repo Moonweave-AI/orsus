@@ -156,6 +156,20 @@ describe('Space peer Client authentication', () => {
     expect(released).toEqual([firstProof])
   })
 
+  it('releases an explicitly closed timed lease and clears its deadline', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const { transport, released } = fixture(1000)
+    const app = client({ fetch: transport })
+    const close = await bindSpacePeer(app, firstToken, new AbortController().signal)
+
+    expect(vi.getTimerCount()).toBe(1)
+    await close()
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(released).toEqual([firstProof])
+    await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
+  })
+
   it('releases an obsolete login response without replacing the new Client identity', async () => {
     const { transport, released } = fixture()
     const obsolete = Promise.withResolvers<Response>()
@@ -191,10 +205,16 @@ describe('Space peer Client authentication', () => {
   })
 
   it('releases the new Host peer if the Client already owns an active binding', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const { transport, released } = fixture()
-    const app = client({ fetch: transport })
+    const timed = fixture(1000)
+    const fetch: RpcFetch = (path, init) => new Headers(init.headers).get('authorization') === `Bearer ${secondToken}`
+      ? timed.transport(path, init)
+      : transport(path, init)
+    const app = client({ fetch })
     const close = await bindSpacePeer(app, firstToken, new AbortController().signal)
     await expect(bindSpacePeer(app, secondToken, new AbortController().signal)).rejects.toThrow('already has authorization')
+    expect(vi.getTimerCount()).toBe(0)
     expect(released).toEqual([secondProof])
     await expect(app.rpc.call('/api', profileEndpoint, { args: {} })).resolves.toMatchObject({ ok: true })
     expect(new Headers(transport.mock.calls.at(-1)![1].headers).get(spacePeerProofHeader)).toBe(firstProof)
