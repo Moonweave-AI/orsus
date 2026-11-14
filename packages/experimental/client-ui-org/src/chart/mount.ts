@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/dsh-experimental-client-ui-resident/client'
 import { OrgChart, type OrgChartInjected } from './OrgChart.tsx'
 import { OrgChartIcon } from './OrgChartIcon.tsx'
 import { en, NS, zh, type OrgChartKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-org/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

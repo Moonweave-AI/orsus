@@ -28,11 +28,20 @@
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    }
   },
   "dsh": {
     "client": {
       "inject": [
+        "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-locale",
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-primitives",
@@ -65,6 +74,7 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
@@ -88,6 +98,10 @@
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",
-    "lib/types/home/types.js"
+    "lib/types/home/types.js",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts"
   ]
 }

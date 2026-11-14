@@ -7,7 +7,7 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { Planner, type PlannerInjected } from './Planner.tsx'
 import { PlannerIcon } from './PlannerIcon.tsx'
 import { en, NS, zh, type PlannerKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

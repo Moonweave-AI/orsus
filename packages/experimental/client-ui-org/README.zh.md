@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在挂载了 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`workforce`](../workforce/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 半部；缺少服务会在加载时失败。把本包作为 Web Client 插件启用后，侧栏会出现「组织图」和「编制」。浏览器半部等待 `remote.orgChart` 和 `remote.workforcePage`，因此在两个控制器都挂载之前页面保持闲置。
+在挂载了 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`workforce`](../workforce/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 半部；缺少服务会在加载时失败。把本包作为 Web Client 插件启用后，侧栏会出现「组织图」和「编制」。浏览器插件先挂载生成的 `remote.orgChart` 和 `remote.workforcePage` 方法，再注册页面。插件卸载时撤回这些方法。需要同时挂载 Host 控制器来处理请求。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'

@@ -7,7 +7,7 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { Workforce, type WorkforceInjected } from './Workforce.tsx'
 import { WorkforceIcon } from './WorkforceIcon.tsx'
 import { en, NS, zh, type WorkforceKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-org/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

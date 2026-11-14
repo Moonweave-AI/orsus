@@ -7,7 +7,7 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { Home, type HomeInjected } from './Home.tsx'
 import { HomeIcon } from './HomeIcon.tsx'
 import { en, NS, zh, type HomeKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

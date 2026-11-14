@@ -99,10 +99,3 @@ export interface WorkforcePort {
    */
   decideProposal(request: WorkforceProposalDecision, signal?: AbortSignal): Promise<RemoteResult<WorkforceProposalOutcome>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Workforce page namespace, present when the Host mounts the workforce controller. */
-    workforcePage: WorkforcePort
-  }
-}

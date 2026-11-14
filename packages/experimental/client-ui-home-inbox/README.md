@@ -25,7 +25,7 @@ This package adds the Home, Inbox, and Planner pages. Each is a Web main panel w
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home, Inbox, and Planner entries to the sidebar. The browser half waits for `remote.home`, `remote.inbox`, and `remote.planner`, so a page stays idle until its controller is mounted.
+Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home, Inbox, and Planner entries to the sidebar. The browser plugin mounts the generated `remote.home`, `remote.inbox`, and `remote.planner` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'

@@ -7,7 +7,7 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { Inbox, type InboxInjected } from './Inbox.tsx'
 import { InboxIcon } from './InboxIcon.tsx'
 import { en, NS, zh, type InboxKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
