@@ -269,6 +269,14 @@ Failures are typed: see the `ResidentError` subclasses. Every failure that names
 provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>
 
 /**
+ * Validate charter content before allocating a role or persona page. Approval is checked by provision.
+ * @param draft - charter fields independent of the role and persona page.
+ * @throws CharterInvalid when references or autonomy rules fail.
+ * @throws CharterVerificationFailed when a resolver cannot complete.
+ */
+validateCharter(draft: Omit<CharterDraft, 'role' | 'personaPage'>): Promise<void>
+
+/**
  * Read one resident with its current charter.
  * @param id - resident to read.
  * @returns the resident, or `undefined` when none has that id.

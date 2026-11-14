@@ -1567,9 +1567,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'unregister disposer that stops the source.',
       },
       {
-        signature: 'deliver(event: TriggerEvent, options?: { readonly deferredRedelivery: \'caller\' }): Promise<AdmissionDecision>',
+        signature: 'deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>',
         description: 'Submit an event to the admission pipeline.',
-        parameters: [{ name: 'event', description: 'incoming trigger event.' }, { name: 'options', description: 'Omit for Duty-owned quiet-hours timers; `deferredRedelivery: caller` leaves retries to the caller.' }],
+        parameters: [{ name: 'event', description: 'incoming trigger event.' }, { name: 'options', description: 'caller-owned deferred retries; omit for Duty-owned timers.' }],
         returns: 'final admission decision.',
       },
       {
@@ -3141,6 +3141,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['OrgRoleNotFound when the role does not exist.', 'OrgInvalid when the member is incomplete.', 'OrgAssignmentInvalid when the clock has not moved past the current open assignment.', 'OrgClosed when the registry is shutting down.'],
       },
       {
+        signature: 'assignVacant(roleId: RoleId, member: MemberRef): Promise<Assignment>',
+        description: 'Assign a vacant role atomically, leaving an incumbent unchanged on failure.',
+        parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member to seat.' }],
+        returns: 'the opened assignment.',
+        throws: ['OrgAssignmentInvalid when the role is occupied.', 'OrgRoleNotFound when the role does not exist.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
         signature: 'endAssignment(roleId: RoleId): Promise<Assignment>',
         description: 'Set `until` on the role\'s open assignment.',
         parameters: [{ name: 'roleId', description: 'role to vacate.' }],
@@ -3761,6 +3768,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ResidentInputInvalid when the name or charter violates the stored record schemas.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the charter\'s persona page.', 'CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target, or exceeds an autonomy cap.', 'CharterVerificationFailed when a reference or the approval cannot be checked.', 'ResidentLimitReached when `maxResidents` non-archived residents exist.'],
       },
       {
+        signature: 'validateCharter(draft: Omit<CharterDraft, \'role\' | \'personaPage\'>): Promise<void>',
+        description: 'Validate charter content before allocating a role or persona page. Approval is checked by provision.',
+        parameters: [{ name: 'draft', description: 'charter fields independent of the role and persona page.' }],
+        throws: ['CharterInvalid when references or autonomy rules fail.', 'CharterVerificationFailed when a resolver cannot complete.'],
+      },
+      {
         signature: 'get(id: ResidentId): ResidentView | undefined',
         description: 'Read one resident with its current charter.',
         parameters: [{ name: 'id', description: 'resident to read.' }],
@@ -3976,6 +3989,38 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'roleTemplates',
+    summary: 'Role template Service Definition.',
+    description: 'Role template Service Definition. The provider stores every registered version; consumers read the latest version for assembly and evaluation, and author new versions.',
+    methods: [
+      {
+        signature: 'get(id: RoleTemplateId, version?: number): RoleTemplate | undefined',
+        description: 'Read one template.',
+        parameters: [{ name: 'id', description: 'template id.' }, { name: 'version', description: 'version to read; omitted, the latest.' }],
+        returns: 'the template, or `undefined` when the id or version is unknown.',
+      },
+      {
+        signature: 'forRole(role: string): RoleTemplate | undefined',
+        description: 'Read the latest template that serves a role title.',
+        parameters: [{ name: 'role', description: 'role title, compared by {@link normalizeRoleName}.' }],
+        returns: 'the template, or `undefined` when none serves the role.',
+      },
+      {
+        signature: 'list(): readonly RoleTemplate[]',
+        description: 'Read the latest version of every template.',
+        parameters: [],
+        returns: 'templates ordered by name.',
+      },
+      {
+        signature: 'register(template: RoleTemplate): Promise<RoleTemplate>',
+        description: 'Store a template version. Earlier versions stay readable by `get`, so a resident assembled from them keeps a resolvable reference.',
+        parameters: [{ name: 'template', description: 'the new version.' }],
+        returns: 'the stored template.',
+        throws: ['TemplateInvalid when a field violates the stored schema or a charter rule.', 'TemplateConflict when the version is not above the stored versions, or another id already serves the name.'],
+      },
+    ],
+  },
+  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',
@@ -4071,6 +4116,45 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register a unique owner without changing its durable schedule until refresh. Consumers register their cleanup with their own plugin effect and refresh after source changes.',
         parameters: [{ name: 'source', description: 'Live rule reader and dispatch callback for an exact owner.' }],
         returns: 'The owner\'s refresh and awaitable unregister operations.',
+      },
+    ],
+  },
+  {
+    key: 'scorecards',
+    summary: 'The `ctx.scorecards` Service Definition.',
+    description: 'The `ctx.scorecards` Service Definition.',
+    methods: [
+      {
+        signature: 'registerSource(metric: ScorecardMetric, source: MetricSource): () => void',
+        description: 'Register the source of one metric; at most one source serves a metric.',
+        parameters: [{ name: 'metric', description: 'the metric it measures.' }, { name: 'source', description: 'the source.' }],
+        returns: 'disposer that removes it.',
+        throws: ['ScorecardSourceConflict when the metric already has a source.'],
+      },
+      {
+        signature: 'run(): Promise<ScorecardRun>',
+        description: 'Score the latest full period for every active and improving resident that has no applied card for it. The biweekly routine calls this on a timer; calling it again within the period is safe.',
+        parameters: [],
+        returns: 'what was applied, skipped, and failed.',
+        throws: ['WorkforceClosed when the service is closed.'],
+      },
+      {
+        signature: 'card(id: ScorecardId): Scorecard | undefined',
+        description: 'Read one card.',
+        parameters: [{ name: 'id', description: 'card to read.' }],
+        returns: 'the card, or `undefined`.',
+      },
+      {
+        signature: 'cards(residentId: ResidentId): readonly Scorecard[]',
+        description: 'Read a resident\'s cards, newest period first.',
+        parameters: [{ name: 'residentId', description: 'the resident.' }],
+        returns: 'the cards.',
+      },
+      {
+        signature: 'onCard(listener: ScorecardListener): () => void',
+        description: 'Observe applied cards.',
+        parameters: [{ name: 'listener', description: 'called after each card is applied; its failure is logged and does not stop the run.' }],
+        returns: 'disposer that removes the listener.',
       },
     ],
   },
@@ -4850,6 +4934,85 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Enumerate plugin-contributed variables without executing their resolvers.',
         parameters: [],
         returns: 'declarations sorted by environment variable name.',
+      },
+    ],
+  },
+  {
+    key: 'signals',
+    summary: 'Signal pipeline provided at `ctx.signals`.',
+    description: 'Signal pipeline provided at `ctx.signals`. Feed, message, webhook, Space, and A2A inputs are normalized, clustered, scored, and optionally delivered as one `signal` trigger per matching watch duty.',
+    methods: [
+      {
+        signature: 'ingestFeed(input: FeedSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one feed item, or return the row for its dedupe key.',
+        parameters: [{ name: 'input', description: 'a fetched feed item.' }, { name: 'context', description: 'descriptions for the relevance cosine. Omission uses an empty set.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestMessage(input: MessageSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one message observation when a charter grant allows it.',
+        parameters: [{ name: 'input', description: 'a read-only message observation.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestWebhook(input: WebhookSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one webhook delivery.',
+        parameters: [{ name: 'input', description: 'an authenticated delivery.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestSpace(input: SpaceSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one Space event as an internal signal.',
+        parameters: [{ name: 'input', description: 'a Space change reduced to text.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestA2a(input: A2aSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one A2A task as an untrusted signal.',
+        parameters: [{ name: 'input', description: 'an external task reduced to text.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'signal(id: SignalId): SignalRecord | undefined',
+        description: 'Read one stored signal.',
+        parameters: [{ name: 'id', description: 'signal id.' }],
+        returns: 'the signal, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'signals(): readonly SignalRecord[]',
+        description: 'Read every stored signal.',
+        parameters: [],
+        returns: 'signals ordered by `publishedAt`, then id.',
+      },
+      {
+        signature: 'story(id: StoryId): SignalStory | undefined',
+        description: 'Read one story.',
+        parameters: [{ name: 'id', description: 'story id.' }],
+        returns: 'the story, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'stories(): readonly SignalStory[]',
+        description: 'Read every story.',
+        parameters: [],
+        returns: 'stories ordered by `firstSeen`, then id.',
+      },
+      {
+        signature: 'route(id: StoryId, descriptions?: readonly ScoreDescription[]): Promise<RouteResult>',
+        description: 'Rescore a story and deliver a `signal` trigger to each matching watch duty that has not yet received one for this story.',
+        parameters: [{ name: 'id', description: 'story to route.' }, { name: 'descriptions', description: 'description texts. Omission uses an empty set and a cosine of 0.' }],
+        returns: 'the stored score and the deliveries attempted on this call.',
+      },
+      {
+        signature: 'recover(): Promise<number>',
+        description: 'Prune expired records, attach orphan signals, and retry unfinished duty routes. Signal and story writes commit separately. Orphans are scored with no descriptions; existing stories keep their stored scores during routing recovery. Reserved duties are never retried.',
+        parameters: [],
+        returns: 'how many signals were attached.',
+      },
+      {
+        signature: 'close(): Promise<void>',
+        description: 'Reject later calls. The caller closes the domains after this resolves.',
+        parameters: [],
+        returns: 'when queued work has finished.',
       },
     ],
   },
@@ -8366,7 +8529,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`. A failing step leaves the resident in `offboarding`; call WorkforceService.resumeOffboarding.',
         parameters: [{ name: 'id', description: 'the offboarding proposal.' }, { name: 'approval', description: 'the owner\'s approval, whose `requestId` is the proposal\'s inbox item.' }],
         returns: 'the archived record.',
-        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when the proposal was already executed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingIncomplete when an offboarder fails.'],
+        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when the proposal was already executed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.', 'OffboardingIncomplete when an offboarder fails.'],
       },
       {
         signature: 'resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>',
@@ -9439,6 +9602,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'A2aRole',
     declaration: 'export type A2aRole = \'ROLE_USER\' | \'ROLE_AGENT\';',
+  },
+  {
+    name: 'A2aSignalInput',
+    declaration: 'export interface A2aSignalInput {\n    readonly taskId: string;\n    readonly title: string;\n    readonly body: string;\n    readonly url?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
   },
   {
     name: 'A2aTask',
@@ -10737,6 +10904,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DeliveryState = (typeof DELIVERY_STATES)[number];',
   },
   {
+    name: 'DescriptionKind',
+    declaration: 'export type DescriptionKind = (typeof DESCRIPTION_KINDS)[number];',
+  },
+  {
     name: 'DesktopFeedDetailItem',
     declaration: 'export type DesktopFeedDetailItem = Pick<ParsedFeedItem, \'id\' | \'url\'>;',
   },
@@ -10889,6 +11060,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
   },
   {
+    name: 'DutyDeliveryOptions',
+    declaration: 'export interface DutyDeliveryOptions {\n    readonly deferredRedelivery: \'caller\';\n}',
+  },
+  {
     name: 'DutyId',
     declaration: 'export type DutyId = Branded<\'DutyId\'>;',
   },
@@ -10977,6 +11152,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
   {
+    name: 'EvaluationRoleClass',
+    declaration: 'export type EvaluationRoleClass = (typeof EVALUATION_ROLE_CLASSES)[number];',
+  },
+  {
+    name: 'EvaluationSet',
+    declaration: 'export interface EvaluationSet {\n    readonly roleClass: EvaluationRoleClass;\n    readonly taskIds: readonly string[];\n}',
+  },
+  {
     name: 'EventLogOptions',
     declaration: 'export interface EventLogOptions {\n    exporter: LogExporterOptions;\n    resourceAttributes: Attributes;\n    scope: {\n        name: string;\n        version?: string;\n    };\n    processor: Omit<BatchLogRecordProcessorOptions, \'exporter\'>;\n    onFailure: SessionLogOptions[\'onFailure\'];\n}',
   },
@@ -11063,6 +11246,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FeedSearchResult',
     declaration: 'export type FeedSearchResult = {\n    status: \'ok\';\n    mode: FeedSearchRequest[\'mode\'];\n    items: FeedSearchHit[];\n    truncated: boolean;\n    partial?: true;\n} | {\n    status: \'unavailable\';\n    reason?: \'web-provider\' | \'web-site\';\n} | {\n    status: \'failed\';\n    reason?: \'web-upstream\';\n};',
+  },
+  {
+    name: 'FeedSignalInput',
+    declaration: 'export interface FeedSignalInput {\n    readonly sourceId: string;\n    readonly id: string;\n    readonly title: string;\n    readonly url?: string;\n    readonly publishedAt?: string | number;\n    readonly summary?: string;\n    readonly contentText?: string;\n    readonly trust?: TriggerTrust;\n    readonly entities?: readonly string[];\n}',
   },
   {
     name: 'FeedSource',
@@ -11329,6 +11516,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageVariantId = Branded<\'ImageVariantId\'>;',
   },
   {
+    name: 'ImprovementEffect',
+    declaration: 'export type ImprovementEffect = (typeof IMPROVEMENT_EFFECTS)[number];',
+  },
+  {
     name: 'ImprovementPlan',
     declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n}',
   },
@@ -11395,6 +11586,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InferArgs',
     declaration: 'export type InferArgs<S> = InferProperties<S, [\n]>;',
+  },
+  {
+    name: 'IngestDisposition',
+    declaration: 'export type IngestDisposition = \'created\' | \'clustered\' | \'duplicate\' | \'suppressed\';',
+  },
+  {
+    name: 'IngestResult',
+    declaration: 'export interface IngestResult {\n    readonly signal?: SignalRecord;\n    readonly story: SignalStory;\n    readonly disposition: IngestDisposition;\n    readonly score: StoredScore;\n    readonly routed: readonly RouteReceipt[];\n    readonly routeFailures: readonly RouteFailure[];\n}',
   },
   {
     name: 'InputTrust',
@@ -12117,8 +12316,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MessageRoleMap {\n    system: SystemMessage;\n    developer: DeveloperMessage;\n    user: UserMessage;\n    assistant: AssistantMessage;\n    tool: ToolResultMessage;\n}',
   },
   {
+    name: 'MessageSignalInput',
+    declaration: 'export interface MessageSignalInput {\n    readonly platform: string;\n    readonly accountId: string;\n    readonly conversationId: string;\n    readonly nativeId: string;\n    readonly senderId: string;\n    readonly occurredAt: string;\n    readonly content: string;\n    readonly sourceEventKey: string;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'MessageSourceMap',
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n}',
+  },
+  {
+    name: 'MetricReading',
+    declaration: 'export interface MetricReading {\n    readonly value: number;\n    readonly sample: number;\n}',
+  },
+  {
+    name: 'MetricResult',
+    declaration: 'export interface MetricResult {\n    readonly metric: ScorecardMetric;\n    readonly status: MetricStatus;\n    readonly value?: number | undefined;\n    readonly sample: number;\n    readonly limit: number;\n}',
+  },
+  {
+    name: 'MetricSource',
+    declaration: 'export interface MetricSource {\n    read(residentId: ResidentId, window: ScorecardWindow): Promise<MetricReading>;\n}',
+  },
+  {
+    name: 'MetricStatus',
+    declaration: 'export type MetricStatus = (typeof METRIC_STATUSES)[number];',
   },
   {
     name: 'ModDefinition',
@@ -13405,6 +13624,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
   },
   {
+    name: 'RoleTemplate',
+    declaration: 'export interface RoleTemplate {\n    readonly id: RoleTemplateId;\n    readonly name: string;\n    readonly version: number;\n    readonly presetId: PresetId;\n    readonly persona: string;\n    readonly skills: readonly string[];\n    readonly defaultDuties: readonly DutySpec[];\n    readonly defaultAutonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly defaultBudget: TemplateBudget;\n    readonly evaluationSet: EvaluationSet;\n}',
+  },
+  {
+    name: 'RoleTemplateId',
+    declaration: 'export type RoleTemplateId = Branded<\'RoleTemplateId\'>;',
+  },
+  {
+    name: 'RouteFailure',
+    declaration: 'export interface RouteFailure {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'RouteReceipt',
+    declaration: 'export interface RouteReceipt {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly eventId: string;\n    readonly decision: \'activated\' | \'coalesced\' | \'deferred\' | \'dropped\';\n}',
+  },
+  {
+    name: 'RouteResult',
+    declaration: 'export interface RouteResult {\n    readonly story: SignalStory;\n    readonly score: StoredScore;\n    readonly routed: readonly RouteReceipt[];\n    readonly routeFailures: readonly RouteFailure[];\n}',
+  },
+  {
     name: 'RpcId',
     declaration: 'export type RpcId = Branded<\'rpc-id\'>;',
   },
@@ -13579,6 +13818,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeViolation',
     declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'Scorecard',
+    declaration: 'export interface Scorecard {\n    readonly id: ScorecardId;\n    readonly residentId: ResidentId;\n    readonly periodIndex: number;\n    readonly label: string;\n    readonly window: ScorecardWindow;\n    readonly metrics: readonly MetricResult[];\n    readonly outcome: ReviewOutcome;\n    readonly computedAt: number;\n    readonly applied: boolean;\n    readonly improvement: ImprovementEffect;\n}',
+  },
+  {
+    name: 'ScorecardId',
+    declaration: 'export type ScorecardId = Branded<\'ScorecardId\'>;',
+  },
+  {
+    name: 'ScorecardListener',
+    declaration: 'export type ScorecardListener = (card: Scorecard) => void;',
+  },
+  {
+    name: 'ScorecardMetric',
+    declaration: 'export type ScorecardMetric = (typeof SCORECARD_METRICS)[number];',
+  },
+  {
+    name: 'ScorecardRun',
+    declaration: 'export interface ScorecardRun {\n    readonly window?: ScorecardWindow | undefined;\n    readonly applied: readonly Scorecard[];\n    readonly skipped: readonly {\n        readonly residentId: ResidentId;\n        readonly reason: ScorecardSkipReason;\n    }[];\n    readonly failed: readonly {\n        readonly residentId: ResidentId;\n        readonly error: Error;\n    }[];\n}',
+  },
+  {
+    name: 'ScorecardSkipReason',
+    declaration: 'export type ScorecardSkipReason = \'no-evidence\';',
+  },
+  {
+    name: 'ScorecardWindow',
+    declaration: 'export interface ScorecardWindow {\n    readonly from: number;\n    readonly to: number;\n}',
+  },
+  {
+    name: 'ScoreContext',
+    declaration: 'export interface ScoreContext {\n    readonly descriptions?: readonly ScoreDescription[];\n}',
+  },
+  {
+    name: 'ScoreDescription',
+    declaration: 'export interface ScoreDescription {\n    readonly id: string;\n    readonly kind: DescriptionKind;\n    readonly text: string;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -14285,8 +14560,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
   },
   {
+    name: 'SignalId',
+    declaration: 'export type SignalId = Branded<\'SignalId\'>;',
+  },
+  {
     name: 'SignalKind',
     declaration: 'export type SignalKind = (typeof SIGNAL_KINDS)[number];',
+  },
+  {
+    name: 'SignalRecord',
+    declaration: 'export interface SignalRecord {\n    readonly messageScope?: {\n        readonly accountId: string;\n        readonly conversationId: string;\n    };\n    readonly id: SignalId;\n    readonly source: string;\n    readonly url?: string;\n    readonly title: string;\n    readonly body: string;\n    readonly publishedAt: number;\n    readonly trust: TriggerTrust;\n    readonly dedupeKey: string;\n    readonly entities: readonly string[];\n    readonly embedding: readonly number[];\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'SignalStory',
+    declaration: 'export interface SignalStory {\n    readonly id: StoryId;\n    readonly title: string;\n    readonly signals: readonly SignalId[];\n    readonly firstSeen: number;\n    readonly lastSeen: number;\n    readonly anchorEntities: readonly string[];\n    readonly entities: readonly string[];\n    readonly embedding: readonly number[];\n    readonly embeddingCount: number;\n    readonly overflow: number;\n    readonly trust: TriggerTrust;\n    readonly sources: readonly string[];\n    readonly score: StoredScore;\n    readonly routedDuties: readonly string[];\n}',
   },
   {
     name: 'SignInAttemptId',
@@ -14609,6 +14896,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceSearchValue {\n    readonly hits: {\n        readonly pageId: string;\n        readonly title: string;\n        readonly inTitle: boolean;\n    }[];\n}',
   },
   {
+    name: 'SpaceSignalInput',
+    declaration: 'export interface SpaceSignalInput {\n    readonly spaceId: string;\n    readonly reason: string;\n    readonly title: string;\n    readonly body: string;\n    readonly pageId?: string;\n    readonly eventId?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'SpaceSnapshot',
     declaration: 'export interface SpaceSnapshot {\n    readonly taskOutputs?: readonly TaskOutputView[];\n    readonly projects: readonly ProjectOverview[];\n    readonly structuredPlans: readonly StructuredPlanState[];\n    readonly taskRelations: readonly TaskRelations[];\n    readonly space: SpaceRecord & {\n        readonly id: string;\n    };\n    readonly pages: (PageRecord & {\n        readonly id: string;\n    })[];\n    readonly navigationPageIds?: readonly string[];\n    readonly revisions: (RevisionRecord & {\n        readonly id: string;\n    })[];\n    readonly agents: (AgentRecord & {\n        readonly id: string;\n    })[];\n    readonly comments: (CommentRecord & {\n        readonly id: string;\n    })[];\n    readonly references: ReferenceView[];\n    readonly referenceSources?: readonly ReferenceSourceGroup[];\n    readonly grants: (GrantRecord & {\n        readonly id: string;\n    })[];\n    readonly members: MemberRecord[];\n    readonly progress: TaskProgress;\n    readonly buckets: TaskBuckets;\n    readonly receipts: (ReceiptRecord & {\n        readonly id: string;\n    })[];\n    readonly runs: (RunRecord & {\n        readonly id: string;\n    })[];\n    readonly acceptances: (AcceptanceRecord & {\n        readonly id: string;\n    })[];\n    readonly workSets: (WorkSetRecord & {\n        readonly id: string;\n    })[];\n    readonly citations: (CitationRecord & {\n        readonly id: string;\n    })[];\n    readonly databases: DatabaseRecord[];\n    readonly views: (ViewRecord & {\n        readonly id: string;\n /* …truncated — full shape in source */',
   },
@@ -14755,6 +15046,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StoredImageAttachment',
     declaration: 'export interface StoredImageAttachment {\n    ref: ImageAttachmentRef;\n    data: Uint8Array;\n}',
+  },
+  {
+    name: 'StoredScore',
+    declaration: 'export interface StoredScore {\n    readonly relevance: number;\n    readonly cosine: number;\n    readonly credibility: number;\n    readonly novelty: number;\n    readonly credibilitySource: string;\n    readonly matchedDescriptionIds: readonly string[];\n    readonly scoredAt: number;\n}',
+  },
+  {
+    name: 'StoryId',
+    declaration: 'export type StoryId = Branded<\'StoryId\'>;',
   },
   {
     name: 'StreamChunk',
@@ -15179,6 +15478,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TeamWaitResult',
     declaration: 'export interface TeamWaitResult {\n    readonly timedOut: boolean;\n}',
+  },
+  {
+    name: 'TemplateBudget',
+    declaration: 'export interface TemplateBudget extends BudgetPolicy {\n    readonly dailyCostLimitUsd: number;\n}',
   },
   {
     name: 'TemplateOptions',
@@ -15911,6 +16214,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WebhookSessionRequest',
     declaration: 'export interface WebhookSessionRequest {\n    readonly workspacePath: string;\n    readonly title: string;\n    readonly prompt: string;\n    readonly agentPreset: string;\n    readonly permissionPreset: string;\n    readonly model?: WebhookModelSelection;\n}',
+  },
+  {
+    name: 'WebhookSignalInput',
+    declaration: 'export interface WebhookSignalInput {\n    readonly kind: string;\n    readonly source: string;\n    readonly deliveryId: string;\n    readonly event: JsonValue;\n    readonly receivedAt: number;\n    readonly entities?: readonly string[];\n}',
   },
   {
     name: 'WebhookSourceId',

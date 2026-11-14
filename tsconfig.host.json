@@ -547,6 +547,7 @@
     { "path": "./packages/experimental/workforce" },
     { "path": "./packages/experimental/tool-workforce" },
     { "path": "./packages/experimental/rituals" },
+    { "path": "./packages/experimental/signals" },
     { "path": "./packages/experimental/objectives" },
     { "path": "./packages/experimental/a2a" },
     { "path": "./packages/experimental/resident-profile-controller" },

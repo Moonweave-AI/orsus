@@ -429,6 +429,8 @@
       "@moonweaveai/dsh-experimental-tool-workforce": ["./packages/experimental/tool-workforce/src"],
       "@moonweaveai/dsh-experimental-rituals": ["./packages/experimental/rituals/src"],
       "@moonweaveai/dsh-experimental-rituals/types": ["./packages/experimental/rituals/src/types.ts"],
+      "@moonweaveai/dsh-experimental-signals": ["./packages/experimental/signals/src"],
+      "@moonweaveai/dsh-experimental-signals/types": ["./packages/experimental/signals/src/types.ts"],
       "@moonweaveai/dsh-experimental-objectives": ["./packages/experimental/objectives/src"],
       "@moonweaveai/dsh-experimental-objectives/types": ["./packages/experimental/objectives/src/types.ts"],
       "@moonweaveai/dsh-experimental-a2a": ["./packages/experimental/a2a/src"],

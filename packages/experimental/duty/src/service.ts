@@ -18,7 +18,7 @@ import { evaluateAdmissionCheck } from './admission.ts'
 import { deriveTopicKey, executeAdmission } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import type {
-  AdmissionDecision, DutyLedgerRange, DutyLedgerRecord, DutyService, PauseTarget,
+  AdmissionDecision, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyService, PauseTarget,
   StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
   TriggerEvent, TriggerSource,
 } from './types.ts'
@@ -206,7 +206,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     return Promise.resolve(results.slice(0, limit))
   }
 
-  async deliver(event: TriggerEvent, options?: { readonly deferredRedelivery: 'caller' }): Promise<AdmissionDecision> {
+  async deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision> {
     if (this.closed) {
       return { decision: 'dropped', eventId: event.id, reason: 'triage-noop', message: 'Duty admission is shutting down.' }
     }

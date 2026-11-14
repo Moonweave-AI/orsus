@@ -90,6 +90,7 @@ kind: "package-group"
 | [`workforce`](workforce/README.zh.md) | 常驻成员生命周期状态机、需求单与所有者审批防护 | `ctx.workforce` |
 | [`tool-workforce`](tool-workforce/README.zh.md) | 供模型起草需求单、提议离职并读取劳动力状态的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.workforce` |
 | [`rituals`](rituals/README.zh.md) | 仪式模板与调度：站会、周会、月会、迭代、作战室与复盘 | `ctx.rituals` |
+| [`signals`](signals/README.zh.md) | 信号管道：把信息流、消息、webhook、Space 与 A2A 输入归一成聚类并打分的故事 | `ctx.signals` |
 | [`objectives`](objectives/README.zh.md) | 目标树：北极星、目标与关键结果，关键结果的取值跟随绑定的记录 | `ctx.objectives` |
 | [`a2a`](a2a/README.zh.md) | 基于智能体总线的 A2A v1.0 适配器：Agent Card、SendMessage、GetTask、CancelTask、ListTasks，以及调用外部智能体的客户端 | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
