@@ -139,6 +139,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/experimental/client-ui-space-chat': { kind: 'none', reason: 'The browser page reads channels and bus cards, posts messages, and acts on cards through the Host controller; the chat service owns the model-facing delivery, and this package registers no model-facing input.' },
   'packages/experimental/client-ui-space-views': { kind: 'none', reason: 'The browser slot dispatches saved views to renderers and registers no model-facing input.' },
   'packages/experimental/client-ui-command-palette': { kind: 'none', reason: 'The browser palette navigates pages and Sessions, runs registered commands, and presents search results without contributing model input.' },
+  'packages/experimental/client-ui-knowledge': { kind: 'none', reason: 'The controller retrieves authorized excerpts and stores only citation identities without calling a model.' },
   'packages/experimental/client-ui-claude-code-mods': { kind: 'none', reason: 'The browser draws Host-held mod trees and relays clicks; the mods\' own hooks own any model-visible effect.' },
   'packages/client/shortcuts': { kind: 'none', reason: 'Browser keyboard routing; registers nothing model-facing.' },
   'packages/client/ui-shortcuts': { kind: 'none', reason: 'Read-only browser reference; registers nothing model-facing.' },

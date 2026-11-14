@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-knowledge",
-  "description": "Command-palette knowledge questions with citations the asker can read, saved as a page or a task",
+  "description": "Command-palette knowledge questions with citations the asker can read",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -43,6 +43,7 @@
         "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-locale",
         "@moonweaveai/dsh-client-ui-primitives",
+        "@moonweaveai/dsh-client-ui-space",
         "@moonweaveai/dsh-experimental-client-ui-command-palette"
       ],
       "platform": "web"
@@ -75,6 +76,7 @@
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-client-ui-space": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-command-palette": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",

@@ -195,18 +195,49 @@ describe('browser entry', () => {
         return () => {}
       },
     } as never)
+    let revision = 1
+    const listeners = new Set<() => void>()
+    let lease = new AbortController()
+    let access = { signal: lease.signal, revision }
+    const replacement = (): void => {
+      access = { signal: lease.signal, revision: ++revision }
+      for (const listener of listeners) listener()
+    }
+    ctx.provide('uiSpaceMemberAccess', {
+      getSnapshot: () => access,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    })
     const unmount = vi.fn(async () => {})
     const mount = vi.fn(async () => unmount)
     ctx.provide('remote', { knowledgePage: remote, $mount: mount } as never)
     const fiber = ctx.plugin({ name: 'knowledge-client-test', apply })
     await fiber.await()
-    expect(inject).toEqual(['locale', 'commandPalette', 'remote'])
+    expect(inject).toEqual(['locale', 'commandPalette', 'remote', 'uiSpaceMemberAccess'])
     expect(mount).toHaveBeenCalledOnce()
     expect(registered[0]).toMatchObject({ id: 'knowledge-question', prefix: '@' })
     const view = registered[0]?.render({ text: 'billing', close: () => {} })
     render(view)
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
     expect(await screen.findByText('billing excerpt')).toBeTruthy()
+    act(() => { replacement() })
+    expect(screen.queryByText('billing excerpt')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    expect(await screen.findByText('billing excerpt')).toBeTruthy()
+    remote.ask = vi.fn(() => new Promise(() => {}))
+    act(() => { replacement() })
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    const pending = vi.mocked(remote.ask).mock.calls[0]?.[1]
+    act(() => { lease.abort(); replacement() })
+    expect(pending?.aborted).toBe(true)
+    expect(screen.queryByText('billing excerpt')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toMatch(/sign in/i)
+    act(() => { lease = new AbortController(); replacement() })
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeTruthy()
     await fiber.dispose()
     expect(unmount).toHaveBeenCalledOnce()
   })

@@ -2427,6 +2427,34 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'knowledgePage',
+    summary: 'Remote `knowledgePage` controller.',
+    description: 'Remote `knowledgePage` controller.',
+    methods: [
+      {
+        signature: '@Remote async ask(request: KnowledgeAskRequest, signal: AbortSignal): Promise<KnowledgeAnswer>',
+        description: 'Answer from pages, Sessions, and facts the caller can read now.',
+        parameters: [{ name: 'request', description: 'a single `question` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'the thread id, trimmed question, joined excerpts, and citations.',
+        throws: ['RemoteError when the caller is unsigned, the question is malformed, or no safe assistant is available.'],
+      },
+      {
+        signature: '@Remote saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>',
+        description: 'Validate the thread for a private content page.',
+        parameters: [{ name: 'request', description: 'a single `threadId` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'the new page id.',
+        throws: ['RemoteError when authentication fails, the thread is inaccessible, or private creation is unavailable.'],
+      },
+      {
+        signature: '@Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>',
+        description: 'Validate the thread for a private draft task.',
+        parameters: [{ name: 'request', description: 'a single `threadId` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'the new page id.',
+        throws: ['RemoteError when authentication fails, the thread is inaccessible, or private creation is unavailable.'],
+      },
+    ],
+  },
+  {
     key: 'llm',
     summary: 'The abstract `llm` service: an adapter registry plus a streaming model-call API, interceptable via the `llm/stream` waterfall.',
     description: 'The abstract `llm` service: an adapter registry plus a streaming model-call API, interceptable via the `llm/stream` waterfall.',
@@ -11947,6 +11975,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'KeyResultView',
     declaration: 'export interface KeyResultView extends KeyResult {\n    readonly progress: number;\n}',
+  },
+  {
+    name: 'KnowledgeAskRequest',
+    declaration: 'export interface KnowledgeAskRequest {\n    readonly question: string;\n}',
+  },
+  {
+    name: 'KnowledgeThreadRequest',
+    declaration: 'export interface KnowledgeThreadRequest {\n    readonly threadId: string;\n}',
+  },
+  {
+    name: 'KnowledgeWriteResult',
+    declaration: 'export interface KnowledgeWriteResult {\n    readonly pageId: string;\n}',
   },
   {
     name: 'KpiBinding',

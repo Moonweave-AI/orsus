@@ -93,6 +93,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   fileReferences: 'session-reference.md',
   fs: 'filesystem.md',
   goals: 'goal.md',
+  knowledgePage: 'resident.md',
   schedule: 'schedule.md',
   scheduleDispatch: 'schedule.md',
   inspector: 'extensions.md',
@@ -217,6 +218,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   appleNewsCachedChannelProvider: 'Host-injected provider without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-cache-provider.ts own its protocol',
   appleNewsCachedFollowingProvider: 'Host-injected provider alias without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-following-cache-provider.ts own its protocol',
   appleNewsEditorialCacheProvider: 'Host-injected provider without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-editorial-cache-provider.ts own its protocol',
+  uiSpaceMemberAccess: 'Client projection of the active member lease and access notifications owned by packages/client/ui-space/README.md',
   knowledgeQuestions: 'Host question provider without a catalog Service Definition; packages/experimental/resident/README.md and packages/experimental/resident/src/templates/knowledge-provider.ts own its protocol',
   messageRuntime: 'internal Host capture runtime documented in packages/experimental/messages/README.md',
   invocation: 'not a service: per-call accessor (RemoteInvocation | undefined) the Gateway derives for each Remote call — packages/api/gateway/README.md owns the contract',
@@ -1355,6 +1357,10 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  KnowledgeAnswer: 'knowledge answer fields are owned by packages/experimental/client-ui-knowledge/README.md',
+  KnowledgeAskRequest: 'knowledge ask request fields are owned by packages/experimental/client-ui-knowledge/README.md',
+  KnowledgeThreadRequest: 'knowledge thread request fields are owned by packages/experimental/client-ui-knowledge/README.md',
+  KnowledgeWriteResult: 'knowledge write results are owned by packages/experimental/client-ui-knowledge/README.md',
   AutonomyCapRecord: 'autonomy cap records are owned by packages/experimental/autonomy/README.md',
   AutonomyCapReceipt: 'autonomy cap receipts are owned by packages/experimental/autonomy/README.md',
   LowerAutonomyRequest: 'lower-autonomy request fields are owned by packages/experimental/autonomy/README.md',

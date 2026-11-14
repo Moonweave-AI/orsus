@@ -34,7 +34,7 @@ dsh plugin --profile web add @moonweaveai/dsh-experimental-org-profile
 dsh --profile web
 ```
 
-profile 必须已包含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，它们提供存储、agent 预设注册表、Space 和 Connection。`dsh plugin --profile web remove @moonweaveai/dsh-experimental-org-profile` 会把本层从 profile 的有序 bundle 列表中移除。
+profile 必须已包含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，它们提供存储、agent 预设注册表、Space 和 Connection。`dsh plugin --profile web remove @moonweaveai/dsh-experimental-org-profile` 会把本层从 profile 的有序 bundle 列表中移除。以已验证的 Space 成员身份打开命令面板，输入 `@` 即可向已配置的知识助手提问。
 
 ### 获得的功能
 
@@ -47,6 +47,8 @@ profile 必须已包含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`�
 | `tool-resident` | [`tool-resident`](../tool-resident/README.zh.md) | 章程读取与提议工具。 |
 | `space-peer-auth` | [`space-peer-auth`](../space-peer-auth/README.zh.md) | 把档案调用绑定到人类 Space 登录。 |
 | `resident-profile-controller` | [`resident-profile-controller`](../resident-profile-controller/README.zh.md) | 提供档案、事实、修正和章程草稿的 `residentProfile` Remote RPC。 |
+| `command-palette` | [`command-palette`](../client-ui-command-palette/README.zh.md) | 全局命令面板。 |
+| `client-ui-knowledge` | [`client-ui-knowledge`](../client-ui-knowledge/README.zh.md) | 使用已授权来源回答已验证 Space 成员的问题。 |
 
 可通过针对配置行 id 的用户 patch 覆盖任意值。超出包已校验 `Config` 的值会在该行加载时失败。
 
@@ -58,7 +60,7 @@ profile 必须已包含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`�
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。它在 `dsh-base` 之后应用，添加上表所列的插件。`space-peer-auth` 和 `resident-profile-controller` 等待 Space 与 Connection。缺少这些服务的 profile（如 `headless`）会在启动时报告这两个插件处于等待状态，并在没有面向成员的档案的情况下运行。常驻线程通过 profile 的 agent 预设注册表创建 Agent，因此章程的 `presetId` 必须是已注册的预设。
+本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。它在 `dsh-base` 之后应用，添加上表所列的插件。`space-peer-auth`、`resident-profile-controller` 和 `client-ui-knowledge` 等待 Web 服务。仅加载 `headless` 时，这三个插件会在启动时报告等待状态。常驻线程通过 profile 的 agent 预设注册表创建 Agent，因此章程的 `presetId` 必须是已注册的预设。
 
 | 文件 | 作用 |
 |---|---|

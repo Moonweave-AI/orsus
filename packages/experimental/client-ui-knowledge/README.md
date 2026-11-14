@@ -25,7 +25,7 @@ The knowledge page answers a question from the command palette with excerpts the
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host plugin beside residents, the Space registry, space-peer-auth, session query, memory, and StorageDomain. Mount the Client entry with the command palette, locale, UI primitives, and the generated Remote loader. In the palette, start a question with `@` and select Ask. The Host requires a verified Space member peer for `knowledgePage/ask`.
+Mount the Host plugin beside residents, the Space registry, space-peer-auth, session query, memory, and StorageDomain. Mount the Client entry with the command palette, locale, UI primitives, and the generated Remote loader. In the palette, start a question with `@` and select Ask. The Host requires a verified Space member peer for `knowledgePage/ask`. Existing answers leave the panel when the Space reports an access change or the active member lease ends.
 
 An answer uses the one active `knowledge-assistant` resident in the asker's Space whose scopes are read-only and whose autonomy stays at L0 or L1. Page hits stay inside that charter, ordinary navigation, and `assertPageAction` read. Session hits stay inside `sessionBindings` for the asker's Space. A fact must be current, have at least internal trust, and cite a source Session in that same set.
 

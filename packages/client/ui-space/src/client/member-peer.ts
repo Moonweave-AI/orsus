@@ -23,3 +23,23 @@ export interface SpaceMemberPeerBinding {
    */
   bind(token: string, signal: AbortSignal): Promise<SpaceMemberPeerLease>
 }
+
+/** Active member authorization for browser surfaces that retain protected content. */
+export interface SpaceMemberAccess {
+  /** Current member lease, absent without a verified sign-in. */
+  readonly signal: AbortSignal | undefined
+  /** Changes whenever the lease or source access changes. */
+  readonly revision: number
+}
+
+/** Observable authorization for the active Space. */
+export interface UiSpaceMemberAccess {
+  /** @returns the current immutable access state. */
+  getSnapshot(): SpaceMemberAccess
+  /**
+   * Observe changes in member identity or source access.
+   * @param listener - notified after replacing the current state.
+   * @returns a disposer for the observer.
+   */
+  subscribe(listener: () => void): () => void
+}

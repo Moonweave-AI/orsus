@@ -55,6 +55,43 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxknowledgepage--knowledgecontroller"></a>
+
+### `ctx.knowledgePage` — `KnowledgeController`
+
+Remote `knowledgePage` controller.
+
+```ts cordis-catalog
+/**
+ * Answer from pages, Sessions, and facts the caller can read now.
+ * @param request - a single `question` field.
+ * @param signal - cancellation for this call.
+ * @returns the thread id, trimmed question, joined excerpts, and citations.
+ * @throws RemoteError when the caller is unsigned, the question is malformed, or no safe assistant is available.
+ */
+@Remote async ask(request: KnowledgeAskRequest, signal: AbortSignal): Promise<KnowledgeAnswer>
+
+/**
+ * Validate the thread for a private content page.
+ * @param request - a single `threadId` field.
+ * @param signal - cancellation for this call.
+ * @returns the new page id.
+ * @throws RemoteError when authentication fails, the thread is inaccessible, or private creation is unavailable.
+ */
+@Remote saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
+
+/**
+ * Validate the thread for a private draft task.
+ * @param request - a single `threadId` field.
+ * @param signal - cancellation for this call.
+ * @returns the new page id.
+ * @throws RemoteError when authentication fails, the thread is inaccessible, or private creation is unavailable.
+ */
+@Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
+```
+
+Source: [`packages/experimental/client-ui-knowledge/src/controller.ts`](../../packages/experimental/client-ui-knowledge/src/controller.ts)
+
 <a id="ctxresidentbindings--residentbindingservice"></a>
 
 ### `ctx.residentBindings` — `ResidentBindingService`

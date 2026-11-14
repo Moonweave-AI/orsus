@@ -1,6 +1,7 @@
 /** A global search projection follows the same Space member and page access as the Store. */
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSpaceMemberAccess } from '../src/client/member-access.ts'
 import { createSpacePaletteSearch } from '../src/client/palette-search.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
@@ -184,4 +185,30 @@ it('keeps the Host rank order of body hits instead of the page tree order', asyn
   await store.refresh()
   await store.login('Reader', 'palette-fixture-password')
   expect((await source.search('ranked', new AbortController().signal)).map(row => row.title)).toEqual(['Beta page', 'Alpha page'])
+})
+
+it('withdraws the member access projection on a Host permission notification and lease end', async () => {
+  const host = await api()
+  onTestFinished(host.dispose)
+  const space = await host.space.createSpace('Member access')
+  const member = await host.space.inviteMember(space.id, 'owner', 'Reader', 'member', 'lease-fixture-password')
+  const lease = new AbortController()
+  const store = new SpaceScreenStore(host.api, {
+    binding: () => ({ bind: async () => ({ signal: lease.signal, search: async () => new Set() }) }),
+    bindingFailureMessage: () => 'Sign in again',
+  })
+  const access = createSpaceMemberAccess(store)
+  onTestFinished(access.dispose)
+  await store.refresh()
+  expect(access.getSnapshot()).toEqual({ signal: undefined, revision: 0 })
+  await store.login('Reader', 'lease-fixture-password')
+  const current = access.getSnapshot()
+  expect(current.signal).toBe(lease.signal)
+  const stop = host.ctx.on('space/changed', ({ reason }) => { store.invalidateReferenceAccess(reason) })
+  onTestFinished(stop)
+  await host.space.removeMember(space.id, 'owner', member.principalId)
+  expect(access.getSnapshot()).toEqual({ signal: lease.signal, revision: current.revision + 1 })
+  lease.abort()
+  expect(access.getSnapshot().signal).toBeUndefined()
+  expect(access.getSnapshot().revision).toBeGreaterThan(current.revision + 1)
 })

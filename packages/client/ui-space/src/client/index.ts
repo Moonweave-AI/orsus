@@ -35,7 +35,8 @@ import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './Spa
 import { en, zh, type SpaceKey } from './locales.ts'
 import { SpaceScreenStore } from './store.ts'
 import { createSpacePaletteSearch, type UiSpaceSearch } from './palette-search.ts'
-import type { SpaceMemberPeerBinding } from './member-peer.ts'
+import type { SpaceMemberPeerBinding, UiSpaceMemberAccess } from './member-peer.ts'
+import { createSpaceMemberAccess } from './member-access.ts'
 import { createSpaceActions } from './space-actions.ts'
 import type { InjectFace } from '@moonweaveai/dsh-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
@@ -59,6 +60,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Authorized page titles in the active Space. */
     uiSpaceSearch: UiSpaceSearch
+    /** Current verified member access for protected Client content. */
+    uiSpaceMemberAccess: UiSpaceMemberAccess
     /** Optional connection exchange for Space sign-in. */
     spaceMemberPeerBinding: SpaceMemberPeerBinding
   }
@@ -91,6 +94,11 @@ export function apply(ctx: ClientContext): void {
     bindingFailureMessage: () => t('member.peerBindingFailed'),
   })
   ctx.effect(() => () => { store.clearMemberSignIn() }, 'ui-space: Space sign-in')
+  ctx.effect(() => {
+    const access = createSpaceMemberAccess(store)
+    const unprovide = ctx.provide('uiSpaceMemberAccess', access)
+    return () => { access.dispose(); unprovide() }
+  }, 'ui-space: member access')
   const openPage = (pageId: string): void => {
     store.navigate('page')
     void store.selectPage(pageId)

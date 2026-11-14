@@ -54,9 +54,10 @@ it('starts a headless profile with the bundle and persists both resident approva
     expect(stdout).toContain('ORG_PROFILE_OK')
     // Headless has no Space or Connection, so only the Web-facing rows report pending services.
     expect(stderr.trim().split('\n')).toEqual([
-      'dsh: warning: 2 entries did not activate',
+      'dsh: warning: 3 entries did not activate',
       'space-peer-auth (@moonweaveai/dsh-experimental-space-peer-auth): pending (waiting for services: connection, spaceRegistry)',
       'resident-profile-controller (@moonweaveai/dsh-experimental-resident-profile-controller): pending (waiting for service: spaceRegistry)',
+      'client-ui-knowledge (@moonweaveai/dsh-experimental-client-ui-knowledge): pending (waiting for services: spaceRegistry, verifiedSpaceMember)',
     ])
     const created = JSON.parse(await readFile(join(cwd, 'resident-agent.json'), 'utf8')) as {
       resident: string

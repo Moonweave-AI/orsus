@@ -1,5 +1,6 @@
 /** Types for the global command palette. */
 
+import type { ReactNode } from 'react'
 import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 
@@ -44,6 +45,45 @@ export interface PaletteRow extends PaletteItem {
 /** Synchronous item provider evaluated on every read, so contributions can track live state. */
 export type PaletteItemProvider = () => readonly PaletteItem[]
 
+/** Arguments passed when a mode paints inside the open palette. */
+export interface PaletteModeView {
+  /** Text after the mode prefix, with surrounding whitespace removed. */
+  readonly text: string
+  /** Close the palette. */
+  readonly close: () => void
+}
+
+/**
+ * One prefix that replaces the row list with a caller-rendered view.
+ * The prefix is one character and is not `#`, `+`, `>`, `?`, or whitespace.
+ */
+export interface PaletteMode {
+  /** Identity; a later registration with the same id replaces the earlier mode. */
+  readonly id: string
+  /** Single leading character that activates the mode. */
+  readonly prefix: string
+  /**
+   * Paint the mode under the search field.
+   * @param view - the current text and the palette close action.
+   * @returns the view to mount.
+   */
+  render(view: PaletteModeView): ReactNode
+}
+
+/** Active mode copied into the palette snapshot. */
+export interface PaletteModeState {
+  /** Registration id. */
+  readonly id: string
+  /** Text after the prefix, with surrounding whitespace removed. */
+  readonly text: string
+  /**
+   * Paint the mode under the search field.
+   * @param view - the current text and the palette close action.
+   * @returns the view to mount.
+   */
+  render(view: PaletteModeView): ReactNode
+}
+
 /** Asynchronous search source queried while the user types. */
 export interface PaletteSearchSource {
   /**
@@ -70,6 +110,8 @@ export interface CommandPaletteState {
   readonly failedSources: number
   /** Whether the last selected item failed to run. */
   readonly runFailed: boolean
+  /** Prefix mode for the current query, or null when the row list is showing. */
+  readonly mode: PaletteModeState | null
 }
 
 /** Render-ready palette snapshot. */

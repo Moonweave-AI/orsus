@@ -1,17 +1,19 @@
 /** Browser entry: the `@` question mode in the command palette. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createElement } from 'react'
+import { createElement, useSyncExternalStore } from 'react'
+import type { ReactElement } from 'react'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import remote from '@moonweaveai/dsh-experimental-client-ui-knowledge/remote'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-command-palette/client'
-import { QuestionMode } from './QuestionMode.tsx'
+import { QuestionMode, type KnowledgeTranslate } from './QuestionMode.tsx'
 import { en, NS, zh } from './locales.ts'
 import './port.ts'
 
 /** Locale, the command palette, and the knowledge Remote port. */
-export const inject = ['locale', 'commandPalette', 'remote']
+export const inject = ['locale', 'commandPalette', 'remote', 'uiSpaceMemberAccess']
 
 /**
  * Register the knowledge dictionaries and the `@` palette mode.
@@ -25,6 +27,18 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => ctx.commandPalette.registerMode({
     id: 'knowledge-question',
     prefix: '@',
-    render: ({ text }) => createElement(QuestionMode, { text, port: ctx.remote.knowledgePage, t }),
+    render: ({ text }) => createElement(AuthorizedQuestionMode, { text, ctx, t }),
   }), 'client-ui-knowledge: question mode')
+}
+
+function AuthorizedQuestionMode({ text, ctx, t }: {
+  readonly text: string
+  readonly ctx: Context
+  readonly t: KnowledgeTranslate
+}): ReactElement {
+  const access = useSyncExternalStore(ctx.uiSpaceMemberAccess.subscribe, ctx.uiSpaceMemberAccess.getSnapshot)
+  if (access.signal === undefined || access.signal.aborted) {
+    return createElement('p', { role: 'status' }, t('error.unauthenticated'))
+  }
+  return createElement(QuestionMode, { key: access.revision, text, port: ctx.remote.knowledgePage, t })
 }

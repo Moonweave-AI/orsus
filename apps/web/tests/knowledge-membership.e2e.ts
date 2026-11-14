@@ -1,0 +1,62 @@
+/** The optional organization Web layer answers questions only for its bound Space member. */
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import { expect, it, onTestFinished } from 'vitest'
+import { knowledgeAssistantCharter } from '@moonweaveai/dsh-experimental-resident'
+import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
+import { newEnglishPage } from './support.ts'
+
+const orgProfile = new URL('../../../packages/experimental/org-profile/', import.meta.url)
+const password = 'knowledge-browser-fixture-password'
+const excerpt = 'Browser evidence for the release readiness question.'
+
+it.skipIf(webSnapshotMode() === 'record')('removes an open retrieved answer when the Host revokes membership', async () => {
+  const host = await launchWebScaffold({
+    extraOverlayPath: fileURLToPath(new URL('cordis.patch.yml', orgProfile)),
+    extraInstallAnchors: [fileURLToPath(new URL('package.json', orgProfile))],
+  })
+  onTestFinished(host.close)
+  const space = await host.ctx.spaceRegistry.createSpace('Knowledge browser evidence')
+  const member = await host.ctx.spaceRegistry.inviteMember(space.id, 'owner', 'Knowledge Reader', 'member', password)
+  const evidence = await host.ctx.spaceRegistry.createPage({
+    spaceId: space.id, title: 'Release readiness', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: excerpt,
+  })
+  const persona = await host.ctx.spaceRegistry.createPage({
+    spaceId: space.id, title: 'Knowledge assistant', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain',
+  })
+  const disposeResolver = host.ctx.residents.registerCharterResolver({
+    hasPreset: () => true, hasSkill: () => true, hasScope: () => true, hasHuman: () => true, verifyApproval: () => 'accepted',
+  })
+  onTestFinished(disposeResolver)
+  await host.ctx.residents.provision({
+    name: 'Knowledge Assistant',
+    charter: knowledgeAssistantCharter({
+      presetId: 'default', personaPage: { spaceId: space.id, pageId: persona.page.id },
+      pages: [{ kind: 'space-page', id: evidence.page.id }],
+    }),
+  }, { kind: 'human', principal: 'owner', at: new Date(), requestId: 'browser-knowledge-charter' })
+
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const page = await newEnglishPage(browser)
+  await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
+  await page.getByRole('navigation', { name: 'Workspace navigation', exact: true })
+    .getByRole('button', { name: 'Page menu', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Knowledge browser evidence', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Workspace navigation', exact: true })
+    .getByRole('button', { name: 'Page menu', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Members', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Member name', exact: true }).fill('Knowledge Reader')
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByText('Signed in as Knowledge Reader', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Search sessions', exact: true }).click()
+  const palette = page.getByRole('dialog', { name: 'Command palette', exact: true })
+  await palette.getByRole('combobox').fill('@release readiness')
+  await palette.getByRole('button', { name: 'Ask', exact: true }).click()
+  await palette.getByText(excerpt, { exact: true }).waitFor()
+  expect(await palette.getByRole('list').count()).toBe(1)
+  await host.ctx.spaceRegistry.removeMember(space.id, 'owner', member.principalId)
+  await palette.getByText(excerpt, { exact: true }).waitFor({ state: 'detached' })
+  expect(await palette.getByRole('list').count()).toBe(0)
+}, 120_000)

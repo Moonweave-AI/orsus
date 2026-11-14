@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将 Host 插件与常驻智能体、Space 注册表、space-peer-auth、Session 查询、记忆和 StorageDomain 一起挂载。将 Client 入口与命令面板、locale、UI 原语和生成的 Remote 加载器一起挂载。在面板中以 `@` 开始提问并选择提问。`knowledgePage/ask` 需要已验证的 Space 成员 Peer。
+将 Host 插件与常驻智能体、Space 注册表、space-peer-auth、Session 查询、记忆和 StorageDomain 一起挂载。将 Client 入口与命令面板、locale、UI 原语和生成的 Remote 加载器一起挂载。在面板中以 `@` 开始提问并选择提问。`knowledgePage/ask` 需要已验证的 Space 成员 Peer。 Space 报告访问权限变化或当前成员连接租约结束时，面板会移除现有答案。
 
 回答使用提问者所在空间中唯一处于活动状态的 `knowledge-assistant` 常驻智能体，其范围只读，自主级别保持在 L0 或 L1。页面命中停留在该章程、普通导航和 `assertPageAction` 读取之内。Session 命中停留在提问者该空间的 `sessionBindings` 之内。事实须在当前有效、至少达到内部信任级别，且来源 Session 属于同一集合。
 

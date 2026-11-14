@@ -2110,6 +2110,14 @@ export class SpaceScreenStore {
     return await this.memberPeerLease?.search(query, signal) ?? new Set()
   }
 
+  /**
+   * Read the active verified member lease.
+   * @returns the lease lifetime while the signed-in member is bound.
+   */
+  memberPeerSignal(): AbortSignal | undefined {
+    return this.memberPeerLease?.signal
+  }
+
   /** Withdraw pending sign-in and clear any member selected through a bound connection. */
   clearMemberSignIn(): void {
     const previous = this.memberSignIn
@@ -3692,4 +3700,5 @@ export class SpaceScreenStore {
 }
 
 /** Plain commands injected into the space presentation. */
-export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'>
+export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
+  | 'memberPeerSignal'>

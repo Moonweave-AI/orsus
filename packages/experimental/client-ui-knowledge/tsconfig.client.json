@@ -27,6 +27,9 @@
       "path": "../../client/ui-slots"
     },
     {
+      "path": "../../client/ui-space"
+    },
+    {
       "path": "../../typert/protocol"
     },
     {
