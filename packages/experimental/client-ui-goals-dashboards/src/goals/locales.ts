@@ -1,0 +1,81 @@
+/** Typed English and Chinese Goals copy. */
+
+/** Goals locale namespace. */
+export const NS = 'goals'
+
+/** Chinese dictionary and key source. */
+export const zh = {
+  'panel': '目标',
+  'pluginSummary': '查看目标树、关键结果进度和数值历史。',
+  'loading': '正在加载目标',
+  'refresh': '刷新',
+  'retry': '重试',
+  'empty': '还没有目标',
+  'noResults': '还没有关键结果',
+  'error.generic': '无法加载目标，请重试',
+  'error.unauthenticated': '请先以空间成员身份登录',
+  'error.forbidden': '此空间无法查看这些目标，请切换到配置的空间',
+  'owner.human': '成员 {id}',
+  'owner.agent': '常驻智能体 {id}',
+  'owner.circle': '圈子 {id}',
+  'state.draft': '草稿',
+  'state.active': '进行中',
+  'state.achieved': '已达成',
+  'state.dropped': '已放弃',
+  'target.number': '数值',
+  'target.currency': '金额',
+  'target.boolean': '是否完成',
+  'target.task-rate': '任务完成率',
+  'value.number': '{current} / {goal} {unit}',
+  'value.currency': '{current} / {goal} {currency}',
+  'value.true': '已完成',
+  'value.false': '未完成',
+  'value.rate': '{percent}%',
+  'progress': '{percent}%',
+  'measurement.no-data': '暂无数据',
+  'measurement.source-missing': '数据源不可用，显示上次值',
+  'history': '{title} 的数值历史',
+  'history.empty': '暂无数值历史',
+  'history.sample': '{at}：{value}（{state}）',
+  'measurement.ok': '已记录',
+} satisfies Record<string, string>
+
+/** Goals dictionary keys. */
+export type GoalsKey = keyof typeof zh
+
+/** English dictionary checked against Chinese keys. */
+export const en = {
+  'panel': 'Goals',
+  'pluginSummary': 'View the objective tree, key result progress, and value history.',
+  'loading': 'Loading goals',
+  'refresh': 'Refresh',
+  'retry': 'Retry',
+  'empty': 'No objectives yet.',
+  'noResults': 'No key results yet.',
+  'error.generic': 'Could not load goals. Try again.',
+  'error.unauthenticated': 'Sign in as a Space member first.',
+  'error.forbidden': 'This Space cannot read these goals. Switch to the configured Space.',
+  'owner.human': 'Member {id}',
+  'owner.agent': 'Resident {id}',
+  'owner.circle': 'Circle {id}',
+  'state.draft': 'Draft',
+  'state.active': 'Active',
+  'state.achieved': 'Achieved',
+  'state.dropped': 'Dropped',
+  'target.number': 'Number',
+  'target.currency': 'Currency',
+  'target.boolean': 'Completion',
+  'target.task-rate': 'Task completion rate',
+  'value.number': '{current} / {goal} {unit}',
+  'value.currency': '{current} / {goal} {currency}',
+  'value.true': 'Complete',
+  'value.false': 'Incomplete',
+  'value.rate': '{percent}%',
+  'progress': '{percent}%',
+  'measurement.no-data': 'No data yet',
+  'measurement.source-missing': 'Source unavailable; showing the last value',
+  'history': 'Value history for {title}',
+  'history.empty': 'No value history yet.',
+  'history.sample': '{at}: {value} ({state})',
+  'measurement.ok': 'Recorded',
+} satisfies Record<GoalsKey, string>
