@@ -21,6 +21,7 @@ import type { MemberRef } from '@moonweaveai/dsh-experimental-org'
 import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { OrgService } from '@moonweaveai/dsh-experimental-org'
 import { RequisitionId, type ApprovalRef, type WorkforceRecord } from '../src/types.ts'
+import { approval as charterApproval, boot as bootResident, charterDraft, makeRoot } from '../../resident/tests/harness.ts'
 import { approvedRequisition, ownerApproves, owner, setup } from './harness.ts'
 
 const roots: string[] = []
@@ -229,6 +230,56 @@ describe('durable offboarding orchestration', () => {
     expect(h.residents.reactivate).toHaveBeenCalledWith(resident, { approvedBy: approved, reason: 'approved workforce rehire' })
     expect(h.host.freezeAndDrain).toHaveBeenCalledWith(resident, approval.requestId)
     expect(h.host.unfreeze).toHaveBeenCalledWith(resident, approval.requestId, approved)
+  })
+
+  it('preserves the generic pause from a v2 offboarding when rehire removes its own fence', async () => {
+    const root = await makeRoot()
+    const previousApproval = { ...charterApproval, at: charterApproval.at.getTime(), requestId: approval.requestId }
+    await writeFile(join(root, 'resident.json'), JSON.stringify({
+      unit: { name: 'resident', version: 2 },
+      tables: {
+        residents: {
+          [resident]: { id: resident, name: 'Worker', state: 'archived', charterRevision: 1,
+            createdAt: 0, archivedAt: previousApproval.at, archivedBy: previousApproval },
+        },
+        charter_revisions: {
+          [`${resident}:1`]: { state: 'applied', residentId: resident, revision: 1,
+            charter: { ...charterDraft(), residentId: resident, revision: 1 }, createdAt: 0, approvedBy: previousApproval },
+        },
+        admission_freezes: { [resident]: 'approved workforce offboarding' },
+      },
+    }))
+    const { ctx } = await bootResident(root)
+    const h = await fixture()
+    const rehire = { ...charterApproval, requestId: 'rehire-after-v2-offboarding' }
+    const archived: WorkforceRecord = { ...h.current.record, state: 'archived', history: [...h.current.record.history, {
+      kind: 'transition', seq: 2, from: 'offboarding', to: 'archived', by: { kind: 'system' }, at: 1500,
+    }] }
+    const transition = {
+      kind: 'transition', seq: 3, from: 'archived', to: 'assembly',
+      by: { kind: 'human', principal: rehire.principal }, at: 2000, approvalRequestId: rehire.requestId,
+    } as const
+    h.current.record = { ...archived, state: 'assembly', history: [...archived.history, transition] }
+    const controls = ctx.residentControls
+    const provider = new WorkforceOffboarding(h.domain, {
+      ...h.options,
+      residents: ctx.residents,
+      host: {
+        ...h.host,
+        freezeAndDrain: (id, owner) => controls.fenceOffboarding(id, owner),
+        unfreeze: async (id, owner, approved) => {
+          await controls.verifyEditor(id, approved)
+          await controls.releaseOffboardingFence(id, owner)
+        },
+      },
+    })
+
+    expect(ctx.residents.get(resident)?.state).toBe('archived')
+    await provider.reassemble(h.current.record, rehire)
+    expect(ctx.residents.get(resident)?.state).toBe('probation')
+    expect(controls.isResidentFrozen(resident)).toBe(true)
+    await controls.releaseResident(resident, rehire)
+    expect(controls.isResidentFrozen(resident)).toBe(false)
   })
 
   it('uses the rehire approval as the fence owner for a resident archived directly from probation', async () => {
