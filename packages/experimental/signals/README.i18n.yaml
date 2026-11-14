@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/signals/README.md
+/:
+  en: c321fcea5fb9d8ce
+  zh: f6c64a4c70a73338
+/moonweaveai-dsh-experimental-signals:
+  en: a5c058f0e5b40b95
+  zh: 1daf39d73f118d0c
+/moonweaveai-dsh-experimental-signals/summary:
+  en: a296f11c73b2ff94
+  zh: 2714f5027d14ea8c
+/moonweaveai-dsh-experimental-signals/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-signals/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-signals/use-this-package/when-to-choose-it:
+  en: 53c8c82a0c49b7fe
+  zh: e035e03843b3ba1a
+/moonweaveai-dsh-experimental-signals/use-this-package/minimal-configuration:
+  en: 6d2cb7f45164f81e
+  zh: 9e16e2e122146b14
+/moonweaveai-dsh-experimental-signals/use-this-package/using-the-service:
+  en: f461216e5bc098d5
+  zh: ba81f4ea5e1222c8
+/moonweaveai-dsh-experimental-signals/understand-the-implementation:
+  en: 16822132b6ac3f14
+  zh: 12ce0f0177daeb2d
+/moonweaveai-dsh-experimental-signals/further-exploration:
+  en: d77d6c02ad5084f4
+  zh: 5d86073c61f63222
+/moonweaveai-dsh-experimental-signals/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-signals/model-experience/signal-brief:
+  en: fdc8605295ac2cf7
+  zh: 30607b8aae095241
+/moonweaveai-dsh-experimental-signals/model-experience/signal-brief/what-the-model-sees:
+  en: 6ec3883ba92bd45f
+  zh: 209d4023f4fe9a81
+/moonweaveai-dsh-experimental-signals/model-experience/signal-brief/token-effect:
+  en: e3266c67dfba2e6e
+  zh: eda4d89846ccde5f
+/moonweaveai-dsh-experimental-signals/model-experience/signal-brief/kv-cache-effect:
+  en: 8a4636c74f0c5ccd
+  zh: e5374d832259eca4
+/moonweaveai-dsh-experimental-signals/known-limitations-and-deferred-work:
+  en: 11c9434e2c414e25
+  zh: 48442a07cd24a70c
+/moonweaveai-dsh-experimental-signals/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

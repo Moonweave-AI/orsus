@@ -93,6 +93,7 @@ export async function boot(options: {
     setTriageHandler: () => undefined,
   }
   const residents: ResidentService = {
+    validateCharter: async () => undefined,
     provision: vi.fn<ResidentService['provision']>(),
     get: id => known.has(id) ? { id, name: `Name ${id}` } as ResidentView : undefined,
     list: () => [],

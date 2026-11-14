@@ -67,6 +67,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [agent-bus.md](agent-bus.md) | agent bus: envelopes, threads, `bus_envelope` delivery, hop, pair rate, and token budget |
 | [space-platform.md](space-platform.md) | space chat: channels, `chat` delivery, bus projection, card actions, convert to task |
 | [org.md](org.md) | organization registry: circles, roles, assignments, and integrative decisions on `ctx.org` |
+| [signals.md](signals.md) | signal pipeline: feed, message, webhook, Space, and A2A inputs clustered into scored stories and one brief per watch duty |
 | [budget.md](budget.md) | the budget ledger: `budget_account` and `budget_entry`, per-account spending-rate breakers, and `ctx.budget.isTripped` |
 | [workforce.md](workforce.md) | the resident lifecycle: nine states and one transition table, requisitions, owner approval through the inbox, approval guards, and drafting signals on `ctx.workforce` |
 | [watchdog.md](watchdog.md) | the restricted monitor control interface: `watchdog.*` methods, incidents, thread freezes and autonomy clamps |

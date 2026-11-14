@@ -54,6 +54,7 @@ export function routeTriggerEvent(
   residents: ResidentService,
 ): readonly CandidateDuty[] {
   const candidates: CandidateDuty[] = []
+  if (event.targetDutyId !== undefined && event.targets?.length !== 1) return candidates
 
   if (event.targets !== undefined && event.targets.length > 0) {
     for (const targetId of event.targets) {
@@ -67,6 +68,7 @@ export function routeTriggerEvent(
       if (!resident || resident.state === 'archived') continue
 
       for (const duty of resident.charter.duties) {
+        if (event.targetDutyId !== undefined && duty.id !== event.targetDutyId) continue
         if (dutyAccepts(resident.id, duty, event)) {
           candidates.push({ residentId: resident.id, duty })
         }

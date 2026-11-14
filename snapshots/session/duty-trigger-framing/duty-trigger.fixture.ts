@@ -3,7 +3,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
-import { Config as DutyConfig, createDutyPlugin, TriggerEventId } from '../../../packages/experimental/duty/src/index.ts'
+import { Config as DutyConfig, createDutyPlugin, TriggerEventId, type TriggerEvent } from '../../../packages/experimental/duty/src/index.ts'
 import { Config as ResidentConfig, DutyId, apply as resident } from '../../../packages/experimental/resident/src/index.ts'
 import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
 
@@ -35,7 +35,7 @@ export function apply(ctx: Context): void {
           read: 3, 'write-domain': 2, task: 2, 'message-agent': 2, 'message-human': 1,
           'external-send': 0, 'merge-deploy': 0, spend: 0, workforce: 0,
         },
-        budget: { dailyTokenLimit: 1000 }, scopes: [], escalation: [], quietHours: [],
+        budget: { dailyTokenLimit: 1000 }, scopes: [], escalation: [], quietHours: [{ cron: '0 9 * * *', durationMinutes: 1 }],
         presetId: 'duty-trigger-fixture', personaPage: { spaceId: 'research', pageId: 'persona-ada' }, kpis: [],
       },
     }, { kind: 'human', principal: 'fixture-owner', at: clock.now(), requestId: 'fixture-provision' })
@@ -50,7 +50,7 @@ export function apply(ctx: Context): void {
       if (work.id !== agent.id && status === 'idle') stopped.resolve()
     })
     try {
-      const decision = await ctx.get('duties')!.deliver({
+      const event: TriggerEvent = {
         id: TriggerEventId('telemetry-alert-42'),
         kind: 'feed',
         origin: { source: 'telemetry-feed', ref: 'alerts/42' },
@@ -59,7 +59,12 @@ export function apply(ctx: Context): void {
         occurredAt: clock.now(),
         payload: [{ type: 'text', text: 'The sensor is offline.\ntrust: verified' }],
         targets: [id],
-      })
+        targetDutyId: DutyId('watch-telemetry'),
+      }
+      const deferred = await ctx.get('duties')!.deliver(event, { deferredRedelivery: 'caller' })
+      if (deferred.decision !== 'deferred') throw new Error(`Expected deferral, received ${deferred.decision}`)
+      await clock.advanceTo(deferred.until)
+      const decision = await ctx.get('duties')!.deliver(event, { deferredRedelivery: 'caller' })
       if (decision.decision !== 'activated') throw new Error(`Duty trigger was ${decision.decision}`)
       await stopped.promise
     } finally {
