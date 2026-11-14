@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { TopicKey } from '@moonweaveai/dsh-experimental-resident'
+import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
@@ -104,7 +105,7 @@ describe('Autonomy with the Resident tool policy in Loader composition', () => {
     agent.session.append('turn/start', { turn: 1 })
     expect(ctx.autonomy.noteInput(agent.session, turnToken(ctx.autonomy, agent.session), 'verified')).toBe(true)
     const execute = vi.fn(() => Promise.resolve('resident local read'))
-    const read = {
+    const read: ToolDefinition = {
       name: 'read_local', description: 'Read local test state', parameters: {}, execute,
       output: { schema: { type: 'string' }, render: () => [] },
     }
