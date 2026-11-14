@@ -52,6 +52,7 @@ const dropReasonSchema = z.enum([
   'concurrency-limit',
   'paused',
   'triage-noop',
+  'autonomy-cap',
 ])
 
 const admissionDecisionSchema: z.ZodType<AdmissionDecision> = z.discriminatedUnion('decision', [
@@ -130,7 +131,8 @@ export function pauseTargetKey(target: PauseTarget): string {
 /** Storage domain specification for the duty ledger. */
 export const dutyDomainSpec = defineDomain({
   name: 'duty_ledger',
-  version: 1,
+  version: 2,
+  compatibleVersions: [1],
   tables: {
     ledger: domainTable<string, DutyLedgerRecord>(dutyLedgerRecordSchema),
     paused_targets: domainTable<string, StoredPauseRecord>(storedPauseRecordSchema),

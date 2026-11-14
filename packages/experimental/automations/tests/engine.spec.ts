@@ -433,6 +433,7 @@ describe('notify and agent actions', () => {
     expect(delivered).toMatchObject({
       id: 'id-0:e1:0', kind: 'automation', origin: { source: 'automations', ref: 'id-0' }, trust: 'untrusted', targets: ['alice'],
       dedupeKey: 'automation:id-0:e1:0',
+      limits: { autonomyCap: 1, budgetCap: 5 },
     })
     expect(delivered?.occurredAt.getTime()).toBe(START.getTime())
     const text = delivered?.payload[0]
@@ -841,5 +842,245 @@ describe('timers and restart', () => {
     h.inbox.items.set('inbox-1', { ...h.inbox.items.get('inbox-1')!, state: 'expired' })
     await h.engine.recover()
     expect(h.engine.runs()[0]).toMatchObject({ outcome: 'denied' })
+  })
+})
+
+describe('authority, cascade, and interrupted external attempts', () => {
+  it('denies notify, ask-resident, and external actions when write access is gone', async () => {
+    const h = await bootEngine()
+    h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    h.space.denied.add(`${ada}:r1:write`)
+    await createRule(h, { actions: [{ kind: 'notify', to: ['bob'], text: 'Heads up' }] })
+    await createRule(h, { name: 'ask', actions: [ask] })
+    await createRule(h, { name: 'call', actions: [http] }, true)
+    const notified = firstRun(await h.engine.ingest(event({ id: 'n' })))
+    const asked = firstRun(await h.engine.ingest(event({ id: 'a' })))
+    const called = firstRun(await h.engine.ingest(event({ id: 'c' })))
+    expect(notified.receipts[0]).toMatchObject({ status: 'denied', detail: 'the authorizer no longer has write access' })
+    expect(asked.receipts[0]).toMatchObject({ status: 'denied', detail: 'the authorizer no longer has write access' })
+    expect(called.receipts[0]).toMatchObject({ status: 'denied', detail: 'the authorizer no longer has write access' })
+    expect(h.inbox.items.size).toBe(0)
+    expect(h.duties.events).toHaveLength(0)
+    expect(h.executors.calls).toHaveLength(0)
+  })
+
+  it('does not run an approved external action after the authorizer loses write access', async () => {
+    const h = await bootEngine()
+    h.engine.arm()
+    h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    h.space.denied.add(`${ada}:*`)
+    h.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(h.engine.runs()[0]?.receipts[0]?.status).toBe('denied') })
+    expect(h.executors.calls).toHaveLength(0)
+    expect(h.engine.runs()[0]?.receipts[0]?.detail).toContain('write access')
+  })
+
+  it('does not send a second time when the completion commit fails', async () => {
+    const h = await bootEngine()
+    h.engine.arm()
+    h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    const original = h.runDomain.transaction.bind(h.runDomain)
+    let commits = 0
+    vi.spyOn(h.runDomain, 'transaction').mockImplementation((body) => {
+      commits += 1
+      if (commits === 2) return Promise.reject(new Error('completion commit failed'))
+      return original(body)
+    })
+    h.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(h.reported.map(error => (error as Error).message)).toContain('completion commit failed') })
+    expect(h.executors.calls).toHaveLength(1)
+    await h.engine.recover()
+    expect(h.executors.calls).toHaveLength(1)
+    expect(h.engine.runs()[0]?.receipts[0]?.detail).toContain('remote outcome is uncertain')
+  })
+
+  it('retries an idempotent executor with the same key after a failed completion commit', async () => {
+    const h = await bootEngine()
+    h.engine.arm()
+    const keys: string[] = []
+    h.engine.registerExecutor('http', {
+      idempotent: true,
+      run: (_action, context) => {
+        keys.push(context.idempotencyKey ?? '')
+        h.executors.calls.push(_action)
+        return Promise.resolve('sent')
+      },
+    })
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    const original = h.runDomain.transaction.bind(h.runDomain)
+    let commits = 0
+    vi.spyOn(h.runDomain, 'transaction').mockImplementation((body) => {
+      commits += 1
+      if (commits === 2) return Promise.reject(new Error('completion commit failed'))
+      return original(body)
+    })
+    h.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(h.executors.calls).toHaveLength(1) })
+    await h.engine.recover()
+    await vi.waitFor(() => { expect(h.executors.calls).toHaveLength(2) })
+    expect(keys[0]).toBe(keys[1])
+    expect(keys[0]?.length).toBeGreaterThan(0)
+  })
+
+  it('does not repeat a claimed attempt when its executor is gone', async () => {
+    const h = await bootEngine()
+    h.engine.arm()
+    const stop = h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    const original = h.runDomain.transaction.bind(h.runDomain)
+    let commits = 0
+    vi.spyOn(h.runDomain, 'transaction').mockImplementation((body) => {
+      commits += 1
+      if (commits === 2) return Promise.reject(new Error('completion commit failed'))
+      return original(body)
+    })
+    h.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(h.executors.calls).toHaveLength(1) })
+    stop()
+    await h.engine.recover()
+    expect(h.executors.calls).toHaveLength(1)
+    expect(h.engine.runs()[0]?.receipts[0]?.detail).toContain('was not repeated')
+  })
+
+  it('drops an ask-resident action whose budget cap allows no spend and still carries a zero autonomy cap', async () => {
+    const h = await bootEngine()
+    await createRule(h, { actions: [{ ...ask, budgetCap: 0 }] })
+    const dropped = firstRun(await h.engine.ingest(event({ id: 'budget' })))
+    expect(dropped.receipts[0]).toMatchObject({ status: 'dropped', detail: 'the budget cap allows no spend' })
+    expect(h.duties.events).toHaveLength(0)
+    const observe = await createRule(h, { name: 'observe', actions: [{ ...ask, autonomyCap: 0, budgetCap: 1 }] })
+    const delivered = (await h.engine.ingest(event({ id: 'cap' }))).find(run => run.ruleId === observe.id)
+    expect(delivered?.receipts[0]).toMatchObject({ status: 'delivered' })
+    expect(h.duties.events[0]?.limits).toEqual({ autonomyCap: 0, budgetCap: 1 })
+  })
+
+  it('denies a standing approval when autonomy denies it, and records an approval that is still required', async () => {
+    const denied = await bootEngine({
+      autonomy: { decide: () => ({ outcome: 'deny' }) },
+    })
+    denied.engine.registerExecutor('http', okExecutor(denied, 'sent'))
+    await createRule(denied, { actions: [http] }, true)
+    const run = firstRun(await denied.engine.ingest(event()))
+    expect(run.receipts[0]).toMatchObject({ status: 'denied', detail: 'ctx.autonomy denied the external action' })
+    expect(denied.executors.calls).toHaveLength(0)
+
+    const still = await bootEngine({
+      autonomy: { decide: () => ({ outcome: 'approval' }) },
+    })
+    still.engine.arm()
+    still.engine.registerExecutor('http', okExecutor(still, 'sent'))
+    await createRule(still, { actions: [http] })
+    await still.engine.ingest(event({ id: 'fresh' }))
+    still.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(still.engine.runs()[0]?.receipts[0]?.status).toBe('denied') })
+    expect(still.executors.calls).toHaveLength(0)
+    expect(still.engine.runs()[0]?.receipts[0]?.detail).toContain('requires approval')
+  })
+
+  it('settles an approval requested without a record, reads a row without trust, and reports the autonomy detail', async () => {
+    const h = await bootEngine({ autonomy: { decide: request => request.freshApproval ? { outcome: 'approval', detail: 'level lowered' } : { outcome: 'approval' } } })
+    h.engine.arm()
+    const rule = await createRule(h, { trigger: { kind: 'schedule', everyMinutes: 60 }, actions: [http] })
+    await h.engine.ingest({
+      id: 'tick', kind: 'schedule', scopePage: SCOPE, actor: 'system', at: START.getTime(), trust: 'internal', data: { rule: rule.id },
+    })
+    const stored = h.runDomain.table('pending_external').get('inbox-1')
+    expect(stored).toBeDefined()
+    expect(stored?.pageId).toBeUndefined()
+    const { trust: _trust, ...legacy } = stored!
+    await h.runDomain.table('pending_external').put('inbox-1', legacy)
+    h.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(h.engine.runs()[0]?.receipts[0]?.status).toBe('denied') })
+    expect(h.engine.runs()[0]?.receipts[0]?.detail).toBe('level lowered')
+    expect(h.executors.calls).toHaveLength(0)
+  })
+
+  it('denies an approved action when ctx.autonomy now denies it', async () => {
+    const h = await bootEngine({ autonomy: { decide: request => request.freshApproval ? { outcome: 'deny' } : { outcome: 'approval' } } })
+    h.engine.arm()
+    h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event({ id: 'later' }))
+    h.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(h.engine.runs()[0]?.receipts[0]?.status).toBe('denied') })
+    expect(h.engine.runs()[0]?.receipts[0]?.detail).toBe('ctx.autonomy denied the external action')
+    expect(h.executors.calls).toHaveLength(0)
+  })
+
+  it('bounds a create-record cascade by the source record', async () => {
+    const h = await bootEngine({ maxFiresPerRecordInWindow: 2 })
+    await createRule(h, { actions: [{ kind: 'create-record', title: 'Next', recordKind: 'content' }] })
+    const outcomes: string[] = []
+    let page = 'r1'
+    for (let step = 0; step < 12; step += 1) {
+      const run = firstRun(await h.engine.ingest(event({ id: `c-${String(step)}`, pageId: page })))
+      outcomes.push(run.outcome)
+      if (run.outcome !== 'succeeded') break
+      const detail = run.receipts[0]?.detail
+      if (detail === undefined) break
+      h.space.records.set(detail, record(detail, { parentId: page }))
+      page = detail
+    }
+    expect(outcomes).toEqual(['succeeded', 'succeeded', 'skipped'])
+    expect(h.space.executed).toHaveLength(2)
+  })
+
+  it('keeps a create-record that names the source page on that page budget', async () => {
+    const h = await bootEngine({ maxFiresPerRecordInWindow: 1 })
+    h.space.execute = () => Promise.resolve({ detail: 'r1' })
+    await createRule(h, { actions: [{ kind: 'create-record', title: 'Next', recordKind: 'content' }] })
+    expect(firstRun(await h.engine.ingest(event({ id: 'same' }))).outcome).toBe('succeeded')
+    expect(firstRun(await h.engine.ingest(event({ id: 'again' }))).outcome).toBe('skipped')
+  })
+
+  it('records a create-record that returns no page id', async () => {
+    const h = await bootEngine()
+    h.space.execute = () => Promise.resolve({})
+    await createRule(h, { actions: [{ kind: 'create-record', title: 'Next', recordKind: 'content' }] })
+    expect(firstRun(await h.engine.ingest(event())).receipts[0]).toMatchObject({ status: 'done' })
+  })
+
+  it('waits to close until an admitted ingest finishes', async () => {
+    const h = await bootEngine()
+    await createRule(h, { actions: [{ kind: 'set-property', propertyId: 'p-status', value: 'Done' }] })
+    const gate = Promise.withResolvers<undefined>()
+    const execute = h.space.execute.bind(h.space)
+    let entered = false
+    h.space.execute = (principal, operation) => {
+      entered = true
+      return gate.promise.then(() => execute(principal, operation))
+    }
+    const pending = h.engine.ingest(event())
+    await vi.waitFor(() => { expect(entered).toBe(true) })
+    let closed = false
+    const closing = h.engine.close().then(() => { closed = true })
+    await Promise.resolve()
+    expect(closed).toBe(false)
+    gate.resolve(undefined)
+    await pending
+    await closing
+    expect(closed).toBe(true)
+  })
+
+  it('records an external success that arrives after abort as uncertain', async () => {
+    const h = await bootEngine({ externalTimeoutSeconds: 5 })
+    h.engine.registerExecutor('http', {
+      run: (_action, context) => new Promise((resolve) => {
+        context.signal.addEventListener('abort', () => { resolve('late') })
+      }),
+    })
+    await createRule(h, { actions: [http] }, true)
+    const pending = h.engine.ingest(event())
+    await vi.waitFor(() => { expect(h.clock.pendingTimers).toBeGreaterThan(0) })
+    await h.clock.advance(5000)
+    const run = firstRun(await pending)
+    expect(run.receipts[0]?.status).toBe('failed')
+    expect(run.receipts[0]?.detail).toContain('remote outcome is uncertain')
   })
 })

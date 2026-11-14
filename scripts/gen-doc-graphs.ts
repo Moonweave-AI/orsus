@@ -1155,7 +1155,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-automations',
     title: 'Automation engine',
     mode: 'core',
-    note: 'Stores automation rules and runs, rechecks the authorizer before each action, and passes an a2a-call resident as the A2A client actor after approval.',
+    note: 'Stores automation rules and runs, rechecks the authorizer before each action, evaluates ctx.autonomy before external dispatch, and passes an a2a-call resident as the A2A client actor after approval.',
   },
   {
     key: 'replans',

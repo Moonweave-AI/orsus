@@ -149,6 +149,23 @@ noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolea
 evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean): AutonomyEvaluation
 
 /**
+ * Decide an external action from the authorizer's allowance and the policy cap.
+ * Allowance 0 denies the action. Any higher allowance still requires a standing or fresh approval.
+ * @param input - the action class, trust, and approvals already on record.
+ * @returns allow, approval, or deny.
+ */
+decideExternal?(input: ExternalAutonomyInput): ExternalAutonomyDecision
+
+/**
+ * Remember ceilings for the Session and bind them when a turn is already open.
+ * A later `turn/start` copies ceilings stored before the turn opened.
+ * @param session - the resident Session the trigger will run on.
+ * @param limits - duty and task ceilings. `budgetCap` is recorded for the caller; this service enforces the autonomy ceiling.
+ * @returns false when a live turn rejected the binding.
+ */
+applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
+
+/**
  * The registered inbox operations.
  * @returns the port, or undefined when no provider is registered.
  */

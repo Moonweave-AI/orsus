@@ -153,6 +153,15 @@ export interface PendingExternal {
   readonly action: ExternalAction
   /** Epoch milliseconds when the approval was requested. */
   readonly at: number
+  /** Page whose write access is rechecked before the approved action runs. Absent on rows written before this field. */
+  readonly pageId?: string | undefined
+  /** Trust of the event that requested approval. Absent rows are treated as internal. */
+  readonly trust?: 'verified' | 'internal' | 'untrusted' | undefined
+  /**
+   * Set before the executor runs. A later completion failure keeps this claim so recovery does not send the action again
+   * unless the executor is idempotent.
+   */
+  readonly claim?: { readonly id: string; readonly at: number } | undefined
 }
 
 /** Schema of a {@link PendingExternal} row. */
@@ -163,6 +172,9 @@ export const pendingSchema: z.ZodType<PendingExternal> = z.object({
   approver: principal,
   action: externalActionSchema,
   at: epochMs,
+  pageId: z.string().min(1).optional(),
+  trust: z.enum(['verified', 'internal', 'untrusted']).optional(),
+  claim: z.object({ id: z.string().min(1), at: epochMs }).optional(),
 }).strict()
 
 /** Rule domain. Its only table is `rules`, keyed by rule id. */
@@ -177,7 +189,8 @@ export const ruleDomainSpec = defineDomain({
 /** Run domain. Tables: `runs` keyed by run id and `pending_external` keyed by inbox item id. */
 export const runDomainSpec = defineDomain({
   name: 'automation_run',
-  version: 1,
+  version: 2,
+  compatibleVersions: [1],
   tables: {
     runs: domainTable<AutomationRunId, AutomationRun>(runSchema),
     pending_external: domainTable<string, PendingExternal>(pendingSchema),

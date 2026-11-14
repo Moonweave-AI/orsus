@@ -7,20 +7,21 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { classifyTopicKey, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
-import type { DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import type { AutonomyLevel, DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import { DutyError } from './errors.ts'
 import { routeTriggerEvent, type CandidateDuty } from './routing.ts'
 import { evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'
 import { evaluateAdmissionCheck } from './admission.ts'
-import { deriveTopicKey, executeAdmission } from './execution.ts'
+import { deriveTopicKey, DutyTriggerLimitError, executeAdmission } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import type {
   AdmissionDecision, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyService, PauseTarget,
   StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
-  TriggerEvent, TriggerSource,
+  TriggerEvent, TriggerLimitBinding, TriggerSource,
 } from './types.ts'
 
 /** Options supplied when constructing the duty service. */
@@ -35,6 +36,13 @@ export interface DutyServiceOptions {
   readonly memoryRecallLimit: number
   /** Days to retain duty ledger entries before pruning. */
   readonly ledgerRetentionDays: number
+  /**
+   * Installs a trigger ceiling on the resident Session.
+   * @param session - the thread Session.
+   * @param limits - ceilings from the trigger and the duty.
+   * @returns whether the ceiling is installed.
+   */
+  readonly triggerLimits: (session: Agent['session'], limits: TriggerLimitBinding) => boolean
 }
 
 /** An activation charged provisionally until its trigger reaches the Agent. */
@@ -387,6 +395,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       this.options.maxConcurrentThreads,
       tokensToday,
       { topicKey, pendingTopics },
+      event.limits?.budgetCap,
     )
 
     if (admissionCheck.outcome === 'drop') {
@@ -406,17 +415,31 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
     const pending: PendingActivation = { residentId, dutyId: duty.id, dedupeKey: event.dedupeKey, topicKey, dayKey }
     this.pendingActivations.add(pending)
-    let executionDecision: Awaited<ReturnType<typeof executeAdmission>>
+    let executionDecision: Awaited<ReturnType<typeof executeAdmission>> | undefined
     try {
+      const limits = event.limits
       executionDecision = await executeAdmission(
         event, residentId, currentDuty, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
+        limits === undefined ? undefined : agent => this.installTriggerLimits(agent, limits, currentDuty),
       )
       // Charge the delivered trigger even if the subsequent ledger write fails.
       const finishedMs = this.options.clock.now().getTime()
       this.recordDedupe(residentId, duty.id, event.dedupeKey, finishedMs)
       this.recordActivation(residentId, duty.id, finishedMs, dayKey)
+    } catch (error) {
+      if (!(error instanceof DutyTriggerLimitError)) throw error
+      executionDecision = undefined
     } finally {
       this.pendingActivations.delete(pending)
+    }
+    if (executionDecision === undefined) {
+      const message = 'the autonomy cap could not be installed before the resident ran'
+      stageOutcomes.execute = { status: 'drop', detail: message }
+      const decision: AdmissionDecision = {
+        decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'autonomy-cap', message,
+      }
+      await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision, triageRef)
+      return decision
     }
 
     stageOutcomes.execute = {
@@ -462,6 +485,20 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
     await this.recordLedgerEntry(event, residentId, dutyId, stageOutcomes, startTimeMs, decision, triageRef)
     return decision
+  }
+
+  private installTriggerLimits(
+    agent: Agent,
+    limits: NonNullable<TriggerEvent['limits']>,
+    duty: { readonly id: DutyId; readonly autonomy: AutonomyLevel },
+  ): boolean {
+    const dutyAutonomy: AutonomyLevel = duty.autonomy < limits.autonomyCap ? duty.autonomy : limits.autonomyCap
+    return this.options.triggerLimits(agent.session, {
+      dutyId: duty.id,
+      dutyAutonomy,
+      autonomyCap: limits.autonomyCap,
+      budgetCap: limits.budgetCap,
+    })
   }
 
   private validateEvent(event: TriggerEvent): string | undefined {

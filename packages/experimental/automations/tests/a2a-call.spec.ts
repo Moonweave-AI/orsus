@@ -6,6 +6,7 @@ import {
 } from '../src/index.ts'
 
 const resident = ResidentId('resident-ada')
+const signal = new AbortController().signal
 const call: ExternalAction = {
   kind: 'a2a-call', peer: 'analyst', text: 'summarize', actor: resident, taskId: 'task', contextId: 'ctx',
 }
@@ -34,17 +35,17 @@ describe('A2A call client', () => {
         return Promise.resolve({ trust: 'untrusted', task: { id: 'task-1', extra: true } })
       },
     })
-    await expect(client?.sendMessage('analyst', { text: 'hi' }, { actor: resident })).resolves.toEqual({ task: { id: 'task-1' } })
-    expect(seen).toEqual([{ peer: 'analyst', message: { text: 'hi' }, options: { actor: resident } }])
+    await expect(client?.sendMessage('analyst', { text: 'hi' }, { actor: resident, signal })).resolves.toEqual({ task: { id: 'task-1' } })
+    expect(seen).toEqual([{ peer: 'analyst', message: { text: 'hi' }, options: { actor: resident, signal } }])
   })
 
   it('rejects a client result that has no task id', async () => {
     const client = readA2aCallClient({ sendMessage: () => Promise.resolve({ ok: true }) })
-    await expect(client?.sendMessage('p', { text: 'hi' }, { actor: resident })).rejects.toThrow(/no task/)
+    await expect(client?.sendMessage('p', { text: 'hi' }, { actor: resident, signal })).rejects.toThrow(/no task/)
     const empty = readA2aCallClient({ sendMessage: () => Promise.resolve({ task: { id: '' } }) })
-    await expect(empty?.sendMessage('p', { text: 'hi' }, { actor: resident })).rejects.toThrow(/no task id/)
+    await expect(empty?.sendMessage('p', { text: 'hi' }, { actor: resident, signal })).rejects.toThrow(/no task id/)
     const missing = readA2aCallClient({ sendMessage: () => Promise.resolve({ task: null }) })
-    await expect(missing?.sendMessage('p', { text: 'hi' }, { actor: resident })).rejects.toThrow(/no task id/)
+    await expect(missing?.sendMessage('p', { text: 'hi' }, { actor: resident, signal })).rejects.toThrow(/no task id/)
   })
 })
 
@@ -52,14 +53,14 @@ describe('a2a-call executor', () => {
   it('calls the client with the run actor and not a substituted event actor', async () => {
     const seen: unknown[] = []
     const executor = createA2aCallExecutor(() => ({
-      sendMessage: (peer: string, message: unknown, options: { actor: string }) => {
-        seen.push({ peer, message, actor: options.actor })
+      sendMessage: (peer: string, message: unknown, options: { actor: string; signal: AbortSignal }) => {
+        seen.push({ peer, message, actor: options.actor, signaled: options.signal instanceof AbortSignal })
         return Promise.resolve({ task: { id: 'task-9' } })
       },
     }))
-    await expect(executor.run(call, context({ actor: resident }))).resolves.toBe('task-9')
+    await expect(executor.run(call, context({ actor: resident, signal }))).resolves.toBe('task-9')
     expect(seen).toEqual([{
-      peer: 'analyst', actor: resident, message: { text: 'summarize', taskId: 'task', contextId: 'ctx' },
+      peer: 'analyst', actor: resident, signaled: true, message: { text: 'summarize', taskId: 'task', contextId: 'ctx' },
     }])
   })
 
@@ -72,7 +73,7 @@ describe('a2a-call executor', () => {
       },
     }))
     const bare: ExternalAction = { kind: 'a2a-call', peer: 'p', text: 'hi', actor: resident }
-    await executor.run(bare, context({ actor: resident }))
+    await executor.run(bare, context({ actor: resident, signal }))
     expect(seen).toEqual([{ text: 'hi' }])
   })
 
@@ -80,10 +81,10 @@ describe('a2a-call executor', () => {
     const executor = createA2aCallExecutor(() => ({
       sendMessage: () => Promise.resolve({ task: { id: 't' } }),
     }))
-    await expect(executor.run(http, context({ actor: resident }))).rejects.toThrow(/expected an a2a-call/)
+    await expect(executor.run(http, context({ actor: resident, signal }))).rejects.toThrow(/expected an a2a-call/)
     await expect(executor.run(call, context())).rejects.toThrow(/acting resident/)
     const missing = createA2aCallExecutor(() => undefined)
-    await expect(missing.run(call, context({ actor: resident }))).rejects.toThrow(/not available/)
+    await expect(missing.run(call, context({ actor: resident, signal }))).rejects.toThrow(/not available/)
     const aborted = new AbortController()
     aborted.abort()
     await expect(executor.run(call, context({ actor: resident, signal: aborted.signal }))).rejects.toThrow(/aborted/)
@@ -101,6 +102,6 @@ describe('a2a-call executor', () => {
     const executor = createA2aCallExecutor(() => ({
       sendMessage: () => Promise.reject(new Error('peer down')),
     }))
-    await expect(executor.run(call, context({ actor: resident }))).rejects.toThrow(/peer down/)
+    await expect(executor.run(call, context({ actor: resident, signal }))).rejects.toThrow(/peer down/)
   })
 })

@@ -8,7 +8,7 @@ import type { Branded } from '@moonweaveai/dsh-brand'
 import type { ContentBlock } from '@moonweaveai/dsh-llm'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type {
-  DutyId, MemberRef, ResidentId, TopicKey,
+  AutonomyLevel, DutyId, MemberRef, ResidentId, TopicKey,
 } from '@moonweaveai/dsh-experimental-resident/types'
 
 export type { DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
@@ -63,6 +63,11 @@ export interface TriggerEvent {
   readonly targets?: readonly ResidentId[] | undefined
   /** Optional hint used when deriving thread topic keys. */
   readonly topicHint?: string | undefined
+  /**
+   * Ceilings the producer requires before the resident runs. Duty admission drops the event when the budget
+   * allows no further spend, and installs the autonomy ceiling before follow-up.
+   */
+  readonly limits?: { readonly autonomyCap: AutonomyLevel; readonly budgetCap: number } | undefined
 }
 
 /** Options controlling who retries quiet-hours deferrals. */
@@ -98,6 +103,15 @@ export type DropReason =
   | 'concurrency-limit'
   | 'paused'
   | 'triage-noop'
+  | 'autonomy-cap'
+
+/** Ceilings an automation trigger asks duty admission to install. */
+export interface TriggerLimitBinding {
+  readonly dutyId: DutyId
+  readonly dutyAutonomy: AutonomyLevel
+  readonly autonomyCap: AutonomyLevel
+  readonly budgetCap: number
+}
 
 /** Admitted trigger activated an idle thread. */
 export interface ActivatedDecision {

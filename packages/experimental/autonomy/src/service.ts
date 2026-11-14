@@ -7,12 +7,13 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident/src/charter-types.ts'
 import { ActionClassifier } from './classifier.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 import { AutonomyInboxConflict } from './errors.ts'
 import type {
   ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
-  InputTrust, ToolClassifier, TurnAutonomy, WriteScopeResolver,
+  ExternalAutonomyDecision, ExternalAutonomyInput, InputTrust, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
 } from './types.ts'
 
 /** Highest effective level while the turn carries untrusted input. */
@@ -48,6 +49,7 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly classifier: ActionClassifier
   private readonly scopes: { readonly resolve: WriteScopeResolver }[] = []
   private readonly sessions = new WeakMap<Session, SessionAutonomy>()
+  private readonly pendingLimits = new WeakMap<Session, TurnAutonomy>()
   private readonly reads = new WeakMap<Readonly<ToolDefinition>, { readonly lease: symbol; readonly execute: object }>()
   private inboxProvider: { readonly port: AutonomyInboxPort } | undefined
 
@@ -131,15 +133,18 @@ export class AutonomyServiceImpl implements AutonomyService {
    */
   observeSessionEvent(session: Session, event: SessionEvent): void {
     if (event.type === 'turn/start') {
+      const pending = this.pendingLimits.get(session)
       this.sessions.set(session, {
         token: Symbol() as AutonomyTurnToken,
         observedSeq: event.seq,
         verified: false,
         authority: Symbol(),
+        ...(pending === undefined ? {} : { limits: pending }),
       })
       return
     }
     if (event.type === 'turn/end') {
+      this.pendingLimits.delete(session)
       this.sessions.delete(session)
       return
     }
@@ -159,7 +164,31 @@ export class AutonomyServiceImpl implements AutonomyService {
    * @param session - the detached Session.
    */
   disposeSession(session: Session): void {
+    this.pendingLimits.delete(session)
     this.sessions.delete(session)
+  }
+
+  /** @inheritdoc */
+  decideExternal(input: ExternalAutonomyInput): ExternalAutonomyDecision {
+    const capped = AUTONOMY_CAPS[input.actionClass]
+    const policy: AutonomyLevel = capped === undefined ? 4 : capped
+    const declared = input.authorizerLevel === undefined ? policy : input.authorizerLevel
+    const allowance: AutonomyLevel = declared < policy ? declared : policy
+    if (allowance <= 0) return { outcome: 'deny', detail: 'the authorizer has no allowance for this external action' }
+    if (!input.standingApproval && !input.freshApproval) {
+      return { outcome: 'approval', detail: 'the action needs the authorizer approval' }
+    }
+    return { outcome: 'allow' }
+  }
+
+  /** @inheritdoc */
+  applyTriggerLimits(session: Session, limits: TriggerLimitInput): boolean {
+    const dutyAutonomy: AutonomyLevel = limits.dutyAutonomy < limits.autonomyCap ? limits.dutyAutonomy : limits.autonomyCap
+    const turn: TurnAutonomy = { duty: { id: limits.dutyId, autonomy: dutyAutonomy }, taskOverride: limits.autonomyCap }
+    this.pendingLimits.set(session, turn)
+    const token = this.turnToken(session)
+    if (token === undefined) return true
+    return this.bindTurn(session, token, turn)
   }
 
   /** @inheritdoc */

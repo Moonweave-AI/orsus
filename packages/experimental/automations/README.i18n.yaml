@@ -18,14 +18,14 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-automations/use-this-package/when-to-choose-it:
-  en: f73fe4fd792de4f3
-  zh: ea75053c58503e13
+  en: 2e4833fdfd02cc12
+  zh: 5ae251d89b0a5d4a
 /moonweaveai-dsh-experimental-automations/use-this-package/minimal-configuration:
-  en: e9c357a920dbfe08
-  zh: 52b78bf3e6c7f6ba
+  en: a9e3f6dd148d2b70
+  zh: e8c0f50b5b65049b
 /moonweaveai-dsh-experimental-automations/use-this-package/using-the-service:
-  en: 9c63b286d1d82aee
-  zh: 2cfecafd7299d6a5
+  en: 0a054f2b25fcf94a
+  zh: 3dc88882820ad214
 /moonweaveai-dsh-experimental-automations/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
@@ -36,23 +36,23 @@
   en: 5e9a228847a7a107
   zh: 55bc31a6d76831c4
 /moonweaveai-dsh-experimental-automations/understand-the-implementation/actions-and-dispatch:
-  en: 0432aa96b1e8c46e
-  zh: 1f910f35eb8670e9
+  en: 40ba7802f65495f1
+  zh: 47289ef0a1a3c6ad
 /moonweaveai-dsh-experimental-automations/understand-the-implementation/external-actions:
-  en: 5d592aec57cbf84a
-  zh: 67103169a4bc18f3
+  en: d28e0142420fb64d
+  zh: cef5a5a819c40ed8
 /moonweaveai-dsh-experimental-automations/understand-the-implementation/existing-space-automations:
   en: 6e31aad3f31b50e7
   zh: b0cbb6f6aabc035e
 /moonweaveai-dsh-experimental-automations/understand-the-implementation/runs:
-  en: d3af09fa5298c2b2
-  zh: e07ce3f10b63f8c7
+  en: 3bd52969dade5273
+  zh: b10d74351c3cf05b
 /moonweaveai-dsh-experimental-automations/understand-the-implementation/timers:
   en: 16f11809eb59c4da
   zh: 08278c8b4eb667a8
 /moonweaveai-dsh-experimental-automations/understand-the-implementation/storage:
-  en: 157f2c471e8369a6
-  zh: d084e219e78fa1b8
+  en: dce92c4944153da7
+  zh: 1072c750a6c6c3ae
 /moonweaveai-dsh-experimental-automations/further-exploration:
   en: 12b517bc64034d3c
   zh: 8a013d8e02c9994b
@@ -72,8 +72,8 @@
   en: e9ac04c68b938336
   zh: 7f9c107a41a62f18
 /moonweaveai-dsh-experimental-automations/known-limitations-and-deferred-work:
-  en: 2701dda0ff17ea46
-  zh: 7c2199e25f58ab80
+  en: c472ef161cd6ec42
+  zh: f18cd81476969b5b
 /moonweaveai-dsh-experimental-automations/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: bf458931352ca2bf

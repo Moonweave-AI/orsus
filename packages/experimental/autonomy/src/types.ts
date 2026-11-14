@@ -87,6 +87,34 @@ export interface TurnAutonomy {
   readonly taskOverride?: AutonomyLevel | undefined
 }
 
+/** Input to {@link AutonomyService.decideExternal}. */
+export interface ExternalAutonomyInput {
+  /** Class the action belongs to. External automation calls use `external-send`. */
+  readonly actionClass: ActionClass
+  /** Trust of the event that requested the action. */
+  readonly trust: InputTrust
+  /** The authorizer already approved this exact action set. */
+  readonly standingApproval: boolean
+  /** An inbox approval for this attempt was just accepted. */
+  readonly freshApproval: boolean
+  /** Charter level for the class, when the authorizer is a resident. Absent uses the policy cap. */
+  readonly authorizerLevel?: AutonomyLevel | undefined
+}
+
+/** Result of {@link AutonomyService.decideExternal}. */
+export interface ExternalAutonomyDecision {
+  readonly outcome: 'allow' | 'approval' | 'deny'
+  readonly detail?: string | undefined
+}
+
+/** Ceilings a producer asks to install on the next turn of a Session. */
+export interface TriggerLimitInput {
+  readonly dutyId: DutyId
+  readonly dutyAutonomy: AutonomyLevel
+  readonly autonomyCap: AutonomyLevel
+  readonly budgetCap: number
+}
+
 /** The levels that produced one effective level. */
 export interface AutonomyEvaluation {
   /** Whether the exact Session is live and its current turn state is fully observed. */
@@ -238,6 +266,21 @@ export interface AutonomyService {
    * @returns every level that went into the result.
    */
   evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean): AutonomyEvaluation
+  /**
+   * Decide an external action from the authorizer's allowance and the policy cap.
+   * Allowance 0 denies the action. Any higher allowance still requires a standing or fresh approval.
+   * @param input - the action class, trust, and approvals already on record.
+   * @returns allow, approval, or deny.
+   */
+  decideExternal?(input: ExternalAutonomyInput): ExternalAutonomyDecision
+  /**
+   * Remember ceilings for the Session and bind them when a turn is already open.
+   * A later `turn/start` copies ceilings stored before the turn opened.
+   * @param session - the resident Session the trigger will run on.
+   * @param limits - duty and task ceilings. `budgetCap` is recorded for the caller; this service enforces the autonomy ceiling.
+   * @returns false when a live turn rejected the binding.
+   */
+  applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
   /**
    * The registered inbox operations.
    * @returns the port, or undefined when no provider is registered.

@@ -3,12 +3,23 @@
  * @module @moonweaveai/dsh-experimental-duty/execution
  */
 
+import type { Agent } from '@moonweaveai/dsh-agent'
 import { createUserMessage, type ContentBlock } from '@moonweaveai/dsh-llm'
 import type { DutyId, DutySpec, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import type { ActivatedDecision, CoalescedDecision, TriggerEvent } from './types.ts'
+
+/** The trigger ceiling could not be installed, so the resident was not followed up. */
+export class DutyTriggerLimitError extends Error {
+  /** Admission drop reason this failure maps to. */
+  readonly reason = 'autonomy-cap' as const
+  constructor() {
+    super('the autonomy cap could not be installed before the resident ran')
+    this.name = 'DutyTriggerLimitError'
+  }
+}
 
 declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
@@ -68,7 +79,9 @@ function frameJson(value: string | readonly ContentBlock[]): string {
  * @param residents - resident service to open threads.
  * @param memory - optional memory service for relevant fact recall.
  * @param memoryRecallLimit - maximum memory items to inject.
+ * @param installLimits - installs trigger ceilings before follow-up. Required when the event carries limits.
  * @returns activated or coalesced admission decision.
+ * @throws DutyTriggerLimitError when the event carries limits and they cannot be installed.
  */
 export async function executeAdmission(
   event: TriggerEvent,
@@ -78,9 +91,11 @@ export async function executeAdmission(
   residents: ResidentService,
   memory?: MemoryService,
   memoryRecallLimit = 10,
+  installLimits?: (agent: Agent) => boolean,
 ): Promise<ActivatedDecision | CoalescedDecision> {
   const topicKey = explicitTopicKey ?? deriveTopicKey(duty.topicKey.template, event, duty.id)
   const agent = await residents.openThread(residentId, topicKey)
+  if (event.limits !== undefined && installLimits?.(agent) !== true) throw new DutyTriggerLimitError()
   const isRunning = agent.status === 'running'
 
   // If idle, inject relevant recalled memory before delivery

@@ -135,4 +135,41 @@ describe('AutonomyServiceImpl', () => {
     replacement()
     expect(service.inbox()).toBeUndefined()
   })
+
+  it('installs a trigger ceiling on the next turn and decides external actions from the allowance', () => {
+    const service = make()
+    const agent = agentOf('s1')
+    expect(service.applyTriggerLimits(agent.session, {
+      dutyId: DutyId('d1'), dutyAutonomy: 3, autonomyCap: 0, budgetCap: 0,
+    })).toBe(true)
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ dutyLevel: 0, taskLevel: 0, effectiveLevel: 0 })
+    service.applyTriggerLimits(agent.session, { dutyId: DutyId('d1'), dutyAutonomy: 1, autonomyCap: 4, budgetCap: 2 })
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ dutyLevel: 1, taskLevel: 4, effectiveLevel: 1 })
+    service.observeSessionEvent(agent.session, agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }))
+    service.disposeSession(agent.session)
+    service.applyTriggerLimits(agent.session, { dutyId: DutyId('d1'), dutyAutonomy: 3, autonomyCap: 0, budgetCap: 0 })
+    service.disposeSession(agent.session)
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 2 }))
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).effectiveLevel).toBe(1)
+
+    expect(service.decideExternal({
+      actionClass: 'external-send', trust: 'untrusted', standingApproval: true, freshApproval: false, authorizerLevel: 0,
+    })).toMatchObject({ outcome: 'deny' })
+    expect(service.decideExternal({
+      actionClass: 'external-send', trust: 'internal', standingApproval: false, freshApproval: false,
+    }).outcome).toBe('approval')
+    expect(service.decideExternal({
+      actionClass: 'external-send', trust: 'untrusted', standingApproval: true, freshApproval: false, authorizerLevel: 4,
+    }).outcome).toBe('allow')
+    expect(service.decideExternal({
+      actionClass: 'external-send', trust: 'internal', standingApproval: false, freshApproval: true, authorizerLevel: 1,
+    }).outcome).toBe('allow')
+    expect(service.decideExternal({
+      actionClass: 'read', trust: 'verified', standingApproval: true, freshApproval: false, authorizerLevel: 0,
+    }).outcome).toBe('deny')
+    expect(service.decideExternal({
+      actionClass: 'read', trust: 'verified', standingApproval: true, freshApproval: false,
+    }).outcome).toBe('allow')
+  })
 })

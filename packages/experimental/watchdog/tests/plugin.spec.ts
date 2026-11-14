@@ -256,6 +256,7 @@ describe('watchdog Host plugin', () => {
     ctx.effect(() => () => domain.close())
     ctx.provide('duties', new DutyServiceImpl(ctx, domain, {} as never, {
       clock, globalDailyActivationCap: 10, maxConcurrentThreads: 1, memoryRecallLimit: 1, ledgerRetentionDays: 1,
+      triggerLimits: () => false,
     }))
     const residentId = ResidentId('ledger-resident')
     const seed = async (id: string, owner: ResidentId, occurredAt: number, cost?: number): Promise<void> => {

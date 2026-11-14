@@ -5,6 +5,8 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
@@ -14,7 +16,7 @@ import { dutyDomainSpec } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
 import { DutyTriage } from './triage.ts'
 import { flushScheduledTrigger } from './schedule-persistence.ts'
-import type { DutyService } from './types.ts'
+import type { DutyService, TriggerLimitBinding } from './types.ts'
 import { registerDutySchedules, type DutyScheduleEntry } from './sources/schedule.ts'
 
 export * from './types.ts'
@@ -98,6 +100,13 @@ export const Config: z<ConfigInput, Config> = z.object({
 export interface DutyPluginOptions {
   /** Clock source for time and timers. */
   readonly clock: Clock
+  /**
+   * Installs trigger ceilings. Omit it to use `ctx.autonomy`. A missing autonomy service refuses events that carry limits.
+   * @param session - the thread Session.
+   * @param limits - ceilings from the trigger and the duty.
+   * @returns whether the ceiling is installed.
+   */
+  readonly triggerLimits?: (session: Agent['session'], limits: TriggerLimitBinding) => boolean
 }
 
 /** Cordis plugin structure for duty. */
@@ -133,6 +142,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
 
+function bindTriggerLimits(ctx: Context, session: Agent['session'], limits: TriggerLimitBinding): boolean {
+  // ctx.autonomy is optional. Without it, or without the method, the ceiling cannot be installed.
+  const autonomy = ctx.get('autonomy')
+  return autonomy?.applyTriggerLimits?.(session, limits) ?? false
+}
+
 async function start(ctx: Context, config: Config, options: DutyPluginOptions): Promise<void> {
   const slash = config.triageModel.indexOf('/')
   const model = await ctx.residentTriage.resolveModel(slash === -1 ? { model: config.triageModel } : {
@@ -157,6 +172,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       maxConcurrentThreads: config.maxConcurrentThreads,
       memoryRecallLimit: config.memoryRecallLimit,
       ledgerRetentionDays: config.ledgerRetentionDays,
+      triggerLimits: options.triggerLimits ?? ((session, limits) => bindTriggerLimits(ctx, session, limits)),
     }, memory, triage.handle)
     yield ctx.provide('duties', service)
     yield async () => {

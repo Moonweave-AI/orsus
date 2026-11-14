@@ -26,7 +26,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当页面、数据库或项目需要携带规则时选用，例如“任务变为完成时通知负责人”或“每周一请分析师常驻成员写一份摘要”。其他包调用该服务。本包不注册模型工具。它注册 `a2a-call` 执行器，在 `ctx.a2aPeers` 存在时调用它。拥有 MCP 服务器和 webhook 的包负责注册那些执行器并提供事件。
+当页面、数据库或项目需要携带规则时选用，例如“任务变为完成时通知负责人”或“每周一请分析师常驻成员写一份摘要”。其他包调用该服务。本包不注册模型工具。它注册 `a2a-call`、`mcp-call` 和 `http` 执行器。`a2a-call` 在 `ctx.a2aPeers` 存在时调用它。`mcp-call` 调用已为配置好的 MCP 服务器发布到 `ctx.tools` 的工具。`http` 调用 `httpAllowedHosts` 中的主机名；空名单拒绝所有主机。
 
 ### 最小配置
 
@@ -56,6 +56,10 @@ kind: "package-reference"
 | `maxDueRecordsPerScan` | 500 | 一次扫描中为一条规则检查的到期记录数上限。 |
 | `externalTimeoutSeconds` | 30 | 外部执行器的调用被中止前可运行的秒数。 |
 | `approvalExpiryHours` | 72 | 外部动作的批准请求失效前的小时数。 |
+| `httpAllowedHosts` | `[]` | `http` 动作可以调用的精确主机名。空名单拒绝所有主机。 |
+| `httpTimeoutSeconds` | 30 | `http` 动作被中止前的秒数。 |
+| `httpMaxBodyBytes` | 1000000 | `http` 请求或响应体的字节上限。 |
+| `httpCredentialRef` | 空 | 作为 bearer token 发送的凭据引用。空值不发送凭据。 |
 
 ### 使用服务
 
@@ -68,7 +72,7 @@ kind: "package-reference"
 | `ingest(event)` | 把 `AutomationEvent` 派发给所有匹配的已启用规则，并返回产生的运行记录。对同一规则重复同一事件 id 不会启动第二次运行。 |
 | `test(id, event)` | 报告样例事件是否匹配、条件是否通过、哪些动作会运行，以及是否有动作要等待批准。它不写入、不投递、不发送。 |
 | `runs({ ruleId, limit })` / `onRun` | 按从新到旧读取运行历史，或观察已存储运行的变化。 |
-| `registerExecutor(kind, executor)` | 注册一种外部动作的提供方。插件自己注册 `a2a-call`。每种类型一个执行器，返回注销函数。 |
+| `registerExecutor(kind, executor)` | 注册一种外部动作的提供方。插件注册 `a2a-call`、`mcp-call` 和 `http`。每种类型一个执行器，返回注销函数。 |
 
 本包自己转发 Space 的变化：`space/record-event` 变为 `record.created`、`record.status.changed`、`record.property.changed`、`comment.created` 或 `record.button`，`space/comment-mentioned` 变为 `mention`。其他事件源的拥有者用 `chat.message`、`form.submitted`、`signal` 或 `webhook` 事件调用 `ingest`。
 
@@ -106,14 +110,14 @@ kind: "package-reference"
 | `set-property`、`move`、`assign` | Space 以授权人身份对事件的记录执行修改。 |
 | `create-record` | Space 在 `parentId` 下或范围页面下创建一个 `content` 或 `task` 页面。 |
 | `notify` | 以授权人名义向所列人员发送一条收件箱 `reminder` 条目。 |
-| `ask-resident` | 通过 `ctx.duties.deliver` 向该常驻成员投递类型为 `automation` 的 `TriggerEvent`，因此分诊、准入、预算和自主级别检查都会生效。事件保留其信任级别，记录和事件文本被框定为数据。 |
+| `ask-resident` | 通过 `ctx.duties.deliver` 向该常驻成员投递类型为 `automation` 的 `TriggerEvent`。事件带有包含 `autonomyCap` 和 `budgetCap` 的 `limits`。职责准入会丢弃不允许继续消耗的预算上限，并在 follow-up 之前通过 `ctx.autonomy` 装上自主级别上限。事件保留其信任级别，记录和事件文本被框定为数据。 |
 | `mcp-call`、`http`、`a2a-call` | 见下文。 |
 
-每个数据动作之前，引擎都会重新检查授权人能否读取该记录，写入时还要能写入该记录。Space 会在自己的写入队列内重复其检查。失去访问权限的授权人得到 `denied` 回执，且不会写入。Space 要求人工预览的属性修改会失败；自动化无法确认预览。
+每个数据、notify、ask-resident 和外部动作之前，引擎都会重新检查授权人能否写入事件的记录；事件没有记录时检查范围页面。Space 会在自己的写入队列内重复其检查。失去访问权限的授权人得到 `denied` 回执，且不会写入。Space 要求人工预览的属性修改会失败；自动化无法确认预览。
 
 ### 外部动作
 
-只有当授权人批准了规则当前的外部动作时，外部动作才会运行：由授权人以 `approveExternal: true` 调用 `create` 或 `update`，会保存这些动作的摘要，修改其中任何一个都会撤销批准。没有当前批准时，引擎向授权人的收件箱发布一条 `approval` 条目，回执为 `pending-approval`，运行保持打开。授权人批准后，动作使用为其类型注册的执行器运行，回执随之更新，使用的是发出请求时的动作。拒绝或过期会把回执标为 `denied`。规则被停用、删除或改派后才到达的批准不会运行任何内容。每次执行器调用都会收到规则 id、运行 id、作为批准记录人的授权人，以及在超时或关闭时触发的 `AbortSignal`。`a2a-call` 还会收到动作中的常驻成员作为 `actor`。执行器把该常驻成员传给 `ctx.a2aPeers.sendMessage`，不传事件的操作者。`http` 动作只接受不含内嵌凭据的 `http` 和 `https` URL。
+外部动作只有在 `ctx.autonomy` 对规则授权人放行后才会运行。动作类别是 `external-send`。允许级别 0 会拒绝该动作，已保存的摘要也不例外。更高的允许级别仍需要 `approveExternal: true` 保存的摘要，或一次新的收件箱批准。没有该批准时，引擎发布一条收件箱 `approval` 条目，回执为 `pending-approval`。执行器运行前，引擎会保存一条执行声明。完成提交失败时，恢复把远程结果记为不确定，并且不会再次发送，除非执行器设置了 `idempotent`，那时会用同一个 `idempotencyKey` 重试。每次调用都会收到规则 id、运行 id、授权人、该键和 `AbortSignal`。超时或中止会记录远程结果不确定。`a2a-call` 把动作中的常驻成员作为 `actor`，并把该信号传给 `ctx.a2aPeers.sendMessage`。`http` 动作只接受不含内嵌凭据的 `http` 和 `https` URL，且主机名必须在 `httpAllowedHosts` 上。`mcp-call` 使用公开工具名 `mcp__<server>__<tool>`。
 
 ### 现有 Space 自动化
 
@@ -121,7 +125,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 ### 运行记录
 
-每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时标为 `failed`，其动作不会重复执行。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护）和 `pending-approval`。被准入丢弃或推迟的 `ask-resident` 动作只是一种回执状态，不算运行失败。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数，从而停止自身修改再次触发自己的规则。
+每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时标为 `failed`，其动作不会重复执行。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护）和 `pending-approval`。被准入丢弃或推迟的 `ask-resident` 动作只是一种回执状态，运行仍可以成功。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
 
 ### 定时器
 
@@ -129,7 +133,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 ### 存储
 
-`automation_rule` 域保存 `rules`。`automation_run` 域保存 `runs` 和以收件箱条目 id 为键的 `pending_external`，因此一次运行更新与其待批准项一起提交。
+`automation_rule` 域以版本 1 保存 `rules`。`automation_run` 域以版本 2 保存 `runs` 和以收件箱条目 id 为键的 `pending_external`。版本 2 能读取版本 1 的行。待批准行可以带上事件信任级别、页面 id 和执行声明。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -159,10 +163,9 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- `ask-resident` 动作的 `autonomyCap` 和 `budgetCap` 只写在触发文本中；职责准入没有按触发器生效的字段来强制它们，所以仍由常驻成员的章程和职责自主级别决定。
-- 外部动作使用授权人保存的批准或收件箱批准，而不是按会话的 `ctx.autonomy` 评估，因为该评估需要一个运行中的常驻成员回合。A2A 客户端自己的上限仍作用于作为 `actor` 传入的常驻成员。
-- 本包不附带 `mcp-call` 或 `http` 执行器；在有执行器注册之前，这两类已批准动作会以 `No executor is registered` 失败。`a2a-call` 由本包注册，当 `ctx.a2aPeers` 不存在时失败。
-- 超过 `externalTimeoutSeconds` 的 `a2a-call` 记为失败。A2A 客户端不接受本包的 `AbortSignal`，所以对端的 HTTP 请求仍可能完成。
+- `ctx.autonomy` 不存在时，无法装上限的 `ask-resident` 动作会被丢弃。正的 `budgetCap` 限制的是该常驻成员当天已经记录的词元；它不能阻止单个回合用掉超过剩余额度的词元。
+- `ctx.a2aPeers` 仍对作为 `actor` 传入的常驻成员应用自己的 1 级上限。
+- `ctx.a2aPeers` 不存在时 `a2a-call` 失败。`ctx.tools` 没有 `execute` 时 `mcp-call` 失败。设置了凭据引用却无法解析密钥时，`http` 失败关闭。
 - Space 的属性自动化和按钮会被列出，但不能通过本服务编辑。
 - `notify` 动作发送收件箱提醒，而不是 Space 页面通知。
 - 不支持动作取值的文本模板；`set-property` 和 `notify` 按存储的文本原样使用。

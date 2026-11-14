@@ -1162,7 +1162,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-automations`
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
-- `source`: [`packages/experimental/automations/src/index.ts:49`](../packages/experimental/automations/src/index.ts)
+- `source`: [`packages/experimental/automations/src/index.ts:59`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -1199,6 +1199,14 @@ export interface Config {
   externalTimeoutSeconds: number
   /** Hours before an approval request for an external action lapses. */
   approvalExpiryHours: number
+  /** Hostnames an `http` action may call. Empty denies every host. */
+  httpAllowedHosts: string[]
+  /** Seconds before an `http` action is aborted. */
+  httpTimeoutSeconds: number
+  /** Largest `http` request or response body, in bytes. */
+  httpMaxBodyBytes: number
+  /** Credential reference sent as a bearer token. Empty sends no credential. */
+  httpCredentialRef: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-automations -->
@@ -1587,7 +1595,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:55`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:57`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */

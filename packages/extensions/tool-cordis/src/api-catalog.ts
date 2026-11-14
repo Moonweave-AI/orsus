@@ -801,6 +801,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'every level that went into the result.',
       },
       {
+        signature: 'decideExternal?(input: ExternalAutonomyInput): ExternalAutonomyDecision',
+        description: 'Decide an external action from the authorizer\'s allowance and the policy cap. Allowance 0 denies the action. Any higher allowance still requires a standing or fresh approval.',
+        parameters: [{ name: 'input', description: 'the action class, trust, and approvals already on record.' }],
+        returns: 'allow, approval, or deny.',
+      },
+      {
+        signature: 'applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean',
+        description: 'Remember ceilings for the Session and bind them when a turn is already open. A later `turn/start` copies ceilings stored before the turn opened.',
+        parameters: [{ name: 'session', description: 'the resident Session the trigger will run on.' }, { name: 'limits', description: 'duty and task ceilings. `budgetCap` is recorded for the caller; this service enforces the autonomy ceiling.' }],
+        returns: 'false when a live turn rejected the binding.',
+      },
+      {
         signature: 'inbox(): AutonomyInboxPort | undefined',
         description: 'The registered inbox operations.',
         parameters: [],
@@ -11314,7 +11326,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DropReason',
-    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\';',
+    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\' | \'autonomy-cap\';',
   },
   {
     name: 'DshEnvironment',
@@ -11469,12 +11481,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ExternalApproval {\n    readonly digest: string;\n    readonly by: PrincipalId;\n    readonly at: number;\n}',
   },
   {
+    name: 'ExternalAutonomyInput',
+    declaration: 'export interface ExternalAutonomyInput {\n    readonly actionClass: ActionClass;\n    readonly trust: InputTrust;\n    readonly standingApproval: boolean;\n    readonly freshApproval: boolean;\n    readonly authorizerLevel?: AutonomyLevel | undefined;\n}',
+  },
+  {
     name: 'ExternalContext',
-    declaration: 'export interface ExternalContext {\n    readonly ruleId: AutomationId;\n    readonly runId: AutomationRunId;\n    readonly approver: PrincipalId;\n    readonly actor?: ResidentId | undefined;\n    readonly signal: AbortSignal;\n}',
+    declaration: 'export interface ExternalContext {\n    readonly ruleId: AutomationId;\n    readonly runId: AutomationRunId;\n    readonly approver: PrincipalId;\n    readonly actor?: ResidentId | undefined;\n    readonly signal: AbortSignal;\n    readonly idempotencyKey?: string | undefined;\n}',
   },
   {
     name: 'ExternalExecutor',
-    declaration: 'export interface ExternalExecutor {\n    run(action: ExternalAction, context: ExternalContext): Promise<string | undefined>;\n}',
+    declaration: 'export interface ExternalExecutor {\n    readonly idempotent?: boolean | undefined;\n    run(action: ExternalAction, context: ExternalContext): Promise<string | undefined>;\n}',
   },
   {
     name: 'ExtractionId',
@@ -12978,7 +12994,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PeerCallOptions',
-    declaration: 'export interface PeerCallOptions {\n    readonly actor?: ResidentId | undefined;\n}',
+    declaration: 'export interface PeerCallOptions {\n    readonly actor?: ResidentId | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'PeerId',
@@ -16239,6 +16255,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TriggerKind',
     declaration: 'export type TriggerKind = (typeof TRIGGER_KINDS)[number];',
+  },
+  {
+    name: 'TriggerLimitInput',
+    declaration: 'export interface TriggerLimitInput {\n    readonly dutyId: DutyId;\n    readonly dutyAutonomy: AutonomyLevel;\n    readonly autonomyCap: AutonomyLevel;\n    readonly budgetCap: number;\n}',
   },
   {
     name: 'TriggerRecord',

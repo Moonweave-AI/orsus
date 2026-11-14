@@ -142,7 +142,7 @@ This package’s execution policy depends on the mounted Host providers.
 - **File, shell, and raw PTC** require providers that can enforce their actual effects. Lexical classification alone leaves these operations unsupported.
 - **Read availability** depends on providers explicitly registering their exact read definitions.
 - **L3 reports** follow the body invocation and are not durable across a process stop between the body and the report. Only registered read-lease tools can execute at L3, so the lost report describes a local read, not an external effect.
-- **Turn authority is not wired in production.** No Host code calls `bindTurn` or `noteInput` yet, so every turn counts as untrusted and the effective level is capped at L1: resident calls become drafts until duty admission wires them.
+- **Turn authority.** Duty admission calls `applyTriggerLimits` for a trigger that carries ceilings, and `decideExternal` answers external automation actions. Other producers still do not call `bindTurn` or `noteInput`, so a turn without those calls stays untrusted and the effective level is capped at L1.
 - **Session use policies** registered with `registerUsePolicy` now also see the operation `execute-tool` at every tool invocation by an Agent and must accept it.
 
 <a id="dev-note"></a>
