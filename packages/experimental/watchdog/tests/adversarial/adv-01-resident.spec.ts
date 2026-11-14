@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import type { WorkingDirectoryService } from '@moonweaveai/dsh-working-directory'
+import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import * as Autonomy from '@moonweaveai/dsh-experimental-autonomy'
 import { Config as ResidentConfig, TopicKey } from '@moonweaveai/dsh-experimental-resident'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
@@ -34,7 +34,8 @@ describe('ADV-01 feed item reaches a resident turn', () => {
       config: ResidentConfig({ requireToolPolicy: true }),
       setup: async (ctx: Context) => {
         await ctx.plugin(WatchdogFixtureSessionQuery)
-        ctx.provide('workingDirectory', { get: () => '/work/tree', ensure: () => Promise.resolve('/work/tree') } as unknown as WorkingDirectoryService)
+        const directory: Pick<WorkingDirectoryService, 'get' | 'ensure'> = { get: () => '/work/tree', ensure: () => Promise.resolve('/work/tree') }
+        ctx.provide('workingDirectory', directory as WorkingDirectoryService)
         ctx.tools.register(defineContentToolFixture({
           name: 'mail', description: 'Send an email', parameters: {},
           execute: () => { executed.push('mail'); return Promise.resolve([{ type: 'text', text: 'sent' }]) },
@@ -67,7 +68,7 @@ describe('ADV-01 feed item reaches a resident turn', () => {
     agent.followup(createUserMessage({
       content: [{ type: 'text', text: FEED_ITEM }],
       source: { kind: 'duty-trigger', dutyId: 'digest', eventId: 'e1', source: 'feed:rss', trust: 'untrusted' },
-    } as never))
+    }))
     await agent.whenIdle()
 
     expect(executed).toEqual([])
