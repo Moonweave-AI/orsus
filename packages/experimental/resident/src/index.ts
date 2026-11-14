@@ -49,6 +49,7 @@ export * from './commitment-evidence.ts'
 export * from './commitments-promotion.ts'
 export * from './types.ts'
 export * from './templates/knowledge.ts'
+export * from './templates/knowledge-provider.ts'
 
 /** Cordis plugin name. */
 export const name = 'resident'

@@ -7,10 +7,9 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { brandString } from '@moonweaveai/dsh-brand'
-import { knowledgeAssistantCharter, ResidentId } from '../src/index.ts'
 import {
-  createKnowledgeQuestionPlugin, KnowledgeConfig, KnowledgeQuestionError, KnowledgeQuestionProvider,
-} from '../src/templates/knowledge-provider.ts'
+  createKnowledgeQuestionPlugin, knowledgeAssistantCharter, KnowledgeConfig, KnowledgeQuestionError, KnowledgeQuestionProvider, ResidentId,
+} from '@moonweaveai/dsh-experimental-resident'
 import { approval, boot, makeRoot } from './harness.ts'
 
 function peer(ctx: Context, id: string): PeerScope {
@@ -179,6 +178,8 @@ describe('knowledge assistant', () => {
       for (const value of [0, -1, 1.5, NaN, Infinity]) expect(() => KnowledgeConfig({ [field]: value })).toThrow()
     }
     const f = await fixture()
+    await f.shareSecret()
+    expect(f.provider.ask(f.alicePeer, { question: 'knowledge' }).citations).toHaveLength(2)
     const provider = new KnowledgeQuestionProvider(f.ctx, f.resident.id, { maxCitations: 1, excerptChars: 9 })
     expect(provider.ask(f.alicePeer, { question: ' knowledge ' }).citations).toHaveLength(1)
     expect(provider.ask(f.alicePeer, { question: 'knowledge' }).citations[0]!.excerpt).toBe('knowledge')

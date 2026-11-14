@@ -48,7 +48,7 @@ kind: "package-reference"
 
 ### 知识问答
 
-`knowledgeAssistantCharter` 创建 `knowledge-assistant` 角色，只提供只读范围和 L0/L1 自主级别，沿用普通创建与人类审批流程。从 `@moonweaveai/dsh-experimental-resident/knowledge-questions` 导入 `createKnowledgeQuestionPlugin(residentId)`（它不在包入口导出，避免 Client 程序加载 Host 连接类型），并与 `residents`、`spaceRegistry` 和 `verifiedSpaceMember` 一同挂载，即可提供 `ctx.knowledgeQuestions`。其 `KnowledgeConfig` 验证正整数配置 `maxQuestionChars`（4000）、`maxCitations`（5）和 `excerptChars`（2000）。
+`knowledgeAssistantCharter` 创建 `knowledge-assistant` 角色，只提供只读范围和 L0/L1 自主级别，沿用普通创建与人类审批流程。从 `@moonweaveai/dsh-experimental-resident` 导入 `createKnowledgeQuestionPlugin(residentId)`（Host 入口；Client 消费者使用 `/types`），并与 `residents`、`spaceRegistry` 和 `verifiedSpaceMember` 一同挂载，即可提供 `ctx.knowledgeQuestions`。其 `KnowledgeConfig` 验证正整数配置 `maxQuestionChars`（4000）、`maxCitations`（5）和 `excerptChars`（2000）。
 
 受信任的 Host 代码通过实际已验证的 Peer 调用 `ask(peer, { question })`。提供者从该 Peer 绑定提问者，检查当前常驻 agent，并将章程中的精确页面范围与按提问者权限执行的普通 Space 搜索取交集。每条引用包含可读的精确修订和有长度限制的摘录；固定修订授权不会替换为当前头修订。发布前重新检查权限与认证。引用为空表示没有获准读取的匹配来源。`KnowledgeQuestionError.code` 区分缺少认证、问题格式错误和常驻 agent 不可用或不安全；调用者负责本地化展示及重新连接或配置指导。来源服务失败会直接传播，不返回回答，也不产生修改。
 
