@@ -130,12 +130,28 @@
     "U4-1",
     "P5-B4",
     "U4-2",
-    "U4-3"
+    "U4-3",
+    "P6-B1"
   ],
   "inProgress": {
     "U4-6": {
       "branch": "org/U4/U4-6",
       "base": "org/U4/U4-2",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P6-B2": {
+      "branch": "org/P6/P6-B2",
+      "base": "P4-B3 feature commit",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "U4-4": {
+      "branch": "org/U4/U4-4",
+      "base": "org/P5/P5-B1",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "U4-5": {
+      "branch": "org/U4/U4-5",
+      "base": "org/P5/P5-B1",
       "implementer": "cursor grok-4.7-xhigh"
     }
   },
@@ -453,6 +469,14 @@
     {
       "date": "2026-11-14",
       "event": "U4-2 (dashboards; contains U4-3 signal radar) merged into org/integration after fix of objective-card Space binding and Codex re-review with no blocking findings; package vitest 168 tests 100%; integration gates build:artifacts, typecheck, build:check green; doc-sync 42/43 then repository-references fixed."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "P6-B1 merged into org/integration after Codex re-review with no blocking findings; merge needed capability-seams pairing re-record and three lint fixes. Integration gates: build:artifacts, typecheck, build:check, doc-sync (43 gates) green; memory-sqlite and resident vitest 470 tests passed; Python SDK projection test passed on branch with a uv CPython 3.12 venv. P6-B2 started from the P4-B3 feature commit to remove the wait on P4-B3 finalization."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "P5-B1 automations pushed by Cursor (98 tests, 100% coverage; build:artifacts, typecheck, build:check, doc-sync green on branch); Codex review started. U4-4 and U4-5 started from the P5-B1 branch to remove the wait on its merge."
     }
   ],
   "extra": {
