@@ -76,6 +76,7 @@ kind: "package-group"
 | [`client-ui-space-chat`](client-ui-space-chat/README.zh.md) | 聊天页：频道、带移交、冻结、升级操作的结构化总线卡片，以及消息转任务 | — |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 空间已保存视图类型的渲染器插槽与安装提示 | — |
 | [`client-ui-command-palette`](client-ui-command-palette/README.zh.md) | Web 全局命令面板：跳转、新建、命令与搜索 | `ctx.commandPalette` |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 仪表盘页面：每次阅读都按查看者当前权限重检卡片 | `ctx.dashboardPage` |
 | [`memory`](memory/README.zh.md) | resident 记忆的 Service Definition：有效时间事实、可信等级与 as-of 召回 | `ctx.memory` |
 | [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |
 | [`duty`](duty/README.zh.md) | 常驻智能体 duty 准入管线、触发源、静默时段门禁与准入账本 | `ctx.duties` |

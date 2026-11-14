@@ -1,0 +1,323 @@
+/** Read-only dashboard page with an empty-dashboard create action. */
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { DashboardKey } from './locales.ts'
+import {
+  barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage, workforceStateLabel,
+  type DashboardTranslate,
+} from './model.ts'
+import type { DashboardsPort } from './port.ts'
+import type { DashboardCardView, DashboardPageSummary, DashboardView } from './types.ts'
+import css from './Dashboards.module.css'
+
+/** Port injected by the registration owner. */
+export interface DashboardsInjected {
+  readonly port: DashboardsPort
+}
+
+/** Dashboard component's injected port and localized copy. */
+export interface DashboardsProps extends DashboardsInjected {
+  readonly t: DashboardTranslate
+}
+
+type Load =
+  | { readonly status: 'loading' }
+  | { readonly status: 'failed'; readonly failure: DashboardKey; readonly busy: boolean }
+  | {
+    readonly status: 'ready'
+    readonly pages: readonly DashboardPageSummary[]
+    readonly selected: DashboardView | null
+    readonly busy: boolean
+    readonly failure?: DashboardKey
+  }
+
+function pageBusy(load: Load): boolean {
+  return load.status === 'loading' || load.busy
+}
+
+/**
+ * Show the dashboards the caller can read. A failed reload keeps the previous page.
+ * Authentication and authorization failures withdraw it. An unmounted or replaced request cannot land late.
+ * @param props - Remote port and translator.
+ * @returns localized dashboard page.
+ */
+export function Dashboards({ port, t }: DashboardsProps): ReactNode {
+  const [load, setLoad] = useState<Load>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [title, setTitle] = useState('')
+  const pendingTitle = useRef<string | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoad(current => current.status === 'loading' ? current : { ...current, busy: true })
+    const fail = (failure: DashboardKey): void => {
+      if (controller.signal.aborted) return
+      setLoad(current => current.status === 'ready' && !withdrawsPage(failure)
+        ? { ...current, busy: false, failure }
+        : { status: 'failed', busy: false, failure })
+    }
+    const run = async (): Promise<void> => {
+      const creating = pendingTitle.current
+      pendingTitle.current = null
+      let preferred = selectedId
+      if (creating !== null) {
+        const created = await port.create({ title: creating }, controller.signal)
+        if (controller.signal.aborted) return
+        if (!created.ok) { fail(failureKey(created.error)); return }
+        preferred = created.value.id
+        setSelectedId(created.value.id)
+        setTitle('')
+      }
+      const listed = await port.list(controller.signal)
+      if (controller.signal.aborted) return
+      if (!listed.ok) { fail(failureKey(listed.error)); return }
+      const pages = listed.value
+      const id = preferred !== null && pages.some(page => page.id === preferred) ? preferred : pages[0]?.id ?? null
+      if (id === null) {
+        setLoad({ status: 'ready', pages, selected: null, busy: false })
+        return
+      }
+      const loaded = await port.get({ pageId: id }, controller.signal)
+      if (controller.signal.aborted) return
+      if (!loaded.ok) { fail(failureKey(loaded.error)); return }
+      setLoad({ status: 'ready', pages, selected: loaded.value, busy: false })
+    }
+    void run().catch(() => { fail('error.transport') })
+    return () => { controller.abort() }
+  }, [port, attempt, selectedId])
+  const reload = (): void => { setAttempt(value => value + 1) }
+  const busy = pageBusy(load)
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    const next = title.trim()
+    if (next === '' || busy) return
+    pendingTitle.current = next
+    reload()
+  }
+  if (load.status === 'loading') {
+    return <div className={`${css.page} ${css.loading}`} role="status" aria-label={t('loading')}><StateDot state="ongoing" /></div>
+  }
+  return (
+    <article className={css.page}>
+      <header className={css.heading}>
+        <h1>{t('panel')}</h1>
+        <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('refresh')}</Button>
+      </header>
+      {load.failure === undefined ? null : (
+        <div className={css.notice}>
+          <p role="alert">{t(load.failure)}</p>
+          <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('retry')}</Button>
+        </div>
+      )}
+      {load.status !== 'ready' ? null : (
+        <>
+          {load.pages.length === 0 ? <p>{t('empty')}</p> : (
+            <select
+              className={css.select}
+              aria-label={t('choose')}
+              /* v8 ignore next -- an empty selection renders the empty state instead of this control */
+              value={load.selected?.page.id ?? ''}
+              onChange={(event) => { setSelectedId(event.target.value) }}
+            >
+              {load.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
+            </select>
+          )}
+          {load.selected === null ? null : (
+            <div className={css.cards}>
+              {load.selected.cards.map(card => <DashboardCard key={card.id} card={card} t={t} />)}
+            </div>
+          )}
+          <form className={css.create} onSubmit={submit}>
+            <input aria-label={t('newTitle')} value={title} onChange={(event) => { setTitle(event.target.value) }} />
+            <Button type="submit" variant="outline" size="sm" disabled={busy || title.trim() === ''}>{t('create')}</Button>
+          </form>
+        </>
+      )}
+    </article>
+  )
+}
+
+/**
+ * Draw one projected card. Denied and missing targets show a label instead of a title.
+ * @param props - card view and translator.
+ * @returns one card.
+ */
+export function DashboardCard({ card, t }: { readonly card: DashboardCardView; readonly t: DashboardTranslate }): ReactNode {
+  return (
+    <section className={css.card} data-kind={card.kind}>
+      <h2>{card.title}</h2>
+      <p>{t(`kind.${card.kind}`)}</p>
+      {cardBody(card, t)}
+    </section>
+  )
+}
+
+function cardBody(card: DashboardCardView, t: DashboardTranslate): ReactNode {
+  switch (card.kind) {
+    case 'metric': return metric(card, t)
+    case 'line': return line(card, t)
+    case 'bar': return bar(card, t)
+    case 'pie': return pie(card, t)
+    case 'task-list': return taskList(card, t)
+    case 'burndown': return numbers(card, t)
+    case 'workload': return workload(card, t)
+    case 'workforce': return workforce(card, t)
+    case 'signal-radar': return radar(card, t)
+    case 'agent-summary': return summary(card, t)
+    case 'embedded-page': return embedded(card, t)
+    default: return assertNever(card)
+  }
+}
+
+function metric(card: Extract<DashboardCardView, { kind: 'metric' }>, t: DashboardTranslate): ReactNode {
+  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
+  if (card.status === 'missing' || card.value === null) return <p>{t('metricMissing')}</p>
+  return <p>{card.value}</p>
+}
+
+function line(card: Extract<DashboardCardView, { kind: 'line' }>, t: DashboardTranslate): ReactNode {
+  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
+  const points = linePoints(card.points)
+  return (
+    <>
+      {points === '' ? null : (
+        <svg className={css.line} viewBox="0 0 100 40" aria-hidden="true">
+          <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
+      {card.truncated ? <p>{t('truncated')}</p> : null}
+    </>
+  )
+}
+
+function bar(card: Extract<DashboardCardView, { kind: 'bar' }>, t: DashboardTranslate): ReactNode {
+  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
+  const max = Math.max(0, ...card.points.map(point => point.value))
+  return (
+    <ul className={css.series}>
+      {card.points.map(point => (
+        <li key={point.label}>
+          <span>{point.label}</span>
+          <span className={css.track}><span className={css.bar} style={{ width: barWidth(point.value, max) }} /></span>
+          <span>{point.value}</span>
+        </li>
+      ))}
+      {card.truncated ? <li>{t('truncated')}</li> : null}
+    </ul>
+  )
+}
+
+function pie(card: Extract<DashboardCardView, { kind: 'pie' }>, t: DashboardTranslate): ReactNode {
+  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
+  const total = card.points.reduce((sum, point) => sum + point.value, 0)
+  return (
+    <ul className={css.series}>
+      {card.points.map(point => (
+        <li key={point.label}><span>{point.label}</span><span>{pieShare(point.value, total)}</span></li>
+      ))}
+      {card.truncated ? <li>{t('truncated')}</li> : null}
+    </ul>
+  )
+}
+
+function taskList(card: Extract<DashboardCardView, { kind: 'task-list' }>, t: DashboardTranslate): ReactNode {
+  return (
+    <ul className={css.series}>
+      {card.tasks.map(task => (
+        <li key={task.id}>
+          <span>{task.title}</span>
+          <span>{taskStatusLabel(task.status, t)}</span>
+          <span>{task.assignee === null ? t('unassigned') : task.assignee}</span>
+        </li>
+      ))}
+      {card.truncated ? <li>{t('truncated')}</li> : null}
+    </ul>
+  )
+}
+
+function numbers(card: Extract<DashboardCardView, { kind: 'burndown' }>, t: DashboardTranslate): ReactNode {
+  return (
+    <ul className={css.series}>
+      <li><span>{t('remaining')}</span><span>{card.remaining}</span></li>
+      <li><span>{t('done')}</span><span>{card.done}</span></li>
+      {card.truncated ? <li>{t('truncated')}</li> : null}
+    </ul>
+  )
+}
+
+function workload(card: Extract<DashboardCardView, { kind: 'workload' }>, t: DashboardTranslate): ReactNode {
+  return (
+    <ul className={css.series}>
+      {card.lanes.map(lane => (
+        <li key={lane.unassigned === true ? 'unassigned' : lane.id}>
+          <span>{lane.unassigned === true ? t('unassigned') : lane.name}</span>
+          <span>{t('open')}</span>
+          <span>{lane.open}</span>
+        </li>
+      ))}
+      {card.truncated ? <li>{t('truncated')}</li> : null}
+    </ul>
+  )
+}
+
+function workforce(card: Extract<DashboardCardView, { kind: 'workforce' }>, t: DashboardTranslate): ReactNode {
+  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
+  return (
+    <ul className={css.series}>
+      {card.counts.map(row => (
+        <li key={row.state}><span>{workforceStateLabel(row.state, t)}</span><span>{row.count}</span></li>
+      ))}
+    </ul>
+  )
+}
+
+function radar(card: Extract<DashboardCardView, { kind: 'signal-radar' }>, t: DashboardTranslate): ReactNode {
+  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
+  return (
+    <ul className={css.series}>
+      {card.stories.map(story => (
+        <li key={story.id}>
+          <span>{story.title}</span>
+          <span>{story.relevance}</span>
+          <span>{story.cosine}</span>
+          <span>{story.credibility}</span>
+          <span>{story.novelty}</span>
+          <span>{story.routedResidents.join(' ')}</span>
+        </li>
+      ))}
+      {card.truncated ? <li>{t('truncated')}</li> : null}
+    </ul>
+  )
+}
+
+function summary(card: Extract<DashboardCardView, { kind: 'agent-summary' }>, t: DashboardTranslate): ReactNode {
+  return (
+    <>
+      <p>{card.body}</p>
+      <p>{t('author')} {card.authorId}</p>
+      <p>{card.generatedAt}</p>
+      <ul className={css.series}>
+        {card.sources.map(source => (
+          <li key={source.id}>
+            <span>{t('sources')}</span>
+            <span>{referencedTitle(source.access, source.title, t)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function embedded(card: Extract<DashboardCardView, { kind: 'embedded-page' }>, t: DashboardTranslate): ReactNode {
+  return <p>{referencedTitle(card.access, card.pageTitle, t)}</p>
+}
+
+function referencedTitle(
+  access: 'visible' | 'denied' | 'missing',
+  title: string | undefined,
+  t: DashboardTranslate,
+): string | undefined {
+  if (access === 'visible' && title !== undefined) return title
+  return t(access === 'visible' ? 'missing' : access)
+}

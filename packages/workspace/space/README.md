@@ -16,6 +16,7 @@ English | [中文](README.zh.md)
 - [Access and durable writes](#access-and-durable-writes)
 - [Activity origin](#activity-origin)
 - [Saved view kinds](#saved-view-kinds)
+- [Dashboard page documents](#dashboard-page-documents)
 - [Member properties](#member-properties)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
@@ -146,6 +147,11 @@ A property reference in `config` is a property definition id of the view's datab
 
 `registerViewKind(kind, spec)` adds a kind and returns its disposer. `spec.validate` checks the stored `config`, and `spec.propertyRefPaths` lists where the `config` holds property references (`field`, `field.field`, `field[]`, `field[].field`) so the Host can check and rename them. Registration of a built-in or already registered kind fails. A stored view whose kind has no validator is read back unchanged, including its `config`, and is copied unchanged, but any write to it is refused until a validator is registered again.
 
+<a id="dashboard-page-documents"></a>
+## Dashboard page documents
+
+A dashboard is an ordinary content page. Its `kind` stays `content`, and the card document is the text of a revision whose `mediaType` is `application/vnd.cantilune.dashboard+json`. This is separate from the saved database view kind `dashboard`, which still accepts no `config`. `parseDashboardDocument` rejects text that is not JSON, does not match the card schema, or repeats a card id. Existing readers keep treating `mediaType` as an open string, so a dashboard revision does not make an older reader reject the page record. No domain table or page-kind enum was added, and the declared page and revision records are unchanged, so this storage does not need a persistence-type acknowledgement.
+
 <a id="member-properties"></a>
 ## Member properties
 
@@ -171,8 +177,9 @@ None. The ledger does not assemble a model request.
 - Account principals store an account id. This package does not read the account directory.
 - Office bytes stay in the blob table. Rendering them as PDF is the office conversion service, not this ledger.
 - Page conversion supports prose between plain text and Markdown. Binary files and other media conversions require a conversion provider and are rejected here.
+- Dashboard card documents are revision text on a content page. This package does not add a page kind or raise the domain version.
 
 <a id="dev-note"></a>
 ### Dev Note
 
-Run ledger and controller tests with the SQLite provider to cover queued writes, permission changes, and restart recovery.
+Run ledger and controller tests with the SQLite provider to cover queued writes, permission changes, and restart recovery. Dashboard documents are validated in `dashboard-page.ts`; declared page and revision records are unchanged.
