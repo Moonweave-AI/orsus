@@ -1158,27 +1158,6 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-api-speech-to-text -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
-<a id="moonweaveaidsh-experimental-autonomy"></a>
-
-## `@moonweaveai/dsh-experimental-autonomy`
-
-- `inject`: `tools` · `sessions` · `storageDomain` · `residentBindings` · `residentCharters` · `residentControls` · `residents` · `workingDirectory`
-- `source`: [`packages/experimental/autonomy/src/index.ts:42`](../packages/experimental/autonomy/src/index.ts)
-
-```ts config-catalog
-/** Deployment settings of the autonomy gate. */
-export interface Config {
-  /** Case-insensitive regular expressions; a shell command matching one is `merge-deploy`. */
-  mergeDeployPatterns: string[]
-  /** Principals that receive drafts and reports of a resident whose charter escalation names no human. */
-  fallbackApprovers: string[]
-  /** Longest JSON text of a call's arguments stored in a draft or report body; longer text is truncated. */
-  maxArgumentChars: number
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
-
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp -->
 <a id="moonweaveaidsh-experimental-browser-use-chrome-devtools-mcp"></a>
 
@@ -6053,6 +6032,7 @@ export interface Config {
 | `@moonweaveai/dsh-cua` | — | [`packages/experimental/cua/src/index.ts`](../packages/experimental/cua/src/index.ts) |
 | `@moonweaveai/dsh-deque` | — | [`packages/util/deque/src/index.ts`](../packages/util/deque/src/index.ts) |
 | `@moonweaveai/dsh-experimental-agent-team-profile` | — | [`packages/experimental/agent-team-profile/src/index.ts`](../packages/experimental/agent-team-profile/src/index.ts) |
+| `@moonweaveai/dsh-experimental-autonomy` | — | [`packages/experimental/autonomy/src/index.ts`](../packages/experimental/autonomy/src/index.ts) |
 | `@moonweaveai/dsh-experimental-badge-skill-bundle` | — | [`packages/experimental/badge-skill-bundle/src/index.ts`](../packages/experimental/badge-skill-bundle/src/index.ts) |
 | `@moonweaveai/dsh-experimental-browser-use-runtime` | — | [`packages/experimental/browser-use-runtime/src/index.ts`](../packages/experimental/browser-use-runtime/src/index.ts) |
 | `@moonweaveai/dsh-experimental-cot-translation-bundle` | — | [`packages/experimental/cot-translation-bundle/src/index.ts`](../packages/experimental/cot-translation-bundle/src/index.ts) |

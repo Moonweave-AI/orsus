@@ -141,14 +141,10 @@
     "docs-closure",
     "browser-remote-closure",
     "space-member-access",
-    "duty-final-admission"
+    "duty-final-admission",
+    "U4-6"
   ],
   "inProgress": {
-    "U4-6": {
-      "branch": "org/P5/app-center-closure",
-      "implementer": "cursor grok-4.7-xhigh",
-      "priorBranch": "org/U4/U4-6"
-    },
     "P6-B2": {
       "branch": "org/P6/P6-B2",
       "base": "P4-B3 feature commit",
@@ -551,7 +547,8 @@
     {
       "date": "2026-11-14",
       "event": "The owner authorized dedicated system archive evidence for failed probation. Positive activation and failed archival must converge with the current Resident state and preserve human offboarding rules. Candidate production runner and permissions remain under development."
-    }
+    },
+    "2026-11-14: U4-6 app center merged after clean Codex re-review; typecheck and doc-sync pass on tip after regenerating catalogs. Placeholder cards for webhook/A2A/info-source/connector/project-sync wait for P5-B1."
   ],
   "extra": {
     "clock-port-1": {
