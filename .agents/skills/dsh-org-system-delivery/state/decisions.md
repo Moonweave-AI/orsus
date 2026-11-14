@@ -121,3 +121,7 @@ The owner ruled that the checks blocked by money or real time (the 14-day trial 
 ### Owner answer on 2026-11-14: zero-model P5 and P6 recordings
 
 Record from the actual local built Web Host with isolated fixture data and zero model calls. Identify the exact candidate version and demonstrated operations beside each GIF.
+
+### Owner answer on 2026-11-14: failed probation archival
+
+A verified failure bound to the exact probation cycle authorizes system archival. Fence admissions, stop the Agent, revoke permissions, then archive and record the audit. Normal human offboarding continues through its established approval.

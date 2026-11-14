@@ -547,6 +547,10 @@
     {
       "date": "2026-11-14",
       "event": "Duty rechecks ownership and limits after delayed recall; final evidence includes original keyless replays and exact coverage. Home, Inbox, Planner and Space peer focused gates were completed without threshold changes. Preliminary P6 promotion review preserved under state/reviews."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "The owner authorized dedicated system archive evidence for failed probation. Positive activation and failed archival must converge with the current Resident state and preserve human offboarding rules. Candidate production runner and permissions remain under development."
     }
   ],
   "extra": {
@@ -1645,7 +1649,8 @@
     "P6-org-space-binding": "2026-11-14: bind Organization and Workforce browser access to an explicit trusted Space, enforce current authorized membership and close those routes when binding is absent.",
     "U4-5-form-automation-authority": "2026-11-14: use the dedicated form settings route to bind the current automation rule authorizer; existing forms still render and accept submissions and unverified legacy rules require an authorized resave.",
     "P6-B3-isolated-arms": "2026-11-14: use two separate Resident-managed Sessions, change only selected text, and evaluate all permissions against the current approved charter.",
-    "P5-P6-keyless-recording": "2026-11-14: use the actual local built Web Host with isolated fixture state, zero model calls, and exact candidate version and scope on every P5 and P6 GIF."
+    "P5-P6-keyless-recording": "2026-11-14: use the actual local built Web Host with isolated fixture state, zero model calls, and exact candidate version and scope on every P5 and P6 GIF.",
+    "P4-B3-failed-probation-archive": "2026-11-14: a verified failed report for the exact probation cycle can authorize system archival after admission is fenced, the Agent stops, and permissions are revoked; retain normal human offboarding approval."
   },
   "soleLead": {
     "conversationId": "-a4a5-4e9d-af0b-",
