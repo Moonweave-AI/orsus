@@ -107,9 +107,21 @@
         },
         {
           "check": "processes",
-          "pattern": "^node --test",
           "min": 0,
-          "max": 4
+          "max": 4,
+          "executable": {
+            "name": "node",
+            "directories": [
+              "/usr/bin",
+              "/usr/local/bin",
+              "/opt/homebrew/bin",
+              "/bin"
+            ]
+          },
+          "argv": [
+            "--test"
+          ],
+          "match": "prefix"
         }
       ],
       "must": true,

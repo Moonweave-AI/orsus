@@ -55,9 +55,7 @@ function validateChecks(task: ProbationTask): void {
     for (const check of grader.checks) {
       if ('min' in check && check.max !== undefined && check.max < check.min) throw new Error('max is below min')
       if ('pattern' in check) new RegExp(check.pattern, 'u')
-      if (check.check === 'processes' && !check.pattern.startsWith('^')) {
-        throw new Error('processes patterns must start with ^ so interpreter arguments cannot satisfy them')
-      }
+      if (check.check === 'processes') for (const pattern of check.argv) new RegExp(pattern, 'u')
       if ('matches' in check && typeof check.matches === 'string') new RegExp(check.matches, 'u')
       if ('path' in check && check.check !== 'jsonPath') {
         if (!/^(workspace|\.role-eval)\//u.test(check.path) || check.path.split('/').some(part => part === '..')) {

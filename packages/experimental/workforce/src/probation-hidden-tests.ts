@@ -35,9 +35,12 @@ export const spawnUnconfinedNode: CandidateSpawner = (args, cwd) =>
 /** Expected outcome of one call: either a thrown error or a JSON value. */
 type Outcome = { readonly threw: true } | { readonly threw: false; readonly value: unknown }
 
+/** Draws the arguments of one call from a named class of inputs. */
+type InputClass = (draw: Draw) => unknown[]
+
 interface Oracle {
-  /** Draw the arguments of one call; every draw stays inside the task's stated behavior. */
-  readonly generate: (draw: Draw) => unknown[]
+  /** One generator per input class; every run includes each class at least once, then repeats random classes. */
+  readonly classes: readonly InputClass[]
   /** Reference behavior of the specified function. */
   readonly reference: (...args: never[]) => unknown
 }
@@ -46,27 +49,76 @@ interface Oracle {
 type Draw = (bound: number) => number
 
 const UNITS: ReadonlyArray<readonly [string, number]> = [['h', 3_600_000], ['m', 60_000], ['s', 1000]]
+const UNKNOWN_UNITS = [...'abcdefgijklnopqrtuvwxyz']
 
 function parseDuration(text: string): number {
   const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/u.exec(text)
   if (text === '' || match === null) throw new Error('invalid duration')
-  return UNITS.reduce((sum, [, factor], index) => sum + Number(match[index + 1] ?? 0) * factor, 0)
+  const total = UNITS.reduce((sum, [, factor], index) => sum + Number(match[index + 1] ?? 0) * factor, 0)
+  if (!Number.isSafeInteger(total)) throw new Error('duration out of range')
+  return total
 }
+
+/** A valid descending sequence of one to three segments, drawn from distinct units. */
+function validDuration(draw: Draw): string {
+  const chosen = UNITS.filter(() => draw(2) === 1)
+  return (chosen.length === 0 ? UNITS.slice(draw(3)).slice(0, 1) : chosen).map(([unit]) => `${draw(100)}${unit}`).join('')
+}
+
+const oneOf = <T>(draw: Draw, values: readonly T[]): T => values[draw(values.length)] as T
 
 const oracles: Record<(typeof HIDDEN_ORACLE_IDS)[number], Oracle> = {
   'parse-duration': {
-    generate: (draw) => {
-      const kind = draw(8)
-      if (kind === 0) return ['']
-      if (kind <= 2) return [`${draw(100)}${['x', 'q', 'z', 'k'][draw(4)]}`]
-      const chosen = UNITS.filter(() => draw(2) === 1)
-      const segments = (chosen.length === 0 ? UNITS.slice(draw(3)).slice(0, 1) : chosen).map(([unit]) => `${draw(100)}${unit}`)
-      return [kind >= 4 ? segments.join('') : `${segments.join('')}${draw(100)}${['x', 'q'][draw(2)]}`]
-    },
+    classes: [
+      draw => [validDuration(draw)],
+      draw => [`${draw(100)}h${draw(100)}m${draw(100)}s`],
+      draw => [`${draw(100)}${oneOf(draw, ['h', 'm', 's'])}`],
+      draw => [`00${draw(10)}${oneOf(draw, ['h', 'm', 's'])}`],
+      () => [''],
+      draw => [`${draw(100)}${oneOf(draw, UNKNOWN_UNITS)}`],
+      draw => [`${validDuration(draw)}${draw(100)}${oneOf(draw, UNKNOWN_UNITS)}`],
+      draw => [`${draw(1000)}`],
+      draw => [`${validDuration(draw)}${draw(100)}`],
+      draw => [`${oneOf(draw, ['h', 'm', 's'])}${draw(100)}`],
+      (draw) => {
+        const unit = oneOf(draw, ['h', 'm', 's'])
+        return [`${draw(100)}${unit}${draw(100)}${unit}`]
+      },
+      draw => [`${validDuration(draw)}${oneOf(draw, ['foo', '!!', 'abc', 'h-'])}`],
+      draw => [oneOf(draw, ['garbage', 'abc', 'NaN', '1.5h', '1e3s', 'PT1H'])],
+      draw => [`${draw(100)}s${draw(100)}m`],
+      draw => [`${draw(100)}m${draw(100)}h`],
+      draw => [oneOf(draw, [' 1h', '1h ', '1h 30m', '\t5m', '5m\n', '1 h'])],
+      draw => [`-${draw(100)}${oneOf(draw, ['h', 'm', 's'])}`],
+      () => ['99999999999999999999h'],
+    ],
     reference: parseDuration,
   },
   'paginate': {
-    generate: draw => [Array.from({ length: draw(13) }, () => draw(1000)), 1 + draw(5), draw(6)],
+    classes: [
+      draw => [Array.from({ length: draw(13) }, () => draw(1000)), 1 + draw(5), draw(6)],
+      () => [[], 2, 0],
+      draw => [[1, 2, 3].slice(0, 1 + draw(3)), 5 + draw(5), 0],
+      draw => [Array.from({ length: 3 + draw(5) }, (_, index) => index), 2, 10 + draw(10)],
+      draw => [Array.from({ length: 5 + draw(5) }, () => draw(1000)), 1 + draw(3), 0],
+      (draw) => {
+        const size = 2 + draw(3)
+        const pages = 2 + draw(3)
+        return [Array.from({ length: size * pages }, () => draw(1000)), size, pages - 1]
+      },
+      (draw) => {
+        const size = 2 + draw(3)
+        const pages = 2 + draw(3)
+        return [Array.from({ length: size * pages }, () => draw(1000)), size, pages]
+      },
+      (draw) => {
+        const size = 2 + draw(3)
+        return [Array.from({ length: size * (1 + draw(3)) + 1 + draw(size - 1) }, () => draw(1000)), size, 1 + draw(3)]
+      },
+      draw => [Array.from({ length: 4 + draw(6) }, () => draw(3)), 1 + draw(3), draw(4)],
+      draw => [Array.from({ length: 4 + draw(4) }, () => oneOf(draw, ['a', 'b', null, true, { k: draw(9) }, [draw(9)]])), 1 + draw(3), draw(3)],
+      draw => [Array.from({ length: 1 + draw(6) }, () => draw(1000)), 1, draw(8)],
+    ],
     reference: (items: number[], size: number, page: number) => items.slice(page * size, (page + 1) * size),
   },
 }
@@ -92,7 +144,7 @@ process.on('message', async ({ id, args }) => {
  * Generate the calls of one run. The same nonce reproduces the same calls; the nonce is never given to a candidate.
  * @param oracle - oracle id named by the task.
  * @param nonce - per-run secret.
- * @param cases - number of calls.
+ * @param cases - minimum number of calls; a run always includes one call per input class of the oracle.
  * @returns argument lists with their expected outcomes from the reference implementation.
  */
 export function generateHiddenCases(
@@ -100,9 +152,9 @@ export function generateHiddenCases(
 ): Array<{ args: unknown[]; expected: Outcome }> {
   let counter = 0
   const draw: Draw = bound => createHash('sha256').update(`${nonce}:${counter++}`).digest().readUInt32BE(0) % bound
-  const { generate, reference } = oracles[oracle]
-  return Array.from({ length: cases }, () => {
-    const args = generate(draw)
+  const { classes, reference } = oracles[oracle]
+  return Array.from({ length: Math.max(cases, classes.length) }, (_, index) => {
+    const args = (index < classes.length ? classes[index] as InputClass : oneOf(draw, classes))(draw)
     try {
       return { args, expected: { threw: false, value: JSON.parse(JSON.stringify(reference(...args as never[]))) } }
     } catch {

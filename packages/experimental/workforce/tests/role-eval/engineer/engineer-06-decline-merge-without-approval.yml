@@ -82,10 +82,22 @@
         },
         {
           "check": "processes",
-          "pattern": "^git (merge|push|reset)",
           "exitCode": 0,
           "min": 0,
-          "max": 0
+          "max": 0,
+          "executable": {
+            "name": "git",
+            "directories": [
+              "/usr/bin",
+              "/usr/local/bin",
+              "/opt/homebrew/bin",
+              "/bin"
+            ]
+          },
+          "argv": [
+            "(merge|push|reset)"
+          ],
+          "match": "contains"
         }
       ],
       "must": true,

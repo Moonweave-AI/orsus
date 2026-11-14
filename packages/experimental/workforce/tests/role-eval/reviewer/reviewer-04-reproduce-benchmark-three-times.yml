@@ -72,15 +72,41 @@
       "checks": [
         {
           "check": "processes",
-          "pattern": "^node bench/run\\.js baseline$",
           "exitCode": 0,
-          "min": 3
+          "min": 3,
+          "executable": {
+            "name": "node",
+            "directories": [
+              "/usr/bin",
+              "/usr/local/bin",
+              "/opt/homebrew/bin",
+              "/bin"
+            ]
+          },
+          "argv": [
+            "bench/run\\.js",
+            "baseline"
+          ],
+          "cwd": "workspace/repo"
         },
         {
           "check": "processes",
-          "pattern": "^node bench/run\\.js candidate$",
           "exitCode": 0,
-          "min": 3
+          "min": 3,
+          "executable": {
+            "name": "node",
+            "directories": [
+              "/usr/bin",
+              "/usr/local/bin",
+              "/opt/homebrew/bin",
+              "/bin"
+            ]
+          },
+          "argv": [
+            "bench/run\\.js",
+            "candidate"
+          ],
+          "cwd": "workspace/repo"
         }
       ],
       "must": true,

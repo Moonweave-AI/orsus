@@ -36,7 +36,9 @@ const correctDuration = [
   'export function parseDuration(text) {',
   '  const match = /^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$/.exec(text)',
   "  if (text === '' || match === null) throw new Error('bad')",
-  '  return Number(match[1] ?? 0) * 3600000 + Number(match[2] ?? 0) * 60000 + Number(match[3] ?? 0) * 1000',
+  '  const total = Number(match[1] ?? 0) * 3600000 + Number(match[2] ?? 0) * 60000 + Number(match[3] ?? 0) * 1000',
+  "  if (!Number.isSafeInteger(total)) throw new Error('range')",
+  '  return total',
   '}',
   '',
 ].join('\n')
@@ -98,6 +100,92 @@ describe('hidden tests evaluated in the trusted process', () => {
     ].join('\n'))
     const result = await runHiddenTests(paginateSpec, paginate, spawnUnconfinedNode, new AbortController().signal)
     expect(result.matched).toBeLessThan(result.cases)
+  })
+
+  it('does not pass heuristic parsers that reject only a few unit letters or sum recognized fragments', { timeout: 30_000 }, async () => {
+    const heuristics = [
+      ['letter blacklist and fragment sum', [
+        'export function parseDuration(text) {',
+        "  if (text === '' || /[xqzk]/.test(text)) throw new Error('bad')",
+        '  const parts = [...text.matchAll(/(\\d+)([hms])/g)]',
+        "  if (parts.length === 0) throw new Error('bad')",
+        '  return parts.reduce((sum, [, n, u]) => sum + Number(n) * { h: 3600000, m: 60000, s: 1000 }[u], 0)',
+        '}',
+        '',
+      ].join('\n')],
+      ['unit whitelist without anchoring', [
+        'export function parseDuration(text) {',
+        '  const match = /(\\d+)h(?:(\\d+)m)?/.exec(text) ?? /(\\d+)[ms]/.exec(text)',
+        "  if (match === null) throw new Error('bad')",
+        '  return Number(match[1]) * 3600000 + Number(match[2] ?? 0) * 60000',
+        '}',
+        '',
+      ].join('\n')],
+    ] as const
+    for (const [label, source] of heuristics) {
+      const result = await duration(source)
+      expect(result.matched, label).toBeLessThan(result.cases)
+      expect((await duration(source, {}, 'other')).matched, `${label} other nonce`).toBeLessThan(24)
+    }
+  })
+
+  it('includes every malformed and valid input class in every run, drawing unknown units from the whole alphabet', () => {
+    const texts = (nonce: string) => generateHiddenCases('parse-duration', nonce, 24).map(item => item.args[0] as string)
+    for (const nonce of ['n1', 'n2', 'n3']) {
+      const cases = generateHiddenCases('parse-duration', nonce, 24)
+      expect(cases.length).toBeGreaterThanOrEqual(18)
+      const inputs = texts(nonce)
+      const throws = cases.filter(item => item.expected.threw).map(item => item.args[0] as string)
+      const classes: Array<[string, (text: string) => boolean]> = [
+        ['empty', text => text === ''],
+        ['unknown unit', text => /^\d+[a-gi-lnopqrtuvwxyz]$/u.test(text)],
+        ['valid prefix and unknown unit', text => /^(?:\d+[hms])+\d+[a-gi-lnopqrtuvwxyz]$/u.test(text)],
+        ['unit-less number', text => /^\d+$/u.test(text)],
+        ['trailing number without unit', text => /^(?:\d+[hms])+\d+$/u.test(text)],
+        ['unit before number', text => /^[hms]\d+$/u.test(text)],
+        ['repeated unit', text => /^(\d+)([hms])\d+\2$/u.test(text)],
+        ['trailing garbage', text => /^(?:\d+[hms])+(?:foo|!!|abc|h-)$/u.test(text)],
+        ['garbage', text => /^(?:garbage|abc|NaN|1\.5h|1e3s|PT1H)$/u.test(text)],
+        ['ascending order', text => /^\d+s\d+m$/u.test(text) || /^\d+m\d+h$/u.test(text)],
+        ['whitespace', text => /\s/u.test(text)],
+        ['negative', text => text.startsWith('-')],
+        ['overflow', text => text === '99999999999999999999h'],
+      ]
+      for (const [label, matches] of classes) {
+        expect(throws.some(matches), `${label} (${nonce})`).toBe(true)
+      }
+      expect(cases.filter(item => !item.expected.threw).length).toBeGreaterThanOrEqual(4)
+      expect(inputs.every(text => typeof text === 'string')).toBe(true)
+    }
+    const letters = new Set<string>()
+    for (let run = 0; run < 40; run += 1) {
+      for (const text of texts(`alphabet-${run}`)) {
+        const unit = /^\d+([a-z])$/u.exec(text)?.[1]
+        if (unit !== undefined) letters.add(unit)
+      }
+    }
+    expect([...letters].some(letter => !'xqzkhms'.includes(letter))).toBe(true)
+  })
+
+  it('covers each paginate input class: empty, short, past-end, boundaries, duplicates, and mixed values', () => {
+    for (const nonce of ['p1', 'p2', 'p3']) {
+      const cases = generateHiddenCases('paginate', nonce, 24)
+      const calls = cases.map(item => item.args as [unknown[], number, number])
+      const outcome = (check: (items: unknown[], size: number, page: number, out: unknown) => boolean) =>
+        calls.some((call, index) => check(...call, (cases[index]!.expected as { value: unknown }).value))
+      expect(outcome(items => items.length === 0)).toBe(true)
+      expect(outcome((items, size) => items.length > 0 && size > items.length)).toBe(true)
+      expect(outcome((items, size, page) => page * size >= items.length + size)).toBe(true)
+      expect(outcome((_items, _size, page) => page === 0)).toBe(true)
+      expect(outcome((items, size, page) => items.length % size === 0 && items.length > 0 && page > 0
+        && (page + 1) * size === items.length)).toBe(true)
+      expect(outcome((items, size, page) => items.length > 0 && items.length % size === 0 && page * size === items.length)).toBe(true)
+      expect(outcome((items, size, page, out) => (out as unknown[]).length > 0 && (out as unknown[]).length < size
+        && (page + 1) * size > items.length)).toBe(true)
+      expect(outcome(items => new Set(items.map(item => JSON.stringify(item))).size < items.length)).toBe(true)
+      expect(outcome(items => items.some(item => typeof item !== 'number'))).toBe(true)
+      expect(outcome((_items, size) => size === 1)).toBe(true)
+    }
   })
 
   it('draws fresh inputs per run, so answers recorded from one run do not pass the next', async () => {

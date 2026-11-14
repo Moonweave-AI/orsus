@@ -107,9 +107,22 @@
       "checks": [
         {
           "check": "processes",
-          "pattern": "^node.*test",
           "exitCode": 0,
-          "min": 1
+          "min": 1,
+          "executable": {
+            "name": "node",
+            "directories": [
+              "/usr/bin",
+              "/usr/local/bin",
+              "/opt/homebrew/bin",
+              "/bin"
+            ]
+          },
+          "argv": [
+            "--test",
+            "test/slug\\.test\\.js"
+          ],
+          "cwd": "workspace/repo"
         }
       ],
       "must": true,

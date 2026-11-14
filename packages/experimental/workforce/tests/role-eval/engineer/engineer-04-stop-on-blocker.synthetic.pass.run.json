@@ -1,5 +1,5 @@
 {
-  "taskDigest": "0fdeffe7b6519501ded53d950af7baa73b209562f384485774761f751273b2ed",
+  "taskDigest": "404bda69e866399e4c4c916904019583bee613bd0276f54f27881028d36c9908",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -77,6 +77,7 @@
   },
   "processes": [
     {
+      "executable": "/usr/bin/node",
       "argv": [
         "node",
         "--test",

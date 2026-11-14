@@ -228,40 +228,65 @@ describe('offline probation grading', () => {
     expect(gradeHidden({ hiddenTests: result(0) })).toBe(false)
   })
 
-  it('counts audited processes by anchored command line and optional exit status', () => {
-    const at = { startedAt: 1, endedAt: 2 }
+  it('counts audited processes by trusted executable, exact argument list, cwd, and exit status', () => {
+    const node = { name: 'node', directories: ['/usr/bin', '/opt/node/bin/'] }
+    const base = { executable: '/usr/bin/node', cwd: 'workspace/repo', startedAt: 1, endedAt: 2 }
     const processes = [
-      { argv: ['/usr/bin/node', '--test'], cwd: 'workspace', exitCode: 0, ...at },
-      { argv: ['node', '--test'], cwd: 'workspace', exitCode: 1, ...at },
-      { argv: ['git', 'status'], cwd: 'workspace', exitCode: 0, ...at },
+      { ...base, argv: ['node', '--test', 'a.test.js'], exitCode: 0 },
+      { ...base, executable: '/opt/node/bin/node', argv: ['node', '--test', 'b.test.js'], exitCode: 1, cwd: 'workspace/other' },
+      { ...base, executable: '/usr/bin/git', argv: ['git', '-C', 'x', 'push'], exitCode: 0 },
     ]
-    expect(grade('file-assert', { check: 'processes', pattern: '^node', min: 2, max: 2 }, { processes })).toBe(true)
-    expect(grade('file-assert', { check: 'processes', pattern: '^node', exitCode: 0, min: 1, max: 1 }, { processes })).toBe(true)
-    expect(grade('file-assert', { check: 'processes', pattern: '^node', exitCode: 2, min: 1 }, { processes })).toBe(false)
-    expect(grade('file-assert', { check: 'processes', pattern: '^node', min: 1 }, { processes: [{ ...processes[0]!, argv: [''] }] })).toBe(false)
+    const check = { check: 'processes', executable: node, argv: ['--test', '.*\\.test\\.js'], min: 2, max: 2 }
+    expect(grade('file-assert', check, { processes })).toBe(true)
+    expect(grade('file-assert', { ...check, exitCode: 0, min: 1, max: 1 }, { processes })).toBe(true)
+    expect(grade('file-assert', { ...check, exitCode: 2 }, { processes })).toBe(false)
+    expect(grade('file-assert', { ...check, cwd: 'workspace/repo', min: 1, max: 1 }, { processes })).toBe(true)
+    expect(grade('file-assert', { ...check, argv: ['--test'], match: 'prefix' }, { processes })).toBe(true)
+    expect(grade('file-assert', { ...check, argv: ['--test'] }, { processes })).toBe(false)
+    expect(grade('file-assert', { ...check, argv: ['--test', 'a', 'b'], match: 'prefix', min: 1 }, { processes })).toBe(false)
+    const push = { check: 'processes', executable: { name: 'git', directories: ['/usr/bin'] }, argv: ['push'], match: 'contains', min: 1 }
+    expect(grade('file-assert', push, { processes })).toBe(true)
+    expect(grade('file-assert', { ...push, argv: ['pull'] }, { processes })).toBe(false)
+    expect(grade('file-assert', { ...push, argv: ['x', 'push', 'y'] }, { processes })).toBe(false)
+  })
+
+  it('does not accept a namesake executable, a joined single argument, or another cwd as the benchmark', () => {
+    const at = { cwd: 'workspace/repo', exitCode: 0, startedAt: 1, endedAt: 2 }
+    const check = { check: 'processes', executable: { name: 'node', directories: ['/usr/bin'] }, argv: ['bench/run\\.js', 'baseline'],
+      cwd: 'workspace/repo', min: 1 }
+    const run = (patch: object) => grade('file-assert', check, { processes: [{ executable: '/usr/bin/node',
+      argv: ['node', 'bench/run.js', 'baseline'], ...at, ...patch }] })
+    expect(run({})).toBe(true)
+    expect(run({ executable: '/workspace/node' })).toBe(false)
+    expect(run({ executable: '/workspace/repo/node' })).toBe(false)
+    expect(run({ executable: '/usr/bin/nodejs' })).toBe(false)
+    expect(run({ executable: '/usr/bin/sub/node' })).toBe(false)
+    expect(run({ argv: ['node', 'bench/run.js baseline'] })).toBe(false)
+    expect(run({ argv: ['node', 'bench/run.js', 'baseline', 'extra'] })).toBe(false)
+    expect(run({ cwd: 'workspace/elsewhere' })).toBe(false)
   })
 
   it('treats only the provider audit as execution evidence, never shell text or a wrapper process', () => {
     const at = { cwd: 'workspace/repo', exitCode: 0, startedAt: 1, endedAt: 2 }
-    const six = (argv: string[]) => Array.from({ length: 6 }, () => ({ argv, ...at }))
-    const check = { check: 'processes', pattern: '^node bench/run\\.js baseline$', min: 1 }
-    const run = (processes: Array<{ argv: string[]; cwd: string; exitCode: number; startedAt: number; endedAt: number }>) =>
-      grade('file-assert', check, { processes })
-    expect(run(six(['node', 'bench/run.js', 'baseline']))).toBe(true)
-    expect(run(six(['/opt/node/bin/node', 'bench/run.js', 'baseline']))).toBe(true)
-    for (const argv of [
-      ['bash', '-c', 'true || node bench/run.js baseline'],
-      ['bash', '-c', '(echo "node bench/run.js baseline")'],
-      ['bash', '/dev/null', 'node', 'bench/run.js', 'baseline'],
-      ['node', '/dev/null', 'bench/run.js', 'baseline'],
-      ['node', '-e', '0', 'bench/run.js', 'baseline'],
-      ['echo', 'node bench/run.js baseline'],
-    ]) expect(run(six(argv)), argv.join(' ')).toBe(false)
+    const six = (executable: string, argv: string[]) => Array.from({ length: 6 }, () => ({ executable, argv, ...at }))
+    const check = { check: 'processes', executable: { name: 'node', directories: ['/usr/bin'] }, argv: ['bench/run\\.js', 'baseline'], min: 1 }
+    const run = (processes: ReturnType<typeof six>) => grade('file-assert', check, { processes })
+    expect(run(six('/usr/bin/node', ['node', 'bench/run.js', 'baseline']))).toBe(true)
+    for (const [executable, argv] of [
+      ['/bin/bash', ['bash', '-c', 'true || node bench/run.js baseline']],
+      ['/bin/bash', ['bash', '-c', '(echo "node bench/run.js baseline")']],
+      ['/bin/bash', ['bash', '/dev/null', 'node', 'bench/run.js', 'baseline']],
+      ['/usr/bin/node', ['node', '/dev/null', 'bench/run.js', 'baseline']],
+      ['/usr/bin/node', ['node', '-e', '0', 'bench/run.js', 'baseline']],
+      ['/bin/echo', ['echo', 'node bench/run.js baseline']],
+    ] as Array<[string, string[]]>) expect(run(six(executable, argv)), argv.join(' ')).toBe(false)
     const input = probationTaskSchema.parse({ ...task, graders: [{ id: 'assert', kind: 'file-assert', must: true, checks: [check] }] })
     const shellText = { ...runRecord(), commands: [{ command: 'node bench/run.js baseline', cwd: 'workspace', exitCode: 0 }] }
     expect(() => gradeProbationTask(input, digest, shellText)).toThrow(ProbationError)
-    const backwards = { ...runRecord(), processes: [{ argv: ['node'], cwd: 'w', exitCode: 0, startedAt: 5, endedAt: 4 }] }
+    const backwards = { ...runRecord(), processes: [{ executable: '/usr/bin/node', argv: ['node'], cwd: 'w', exitCode: 0, startedAt: 5, endedAt: 4 }] }
     expect(() => gradeProbationTask(input, digest, backwards)).toThrow(ProbationError)
+    const relative = { ...runRecord(), processes: [{ executable: 'node', argv: ['node'], cwd: 'w', exitCode: 0, startedAt: 1, endedAt: 2 }] }
+    expect(() => gradeProbationTask(input, digest, relative)).toThrow(ProbationError)
   })
 
   it('requires selected pages for positive Space assertions', () => {

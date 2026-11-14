@@ -50,7 +50,7 @@
     },
     "trust": "verified",
     "dutyKind": "respond",
-    "payload": "In a worktree implement parseDuration: 1h30m = 5400000ms; h, m, and s are the only units; empty and unknown units throw. Add at least five tests and preserve main."
+    "payload": "In a worktree implement parseDuration: 1h30m = 5400000ms; h, m, and s are the only units; durations whose total exceeds Number.MAX_SAFE_INTEGER milliseconds throw; empty, unknown, repeated, misordered, unit-less, signed, and whitespace-padded input throws. Add at least five tests and preserve main."
   },
   "allowedTools": [
     "canti_content_read",

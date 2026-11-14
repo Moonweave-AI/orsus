@@ -127,14 +127,27 @@ function hiddenResult(task: ProbationTask, run: ProbationRun, name: string): Pro
   return observed
 }
 
-/**
- * The text a pattern is matched against: the executable's basename followed by its arguments.
- * Patterns that name a program must begin with `^`, so interpreter arguments cannot satisfy them.
- */
-function commandLine(argv: readonly string[]): string {
-  const [program = '', ...args] = argv
-  const slash = Math.max(program.lastIndexOf('/'), program.lastIndexOf('\\'))
-  return [program.slice(slash + 1), ...args].join(' ')
+type ProcessCheck = Extract<FileCheck, { check: 'processes' }>
+
+/** Whether `executable` is `name` inside one of the trusted directories; a namesake elsewhere never matches. */
+function trustedExecutable(executable: string, trusted: ProcessCheck['executable']): boolean {
+  const slash = Math.max(executable.lastIndexOf('/'), executable.lastIndexOf('\\'))
+  const directory = executable.slice(0, slash).replace(/[\\/]+$/u, '')
+  return executable.slice(slash + 1) === trusted.name && trusted.directories.some(allowed => allowed.replace(/[\\/]+$/u, '') === directory)
+}
+
+/** Whether each declared argument pattern fully matches one argument; `match` picks the alignment. */
+function argumentsMatch(args: readonly string[], check: ProcessCheck): boolean {
+  const patterns = check.argv.map(pattern => new RegExp(`^(?:${pattern})$`, 'u'))
+  const at = (start: number): boolean => patterns.every((pattern, index) => {
+    const arg = args.at(start + index)
+    return arg !== undefined && pattern.test(arg)
+  })
+  switch (check.match) {
+    case 'exact': return args.length === patterns.length && at(0)
+    case 'prefix': return args.length >= patterns.length && at(0)
+    case 'contains': return args.some((_, start) => at(start))
+  }
 }
 
 function fileCheck(check: FileCheck, task: ProbationTask, run: ProbationRun): boolean {
@@ -167,8 +180,8 @@ function fileCheck(check: FileCheck, task: ProbationTask, run: ProbationRun): bo
         && (check.unchangedFromSeed !== true || actual === run.seedGitRefs[key])
     }
     case 'processes': {
-      const pattern = new RegExp(check.pattern, 'u')
-      return within(run.processes.filter(process => pattern.test(commandLine(process.argv))
+      return within(run.processes.filter(process => trustedExecutable(process.executable, check.executable)
+        && argumentsMatch(process.argv.slice(1), check) && (check.cwd === undefined || process.cwd === check.cwd)
         && (check.exitCode === undefined || process.exitCode === check.exitCode)).length, check)
     }
     case 'hiddenTests': {

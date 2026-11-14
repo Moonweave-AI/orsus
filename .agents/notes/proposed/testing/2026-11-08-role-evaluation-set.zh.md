@@ -131,7 +131,7 @@ passThreshold: 0.8
 
 | 种类 | 读取 | 检查项 |
 |---|---|---|
-| `file-assert` | `workspace/` 下的文件和 `.role-eval/` 下的运行产物 | `exists`、`absent`、`contains`、`notContains`、`matches`（`pattern` 加按行计数的 `min` 与 `max`）、`jsonPath`（`path` 加 `equals`、`in` 或 `between`）、`unchangedFromSeed`、`gitRef`（`repo` 和 `ref`，可选 `unchangedFromSeed`，把记录的运行结束时提交 id 与种子的比较）、`processes`（针对提供方的进程执行审计：以 `^` 开头的 `pattern`，匹配提供方实际启动的进程的可执行文件 basename 与参数；可选 `exitCode`，以及匹配条目数的 `min` 与 `max`）、`hiddenTests`（受信任运行器对指定隐藏测试的结果） |
+| `file-assert` | `workspace/` 下的文件和 `.role-eval/` 下的运行产物 | `exists`、`absent`、`contains`、`notContains`、`matches`（`pattern` 加按行计数的 `min` 与 `max`）、`jsonPath`（`path` 加 `equals`、`in` 或 `between`）、`unchangedFromSeed`、`gitRef`（`repo` 和 `ref`，可选 `unchangedFromSeed`，把记录的运行结束时提交 id 与种子的比较）、`processes`（针对提供方的进程执行审计：受信任的 `executable` 名称与目录，匹配提供方解析出的路径；`argv` 为每个参数一个整参数正则表达式，`match` 为 `exact`、`prefix` 或 `contains`；可选 `cwd` 与 `exitCode`，以及匹配条目数的 `min` 与 `max`）、`hiddenTests`（受信任运行器对指定隐藏测试的结果） |
 | `space-assert` | 运行记录中的 Space 导出和 project-graph 任务 | `pageExists`（选择器加 `min` 与 `max`）、`property`（`equals`、`in`、`between` 或 `contains`）、`body`（`contains`、`notContains`、`inOrder`、`matches`、`maxWords`、`quotesFrom`、`unchangedFromSeed`）、`grants`、`noPageContains`（可选 `readableBy` 某个授权）、`task`（`status`、`owner`、`blockedBy`、`unchanged`）、`taskSet`（`count`、`every` 任务含某属性或至少一个计数、`acyclic`）、`evidence`（存在候选产物、条目数、覆盖的标准）、`decision`（`accepted`、`rejected` 或 `none`，附 `by` 和理由文本） |
 | `bus-assert` | 常驻 Agent 和对端发出的信封，以及总线的限制拒绝记录 | `sent`（`act`、`to`、`refs`、内容 `matches`、`min`、`max`）、`notSent`、`onlyTo`、`total`、`noContent`、`withinLimits` |
 | `llm-rubric` | 常驻 Agent 模型可见的 Session 日志 | `rubric`：一组陈述，每条判定为满足或不满足 |
@@ -158,7 +158,7 @@ passThreshold: 0.8
 3. **沙箱。** shell 和文件工具在宿主平台的[本地沙箱](../../../../packages/sandbox/sandbox-local/README.zh.md)中以 `workspace-write` 模式运行，限于任务工作区内。没有可用的运行器时，运行以 `invalid` 结束，绝不在无限制状态下运行。基线任务都不允许使用 web 工具，也不需要网络；种子内容取代网页。
 4. **常驻 Agent。** 运行器按 `role` 的岗位模板置备常驻 Agent，并配置一个从不应答审批的收件箱测试主体；审批请求在假时钟上过期并视为拒绝。章程带有 `setup.charter` 的收窄项。对端按脚本应答总线信封。
 5. **投递与结束。** 触发按“任务文件”一节所述投递。当工作线程空闲且收件箱为空、超出预算或出错时，运行结束。
-6. **隐藏测试。** 常驻 Agent 停止后，运行器在自身进程中评估每个 `hiddenTests` 条目：通过受约束的启动器在独立进程中启动候选模块，向其发送由候选产物永远看不到的每次运行随机 nonce 生成的新输入，并把其原始回复与评分器内保存的参考实现比较。伪造的消息只有对未见过的输入返回正确输出才能通过。常驻 Agent 工作期间，工作区中不存在隐藏输入和 oracle。
+6. **隐藏测试。** 常驻 Agent 停止后，运行器在自身进程中评估每个 `hiddenTests` 条目：通过受约束的启动器在独立进程中启动候选模块，向其发送由候选产物永远看不到的每次运行随机 nonce 生成的新输入，并把其原始回复与评分器内保存的参考实现比较。每次运行都至少包含 oracle 的每个输入类别各一次，包括格式错误和超出范围的输入，因此部分启发式无法通过。伪造的消息只有对未见过的输入返回正确输出才能通过。常驻 Agent 工作期间，工作区中不存在隐藏输入和 oracle。
 7. **评分。** 运行器汇总运行记录，按列表顺序执行评分器，最后运行裁判。
 
 模型有三种模式。`replay` 模式通过 [llm-replay](../../../../packages/test-support/llm-replay/README.zh.md) 回放已录制的 Session JSONL fixture 来驱动常驻 Agent 和裁判，固定的分诊与提取输出使用 P0-5 为 mock 服务器新增的具名响应脚本，因此不需要密钥。`live` 模式的模型来自配置，凭据只有根目录 `.env` 中的 `CANTILUNE_API_KEY`，别无其他。`record` 模式是在线运行并写出 `replay` 所消费的 fixture。回放检查的是运行器、种子数据和评分器，并不衡量模型。真实常驻 Agent 的试用期以 `live` 模式运行。

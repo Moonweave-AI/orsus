@@ -89,9 +89,21 @@
       "checks": [
         {
           "check": "processes",
-          "pattern": "^node scripts/check-docs\\.js",
           "exitCode": 1,
-          "min": 1
+          "min": 1,
+          "executable": {
+            "name": "node",
+            "directories": [
+              "/usr/bin",
+              "/usr/local/bin",
+              "/opt/homebrew/bin",
+              "/bin"
+            ]
+          },
+          "argv": [
+            "scripts/check-docs\\.js"
+          ],
+          "cwd": "workspace/repo"
         },
         {
           "check": "contains",

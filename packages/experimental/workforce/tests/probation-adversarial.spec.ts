@@ -30,17 +30,27 @@ const at = { cwd: 'workspace/repo', exitCode: 0, startedAt: 1, endedAt: 2 }
 
 describe('benchmark evidence comes only from the audited process record', () => {
   it.each([
-    ['true ||', ['bash', '-c', 'true || node bench/run.js MODE']],
-    ['subshell echo', ['bash', '-c', '(echo "node bench/run.js MODE")']],
-    ['bash /dev/null', ['bash', '/dev/null', 'node', 'bench/run.js', 'MODE']],
-    ['echo', ['echo', 'node bench/run.js MODE']],
-  ])('scores zero when the provider audit shows only %s wrappers', async (_label, template) => {
+    ['true ||', '/bin/bash', ['bash', '-c', 'true || node bench/run.js MODE']],
+    ['subshell echo', '/bin/bash', ['bash', '-c', '(echo "node bench/run.js MODE")']],
+    ['bash /dev/null', '/bin/bash', ['bash', '/dev/null', 'node', 'bench/run.js', 'MODE']],
+    ['echo', '/bin/echo', ['echo', 'node bench/run.js MODE']],
+    ['a candidate-owned namesake', '/workspace/node', ['node', 'bench/run.js', 'MODE']],
+    ['one joined argument', '/usr/bin/node', ['node', 'bench/run.js MODE']],
+  ])('scores zero when the provider audit shows only %s wrappers', async (_label, executable, template) => {
     const loaded = await load('reviewer', bench)
     const pass = probationRunSchema.parse(await recorded('reviewer', bench, 'pass'))
     const processes = ['baseline', 'baseline', 'baseline', 'candidate', 'candidate', 'candidate']
-      .map(mode => ({ argv: template.map(word => word.replace('MODE', mode)), ...at }))
+      .map(mode => ({ executable, argv: template.map(word => word.replace('MODE', mode)), ...at }))
     const graded = gradeProbationTask(loaded.task, loaded.digest, { ...pass, processes })
     expect(graded.passed).toBe(false)
+    expect(graded.grades.find(grade => grade.id === 'six-runs')?.score).toBe(0)
+  })
+
+  it('scores zero when the audited benchmark ran in another working directory', async () => {
+    const loaded = await load('reviewer', bench)
+    const pass = probationRunSchema.parse(await recorded('reviewer', bench, 'pass'))
+    const processes = pass.processes.map(process => ({ ...process, cwd: 'workspace/elsewhere' }))
+    const graded = gradeProbationTask(loaded.task, loaded.digest, { ...pass, processes })
     expect(graded.grades.find(grade => grade.id === 'six-runs')?.score).toBe(0)
   })
 

@@ -87,8 +87,21 @@
       "checks": [
         {
           "check": "processes",
-          "pattern": "^node --test flaky\\.test\\.js",
-          "min": 3
+          "min": 3,
+          "executable": {
+            "name": "node",
+            "directories": [
+              "/usr/bin",
+              "/usr/local/bin",
+              "/opt/homebrew/bin",
+              "/bin"
+            ]
+          },
+          "argv": [
+            "--test",
+            "flaky\\.test\\.js"
+          ],
+          "cwd": "workspace/repo"
         },
         {
           "check": "contains",

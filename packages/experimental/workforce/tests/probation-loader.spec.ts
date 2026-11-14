@@ -71,14 +71,16 @@ describe('probation task loading', () => {
     expect(() => loadProbationTasks({ [path]: JSON.stringify(changed) }, tools)).toThrow('Cannot load')
   })
 
-  it('requires anchored process patterns and consistent hidden-test declarations', () => {
+  it('validates process argument patterns and consistent hidden-test declarations', () => {
     const base = JSON.parse(source)
     const hidden = { name: 'hidden', oracle: 'paginate', cwd: 'worktree', module: 'src/paginate.js', export: 'paginate' }
     const withChecks = (checks: object[], hiddenTests?: object[]) => ({ ...base, ...(hiddenTests === undefined ? {} : { hiddenTests }),
       graders: [{ ...base.graders[0], checks }] })
     const load = (task: object) => loadProbationTasks({ [path]: JSON.stringify(task) }, tools)
-    expect(load(withChecks([{ check: 'processes', pattern: '^node bench' }]))).toHaveLength(1)
-    expect(() => load(withChecks([{ check: 'processes', pattern: 'node bench' }]))).toThrow('Cannot load')
+    const node = { name: 'node', directories: ['/usr/bin'] }
+    expect(load(withChecks([{ check: 'processes', executable: node, argv: ['bench/run\\.js'] }]))).toHaveLength(1)
+    expect(() => load(withChecks([{ check: 'processes', executable: node, argv: ['['] }]))).toThrow('Cannot load')
+    expect(() => load(withChecks([{ check: 'processes', executable: { ...node, directories: ['bin'] }, argv: [] }]))).toThrow('Cannot load')
     expect(load(withChecks([{ check: 'hiddenTests', name: 'hidden' }], [hidden]))).toHaveLength(1)
     expect(() => load(withChecks([{ check: 'hiddenTests', name: 'hidden' }]))).toThrow('Cannot load')
     expect(() => load(withChecks([{ check: 'exists', path: 'workspace/a' }], [hidden]))).toThrow('Cannot load')
