@@ -79,7 +79,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
 
     const definition = ctx.tools.get(exec.name, agent)
     const lease = definition === undefined ? undefined : service.readToolLease(definition)
-    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, lease !== undefined)
+    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, lease !== undefined, definition)
     if (!evaluation.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     const { classification, effectiveLevel: level } = evaluation
     if (classification.kind === 'scope-violation') return deny('AUTONOMY_SCOPE_VIOLATION', classification.reason)

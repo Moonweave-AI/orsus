@@ -58,7 +58,7 @@ kind: "package-reference"
 | 方法 | 用途 |
 |---|---|
 | `declare(toolName, actionClass)` | 为工具指定动作类别；返回的释放函数会移除声明。 |
-| `registerClassifier(classifier)` | 动态分类，例如应用中心里 MCP 服务器声明的类别；先于声明被询问。 |
+| `registerClassifier(classifier)` | 动态分类，例如应用中心里 MCP 服务器声明的类别；先于声明被询问。分类器会收到调用的常驻智能体和该智能体解析到的工具定义。 |
 | `registerWriteScope(resolver)` | 为草稿的路径文本分类增加目录。 |
 | `registerReadTool(tool)` | 为一个确切的本地只读工具定义登记资格。工具提供方负责检查读取权限。 |
 | `readToolLease(tool)` | 返回当前注册在进程内的标识（如有）。 |

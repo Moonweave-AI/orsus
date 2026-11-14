@@ -10,6 +10,7 @@
     "src/dashboards",
     "src/goals",
     "src/signals",
+    "src/app-center",
     "src/css-modules.d.ts"
   ],
   "exclude": [
@@ -18,13 +19,19 @@
     "src/dashboards/project.ts",
     "src/goals/controller.ts",
     "src/signals/controller.ts",
-    "src/signals/visibility.ts"
+    "src/signals/visibility.ts",
+    "src/app-center/authority.ts",
+    "src/app-center/classify.ts",
+    "src/app-center/controller.ts",
+    "src/app-center/errors.ts",
+    "src/app-center/schema.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../api/gateway/tsconfig.client.json" },
     { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../../client/ui-layout" },
+    { "path": "../../client/ui-plugin-manager/tsconfig.client.json" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-renderer" },
     { "path": "../../client/ui-sidebar" },
