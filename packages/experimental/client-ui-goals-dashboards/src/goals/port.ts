@@ -11,10 +11,3 @@ export interface GoalsPort {
    */
   getTree(signal?: AbortSignal): Promise<RemoteResult<GoalsView>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Goals in the explicitly configured Space. */
-    goalsPage: GoalsPort
-  }
-}

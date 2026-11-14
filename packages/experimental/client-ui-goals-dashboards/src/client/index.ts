@@ -1,25 +1,22 @@
 /** Browser entry: the Goals page, the dashboard page, the signal radar, and the automation editor. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { inject as automationsInject, registerAutomations } from '../automations/mount.ts'
-import { inject as dashboardsInject, registerDashboards } from '../dashboards/mount.ts'
-import { inject as goalsInject, registerGoals } from '../goals/mount.ts'
-import { inject as signalsInject, registerSignals } from '../signals/mount.ts'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import remote from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
+import { pagesInject, registerPages } from './pages.ts'
 
 export type { SignalsKey } from '../signals/locales.ts'
 export type { SignalsPort } from '../signals/port.ts'
 export { Signals, type SignalsInjected, type SignalsProps } from '../signals/Signals.tsx'
 
-/** Required browser services of all pages. */
-export const inject = [...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...automationsInject])]
+/** Client Remote loader and the services used by the registered pages. */
+export const inject = ['remote', ...pagesInject.filter(key => !key.startsWith('remote.'))]
 
 /**
- * Register the Goals page, the dashboard page, the signal radar, and the automation editor.
- * @param ctx - browser context with slots, locale, and the page Remote ports.
+ * Mount the generated Host methods before registering browser pages.
+ * @param ctx - browser plugin context.
  */
-export function apply(ctx: Context): void {
-  registerGoals(ctx)
-  registerDashboards(ctx)
-  registerSignals(ctx)
-  registerAutomations(ctx)
+export async function apply(ctx: Context): Promise<void> {
+  await ctx.remote.$mount(remote)
+  registerPages(ctx)
 }

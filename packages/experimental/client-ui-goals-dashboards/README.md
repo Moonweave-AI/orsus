@@ -127,7 +127,7 @@ Sparklines plot persisted values against their sample times, break at missing-so
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the four controllers |
-| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the four page registrations |
+| [`src/client/index.ts`](src/client/index.ts) | Browser entry mounts the generated Host Remote before registering pages |
 | [`src/goals/controller.ts`](src/goals/controller.ts) | Goals controller and its Space binding |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | Signal radar controller and its configuration |
 | [`src/automations/controller.ts`](src/automations/controller.ts) | Automation editor controller and its configuration |

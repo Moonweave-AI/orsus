@@ -25,7 +25,7 @@ export interface AutomationsPort {
    * @param signal - cancels an obsolete request.
    * @returns confirmation, or a failure. A cancellation can still leave the rule deleted.
    */
-  remove: (request: RemoveRequest, signal?: AbortSignal) => Promise<RemoteResult<{ readonly removed: true }>>
+  deleteRule: (request: RemoveRequest, signal?: AbortSignal) => Promise<RemoteResult<{ readonly removed: true }>>
   /**
    * Dry-run a stored rule against one sample record.
    * @param request - the rule and the sample page.
@@ -40,11 +40,4 @@ export interface AutomationsPort {
    * @returns the runs, or a failure.
    */
   history: (request: HistoryRequest, signal?: AbortSignal) => Promise<RemoteResult<HistoryView>>
-}
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Automation editor for the signed-in Space member. */
-    automationsPage: AutomationsPort
-  }
 }

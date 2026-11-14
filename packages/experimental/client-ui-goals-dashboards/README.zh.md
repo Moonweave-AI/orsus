@@ -127,7 +127,7 @@ Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与四个控制器挂载 |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：四个页面的注册 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口先挂载生成的 Host Remote，再注册各页面 |
 | [`src/goals/controller.ts`](src/goals/controller.ts) | 目标控制器及其空间绑定 |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | 信号雷达控制器及其配置 |
 | [`src/automations/controller.ts`](src/automations/controller.ts) | 自动化编辑器控制器及其配置 |

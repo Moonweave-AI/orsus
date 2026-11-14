@@ -193,7 +193,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
   const deleteRule = (current: AutomationCard): void => {
     const signal = begin()
     setBusy(true)
-    void port.remove({ id: current.id, expectedRevision: current.revision }, signal).then((result) => {
+    void port.deleteRule({ id: current.id, expectedRevision: current.revision }, signal).then((result) => {
       if (signal.aborted) return
       setBusy(false)
       if (!result.ok) {

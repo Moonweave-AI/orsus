@@ -8,7 +8,7 @@ describe('automation editor peer allowlist', () => {
     expect(automationPageEndpoints).toEqual([
       'automationsPage/list',
       'automationsPage/save',
-      'automationsPage/remove',
+      'automationsPage/deleteRule',
       'automationsPage/test',
       'automationsPage/history',
     ])
