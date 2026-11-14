@@ -163,7 +163,7 @@ export type ConnectionRpcEndpointMatcher = (endpoint: string) => boolean
 export interface ConnectionUnaryPeer {
   /** Peer to dispatch as. */
   readonly peer: PeerScope
-  /** Whether the binding still authorizes this Peer to enter the method. */
+  /** Whether the binding still authorizes this Peer to enter the method and receive its result. */
   readonly isCurrent: () => boolean
 }
 

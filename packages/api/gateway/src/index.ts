@@ -773,6 +773,9 @@ export class TypertGatewayService extends Service implements TypertGateway {
         isCurrent,
       )
       const value = await this.invokePrepared(prepared, isCurrent)
+      if (isCurrent !== undefined && (!isCurrent() || peer.signal.aborted || signal.aborted)) {
+        throw remoteCancelled(endpoint, signal.reason ?? peer.signal.reason)
+      }
       // A void or explicitly absent business result carries no `value` field;
       // JSON has no `undefined`, and the envelope's optional slot is the one
       // representation of absence that both args and results already use.

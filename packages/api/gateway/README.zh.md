@@ -36,7 +36,7 @@ Connection 可用时，Host 入口会在 Connection 共享的 `/api` FetchHandle
 
 支持取消的 Remote 方法会把 `signal: AbortSignal` 声明为最后一个 Host 参数。signal 是 descriptor 元数据，而不是 wire 参数：Connection 将它提供给 Gateway，Gateway 则在已解码的业务参数之后注入它。SRC 识别这个保留的末位参数名，严格生成还要求它具有全局 `AbortSignal` 类型。
 
-Gateway 仅通过受限一元传输接纳受限 Peer，并且仅允许该 Peer 创建时获得授权的端点。对于使用受限 Peer 的一元调用，Gateway 在解析接收者与参数后、进入方法前立即重新检查身份绑定和取消状态。此时绑定已撤销或请求已取消，会返回 `gateway/cancelled` 并关闭调用。使用受限 Peer 的方法会收到与 Peer 生命周期合并的 signal。普通一元方法使用传输的 signal。
+Gateway 仅通过受限一元传输接纳受限 Peer，并且仅允许该 Peer 创建时获得授权的端点。对于使用受限 Peer 的一元调用，Gateway 在解析接收者与参数后、进入方法前立即重新检查身份绑定和取消状态。Gateway 会在方法执毕并完成调用清理后、编码结果前再次检查。绑定撤销或请求取消会返回 `gateway/cancelled`；已提交的写入仍然生效。使用受限 Peer 的方法会收到与 Peer 生命周期合并的 signal。普通一元方法使用传输的 signal。
 
 流式 Remote 使用 `@Remote({ mode: 'stream' })` 并返回 `Iterable` 或 `AsyncIterable`。`ctx.typertGateway.stream()` 执行与一元调用相同的 endpoint、参数、lookup 和取消校验，再返回可取消的业务项 iterable。Client 插件激活时打开 Gateway 自有的 `/api/remote.mux` WebSocket，并让它在空闲时保持连接。Connection 拥有重试调度；每次 retry 前，它要求 mux 取消候选或活动 socket，并且只做一次全新的物理连接尝试。Host 按配置的 `websocketHeartbeatIntervalMs` 间隔（默认 2 秒）发送 Ping 控制帧，浏览器在 WebSocket 协议层自动回复 Pong，使空闲网络中间层持续看到流量，而不新增 Remote 流帧。Pong、收到的任意帧，或曾在已满的本机发送缓冲区中等待后完成的下行写入，都视为对端活动；连续两个 Ping 间隔没有活动的 socket 会被终止，因此 Pong 被数据阻塞在拥塞链路上时连接仍会保持。可独立取消的逻辑流共享这条连接；进程内 Connection 载体直接提供等价的流，不打开该 WebSocket。
 
