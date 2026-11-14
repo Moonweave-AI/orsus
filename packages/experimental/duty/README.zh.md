@@ -68,7 +68,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
 | `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的账本记录，范围由 `since`、`until` 或 `limit` 限定。 |
 | `setTriageHandler(handler)` | 为 Host 集成覆盖生产分流处理器。省略处理器时恢复配置的分流任务。 |
-| `beforeDelivery(hook)` | 注册一个钩子，在准入检查通过之后、触发投递之前运行，并返回清理函数。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子拒绝时以 `admission-hook` 丢弃该事件，且不打开线程。 |
+| `beforeDelivery(hook)` | 注册一个钩子，在准入检查通过之后、触发投递之前运行，并返回清理函数。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子返回后会再次检查暂停、token 预算、并发、安静时段、去重、冷却、激活上限，以及常驻成员和职责是否仍在。仅章程修订号变化不会丢弃该触发。钩子可以设置 `trigger.experiment`，入队消息的来源会保留这份身份。钩子拒绝时以 `admission-hook` 丢弃该事件，且不打开线程。复查失败时丢弃或推迟该事件，且不打开线程。 |
 
 当没有可用的 `scheduleDispatch` 服务时，duty 插件拥有一个 Host `ScheduleDispatchService` 子插件，注册所有未归档常驻智能体的定时触发器，并通过 `residents.onChange` 刷新。定时配置必须在 `cron` 与正整数 `everyMinutes` 中选择一个，并可设置非负整数 `jitterMinutes`（默认 0）。Cron 接受 `timeZone`（默认 UTC）。无效定时配置会拒绝插件启动；无效的章程修订会停止调度并报告错误，直到配置得到修正。卸载 duty 时先取消订阅、停止调度并等待已接受的投递完成，再关闭准入存储。
 
@@ -107,7 +107,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 3. **规则过滤 (Rule Filter)：** 应用去重、冷却、静默时段（推迟到窗口结束）以及 duty 与全局每日激活上限。
 4. **分流。** 常驻 agent 的每日受限 Session 批量接收候选项，并为每个确切的事件和 duty 返回决定。响应无效时重试一次。没有可用响应、重试耗尽或队列已满时，以 `triage-noop` 丢弃候选项。如果有已记录的 assistant 事件，台账会保存其引用。
 5. **准入检查。** 应用暂停规则和打开的工作线程数上限。Token 统计见[已知限制与延期工作](#known-limitations-and-deferred-work)。
-6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将带有固定格式的触发消息排入队列。已注册的 `beforeDelivery` 钩子在准入检查之后、`openThread` 之前运行。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子拒绝时以 `admission-hook` 丢弃该事件，写入这次丢弃，且不打开线程。
+6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将带有固定格式的触发消息排入队列。已注册的 `beforeDelivery` 钩子在准入检查之后、`openThread` 之前运行。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子返回后，准入会按钩子之后的章程再查一次；常驻成员或职责已不在，或暂停、预算、并发、安静时段、去重、冷却、上限规则失败时，不投递该触发。仅章程修订号变化不会拦截。钩子可以设置 `trigger.experiment`，入队的 `duty-trigger` 来源会保留这份身份，`resident:identity` 为该消息渲染它。钩子拒绝时以 `admission-hook` 丢弃该事件，写入这次丢弃，且不打开线程。复查失败会写入自己的丢弃或推迟，且不打开线程。
 
 <a id="trigger-framing"></a>
 

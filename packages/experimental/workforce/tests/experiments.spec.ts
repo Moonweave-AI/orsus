@@ -489,7 +489,7 @@ describe('starting a trial', () => {
     const started = await provider.start(charterRequest())
     const copy = provider.get(started.id)
     const assignments = copy?.assignments as ExperimentAssignment[] | undefined
-    assignments?.push({ triggerId: 'extra', variant: 'a', at: started.startedAt })
+    assignments?.push({ triggerId: 'extra', variant: 'a', at: started.startedAt, appliedAt: started.startedAt })
     expect(provider.get(started.id)?.assignments).toEqual([])
   })
 
@@ -535,7 +535,13 @@ describe('assigning triggers', () => {
     await expect(provider.noteTrigger({
       residentId, dutyId, triggerId: 't', at: -1,
     })).rejects.toMatchObject({ code: 'experiment-invalid' })
-    expect(await provider.noteTrigger({ residentId, dutyId, triggerId: 'early', at: started.startedAt - 1 })).toBeUndefined()
+    await expect(provider.noteTrigger({
+      residentId, dutyId, triggerId: 'early', at: started.startedAt - 1,
+    })).rejects.toMatchObject({ code: 'experiment-invalid' })
+    await expect(provider.noteTrigger({
+      residentId, dutyId, triggerId: 'bad-source', occurredAt: 1.5,
+    })).rejects.toMatchObject({ code: 'experiment-invalid' })
+    expect(provider.get(started.id)?.state).toBe('running')
     expect(await provider.noteTrigger({ residentId, dutyId: otherDuty, triggerId: 'none' })).toBeUndefined()
     expect(provider.get(started.id)?.assignments).toEqual([])
   })
@@ -614,6 +620,49 @@ describe('assigning triggers', () => {
     await provider.noteTrigger({ residentId, dutyId, triggerId: 't-b', at: started.startedAt + 1 })
     expect(lab.view().charter.purpose).toBe('Original purpose')
     expect(lab.view().charter.accountabilities).toEqual(['Version B'])
+  })
+
+  it('scores by application time when the source event is earlier or before the trial', async () => {
+    const opened = await boot()
+    const started = await opened.provider.start(charterRequest())
+    opened.clock.set(started.startedAt + 100)
+    const laterSource = await opened.provider.noteTrigger({
+      residentId, dutyId, triggerId: 'later-source', occurredAt: started.startedAt + 500,
+    })
+    opened.clock.set(started.startedAt + 200)
+    const earlierSource = await opened.provider.noteTrigger({
+      residentId, dutyId, triggerId: 'earlier-source', occurredAt: started.startedAt - 50,
+    })
+    expect(laterSource).toMatchObject({
+      variant: 'a', at: started.startedAt + 500, appliedAt: started.startedAt + 100, identity: { purpose: 'Version A' },
+    })
+    expect(earlierSource).toMatchObject({
+      variant: 'b', at: started.startedAt - 50, appliedAt: started.startedAt + 200, identity: { purpose: 'Version B' },
+    })
+    const replay = await opened.provider.noteTrigger({
+      residentId, dutyId, triggerId: 'later-source', occurredAt: started.startedAt,
+    })
+    expect(replay).toEqual(laterSource)
+    opened.lab.metricFor = window => card(window.from === started.startedAt + 200 ? 'high' : 'low')
+    const kept = await settle(opened, started)
+    expect(opened.lab.reads.map(read => read.from)).toEqual([started.startedAt + 100, started.startedAt + 200])
+    expect(kept.outcome?.kept).toBe('b')
+  })
+
+  it('uses the current charter when a stored assignment has no captured identity', async () => {
+    const { provider, domain } = await boot()
+    const started = await provider.start(charterRequest())
+    await domain.transaction((tx) => {
+      tx.table('trials').put(started.id, {
+        ...started,
+        assignments: [{ triggerId: 'preloaded', variant: 'a', at: started.startedAt, appliedAt: started.startedAt }],
+      })
+    })
+    const replay = await provider.noteTrigger({ residentId, dutyId, triggerId: 'preloaded', at: started.startedAt })
+    expect(replay?.identity.purpose).toBe('Original purpose')
+    expect(provider.get(started.id)?.assignments).toEqual([
+      { triggerId: 'preloaded', variant: 'a', at: started.startedAt, appliedAt: started.startedAt },
+    ])
   })
 })
 
@@ -1045,7 +1094,7 @@ describe('settling a trial', () => {
     await closing
     await expect(noting).resolves.toMatchObject({ triggerId: 't', variant: 'a', at: started.startedAt })
     expect(opened.domain.table('trials').get(started.id)?.assignments).toEqual([
-      { triggerId: 't', variant: 'a', at: started.startedAt },
+      { triggerId: 't', variant: 'a', at: started.startedAt, appliedAt: started.startedAt },
     ])
     expect(opened.lab.view().charter.purpose).toBe('Version A')
   })

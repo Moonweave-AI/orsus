@@ -134,7 +134,7 @@ kind: "package-reference"
 | 成员 | 作用 |
 |---|---|
 | `start(request)` | 保存一项试验。`request` 为带两份补丁的 `charter`，或带两个技能名的 `skill`。补丁若改变自主度、预算、范围或升级路径，请求必须附带真人批准。 |
-| `noteTrigger(trigger)` | 在触发投递之前应用下一个版本。分配的触发 id 就是触发事件 id。相同的触发 id 返回第一次分配。 |
+| `noteTrigger(trigger)` | 为一个触发应用下一个版本。`at` 覆盖应用时间，默认是服务时钟。`occurredAt` 记录源事件时间。记分窗口使用 `appliedAt`。相同的触发 id 返回第一次分配及其身份字段。应用时间早于试验开始时抛出异常。 |
 | `run()` | 发现不完整的职责账本页，并结算窗口已结束的试验。定时器每隔 `experimentCheckMinutes` 调用它。它不分配触发。 |
 | `supplyApproval(id, approval)` | 保存一份真人批准。试验到期或正在等待受保护字段的批准时，应用保留的版本并记录决定。 |
 | `get(id)` / `list(residentId?)` | 读取试验。`list` 按开始时间从早到晚返回。 |
@@ -172,7 +172,7 @@ kind: "package-reference"
 
 **评分卡。** 域 `scorecard` 为每名常驻成员的每个评审周期保存一张评分卡；事务不会跨越它与其他域。例程读取最近一个完整周期，长度为 `scorecardPeriodDays` 天，并按 Unix 纪元对齐。成员处于 `active` 或 `improvement` 且在周期结束前入职才会被评分。指标相对上限为 `met` 或 `missed`；来源报告 `sample` 为 0 时（仅限比率和成本）是 `no-data`，未注册来源时是 `no-source`，后两者不算未达标。至少有 `scorecardMinMissedMetrics` 项未达标时，评分卡为 `below`。没有任何 `met` 或 `missed` 指标的成员不会得到评分卡，而是出现在 `skipped` 中。来源抛出异常、返回无效读数或超过 `scorecardSourceTimeoutSeconds` 时，该成员不存评分卡，出现在 `failed` 中，并在下次运行时重试，其他成员照常评分。每次运行先补完更早周期中已存储但未应用的评分卡，再评最新周期。上一次运行未结束时，例程的定时触发会被跳过。关闭插件会放弃排队的运行和正在进行的来源读取，因此一直不返回的来源不会阻塞卸载。应用评分卡会通过 `ctx.workforce.review` 记录一个评审周期，标签为该周期的 UTC 日期。评分卡和紧邻的上一张已应用评分卡都是 `below` 且成员为 `active` 时，会以每个未达标指标一个目标调用 `startImprovement`。`meets` 的评分卡通过 `review` 结束改进。每一步都可安全重复，因此步骤之间的失败由下次运行补完。成员在改进中经过 `scorecardImprovementPeriods` 个周期仍为 `below`，会被标记为 `exhausted`，此时 `failed-improvement` 离职才到期：`proposeOffboarding` 要求自当前改进开始以来有这么多次 `below` 评审；本包从不提议离职，离职仍是人通过 `proposeOffboarding` 做出的决定。
 
-**章程与技能试验。** 域 `experiment`（版本 1，表 `trials`）每行保存一项试验，与 `workforce_record` 和 `scorecard` 分开。插件定时器每隔 `experimentCheckMinutes` 调用 `run`。每个版本生效的时段由 `ctx.scorecards.measure` 计分。安全事件相加；其余六项指标按 `sample` 加权平均。利用率的样本为 0 时记为 0，比率没有正样本时保持未测量。章程修订、决策日志写入和试验更新是分开的事务，因此它们之间的失败由下一次 `run` 补完。加载了 duties 时，插件注册 `beforeDelivery`，在触发消息入队之前调用 `noteTrigger`。分配的触发 id 就是事件 id。同一常驻成员和职责一次只投递一个触发，因此下一次分配要等这次投递返回。`run` 只发现不完整的账本页。关闭会等已经开始的章程修订或决策写入结束，写入提交时保存分配或决定，然后才释放 experiment 域。职责账本页已满或含有畸形的已准入触发时，试验标为不完整，结算恢复开始时捕获的章程。一项指标只有在两个版本的观察数都不少于 `experimentMinSample` 时才计入胜负；无论是否计入，结果都保存每个值和样本。
+**章程与技能试验。** 域 `experiment`（版本 1，表 `trials`）每行保存一项试验，与 `workforce_record` 和 `scorecard` 分开。插件定时器每隔 `experimentCheckMinutes` 调用 `run`。每个版本生效的时段由 `ctx.scorecards.measure` 计分。安全事件相加；其余六项指标按 `sample` 加权平均。利用率的样本为 0 时记为 0，比率没有正样本时保持未测量。章程修订、决策日志写入和试验更新是分开的事务，因此它们之间的失败由下一次 `run` 补完。加载了 duties 时，插件注册 `beforeDelivery`，在触发消息入队之前调用 `noteTrigger`。分配的触发 id 就是事件 id。`at` 是应用时间，默认是服务时钟；`occurredAt` 是源事件时间，不用于记分窗口，窗口使用 `appliedAt`。应用时间早于试验开始会被拒绝，职责钩子丢弃该事件；试验进行中，早于开始的源事件时间按时钟分配。返回的分配包含不写入该行的身份字段。钩子把它们复制到入队消息上，之后的分配即使已经修订当前章程，`resident:identity` 仍为该消息渲染这份快照。同一常驻成员和职责的钩子仍要等一次投递结束后，下一个钩子才开始。`run` 只发现不完整的账本页。关闭会等已经开始的章程修订或决策写入结束，写入提交时保存分配或决定，然后才释放 experiment 域。职责账本页已满或含有畸形的已准入触发时，试验标为不完整，结算恢复开始时捕获的章程。一项指标只有在两个版本的观察数都不少于 `experimentMinSample` 时才计入胜负；无论是否计入，结果都保存每个值和样本。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -190,15 +190,15 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-应用试验版本会修订常驻成员章程，因此之后一轮的 `resident:identity` 文本可能改变。本包不增加工具声明或 Session 事件。[tool-workforce](../tool-workforce/README.zh.md) 向常驻成员提供 `workforce_draft_requisition`、`workforce_propose_offboarding` 和 `workforce_read`。
+消费职责触发的那一轮，从该消息上保存的身份渲染 `resident:identity`。之后的分配可以在这一轮之前修订当前章程。消息没有试验身份的一轮渲染当前章程。本包不增加工具声明。职责触发来源把分配到的身份记入 Session。[tool-workforce](../tool-workforce/README.zh.md) 向常驻成员提供 `workforce_draft_requisition`、`workforce_propose_offboarding` 和 `workforce_read`。
 
 #### Token 影响
 
-之后的模型请求包含修订后的 `resident:identity` 文本，该请求的 token 数量随新文本变化。试验本身不增加工具声明。
+消费职责触发的那一轮按所分配版本的身份文本计算 token。之后的请求跟随当前章程。试验本身不增加工具声明。
 
 #### KV 缓存影响
 
-章程修订会改变之后模型请求的身份前缀，原先可复用的提示前缀因此可能无法命中。未应用试验版本的一轮保持该前缀不变。
+消费职责触发的那一轮使用所分配版本的身份前缀。之后的分配可以在该消息被消费之前改变当前章程，因此随后一轮可能无法命中先前的前缀。
 
 ## 已知限制与延期工作
 
@@ -221,7 +221,7 @@ kind: "package-reference"
 - `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。
 - 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
 - 人设页面以 `content` 类型创建，操作者为所有者。
-- 分配是消息入队之前的准入钩子。未加载 duties 的宿主只能通过 `noteTrigger` 分配。
+- 入队的职责触发消息携带所分配的身份。未加载 duties 的宿主只能通过 `noteTrigger` 分配，并且不会把该消息入队。
 - 职责账本页已满或含有畸形的已准入触发时，试验停止继续分配，恢复开始时捕获的章程，并仍然记录一条已接受的决定。
 - 决策日志已经打开记录、试验尚未保存其 id 时若发生崩溃，可能留下一条额外的未决决定。下一次 `run` 会再打开一条记录并接受它。
 - 技能版本是职责过程上的名称。本包不注册技能。

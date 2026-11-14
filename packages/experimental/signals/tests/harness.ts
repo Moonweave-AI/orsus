@@ -166,6 +166,7 @@ function providePorts(ctx: Context, harness: Harness): void {
     reactivate: () => Promise.reject(new Error('unused')),
     validateCharter: () => Promise.resolve(),
     registerCharterResolver: () => () => undefined,
+    registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
   }
   ctx.provide('duties', duties)

@@ -111,7 +111,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     private readonly domain: Domain<typeof residentDomainSpec>,
     private readonly maxResidents: number,
     private readonly logger: ResidentLogger,
-    private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads'>,
+    private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads' | 'registerIdentityMessage'>,
   ) {}
 
   /** @inheritDoc */
@@ -419,6 +419,11 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
 
   registerCharterResolver(resolver: CharterResolver): () => void {
     return this.resolvers.register(resolver)
+  }
+
+  /** @inheritDoc */
+  registerIdentityMessage(reader: Parameters<ResidentService['registerIdentityMessage']>[0]): ReturnType<ResidentService['registerIdentityMessage']> {
+    return this.threadOps.registerIdentityMessage(reader)
   }
 
   onChange(listener: ResidentChangeListener): () => void {

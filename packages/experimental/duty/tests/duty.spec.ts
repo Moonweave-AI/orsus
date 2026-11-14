@@ -6,7 +6,7 @@ import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-j
 import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { UserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
 import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Charter, CronWindow, DutySpec, MemberRef, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ResidentService, ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident'
@@ -14,7 +14,7 @@ import type { MemoryItem, MemoryService } from '@moonweaveai/dsh-experimental-me
 import {
   Config, createDutyPlugin, apply, DutyError, DutyServiceImpl,
   TriggerEventId, checkQuietHours, parseCronExpression, parseCronField, deriveTopicKey,
-  routeTriggerEvent, evaluateAdmissionCheck, executeAdmission,
+  routeTriggerEvent, evaluateAdmissionCheck, executeAdmission, readDutyTriggerIdentity,
   type TriggerEvent, type TriggerSource, type TriageCandidate, type TriageDecision,
 } from '../src/index.ts'
 import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
@@ -124,6 +124,7 @@ describe('Duty Admission Subsystem', () => {
       get: (id: ResidentId) => mockResidents.get(id),
       list: () => [...mockResidents.values()],
       threads: (id: ResidentId) => mockThreads.get(id) ?? [],
+      registerIdentityMessage: () => () => {},
       openThread: async (id: ResidentId, topic: TopicKey) => {
         const sessionId = SessionId(`sess-${id}-${topic}`)
         const isTriage = topic.startsWith('triage:')
@@ -1732,6 +1733,14 @@ describe('Duty Admission Subsystem', () => {
     expect(calls).toBe(2)
   })
 
+  function telemetryEvent(id: string): TriggerEvent {
+    return {
+      id: TriggerEventId(id), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+      dedupeKey: id, occurredAt: clock.now(), payload: [{ type: 'text', text: 'Telemetry alert' }],
+      targets: [residentA], topicHint: 'telemetry',
+    }
+  }
+
   it('drops a trigger when the admission hook rejects and delivers the next one', async () => {
     const resident = mockResidents.get(residentA)!
     mockResidents.set(residentA, {
@@ -1744,28 +1753,155 @@ describe('Duty Admission Subsystem', () => {
       const failure = failures.shift()
       if (failure !== undefined) throw failure
     })
-    const event = (id: string): TriggerEvent => ({
-      id: TriggerEventId(id),
-      kind: 'feed',
-      origin: { source: 'rss' },
-      trust: 'verified',
-      dedupeKey: id,
-      occurredAt: clock.now(),
-      payload: [{ type: 'text', text: 'Telemetry alert' }],
-      targets: [residentA],
-      topicHint: 'telemetry',
-    })
-    const rejected = await ctx.duties.deliver(event('ev-hook-reject'))
-    const blank = await ctx.duties.deliver(event('ev-hook-blank'))
-    const text = await ctx.duties.deliver(event('ev-hook-text'))
+    const rejected = await ctx.duties.deliver(telemetryEvent('ev-hook-reject'))
+    const blank = await ctx.duties.deliver(telemetryEvent('ev-hook-blank'))
+    const text = await ctx.duties.deliver(telemetryEvent('ev-hook-text'))
     expect(rejected).toMatchObject({ decision: 'dropped', reason: 'admission-hook', message: 'charter rejected' })
     expect(blank).toMatchObject({ decision: 'dropped', reason: 'admission-hook', message: 'The admission hook failed.' })
     expect(text).toMatchObject({ decision: 'dropped', reason: 'admission-hook', message: 'The admission hook failed.' })
     expect(followupMessages).toHaveLength(0)
-    const next = await ctx.duties.deliver(event('ev-hook-next'))
+    const next = await ctx.duties.deliver(telemetryEvent('ev-hook-next'))
     expect(next.decision).toBe('activated')
     const records = await ctx.duties.ledger(residentA)
     expect(records.filter(record =>
       record.decision.decision === 'dropped' && record.decision.reason === 'admission-hook')).toHaveLength(3)
   })
+
+  it('reads experiment identity only from a duty-trigger message that carries it', () => {
+    const plain = createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })
+    const bare = createUserMessage({ content: [{ type: 'text', text: 'trigger' }], source: { kind: 'duty-trigger' } })
+    const bound = createUserMessage({
+      content: [{ type: 'text', text: 'trigger' }],
+      source: { kind: 'duty-trigger', experiment: experimentIdentity('Version A') },
+    })
+    expect(readDutyTriggerIdentity(plain)).toBeUndefined()
+    expect(readDutyTriggerIdentity(bare)).toBeUndefined()
+    expect(readDutyTriggerIdentity(bound)?.purpose).toBe('Version A')
+  })
+
+  it('rechecks admission after a hook and keeps a charter revision change', async () => {
+    const resident = mockResidents.get(residentA)!
+    const baseline = {
+      ...resident,
+      charter: createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 100, 'feed')]),
+    }
+    mockResidents.set(residentA, baseline)
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const amend = ctx.duties.beforeDelivery(async (trigger) => {
+      const current = mockResidents.get(residentA)!
+      mockResidents.set(residentA, {
+        ...current,
+        charterRevision: current.charterRevision + 1,
+        charter: { ...current.charter, revision: current.charter.revision + 1, purpose: 'Version A' },
+      })
+      trigger.experiment = experimentIdentity('Version A')
+    })
+    const amended = await ctx.duties.deliver(telemetryEvent('ev-amended'))
+    expect(amended.decision).toBe('activated')
+    expect(followupMessages[0]?.source).toMatchObject({
+      kind: 'duty-trigger', experiment: { variant: 'a', purpose: 'Version A' },
+    })
+    amend()
+
+    const pause = ctx.duties.beforeDelivery(async () => { await ctx.duties.pause(residentA, 'hold', actorHuman) })
+    const paused = await ctx.duties.deliver(telemetryEvent('ev-paused'))
+    expect(paused).toMatchObject({ decision: 'dropped', reason: 'paused' })
+    expect(followupMessages).toHaveLength(1)
+    pause()
+    await ctx.duties.resume(residentA, actorHuman)
+
+    const cool = ctx.duties.beforeDelivery(async () => {
+      const current = mockResidents.get(residentA)!
+      mockResidents.set(residentA, {
+        ...current,
+        charter: {
+          ...current.charter,
+          duties: current.charter.duties.map(duty => duty.id === dutyWatch ? { ...duty, cooldownMs: 60_000 } : duty),
+        },
+      })
+    })
+    const cooled = await ctx.duties.deliver(telemetryEvent('ev-cooled'))
+    expect(cooled).toMatchObject({ decision: 'dropped', reason: 'cooldown' })
+    cool()
+    const current = mockResidents.get(residentA)!
+    mockResidents.set(residentA, {
+      ...current,
+      charter: {
+        ...current.charter,
+        duties: current.charter.duties.map(duty => duty.id === dutyWatch ? { ...duty, cooldownMs: 0 } : duty),
+      },
+    })
+
+    const quiet = ctx.duties.beforeDelivery(async () => {
+      const hours = mockResidents.get(residentA)!
+      mockResidents.set(residentA, {
+        ...hours,
+        charter: { ...hours.charter, quietHours: [{ cron: '0 10 * * *', durationMinutes: 60, timeZone: 'UTC' }] },
+      })
+    })
+    const deferred = await ctx.duties.deliver(telemetryEvent('ev-quiet'))
+    expect(deferred.decision).toBe('deferred')
+    quiet()
+    const restored = mockResidents.get(residentA)!
+    mockResidents.set(residentA, { ...restored, charter: { ...restored.charter, quietHours: [] } })
+
+    const removeDuty = ctx.duties.beforeDelivery(async () => {
+      const gone = mockResidents.get(residentA)!
+      mockResidents.set(residentA, { ...gone, charter: { ...gone.charter, duties: [] } })
+    })
+    const removed = await ctx.duties.deliver(telemetryEvent('ev-removed'))
+    expect(removed).toMatchObject({ decision: 'dropped', reason: 'no-route' })
+    removeDuty()
+    mockResidents.set(residentA, baseline)
+
+    const archive = ctx.duties.beforeDelivery(async () => {
+      const archivedResident = mockResidents.get(residentA)!
+      mockResidents.set(residentA, { ...archivedResident, state: 'archived' })
+    })
+    const archived = await ctx.duties.deliver(telemetryEvent('ev-archived'))
+    expect(archived).toMatchObject({ decision: 'dropped', reason: 'no-route' })
+    archive()
+    mockResidents.set(residentA, baseline)
+
+    const miss = ctx.duties.beforeDelivery(async () => { mockResidents.delete(residentA) })
+    const missing = await ctx.duties.deliver(telemetryEvent('ev-missing'))
+    expect(missing).toMatchObject({ decision: 'dropped', reason: 'no-route' })
+    miss()
+    mockResidents.set(residentA, baseline)
+
+    const residents = ctx.residents
+    const get = residents.get.bind(residents)
+    const closeStore = ctx.duties.beforeDelivery(async () => {
+      residents.get = () => { throw new Error('Resident store closed') }
+    })
+    const closed = await ctx.duties.deliver(telemetryEvent('ev-closed'))
+    expect(closed).toMatchObject({ decision: 'dropped', reason: 'no-route', message: 'Resident store closed' })
+    closeStore()
+    residents.get = get
+
+    const unavailable = ctx.duties.beforeDelivery(async () => {
+      residents.get = () => { throw 'closed' }
+    })
+    const unavailableDrop = await ctx.duties.deliver(telemetryEvent('ev-unavailable'))
+    expect(unavailableDrop).toMatchObject({
+      decision: 'dropped', reason: 'no-route', message: 'The resident store is unavailable.',
+    })
+    unavailable()
+    residents.get = get
+    expect(followupMessages).toHaveLength(1)
+  })
 })
+
+function experimentIdentity(purpose: string) {
+  return {
+    variant: 'a' as const,
+    name: 'Alpha Sentinel',
+    roleTitle: 'Security Sentinel',
+    purpose,
+    accountabilities: ['Watch telemetry'],
+    duties: [{ kind: 'watch', summary: 'skill-watch' }],
+    autonomy: 'read L4',
+    escalation: [{ kind: 'human' as const, principal: 'user-alice' }],
+    personaPage: { spaceId: 'sp-1', pageId: 'pg-1' },
+  }
+}

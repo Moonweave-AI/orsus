@@ -56,7 +56,13 @@ const assignmentSchema = z.object({
   triggerId: nameText,
   variant: z.enum(['a', 'b']),
   at: epochMs,
-}).strict()
+  appliedAt: epochMs.optional(),
+}).strict().transform(assignment => ({
+  triggerId: assignment.triggerId,
+  variant: assignment.variant,
+  at: assignment.at,
+  appliedAt: assignment.appliedAt ?? assignment.at,
+}))
 
 const approvalSchema = z.object({
   kind: z.literal('human'),

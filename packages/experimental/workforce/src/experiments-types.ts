@@ -6,6 +6,7 @@
 import type { Branded } from '@moonweaveai/dsh-brand'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { CircleId, DecisionRecordId } from '@moonweaveai/dsh-experimental-org'
+import type { ResidentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
 import type {
   ApprovalRecord, ApprovalRef, CharterPatch, DutyId, ResidentId,
 } from '@moonweaveai/dsh-experimental-resident/types'
@@ -60,8 +61,24 @@ export type ExperimentSubject = CharterExperimentSubject | SkillExperimentSubjec
 export interface ExperimentAssignment {
   readonly triggerId: string
   readonly variant: ExperimentVariant
-  /** Epoch milliseconds of the trigger. */
+  /**
+   * Source-event time in epoch milliseconds.
+   * When the caller omitted `occurredAt`, this is the application time.
+   */
   readonly at: number
+  /**
+   * Epoch milliseconds when the version was applied.
+   * Scorecard windows use this time. Older stored rows omit it and are read as `at`.
+   */
+  readonly appliedAt: number
+}
+
+/**
+ * The assignment `noteTrigger` returns. `identity` is the charter at application time.
+ * It is not stored on the trial row.
+ */
+export interface NotedAssignment extends ExperimentAssignment {
+  readonly identity: ResidentIdentityFields
 }
 
 /** One metric after a version's trigger windows are combined. Absent values were not measured for that version. */
@@ -139,8 +156,16 @@ export interface ExperimentTrigger {
   readonly dutyId: DutyId
   /** Stable id of the admitted trigger. Repeating it returns the original assignment. */
   readonly triggerId: string
-  /** Epoch milliseconds. Omit it to use the service clock. */
+  /**
+   * Application time in epoch milliseconds. Omit it to use the service clock.
+   * Scorecard windows and the trial-start check use this time.
+   */
   readonly at?: number | undefined
+  /**
+   * Source-event time in epoch milliseconds. Omit it to store the application time as `at`.
+   * A source time before the trial start does not reject the trigger.
+   */
+  readonly occurredAt?: number | undefined
 }
 
 /**
@@ -163,16 +188,19 @@ export interface ExperimentService {
   /**
    * Assign the next version to a trigger and amend the charter before that trigger is delivered.
    * A repeated trigger id returns the original assignment and does not amend again.
-   * A trigger outside the trial window, or a resident and duty with no running trial, returns `undefined`.
+   * Application at or after the trial end finishes the trial and returns `undefined`.
+   * Application before the trial start throws. A source time before the start does not, when application is inside the window.
+   * A resident and duty with no running trial returns `undefined`.
+   * The returned assignment includes `identity`, the charter fields applied for this trigger. That value is not stored on the trial row.
    * The workforce plugin calls this from duty admission before the trigger message is queued.
    * @param trigger - the trigger about to be delivered. `triggerId` is that trigger's event id.
    * @returns the assignment, or `undefined` when no running trial takes it.
-   * @throws ExperimentInvalid when the trigger id or time is not storable.
+   * @throws ExperimentInvalid when the trigger id or time is not storable, or the application time is before the trial start.
    * @throws ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.
    * @throws ExperimentCharterRejected when the amendment fails. The trigger is not recorded.
    * @throws ExperimentClosed when the service is closed.
    */
-  noteTrigger(trigger: ExperimentTrigger): Promise<ExperimentAssignment | undefined>
+  noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined>
 
   /**
    * Notice a partial duty-ledger page and settle every trial whose window has ended.

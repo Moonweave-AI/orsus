@@ -16,6 +16,10 @@ describe('experiment records', () => {
       assignments: [{ triggerId: 't-1', variant: 'a', at: 11 }],
       approval: { kind: 'human', principal: 'ada', at: 4, requestId: 'req-1' },
     }))
+    expect(running.assignments[0]?.appliedAt).toBe(11)
+    expect(experimentTrialSchema.parse(trial({
+      assignments: [{ triggerId: 't-2', variant: 'b', at: 12, appliedAt: 15 }],
+    })).assignments[0]?.appliedAt).toBe(15)
     expect(running.state).toBe('running')
     expect(running.outcome).toBeUndefined()
     expect(running.id).toBe('exp-1')

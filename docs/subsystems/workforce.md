@@ -91,16 +91,19 @@ start(request: ExperimentRequest): Promise<Experiment>
 /**
  * Assign the next version to a trigger and amend the charter before that trigger is delivered.
  * A repeated trigger id returns the original assignment and does not amend again.
- * A trigger outside the trial window, or a resident and duty with no running trial, returns `undefined`.
+ * Application at or after the trial end finishes the trial and returns `undefined`.
+ * Application before the trial start throws. A source time before the start does not, when application is inside the window.
+ * A resident and duty with no running trial returns `undefined`.
+ * The returned assignment includes `identity`, the charter fields applied for this trigger. That value is not stored on the trial row.
  * The workforce plugin calls this from duty admission before the trigger message is queued.
  * @param trigger - the trigger about to be delivered. `triggerId` is that trigger's event id.
  * @returns the assignment, or `undefined` when no running trial takes it.
- * @throws ExperimentInvalid when the trigger id or time is not storable.
+ * @throws ExperimentInvalid when the trigger id or time is not storable, or the application time is before the trial start.
  * @throws ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.
  * @throws ExperimentCharterRejected when the amendment fails. The trigger is not recorded.
  * @throws ExperimentClosed when the service is closed.
  */
-noteTrigger(trigger: ExperimentTrigger): Promise<ExperimentAssignment | undefined>
+noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined>
 
 /**
  * Notice a partial duty-ledger page and settle every trial whose window has ended.

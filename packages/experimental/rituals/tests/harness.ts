@@ -105,6 +105,7 @@ export async function boot(options: {
     archive: vi.fn<ResidentService['archive']>(),
     reactivate: vi.fn<ResidentService['reactivate']>(),
     registerCharterResolver: () => () => undefined,
+    registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
   }
   ctx.provide('humanInbox', inbox)

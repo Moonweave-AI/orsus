@@ -21,7 +21,7 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { registerResidentIdentity } from './context.ts'
-import type { ResidentDisplayNameResolver } from './context.ts'
+import type { ResidentDisplayNameResolver, ResidentIdentityMessageReader } from './context.ts'
 import { THREAD_FREEZE_CANCEL_REASON } from './controls.ts'
 import { ResidentThreadFrozen } from './controls-errors.ts'
 import { ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
@@ -92,6 +92,7 @@ export class ResidentThreads {
   private readonly triageSessions = new WeakSet<Session>()
   private readonly ownedAgents = new WeakSet<Agent>()
   private readonly identities = new Map<Agent, () => void>()
+  private readonly identityReaders: ResidentIdentityMessageReader[] = []
   private readonly stopIdentity: () => void
   private readonly stopIdle: () => void
   private readonly stopArchive: () => void
@@ -426,7 +427,29 @@ export class ResidentThreads {
       this.options.resident,
       this.options.humanDisplayName,
       () => this.options.domain.table('residents').get(residentId)?.selfSummary ?? '',
+      message => this.readIdentityMessage(message),
     ))
+  }
+
+  /**
+   * Register a reader for experiment identity carried on a user message.
+   * @param reader - returns charter fields for a message, or `undefined` when that message has none.
+   * @returns a disposer that removes the reader. Calling it again has no effect.
+   */
+  registerIdentityMessage(reader: ResidentIdentityMessageReader): () => void {
+    this.identityReaders.push(reader)
+    return () => {
+      const index = this.identityReaders.indexOf(reader)
+      if (index !== -1) this.identityReaders.splice(index, 1)
+    }
+  }
+
+  private readIdentityMessage(message: Parameters<ResidentIdentityMessageReader>[0]): ReturnType<ResidentIdentityMessageReader> {
+    for (const reader of this.identityReaders) {
+      const fields = reader(message)
+      if (fields !== undefined) return fields
+    }
+    return undefined
   }
 
   private services(ctx = this.options.ctx): ThreadServices {

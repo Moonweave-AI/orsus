@@ -6,8 +6,8 @@
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import type { CircleId, DecisionRecord, DecisionRecordId } from '@moonweaveai/dsh-experimental-org'
-import { charterPatchSchema } from '@moonweaveai/dsh-experimental-resident'
-import type { ProtectedField } from '@moonweaveai/dsh-experimental-resident'
+import { charterPatchSchema, residentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
+import type { ProtectedField, ResidentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
 import type {
   ApprovalRecord, ApprovalRef, CharterPatch, ResidentId, ResidentView,
 } from '@moonweaveai/dsh-experimental-resident/types'
@@ -28,6 +28,7 @@ import type { experimentDomainSpec } from './experiments-schema.ts'
 import { experimentTrialSchema } from './experiments-schema.ts'
 import type {
   Experiment, ExperimentAssignment, ExperimentRequest, ExperimentService, ExperimentTrigger, ExperimentVariant,
+  NotedAssignment,
 } from './experiments-types.ts'
 import { ExperimentId } from './experiments-types.ts'
 import type { DutyActivationPage } from './experiments-ledger.ts'
@@ -87,6 +88,7 @@ export class ExperimentProvider implements ExperimentService {
   private readonly timer: TimerHandle
   private readonly cancellation = new AbortController()
   private tail: Promise<unknown> = Promise.resolve()
+  private readonly identities = new Map<string, ResidentIdentityFields>()
   private closed = false
   private routineActive = false
 
@@ -111,6 +113,7 @@ export class ExperimentProvider implements ExperimentService {
    */
   async close(): Promise<void> {
     this.closed = true
+    this.identities.clear()
     this.options.clock.clearInterval(this.timer)
     this.cancellation.abort()
     await this.tail
@@ -122,7 +125,7 @@ export class ExperimentProvider implements ExperimentService {
   }
 
   /** @inheritDoc */
-  noteTrigger(trigger: ExperimentTrigger): Promise<ExperimentAssignment | undefined> {
+  noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined> {
     return this.serial(() => this.note(trigger))
   }
 
@@ -202,17 +205,17 @@ export class ExperimentProvider implements ExperimentService {
     return this.save(trial)
   }
 
-  private async note(trigger: ExperimentTrigger): Promise<ExperimentAssignment | undefined> {
+  private async note(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined> {
     const triggerId = triggerText(trigger.triggerId, 'trigger id')
-    const at = trigger.at ?? this.now()
-    if (!Number.isInteger(at) || at < 0) throw new ExperimentInvalid('trigger time must be a non-negative whole number of milliseconds')
+    const appliedAt = this.wholeMillis(trigger.at ?? this.now())
+    const sourceAt = trigger.occurredAt === undefined ? appliedAt : this.wholeMillis(trigger.occurredAt)
     const trial = this.stored().find(item =>
       item.state !== 'kept' && item.residentId === trigger.residentId && item.dutyId === trigger.dutyId)
     if (trial === undefined) return undefined
     const prior = trial.assignments.find(item => item.triggerId === triggerId)
-    if (prior !== undefined) return prior
-    if (at < trial.startedAt) return undefined
-    if (at >= trial.endsAt || this.now() >= trial.endsAt) {
+    if (prior !== undefined) return this.withIdentity(trial, prior)
+    if (appliedAt < trial.startedAt) throw new ExperimentInvalid('trigger application time is before the trial start')
+    if (appliedAt >= trial.endsAt || this.now() >= trial.endsAt) {
       await this.finish(trial.id)
       return undefined
     }
@@ -220,10 +223,25 @@ export class ExperimentProvider implements ExperimentService {
     if (trial.assignments.length >= this.options.limits.experimentMaxAssignments) {
       throw new ExperimentAssignmentLimit(trial.id, this.options.limits.experimentMaxAssignments)
     }
-    return this.assign(trial, triggerId, at)
+    return this.assign(trial, triggerId, sourceAt, appliedAt)
   }
 
-  private async assign(trial: Experiment, triggerId: string, at: number): Promise<ExperimentAssignment> {
+  private wholeMillis(at: number): number {
+    if (!Number.isInteger(at) || at < 0) throw new ExperimentInvalid('trigger time must be a non-negative whole number of milliseconds')
+    return at
+  }
+
+  private identityKey(trialId: string, triggerId: string): string {
+    return `${trialId}\u0000${triggerId}`
+  }
+
+  private withIdentity(trial: Experiment, assignment: ExperimentAssignment): NotedAssignment {
+    const known = this.identities.get(this.identityKey(trial.id, assignment.triggerId))
+    const identity = known ?? residentIdentityFields(this.resident(trial.residentId))
+    return { ...assignment, identity }
+  }
+
+  private async assign(trial: Experiment, triggerId: string, at: number, appliedAt: number): Promise<NotedAssignment> {
     const variant: ExperimentVariant = trial.assignments.length % 2 === 0 ? 'a' : 'b'
     const patch = variantPatch(this.resident(trial.residentId).charter, trial.dutyId, trial.subject, variant)
     if (patch === undefined) {
@@ -235,10 +253,12 @@ export class ExperimentProvider implements ExperimentService {
       if (error instanceof ExperimentClosed) throw error
       throw new ExperimentCharterRejected(trial.id, error)
     }
-    const assignment: ExperimentAssignment = { triggerId, variant, at }
+    const identity = residentIdentityFields(this.resident(trial.residentId))
+    this.identities.set(this.identityKey(trial.id, triggerId), identity)
+    const assignment: ExperimentAssignment = { triggerId, variant, at, appliedAt }
     const current = this.must(trial.id)
     await this.save({ ...current, assignments: [...current.assignments, assignment] })
-    return assignment
+    return { ...assignment, identity }
   }
 
   private async pull(trial: Experiment): Promise<void> {
@@ -278,12 +298,13 @@ export class ExperimentProvider implements ExperimentService {
   }
 
   private async sideScore(trial: Experiment, variant: ExperimentVariant): Promise<SideScore[]> {
-    const ordered = [...trial.assignments].sort((left, right) => left.at - right.at || (left.triggerId < right.triggerId ? -1 : 1))
+    const ordered = [...trial.assignments].sort((left, right) =>
+      left.appliedAt - right.appliedAt || (left.triggerId < right.triggerId ? -1 : 1))
     const windows: ScorecardWindow[] = []
     for (const [index, current] of ordered.entries()) {
       if (current.variant !== variant) continue
-      const next = ordered[index + 1]?.at ?? trial.endsAt
-      if (next > current.at) windows.push({ from: current.at, to: next })
+      const next = ordered[index + 1]?.appliedAt ?? trial.endsAt
+      if (next > current.appliedAt) windows.push({ from: current.appliedAt, to: next })
     }
     const readings: MetricResult[][] = []
     for (const window of windows) {
