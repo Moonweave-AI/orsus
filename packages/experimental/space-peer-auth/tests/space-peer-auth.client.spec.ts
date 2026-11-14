@@ -14,6 +14,7 @@ const roots: Context[] = []
 afterEach(async () => {
   await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 function clientRoot(transport: ClientTransportHooks): { ctx: Context; connection: ConnectionHandle } {
@@ -34,13 +35,13 @@ const secondProof = 'b'.repeat(64)
 const firstToken = 'fixture-first-login'
 const secondToken = 'fixture-second-login'
 
-function fixture() {
+function fixture(leaseMs?: number) {
   const released: string[] = []
   const transport = vi.fn<RpcFetch>(async (path, init) => {
     const headers = new Headers(init.headers)
     if (path === spacePeerBindRoute.slice(1)) {
       const proof = headers.get('authorization') === `Bearer ${firstToken}` ? firstProof : secondProof
-      return Response.json({ proof })
+      return Response.json({ proof, leaseMs })
     }
     const proof = headers.get(spacePeerProofHeader)
     if (proof === null) return new Response(null, { status: 401 })
@@ -106,6 +107,52 @@ describe('Space peer Client authentication', () => {
     expect(unmount).toHaveBeenCalledOnce()
   })
 
+  it('withdraws an active member lease and ignores a late result when the Host lifetime ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const { transport, released } = fixture(1000)
+    const { ctx, connection } = clientRoot({ fetch: transport })
+    const result = Promise.withResolvers<{ ok: true; value: { pageIds: string[] } }>()
+    ctx.provide('remote', {
+      $mount: async () => () => {},
+      spaceMemberSearch: { search: () => result.promise },
+    })
+    await ctx.plugin({ inject, apply }).await()
+    connection.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => { resolve() }, { once: true })
+      ready({ home: '/space' })
+    }))
+    const connected = Promise.withResolvers<undefined>()
+    connection.start({ onConnected: () => { connected.resolve(undefined) } })
+    await connected.promise
+    const binding = ctx.get('spaceMemberPeerBinding')
+    if (binding === undefined) throw new Error('Space sign-in provider was not installed')
+    const active = new AbortController()
+    const lease = await binding.bind(firstToken, active.signal)
+    const staleSearch = lease.search('before expiry', active.signal)
+    const rejected = expect(staleSearch).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(999)
+    expect(lease.signal.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(lease.signal.aborted).toBe(true)
+    expect(released).toEqual([firstProof])
+    result.resolve({ ok: true, value: { pageIds: ['stale'] } })
+    await rejected
+    await expect(connection.rpc.call('/api', profileEndpoint, { args: {} })).rejects.toThrow('HTTP 401')
+  })
+
+  it('deducts elapsed exchange time before installing a local proof', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const { transport, released } = fixture()
+    const exchange = Promise.withResolvers<Response>()
+    const app = client({ fetch: (path, options) => path === spacePeerBindRoute.slice(1) ? exchange.promise : transport(path, options) })
+    const pending = bindSpacePeer(app, firstToken, new AbortController().signal)
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(1000)
+    exchange.resolve(Response.json({ proof: firstProof, leaseMs: 1000 }))
+    await rejected
+    expect(released).toEqual([firstProof])
+  })
+
   it('releases an obsolete login response without replacing the new Client identity', async () => {
     const { transport, released } = fixture()
     const obsolete = Promise.withResolvers<Response>()
@@ -163,6 +210,10 @@ describe('Space peer Client authentication', () => {
     { code: 'invalid-proof', fetch: async () => new Response('fixture-login') },
     { code: 'invalid-proof', fetch: async () => Response.json(null) },
     { code: 'invalid-proof', fetch: async () => Response.json({ proof: 'fixture-login' }) },
+    { code: 'invalid-proof', fetch: async () => Response.json({ proof: firstProof, leaseMs: -1 }) },
+    { code: 'invalid-proof', fetch: async () => Response.json({ proof: firstProof, leaseMs: 0.5 }) },
+    { code: 'invalid-proof', fetch: async () => Response.json({ proof: firstProof, leaseMs: 2_147_483_648 }) },
+    { code: 'invalid-proof', fetch: async () => Response.json({ proof: firstProof, leaseMs: '1000' }) },
   ])('reports $code without exposing a malformed exchange', async ({ code, fetch }) => {
     const app = client({ fetch })
     await expect(bindSpacePeer(app, 'fixture-login', new AbortController().signal))

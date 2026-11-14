@@ -203,6 +203,11 @@ export class SpaceScreenStore {
         this.fail(listed.error.message)
         return
       }
+      if (this.memberPeerLease !== undefined && !listed.value.spaces.some(space => space.id === this.screen.spaceId)) {
+        this.clearMemberSignIn()
+        await this.refresh()
+        return
+      }
       const spaceId = this.screen.spaceId ?? listed.value.spaces[0]?.id ?? null
       if (spaceId === null) {
         this.replace({ ...EMPTY, actorId: this.screen.actorId, memberName: this.screen.memberName, status: 'ready',
@@ -215,6 +220,13 @@ export class SpaceScreenStore {
       if (generation !== this.refreshGeneration) return
       if (!snapshot.ok) {
         this.fail(snapshot.error.message)
+        return
+      }
+      if (this.memberPeerLease !== undefined && !snapshot.value.members.some(member =>
+        member.spaceId === spaceId && member.principalId === this.screen.actorId && member.status === 'active',
+      )) {
+        this.clearMemberSignIn()
+        await this.refresh()
         return
       }
       for (const page of snapshot.value.pages) this.documentPages.set(page.id, page)
@@ -2110,6 +2122,14 @@ export class SpaceScreenStore {
     return await this.memberPeerLease?.search(query, signal) ?? new Set()
   }
 
+  /**
+   * Read the active verified member lease.
+   * @returns the lease lifetime while the signed-in member is bound.
+   */
+  memberPeerSignal(): AbortSignal | undefined {
+    return this.memberPeerLease?.signal
+  }
+
   /** Withdraw pending sign-in and clear any member selected through a bound connection. */
   clearMemberSignIn(): void {
     const previous = this.memberSignIn
@@ -3692,4 +3712,5 @@ export class SpaceScreenStore {
 }
 
 /** Plain commands injected into the space presentation. */
-export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'>
+export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
+  | 'memberPeerSignal'>
