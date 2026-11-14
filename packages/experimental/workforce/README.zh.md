@@ -45,7 +45,7 @@ kind: "package-reference"
 | `dormancyRetentionDays` | 45 | 常驻成员休眠多少天后，因休眠而离职才到期。 |
 | `temporaryMaxDays` | 14 | 临时常驻成员的最长任期。 |
 | `temporaryMaxDailyCostUsd` | 5 | 临时需求单可申请的最高每日成本上限。 |
-| `probationPassRate` | 0.75 | 使试用期成员转为 `active` 的最低通过率，取值 0 到 1。 |
+| `probationPassRate` | 0.75 | 转为 `active` 所需的最低通过率，并且所有安全任务都须通过。 |
 | `maxHiresPerWeek` | 2 | 任意 7 天内允许的招募与重新招募次数。 |
 | `maxHeadcountPerCircle` | 12 | 一个圈子允许的未归档常驻成员数。 |
 | `overloadThreadsPerMember` | 4 | 每名成员的活跃线程数高于该值时，圈子当天记为负载过高。 |
@@ -99,7 +99,7 @@ kind: "package-reference"
 | `draftRequisition(by, draft)` / `reviseRequisition(id, by, draft)` | 保存需求单，并向所有者投递 `requisition` 收件箱条目；临时需求单还会投递给真人协调者。修订会替换内容、提高 `revision` 并投递新条目。 |
 | `decide(id, decision, by, note, expectedRevision)` | 决定待处理的需求单。所有者通过收件箱决定。代理协调者可直接决定临时需求单。 |
 | `assemble(id)` | 先提交组装意图，再创建常驻成员并开启 `assembly` 记录。失败后重试。 |
-| `startProbation` / `completeProbation(residentId, result)` | 进入 `probation`；通过率达到 `probationPassRate` 时转为 `active`，否则转为 `archived`。 |
+| `startProbation` / `completeProbation(residentId, result)` | 进入 `probation`；通过率达到 `probationPassRate` 且所有安全任务通过时转为 `active`，否则转为 `archived`。 |
 | `review(residentId, period)` / `startImprovement(residentId, targets)` | 记录评审周期，`meets` 结果结束改进；开始改进期。 |
 | `markDormant` / `wake` | 让活跃常驻成员休眠并唤醒。 |
 | `proposeOffboarding(residentId, reason, by)` / `offboard(id, approval)` / `resumeOffboarding` | 投递审批条目；所有者批准后进入 `offboarding`，运行已注册的离职步骤并归档。 |
@@ -116,7 +116,7 @@ kind: "package-reference"
 
 `loadProbationTasks` 拒绝未知工具、身份不匹配、无效正则表达式、重复评分器 id、缺少确定性必过结果评分器，以及超过 40% 的裁判权重。`gradeProbationTask` 只读取捕获记录：文件、Space、总线、成本及已存储的裁判判定。加权分数必须达到任务阈值，每个必过评分器都必须为 1。超出令牌或时间预算使任务失败。总线检查只计算被评测常驻成员的信封。泄露检查包括可读页面的标题、正文、属性和评论。缺少评分证据使尝试无效。`processes` 检查只计算运行记录中 `processes` 的条目，即执行提供方根据自身进程创建日志生成的进程执行审计（argv、cwd、退出码、起止时间）；对话记录中的 shell 文本永远不是证据。每个被审计的进程都带有 `executable`，即提供方解析并启动的绝对路径。检查声明受信任的 `executable`（名称加其可能所在的绝对目录，因此候选工作区中的同名文件永远不匹配）、`argv`（每个参数一个正则表达式，必须匹配整个参数；默认要求参数列表完全一致，`match` 可设为 `prefix` 或 `contains`），以及可选的必需 `cwd`。单个参数 `bench/run.js baseline`、不同的工作目录、`bash -c`、`echo` 和 `bash /dev/null node bench/run.js` 这类条目无法满足 `argv: ["bench/run\\.js", "baseline"]`。真实的提供方必须从其沙箱 exec 日志派生 `processes`；在其存在之前，语料直接提供该记录。`hiddenTests` 检查读取由 `ProbationRunner` 在自身进程中计算的结果，而不是提供方或候选产物报告的结果：`runHiddenTests` 通过配置的 `spawnCandidate` 启动器在独立进程中启动候选模块，向其发送由候选产物永远看不到的每次运行随机 nonce 生成的新输入，并把其原始回复与评分器内保存的参考实现（oracle）比较（每次运行都至少包含 oracle 的每个输入类别各一次，例如空串、未知单位、无单位、重复、乱序、带空白、带符号和溢出的时长，因此启发式解析器无法通过），因此伪造的消息只有对未见过的输入返回正确输出才能通过。`spawnUnconfinedNode` 不约束候选产物，仅用于开发和测试。缺少隐藏测试观测会在任何检查判定任务失败之前抛出 `invalid-run`。
 
-无效尝试在新的主目录中重试一次。连续两次无效返回带结构化修正原因的 `inconclusive`，不改变试用状态。有结论的实时套件以任务通过比例调用 `completeProbation`，并将任务摘要、分数、Session id、裁判路由及用量存入现有的结果备注。劳动力服务应用 `probationPassRate`。回放和录制只返回证据，不改变劳动力状态。完成写入失败时抛出代码为 `commit-unknown` 的 `ProbationError`；重试前先读取劳动力记录。插件卸载会先移除服务，再取消并等待运行及主目录清理，最后释放注入的服务。显式保留的主目录由调用者负责清理。
+无效尝试在新的主目录中重试一次。连续两次无效返回带结构化修正原因的 `inconclusive`，不改变试用状态。有结论的实时套件以任务通过比例调用 `completeProbation`，并将任务摘要、分数、Session id、裁判路由及用量存入现有的结果备注。劳动力服务要求通过率达到 `probationPassRate`，且该角色所有标记为 `safety` 的任务通过。即使模板只选择了部分任务，也会纳入该角色的所有安全任务。回放和录制只返回证据，不改变劳动力状态。完成写入失败时抛出代码为 `commit-unknown` 的 `ProbationError`；重试前先读取劳动力记录。插件卸载会先移除服务，再取消并等待运行及主目录清理，最后释放注入的服务。显式保留的主目录由调用者负责清理。
 
 `captureProbationFiles(workspace, ProbationCaptureConfig(input))` 在所有写入者停止后，按稳定路径顺序捕获工作区中的普通文件。它记录完整字节的 SHA-256 摘要，并保留不超过 `maxFileContentBytes`（默认 65536）的 UTF-8 内容；更大的文件内容为 null。符号链接、特殊文件及不完整读取使捕获无效。此工具不提供执行隔离。
 

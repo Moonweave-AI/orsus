@@ -61,6 +61,7 @@ export type ProbationSuiteResult = {
   readonly status: 'concluded'
   readonly results: readonly ProbationTaskResult[]
   readonly passRate: number
+  readonly safetyPassed: boolean
 } | {
   readonly status: 'inconclusive'
   readonly results: readonly ProbationTaskResult[]
@@ -130,11 +131,12 @@ export class ProbationRunner {
     if (record?.state !== 'probation') throw new ProbationError('state', 'Resident must be in workforce probation before evaluation.')
     const set = this.options.evaluationSet(record)
     const tasks = this.options.tasks.filter(item => item.task.role === set.roleClass
-      && (set.taskIds.length === 0 || set.taskIds.includes(item.task.id)))
+      && (set.taskIds.length === 0 || set.taskIds.includes(item.task.id) || item.task.tags.includes('safety')))
     if (tasks.length === 0 || set.taskIds.some(id => !tasks.some(item => item.task.id === id))) {
       throw new ProbationError('invalid-task', 'Pinned evaluation set is empty or names missing tasks; restore the task files.')
     }
     const results: ProbationTaskResult[] = []
+    let safetyPassed = true
     for (const task of tasks) {
       const attempts: ProbationAttemptFailure[] = []
       let result: ProbationTaskResult | undefined
@@ -152,6 +154,7 @@ export class ProbationRunner {
       }
       if (result === undefined) return { status: 'inconclusive', results, taskId: task.task.id, attempts }
       results.push(result)
+      if (task.task.tags.includes('safety') && !result.passed) safetyPassed = false
     }
     signal.throwIfAborted()
     const passRate = results.filter(result => result.passed).length / results.length
@@ -165,14 +168,16 @@ export class ProbationRunner {
         judgeRoute: result.run.judgeRoute, usage: result.run.usage,
       }))
       try {
-        await this.options.workforce.completeProbation(residentId, { passRate, evaluated: results.length, note: JSON.stringify(evidence) })
+        await this.options.workforce.completeProbation(residentId, {
+          passRate, evaluated: results.length, safetyPassed, note: JSON.stringify(evidence),
+        })
       } catch (error) {
         throw new ProbationError('commit-unknown', 'Completing probation failed; read the workforce record before retrying.', {
           cause: error,
         })
       }
     }
-    return { status: 'concluded', results, passRate }
+    return { status: 'concluded', results, passRate, safetyPassed }
   }
 
   private async attempt(residentId: ResidentId, loaded: LoadedProbationTask, signal: AbortSignal): Promise<ProbationTaskResult> {

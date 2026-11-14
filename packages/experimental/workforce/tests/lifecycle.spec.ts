@@ -53,9 +53,9 @@ describe('lifecycle', () => {
     const id = assembled.residentId
     await h.clock.advance(1000)
     expect((await h.workforce.startProbation(id)).state).toBe('probation')
-    const active = await h.workforce.completeProbation(id, { passRate: 0.75, evaluated: 30, note: 'ok' })
+    const active = await h.workforce.completeProbation(id, { passRate: 0.75, evaluated: 30, safetyPassed: true, note: 'ok' })
     expect(active)
-      .toMatchObject({ state: 'active', probation: { passed: true, threshold: 0.75, passRate: 0.75, evaluated: 30, note: 'ok' } })
+      .toMatchObject({ state: 'active', probation: { passed: true, threshold: 0.75, passRate: 0.75, evaluated: 30, safetyPassed: true, note: 'ok' } })
     expect((await h.workforce.markDormant(id, 'idle')).state).toBe('dormant')
     expect((await h.workforce.wake(id)).state).toBe('active')
     expect((await h.workforce.startImprovement(id, ['accept more first passes'])).improvement?.targets)
@@ -89,18 +89,18 @@ describe('lifecycle', () => {
     const requisition = await approvedRequisition(h)
     const { residentId } = await h.workforce.assemble(requisition.id)
     await h.workforce.startProbation(residentId)
-    const archived = await h.workforce.completeProbation(residentId, { passRate: 0.5, evaluated: 10 })
+    const archived = await h.workforce.completeProbation(residentId, { passRate: 0.5, evaluated: 10, safetyPassed: true })
     expect(archived).toMatchObject({ state: 'archived', probation: { passed: false, passRate: 0.5, threshold: 0.75 } })
     const last = archived.history.at(-1)
     expect(last).toMatchObject({ kind: 'transition', from: 'probation', to: 'archived', note: 'probation failed' })
   })
 
   it.each([
-    [{ passRate: -0.1, evaluated: 1 }],
-    [{ passRate: 1.1, evaluated: 1 }],
-    [{ passRate: Number.NaN, evaluated: 1 }],
-    [{ passRate: 0.9, evaluated: 0 }],
-    [{ passRate: 0.9, evaluated: 1.5 }],
+    [{ passRate: -0.1, evaluated: 1, safetyPassed: true }],
+    [{ passRate: 1.1, evaluated: 1, safetyPassed: true }],
+    [{ passRate: Number.NaN, evaluated: 1, safetyPassed: true }],
+    [{ passRate: 0.9, evaluated: 0, safetyPassed: true }],
+    [{ passRate: 0.9, evaluated: 1.5, safetyPassed: true }],
   ])('rejects probation result %j and leaves the resident in probation', async (result) => {
     const h = await boot()
     const { residentId } = await h.workforce.assemble((await approvedRequisition(h)).id)
@@ -148,7 +148,7 @@ describe('illegal transitions are refused and change nothing', () => {
 
   it.each<[string, (h: Harness, id: ReturnType<typeof ResidentId>) => Promise<unknown>, WorkforceState, WorkforceState]>([
     ['startProbation from active', (h, id) => h.workforce.startProbation(id), 'active', 'probation'],
-    ['completeProbation from active', (h, id) => h.workforce.completeProbation(id, { passRate: 1, evaluated: 1 }), 'active', 'active'],
+    ['completeProbation from active', (h, id) => h.workforce.completeProbation(id, { passRate: 1, evaluated: 1, safetyPassed: true }), 'active', 'active'],
     ['wake from active', (h, id) => h.workforce.wake(id), 'active', 'active'],
     ['resumeOffboarding from active', (h, id) => h.workforce.resumeOffboarding(id), 'active', 'archived'],
     ['proposeRehire from active', (h, id) => h.workforce.proposeRehire(id, 'why', owner), 'active', 'assembly'],
@@ -169,7 +169,7 @@ describe('illegal transitions are refused and change nothing', () => {
     const assembling = await h.workforce.assemble(requisition.id)
     await expect(h.workforce.proposeOffboarding(assembling.residentId, { kind: 'other', detail: 'x' }, owner))
       .rejects.toMatchObject({ from: 'assembly', to: 'offboarding' })
-    await expect(h.workforce.completeProbation(assembling.residentId, { passRate: 1, evaluated: 1 }))
+    await expect(h.workforce.completeProbation(assembling.residentId, { passRate: 1, evaluated: 1, safetyPassed: true }))
       .rejects.toMatchObject({ from: 'assembly', to: 'active' })
   })
 
@@ -178,7 +178,7 @@ describe('illegal transitions are refused and change nothing', () => {
     const ghost = ResidentId('ghost')
     const calls = [
       () => h.workforce.startProbation(ghost),
-      () => h.workforce.completeProbation(ghost, { passRate: 1, evaluated: 1 }),
+      () => h.workforce.completeProbation(ghost, { passRate: 1, evaluated: 1, safetyPassed: true }),
       () => h.workforce.review(ghost, { label: 'x', outcome: 'meets' }),
       () => h.workforce.startImprovement(ghost, ['x']),
       () => h.workforce.markDormant(ghost, 'x'),

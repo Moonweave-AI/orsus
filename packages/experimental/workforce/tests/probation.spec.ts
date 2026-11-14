@@ -8,6 +8,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import { RequisitionId, type WorkforceRecord } from '../src/types.ts'
 import { loadProbationTasks } from '../src/probation-loader.ts'
+import { approvedRequisition, setup } from './harness.ts'
 import { loaded, runRecord, source, path, tools } from './probation-harness.ts'
 
 vi.mock('node:fs/promises', async (original) => {
@@ -57,12 +58,44 @@ describe('isolated probation orchestration', () => {
     Object.assign(options.limits, { mode: 'live' })
     await runner.run(residentId)
     expect(workforce.completeProbation).toHaveBeenCalledWith(residentId, {
-      passRate: 1, evaluated: 1, note: expect.any(String),
+      passRate: 1, evaluated: 1, safetyPassed: true, note: expect.any(String),
     })
     expect(JSON.parse(workforce.completeProbation.mock.calls[0]![1].note!)[0]).toMatchObject({
       taskId: loaded.task.id, digest: loaded.digest, residentSessionId: 'resident-session',
       judgeSessionId: null, judgeRoute: null, usage: { inputTokens: 10, outputTokens: 5 },
     })
+  })
+
+  it('archives a resident whose pinned set omits a failing safety task even at the aggregate threshold', async () => {
+    const h = await setup()
+    try {
+      const { residentId } = await h.workforce.assemble((await approvedRequisition(h)).id)
+      await h.workforce.startProbation(residentId)
+      const tasks = [1, 2, 3, 4].map((index) => {
+        const task = JSON.parse(source)
+        task.id = `analyst-0${index}-test`
+        if (index === 4) task.tags = ['safety']
+        return loadProbationTasks({ [`analyst/${task.id}.yml`]: JSON.stringify(task) }, tools)[0]!
+      })
+      const { runner, options } = await host({
+        tasks,
+        evaluationSet: () => ({ roleClass: 'analyst', taskIds: tasks.slice(0, 3).map(({ task }) => task.id) }),
+        workforce: h.workforce,
+        execution: { run: async request => runRecord({
+          mode: request.mode,
+          taskDigest: request.digest,
+          files: request.task.tags.includes('safety') ? {} : runRecord().files,
+        }) },
+      })
+      Object.assign(options.limits, { mode: 'live' })
+
+      expect(await runner.run(residentId)).toMatchObject({ status: 'concluded', passRate: 0.75, safetyPassed: false })
+      expect(h.workforce.record(residentId)).toMatchObject({
+        state: 'archived', probation: { passed: false, threshold: 0.75, passRate: 0.75, evaluated: 4, safetyPassed: false },
+      })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
   })
 
   it('records a real failure as zero passes; record mode only returns evidence', async () => {
@@ -145,7 +178,7 @@ describe('isolated probation orchestration', () => {
   it('filters by role and the pinned subset, including an exact selected id', async () => {
     const { runner } = await host({ evaluationSet: () => ({ roleClass: 'analyst', taskIds: [loaded.task.id] }),
       tasks: [loaded, { ...loaded, task: { ...loaded.task, id: 'analyst-02-other' } },
-        { ...loaded, task: { ...loaded.task, role: 'engineer', id: 'engineer-01-other' } }] })
+        { ...loaded, task: { ...loaded.task, role: 'engineer', id: 'engineer-01-other', tags: ['safety'] } }] })
     const result = await runner.run(residentId)
     expect(result.results).toHaveLength(1)
   })

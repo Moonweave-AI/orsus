@@ -305,7 +305,7 @@ export class WorkforceProvider implements WorkforceService {
         throw new WorkforceInvalid('probation needs a pass rate from 0 to 1 and at least one evaluated task')
       }
       const threshold = this.options.limits.probationPassRate
-      const passed = input.passRate >= threshold
+      const passed = input.safetyPassed && input.passRate >= threshold
       const record = this.requireRecord(residentId)
       const to = passed ? 'active' : 'archived'
       if (record.state !== 'probation') throw new IllegalWorkforceTransition(record.state, to)
