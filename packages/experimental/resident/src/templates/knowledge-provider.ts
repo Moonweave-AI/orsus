@@ -173,6 +173,7 @@ export interface KnowledgeQuestionPlugin {
 
 /**
  * Compose the opt-in Host provider for an already provisioned resident.
+ * Import it from `@moonweaveai/dsh-experimental-resident/src/templates/knowledge-provider.ts`.
  * @param residentId - approved knowledge-assistant resident.
  * @param authorization - optional non-page authorization policy; omission denies all non-page sources.
  * @returns a Cordis plugin; the provider disappears when its plugin scope is disposed.

@@ -7,9 +7,11 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { brandString } from '@moonweaveai/dsh-brand'
+import * as residentEntry from '@moonweaveai/dsh-experimental-resident'
+import { knowledgeAssistantCharter } from '../src/templates/knowledge.ts'
 import {
-  createKnowledgeQuestionPlugin, knowledgeAssistantCharter, KnowledgeConfig, KnowledgeQuestionError, KnowledgeQuestionProvider, ResidentId,
-} from '@moonweaveai/dsh-experimental-resident'
+  createKnowledgeQuestionPlugin, KnowledgeConfig, KnowledgeQuestionError, KnowledgeQuestionProvider,
+} from '../src/templates/knowledge-provider.ts'
 import { approval, boot, makeRoot } from './harness.ts'
 
 function peer(ctx: Context, id: string): PeerScope {
@@ -65,6 +67,14 @@ async function fixture() {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('knowledge assistant', () => {
+  it('keeps the question provider on its module path', () => {
+    expect(residentEntry).not.toHaveProperty('createKnowledgeQuestionPlugin')
+    expect(residentEntry).not.toHaveProperty('KnowledgeQuestionProvider')
+    expect(residentEntry).not.toHaveProperty('KnowledgeConfig')
+    expect(residentEntry).not.toHaveProperty('KnowledgeQuestionError')
+    expect(typeof createKnowledgeQuestionPlugin).toBe('function')
+  })
+
   it('composes fresh read-only scopes and L0/L1 autonomy', () => {
     const input = { presetId: 'default', personaPage: { spaceId: 's', pageId: 'p' },
       pages: [{ kind: 'space-page' as const, id: 'readable' }] }
@@ -187,7 +197,7 @@ describe('knowledge assistant', () => {
 
   it('refuses missing or unsafe residents', async () => {
     const f = await fixture()
-    const missing = new KnowledgeQuestionProvider(f.ctx, ResidentId('missing'))
+    const missing = new KnowledgeQuestionProvider(f.ctx, residentEntry.ResidentId('missing'))
     expect(() => missing.ask(f.alicePeer, { question: 'knowledge' })).toThrow(KnowledgeQuestionError)
     const get = vi.spyOn(f.ctx.residents, 'get')
     for (const change of [
