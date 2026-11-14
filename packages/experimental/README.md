@@ -73,6 +73,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-resident`](client-ui-resident/README.md) | Profile and memory page of a resident agent: charter, duties, autonomy matrix, threads, facts, corrections, and charter drafts | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.md) | Home page: tasks due, decisions waiting, the latest brief, and resident status with daily budget | — |
 | [`client-ui-org`](client-ui-org/README.md) | Organization chart: circles with members, roles, heartbeat, autonomy, and a resident profile entry | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owner identities, and value history | — |
 | [`client-ui-space-chat`](client-ui-space-chat/README.md) | Chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion | — |
 | [`client-ui-space-views`](client-ui-space-views/README.md) | Renderer slot and install notice for Space saved view kinds | — |
 | [`client-ui-command-palette`](client-ui-command-palette/README.md) | Global command palette for Web: jump, create, commands, and search | `ctx.commandPalette` |
