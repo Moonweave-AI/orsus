@@ -206,13 +206,14 @@ export interface HumanInboxService {
    * @param decision - `approved` or `rejected` for decision kinds, `done` for the others.
    * @param actor - the deciding member.
    * @param note - optional explanation recorded in the audit entry.
+   * @param authorize - optional synchronous check of the actor's current authority at transaction admission.
    * @returns the settled item.
    * @throws InboxItemNotFound when no item has that id.
-   * @throws InboxDecisionForbidden when the actor is an agent or not a recipient.
+   * @throws InboxDecisionForbidden when the authority check fails or the actor is not a human recipient.
    * @throws InboxDecisionInvalid when the decision does not apply to the item kind.
    * @throws InboxItemNotOpen when the item is already final, including by expiry.
    */
-  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem>
+  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem>
 
   /**
    * Read one item for trusted Host code. A caller serving a human must verify they are a recipient before disclosure.

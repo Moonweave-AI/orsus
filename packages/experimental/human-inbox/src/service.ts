@@ -159,10 +159,11 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
-  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem> {
+  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem> {
     const decider = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
     return this.serial(async () => {
       const settled = await this.domain.transaction((tx) => {
+        if (authorize?.() === false) throw new InboxDecisionForbidden(id)
         const item = tx.table('items').get(id)
         if (item === undefined) throw new InboxItemNotFound(id)
         if (decider === undefined || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)

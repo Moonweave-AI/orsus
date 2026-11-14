@@ -67,6 +67,8 @@ kind: "package-reference"
 
 Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向人类返回条目、审计记录或变更通知前，控制器必须验证此人是收件人。
 
+如果人类权限可能在决定排队时被撤销，Host 控制器会向 `decide` 传入同步权限检查。Inbox 在事务开始时先检查权限，再读取或修改条目，包括将其标为过期。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
