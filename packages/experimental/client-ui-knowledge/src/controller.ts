@@ -12,8 +12,9 @@ import { SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-session'
 import type { SessionSearchHit } from '@moonweaveai/dsh-session-query'
 import type {} from '@moonweaveai/dsh-session-query'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { createPrivateSpacePage, SpaceStateError } from '@moonweaveai/dsh-space'
 import type {} from '@moonweaveai/dsh-space'
+import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
@@ -118,27 +119,27 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Validate the thread for a private content page.
+   * Create a private content page with readable references from the retained thread.
    * @param request - a single `threadId` field.
    * @param signal - cancellation for this call.
    * @returns the new page id.
-   * @throws RemoteError when authentication fails, the thread is inaccessible, or private creation is unavailable.
+   * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
    */
   @Remote
   saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult> {
-    return this.write(request, signal)
+    return this.write(request, signal, 'content')
   }
 
   /**
-   * Validate the thread for a private draft task.
+   * Create an unassigned private draft task with readable references from the retained thread.
    * @param request - a single `threadId` field.
    * @param signal - cancellation for this call.
    * @returns the new page id.
-   * @throws RemoteError when authentication fails, the thread is inaccessible, or private creation is unavailable.
+   * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
    */
   @Remote
   makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult> {
-    return this.write(request, signal)
+    return this.write(request, signal, 'task')
   }
 
   private authenticate(): VerifiedSpaceMember {
@@ -237,12 +238,65 @@ export class KnowledgeController extends TypertRemoteService {
     return citations
   }
 
-  private async write(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult> {
+  private async write(
+    request: KnowledgeThreadRequest, signal: AbortSignal, kind: 'content' | 'task',
+  ): Promise<KnowledgeWriteResult> {
     signal.throwIfAborted()
     const asker = this.authenticate()
-    const thread = this.domain.table('threads').get(requireThreadId(request))
+    const threadId = requireThreadId(request)
+    const thread = this.domain.table('threads').get(threadId)
     if (thread?.principalId !== asker.principalId || thread.spaceId !== asker.spaceId) throw notFound()
-    throw forbidden()
+
+    try {
+      const space = this.ctx.spaceRegistry
+      const assistant = this.assistant(asker.spaceId)
+      if (assistant.id !== thread.residentId) throw unavailable()
+      const charter = charterPageIds(assistant)
+      const approved = thread.sources.flatMap((source) => {
+        if (source.kind !== 'page' || !charter.has(source.pageId)) return []
+        return this.sharedRevision(asker, source.pageId, source.revisionId) ? [source] : []
+      })
+      if (approved.length === 0) throw forbidden()
+      const authorize = (): void => {
+        signal.throwIfAborted()
+        this.assertAsker(asker)
+        const current = this.assistant(asker.spaceId)
+        if (current.id !== assistant.id || current.charter.revision !== assistant.charter.revision) throw unavailable()
+        if (approved.some(source => !this.sharedRevision(asker, source.pageId, source.revisionId))) throw forbidden()
+      }
+      const text = approved.map((source) => {
+        const link = contentReferenceLink({ type: 'page', spaceId: asker.spaceId, pageId: source.pageId, revisionId: source.revisionId })
+        return `- [Source](${link})`
+      }).join('\n')
+      const created = await space[createPrivateSpacePage]({
+        spaceId: asker.spaceId, actorId: asker.principalId, kind,
+        title: kind === 'content' ? 'Knowledge references' : 'Review knowledge references',
+        text, requestId: `knowledge:${kind}:${threadId}`,
+      }, authorize)
+      return { pageId: created.page.id }
+    } catch (error) {
+      if (signal.aborted) signal.throwIfAborted()
+      if (isAbort(error) || error instanceof RemoteError) throw error
+      if (error instanceof SpaceStateError) throw forbidden()
+      throw unavailable()
+    }
+  }
+
+  private sharedRevision(asker: VerifiedSpaceMember, pageId: string, revisionId: string): boolean {
+    const space = this.ctx.spaceRegistry
+    const page = space.getPage(pageId)
+    if (page === undefined || page.spaceId !== asker.spaceId) return false
+    const members = space.listMembers(asker.spaceId).filter(member => member.status === 'active')
+    const readers = new Set(['owner', asker.principalId, ...members.map(member => member.principalId)])
+    return [...readers].every((reader) => {
+      try {
+        space.assertPageAction(pageId, reader, 'read', revisionId)
+        return space.resolveReadableRevision(pageId, reader, revisionId) !== undefined
+      } catch (error) {
+        if (error instanceof SpaceStateError) return false
+        throw error
+      }
+    })
   }
 }
 

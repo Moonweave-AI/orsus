@@ -90,7 +90,7 @@ None.
 - **Extractive answers** — The answer joins authorized excerpts. This package does not call a model.
 - **Session access** — Session search has no per-principal check. This package searches only Sessions in the asker's current Space bindings and drops every other hit. It reads one page and does not follow a cursor, so a denied hit can occupy a slot on that page.
 - **Facts** — A fact without a source Session in that binding set is omitted, including its statement, title, id, and excerpt.
-- **Writes** — Save as page and Make task remain unavailable while Space lacks a private-at-creation operation for these destinations.
+- **Writes** — Save as page and Make task publish a private document or unassigned draft with pinned page links currently readable by every active Space member. Session and fact citations stay in the answer. The destination stores neither the question nor source text or titles. When the thread carries no shareable page link, these operations return a refusal.
 - **Palette** — The question mode uses the `@` prefix.
 
 <a id="dev-note"></a>

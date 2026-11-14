@@ -21,12 +21,14 @@ type Phase = 'idle' | 'asking' | 'ready' | 'failed'
  * @param props.text - text after the mode prefix.
  * @param props.port - `knowledgePage` Remote port.
  * @param props.t - knowledge dictionary.
+ * @param props.scope - current Space access lifetime.
  * @returns the question panel.
  */
-export function QuestionMode({ text, port, t }: {
+export function QuestionMode({ text, port, t, scope }: {
   readonly text: string
   readonly port: KnowledgePort
   readonly t: KnowledgeTranslate
+  readonly scope?: AbortSignal
 }): ReactElement {
   const [phase, setPhase] = useState<Phase>('idle')
   const [answer, setAnswer] = useState<KnowledgeAnswer | undefined>(undefined)
@@ -54,12 +56,13 @@ export function QuestionMode({ text, port, t }: {
     requestId.current = id
     flight.current?.abort()
     const controller = new AbortController()
+    const pending = scope === undefined ? controller.signal : AbortSignal.any([scope, controller.signal])
     flight.current = controller
     setPhase('asking')
     setAnswer(undefined)
     setNotice(undefined)
-    void port.ask({ question: text }, controller.signal).then((result) => {
-      if (requestId.current !== id) return
+    void port.ask({ question: text }, pending).then((result) => {
+      if (requestId.current !== id || pending.aborted) return
       if (result.ok) {
         setAnswer(result.value)
         setPhase('ready')
@@ -68,7 +71,7 @@ export function QuestionMode({ text, port, t }: {
       setNotice(failureKey(result.error))
       setPhase('failed')
     }, () => {
-      if (requestId.current !== id) return
+      if (requestId.current !== id || pending.aborted) return
       setNotice('error.generic')
       setPhase('failed')
     })
@@ -78,12 +81,12 @@ export function QuestionMode({ text, port, t }: {
     const id = requestId.current
     setBusy(true)
     setNotice(undefined)
-    const call = kind === 'page' ? port.saveAsPage({ threadId }) : port.makeTask({ threadId })
+    const call = kind === 'page' ? port.saveAsPage({ threadId }, scope) : port.makeTask({ threadId }, scope)
     void call.then((result) => {
-      if (requestId.current !== id) return
+      if (requestId.current !== id || scope?.aborted === true) return
       setNotice(result.ok ? (kind === 'page' ? 'saved' : 'taskCreated') : failureKey(result.error))
     }, () => {
-      if (requestId.current !== id) return
+      if (requestId.current !== id || scope?.aborted === true) return
       setNotice('error.generic')
     }).finally(() => {
       if (requestId.current === id) setBusy(false)

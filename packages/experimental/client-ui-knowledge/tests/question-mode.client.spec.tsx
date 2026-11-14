@@ -66,8 +66,8 @@ describe('question mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make task' }))
     expect(await screen.findByText('Task created.')).toBeTruthy()
     expect(remote.ask).toHaveBeenCalledWith({ question: 'billing' }, expect.any(AbortSignal))
-    expect(remote.saveAsPage).toHaveBeenCalledWith({ threadId: 'thread-1' })
-    expect(remote.makeTask).toHaveBeenCalledWith({ threadId: 'thread-1' })
+    expect(remote.saveAsPage).toHaveBeenCalledWith({ threadId: 'thread-1' }, undefined)
+    expect(remote.makeTask).toHaveBeenCalledWith({ threadId: 'thread-1' }, undefined)
   })
 
   it('shows an empty hint and disables Ask until there is text', () => {
@@ -212,6 +212,7 @@ describe('browser entry', () => {
     })
     const unmount = vi.fn(async () => {})
     const mount = vi.fn(async () => unmount)
+    ctx.provide('remote.knowledgePage', remote)
     ctx.provide('remote', { knowledgePage: remote, $mount: mount } as never)
     const fiber = ctx.plugin({ name: 'knowledge-client-test', apply })
     await fiber.await()

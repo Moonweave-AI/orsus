@@ -72,20 +72,20 @@ Remote `knowledgePage` controller.
 @Remote async ask(request: KnowledgeAskRequest, signal: AbortSignal): Promise<KnowledgeAnswer>
 
 /**
- * Validate the thread for a private content page.
+ * Create a private content page with readable references from the retained thread.
  * @param request - a single `threadId` field.
  * @param signal - cancellation for this call.
  * @returns the new page id.
- * @throws RemoteError when authentication fails, the thread is inaccessible, or private creation is unavailable.
+ * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
  */
 @Remote saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
 
 /**
- * Validate the thread for a private draft task.
+ * Create an unassigned private draft task with readable references from the retained thread.
  * @param request - a single `threadId` field.
  * @param signal - cancellation for this call.
  * @returns the new page id.
- * @throws RemoteError when authentication fails, the thread is inaccessible, or private creation is unavailable.
+ * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
  */
 @Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
 ```

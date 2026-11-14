@@ -13,8 +13,9 @@ import { knowledgeAssistantCharter } from '@moonweaveai/dsh-experimental-residen
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type { SessionSearchHit } from '@moonweaveai/dsh-session-query'
-import Space, { SpaceStateError } from '@moonweaveai/dsh-space'
+import Space, { createPrivateSpacePage, SpaceStateError } from '@moonweaveai/dsh-space'
 import type { SessionBinding } from '@moonweaveai/dsh-space'
+import { contentReferences } from '@moonweaveai/dsh-space/references'
 import { RemoteError, type PeerScope, type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
@@ -517,14 +518,95 @@ describe('knowledge questions', () => {
     await reopened.close()
   })
 
-  it('refuses page and task creation without atomic private publication', async () => {
+  it('saves a private, retry-safe page and draft task containing only permitted page links', async () => {
     const f = await fixture()
     await f.shareSecret()
+    vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
+    f.searchSessions.mockResolvedValue({
+      items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'SESSION SECRET', seq: 4 } })],
+    })
+    f.recall.mockResolvedValue([fact({ id: 'private-fact', statement: 'FACT SECRET', source: { session: 'owned', seq: 3 } })])
+    const { threadId, citations } = await f.ask()
+    expect(citations).toHaveLength(4)
+    const page = await f.controller.saveAsPage({ threadId }, f.signal())
+    const task = await f.controller.makeTask({ threadId }, f.signal())
+    await expect(f.controller.saveAsPage({ threadId }, f.signal())).resolves.toEqual(page)
+    await expect(f.controller.makeTask({ threadId }, f.signal())).resolves.toEqual(task)
+    expect(page.pageId).not.toBe(task.pageId)
+    expect(f.space.getPage(task.pageId)).toMatchObject({ kind: 'task', status: 'draft', assigneeAgentId: null })
+    for (const { pageId } of [page, task]) {
+      const text = f.space.resolveReadableRevision(pageId, f.alice.principalId)?.text ?? ''
+      expect(contentReferences(text)).toEqual([{
+        type: 'page', spaceId: f.spaceId, pageId: f.visible.page.id, revisionId: f.visible.revision.id,
+      }])
+      expect(text).not.toContain('evidence')
+      expect(text).not.toContain(f.secret.page.id)
+      expect(text).not.toContain('private-fact')
+      expect(text).not.toContain('owned')
+      expect(f.space.resolveReadableRevision(pageId, f.bob.principalId)).toBeUndefined()
+    }
+  })
+
+  it('rejects saving when all retained page links are private', async () => {
+    const f = await fixture()
+    await f.shareSecret()
+    await f.space.setAudience(f.visible.page.id, 'private', 'owner')
     const { threadId } = await f.ask()
-    const create = vi.spyOn(f.space, 'createPage')
     await expect(f.controller.saveAsPage({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
     await expect(f.controller.makeTask({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
-    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('refuses publication when a retained link or member binding becomes private during preparation', async () => {
+    const f = await fixture()
+    const { threadId } = await f.ask()
+    const create = f.space[createPrivateSpacePage].bind(f.space)
+    const duringWrite = vi.spyOn(f.space, createPrivateSpacePage).mockImplementationOnce(async (input, authorize) => {
+      await f.space.setAudience(f.visible.page.id, 'private', 'owner')
+      return create(input, authorize)
+    })
+    await expect(f.controller.saveAsPage({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
+    await f.space.setAudience(f.visible.page.id, 'space', 'owner')
+    duringWrite.mockImplementationOnce(async (input, authorize) => {
+      f.identities.delete(f.alicePeer)
+      return create(input, authorize)
+    })
+    await expect(f.controller.makeTask({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
+    expect(f.space.snapshot(f.spaceId).pages.map(page => page.title)).not.toContain('Knowledge references')
+  })
+
+  it('refuses retained references when the assistant or source page is superseded', async () => {
+    const f = await fixture()
+    const { threadId } = await f.ask()
+    const list = vi.spyOn(f.ctx.residents, 'list')
+    list.mockReturnValueOnce([{ ...f.resident, id: brandString<typeof f.resident.id>('another-resident') }])
+    const request = { threadId }
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    vi.spyOn(f.space, 'getPage').mockReturnValueOnce(undefined)
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
+    const create = f.space[createPrivateSpacePage].bind(f.space)
+    vi.spyOn(f.space, createPrivateSpacePage).mockImplementationOnce((input, authorize) => {
+      const charter = { ...f.resident.charter, revision: f.resident.charter.revision + 1 }
+      list.mockReturnValue([{ ...f.resident, charter }])
+      return create(input, authorize)
+    })
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+  })
+
+  it('preserves cancellation and contains private Space or storage failures', async () => {
+    const f = await fixture()
+    const { threadId } = await f.ask()
+    const request = { threadId }
+    const write = vi.spyOn(f.space, createPrivateSpacePage)
+    write.mockRejectedValueOnce(new SpaceStateError('page/forbidden', 'source title'))
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ message: 'The page cannot be created.' })
+    write.mockRejectedValueOnce(new Error('private storage detail'))
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ message: 'Knowledge answers are unavailable.' })
+    const cancelled = new AbortController()
+    write.mockImplementationOnce(async () => { cancelled.abort(); throw new Error('abandoned') })
+    await expect(f.controller.saveAsPage(request, cancelled.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    const spaceCheck = vi.spyOn(f.space, 'assertPageAction')
+    spaceCheck.mockImplementationOnce(() => { throw new Error('private authorization detail') })
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ message: 'Knowledge answers are unavailable.' })
   })
 
   it('hides missing threads and another member’s thread', async () => {
