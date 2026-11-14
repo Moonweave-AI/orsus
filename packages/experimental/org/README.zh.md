@@ -40,7 +40,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `ownerPrincipal` | 必填 | 两轮异议仍未解决后，接收收件箱 `proposal` 的人类主体。 |
+| `ownerPrincipal` | 必填 | 接收升级提案的人类主体，也是要求核对所有者身份的组织视图所使用的主体。 |
 
 ### 使用服务
 

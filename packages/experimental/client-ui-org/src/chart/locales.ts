@@ -28,6 +28,7 @@ export const zh = {
   'warning.budget-near': '将超支',
   'profile.unavailable': '档案不可用，请启用常驻智能体档案插件',
   'error.unauthenticated': '请先以空间成员身份登录',
+  'error.forbidden': '此 Space 成员无法查看该组织。',
   'error.generic': '无法加载组织图，请稍后重试',
 } satisfies Record<string, string>
 
@@ -59,5 +60,6 @@ export const en = {
   'warning.budget-near': 'Near budget',
   'profile.unavailable': 'The profile is unavailable. Enable the resident profile plugin.',
   'error.unauthenticated': 'Sign in as a Space member first.',
+  'error.forbidden': 'This Space member cannot view the organization.',
   'error.generic': 'Could not load the organization. Try again later',
 } satisfies Record<OrgChartKey, string>

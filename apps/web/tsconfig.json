@@ -30,6 +30,7 @@
     "tests/space-style-lifecycle.e2e.ts",
     "tests/team-navigation.e2e.ts",
     "tests/org-remotes.e2e.ts",
+    "tests/organization-chart.e2e.ts",
     "tests/team-activity.e2e.ts",
     "tests/space-document-editing.e2e.ts",
     "tests/space-source-references.e2e.ts",

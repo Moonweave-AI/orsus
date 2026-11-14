@@ -40,7 +40,7 @@ The plugin needs `storageDomain` and `humanInbox`. `ownerPrincipal` has no defau
 
 | Field | Default | Meaning |
 |---|---|---|
-| `ownerPrincipal` | required | Human principal who receives the inbox `proposal` after two unresolved objection rounds. |
+| `ownerPrincipal` | required | Human principal who receives escalated proposals and is recognized by organization views that check the configured owner. |
 
 ### Using the service
 

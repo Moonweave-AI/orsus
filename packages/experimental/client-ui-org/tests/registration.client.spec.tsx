@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /** Browser registration of the organization-chart main panel and its sidebar entry. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { apply, inject } from '../src/client/index.ts'
-import { OrgChart } from '../src/chart/OrgChart.tsx'
+import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
+import { MemberChart } from '../src/chart/member-chart.ts'
 import { OrgChartIcon } from '../src/chart/OrgChartIcon.tsx'
 import { en } from '../src/chart/locales.ts'
 import { PANEL_ID } from '../src/chart/mount.ts'
@@ -25,6 +25,21 @@ async function setup() {
   const scripted = port()
   runtime.remote.provideNamespaces({ orgChart: scripted, workforcePage: workforcePort() })
   const locale = new LocaleRuntime(runtime.ctx)
+  const controller = new AbortController()
+  const listeners = new Set<() => void>()
+  let access = { signal: controller.signal as AbortSignal | undefined, revision: 0 }
+  const withdraw = (): void => {
+    controller.abort()
+    access = { signal: undefined, revision: 1 }
+    for (const listener of listeners) listener()
+  }
+  runtime.ctx.provide('uiSpaceMemberAccess', {
+    getSnapshot: () => access,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  })
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   locale.setLocale('en')
@@ -33,17 +48,17 @@ async function setup() {
     'sidebar.panellist': { kind: 'list', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted }
+  return { runtime, handle, scripted, withdraw }
 }
 
 describe('organization chart browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'remote.orgChart', 'remote.workforcePage'])
+    expect(inject).toEqual(['slots', 'locale', 'uiSpaceMemberAccess', 'remote.orgChart'])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
     expect(main[0]).toMatchObject({
-      component: OrgChart,
+      component: MemberChart,
       locale: 'org-chart',
       options: { key: PANEL_ID },
     })
@@ -67,6 +82,15 @@ describe('organization chart browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1 })
     expect(scripted.getChart).toHaveBeenCalledTimes(1)
+  })
+
+  it('withdraws already loaded chart details when the browser loses its member lease', async () => {
+    const { runtime, withdraw } = await setup()
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByRole('heading', { level: 1 })
+    act(withdraw)
+    expect(slot.view.queryByRole('heading', { level: 1 })).toBeNull()
+    await slot.view.findByText(en['error.unauthenticated'])
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

@@ -19,8 +19,9 @@ import {
   type Requisition, type RequisitionDraft, type WorkforceProposal, type WorkforceRecord,
 } from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-space'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
+import { canReadCircle, isOrganizationMember, organizationAccessConfig, type OrganizationAccessConfig } from '../organization-access.ts'
 import type {
   WorkforceArchivedView, WorkforceCircleView, WorkforceDecideRequest, WorkforceHandoffTarget, WorkforceOffboardingPreview,
   WorkforceOffboardingRequest, WorkforceProposalDecision, WorkforceProposalOutcome, WorkforceProposalView,
@@ -40,13 +41,13 @@ export interface WorkforceConfig {
 }
 
 /** Plugin configuration of this controller after defaults are applied. */
-export interface WorkforceControllerConfig {
+export interface WorkforceControllerConfig extends OrganizationAccessConfig {
   /** Workforce page tunables. */
   readonly workforce: WorkforceConfig
 }
 
 /** Configuration as written in cordis.yml. Every field may be omitted. */
-export interface WorkforceControllerConfigInput {
+export interface WorkforceControllerConfigInput extends OrganizationAccessConfig {
   readonly workforce?: {
     readonly inboxScanLimit?: number | null
     readonly requisitionLimit?: number | null
@@ -56,14 +57,14 @@ export interface WorkforceControllerConfigInput {
 }
 
 /** Loader config validator of this controller. Absent fields use the defaults below. */
-export const Config = z.object({
+export const Config = z.intersect([organizationAccessConfig, z.object({
   workforce: z.object({
     inboxScanLimit: z.number().step(1).min(1).default(500),
     requisitionLimit: z.number().step(1).min(1).default(200),
     maxTextLength: z.number().step(1).min(1).default(2000),
     maxListItems: z.number().step(1).min(1).default(50),
   }).default({}),
-})
+})])
 
 /** Host services the controller reads and changes. */
 export const inject = ['workforce', 'humanInbox', 'org', 'residents', 'verifiedSpaceMember', 'spaceRegistry']
@@ -99,11 +100,11 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns circle ids and names in registry order.
    */
-  @Remote
   async listCircles(signal: AbortSignal): Promise<readonly WorkforceCircleView[]> {
     signal.throwIfAborted()
-    this.authenticate()
-    return this.ctx.org.circles().map((circle: Circle) => ({ id: circle.id, name: circle.name }))
+    const member = this.authenticate()
+    return this.ctx.org.circles().filter(circle => canReadCircle(this.ctx.org, member, circle))
+      .map((circle: Circle) => ({ id: circle.id, name: circle.name }))
   }
 
   /**
@@ -112,7 +113,6 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the requisitions.
    */
-  @Remote
   async listRequisitions(
     request: { readonly state?: WorkforceRequisitionState },
     signal: AbortSignal,
@@ -134,11 +134,11 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the stored requisition at revision 1.
    */
-  @Remote
   async createRequisition(input: WorkforceRequisitionInput, signal: AbortSignal): Promise<WorkforceRequisitionView> {
     signal.throwIfAborted()
     const member = this.authenticate()
     const draft = parse(this.draftSchema, input)
+    if (this.visibleCircle(member, draft.circleId) === undefined) throw refused('circle-not-found')
     const created = await this.guard(() => this.ctx.workforce.draftRequisition(humanRef(member), draft))
     return this.requisitionView(created, member)
   }
@@ -149,7 +149,6 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the settled requisition.
    */
-  @Remote
   async decideRequisition(request: WorkforceDecideRequest, signal: AbortSignal): Promise<WorkforceRequisitionView> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -171,14 +170,13 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the residents in hire order.
    */
-  @Remote
   async listResidents(signal: AbortSignal): Promise<readonly WorkforceResidentView[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
     const pending = this.pending(member, ['open', 'approved'], true)
     const views: WorkforceResidentView[] = []
     for (const record of this.ctx.workforce.records()) {
-      if (record.state === 'archived') continue
+      if (record.state === 'archived' || this.visibleCircle(member, record.circleId) === undefined) continue
       const resident = this.visibleResident(member, record.residentId)
       if (resident === undefined) continue
       views.push(this.residentView(record, resident, pending))
@@ -191,14 +189,13 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the archived residents in hire order.
    */
-  @Remote
   async listArchived(signal: AbortSignal): Promise<readonly WorkforceArchivedView[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
     const pending = this.pending(member, ['open', 'approved'])
     const views: WorkforceArchivedView[] = []
     for (const record of this.ctx.workforce.records()) {
-      if (record.state !== 'archived') continue
+      if (record.state !== 'archived' || this.visibleCircle(member, record.circleId) === undefined) continue
       const resident = this.visibleResident(member, record.residentId)
       if (resident === undefined) continue
       const rehire = pending.find(row => row.proposal.type === 'rehire' && row.proposal.residentId === record.residentId)
@@ -220,7 +217,6 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the handoff target, the knowledge export, and the revocation summary.
    */
-  @Remote
   async previewOffboarding(request: { readonly residentId: string }, signal: AbortSignal): Promise<WorkforceOffboardingPreview> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -251,7 +247,6 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the pending proposal.
    */
-  @Remote
   async startOffboarding(request: WorkforceOffboardingRequest, signal: AbortSignal): Promise<WorkforceProposalView> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -270,7 +265,6 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the outcome with the resident's state.
    */
-  @Remote
   async resumeOffboarding(request: { readonly residentId: string }, signal: AbortSignal): Promise<WorkforceProposalOutcome> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -288,7 +282,6 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the pending proposal.
    */
-  @Remote
   async proposeRehire(
     request: { readonly residentId: string; readonly detail: string },
     signal: AbortSignal,
@@ -309,7 +302,6 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns whether the proposal executed or was declined, and the resident's state.
    */
-  @Remote
   async decideProposal(request: WorkforceProposalDecision, signal: AbortSignal): Promise<WorkforceProposalOutcome> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -352,6 +344,7 @@ export class WorkforceController extends TypertRemoteService {
     if (principal === undefined || !HUMAN_PRINCIPAL_KINDS.includes(principal.kind)) {
       throw forbidden('caller is not an active human Space principal')
     }
+    if (!isOrganizationMember(registry, this.config, member)) throw forbidden('organization access is unavailable for this Space member')
     return member
   }
 
@@ -386,8 +379,15 @@ export class WorkforceController extends TypertRemoteService {
     assertText(residentId, 'residentId', this.config.workforce.maxTextLength)
     const record = this.ctx.workforce.record(ResidentId(residentId))
     const resident = record === undefined ? undefined : this.visibleResident(member, residentId)
-    if (record === undefined || resident === undefined) throw refused('record-not-found')
+    if (record === undefined || resident === undefined || this.visibleCircle(member, record.circleId) === undefined) {
+      throw refused('record-not-found')
+    }
     return { record, resident }
+  }
+
+  private visibleCircle(member: VerifiedSpaceMember, circleId: string): Circle | undefined {
+    const circle = this.ctx.org.circle(CircleId(circleId))
+    return circle !== undefined && canReadCircle(this.ctx.org, member, circle) ? circle : undefined
   }
 
   private circleName(circleId: string): string {
@@ -400,6 +400,7 @@ export class WorkforceController extends TypertRemoteService {
 
   /** A requisition is visible to its human drafter and to the recipients of its approval request. */
   private canSee(row: Requisition, member: VerifiedSpaceMember): boolean {
+    if (this.visibleCircle(member, row.circleId) === undefined) return false
     const drafter = row.draftedBy.kind === 'human' && row.draftedBy.principal === member.principalId
     return drafter || this.isRecipient(row, member)
   }

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包加入组织图页面和编制页面。两者都是带侧栏入口的 Web 主面板，各有 Host 控制器：`orgChart` 和 `workforcePage`。组织图页面把圈子列成两行，把所选圈子显示为一块含成员、角色、心跳和自主权的填充底，并在点击常驻智能体成员时打开其档案。编制页面起草并审批需求单，显示试用期结果、评分卡和改进目标，引导办理离职，并列出已归档成员以便复聘。
+本包挂载 Web 组织图，并包含实验性的编制实现。Host 通过 `orgChart` 提供组织图。组织图页面把圈子列成两行，把所选圈子显示为一块含成员、角色、心跳和自主权的填充底，并在点击常驻智能体成员时打开其档案。编制页面起草并审批需求单，显示试用期结果、评分卡和改进目标，引导办理离职，并列出已归档成员以便复聘。
 
 ## 目录
 
@@ -25,11 +25,12 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在挂载了 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`workforce`](../workforce/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 半部；缺少服务会在加载时失败。把本包作为 Web Client 插件启用后，侧栏会出现「组织图」和「编制」。浏览器半部等待 `remote.orgChart` 和 `remote.workforcePage`，因此在两个控制器都挂载之前页面保持闲置。
+Web Host 需要 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。启用本包会在侧边栏添加「组织图」。浏览器插件在注册页面前挂载生成的 `remote.orgChart` 方法，卸载时撤回这些方法。编制界面的实验实现也在本包内，等待可在事务中复核的写入授权后再启用 Web 入口。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'
   config:
+    spaceId: space-1
     orgChart:
       ledgerReadLimit: 1000
       budgetNearPercent: 90
@@ -40,14 +41,15 @@ kind: "package-reference"
       maxListItems: 50
 ```
 
-每次调用都需要通过 `space-peer-auth` 登录的空间成员。Host 拒绝其他调用者，页面会提示成员先登录。已登录成员的证明只有在 `orgChart/getChart` 和每个 `workforcePage/*` 方法都列入该包的精确一元允许列表时才会到达控制器。编制控制器还要求调用者是其空间中的活跃人类 principal。
+组织图只向配置中指定的 Space 内已登录且仍有效的组织所有者开放。组织所有者由 [`org`](../org/README.zh.md) 的 `ownerPrincipal` 精确指定。省略 `spaceId` 时，Host 拒绝组织数据请求。成员身份或权限失效时，浏览器撤回已加载的内容。
 
 ### 配置
 
-所有字段可选。组织图页面读取 `orgChart`；编制页面读取 `workforce`。
+组织图读取 `spaceId` 和 `orgChart`。编制的实验实现读取 `workforce`。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
+| `spaceId` | 未绑定 | 允许访问该 Host 组织的 Space 标识。 |
 | `orgChart.ledgerReadLimit` | 1000 | 每个常驻智能体为今日费用读取的职责台账条数上限。 |
 | `orgChart.budgetNearPercent` | 90 | 今日费用达到每日费用上限的该百分比时，显示将超支。 |
 | `workforce.inboxScanLimit` | 500 | 每次调用为查找待处理的离职和复聘申请而扫描的收件箱条目数上限。 |
@@ -93,7 +95,7 @@ kind: "package-reference"
 
 批准前会核对当前成员记录，再关闭收件箱条目。过期的待处理提案仍可驳回，即使收件箱条目已经批准；已执行但尚未完成的离职可继续执行。
 
-Host 入口 `apply` 把 `OrgChartController` 挂到 `orgChart` 命名空间，把 `WorkforceController` 挂到 `workforcePage`；后者不能叫 `workforce`，因为那是编制服务自己的名称。`getChart` 从 `ctx.verifiedSpaceMember` 读取已核验成员，再从 `ctx.org` 组装圈子，从空间注册表取名称，从职责台账、`ctx.duties.isPaused` 和现场 Agent 注册表推导心跳，并从各常驻智能体章程读取自主权。它不改变任何状态。`WorkforceController` 把 `ctx.workforce` 和 `ctx.humanInbox` 适配给已登录成员：编制服务没有申请列表，所以它从成员的收件箱读取待处理的离职和复聘申请，并把服务拒绝以 `workforce/refused` 及服务的错误码报告。浏览器半部渲染返回的视图，并把每次失败的调用映射为带「重试」按钮的本地化提示。
+Host 将组织图控制器挂载在 `orgChart`。控制器从 `ctx.verifiedSpaceMember` 读取当前身份，从 `ctx.org` 读取组织所有者。等待台账读取完毕后，控制器按当前分配和人设页权限筛选成员行。
 
 本包把 Host 与 Client 编译面分开。`src/chart/types.ts` 中的线上类型没有值导入，双方共用；`src/chart/controller.ts` 仅 Host 使用。
 
@@ -151,6 +153,7 @@ Host 入口 `apply` 把 `OrgChartController` 挂到 `orgChart` 命名空间，�
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- **仅组织所有者可查看** — 向普通圈子成员开放前，需要在圈子分配撤销时及时撤回已加载的内容。
 - **无实时更新** — 页面在打开和刷新时加载，不跟踪组织或常驻智能体的后续变化。
 - **仅已记录费用** — 职责台账有费用字段，但准入尚未写入，因此在有费用来源之前今日费用读为零。
 - **扫描上限** — 今日台账超过 `ledgerReadLimit` 条的常驻智能体可能漏计会触发警告的费用。
