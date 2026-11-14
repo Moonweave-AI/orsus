@@ -9227,6 +9227,9 @@ importers:
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
+      '@moonweaveai/dsh-client-ui-plugin-manager':
+        specifier: workspace:*
+        version: link:../../client/ui-plugin-manager
       '@moonweaveai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../../client/ui-primitives
@@ -9239,6 +9242,9 @@ importers:
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
@@ -9257,6 +9263,9 @@ importers:
       '@moonweaveai/dsh-experimental-workforce':
         specifier: workspace:*
         version: link:../workforce
+      '@moonweaveai/dsh-settings':
+        specifier: workspace:*
+        version: link:../../settings/settings
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space

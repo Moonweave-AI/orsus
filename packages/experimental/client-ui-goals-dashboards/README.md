@@ -1,5 +1,5 @@
 ---
-description: "View shared objectives, read dashboard pages, and see this week's signal stories with their relevance, routed residents, and proposal state."
+description: "View shared objectives, read dashboard pages, see this week's signal stories, and edit owner-only MCP and field-ownership policy."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Three Web main panels share this plugin. Goals shows the north star, an expandable objective tree, and key results with progress bars and history sparklines, read without refreshing bindings or changing records. Dashboards read cards stored with an ordinary Space content page. The Signal radar tabulates stories with relevance, routed residents, and the viewer's proposal state. Every read rechecks the caller's current Space access, and the Host serves the pages under `goalsPage`, `dashboardPage`, and `signalsPage`.
+This plugin serves three Web panels and one owner-only settings card. Goals reads the north star, objective tree, and key results. Dashboards read cards on a Space content page. The signal radar lists stories, relevance, routed residents, and proposal state. The app center records MCP action classes, allowed residents, and which side owns each external field. Page reads recheck Space access. The app center rechecks the local Host owner. The Host serves `goalsPage`, `dashboardPage`, `signalsPage`, and `appCenterPage`.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Three Web main panels share this plugin. Goals shows the north star, an expandab
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host plugin beside Space, space-peer-auth, objectives, signals, human-inbox, workforce, and residents. A missing service fails at load. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, and sidebar to add the Goals, Dashboards, and Signal radar sidebar entries. Each browser page waits for its Remote namespace, `goalsPage`, `dashboardPage`, or `signalsPage`, and stays idle until the Host controller is mounted.
+Mount the Host plugin beside Space, space-peer-auth, objectives, signals, human-inbox, workforce, and residents. A missing service fails at load. Settings and autonomy attach when they are mounted and are not required. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, sidebar, and the Plugins page to add the Goals, Dashboards, and Signal radar sidebar entries and the app center card. Each browser page waits for its Remote namespace and stays idle until the Host controller is mounted.
 
 ### Dashboards
 
@@ -78,6 +78,16 @@ Mount the Host plugin beside `objectives` and `space-peer-auth`, and mount its `
 
 The page reads on opening and on Refresh. Numeric and currency targets show current and goal values, boolean targets show completion, and task rates show percentages. Objective progress is the Host's weighted mean of its own key results; child objectives do not contribute to their parent's progress. Missing sources retain the last value with a visible warning; no-data results display an explicit notice. Open a history disclosure to read every retained sample, including its local date, value, and measurement state.
 
+### App center
+
+The card is `app-center` on the Plugins page, order 48. It is not a Space-member route and is not on the space-peer-auth unary allowlist. A call is accepted only when the peer's principal kind is `owner`, the peer is still connected, space-peer-auth is mounted, and that lookup does not bind the peer to a Space member. Space member peers are also created with principal kind `owner`, so the member binding is the check that refuses them. A missing verifier refuses the call.
+
+The card stores two volatile lists on this plugin. An MCP row names a server, an action class, and the residents allowed to use it. It does not store a command, environment, header, URL, or token. Those stay on the MCP client. When autonomy is mounted, a tool named `mcp__<server>__…` uses the listed class, and a server that is not listed stays `external-send`. The resident list is saved and shown. It is not enforced, because the classifier does not receive the caller. A sync row names an external tool, a field, and the owning side, `space` or `external`. Nothing copies values between the two sides.
+
+Webhook rules, A2A exposure, information sources, and message connectors have no secret-free list or edit API here. The card shows a read-only notice for each and does not read their configuration. Connection secrets never reach the browser.
+
+`maxServers` defaults to 32 (1–200), `maxResidents` to 24 (1–64), and `maxSyncFields` to 64 (1–200). `settingsNamespace`, when set, is the loader entry id used for settings writes; otherwise the card uses the entry that mounted this plugin. A write checks the owner, the revision fence, and the policy, then calls the settings service. Unknown fields, duplicate rows, and over-limit lists are refused and nothing is written. An invalid document in the plugin config prevents startup. An invalid document found after startup is withheld until the owner replaces it. This plugin turns off the generic settings form so the card is the editor.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -90,7 +100,7 @@ Cards live in the revision text of a content page whose media type is `applicati
 
 The sidebar entry is `dashboards`, order 14. The radar's entry is `signals`, order 12. Native controls keep keyboard access. The card grid collapses to one column at 390px. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
 
-The Host entry `apply` mounts `SignalsController` on the `signalsPage` namespace. `listStories` verifies the member, reads `ctx.signals.stories()`, resolves each story's signals, and reads the viewer's proposal items from `ctx.humanInbox`. It changes no state and adds no storage. Story and signal titles come from feeds, webhooks, and external agents; the page renders them as text and never as links or markup.
+The Host entry `apply` mounts `SignalsController` on the `signalsPage` namespace and `AppCenterController` on `appCenterPage`. The app center namespace is separate from `ctx.settings` and from autonomy. `read` and `replace` are the browser methods. `replace` rechecks the local owner before `settings.mutate`. A conflict or a policy rejection writes nothing. The browser keeps the draft when a save fails. `listStories` verifies the member, reads `ctx.signals.stories()`, resolves each story's signals, and reads the viewer's proposal items from `ctx.humanInbox`. It changes no state and adds no storage. Story and signal titles come from feeds, webhooks, and external agents; the page renders them as text and never as links or markup.
 
 Message-derived stories are withheld because a story title is a copy of its first signal and a message signal is readable only by residents whose charter grants its account or conversation. Persona-page permission decides which routed residents the viewer sees, so the radar does not reveal which residents exist.
 
@@ -102,8 +112,11 @@ Sparklines plot persisted values against their sample times, break at missing-so
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the three controllers |
-| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the three page registrations |
+| [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the four controllers |
+| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the three pages and the app center card |
+| [`src/app-center/controller.ts`](src/app-center/controller.ts) | Owner-only app center controller and its settings writes |
+| [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP and field-ownership checks, with no secret fields |
+| [`src/app-center/mount.ts`](src/app-center/mount.ts) | Plugins page registration |
 | [`src/goals/controller.ts`](src/goals/controller.ts) | Goals controller and its Space binding |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | Signal radar controller and its configuration |
 | [`src/signals/types.ts`](src/signals/types.ts) | Wire types and the `signalsPage` error codes |
@@ -163,12 +176,20 @@ Goals:
 - The page is read-only and refreshes only on opening or explicit reload. Resolver failures are not persisted by the objectives service and cannot be shown here beyond the recorded measurement state.
 - Historical objective progress is unavailable; each key result displays its retained value history.
 
+App center:
+
+- **Owner only** — Space members are refused even though their peer principal kind is `owner`. The card is not on the unary allowlist.
+- **No connection secrets** — commands, headers, tokens, and keys stay on the owning plugins and are not fields of this document.
+- **Allow-list is not enforced** — stored resident ids are not applied by the autonomy classifier.
+- **Read-only integrations** — webhooks, A2A exposure, information sources, and message connectors have no secret-free list API on this branch.
+- **Declaration only** — a sync row names the owning side and does not run a sync.
+
 <a id="dev-note"></a>
 ### Dev Note
 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Host and browser entries have separate compiler configurations. The controller reads Space through the injected registry and matches ledger errors by name. It does not import the ledger implementation. Do not add a `dashboard` page kind to the domain schema; old readers would reject the record. The flat saved-view kind `dashboard` stays a view with no config. This package shares its directory with the pages of the same capability, each in its own `src/<page>` folder. The Goals controller adapts existing objective data and owns no persistence or refresh timer.
+Host and browser entries have separate compiler configurations. The controller reads Space through the injected registry and matches ledger errors by name. It does not import the ledger implementation. Do not add a `dashboard` page kind to the domain schema; old readers would reject the record. The flat saved-view kind `dashboard` stays a view with no config. This package shares its directory with the pages of the same capability, each in its own `src/<page>` folder. The Goals controller adapts existing objective data and owns no persistence or refresh timer. The app center lists are volatile fields of this plugin because the MCP client does not store an action class or a resident allow-list. `appCenterPage` stays off the Space-member unary allowlist. The generic settings form is disabled so the card remains the only editor.
 
 </details>

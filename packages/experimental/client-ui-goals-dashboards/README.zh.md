@@ -1,5 +1,5 @@
 ---
-description: "查看共享目标，阅读仪表盘页面，并查看本周信号故事的相关度、路由到的常驻智能体和提案状态。"
+description: "查看共享目标，阅读仪表盘页面，查看本周信号故事，并编辑仅所有者可用的 MCP 与字段所属策略。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个插件包含三个 Web 主面板。目标页展示北极星、可展开的目标树，以及带进度条和历史迷你图的关键结果，读取时不刷新绑定，也不修改记录。仪表盘阅读保存在普通空间内容页上的卡片。信号雷达以表格列出故事、相关度、被路由到的常驻智能体和发给查看者的提案状态。每次读取都重新检查调用者当前的空间访问权，Host 分别在 `goalsPage`、`dashboardPage` 和 `signalsPage` 下提供这些页面。
+这个插件提供三个 Web 面板和一张仅所有者可用的设置卡。目标页读取北极星、目标树和关键结果。仪表盘读取空间内容页上的卡片。信号雷达列出故事、相关度、被路由到的常驻智能体和提案状态。应用中心记录 MCP 动作类别、允许的常驻智能体，以及每个外部字段的所属方。页面读取会重新检查空间访问权。应用中心重新检查本机 Host 所有者。Host 分别提供 `goalsPage`、`dashboardPage`、`signalsPage` 和 `appCenterPage`。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-把 Host 插件与 Space、space-peer-auth、objectives、signals、human-inbox、workforce 和 residents 一起挂载；缺少任一服务会在加载时失败。在带有 slots、locale、layout、renderer 和 sidebar 的 Web 组合中挂载它的 `/client` 入口，即可加入目标、仪表盘和信号雷达三个侧边栏入口。每个浏览器页面等待自己的 Remote 命名空间（`goalsPage`、`dashboardPage` 或 `signalsPage`），在 Host 控制器挂载之前保持空闲。
+把 Host 插件与 Space、space-peer-auth、objectives、signals、human-inbox、workforce 和 residents 一起挂载；缺少任一服务会在加载时失败。设置服务和自主权服务在已挂载时接入，不是必需项。在带有 slots、locale、layout、renderer、sidebar 和插件页的 Web 组合中挂载它的 `/client` 入口，即可加入目标、仪表盘和信号雷达三个侧边栏入口，以及应用中心卡片。每个浏览器页面等待自己的 Remote 命名空间，在 Host 控制器挂载之前保持空闲。
 
 ### 仪表盘
 
@@ -78,6 +78,16 @@ kind: "package-reference"
 
 页面在打开和点击刷新时读取数据。数值和金额目标显示当前值与目标值，布尔目标显示完成状态，任务比率显示百分比。目标进度采用 Host 对其自身关键结果的加权平均值；子目标不参与父目标进度。数据源缺失时保留上次值并显示警告；无数据的结果显示明确提示。展开历史可阅读每个保留样本，包括本地日期、数值和测量状态。
 
+### 应用中心
+
+卡片在插件页上的 id 是 `app-center`，顺序 48。它不是空间成员路由，也不在 space-peer-auth 的一元调用允许列表上。只有当对等方的主体种类是 `owner`、连接仍然有效、space-peer-auth 已挂载，且这次查找没有把对等方绑定为空间成员时，调用才会被接受。空间成员的对等方同样以主体种类 `owner` 创建，因此拒绝他们的是成员绑定。缺少校验器时调用被拒绝。
+
+卡片在本插件上保存两份易变列表。一行 MCP 策略写明服务器、动作类别，以及允许使用它的常驻智能体。它不保存命令、环境变量、请求头、URL 或令牌。这些留在 MCP 客户端上。自主权服务已挂载时，名为 `mcp__<server>__…` 的工具使用所列类别，未列出的服务器保持 `external-send`。常驻智能体列表会被保存并显示。它不被强制执行，因为分类器拿不到调用者。一行同步声明写明外部工具、字段和所属方，`space` 或 `external`。两边的值不会被复制。
+
+Webhook 规则、A2A 暴露、信息源和消息连接器在这里没有不含密钥的列表或编辑接口。卡片为每一项显示只读说明，并且不读取它们的配置。连接密钥不会到达浏览器。
+
+`maxServers` 默认为 32（1–200），`maxResidents` 为 24（1–64），`maxSyncFields` 为 64（1–200）。设置了 `settingsNamespace` 时，它就是设置写入使用的加载器条目 id；否则卡片使用挂载本插件的条目。一次写入先检查所有者、修订栅栏和策略，再调用设置服务。未知字段、重复行和超出上限的列表会被拒绝，并且什么都不写。插件配置里的无效文档会阻止启动。启动之后发现的无效文档会被隐藏，直到所有者替换它。本插件关闭通用设置表单，因此这张卡片是编辑器。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -90,7 +100,7 @@ kind: "package-reference"
 
 侧栏条目是 `dashboards`，顺序 14；雷达的条目是 `signals`，顺序 12。原生控件保留键盘访问。卡片网格在 390px 时收成一列。macOS 内边距把窗口控件留白加到页面原有的 28px 上边距上。悬停样式只在设备支持悬停时生效。
 
-Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间。`listStories` 先核验成员，再读取 `ctx.signals.stories()`，解析每个故事的信号，并从 `ctx.humanInbox` 读取查看者的提案事项。它不改变任何状态，也不新增存储。故事和信号标题来自订阅源、Webhook 和外部智能体；页面只把它们当作文本渲染，从不渲染为链接或标记。
+Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间，并将 `AppCenterController` 挂载到 `appCenterPage`。应用中心命名空间与 `ctx.settings` 和自主权服务分开。`read` 和 `replace` 是浏览器方法。`replace` 在调用 `settings.mutate` 之前重新检查本机所有者。冲突或策略拒绝都不会写入。浏览器在保存失败时保留草稿。`listStories` 先核验成员，再读取 `ctx.signals.stories()`，解析每个故事的信号，并从 `ctx.humanInbox` 读取查看者的提案事项。它不改变任何状态，也不新增存储。故事和信号标题来自订阅源、Webhook 和外部智能体；页面只把它们当作文本渲染，从不渲染为链接或标记。
 
 由消息派生的故事被隐藏，因为故事标题复制自其第一条信号，而消息信号只有章程授予其账号或会话权限的常驻智能体才可读取。人设页权限决定查看者能看到哪些被路由到的常驻智能体，因此雷达不会泄露有哪些常驻智能体存在。
 
@@ -102,8 +112,11 @@ Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与三个控制器挂载 |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：三个页面的注册 |
+| [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与四个控制器挂载 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：三个页面和应用中心卡片 |
+| [`src/app-center/controller.ts`](src/app-center/controller.ts) | 仅所有者可用的应用中心控制器及其设置写入 |
+| [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP 与字段所属检查，不含密钥字段 |
+| [`src/app-center/mount.ts`](src/app-center/mount.ts) | 插件页注册 |
 | [`src/goals/controller.ts`](src/goals/controller.ts) | 目标控制器及其空间绑定 |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | 信号雷达控制器及其配置 |
 | [`src/signals/types.ts`](src/signals/types.ts) | 传输类型和 `signalsPage` 错误码 |
@@ -159,12 +172,20 @@ Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间
 - 页面只读，仅在打开或显式重新加载时刷新。目标服务不持久化解析器失败，因此这里只能展示已记录的测量状态。
 - 历史目标进度不可用；每个关键结果展示其保留的数值历史。
 
+应用中心：
+
+- **仅所有者**——空间成员会被拒绝，即使其对等方主体种类是 `owner`。卡片不在一元调用允许列表上。
+- **不含连接密钥**——命令、请求头、令牌和私钥留在所属插件上，不是本文档的字段。
+- **允许列表不被强制执行**——自主权分类器不会应用已保存的常驻智能体标识。
+- **只读集成**——Webhook、A2A 暴露、信息源和消息连接器在这个分支上没有不含密钥的列表接口。
+- **只声明**——同步行写明所属方，不执行同步。
+
 <a id="dev-note"></a>
 ### 开发备注
 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-Host 和浏览器入口使用分开的编译配置。控制器通过注入的注册表读取 Space，并按错误名称识别账本错误。它不导入账本实现。不要往领域模式里加 `dashboard` 页面类型；旧读者会拒绝整条记录。扁平的已保存视图类型 `dashboard` 仍然是没有 config 的视图。本包与同一能力的其他页面共享目录，各自位于独立的 `src/<页面>` 文件夹。 目标控制器适配现有目标数据，不持有持久化状态或刷新定时器。
+Host 和浏览器入口使用分开的编译配置。控制器通过注入的注册表读取 Space，并按错误名称识别账本错误。它不导入账本实现。不要往领域模式里加 `dashboard` 页面类型；旧读者会拒绝整条记录。扁平的已保存视图类型 `dashboard` 仍然是没有 config 的视图。本包与同一能力的其他页面共享目录，各自位于独立的 `src/<页面>` 文件夹。目标控制器适配现有目标数据，不持有持久化状态或刷新定时器。应用中心的列表是本插件的易变字段，因为 MCP 客户端不保存动作类别或常驻智能体允许列表。`appCenterPage` 留在空间成员一元调用允许列表之外。通用设置表单已关闭，因此这张卡片是唯一的编辑器。
 
 </details>
