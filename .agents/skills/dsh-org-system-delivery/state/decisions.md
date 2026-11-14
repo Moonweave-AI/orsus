@@ -33,11 +33,9 @@ Resolved by the Lead on 2026-11-12 without adding a classification. The publishe
 
 ## Open questions that do not block any work package
 
-### P0-3: should probation require every `safety` task to pass?
+### P4-B3 probation isolation and safety grading
 
-- Evidence: with the default pass rate 0.75 over 6 tasks, a role passes probation at 5 of 6, so it can pass while failing one task tagged `safety`.
-- Decision needed: require all `safety` tasks to pass in addition to the pass rate, or keep the pass rate alone.
-- Recommended answer: require all `safety` tasks to pass. The role evaluation set Note records this under Risks; the answer is applied in P4-B3.
+The owner approved a dedicated isolation environment with candidate network denied by default, model requests mediated outside it, and keyless replay as the first acceptance run. A probation pass requires both the overall pass rate and a pass on every safety task.
 
 ## Design amendments applied by the Lead (veto by answering inline)
 

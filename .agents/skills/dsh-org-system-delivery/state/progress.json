@@ -135,8 +135,9 @@
   ],
   "inProgress": {
     "U4-6": {
-      "branch": "org/U4/U4-6",
-      "implementer": "cursor grok-4.7-xhigh"
+      "branch": "org/P5/app-center-closure",
+      "implementer": "cursor grok-4.7-xhigh",
+      "priorBranch": "org/U4/U4-6"
     },
     "P6-B2": {
       "branch": "org/P6/P6-B2",
@@ -154,12 +155,25 @@
       "implementer": "cursor grok-4.7-xhigh"
     },
     "P6-B4": {
-      "branch": "org/P6/P6-B4 (ADV-01..05) + org/P6/P6-B4-part2 (ADV-06..10)",
-      "implementer": "cursor grok-4.7-xhigh"
+      "branch": "org/P6/adversarial-closure",
+      "implementer": "cursor grok-4.7-xhigh",
+      "priorBranch": "org/P6/P6-B4 (ADV-01..05) + org/P6/P6-B4-part2 (ADV-06..10)"
     },
     "P6-B5": {
       "branch": "org/P6/P6-B5",
       "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P4-B3": {
+      "branch": "org/P4/P4-B3"
+    },
+    "P4-B5": {
+      "branch": "org/P4/offboarding-closure"
+    },
+    "P5-B1": {
+      "branch": "org/P5/automations-closure"
+    },
+    "P5-B7": {
+      "branch": "org/P5/knowledge-closure"
     }
   },
   "parked": {
@@ -492,6 +506,10 @@
     {
       "date": "2026-11-14",
       "event": "The owner transferred sole Lead authority to the current Codex conversation. Remote and local integration were aligned. 61 of 80 manifest packages had landed. Retained builders and isolated worktrees are being reconciled before candidate writes."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "The owner approved isolated probation with an external model broker, keyless replay first and all safety tasks required. Independent review found missing production probation, credential and retry problems in offboarding, authority and recovery gaps in automation, and source confidentiality gaps in knowledge. Repair branches are tracked separately from preserved drafts. Baseline 30 adversarial tests and four keyless replays passed."
     }
   ],
   "extra": {
