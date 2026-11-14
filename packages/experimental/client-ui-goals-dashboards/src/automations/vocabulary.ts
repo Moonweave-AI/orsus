@@ -34,6 +34,12 @@ export const RECORD_KINDS = ['content', 'task'] as const
 /** Autonomy caps an ask-resident action can set. */
 export const AUTONOMY_CAPS = ['0', '1', '2', '3', '4'] as const
 
+/**
+ * Value of a property row's `valueType` field that keeps a stored numeric `eq` or `neq` value a number on save.
+ * The field is hidden from the form and dropped when the user types a value that is not a canonical number.
+ */
+export const NUMBER_VALUE = 'number'
+
 /** One text field or a select with a closed set of choices. */
 export type FieldSpec =
   | { readonly key: string; readonly label: AutomationsKey; readonly input: 'text' }

@@ -149,7 +149,7 @@ export class AutomationsController extends TypertRemoteService {
    * The authorizer's current write access is reported and is not required.
    * @param request - the rule id.
    * @param signal - cancels the read.
-   * @returns the newest runs, without inbox item ids.
+   * @returns the newest runs, without inbox item ids and without runs on records the caller cannot read.
    */
   @Remote
   async history(request: HistoryRequest, signal: AbortSignal): Promise<HistoryView> {
@@ -160,7 +160,9 @@ export class AutomationsController extends TypertRemoteService {
       const rule = this.visible(member, id)
       return {
         authorizerActive: canWrite(this.ctx, rule.scopePage, rule.authorizer),
-        runs: this.ctx.automations.runs({ ruleId: asRuleId(id), limit: this.settings.maxRuns }).map(toRun),
+        runs: this.ctx.automations.runs({ ruleId: asRuleId(id), limit: this.settings.maxRuns })
+          .filter(run => run.pageId === undefined || pageAccess(this.ctx, this.spaceId, member.principalId, run.pageId).access === 'visible')
+          .map(toRun),
       }
     })
   }

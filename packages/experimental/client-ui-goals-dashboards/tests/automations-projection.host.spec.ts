@@ -71,6 +71,14 @@ describe('stored rules become drafts', () => {
     expect(flat.combiner).toBe('any')
     const leaf = draftFromRule(rule({ conditions: { kind: 'property', propertyId: 'p', op: 'eq', value: 2 } }))
     expect(leaf.conditions[0]?.fields.value).toBe('2')
+    expect(compileDraft(leaf, limits)?.conditions.of[0]).toMatchObject({ kind: 'property', op: 'eq', value: 2 })
+    const text = draftFromRule(rule({ conditions: { kind: 'property', propertyId: 'p', op: 'neq', value: '02' } }))
+    expect(text.conditions[0]?.fields).not.toHaveProperty('valueType')
+    expect(compileDraft(text, limits)?.conditions.of[0]).toMatchObject({ value: '02' })
+    const demoted = { ...leaf, conditions: [{ kind: 'property', fields: { ...leaf.conditions[0]?.fields, op: 'contains' } }] }
+    expect(compileDraft(demoted, limits)?.conditions.of[0]).toMatchObject({ op: 'contains', value: '2' })
+    const broken = { ...leaf, conditions: [{ kind: 'property', fields: { ...leaf.conditions[0]?.fields, value: 'x' } }] }
+    expect(compileDraft(broken, limits)?.conditions.of[0]).toMatchObject({ op: 'eq', value: 'x' })
     const nested = draftFromRule(rule({ conditions: { kind: 'all', of: [{ kind: 'all', of: [] }] } }))
     expect(nested).toMatchObject({ conditionsLocked: true, conditions: [], approveExternal: false })
     const drafted = draftFromRule(rule({ actions }))

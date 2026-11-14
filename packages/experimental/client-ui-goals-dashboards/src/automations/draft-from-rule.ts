@@ -3,6 +3,7 @@
 import type {
   AutomationAction, AutomationCondition, AutomationRuleView, AutomationTrigger,
 } from '@moonweaveai/dsh-experimental-automations/types'
+import { NUMBER_VALUE } from './vocabulary.ts'
 import type { EditorDraft, RowDraft } from './types.ts'
 
 /**
@@ -46,6 +47,7 @@ function leafRow(condition: Exclude<AutomationCondition, { readonly kind: 'all' 
         fields: {
           propertyId: condition.propertyId, op: condition.op,
           ...(condition.value === undefined ? {} : { value: String(condition.value) }),
+          ...(typeof condition.value === 'number' ? { valueType: NUMBER_VALUE } : {}),
         },
       }
     case 'member':

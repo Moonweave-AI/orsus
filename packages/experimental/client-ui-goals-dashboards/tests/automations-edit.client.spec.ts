@@ -35,6 +35,11 @@ describe('automation draft edits', () => {
     expect(editConditionKind(added, 3, 'label')).toBe(added)
     expect(editConditionField(added, 0, 'propertyId', 'p').conditions[0]?.fields.propertyId).toBe('p')
     expect(editConditionField(added, 3, 'propertyId', 'p')).toBe(added)
+    const numeric = { ...added, conditions: [{ kind: 'property', fields: { propertyId: 'p', op: 'eq', value: '2', valueType: 'number' } }] }
+    expect(editConditionField(numeric, 0, 'value', '5').conditions[0]?.fields.valueType).toBe('number')
+    expect(editConditionField(numeric, 0, 'op', 'neq').conditions[0]?.fields.valueType).toBe('number')
+    expect(editConditionField(numeric, 0, 'value', '02').conditions[0]?.fields).not.toHaveProperty('valueType')
+    expect(editConditionField(numeric, 0, 'value', 'x').conditions[0]?.fields).not.toHaveProperty('valueType')
     expect(removeCondition(added, 0).conditions).toEqual([])
     expect(removeCondition(added, 3)).toBe(added)
     expect(unlockConditions(locked)).toMatchObject({ conditionsLocked: false, conditions: [] })

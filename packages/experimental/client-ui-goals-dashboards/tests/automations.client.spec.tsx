@@ -131,6 +131,39 @@ describe('editing', () => {
     expect(screen.getByText(en['error.notFound'])).toBeTruthy()
   })
 
+  it('keeps the revision an edited draft started from across refresh', async () => {
+    const first = saved({ id: 'rule-1', revision: 2 })
+    const scripted = await open(port(() => Promise.resolve(ok(list({ rules: [first] })))))
+    fireEvent.change(control(en.chooseRule), { target: { value: 'rule-1' } })
+    fireEvent.change(control(en.name), { target: { value: 'Mine' } })
+    scripted.list.mockImplementation(() => Promise.resolve(ok(list({ rules: [saved({ id: 'rule-1', revision: 3, name: 'Theirs' })] }))))
+    fireEvent.click(button(en.refresh))
+    await waitFor(() => { expect(scripted.list).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(button(en.refresh).disabled).toBe(false) })
+    expect(control(en.name)).toHaveProperty('value', 'Mine')
+    scripted.save.mockImplementationOnce(() => Promise.resolve(fail('automationsPage/invalid')))
+    fireEvent.click(button(en.save))
+    await waitFor(() => { expect(scripted.save).toHaveBeenCalled() })
+    expect(scripted.save.mock.calls[0]?.[0]).toMatchObject({ id: 'rule-1', expectedRevision: 2 })
+    fireEvent.change(control(en.chooseRule), { target: { value: 'new' } })
+    fireEvent.change(control(en.chooseRule), { target: { value: 'rule-1' } })
+    fireEvent.click(button(en.save))
+    await waitFor(() => { expect(scripted.save).toHaveBeenCalledTimes(2) })
+    expect(scripted.save.mock.calls[1]?.[0]).toMatchObject({ expectedRevision: 3 })
+  })
+
+  it('tells the user to refresh after a new rule fails without a verdict', async () => {
+    const scripted = await open()
+    fireEvent.change(control(en.name), { target: { value: 'Name' } })
+    fireEvent.change(control(en['field.propertyId']), { target: { value: 'status' } })
+    scripted.save.mockImplementationOnce(() => Promise.reject(new Error('down')))
+    fireEvent.click(button(en.save))
+    await screen.findByText(en['error.createUnknown'])
+    scripted.save.mockImplementationOnce(() => Promise.resolve(fail('automationsPage/invalid')))
+    fireEvent.click(button(en.save))
+    await screen.findByText(en['error.invalid'])
+  })
+
   it('edits the trigger, a condition, and an action, then stops at the configured caps', async () => {
     await open()
     fireEvent.change(control(en.trigger), { target: { value: 'record.status.changed' } })
@@ -304,7 +337,7 @@ describe('dry run and history', () => {
     await screen.findByText(en.dryRun)
     expect(screen.getByText(en.testMatched)).toBeTruthy()
     expect(screen.getByText(en.testConditionsPassed)).toBeTruthy()
-    expect(screen.getByText(`${en.testWouldRun} set-property`)).toBeTruthy()
+    expect(screen.getByText(`${en.testWouldRun} ${en['action.set-property']}`)).toBeTruthy()
     expect(screen.getByText(en.testNoApproval)).toBeTruthy()
     scripted.test.mockImplementationOnce(() => Promise.resolve(ok(matched({
       matched: false, conditionsPassed: false, wouldRun: [], needsApproval: true,

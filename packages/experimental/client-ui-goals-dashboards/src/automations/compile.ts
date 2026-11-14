@@ -1,6 +1,6 @@
 /** Compile a flat editor draft into engine values, or reject it. Nothing here calls the engine. */
 
-import { RECORD_KINDS, knownKind } from './vocabulary.ts'
+import { NUMBER_VALUE, RECORD_KINDS, knownKind } from './vocabulary.ts'
 import type {
   CompiledAction, CompiledDraft, CompiledGroup, CompiledLeaf, CompiledTrigger, DraftJson, EditorDraft,
   EditorLimits, RowDraft,
@@ -148,7 +148,7 @@ function compileProperty(fields: Readonly<Record<string, string>>, max: number):
   const propertyId = requiredName(fields.propertyId, max)
   const op = propertyOp(fields.op ?? '')
   if (propertyId === undefined || op === undefined) return undefined
-  const value = propertyValue(op, fields.value ?? '', max)
+  const value = propertyValue(op, fields.value ?? '', fields.valueType, max)
   if (!value.ok) return undefined
   return { kind: 'property', propertyId, op, ...(value.value === undefined ? {} : { value: value.value }) }
 }
@@ -290,14 +290,16 @@ function compileA2a(fields: Readonly<Record<string, string>>, max: number): Comp
 }
 
 function propertyValue(
-  op: string, raw: string, max: number,
+  op: string, raw: string, numeric: string | undefined, max: number,
 ): { readonly ok: true; readonly value?: string | number } | { readonly ok: false } {
   if (op === 'empty' || op === 'not-empty') return { ok: true }
   if (op === 'gt' || op === 'gte' || op === 'lt' || op === 'lte') {
     const value = finite(raw)
     return value === undefined ? { ok: false } : { ok: true, value }
   }
-  return raw.length > max ? { ok: false } : { ok: true, value: raw }
+  if (raw.length > max) return { ok: false }
+  const number = (op === 'eq' || op === 'neq') && numeric === NUMBER_VALUE ? finite(raw) : undefined
+  return { ok: true, value: number ?? raw }
 }
 
 /**

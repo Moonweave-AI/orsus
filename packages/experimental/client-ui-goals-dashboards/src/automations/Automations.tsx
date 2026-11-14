@@ -58,9 +58,17 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
   const selectedRef = useRef(selected)
   const draftRef = useRef(draft)
   const edited = useRef(false)
+  const baseRevision = useRef<number | undefined>(undefined)
+  const viewRef = useRef<AutomationList | undefined>(undefined)
   const mutation = useRef<AbortController | undefined>(undefined)
   selectedRef.current = selected
   draftRef.current = draft
+  viewRef.current = view
+
+  const settle = (): void => {
+    edited.current = false
+    baseRevision.current = undefined
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -75,7 +83,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
         return
       }
       const next = selectionAfterLoad(result.value, selectedRef.current, edited.current ? draftRef.current : undefined)
-      if (!(edited.current && next.draft === draftRef.current)) edited.current = false
+      if (!(edited.current && next.draft === draftRef.current)) settle()
       setSelected(next.selected)
       setDraft(next.draft)
       setView(result.value)
@@ -115,6 +123,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
 
   const reload = (): void => { setAttempt(value => value + 1) }
   const changeDraft = (next: EditorDraft): void => {
+    if (!edited.current) baseRevision.current = viewRef.current?.rules.find(rule => rule.id === selectedRef.current)?.revision
     edited.current = true
     setDraft(next)
   }
@@ -155,25 +164,25 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
     const signal = begin()
     const request = card === undefined
       ? { draft }
-      : { id: card.id, expectedRevision: card.revision, draft }
+      : { id: card.id, expectedRevision: baseRevision.current ?? card.revision, draft }
     setBusy(true)
     void port.save(request, signal).then((result) => {
       if (signal.aborted) return
       setBusy(false)
       if (!result.ok) {
-        setNotice(failureKey(result.error))
+        setNotice(saveFailure(card, failureKey(result.error)))
         return
       }
       setView(replaceRule(view, result.value))
       setSelected(result.value.id)
       setDraft(result.value.draft)
-      edited.current = false
+      settle()
       setNotice('saved')
       setTestResult(undefined)
     }, () => {
       if (signal.aborted) return
       setBusy(false)
-      setNotice('error.generic')
+      setNotice(saveFailure(card, 'error.generic'))
     })
   }
   const deleteRule = (current: AutomationCard): void => {
@@ -190,7 +199,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
       setView(nextView)
       setSelected('new')
       setDraft(blankDraft(writablePage(nextView)))
-      edited.current = false
+      settle()
       setNotice('removed')
       setTestResult(undefined)
     }, () => {
@@ -225,7 +234,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
     setSelected(id)
     setNotice(undefined)
     setTestResult(undefined)
-    edited.current = false
+    settle()
     if (id === 'new') {
       setDraft(blankDraft(writablePage(view)))
       return
@@ -486,7 +495,7 @@ function Fields({ specs, values, disabled, onChange, t }: {
 }
 
 function TestResult({ result, t }: { readonly result: TestView; readonly t: AutomationsTranslate }): ReactNode {
-  const ran = result.wouldRun.length === 0 ? t('testNone') : `${t('testWouldRun')} ${result.wouldRun.join(', ')}`
+  const ran = result.wouldRun.length === 0 ? t('testNone') : `${t('testWouldRun')} ${result.wouldRun.map(kind => kindLabel(t, 'action', kind)).join(', ')}`
   return (
     <div>
       <p>{t('dryRun')}</p>
@@ -515,10 +524,10 @@ function History({ history, t }: { readonly history: HistoryState; readonly t: A
             {run.receipts.map(receipt => (
               <li key={`${run.id}:${String(receipt.index)}`}>
                 {receipt.detail === undefined
-                  ? t('receipt.line', { index: receipt.index, kind: receipt.kind, status: t(statusKey(receipt.status)) })
+                  ? t('receipt.line', { index: receipt.index, kind: kindLabel(t, 'action', receipt.kind), status: t(statusKey(receipt.status)) })
                   : t('receipt.detail', {
                     index: receipt.index,
-                    kind: receipt.kind,
+                    kind: kindLabel(t, 'action', receipt.kind),
                     status: t(statusKey(receipt.status)),
                     detail: receipt.detail,
                   })}
@@ -534,6 +543,11 @@ function History({ history, t }: { readonly history: HistoryState; readonly t: A
 function kindLabel(t: AutomationsTranslate, group: 'trigger' | 'action' | 'condition', kind: string): string {
   const key = `${group}.${kind}`
   return Object.hasOwn(zh, key) ? t(key as AutomationsKey) : kind
+}
+
+/** A save with no stored card may have created the rule before the failure, so it asks for a refresh. */
+function saveFailure(card: AutomationCard | undefined, key: AutomationsKey): AutomationsKey {
+  return card === undefined && key === 'error.generic' ? 'error.createUnknown' : key
 }
 
 function writablePage(view: AutomationList): string {

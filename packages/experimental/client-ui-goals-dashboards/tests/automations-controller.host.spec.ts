@@ -272,4 +272,24 @@ describe('test and history', () => {
     const visible = await fixture({ rules: [stored()] }).controller.history({ id: 'rule-1' }, signal())
     expect(visible.authorizerActive).toBe(true)
   })
+
+  it('omits runs on descendant records the caller cannot read', async () => {
+    const run = (id: string, pageId: string | undefined): AutomationRun => ({
+      id: id as AutomationRun['id'], ruleId: 'rule-1' as AutomationRun['ruleId'], ruleRevision: 2,
+      eventId: id, eventKind: 'record.created', outcome: 'denied', startedAt: 1, reason: `secret ${id}`,
+      receipts: [{ index: 0, kind: 'notify', status: 'done', detail: `detail ${id}` }],
+      ...(pageId === undefined ? {} : { pageId }),
+    })
+    const pages = [
+      { id: 'page-1', title: 'Alpha', spaceId: SPACE, lifecycle: 'active' },
+      { id: 'open', title: 'Open', spaceId: SPACE, lifecycle: 'active' },
+      { id: 'secret', title: 'Secret', spaceId: SPACE, lifecycle: 'active' },
+      { id: 'gone', title: 'Gone', spaceId: 'elsewhere', lifecycle: 'active' },
+    ]
+    const opened = fixture({ rules: [stored()], pages, denies: [{ pageId: 'secret', action: 'read', code: 'page/forbidden' }] })
+    opened.service.runs.mockImplementation(() => [run('r-secret', 'secret'), run('r-open', 'open'), run('r-none', undefined), run('r-gone', 'gone')])
+    const history = await opened.controller.history({ id: 'rule-1' }, signal())
+    expect(history.runs.map(item => item.id)).toEqual(['r-open', 'r-none'])
+    expect(JSON.stringify(history)).not.toContain('secret r-secret')
+  })
 })

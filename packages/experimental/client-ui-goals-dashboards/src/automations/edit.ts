@@ -1,6 +1,6 @@
 /** Pure edits of an automation draft. Unknown kinds leave the draft unchanged. */
 
-import { TRIGGER_KINDS, knownKind } from './vocabulary.ts'
+import { NUMBER_VALUE, TRIGGER_KINDS, knownKind } from './vocabulary.ts'
 import type { EditorDraft, RowDraft } from './types.ts'
 
 const ACTION_DEFAULTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -149,12 +149,16 @@ export function editConditionKind(draft: EditorDraft, index: number, kind: strin
  * @param index - row index.
  * @param key - field name.
  * @param value - field value.
- * @returns the same form when the row is missing or conditions are locked.
+ * @returns the same form when the row is missing or conditions are locked. Typing a value that is not a canonical
+ * number into a numeric row makes the value text.
  */
 export function editConditionField(draft: EditorDraft, index: number, key: string, value: string): EditorDraft {
   const row = draft.conditions[index]
   if (draft.conditionsLocked || row === undefined) return draft
-  return { ...draft, conditions: replace(draft.conditions, index, { ...row, fields: { ...row.fields, [key]: value } }) }
+  const { valueType, ...rest } = row.fields
+  const numeric = key !== 'value' || String(Number(value)) === value
+  const kept = valueType === NUMBER_VALUE && numeric ? { valueType } : {}
+  return { ...draft, conditions: replace(draft.conditions, index, { ...row, fields: { ...rest, ...kept, [key]: value } }) }
 }
 
 /**
