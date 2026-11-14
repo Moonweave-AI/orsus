@@ -45,7 +45,7 @@ kind: "package-reference"
 | `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
 | `maxArgumentChars` | 2000 | 草稿或报告正文中保存的参数 JSON 文本的最大长度；更长的文本会被截断并注明原始长度。 |
 
-插件需要 `tools`、`sessions`、`storageDomain`、`residentBindings`、`residentCharters`、`residentControls`、`residents` 和 `workingDirectory`。缺少 `residentToolPolicy` 时加载会以 `AutonomyPolicySeatMissing` 失败，因为 resident 插件只在 `requireToolPolicy: true` 时挂载该席位。插件在提供服务前安装规则执行逻辑。移除常驻智能体策略席位时，该逻辑也会被卸载。相反的不匹配（`requireToolPolicy: true` 但本插件缺席）会拒绝每个已绑定常驻智能体的调用，并提示 "Resident tool policy is unavailable."。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
+插件需要 `tools`、`sessions`、`storageDomain`、`residentBindings`、`residentCharters`、`residentControls`、`residents` 和 `workingDirectory`。缺少 `residentToolPolicy` 时加载会以 `AutonomyPolicySeatMissing` 失败，因为 resident 插件只在 `requireToolPolicy: true` 时挂载该席位。插件在提供服务前安装规则执行逻辑。移除常驻智能体策略席位时，规则执行逻辑与两个服务一并卸载。相反的不匹配（`requireToolPolicy: true` 但本插件缺席）会拒绝每个已绑定常驻智能体的调用，并提示 "Resident tool policy is unavailable."。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
 
 在 `resident` 插件上设置 `requireToolPolicy: true`，使绑定的调用在本插件挂载前一直被拒绝。
 

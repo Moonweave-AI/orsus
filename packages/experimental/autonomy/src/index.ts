@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-experimental-autonomy
  */
 
-import type { Context } from '@moonweaveai/cordis'
+import { FiberState, type Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
@@ -110,11 +110,21 @@ function start(ctx: Context, config: Config, options: AutonomyPluginOptions): Pr
     }
   }
   if (ctx.get('residentToolPolicy') === undefined) throw new AutonomyPolicySeatMissing()
-  return mount(ctx, config, options)
+  return startPolicy(ctx, config, options)
+}
+
+async function startPolicy(ctx: Context, config: Config, options: AutonomyPluginOptions): Promise<void> {
+  const policy = await ctx.inject(['residentToolPolicy'], policyCtx => mount(policyCtx, config, options))
+  if (policy.state !== FiberState.ACTIVE) throw new AutonomyPolicySeatMissing()
 }
 
 async function mount(ctx: Context, config: Config, options: AutonomyPluginOptions): Promise<void> {
+  const seat = ctx.residentToolPolicy
   const domain = await ctx.storageDomain.open(autonomyCapDomainSpec)
+  if (ctx.get('residentToolPolicy') !== seat) {
+    await domain.close()
+    return
+  }
   const caps = new AutonomyCaps({
     domain,
     clock: options.clock,
@@ -122,28 +132,26 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     boundResident: session => ctx.residentBindings.boundResidentId(session),
     verifyEditor: (id, approval) => ctx.residentControls.verifyEditor(id, approval),
   })
-  ctx.effect(function* () {
-    yield () => domain.close()
-    yield () => caps.dispose()
-  }, 'autonomy.caps')
   const service = new AutonomyServiceImpl(
     config.mergeDeployPatterns,
     session => ctx.sessions.get(session.id) === session,
     resident => caps.capOf(resident),
   )
-  ctx.effect(() => service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)]))
-  ctx.inject(['humanInbox', 'residents'], (inboxCtx) => {
-    const recipients = (resident: ResidentId): readonly PrincipalId[] =>
-      inboxCtx.residents.get(resident)?.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : []) ?? []
-    return service.registerInbox(createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars))
-  })
-  await ctx.inject(['residentToolPolicy'], (policyCtx) => {
-    policyCtx.effect(() => registerAutonomyEnforcement(policyCtx, service))
-  })
-  ctx.on('session/event', (session, event) => { service.observeSessionEvent(session, event) })
-  ctx.on('session/disposed', (session) => { service.disposeSession(session) })
-  ctx.provide('autonomy', service)
-  ctx.provide('autonomyCaps', caps)
+  ctx.effect(function* () {
+    yield () => domain.close()
+    yield () => caps.dispose()
+    yield service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)])
+    yield ctx.inject(['humanInbox', 'residents'], (inboxCtx) => {
+      const recipients = (resident: ResidentId): readonly PrincipalId[] =>
+        inboxCtx.residents.get(resident)?.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : []) ?? []
+      return service.registerInbox(createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars))
+    }).dispose
+    yield registerAutonomyEnforcement(ctx, service)
+    yield ctx.on('session/event', (session, event) => { service.observeSessionEvent(session, event) })
+    yield ctx.on('session/disposed', (session) => { service.disposeSession(session) })
+    yield ctx.provide('autonomy', service)
+    yield ctx.provide('autonomyCaps', caps)
+  }, 'autonomy.policy')
 }
 
 declare module '@moonweaveai/cordis' {
