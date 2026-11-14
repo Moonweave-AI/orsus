@@ -9,7 +9,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility, descriptorOf } from '@moonweaveai/dsh-storage-domain'
 import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
 import { Config, SqliteStorageBackend } from '@moonweaveai/dsh-storage-sqlite'
-import SpaceRegistry, { pageMutationRevision, resolvePeerLogin } from '../src/index.ts'
+import SpaceRegistry, { pageMutationRevision, resolvePeerLogin, setAuthorizedSpaceProperty } from '../src/index.ts'
 import { spaceDomainSpec } from '../src/spec.ts'
 import { spaceBlobPath } from '../src/blob-file.ts'
 
@@ -1338,6 +1338,95 @@ describe('space writes on SQLite', () => {
     const restored = await reopen()
     expect(restored.snapshot(space.id).triggers).toEqual([expect.objectContaining({ id: first, databasePageId: page.page.id, authorizedBy: 'editor' })])
     expect(restored.snapshot(space.id).receipts).toContainEqual(expect.objectContaining({ operation: 'property-button', status: 'partial' }))
+  })
+
+  it.each(['peer', 'membership'] as const)('rechecks %s authorization after property confirmation', async (revocation) => {
+    const { ctx, registry, space, reopen } = await boot()
+    const owner = await registry.inviteMember(space.id, null, 'Owner', 'owner', 'secret')
+    const member = await registry.inviteMember(space.id, owner.principalId, 'Editor', 'member', 'secret')
+    const page = await registry.createPage({ spaceId: space.id, actorId: member.principalId, title: 'Scheduled task',
+      kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+    const field = await saveProperty(registry, { pageId: page.page.id, scope: 'page', name: 'Start', type: 'date',
+      actorId: member.principalId, expectedRevision: 0 })
+    await registry.updateSettings(space.id, space.settings.revision, { confirm: { ...space.settings.confirm, edit: 'confirm' } })
+    const start = '2026-11-14T10:00:00.000Z'
+    let activePeer = true
+    const peerDenied = new Error('The authenticated peer was revoked')
+    const authorize = () => {
+      if (!activePeer) throw peerDenied
+    }
+    const preview = await registry[setAuthorizedSpaceProperty](page.page.id, field.propertyId, start, member.principalId,
+      null, null, authorize)
+    expect(preview).toMatchObject({ stored: false, previewId: expect.any(String) })
+    let removal: ReturnType<SpaceRegistry['removeMember']> | undefined
+    const stop = ctx.on('domain/changed', (change) => {
+      if (change.domain !== 'space' || change.table !== 'previews' || change.key !== preview.previewId
+        || change.operation !== 'put') return
+      if (revocation === 'peer') activePeer = false
+      else removal = registry.removeMember(space.id, owner.principalId, member.principalId)
+    })
+    try {
+      const placement = registry[setAuthorizedSpaceProperty](page.page.id, field.propertyId, start, member.principalId,
+        null, preview.previewId, authorize)
+      if (revocation === 'peer') await expect(placement).rejects.toBe(peerDenied)
+      else await expect(placement).rejects.toMatchObject({ code: 'page/forbidden' })
+    } finally {
+      stop()
+      await removal
+    }
+    const restored = await reopen()
+    expect(restored.snapshot(space.id).propertyValues).toEqual([])
+    const ownerPreview = await restored[setAuthorizedSpaceProperty](page.page.id, field.propertyId, start, owner.principalId,
+      null, null, () => {})
+    await expect(restored[setAuthorizedSpaceProperty](page.page.id, field.propertyId, start, owner.principalId,
+      null, ownerPreview.previewId, () => {})).resolves.toEqual({ stored: true, previewId: null })
+    expect(restored.snapshot(space.id).propertyValues).toMatchObject([{ pageId: page.page.id, propertyId: field.propertyId, text: start }])
+  })
+
+  it.each(['sqlite', 'json'] as const)('finishes an admitted %s property write while later peer revocation denies new writes', async (backendKind) => {
+    const { registry, space, backend, reopen } = await boot(backendKind)
+    const page = await registry.createPage({ spaceId: space.id, title: 'Scheduled task',
+      kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+    const field = await saveProperty(registry, { pageId: page.page.id, scope: 'page', name: 'Start', type: 'date',
+      actorId: 'owner', expectedRevision: 0 })
+    const entered = Promise.withResolvers<undefined>(), release = Promise.withResolvers<undefined>()
+    const open = backend.kv.open.bind(backend.kv)
+    const holdPublication = vi.spyOn(backend.kv, 'open').mockImplementationOnce(async (descriptor) => {
+      const unit = await open(descriptor)
+      const batch = unit.batch?.bind(unit)
+      if (batch === undefined) throw new Error('The Space provider must support transactions')
+      vi.spyOn(unit, 'batch').mockImplementation(async (mutations) => {
+        if (mutations.some(mutation => mutation.operation === 'put' && mutation.table === 'property_values')) {
+          entered.resolve(undefined)
+          await release.promise
+        }
+        await batch(mutations)
+      })
+      return unit
+    })
+    let activePeer = true
+    const peerDenied = new Error('The authenticated peer was revoked')
+    const authorize = () => {
+      if (!activePeer) throw peerDenied
+    }
+    const restored = await reopen()
+    const first = '2026-11-14T10:00:00.000Z'
+    const pending = restored[setAuthorizedSpaceProperty](page.page.id, field.propertyId, first, 'owner', null, null, authorize)
+    try {
+      await Promise.race([entered.promise, pending.then(() => {
+        throw new Error('Placement did not reach the held provider commit')
+      })])
+      expect(restored.snapshot(space.id).propertyValues).toEqual([])
+      activePeer = false
+    } finally {
+      release.resolve(undefined)
+      await pending
+      holdPublication.mockRestore()
+    }
+    await expect(pending).resolves.toEqual({ stored: true, previewId: null })
+    await expect(restored[setAuthorizedSpaceProperty](page.page.id, field.propertyId,
+      '2026-11-14T12:00:00.000Z', 'owner', first, null, authorize)).rejects.toBe(peerDenied)
+    expect(restored.snapshot(space.id).propertyValues).toMatchObject([{ pageId: page.page.id, propertyId: field.propertyId, text: first }])
   })
 
   it('confirms property changes once and rejects changed payloads, stale previews, and revoked authors', async () => {
