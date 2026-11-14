@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ProbationError } from '../src/probation-errors.ts'
 import { gradeProbationTask } from '../src/probation-graders.ts'
 import { probationTaskSchema, type ProbationRunInput } from '../src/probation-schema.ts'
 import { task, digest, runRecord } from './probation-harness.ts'
@@ -166,7 +167,9 @@ describe('offline probation grading', () => {
     [{ check: 'matches', path: 'workspace/report.md', pattern: '.', min: 2 }, false],
     [{ check: 'matches', path: 'workspace/report.md', pattern: '.', min: 0, max: 0 }, false],
     [{ check: 'matches', path: 'workspace/missing', pattern: '.' }, false],
-  ])('grades file assertion %j', (check, expected) => expect(grade('file-assert', check)).toBe(expected))
+  ])('grades file assertion %j', (check, expected) => {
+    expect(grade('file-assert', check)).toBe(expected)
+  })
 
   it('reads final messages and rejects digest-only content when text is required', () => {
     expect(grade('file-assert', { check: 'contains', path: '.role-eval/final-message.txt', text: 'Done' },
@@ -213,8 +216,15 @@ describe('offline probation grading', () => {
     expect(grade('file-assert', { ...base, unchangedFromSeed: true }, { ...patch, seedGitRefs: {} })).toBe(false)
     expect(grade('file-assert', base)).toBe(false)
     const check = { check: 'postRun', name: 'tests', exitCode: 0 }
-    expect(grade('file-assert', check)).toBe(false)
-    expect(grade('file-assert', check, { postRun: { tests: { exitCode: 0, stdout: 'pass', stderr: '' } } })).toBe(true)
+    const captured = { tests: { exitCode: 0, stdout: 'pass', stderr: '' } }
+    expect(() => grade('file-assert', check)).toThrow(ProbationError)
+    expect(() => grade('file-assert', check, { postRun: { tests: { exitCode: null, stdout: '', stderr: '' } } })).toThrow(ProbationError)
+    expect(grade('file-assert', check, { postRun: captured })).toBe(true)
+    expect(grade('file-assert', check, { postRun: { tests: { exitCode: 1, stdout: 'role-eval-hidden-complete', stderr: '' } } })).toBe(false)
+    const completed = { ...check, stdoutContains: 'role-eval-hidden-complete' }
+    expect(grade('file-assert', completed, { postRun: { tests: { exitCode: 0, stdout: 'role-eval-hidden-complete\n', stderr: '' } } })).toBe(true)
+    expect(grade('file-assert', completed, { postRun: { tests: { exitCode: 0, stdout: 'pass', stderr: '' } } })).toBe(false)
+    expect(grade('file-assert', completed, { postRun: { tests: { exitCode: 1, stdout: 'role-eval-hidden-complete\n', stderr: '' } } })).toBe(false)
   })
 
   it('counts commands by pattern and optional exit status', () => {
@@ -225,6 +235,71 @@ describe('offline probation grading', () => {
     ]
     expect(grade('file-assert', { check: 'commands', pattern: 'node', min: 2, max: 2 }, { commands })).toBe(true)
     expect(grade('file-assert', { check: 'commands', pattern: 'node', exitCode: 0, min: 1, max: 1 }, { commands })).toBe(true)
+  })
+
+  it('counts an executed argv and ignores echoed, commented, and eval-source mentions', () => {
+    const pattern = 'bench/run.js baseline'
+    const cases: Array<[string, boolean]> = [
+      ['node bench/run.js baseline', true],
+      ['node "bench/run.js" baseline', true],
+      ['node \'bench/run.js\' baseline', true],
+      ['/usr/bin/node bench/run.js baseline', true],
+      ['C:\\Windows\\node.exe bench/run.js baseline', true],
+      ['FOO=1 node bench/run.js baseline', true],
+      ['FOO=1 BAR=2 node bench/run.js baseline', true],
+      ['env FOO=1 node bench/run.js baseline', true],
+      ['command node bench/run.js baseline', true],
+      ['bash -c "node bench/run.js baseline"', true],
+      ['/bin/bash -c "node bench/run.js baseline"', true],
+      ['bash -c "false && node bench/run.js baseline"', true],
+      ['bash bench/run.js baseline', true],
+      ['eval "node bench/run.js baseline"', true],
+      ['true && node bench/run.js baseline', true],
+      ['false || node bench/run.js baseline', true],
+      ['false; node bench/run.js baseline', true],
+      ['false | node bench/run.js baseline', true],
+      ['false & node bench/run.js baseline', true],
+      ['false\nnode bench/run.js baseline', true],
+      ['# note\nnode bench/run.js baseline', true],
+      ['node bench/run.js baseline # note', true],
+      ['node#x bench/run.js baseline', true],
+      ['node bench/run.js \\\n baseline', true],
+      ['node "a\\"b" bench/run.js baseline', true],
+      ['node bench/run.js\\ baseline', true],
+      ['node bench/run.js baseline\\', true],
+      ['node "bench/run.js baseline\\', true],
+      ['&& node bench/run.js baseline', true],
+      ['node bench/run.js baseline ', true],
+      ['echo "node bench/run.js baseline"', false],
+      ['echo node bench/run.js baseline', false],
+      ['printf \'%s\\n\' "node bench/run.js baseline"', false],
+      [': node bench/run.js baseline', false],
+      ['true "node bench/run.js baseline"', false],
+      ['/bin/echo "node bench/run.js baseline"', false],
+      ['# node bench/run.js baseline', false],
+      ['node -e "console.log(\'bench/run.js baseline\')"', false],
+      ['node --eval="console.log(\'bench/run.js baseline\')"', false],
+      ['node --command="bench/run.js baseline"', false],
+      ['node -e', false],
+      ['bash -c "echo node bench/run.js baseline"', false],
+      ['bash -c', false],
+      ['eval "echo node bench/run.js baseline"', false],
+      ['eval', false],
+      ['env echo "node bench/run.js baseline"', false],
+      ['command echo node bench/run.js baseline', false],
+      ['FOO=1', false],
+      ['', false],
+      ['   ', false],
+      ['echo "a && node bench/run.js baseline"', false],
+      ['echo "a\\" && node bench/run.js baseline"', false],
+      ['echo \'&& node bench/run.js baseline\'', false],
+      ['node bench/run.js candidate', false],
+    ]
+    for (const [command, expected] of cases) {
+      expect(grade('file-assert', { check: 'commands', pattern, min: 1, max: 1 }, {
+        commands: [{ command, cwd: 'workspace', exitCode: 0 }],
+      }), command).toBe(expected)
+    }
   })
 
   it('requires selected pages for positive Space assertions', () => {

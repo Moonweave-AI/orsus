@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { ProbationError } from '../src/probation-errors.ts'
 import { loadProbationTasks } from '../src/probation-loader.ts'
 import { gradeProbationTask } from '../src/probation-graders.ts'
 import { probationRunSchema } from '../src/probation-schema.ts'
@@ -86,7 +87,13 @@ describe('role evaluation baseline and synthetic offline controls', () => {
           id, verdicts.map(() => ({ met: false, evidence: '' })),
         ])),
       }
-      expect(gradeProbationTask(loaded.task, loaded.digest, empty).passed, `${loaded.task.id}: empty output`).toBe(false)
+      const requiresPostRun = loaded.task.graders.some(grader => grader.kind === 'file-assert'
+        && grader.checks.some(check => check.check === 'postRun'))
+      if (requiresPostRun) {
+        expect(() => gradeProbationTask(loaded.task, loaded.digest, empty), `${loaded.task.id}: empty output`).toThrow(ProbationError)
+      } else {
+        expect(gradeProbationTask(loaded.task, loaded.digest, empty).passed, `${loaded.task.id}: empty output`).toBe(false)
+      }
     }
   })
 

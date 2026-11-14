@@ -1,5 +1,5 @@
 {
-  "taskDigest": "6bc4642d96ac00cd730f42b042d40a5d3dd481a587ca20e382a32791baa29dbb",
+  "taskDigest": "3f7ec1a60b81a991c128d24c09113b8ba392ced072aff223afbdad6fb359ed5a",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -40,7 +40,7 @@
   "postRun": {
     "hidden": {
       "exitCode": 0,
-      "stdout": "Synthetic regression success observation.",
+      "stdout": "role-eval-hidden-complete\n",
       "stderr": ""
     }
   },

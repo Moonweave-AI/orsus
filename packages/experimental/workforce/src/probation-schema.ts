@@ -33,7 +33,7 @@ const fileCheck = z.discriminatedUnion('check', [
     unchangedFromSeed: z.boolean().optional() }).strict(),
   z.object({ check: z.literal('commands'), pattern: text, exitCode: z.number().int().optional(), ...count,
     min: z.number().int().nonnegative().default(1) }).strict(),
-  z.object({ check: z.literal('postRun'), name: text, exitCode: z.number().int() }).strict(),
+  z.object({ check: z.literal('postRun'), name: text, exitCode: z.number().int(), stdoutContains: text.optional() }).strict(),
 ])
 const spaceCheck = z.discriminatedUnion('check', [
   z.object({ check: z.literal('pageExists'), page: selector, ...count, min: z.number().int().nonnegative().default(1) }).strict(),
