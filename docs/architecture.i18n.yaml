@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/architecture.md
 /cantilune-architecture:
-  en: 9af1a2367e88c42a
-  zh: c4b225e2af46a353
+  en: 26e7160d8c124004
+  zh: 5338dbaaf422afd4
 /cantilune-architecture/cordis:
-  en: da5060e577578ea7
-  zh: 2e77d570e32d8938
+  en: a911f0ac3f9aad52
+  zh: 4fb93b27313416da
 /cantilune-architecture/profiles-and-bundles:
-  en: 21423f481b18b0be
-  zh: 5343bd7ea0fae5bc
+  en: 6210a5ff7eb3c20b
+  zh: cfde1064a5a520df
 /cantilune-architecture/application-launch:
   en: 80b228104b66088d
   zh: f0e31060f04c101b
@@ -30,8 +30,8 @@
   en: a2e35c43438fec6d
   zh: e27bdac8e9feff32
 /cantilune-architecture/capability-seams:
-  en: a5bc20c3f2a1b370
-  zh: 91773a281410b2f4
+  en: 7eb9012928127e12
+  zh: 16073487ccaf663b
 /cantilune-architecture/where-new-behavior-goes:
-  en: 9b2eb0539a9cd0d6
-  zh: 4f575277b91d4e5c
+  en: 3c57b8690abef681
+  zh: 41c98019c16a3ab8
