@@ -17,6 +17,8 @@ import { CharterResolvers } from './charter-resolvers.ts'
 import { CharterProposalId, charterProposalKey } from './charter-proposal.ts'
 import { residentBoundTo } from './memory-link.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
+import { CHARTER_FIELDS } from './charter-types.ts'
+import type { CharterDraft } from './types.ts'
 import { CharterValidator } from './charter-validation.ts'
 import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevisionKey, charterSchema, draftCharterRevisionSchema, residentRecordSchema } from './schema.ts'
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
@@ -111,6 +113,11 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     private readonly logger: ResidentLogger,
     private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads'>,
   ) {}
+
+  /** @inheritDoc */
+  async validateCharter(draft: Omit<CharterDraft, 'role' | 'personaPage'>): Promise<void> {
+    await this.validator.checkContent(draft, CHARTER_FIELDS)
+  }
 
   async provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView> {
     const spec = resolveProvision(request)

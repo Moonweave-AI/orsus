@@ -1,0 +1,158 @@
+/* At 390px nested objectives wrap within the reading column. */
+.page {
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  min-width: 0;
+  margin-inline: auto;
+  padding: 28px 40px 80px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+:global([data-platform='darwin']) .page {
+  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+}
+
+.heading,
+.notice,
+.owner,
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.heading {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.page h1,
+.page h2,
+.page h3,
+.page p {
+  margin: 0;
+  font-weight: 400;
+}
+
+.page h1 {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 28px;
+}
+
+.page h2,
+.page h3,
+.title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.northStar,
+.node {
+  padding: 12px;
+  background: var(--dsw-specific-bubble);
+  border-radius: var(--dsw-radius-md);
+  min-width: 0;
+}
+
+.tree,
+.results,
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tree,
+.results {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+
+.body {
+  padding-top: 12px;
+}
+
+.summary,
+.history summary {
+  cursor: pointer;
+}
+
+.summary > span {
+  margin-inline-end: 12px;
+}
+
+.summary:focus-visible,
+.history summary:focus-visible {
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 2px;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.progress progress {
+  flex: 1;
+  min-width: 60px;
+  max-width: 100%;
+  height: 8px;
+  accent-color: var(--dsw-alias-label-primary);
+}
+
+.result,
+.northStar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notice {
+  margin-bottom: 12px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.warning {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.sparkline {
+  display: block;
+  width: 100px;
+  height: 24px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.samples {
+  padding-inline-start: 20px;
+}
+
+@media (max-width: 520px) {
+  .page {
+    padding-inline: 20px;
+    padding-bottom: 56px;
+  }
+
+  .node .node {
+    padding-inline: 0;
+  }
+}

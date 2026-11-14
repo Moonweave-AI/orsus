@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+/** Browser registration of the signal radar main panel and its sidebar entry. */
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { apply, inject } from '../src/client/index.ts'
+import { Signals } from '../src/signals/Signals.tsx'
+import { SignalsIcon } from '../src/signals/SignalsIcon.tsx'
+import { en } from '../src/signals/locales.ts'
+import { PANEL_ID } from '../src/signals/mount.ts'
+import { port } from './signals.support.client.ts'
+import { port as goalsPort } from './goals.support.client.ts'
+import { port as dashboardsPort } from './support.client.ts'
+
+const runtimes: SlotTestRuntime[] = []
+
+afterEach(async () => {
+  cleanup()
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
+})
+
+async function setup() {
+  const runtime = await SlotTestRuntime.create()
+  runtimes.push(runtime)
+  const scripted = port()
+  runtime.remote.provideNamespaces({ signalsPage: scripted, dashboardPage: dashboardsPort(), goalsPage: goalsPort() })
+  const locale = new LocaleRuntime(runtime.ctx)
+  runtime.ctx.provide('locale', locale)
+  runtime.slots.installLocale(locale)
+  locale.setLocale('en')
+  await runtime.declare({
+    'main': { kind: 'keyed', scope: 'root' },
+    'sidebar.panellist': { kind: 'list', scope: 'root' },
+  })
+  const handle = await runtime.mount({ inject: [...inject], apply })
+  return { runtime, handle, scripted }
+}
+
+describe('signal radar browser plugin', () => {
+  it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
+    const { runtime, handle } = await setup()
+    expect(inject).toEqual(['slots', 'locale', 'remote.goalsPage', 'remote.dashboardPage', 'remote.signalsPage'])
+    const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
+    expect(main).toHaveLength(1)
+    expect(main[0]).toMatchObject({ component: Signals, locale: 'signals' })
+    const sidebar = runtime.slots.entries('sidebar.panellist').filter(entry => entry.options !== undefined && 'id' in entry.options && entry.options.id === PANEL_ID)
+    expect(sidebar).toHaveLength(1)
+    expect(sidebar[0]).toMatchObject({ component: SignalsIcon })
+    const options = sidebar[0]?.options
+    const text = options !== undefined && 'label' in options && typeof options.label === 'function' ? (options.label as () => string)() : undefined
+    expect(text).toBe(en['panel'])
+    expect(runtime.ctx.locale.bind('signals')('panel')).toBe(en['panel'])
+    await handle.dispose()
+    expect(runtime.slots.entries('main')).toHaveLength(0)
+    expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
+  })
+
+  it('renders the page through the main slot with the mounted port', async () => {
+    const { runtime, scripted } = await setup()
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByRole('heading', { level: 1 })
+    expect(scripted.listStories).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the sidebar glyph at the size the sidebar asks for', () => {
+    const { container } = render(<SignalsIcon size={16} />)
+    expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+  })
+})

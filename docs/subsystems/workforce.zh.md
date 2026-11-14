@@ -2,7 +2,7 @@
 
 [English](workforce.md) | 中文
 
-劳动力子系统管理常驻智能体的生命周期：需求单申请新的常驻成员，所有者经人工收件箱批准，之后该成员依次经历试用期、正常工作、改进、休眠、离职和归档，重新招募则是回头的路径。`ctx.workforce` 是这项服务。[包参考](../../packages/experimental/workforce/README.zh.md)记录配置、防护与限制，[tool-workforce](../../packages/experimental/tool-workforce/README.zh.md) 向常驻成员开放起草和读取。需求单与起草信号存放在域 `requisition`；常驻成员记录与提案存放在域 `workforce_record`。
+劳动力子系统管理常驻智能体的生命周期：需求单申请新的常驻成员，所有者经人工收件箱批准，之后该成员依次经历试用期、正常工作、改进、休眠、离职和归档，重新招募则是回头的路径。`ctx.workforce` 是这项服务。[包参考](../../packages/experimental/workforce/README.zh.md)记录配置、防护与限制，[tool-workforce](../../packages/experimental/tool-workforce/README.zh.md) 向常驻成员开放起草和读取。需求单与起草信号存放在域 `requisition`；常驻成员记录与提案存放在域 `workforce_record`；评分卡存放在域 `scorecard`。
 
 ## 标识
 
@@ -47,6 +47,17 @@
 
 `WorkforceSignal` 要么是来自[任务市场](workspace.zh.md)的 `capability-gap`，要么是来自 `recordLoad` 的 `overload`。带 `signalId` 起草的需求单会把信号标记为 `drafted`。
 
+## 评分卡
+
+`ctx.scorecards` 是劳动力插件的第二个服务。每隔 `scorecardPeriodDays` 天，它按七项指标给每名 `active` 或 `improvement` 的常驻成员评分：首次通过验收率、每个被验收任务的成本、守时率、主动事项有用率、同伴反馈、安全事件和利用率。各所属包为每项指标注册一个 `MetricSource`；没有来源的指标为 `no-source`。评分卡保存在域 `scorecard` 中，每名成员每个周期一张。应用评分卡会记录一个 `review` 周期；`active` 成员连续两张 `below` 评分卡时，会以每个未达标指标一个目标调用 `startImprovement`。成员在 `scorecardImprovementPeriods` 个周期后仍低于目标，会被标记为 `exhausted`，它为所有者的决定提供信息，但从不提议离职。评分与恢复规则见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。
+## 角色模板与组装
+
+`ctx.roleTemplates`（`RoleTemplateService`）把带版本的 `RoleTemplate` 记录存放在域 `role_template` 中：预设、人设文本、技能、默认职责、自主度与预算，以及评测集。章程字段由常驻成员章程 schema 校验。新版本需要更高的 `version`，一个角色名（`normalizeRoleName`）只属于一个模板 id。启动时注册八个种子模板。
+
+`RoleAssembler` 是可选 `assembly` 配置块所注册的 `WorkforceAssembler`。它把模板版本固定在 `assembly_progress` 中，然后确保注册表角色存在、创建人设页面、以 `probation` 状态开通常驻成员、指派角色席位并开通预算账户。每一步都会查找自己早先的产出，因此 `AssemblyStepFailed` 之后的重试从停下的步骤继续。
+
+`ResidentService.provision` 需要真人批准。收件箱中记录的所有者决定直接使用。代理协调者批准临时需求单时，组装向所有者投递一个审批条目（以需求单 id 和修订为键），并抛出 `ProvisioningApprovalPending`，直到所有者决定。拒绝会抛出 `AssemblyRefused`：需求单进入终态 `rejected`，释放其编制名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。`RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`。
+
 ## 提供者接口
 
 `registerAssembler` 接受 `WorkforceAssembler`，它在组装意图提交后为获批需求单创建常驻成员。复聘先提交 `assembly` 并消耗批准，再重新组装。两个回调都必须容忍失败或重启后的重复调用；记录仍为归档状态时，重新组装不得恢复权限。恢复方式见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。`registerOffboarder` 接受 `WorkforceOffboarder` 步骤，在离职获批后、`archived` 之前按顺序运行。`onTransition` 报告每次已提交的转换。
@@ -58,6 +69,97 @@
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxroletemplates--roletemplateservice"></a>
+
+### `ctx.roleTemplates` — `RoleTemplateService`
+
+Role template Service Definition. The provider stores every registered version; consumers read the latest version for assembly and evaluation, and author new versions.
+
+```ts cordis-catalog
+/**
+ * Read one template.
+ * @param id - template id.
+ * @param version - version to read; omitted, the latest.
+ * @returns the template, or `undefined` when the id or version is unknown.
+ */
+get(id: RoleTemplateId, version?: number): RoleTemplate | undefined
+
+/**
+ * Read the latest template that serves a role title.
+ * @param role - role title, compared by {@link normalizeRoleName}.
+ * @returns the template, or `undefined` when none serves the role.
+ */
+forRole(role: string): RoleTemplate | undefined
+
+/**
+ * Read the latest version of every template.
+ * @returns templates ordered by name.
+ */
+list(): readonly RoleTemplate[]
+
+/**
+ * Store a template version. Earlier versions stay readable by `get`, so a resident assembled from them
+ * keeps a resolvable reference.
+ * @param template - the new version.
+ * @returns the stored template.
+ * @throws TemplateInvalid when a field violates the stored schema or a charter rule.
+ * @throws TemplateConflict when the version is not above the stored versions, or another id already serves the name.
+ */
+register(template: RoleTemplate): Promise<RoleTemplate>
+```
+
+Source: [`packages/experimental/workforce/src/assembly-types.ts`](../../packages/experimental/workforce/src/assembly-types.ts)
+
+<a id="ctxscorecards--scorecardservice"></a>
+
+### `ctx.scorecards` — `ScorecardService`
+
+The `ctx.scorecards` Service Definition.
+
+```ts cordis-catalog
+/**
+ * Register the source of one metric; at most one source serves a metric.
+ * @param metric - the metric it measures.
+ * @param source - the source.
+ * @returns disposer that removes it.
+ * @throws ScorecardSourceConflict when the metric already has a source.
+ */
+registerSource(metric: ScorecardMetric, source: MetricSource): () => void
+
+/**
+ * Score the latest full period for every active and improving resident that has no applied card for it.
+ * The biweekly routine calls this on a timer; calling it again within the period is safe.
+ * @returns what was applied, skipped, and failed.
+ * @throws WorkforceClosed when the service is closed.
+ */
+run(): Promise<ScorecardRun>
+
+/**
+ * Read one card.
+ * @param id - card to read.
+ * @returns the card, or `undefined`.
+ */
+card(id: ScorecardId): Scorecard | undefined
+
+/**
+ * Read a resident's cards, newest period first.
+ * @param residentId - the resident.
+ * @returns the cards.
+ */
+cards(residentId: ResidentId): readonly Scorecard[]
+
+/**
+ * Observe applied cards.
+ * @param listener - called after each card is applied; its failure is logged and does not stop the run.
+ * @returns disposer that removes the listener.
+ */
+onCard(listener: ScorecardListener): () => void
+```
+
+Types: [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/workforce/src/scorecard-types.ts`](../../packages/experimental/workforce/src/scorecard-types.ts)
 
 <a id="ctxworkforce--workforceservice"></a>
 
@@ -203,16 +305,28 @@ proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef
 /**
  * Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`.
  * A failing step leaves the resident in `offboarding`; call {@link WorkforceService.resumeOffboarding}.
+ * Repeat with the same owner and request to resume an incomplete offboarding.
  * @param id - the offboarding proposal.
  * @param approval - the owner's approval, whose `requestId` is the proposal's inbox item.
  * @returns the archived record.
  * @throws WorkforceProposalNotFound when no offboarding proposal has that id.
  * @throws ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.
- * @throws ApprovalReplayed when the proposal was already executed.
+ * @throws ApprovalReplayed when execution finished or the offboarding record changed.
  * @throws StaleApproval when the resident's record changed after the proposal.
+ * @throws OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.
  * @throws OffboardingIncomplete when an offboarder fails.
  */
 offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
+
+/**
+ * Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.
+ * @param id - proposal to reject.
+ * @param by - the human owner.
+ * @returns when removal is committed; the resident record is unchanged.
+ * @throws WorkforceNotAuthorized when the caller is not the owner.
+ * @throws ApprovalReplayed when execution has already begun.
+ */
+rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>
 
 /**
  * Re-run the offboarders for a resident left in `offboarding`, then archive it.

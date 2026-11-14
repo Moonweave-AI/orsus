@@ -133,6 +133,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/api/remote-access': { kind: 'none', reason: 'Remote access decisions for Client callers; registers nothing model-facing.' },
   'packages/experimental/client-ui-agent-team': { kind: 'none', reason: 'The browser projection and task controls register no model-facing input.' },
   'packages/experimental/client-ui-resident': { kind: 'none', reason: 'The browser page reads a resident profile and sends human corrections and charter drafts through the Host controller; it registers no model-facing input.' },
+  'packages/experimental/client-ui-goals-dashboards': { kind: 'none', reason: 'The browser pages read the objective tree, key result progress, dashboard cards, signal stories, routed residents, and proposal state through the Host controllers and register no model-facing input.' },
   'packages/experimental/client-ui-home-inbox': { kind: 'none', reason: 'The browser page reads tasks, inbox items, and resident status through the Host controller and registers no model-facing input.' },
   'packages/experimental/client-ui-org': { kind: 'none', reason: 'The browser page reads circles, members, heartbeat, and autonomy through the Host controller and registers no model-facing input.' },
   'packages/experimental/client-ui-space-chat': { kind: 'none', reason: 'The browser page reads channels and bus cards, posts messages, and acts on cards through the Host controller; the chat service owns the model-facing delivery, and this package registers no model-facing input.' },

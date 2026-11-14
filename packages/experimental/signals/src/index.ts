@@ -26,6 +26,13 @@ export * from './score.ts'
 export * from './adapt.ts'
 export * from './subscribe.ts'
 export { SignalsEngine } from './service.ts'
+export * from './proposals-types.ts'
+export * from './proposals-errors.ts'
+export * from './proposals-schema.ts'
+export * from './proposals-impact.ts'
+export * from './proposals-plugin.ts'
+export { ReplanEngine, AUTHOR_MIN_LEVEL, COORDINATOR_AGENT_MIN_LEVEL } from './proposals-service.ts'
+export type { ProposalDomain, ReplanEngineOptions } from './proposals-service.ts'
 export type { SignalDomain, SignalsEngineOptions, StoryDomain } from './service.ts'
 
 declare module '@moonweaveai/cordis' {

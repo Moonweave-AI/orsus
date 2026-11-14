@@ -13,7 +13,13 @@ import type {} from '@moonweaveai/dsh-experimental-org'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-task-market'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { AssemblyConfig, createAssemblyPlugin } from './assembly-plugin.ts'
+import type { AssemblyConfigInput } from './assembly-plugin.ts'
+import { openChecked } from './assembly-open.ts'
 import { requisitionDomainSpec, workforceRecordDomainSpec } from './schema.ts'
+import { ScorecardProvider } from './scorecard.ts'
+import { scorecardDomainSpec } from './scorecard-schema.ts'
+import type { ScorecardService } from './scorecard-types.ts'
 import { WorkforceProvider } from './service.ts'
 import type { CapabilityGapSource, WorkforceDomains } from './service.ts'
 import type { WorkforceService } from './types.ts'
@@ -21,13 +27,30 @@ import type { WorkforceService } from './types.ts'
 export * from './types.ts'
 export * from './errors.ts'
 export * from './schema.ts'
+export * from './scorecard-types.ts'
+export * from './scorecard-errors.ts'
+export * from './scorecard-schema.ts'
+export { ScorecardProvider } from './scorecard.ts'
+export type { ScorecardLimits, ScorecardProviderOptions } from './scorecard.ts'
 export { WorkforceProvider } from './service.ts'
+export * from './assembly-types.ts'
+export * from './assembly-errors.ts'
+export { personaText, mergedBudget, RoleAssembler } from './assembly.ts'
+export type { AssemblerOptions, AssemblyLimits } from './assembly.ts'
+export { RoleTemplateRegistry } from './assembly-registry.ts'
+export { assemblyProgressSchema, roleTemplateDomainSpec, roleTemplateSchema, templateKey } from './assembly-schema.ts'
+export type { AssemblyProgress } from './assembly-schema.ts'
+export { SEED_ROLE_TEMPLATES } from './assembly-templates.ts'
+export { AssemblyConfig, assemblyInject, assemblyName, createAssemblyPlugin } from './assembly-plugin.ts'
+export type { AssemblyConfigInput, AssemblyPluginOptions } from './assembly-plugin.ts'
 export type { CapabilityGapSource, WorkforceDomains, WorkforceLimits, WorkforceProviderOptions } from './service.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Resident lifecycle, requisitions, approval guards, and drafting signals. */
     workforce: WorkforceService
+    /** Biweekly scorecards of active residents and the metric sources that feed them. */
+    scorecards: ScorecardService
   }
 }
 
@@ -59,10 +82,38 @@ export interface Config {
   overloadDays: number
   /** Minutes between capability-gap scans when the task market is loaded. */
   gapScanMinutes: number
+  /** Days in one scorecard review period. */
+  scorecardPeriodDays: number
+  /** Minutes between checks for a period without scorecards. */
+  scorecardCheckMinutes: number
+  /** Missed metrics, of seven, that make a scorecard below target. */
+  scorecardMinMissedMetrics: number
+  /** Below-target review periods an improvement lasts before failed-improvement offboarding is due. */
+  scorecardImprovementPeriods: number
+  /** Seconds a metric source may take to read one resident before that resident fails. */
+  scorecardSourceTimeoutSeconds: number
+  /** Lowest first-pass acceptance rate, from 0 to 1. */
+  scorecardMinFirstPassAcceptance: number
+  /** Highest cost per accepted task, in US dollars. */
+  scorecardMaxCostPerAcceptedTaskUsd: number
+  /** Lowest deadline adherence rate, from 0 to 1. */
+  scorecardMinDeadlineAdherence: number
+  /** Lowest useful-proactive rate, from 0 to 1. */
+  scorecardMinUsefulProactiveRate: number
+  /** Lowest positive share of peer feedback, from 0 to 1. */
+  scorecardMinPeerFeedback: number
+  /** Most safety events in one review period. */
+  scorecardMaxSafetyEvents: number
+  /** Fewest activations per week. */
+  scorecardMinWeeklyActivations: number
+  /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
+  assembly?: AssemblyConfig | undefined
 }
 
-/** Config input as written in cordis.yml. `ownerPrincipal` is required. */
-export type ConfigInput = Partial<Config> & Pick<Config, 'ownerPrincipal'>
+/** Config input as written in cordis.yml. `ownerPrincipal` is required; `assembly` needs `spaceId`. */
+export type ConfigInput = Partial<Omit<Config, 'assembly'>> & Pick<Config, 'ownerPrincipal'> & {
+  assembly?: AssemblyConfigInput | undefined
+}
 
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -76,6 +127,19 @@ export const Config: z<ConfigInput, Config> = z.object({
   overloadThreadsPerMember: z.number().min(0).default(4),
   overloadDays: z.number().step(1).min(1).default(3),
   gapScanMinutes: z.number().step(1).min(1).default(15),
+  scorecardPeriodDays: z.number().step(1).min(1).default(14),
+  scorecardCheckMinutes: z.number().step(1).min(1).max(10_080).default(60),
+  scorecardMinMissedMetrics: z.number().step(1).min(1).max(7).default(2),
+  scorecardImprovementPeriods: z.number().step(1).min(1).default(2),
+  scorecardSourceTimeoutSeconds: z.number().step(1).min(1).max(86_400).default(30),
+  scorecardMinFirstPassAcceptance: z.number().min(0).max(1).default(0.6),
+  scorecardMaxCostPerAcceptedTaskUsd: z.number().min(0.01).default(5),
+  scorecardMinDeadlineAdherence: z.number().min(0).max(1).default(0.7),
+  scorecardMinUsefulProactiveRate: z.number().min(0).max(1).default(0.6),
+  scorecardMinPeerFeedback: z.number().min(0).max(1).default(0.5),
+  scorecardMaxSafetyEvents: z.number().step(1).min(0).default(0),
+  scorecardMinWeeklyActivations: z.number().min(0).default(1),
+  assembly: z.union([AssemblyConfig, z.const(undefined)]),
 })
 
 /** Same-process dependencies for creating a workforce plugin with a custom clock or id source. */
@@ -119,21 +183,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
 
-async function openChecked<S extends typeof requisitionDomainSpec | typeof workforceRecordDomainSpec>(
-  ctx: Context,
-  spec: S,
-): Promise<Domain<S>> {
-  const domain = await ctx.storageDomain.open(spec)
-  try {
-    // The domain rejects unsupported layouts before invoking the callback, even with no writes.
-    await domain.transaction(() => undefined)
-  } catch (error) {
-    await domain.close()
-    throw error
-  }
-  return domain
-}
-
 async function openDomains(ctx: Context): Promise<WorkforceDomains> {
   const requisition = await openChecked(ctx, requisitionDomainSpec)
   try {
@@ -157,15 +206,50 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     gapSource,
     logger: ctx.logger,
   })
+  let scorecardDomain: Domain<typeof scorecardDomainSpec>
+  try {
+    scorecardDomain = await openChecked(ctx, scorecardDomainSpec)
+  } catch (error) {
+    await workforce.close()
+    await domains.record.close()
+    await domains.requisition.close()
+    throw error
+  }
+  const scorecards = new ScorecardProvider(scorecardDomain, {
+    clock: options.clock,
+    limits: {
+      periodDays: config.scorecardPeriodDays,
+      checkMinutes: config.scorecardCheckMinutes,
+      minMissedMetrics: config.scorecardMinMissedMetrics,
+      improvementPeriods: config.scorecardImprovementPeriods,
+      sourceTimeoutSeconds: config.scorecardSourceTimeoutSeconds,
+      minFirstPassAcceptance: config.scorecardMinFirstPassAcceptance,
+      maxCostPerAcceptedTaskUsd: config.scorecardMaxCostPerAcceptedTaskUsd,
+      minDeadlineAdherence: config.scorecardMinDeadlineAdherence,
+      minUsefulProactiveRate: config.scorecardMinUsefulProactiveRate,
+      minPeerFeedback: config.scorecardMinPeerFeedback,
+      maxSafetyEvents: config.scorecardMaxSafetyEvents,
+      minWeeklyActivations: config.scorecardMinWeeklyActivations,
+    },
+    workforce,
+    logger: ctx.logger,
+  })
   ctx.effect(function* () {
     yield async () => {
       try {
+        await scorecards.close()
         await workforce.close()
       } finally {
+        await scorecardDomain.close()
         await domains.record.close()
         await domains.requisition.close()
       }
     }
     yield ctx.provide('workforce', workforce)
+    yield ctx.provide('scorecards', scorecards)
   }, 'workforce.service')
+  if (config.assembly !== undefined) {
+    const assembly = ctx.plugin(createAssemblyPlugin({ ownerPrincipal: config.ownerPrincipal }), config.assembly)
+    ctx.effect(() => assembly.dispose, 'workforce.assembly-owner')
+  }
 }

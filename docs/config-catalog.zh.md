@@ -975,6 +975,99 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-data-tree -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-a2a -->
+<a id="moonweaveaidsh-experimental-a2a"></a>
+
+## `@moonweaveai/dsh-experimental-a2a`
+
+- `inject`: `storageDomain` · `residents` · `agentBus`
+- `source`: [`packages/experimental/a2a/src/config.ts:65`](../packages/experimental/a2a/src/config.ts)
+
+```ts config-catalog
+/** Adapter configuration. Misconfiguration fails when the plugin loads. */
+export interface Config {
+  /** Bus budget account charged for tasks. */
+  readonly budgetRef: string
+  /** Residents served over A2A. */
+  readonly residents: ExposedResident[]
+  /** Authorized callers. Required when `server` is set. */
+  readonly callers: CallerConfig[]
+  /** Longest accepted message text. */
+  readonly maxTextChars: number
+  /** Most messages one task keeps. */
+  readonly maxMessagesPerTask: number
+  /** Most non-terminal tasks one caller may hold. */
+  readonly maxOpenTasksPerCaller: number
+  /** `ListTasks` page size when the caller names none. */
+  readonly defaultPageSize: number
+  /** Largest `ListTasks` page size. */
+  readonly maxPageSize: number
+  /** HTTP listener of the A2A endpoint. Required when `residents` or `callers` are set. */
+  readonly server?: ServerConfig | undefined
+  /** Signs Agent Cards when set. */
+  readonly cardSigning?: CardSigningConfig | undefined
+  /** External agents the client may call. */
+  readonly peers: PeerConfig[]
+  /** Time one peer call may take. */
+  readonly peerTimeoutMs: number
+  /** Largest accepted peer response body. */
+  readonly peerMaxResponseBytes: number
+}
+
+/** One resident reachable over A2A. */
+export interface ExposedResident {
+  /** Resident id. The resident must exist when the plugin loads. */
+  readonly id: string
+  /** Card description; the charter purpose when absent. */
+  readonly description?: string | undefined
+}
+
+/** One external agent allowed to call the endpoint. */
+export interface CallerConfig {
+  /** Stable caller id matching {@link IDENTIFIER_PATTERN}. */
+  readonly id: string
+  /** Lowercase hex SHA-256 of the caller's bearer token. The token itself is never configured. */
+  readonly tokenSha256: string
+}
+
+/** The HTTP listener. Absent means the adapter serves in-process only. */
+export interface ServerConfig {
+  /** Interface the listener binds. The default accepts connections from this machine only. */
+  readonly host: string
+  /** TCP port; 0 asks the operating system for a free port. */
+  readonly port: number
+  /** Path prefix. The endpoint of resident `r` is `<basePath>/r`. */
+  readonly basePath: string
+  /** Externally reachable origin written into Agent Cards. */
+  readonly publicUrl: string
+  /** Largest accepted request body. */
+  readonly maxBodyBytes: number
+  /** Time a request may take to arrive completely. */
+  readonly requestTimeoutMs: number
+  /** Whether an Agent Card is served without authentication. */
+  readonly publicCard: boolean
+}
+
+/** Key file that signs Agent Cards. */
+export interface CardSigningConfig {
+  /** `kid` of the signature. */
+  readonly keyId: string
+  /** Path of a PEM-encoded P-256 private key, read once when the plugin loads. */
+  readonly privateKeyFile: string
+}
+
+/** One external A2A agent that this deployment may call. */
+export interface PeerConfig {
+  /** Name used by the caller of the client. */
+  readonly name: string
+  /** JSON-RPC endpoint. `https:` is required except for a loopback host. */
+  readonly url: string
+  /** Name of the environment variable that holds the peer's bearer token. */
+  readonly bearerTokenEnv?: string | undefined
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-a2a -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-agent-bus -->
 <a id="moonweaveaidsh-experimental-agent-bus"></a>
 
@@ -1277,6 +1370,62 @@ export interface CotTranslationPreferences {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-cot-translation -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
+<a id="moonweaveaidsh-experimental-client-ui-goals-dashboards"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
+
+- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject])`
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:26`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+
+```ts config-catalog
+/** Goals Space binding, dashboard limits, and the signal radar tunables under `signals`. */
+export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig
+
+/** Goals configuration after validation. Objectives have no per-record Space identity. */
+export interface GoalsConfig {
+  /** Space whose verified members may read this Host's shared objectives. */
+  readonly spaceId: string
+}
+
+/** Dashboard tunables after validation. */
+export interface DashboardsConfig {
+  /** Most cards stored in one dashboard. */
+  readonly maxCards: number
+  /** Longest title, id, author, or source id. */
+  readonly maxTitleLength: number
+  /** Longest agent-summary body. */
+  readonly maxSummaryLength: number
+  /** Most source pages on one agent-summary card. */
+  readonly maxSources: number
+  /** Most readable tasks aggregated into one response. */
+  readonly taskSampleLimit: number
+  /** Most stories copied into one signal-radar card. */
+  readonly storySampleLimit: number
+}
+
+/** Plugin configuration of this controller after defaults are applied. */
+export interface SignalsControllerConfig {
+  /** Signal radar tunables. */
+  readonly signals: SignalsConfig
+}
+
+/** Tunables of the signal radar, set under `signals` in the plugin configuration. */
+export interface SignalsConfig {
+  /** Space whose active human members may read this Host's signal stories. */
+  spaceId: string
+  /** Length of the radar window in days, counted back from now by a story's last activity. */
+  windowDays: number
+  /** Most stories returned by one call. */
+  storyLimit: number
+  /** Most signals previewed under one story. */
+  signalPreviewLimit: number
+  /** Most inbox items scanned per call to find proposals that cite stories. */
+  inboxScanLimit: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
 <a id="moonweaveaidsh-experimental-client-ui-home-inbox"></a>
 
@@ -1328,16 +1477,22 @@ export interface HomeConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-org`
 
-- `source`: [`packages/experimental/client-ui-org/src/index.ts:19`](../packages/experimental/client-ui-org/src/index.ts)
+- `source`: [`packages/experimental/client-ui-org/src/index.ts:28`](../packages/experimental/client-ui-org/src/index.ts)
 
 ```ts config-catalog
-/** Organization-chart tunables. */
-export type PluginConfig = OrgChartControllerConfig
+/** Organization-chart and Workforce tunables. */
+export type PluginConfig = OrgChartControllerConfig & WorkforceControllerConfig
 
 /** Plugin configuration after defaults are applied. */
 export interface OrgChartControllerConfig {
   /** Organization-chart data tunables. */
   readonly orgChart: OrgChartConfig
+}
+
+/** Plugin configuration of this controller after defaults are applied. */
+export interface WorkforceControllerConfig {
+  /** Workforce page tunables. */
+  readonly workforce: WorkforceConfig
 }
 
 /** Tunables of the organization-chart data, set under `orgChart` in the plugin configuration. */
@@ -1346,6 +1501,18 @@ export interface OrgChartConfig {
   ledgerReadLimit: number
   /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
   budgetNearPercent: number
+}
+
+/** Tunables of the Workforce page, set under `workforce` in the plugin configuration. */
+export interface WorkforceConfig {
+  /** Most inbox items scanned per call to find pending offboarding and rehire proposals. */
+  inboxScanLimit: number
+  /** Most requisitions returned by one list call. */
+  requisitionLimit: number
+  /** Longest accepted text field of a requisition or proposal, in UTF-16 code units. */
+  maxTextLength: number
+  /** Most entries accepted in one list field of a requisition. */
+  maxListItems: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
@@ -1548,7 +1715,7 @@ export interface InspectorOptions {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:73`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:76`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
@@ -1572,18 +1739,36 @@ export interface Config {
   candidateLimit?: number
   /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
   recencyHalfLifeDays?: number
-  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 30. */
+  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 60. */
   decayAfterDays?: number
   /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each pass. Defaults to 0.5. */
   decayFactor?: number
   /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
   decayFloor?: number
+  /** Minimum name similarity for alias discovery supported by two distinct, alone-attributable statements. Defaults to 0.85. */
+  aliasSimilarity?: number
+  /** Enable logged self-summary maintenance turns; requires jobs and resident maintenance services. */
+  consolidationSummary?: ConsolidationSummaryConfig | undefined
   /** Enables the vector index through the named model route; omitted, no vector table exists. */
   embedding?: EmbeddingConfig | undefined
 }
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
+
+/** Explicit model route and bounded input for self-summary turns. */
+export interface ConsolidationSummaryConfig {
+  /** Provider id of the model route. */
+  readonly provider: string
+  /** Model id requested for self-summary turns. */
+  readonly model: string
+  /** Maximum output tokens for the summary turn. */
+  readonly maxOutputTokens: number
+  /** Maximum characters of the complete logged user prompt, including instructions. */
+  readonly maxInputChars: number
+  /** Maximum current facts included in the prompt. */
+  readonly maxFacts: number
+}
 
 /** Names the model route that embeds statements and queries, and the length of its vectors. */
 export interface EmbeddingConfig {
@@ -1903,7 +2088,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:59`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:61`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -1985,7 +2170,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-signals`
 
 - `inject`: `storageDomain` · `duties` · `residents`
-- `source`: [`packages/experimental/signals/src/index.ts:48`](../packages/experimental/signals/src/index.ts)
+- `source`: [`packages/experimental/signals/src/index.ts:55`](../packages/experimental/signals/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -2265,7 +2450,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:41`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:64`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2290,6 +2475,50 @@ export interface Config {
   overloadDays: number
   /** Minutes between capability-gap scans when the task market is loaded. */
   gapScanMinutes: number
+  /** Days in one scorecard review period. */
+  scorecardPeriodDays: number
+  /** Minutes between checks for a period without scorecards. */
+  scorecardCheckMinutes: number
+  /** Missed metrics, of seven, that make a scorecard below target. */
+  scorecardMinMissedMetrics: number
+  /** Below-target review periods an improvement lasts before failed-improvement offboarding is due. */
+  scorecardImprovementPeriods: number
+  /** Seconds a metric source may take to read one resident before that resident fails. */
+  scorecardSourceTimeoutSeconds: number
+  /** Lowest first-pass acceptance rate, from 0 to 1. */
+  scorecardMinFirstPassAcceptance: number
+  /** Highest cost per accepted task, in US dollars. */
+  scorecardMaxCostPerAcceptedTaskUsd: number
+  /** Lowest deadline adherence rate, from 0 to 1. */
+  scorecardMinDeadlineAdherence: number
+  /** Lowest useful-proactive rate, from 0 to 1. */
+  scorecardMinUsefulProactiveRate: number
+  /** Lowest positive share of peer feedback, from 0 to 1. */
+  scorecardMinPeerFeedback: number
+  /** Most safety events in one review period. */
+  scorecardMaxSafetyEvents: number
+  /** Fewest activations per week. */
+  scorecardMinWeeklyActivations: number
+  /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
+  assembly?: AssemblyConfig | undefined
+}
+
+/** Settings of resident assembly. The assembler is not registered while the block is absent. */
+export interface AssemblyConfig {
+  /** Space that receives persona pages. */
+  spaceId: string
+  /** Page under which persona pages are created; absent, they are created at the top of the Space. */
+  parentPageId?: string | undefined
+  /** A resident's monthly budget cap is its daily cap times this many days. */
+  monthlyDays: number
+  /** A resident's breaker threshold is its daily cap times this fraction, from 0.01 to 1. */
+  breakerDailyFraction: number
+  /** Inbox items read per page when looking for an earlier provisioning approval item. */
+  inboxScanPageSize: number
+  /** Maximum total stored template versions, including seeds and historical versions. */
+  maxStoredTemplateVersions: number
+  /** Resume assembly automatically when the owner decides a provisioning approval item. */
+  resumeOnDecision: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
@@ -3199,7 +3428,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:104`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:109`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -3231,6 +3460,8 @@ export interface StdioConfig {
   maxInstructionBytes?: number
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
   reconnect?: ReconnectConfig
+  /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
+  taskPollIntervalMs?: number
 }
 
 /** Config for connecting to an MCP server over Streamable HTTP (SSE). */
@@ -3255,6 +3486,8 @@ export interface StreamableHttpConfig {
   maxInstructionBytes?: number
   /** Automatic reconnect policy after a lost connection; omission uses the defaults. */
   reconnect?: ReconnectConfig
+  /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
+  taskPollIntervalMs?: number
 }
 
 /** Automatic reconnect policy for one MCP server connection. */

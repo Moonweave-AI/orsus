@@ -321,6 +321,8 @@ export interface WorkforceAssembler {
    * @param requisition - the approved requisition.
    * @param approval - the settlement that approved it.
    * @returns the resident id.
+   * @throws AssemblyRefused when provisioning was refused for good; the service then ends the requisition as `rejected`
+   *   with the reason as its cancellation and frees its slot. Any other failure leaves the intent for a retry.
    */
   assemble(requisition: Requisition, approval: RequisitionApproval): Promise<ResidentId>
 
@@ -498,16 +500,28 @@ export interface WorkforceService {
   /**
    * Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`.
    * A failing step leaves the resident in `offboarding`; call {@link WorkforceService.resumeOffboarding}.
+   * Repeat with the same owner and request to resume an incomplete offboarding.
    * @param id - the offboarding proposal.
    * @param approval - the owner's approval, whose `requestId` is the proposal's inbox item.
    * @returns the archived record.
    * @throws WorkforceProposalNotFound when no offboarding proposal has that id.
    * @throws ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.
-   * @throws ApprovalReplayed when the proposal was already executed.
+   * @throws ApprovalReplayed when execution finished or the offboarding record changed.
    * @throws StaleApproval when the resident's record changed after the proposal.
+   * @throws OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.
    * @throws OffboardingIncomplete when an offboarder fails.
    */
   offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
+
+  /**
+   * Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.
+   * @param id - proposal to reject.
+   * @param by - the human owner.
+   * @returns when removal is committed; the resident record is unchanged.
+   * @throws WorkforceNotAuthorized when the caller is not the owner.
+   * @throws ApprovalReplayed when execution has already begun.
+   */
+  rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>
 
   /**
    * Re-run the offboarders for a resident left in `offboarding`, then archive it.
