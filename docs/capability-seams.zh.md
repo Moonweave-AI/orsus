@@ -352,6 +352,8 @@ flowchart LR
   pkg_experimental_tool_workforce["experimental-tool-workforce"]
   svc_scorecards["ctx.scorecards<br/>Resident scorecards"]
   svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
+  svc_probation["ctx.probation<br/>Probation runner"]
+  svc_skillPromotions["ctx.skillPromotions<br/>Skill promotion"]
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
@@ -464,8 +466,10 @@ flowchart LR
   pkg_experimental_task_market --> svc_taskMarket
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
+  pkg_experimental_workforce --> svc_probation
   pkg_experimental_workforce --> svc_roleTemplates
   pkg_experimental_workforce --> svc_scorecards
+  pkg_experimental_workforce --> svc_skillPromotions
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_worktree --> svc_worktrees
   pkg_feed_collector --> svc_desktopFeedProvider
@@ -894,6 +898,8 @@ flowchart LR
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | 保存需求单和常驻成员生命周期记录，执行同一张转换表和审批守卫，并向人工收件箱投递审批条目。 |
 | `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 每个评审周期根据已注册的指标来源给在岗常驻成员评分，将结果记为评审，并在连续两张评分卡低于目标后启动改进。 |
 | `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 保存带版本的岗位模板并提供每个模板的最新版本；工作力组装器用一个模板和一张需求单组装常驻成员。 |
+| `ctx.probation` | `service` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按所固定的角色模板评测集给试用期常驻成员评分，并且只有 live 运行可以结束试用。 |
+| `ctx.skillPromotions` | `service` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 保存候选技能；只有 live 试用子集通过，并且所有者批准晋升、撤销和降级之后，才共享该名称。 |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | 保存任务征集记录，记录投标信封，把任务授予得分最高的投标，并在项目图上以比较并交换方式写入唯一的任务负责人。 |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | 保存仪式定义和运行记录，安排各次发生，并通过职责准入与人类收件箱投递各阶段。 |
 | `ctx.signals` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | 把信息流、消息、webhook、Space 与 A2A 输入归一成故事，并为每个匹配的值守职责投递一份成型的信号简报。 |

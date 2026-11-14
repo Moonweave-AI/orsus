@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
@@ -10,7 +10,7 @@ import { createProbationPlugin, ProbationConfig } from '../src/probation-plugin.
 import { roleTemplateDomainSpec } from '../src/assembly-schema.ts'
 import { RoleTemplateRegistry } from '../src/assembly-registry.ts'
 import { SEED_ROLE_TEMPLATES } from '../src/assembly-templates.ts'
-import { RequisitionId, type WorkforceRecord, type WorkforceService } from '../src/types.ts'
+import { RequisitionId, type ProbationResult, type WorkforceRecord, type WorkforceService } from '../src/types.ts'
 import { files, tools, runRecord } from './probation-harness.ts'
 
 const contexts: Context[] = []
@@ -32,7 +32,10 @@ async function host() {
   const templates = new RoleTemplateRegistry(domain, 100)
   await templates.seed(SEED_ROLE_TEMPLATES)
   ctx.provide('roleTemplates', templates)
-  ctx.provide('workforce', { record: () => record, completeProbation: vi.fn(async () => record) } as WorkforceService)
+  ctx.provide('workforce', {
+    record: (_residentId: ResidentId): WorkforceRecord | undefined => record,
+    completeProbation: async (_residentId: ResidentId, _result: ProbationResult) => record,
+  } as WorkforceService)
   ctx.effect(() => () => domain.close(), 'probation.test.domain')
   return { ctx, root, domain, templates }
 }

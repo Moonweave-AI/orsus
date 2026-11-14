@@ -11991,6 +11991,9 @@ importers:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      yaml:
+        specifier: ^2.9.0
+        version: 2.9.1
       zod:
         specifier: 4.4.3
         version: 4.4.3
@@ -12016,6 +12019,9 @@ importers:
       '@moonweaveai/dsh-experimental-task-market':
         specifier: workspace:*
         version: link:../task-market
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
