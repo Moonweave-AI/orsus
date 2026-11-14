@@ -10866,6 +10866,12 @@ importers:
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-org':
+        specifier: workspace:*
+        version: link:../org
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident

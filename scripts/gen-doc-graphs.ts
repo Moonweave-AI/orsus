@@ -1129,6 +1129,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Normalizes feed, message, webhook, Space, and A2A inputs into stories and delivers one framed signal brief per matching watch duty.',
   },
   {
+    key: 'replans',
+    pkg: 'experimental-signals',
+    title: 'Re-plan proposals',
+    mode: 'core',
+    note: 'Stores resident proposals to change the project graph, routes them by impact to the circle coordinator or the owner inbox, and writes decided ones through a registered applier.',
+  },
+  {
     key: 'objectives',
     pkg: 'experimental-objectives',
     title: 'Objective tree service',

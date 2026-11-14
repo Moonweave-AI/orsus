@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/signals/README.md
 /:
-  en: c321fcea5fb9d8ce
-  zh: f6c64a4c70a73338
+  en: 50a3ba32e5fa213e
+  zh: 7e70ed90ae9945ce
 /moonweaveai-dsh-experimental-signals:
   en: a5c058f0e5b40b95
   zh: 1daf39d73f118d0c
 /moonweaveai-dsh-experimental-signals/summary:
-  en: a296f11c73b2ff94
-  zh: 2714f5027d14ea8c
+  en: 727abd02e42e5ec7
+  zh: c7fd971877153f9a
 /moonweaveai-dsh-experimental-signals/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -24,14 +24,20 @@
   en: 6d2cb7f45164f81e
   zh: 9e16e2e122146b14
 /moonweaveai-dsh-experimental-signals/use-this-package/using-the-service:
-  en: f461216e5bc098d5
-  zh: ba81f4ea5e1222c8
+  en: 0969b4123090ab92
+  zh: af2e2562c256e28b
+/moonweaveai-dsh-experimental-signals/use-this-package/re-plan-proposals:
+  en: f2c51dcfb5481555
+  zh: b0f1a98b03afe239
 /moonweaveai-dsh-experimental-signals/understand-the-implementation:
-  en: 16822132b6ac3f14
-  zh: 12ce0f0177daeb2d
+  en: 5dd5a7f577a23ccf
+  zh: b881da22acc84323
+/moonweaveai-dsh-experimental-signals/understand-the-implementation/proposal-storage-and-application:
+  en: f8fa915d541ee5c8
+  zh: 0964d78d28de35a1
 /moonweaveai-dsh-experimental-signals/further-exploration:
-  en: d77d6c02ad5084f4
-  zh: 5d86073c61f63222
+  en: 8dffdff45f800acf
+  zh: 3908ff3d87e3735b
 /moonweaveai-dsh-experimental-signals/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -47,9 +53,21 @@
 /moonweaveai-dsh-experimental-signals/model-experience/signal-brief/kv-cache-effect:
   en: 8a4636c74f0c5ccd
   zh: e5374d832259eca4
+/moonweaveai-dsh-experimental-signals/model-experience/re-plan-proposal-item:
+  en: d6fb064b537c3ffc
+  zh: 934d9f2d5a8856a3
+/moonweaveai-dsh-experimental-signals/model-experience/re-plan-proposal-item/what-the-model-sees:
+  en: 0f8cf988c40f44fa
+  zh: 62ab52f3ec4f4ab7
+/moonweaveai-dsh-experimental-signals/model-experience/re-plan-proposal-item/token-effect:
+  en: d59c957d1f41e5db
+  zh: 3441c98ee0202242
+/moonweaveai-dsh-experimental-signals/model-experience/re-plan-proposal-item/kv-cache-effect:
+  en: d2d1786f948abc50
+  zh: 8046692b79b5a4b6
 /moonweaveai-dsh-experimental-signals/known-limitations-and-deferred-work:
-  en: 11c9434e2c414e25
-  zh: 48442a07cd24a70c
+  en: e59dc54d90cc0b79
+  zh: 92515313f7edd7f2
 /moonweaveai-dsh-experimental-signals/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

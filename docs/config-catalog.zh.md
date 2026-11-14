@@ -1938,7 +1938,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-signals`
 
 - `inject`: `storageDomain` · `duties` · `residents`
-- `source`: [`packages/experimental/signals/src/index.ts:48`](../packages/experimental/signals/src/index.ts)
+- `source`: [`packages/experimental/signals/src/index.ts:55`](../packages/experimental/signals/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */

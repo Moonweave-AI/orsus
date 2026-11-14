@@ -15,6 +15,12 @@
       "path": "../duty"
     },
     {
+      "path": "../org"
+    },
+    {
+      "path": "../human-inbox"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {
