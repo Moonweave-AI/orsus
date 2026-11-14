@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/workforce/README.md
 /:
-  en: c1c83300c9c037e7
-  zh: 0802af8b612b9f9b
+  en: 0140daf169615bc5
+  zh: e5f87e6e3a2009dc
 /moonweaveai-dsh-experimental-workforce:
   en: 3997a86ca9245a34
   zh: f3a872fa3f8187ae
@@ -18,14 +18,17 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-workforce/use-this-package/when-to-choose-it:
-  en: 3e9ac3f0bbb437fa
-  zh: a11dd54d984b0ee6
+  en: e86a639f2fd48935
+  zh: 3e2c221948711786
 /moonweaveai-dsh-experimental-workforce/use-this-package/minimal-configuration:
   en: 7197f944cef97d08
   zh: eb0ac1386e86a44a
 /moonweaveai-dsh-experimental-workforce/use-this-package/states:
   en: 99fc569333a60cf7
   zh: 51cc33841a339c23
+/moonweaveai-dsh-experimental-workforce/use-this-package/role-templates-and-assembly:
+  en: 4d045d36ecb5185c
+  zh: 466e825940ac42fe
 /moonweaveai-dsh-experimental-workforce/use-this-package/using-the-service:
   en: 14e57df94128c0fd
   zh: 957d0476ab5b9143
@@ -33,11 +36,11 @@
   en: 80f23dde17abd72f
   zh: a49f14b9b19ca1ad
 /moonweaveai-dsh-experimental-workforce/understand-the-implementation:
-  en: 9a46ec8b9fa07e8f
-  zh: 48a1866689bce1f7
+  en: 443fa9675e72fef1
+  zh: 480d36782d61f22d
 /moonweaveai-dsh-experimental-workforce/further-exploration:
-  en: 8afe4bbbaf2f9756
-  zh: 10ec09cf3dd46748
+  en: a5f69b1d6dbe2235
+  zh: 4136fa8afb161d8c
 /moonweaveai-dsh-experimental-workforce/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -54,8 +57,8 @@
   en: f06032f39391cc3e
   zh: eb2534ac73001a91
 /moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work:
-  en: cc3f1c210d30e9a3
-  zh: 12a4fcd9014755d6
+  en: 0c5234b87d60d384
+  zh: f2b455d02d56b64e
 /moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

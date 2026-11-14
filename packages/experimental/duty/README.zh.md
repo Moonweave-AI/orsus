@@ -62,7 +62,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | 方法 | 用途 |
 |---|---|
 | `registerSource(source)` | 注册外部或基于定时器的 `TriggerSource`，返回用于停止它的清理函数。 |
-| `deliver(event)` | 将 `TriggerEvent` 摄入 6 阶段准入管线并返回 `AdmissionDecision`。 |
+| `deliver(event, options?)` | 运行准入。省略选项时由 Duty 管理静默时段定时器；`{ deferredRedelivery: 'caller' }` 返回延期而不设定时器，由调用方负责重试与恢复。 |
 | `pause(target, reason, actor)` | 代表 `actor` 为 `'all'`、某个常驻智能体或某个 circle 存储暂停记录。 |
 | `resume(target, actor)` | 删除该目标已存储的暂停记录。 |
 | `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
@@ -102,7 +102,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 ### 准入管线阶段
 
 1. **规范化 (Normalize)：** 字段缺失或无效的事件以 `invalid-event` 丢弃。
-2. **路由 (Route)：** 事件按 duty 触发器 kind 匹配显式目标，或所有未归档的常驻智能体。只评估第一个候选。
+2. **路由 (Route)：** 事件按 duty 触发器 kind 匹配显式目标，或所有未归档的常驻智能体。只评估第一个候选。 `targetDutyId` 要求 `targets` 显式指定且仅指定一个常驻成员，并把准入限制在该职责。职责缺失或不匹配时返回 `no-route`，不会回退到其他职责。
 3. **规则过滤 (Rule Filter)：** 应用去重、冷却、静默时段（推迟到窗口结束）以及 duty 与全局每日激活上限。
 4. **分流。** 常驻 agent 的每日受限 Session 批量接收候选项，并为每个确切的事件和 duty 返回决定。响应无效时重试一次。没有可用响应、重试耗尽或队列已满时，以 `triage-noop` 丢弃候选项。如果有已记录的 assistant 事件，台账会保存其引用。
 5. **准入检查。** 应用暂停规则和打开的工作线程数上限。Token 统计见[已知限制与延期工作](#known-limitations-and-deferred-work)。

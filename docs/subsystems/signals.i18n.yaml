@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for signals.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/signals.md
+/signal-pipeline:
+  en: 1c004112e1071f71
+  zh: 18a749ad63aade76
+/signal-pipeline/adapters:
+  en: c4eb7b1146083839
+  zh: 7e1929664075d647
+/signal-pipeline/stories:
+  en: 2ef3788d8aa6f4dd
+  zh: 537aff4158ff569c
+/signal-pipeline/score-and-routing:
+  en: c80e4621480d1a0a
+  zh: a11f633f82cb974a
+/signal-pipeline/failures:
+  en: c964da196cf23af2
+  zh: 330e438af7e79c1e

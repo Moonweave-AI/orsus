@@ -371,3 +371,16 @@ describe('resolver lifetime', () => {
     await expect(residents.provision(provisionRequest('Late'), approval)).rejects.toBeInstanceOf(CharterVerificationFailed)
   })
 })
+
+
+it('preflights charter references and autonomy without writing a resident or checking page approval', async () => {
+  const verifyApproval = vi.fn<NonNullable<CharterResolver['verifyApproval']>>()
+  const { residents } = await bootCharter({ ...directoryResolver(directory), verifyApproval })
+  await expect(residents.validateCharter(charterDraft())).resolves.toBeUndefined()
+  await expect(residents.validateCharter(charterDraft({ presetId: 'missing' }))).rejects.toBeInstanceOf(CharterInvalid)
+  const draft = charterDraft()
+  await expect(residents.validateCharter({ ...draft, autonomy: { ...draft.autonomy, spend: 4 } }))
+    .rejects.toBeInstanceOf(CharterInvalid)
+  expect(verifyApproval).not.toHaveBeenCalled()
+  expect(residents.list()).toEqual([])
+})

@@ -56,6 +56,7 @@ export interface Harness {
 }
 
 export interface SetupOptions {
+  readonly residentViews?: Map<string, ResidentView>
   readonly urgencyPhrases?: readonly string[]
   readonly limits?: Partial<WorkforceLimits>
   readonly withGapSource?: boolean
@@ -73,6 +74,7 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
   const charters = new Map<string, readonly ScopeGrant[]>([[String(assistant.kind === 'agent' ? assistant.resident : ''), [readScope]]])
   const gaps: Harness['gaps'] = { current: [] }
   const provisioned: ResidentId[] = []
+  const seatedRoles = new Map<string, string>()
   const reassembled: WorkforceRecord[] = []
   const inboxDomain = await ctx.storageDomain.open(inboxItemDomainSpec)
   const inbox = new HumanInboxProvider(ctx, inboxDomain, {
@@ -94,8 +96,10 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
   }
   const residents: Pick<ResidentService, 'get'> = {
     get: (id: ResidentId) => {
+      const view = options.residentViews?.get(id)
+      if (view !== undefined) return view
       const scopes = charters.get(id)
-      return scopes === undefined ? undefined : { id, charter: { scopes } } as ResidentView
+      return scopes === undefined ? undefined : { id, charter: { scopes, role: { roleId: seatedRoles.get(id) } } } as ResidentView
     },
   }
   const workforce = new WorkforceProvider(domains, {
@@ -115,9 +119,11 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
   if (options.withAssembler !== false) {
     let n = 0
     const assembler: WorkforceAssembler = {
-      assemble: () => {
+      assemble: (requisition) => {
         const id = ResidentId(`resident-${String(++n)}`)
         provisioned.push(id)
+        const role = [...roles.values()].find(row => row.name === requisition.role)
+        if (role !== undefined) { seatedRoles.set(id, role.id); charters.set(id, requisition.scopes) }
         return Promise.resolve(id)
       },
       reassemble: (record) => {

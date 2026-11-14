@@ -243,6 +243,22 @@ export class AssemblerUnavailable extends WorkforceError {
   }
 }
 
+/**
+ * The assembler refused to provision an approved requisition, for example because the owner rejected the
+ * provisioning approval. The service ends the requisition as `rejected` with this reason as its cancellation.
+ */
+export class AssemblyRefused extends WorkforceError {
+  readonly code = 'assembly-refused'
+
+  /**
+   * @param id - requisition whose assembly was refused.
+   * @param reason - why provisioning was refused; recorded as the cancellation reason.
+   */
+  constructor(readonly id: RequisitionId, readonly reason: string) {
+    super(`Assembly of requisition '${id}' was refused: ${reason}.`)
+  }
+}
+
 /** An offboarding step failed; the resident stays in `offboarding` until `resumeOffboarding` succeeds. */
 export class OffboardingIncomplete extends WorkforceError {
   readonly code = 'offboarding-incomplete'

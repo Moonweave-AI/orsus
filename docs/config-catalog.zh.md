@@ -1735,6 +1735,35 @@ export interface QQMediaConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-messages -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-objectives -->
+<a id="moonweaveaidsh-experimental-objectives"></a>
+
+## `@moonweaveai/dsh-experimental-objectives`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/objectives/src/index.ts:37`](../packages/experimental/objectives/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the objective service. */
+export interface Config {
+  /** Minutes between refreshes of every bound key result. */
+  refreshMinutes: number
+  /** Most bound key results resolved at the same time. */
+  refreshConcurrency: number
+  /** Seconds a resolver may take before its read is aborted. */
+  resolveTimeoutSeconds: number
+  /** Most levels of the objective tree. */
+  maxDepth: number
+  /** Most objectives the workspace may hold. */
+  maxObjectives: number
+  /** Most key results one objective may hold. */
+  maxKeyResultsPerObjective: number
+  /** Most history points kept per key result. */
+  maxHistory: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-objectives -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-org -->
 <a id="moonweaveaidsh-experimental-org"></a>
 
@@ -1902,6 +1931,70 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-rituals -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-signals -->
+<a id="moonweaveaidsh-experimental-signals"></a>
+
+## `@moonweaveai/dsh-experimental-signals`
+
+- `inject`: `storageDomain` · `duties` · `residents`
+- `source`: [`packages/experimental/signals/src/index.ts:48`](../packages/experimental/signals/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings. Every field is a tunable with a validated default. */
+export interface Config {
+  /** Hours. A story's published-time span cannot grow past this. */
+  storyWindowHours: number
+  /** Days of other stories that reduce novelty. */
+  noveltyWindowDays: number
+  /** Stories at or above this relevance are delivered to matching watch duties. */
+  relevanceThreshold: number
+  /**
+   * Minimum overlap coefficient against a story's anchor entities.
+   * `1` means the smaller entity set is contained in the larger one.
+   */
+  entityOverlapMin: number
+  /** Minimum cosine of the local token embedding. */
+  embeddingSimilarityMin: number
+  /** Width of the local token-hash embedding. Changing it rebuilds centroids as signals join. */
+  embeddingDimensions: number
+  /** Flattened body cap, in code points. */
+  maxBodyChars: number
+  /** Flattened title cap, in code points. */
+  maxTitleChars: number
+  /** Raw title-plus-body cap, in code points. Larger items are rejected. */
+  maxSignalChars: number
+  /** URL cap, in code points. */
+  maxUrlChars: number
+  /** Dedupe key cap. Longer keys are stored as a sha256 digest. */
+  maxDedupeChars: number
+  /** Most entity tags stored on a signal or story. */
+  maxEntities: number
+  /** Most signal ids stored on one story. Further matches increment `overflow` and are not stored. */
+  maxSignalsPerStory: number
+  /** Maximum records from one source in a story. */
+  maxSignalsPerSource: number
+  /** Maximum retained stories; oldest stories are evicted with their signals. */
+  maxStories: number
+  /** Maximum stored signals, including unattached records. */
+  maxSignals: number
+  /** Source string cap, in code points. */
+  maxSourceChars: number
+  /** Credibility used when `sourceCredibility` has no row for a source. */
+  defaultCredibility: number
+  /** Exact source string to credibility weight, in `[0, 1]`. */
+  sourceCredibility: SourceCredibility[]
+}
+
+/** One credibility row in {@link Config.sourceCredibility}. */
+export interface SourceCredibility {
+  /** Exact source string the weight applies to. */
+  source: string
+  /** Credibility weight in `[0, 1]`. */
+  weight: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-signals -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
 <a id="moonweaveaidsh-experimental-space-chat"></a>
@@ -2125,7 +2218,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:51`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:64`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2174,6 +2267,26 @@ export interface Config {
   scorecardMaxSafetyEvents: number
   /** Fewest activations per week. */
   scorecardMinWeeklyActivations: number
+  /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
+  assembly?: AssemblyConfig | undefined
+}
+
+/** Settings of resident assembly. The assembler is not registered while the block is absent. */
+export interface AssemblyConfig {
+  /** Space that receives persona pages. */
+  spaceId: string
+  /** Page under which persona pages are created; absent, they are created at the top of the Space. */
+  parentPageId?: string | undefined
+  /** A resident's monthly budget cap is its daily cap times this many days. */
+  monthlyDays: number
+  /** A resident's breaker threshold is its daily cap times this fraction, from 0.01 to 1. */
+  breakerDailyFraction: number
+  /** Inbox items read per page when looking for an earlier provisioning approval item. */
+  inboxScanPageSize: number
+  /** Maximum total stored template versions, including seeds and historical versions. */
+  maxStoredTemplateVersions: number
+  /** Resume assembly automatically when the owner decides a provisioning approval item. */
+  resumeOnDecision: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->

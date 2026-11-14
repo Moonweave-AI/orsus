@@ -1539,9 +1539,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'unregister disposer that stops the source.',
       },
       {
-        signature: 'deliver(event: TriggerEvent, options?: { readonly deferredRedelivery: \'caller\' }): Promise<AdmissionDecision>',
+        signature: 'deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>',
         description: 'Submit an event to the admission pipeline.',
-        parameters: [{ name: 'event', description: 'incoming trigger event.' }, { name: 'options', description: 'Omit for Duty-owned quiet-hours timers; `deferredRedelivery: caller` leaves retries to the caller.' }],
+        parameters: [{ name: 'event', description: 'incoming trigger event.' }, { name: 'options', description: 'caller-owned deferred retries; omit for Duty-owned timers.' }],
         returns: 'final admission decision.',
       },
       {
@@ -2895,6 +2895,139 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'objectives',
+    summary: 'Provides `ctx.objectives`: the north star, objective tree, and key results with bound values.',
+    description: 'Provides `ctx.objectives`: the north star, objective tree, and key results with bound values.',
+    methods: [
+      {
+        signature: 'northStar(): NorthStar | undefined',
+        description: 'Read the north star.',
+        parameters: [],
+        returns: 'the north star, or `undefined` before one is set.',
+      },
+      {
+        signature: 'setNorthStar(input: NewNorthStar, actor: MemberRef): Promise<NorthStar>',
+        description: 'Write the north star.',
+        parameters: [{ name: 'input', description: 'title and statement.' }, { name: 'actor', description: 'who writes. An agent cannot overwrite a north star a human set.' }],
+        returns: 'the stored north star.',
+        throws: ['ObjectivesInvalid for blank or oversized text, ObjectivesAuthorityDenied, ObjectivesClosed.'],
+      },
+      {
+        signature: 'objective(id: ObjectiveId): Objective | undefined',
+        description: 'Read one objective.',
+        parameters: [{ name: 'id', description: 'objective id.' }],
+        returns: 'the objective, or `undefined`.',
+      },
+      {
+        signature: 'objectives(): readonly Objective[]',
+        description: 'List every objective in creation order.',
+        parameters: [],
+        returns: 'every objective.',
+      },
+      {
+        signature: 'createObjective(input: NewObjective): Promise<Objective>',
+        description: 'Create an objective.',
+        parameters: [{ name: 'input', description: 'fields of the new objective.' }],
+        returns: 'the stored objective.',
+        throws: ['ObjectivesInvalid, ObjectiveNotFound for a missing parent, ObjectiveDepthExceeded, ObjectivesLimitExceeded, ObjectivesClosed.'],
+      },
+      {
+        signature: 'updateObjective(id: ObjectiveId, patch: ObjectivePatch): Promise<Objective>',
+        description: 'Change an objective.',
+        parameters: [{ name: 'id', description: 'objective id.' }, { name: 'patch', description: 'fields to change.' }],
+        returns: 'the stored objective.',
+        throws: ['ObjectiveNotFound, ObjectivesInvalid, ObjectiveCycle, ObjectiveDepthExceeded, ObjectivesClosed.'],
+      },
+      {
+        signature: 'removeObjective(id: ObjectiveId): Promise<void>',
+        description: 'Delete an objective that has no child objective and no key result.',
+        parameters: [{ name: 'id', description: 'objective id.' }],
+        throws: ['ObjectiveNotFound, ObjectivesInvalid when it still has children or key results, ObjectivesClosed.'],
+      },
+      {
+        signature: 'keyResult(id: KeyResultId): KeyResultView | undefined',
+        description: 'Read one key result.',
+        parameters: [{ name: 'id', description: 'key result id.' }],
+        returns: 'the key result with its progress, or `undefined`.',
+      },
+      {
+        signature: 'keyResults(objectiveId: ObjectiveId): readonly KeyResultView[]',
+        description: 'List the key results of an objective.',
+        parameters: [{ name: 'objectiveId', description: 'objective id.' }],
+        returns: 'its key results in creation order.',
+        throws: ['ObjectiveNotFound.'],
+      },
+      {
+        signature: 'createKeyResult(input: NewKeyResult, actor: MemberRef): Promise<KeyResultView>',
+        description: 'Create a key result.',
+        parameters: [{ name: 'input', description: 'fields of the new key result.' }, { name: 'actor', description: 'who defines it. Recorded as `setBy`.' }],
+        returns: 'the stored key result.',
+        throws: ['ObjectivesInvalid, ObjectiveNotFound, ObjectivesLimitExceeded, ObjectivesClosed.'],
+      },
+      {
+        signature: 'updateKeyResult(id: KeyResultId, patch: KeyResultPatch, actor: MemberRef): Promise<KeyResultView>',
+        description: 'Change the definition of a key result.',
+        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'patch', description: 'fields to change.' }, { name: 'actor', description: 'who changes it. An agent cannot change the target, weight, or binding a human set.' }],
+        returns: 'the stored key result.',
+        throws: ['KeyResultNotFound, ObjectivesInvalid, ObjectivesAuthorityDenied, ObjectivesClosed.'],
+      },
+      {
+        signature: 'recordValue(id: KeyResultId, value: number, actor: MemberRef): Promise<KeyResultView>',
+        description: 'Record the value of a manual key result.',
+        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'value', description: 'new value. A boolean key result takes 0 or 1.' }, { name: 'actor', description: 'who measured it.' }],
+        returns: 'the stored key result.',
+        throws: ['KeyResultNotFound, KeyResultBound for a bound key result, ObjectivesInvalid, ObjectivesClosed.'],
+      },
+      {
+        signature: 'removeKeyResult(id: KeyResultId, actor: MemberRef): Promise<void>',
+        description: 'Delete a key result.',
+        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'actor', description: 'who deletes it. An agent cannot delete a key result a human defined.' }],
+        throws: ['KeyResultNotFound, ObjectivesAuthorityDenied, ObjectivesClosed.'],
+      },
+      {
+        signature: 'progress(id: ObjectiveId): number',
+        description: 'Compute the progress of an objective from its key results.',
+        parameters: [{ name: 'id', description: 'objective id.' }],
+        returns: 'a number between 0 and 1.',
+        throws: ['ObjectiveNotFound.'],
+      },
+      {
+        signature: 'tree(): readonly ObjectiveNode[]',
+        description: 'Build the objective trees with progress and key results.',
+        parameters: [],
+        returns: 'the top-level objectives, each with its children.',
+      },
+      {
+        signature: 'registerResolver(kind: ResolvableBindingKind, resolver: ObjectiveBindingResolver): () => void',
+        description: 'Register the resolver for one binding kind.',
+        parameters: [{ name: 'kind', description: 'binding kind the resolver serves.' }, { name: 'resolver', description: 'the resolver.' }],
+        returns: 'a disposer that removes it.',
+        throws: ['ObjectivesInvalid when the kind already has a resolver.'],
+      },
+      {
+        signature: 'refresh(id: KeyResultId): Promise<RefreshOutcome>',
+        description: 'Recompute one bound key result. A resolver failure is reported in the outcome, not thrown.',
+        parameters: [{ name: 'id', description: 'key result id.' }],
+        returns: 'what the refresh did.',
+        throws: ['KeyResultNotFound, ObjectivesClosed.'],
+      },
+      {
+        signature: 'refreshAll(): Promise<readonly RefreshOutcome[]>',
+        description: 'Recompute every bound key result.',
+        parameters: [],
+        returns: 'one outcome per bound key result.',
+        throws: ['ObjectivesClosed.'],
+      },
+      {
+        signature: 'notifyChanged(change: BindingChange): Promise<readonly RefreshOutcome[]>',
+        description: 'Recompute the key results that a change in records affects. Adapters call it when matching records change.',
+        parameters: [{ name: 'change', description: 'source or scope that changed.' }],
+        returns: 'one outcome per affected key result.',
+        throws: ['ObjectivesClosed.'],
+      },
+    ],
+  },
+  {
     key: 'officeToPdf',
     summary: 'A provider lifetime owns all converters, queued calls, and temporary files.',
     description: 'A provider lifetime owns all converters, queued calls, and temporary files.',
@@ -2978,6 +3111,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member who fills it.' }],
         returns: 'the open assignment.',
         throws: ['OrgRoleNotFound when the role does not exist.', 'OrgInvalid when the member is incomplete.', 'OrgAssignmentInvalid when the clock has not moved past the current open assignment.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'assignVacant(roleId: RoleId, member: MemberRef): Promise<Assignment>',
+        description: 'Assign a vacant role atomically, leaving an incumbent unchanged on failure.',
+        parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member to seat.' }],
+        returns: 'the opened assignment.',
+        throws: ['OrgAssignmentInvalid when the role is occupied.', 'OrgRoleNotFound when the role does not exist.', 'OrgClosed when the registry is shutting down.'],
       },
       {
         signature: 'endAssignment(roleId: RoleId): Promise<Assignment>',
@@ -3600,6 +3740,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ResidentInputInvalid when the name or charter violates the stored record schemas.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the charter\'s persona page.', 'CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target, or exceeds an autonomy cap.', 'CharterVerificationFailed when a reference or the approval cannot be checked.', 'ResidentLimitReached when `maxResidents` non-archived residents exist.'],
       },
       {
+        signature: 'validateCharter(draft: Omit<CharterDraft, \'role\' | \'personaPage\'>): Promise<void>',
+        description: 'Validate charter content before allocating a role or persona page. Approval is checked by provision.',
+        parameters: [{ name: 'draft', description: 'charter fields independent of the role and persona page.' }],
+        throws: ['CharterInvalid when references or autonomy rules fail.', 'CharterVerificationFailed when a resolver cannot complete.'],
+      },
+      {
         signature: 'get(id: ResidentId): ResidentView | undefined',
         description: 'Read one resident with its current charter.',
         parameters: [{ name: 'id', description: 'resident to read.' }],
@@ -3811,6 +3957,38 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'sink', description: 'the sink.' }],
         returns: 'disposer that unregisters it.',
         throws: ['RitualInvalid when a sink is already registered.'],
+      },
+    ],
+  },
+  {
+    key: 'roleTemplates',
+    summary: 'Role template Service Definition.',
+    description: 'Role template Service Definition. The provider stores every registered version; consumers read the latest version for assembly and evaluation, and author new versions.',
+    methods: [
+      {
+        signature: 'get(id: RoleTemplateId, version?: number): RoleTemplate | undefined',
+        description: 'Read one template.',
+        parameters: [{ name: 'id', description: 'template id.' }, { name: 'version', description: 'version to read; omitted, the latest.' }],
+        returns: 'the template, or `undefined` when the id or version is unknown.',
+      },
+      {
+        signature: 'forRole(role: string): RoleTemplate | undefined',
+        description: 'Read the latest template that serves a role title.',
+        parameters: [{ name: 'role', description: 'role title, compared by {@link normalizeRoleName}.' }],
+        returns: 'the template, or `undefined` when none serves the role.',
+      },
+      {
+        signature: 'list(): readonly RoleTemplate[]',
+        description: 'Read the latest version of every template.',
+        parameters: [],
+        returns: 'templates ordered by name.',
+      },
+      {
+        signature: 'register(template: RoleTemplate): Promise<RoleTemplate>',
+        description: 'Store a template version. Earlier versions stay readable by `get`, so a resident assembled from them keeps a resolvable reference.',
+        parameters: [{ name: 'template', description: 'the new version.' }],
+        returns: 'the stored template.',
+        throws: ['TemplateInvalid when a field violates the stored schema or a charter rule.', 'TemplateConflict when the version is not above the stored versions, or another id already serves the name.'],
       },
     ],
   },
@@ -4728,6 +4906,85 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Enumerate plugin-contributed variables without executing their resolvers.',
         parameters: [],
         returns: 'declarations sorted by environment variable name.',
+      },
+    ],
+  },
+  {
+    key: 'signals',
+    summary: 'Signal pipeline provided at `ctx.signals`.',
+    description: 'Signal pipeline provided at `ctx.signals`. Feed, message, webhook, Space, and A2A inputs are normalized, clustered, scored, and optionally delivered as one `signal` trigger per matching watch duty.',
+    methods: [
+      {
+        signature: 'ingestFeed(input: FeedSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one feed item, or return the row for its dedupe key.',
+        parameters: [{ name: 'input', description: 'a fetched feed item.' }, { name: 'context', description: 'descriptions for the relevance cosine. Omission uses an empty set.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestMessage(input: MessageSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one message observation when a charter grant allows it.',
+        parameters: [{ name: 'input', description: 'a read-only message observation.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestWebhook(input: WebhookSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one webhook delivery.',
+        parameters: [{ name: 'input', description: 'an authenticated delivery.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestSpace(input: SpaceSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one Space event as an internal signal.',
+        parameters: [{ name: 'input', description: 'a Space change reduced to text.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'ingestA2a(input: A2aSignalInput, context?: ScoreContext): Promise<IngestResult>',
+        description: 'Normalize and store one A2A task as an untrusted signal.',
+        parameters: [{ name: 'input', description: 'an external task reduced to text.' }, { name: 'context', description: 'descriptions for the relevance cosine.' }],
+        returns: 'the signal and the story it belongs to.',
+      },
+      {
+        signature: 'signal(id: SignalId): SignalRecord | undefined',
+        description: 'Read one stored signal.',
+        parameters: [{ name: 'id', description: 'signal id.' }],
+        returns: 'the signal, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'signals(): readonly SignalRecord[]',
+        description: 'Read every stored signal.',
+        parameters: [],
+        returns: 'signals ordered by `publishedAt`, then id.',
+      },
+      {
+        signature: 'story(id: StoryId): SignalStory | undefined',
+        description: 'Read one story.',
+        parameters: [{ name: 'id', description: 'story id.' }],
+        returns: 'the story, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'stories(): readonly SignalStory[]',
+        description: 'Read every story.',
+        parameters: [],
+        returns: 'stories ordered by `firstSeen`, then id.',
+      },
+      {
+        signature: 'route(id: StoryId, descriptions?: readonly ScoreDescription[]): Promise<RouteResult>',
+        description: 'Rescore a story and deliver a `signal` trigger to each matching watch duty that has not yet received one for this story.',
+        parameters: [{ name: 'id', description: 'story to route.' }, { name: 'descriptions', description: 'description texts. Omission uses an empty set and a cosine of 0.' }],
+        returns: 'the stored score and the deliveries attempted on this call.',
+      },
+      {
+        signature: 'recover(): Promise<number>',
+        description: 'Prune expired records, attach orphan signals, and retry unfinished duty routes. Signal and story writes commit separately. Orphans are scored with no descriptions; existing stories keep their stored scores during routing recovery. Reserved duties are never retried.',
+        parameters: [],
+        returns: 'how many signals were attached.',
+      },
+      {
+        signature: 'close(): Promise<void>',
+        description: 'Reject later calls. The caller closes the domains after this resolves.',
+        parameters: [],
+        returns: 'when queued work has finished.',
       },
     ],
   },
@@ -9307,6 +9564,10 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'A2aSignalInput',
+    declaration: 'export interface A2aSignalInput {\n    readonly taskId: string;\n    readonly title: string;\n    readonly body: string;\n    readonly url?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'AcceptanceConsumerId',
     declaration: 'export type AcceptanceConsumerId = Branded<\'AcceptanceConsumerId\'>;',
   },
@@ -9469,6 +9730,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentStatus',
     declaration: 'export type AgentStatus = \'idle\' | \'running\';',
+  },
+  {
+    name: 'AggregateOp',
+    declaration: 'export type AggregateOp = (typeof AGGREGATE_OPS)[number];',
   },
   {
     name: 'AlertDelivery',
@@ -9741,6 +10006,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BidOutcome',
     declaration: 'export type BidOutcome = {\n    readonly recorded: true;\n    readonly callId: TaskCallId;\n} | {\n    readonly recorded: false;\n    readonly reason: BidIgnoredReason;\n    readonly detail: string;\n};',
+  },
+  {
+    name: 'BindingChange',
+    declaration: 'export type BindingChange = {\n    readonly kind: \'source\';\n    readonly source: BindingSourceId;\n} | {\n    readonly kind: \'scope\';\n    readonly scope: ScopeRef;\n};',
+  },
+  {
+    name: 'BindingReading',
+    declaration: 'export type BindingReading = {\n    readonly value: number;\n    readonly sampledAt: number;\n} | {\n    readonly missing: true;\n} | {\n    readonly denominator: 0;\n};',
+  },
+  {
+    name: 'BindingSourceId',
+    declaration: 'export type BindingSourceId = Branded<\'BindingSourceId\'>;',
   },
   {
     name: 'BlobRecord',
@@ -10571,6 +10848,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DeliveryState = (typeof DELIVERY_STATES)[number];',
   },
   {
+    name: 'DescriptionKind',
+    declaration: 'export type DescriptionKind = (typeof DESCRIPTION_KINDS)[number];',
+  },
+  {
     name: 'DesktopFeedDetailItem',
     declaration: 'export type DesktopFeedDetailItem = Pick<ParsedFeedItem, \'id\' | \'url\'>;',
   },
@@ -10723,6 +11004,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
   },
   {
+    name: 'DutyDeliveryOptions',
+    declaration: 'export interface DutyDeliveryOptions {\n    readonly deferredRedelivery: \'caller\';\n}',
+  },
+  {
     name: 'DutyId',
     declaration: 'export type DutyId = Branded<\'DutyId\'>;',
   },
@@ -10809,6 +11094,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EpochHeader',
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
+  },
+  {
+    name: 'EvaluationRoleClass',
+    declaration: 'export type EvaluationRoleClass = (typeof EVALUATION_ROLE_CLASSES)[number];',
+  },
+  {
+    name: 'EvaluationSet',
+    declaration: 'export interface EvaluationSet {\n    readonly roleClass: EvaluationRoleClass;\n    readonly taskIds: readonly string[];\n}',
   },
   {
     name: 'EventLogOptions',
@@ -10899,6 +11192,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type FeedSearchResult = {\n    status: \'ok\';\n    mode: FeedSearchRequest[\'mode\'];\n    items: FeedSearchHit[];\n    truncated: boolean;\n    partial?: true;\n} | {\n    status: \'unavailable\';\n    reason?: \'web-provider\' | \'web-site\';\n} | {\n    status: \'failed\';\n    reason?: \'web-upstream\';\n};',
   },
   {
+    name: 'FeedSignalInput',
+    declaration: 'export interface FeedSignalInput {\n    readonly sourceId: string;\n    readonly id: string;\n    readonly title: string;\n    readonly url?: string;\n    readonly publishedAt?: string | number;\n    readonly summary?: string;\n    readonly contentText?: string;\n    readonly trust?: TriggerTrust;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'FeedSource',
     declaration: 'export interface FeedSource {\n    id: FeedSourceId;\n    name: string;\n    category: string;\n    flows: FeedFlow[];\n    available: FeedFlow[];\n    capabilities?: {\n        collectedSearch: boolean;\n        collectedRead: boolean;\n        nativeSearch: boolean;\n        nativeRead?: boolean;\n        publicArticleRead?: boolean;\n    };\n    nativeSearchFlows?: FeedFlow[];\n    nativeSearchInputByFlow?: Partial<Record<FeedFlow, FeedInputKind>>;\n    webSearch?: \'fixed\' | \'site\';\n    indexSearch?: FeedIndexProvider;\n    indexRead?: FeedIndexProvider;\n    unavailableReasons?: Partial<Record<FeedFlow, FeedUnavailableReason>>;\n    input?: FeedInputKind;\n    inputFlows?: FeedFlow[];\n    fixedFlows?: FeedFlow[];\n    inputByFlow?: Partial<Record<FeedFlow, FeedInputKind>>;\n    ephemeralFlows?: FeedFlow[];\n    accountFlows?: FeedFlow[];\n    nativeMaimaiFlows?: FeedFlow[];\n    nativeBeRealFlows?: FeedFlow[];\n    nativeYangshipinFlows?: FeedFlow[];\n    nativeDoubanFlows?: FeedFlow[];\n    nativeLizhiFlows?: FeedFlow[];\n    nativeAppleNewsCacheFlows?: FeedFlow[];\n    nativeAppleNewsFollowingCacheFlows?: FeedFlow[];\n    nativeAppleNewsEditorialCacheFlows?: FeedFlow[];\n    nativeAccount?: \'maimai\' | \'apple-news-local\' | \'bereal\' | \'yangshipin\' | \'douban\' | \'lizhi\';\n    localWechatSetup?: true;\n    issuer?: IssuerProviderId;\n    issuerHint?: \'handle\';\n    issuerSites?: readonly string[];\n    mailbox?: true;\n    mailboxProvider?: MailboxProviderId;\n    mastodon?: true;\n}',
   },
@@ -10953,6 +11250,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FileUploadValue',
     declaration: 'export interface FileUploadValue {\n    readonly receiptId: FileUploadReceiptId;\n    readonly file: FileAttachmentRef;\n}',
+  },
+  {
+    name: 'FilterValue',
+    declaration: 'export type FilterValue = string | number | boolean;',
   },
   {
     name: 'FinishReason',
@@ -11095,6 +11396,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type GrantAction = z.infer<typeof grantAction>;',
   },
   {
+    name: 'HistoryPoint',
+    declaration: 'export interface HistoryPoint {\n    readonly at: number;\n    readonly value: number;\n    readonly state: KeyResultState;\n    readonly by: \'binding\' | MemberRef;\n}',
+  },
+  {
     name: 'HookBudget',
     declaration: 'export interface HookBudget {\n    readonly ms: number;\n    readonly remainingMs: number;\n}',
   },
@@ -11225,6 +11530,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InferArgs',
     declaration: 'export type InferArgs<S> = InferProperties<S, [\n]>;',
+  },
+  {
+    name: 'IngestDisposition',
+    declaration: 'export type IngestDisposition = \'created\' | \'clustered\' | \'duplicate\' | \'suppressed\';',
+  },
+  {
+    name: 'IngestResult',
+    declaration: 'export interface IngestResult {\n    readonly signal?: SignalRecord;\n    readonly story: SignalStory;\n    readonly disposition: IngestDisposition;\n    readonly score: StoredScore;\n    readonly routed: readonly RouteReceipt[];\n    readonly routeFailures: readonly RouteFailure[];\n}',
   },
   {
     name: 'InputTrust',
@@ -11445,6 +11758,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'JsonValue',
     declaration: 'export type JsonValue = null | boolean | number | string | JsonValue[] | {\n    [key: string]: JsonValue;\n};',
+  },
+  {
+    name: 'KeyResult',
+    declaration: 'export interface KeyResult {\n    readonly id: KeyResultId;\n    readonly objectiveId: ObjectiveId;\n    readonly title: string;\n    readonly target: KeyResultTarget;\n    readonly weight: number;\n    readonly binding: KeyResultBinding;\n    readonly current: number;\n    readonly state: KeyResultState;\n    readonly setBy: MemberRef;\n    readonly lastSampledAt?: number | undefined;\n    readonly lastRefreshStartedAt?: number | undefined;\n    readonly lastRefreshSeq?: number | undefined;\n    readonly history: readonly HistoryPoint[];\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'KeyResultBinding',
+    declaration: 'export type KeyResultBinding = {\n    readonly kind: \'manual\';\n} | {\n    readonly kind: \'task-rate\';\n    readonly scope: ScopeRef;\n} | {\n    readonly kind: \'record-aggregate\';\n    readonly source: BindingSourceId;\n    readonly op: AggregateOp;\n    readonly property?: string | undefined;\n    readonly filter?: Readonly<Record<string, FilterValue>> | undefined;\n};',
+  },
+  {
+    name: 'KeyResultId',
+    declaration: 'export type KeyResultId = Branded<\'KeyResultId\'>;',
+  },
+  {
+    name: 'KeyResultPatch',
+    declaration: 'export interface KeyResultPatch {\n    readonly title?: string;\n    readonly target?: KeyResultTarget;\n    readonly weight?: number;\n    readonly binding?: KeyResultBinding;\n}',
+  },
+  {
+    name: 'KeyResultState',
+    declaration: 'export type KeyResultState = (typeof KEY_RESULT_STATES)[number];',
+  },
+  {
+    name: 'KeyResultTarget',
+    declaration: 'export type KeyResultTarget = {\n    readonly kind: \'number\';\n    readonly start: number;\n    readonly goal: number;\n    readonly unit?: string | undefined;\n} | {\n    readonly kind: \'currency\';\n    readonly start: number;\n    readonly goal: number;\n    readonly currency: string;\n} | {\n    readonly kind: \'boolean\';\n} | {\n    readonly kind: \'task-rate\';\n};',
+  },
+  {
+    name: 'KeyResultView',
+    declaration: 'export interface KeyResultView extends KeyResult {\n    readonly progress: number;\n}',
   },
   {
     name: 'KpiBinding',
@@ -11919,6 +12260,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MessageRoleMap {\n    system: SystemMessage;\n    developer: DeveloperMessage;\n    user: UserMessage;\n    assistant: AssistantMessage;\n    tool: ToolResultMessage;\n}',
   },
   {
+    name: 'MessageSignalInput',
+    declaration: 'export interface MessageSignalInput {\n    readonly platform: string;\n    readonly accountId: string;\n    readonly conversationId: string;\n    readonly nativeId: string;\n    readonly senderId: string;\n    readonly occurredAt: string;\n    readonly content: string;\n    readonly sourceEventKey: string;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'MessageSourceMap',
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n}',
   },
@@ -12079,6 +12424,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n}',
   },
   {
+    name: 'NewKeyResult',
+    declaration: 'export interface NewKeyResult {\n    readonly objectiveId: ObjectiveId;\n    readonly title: string;\n    readonly target: KeyResultTarget;\n    readonly weight?: number;\n    readonly binding?: KeyResultBinding;\n    readonly current?: number;\n}',
+  },
+  {
+    name: 'NewNorthStar',
+    declaration: 'export interface NewNorthStar {\n    readonly title: string;\n    readonly statement: string;\n}',
+  },
+  {
+    name: 'NewObjective',
+    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n}',
+  },
+  {
     name: 'NewRitual',
     declaration: 'export interface NewRitual {\n    readonly kind: RitualKind;\n    readonly circleId?: CircleId | undefined;\n    readonly schedule: RitualSchedule;\n    readonly participants: readonly MemberRef[];\n    readonly facilitator: MemberRef;\n    readonly pageTemplate: string;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
   },
@@ -12095,12 +12452,52 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewSystemAlert {\n    readonly source: string;\n    readonly incidentId: string;\n    readonly to: readonly PrincipalId[];\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n}',
   },
   {
+    name: 'NorthStar',
+    declaration: 'export interface NorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly setBy: MemberRef;\n    readonly updatedAt: number;\n}',
+  },
+  {
     name: 'NotFutureError',
     declaration: 'export interface NotFutureError {\n    readonly code: \'not_future\';\n    readonly message: string;\n}',
   },
   {
     name: 'NotifyParams',
     declaration: 'export interface NotifyParams {\n    readonly item: WatchdogNotificationItem;\n}',
+  },
+  {
+    name: 'Objective',
+    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'ObjectiveBindingResolver',
+    declaration: 'export interface ObjectiveBindingResolver {\n    resolve(binding: ResolvableBinding, ctx: {\n        readonly signal: AbortSignal;\n    }): Promise<BindingReading>;\n}',
+  },
+  {
+    name: 'ObjectiveId',
+    declaration: 'export type ObjectiveId = Branded<\'ObjectiveId\'>;',
+  },
+  {
+    name: 'ObjectiveNode',
+    declaration: 'export interface ObjectiveNode {\n    readonly objective: Objective;\n    readonly progress: number;\n    readonly keyResults: readonly KeyResultView[];\n    readonly children: readonly ObjectiveNode[];\n}',
+  },
+  {
+    name: 'ObjectiveOwner',
+    declaration: 'export type ObjectiveOwner = MemberRef | {\n    readonly kind: \'circle\';\n    readonly circle: CircleId;\n};',
+  },
+  {
+    name: 'ObjectivePatch',
+    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly owner?: ObjectiveOwner;\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n}',
+  },
+  {
+    name: 'ObjectivePeriod',
+    declaration: 'export interface ObjectivePeriod {\n    readonly startsAt: number;\n    readonly endsAt: number;\n}',
+  },
+  {
+    name: 'ObjectivesError',
+    declaration: 'export abstract class ObjectivesError extends Error {\n    abstract readonly code: string;\n    constructor(message: string, options?: ErrorOptions);\n}',
+  },
+  {
+    name: 'ObjectiveState',
+    declaration: 'export type ObjectiveState = (typeof OBJECTIVE_STATES)[number];',
   },
   {
     name: 'ObjectJsonSchema',
@@ -12855,6 +13252,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ReferenceView = z.infer<typeof referenceRecord> & {\n    readonly id: ReferenceClaimId;\n    readonly relationId: ReferenceRelationId;\n    readonly anchorKind: ReferenceRelationRecord[\'anchorKind\'];\n    readonly claims: readonly ReferenceClaimView[];\n};',
   },
   {
+    name: 'RefreshOutcome',
+    declaration: 'export interface RefreshOutcome {\n    readonly id: KeyResultId;\n    readonly status: \'changed\' | \'unchanged\' | \'superseded\' | \'failed\';\n    readonly error?: ObjectivesError;\n}',
+  },
+  {
     name: 'Registry',
     declaration: 'export type Registry = string | null;',
   },
@@ -13043,6 +13444,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResidentView {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly state: ResidentState;\n    readonly charterRevision: number;\n    readonly charter: Charter;\n    readonly createdAt: number;\n    readonly archivedAt?: number | undefined;\n    readonly archivedBy?: ApprovalRecord | undefined;\n}',
   },
   {
+    name: 'ResolvableBinding',
+    declaration: 'export type ResolvableBinding = Exclude<KeyResultBinding, {\n    readonly kind: \'manual\';\n}>;',
+  },
+  {
+    name: 'ResolvableBindingKind',
+    declaration: 'export type ResolvableBindingKind = ResolvableBinding[\'kind\'];',
+  },
+  {
     name: 'ResolvedAlwaysRetryPolicy',
     declaration: 'export interface ResolvedAlwaysRetryPolicy extends ResolvedRetryBackoff {\n    readonly mode: \'always\';\n}',
   },
@@ -13145,6 +13554,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RoleRef',
     declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
+  },
+  {
+    name: 'RoleTemplate',
+    declaration: 'export interface RoleTemplate {\n    readonly id: RoleTemplateId;\n    readonly name: string;\n    readonly version: number;\n    readonly presetId: PresetId;\n    readonly persona: string;\n    readonly skills: readonly string[];\n    readonly defaultDuties: readonly DutySpec[];\n    readonly defaultAutonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly defaultBudget: TemplateBudget;\n    readonly evaluationSet: EvaluationSet;\n}',
+  },
+  {
+    name: 'RoleTemplateId',
+    declaration: 'export type RoleTemplateId = Branded<\'RoleTemplateId\'>;',
+  },
+  {
+    name: 'RouteFailure',
+    declaration: 'export interface RouteFailure {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'RouteReceipt',
+    declaration: 'export interface RouteReceipt {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly eventId: string;\n    readonly decision: \'activated\' | \'coalesced\' | \'deferred\' | \'dropped\';\n}',
+  },
+  {
+    name: 'RouteResult',
+    declaration: 'export interface RouteResult {\n    readonly story: SignalStory;\n    readonly score: StoredScore;\n    readonly routed: readonly RouteReceipt[];\n    readonly routeFailures: readonly RouteFailure[];\n}',
   },
   {
     name: 'RpcId',
@@ -13319,10 +13748,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScopeKey = object;',
   },
   {
-    name: 'ScopeRef',
-    declaration: 'export interface ScopeRef {\n    readonly kind: \'space-page\' | \'project-object\';\n    readonly id: string;\n}',
-  },
-  {
     name: 'ScopeViolation',
     declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
   },
@@ -13353,6 +13778,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScorecardWindow',
     declaration: 'export interface ScorecardWindow {\n    readonly from: number;\n    readonly to: number;\n}',
+  },
+  {
+    name: 'ScoreContext',
+    declaration: 'export interface ScoreContext {\n    readonly descriptions?: readonly ScoreDescription[];\n}',
+  },
+  {
+    name: 'ScoreDescription',
+    declaration: 'export interface ScoreDescription {\n    readonly id: string;\n    readonly kind: DescriptionKind;\n    readonly text: string;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -14059,8 +14492,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
   },
   {
+    name: 'SignalId',
+    declaration: 'export type SignalId = Branded<\'SignalId\'>;',
+  },
+  {
     name: 'SignalKind',
     declaration: 'export type SignalKind = (typeof SIGNAL_KINDS)[number];',
+  },
+  {
+    name: 'SignalRecord',
+    declaration: 'export interface SignalRecord {\n    readonly messageScope?: {\n        readonly accountId: string;\n        readonly conversationId: string;\n    };\n    readonly id: SignalId;\n    readonly source: string;\n    readonly url?: string;\n    readonly title: string;\n    readonly body: string;\n    readonly publishedAt: number;\n    readonly trust: TriggerTrust;\n    readonly dedupeKey: string;\n    readonly entities: readonly string[];\n    readonly embedding: readonly number[];\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'SignalStory',
+    declaration: 'export interface SignalStory {\n    readonly id: StoryId;\n    readonly title: string;\n    readonly signals: readonly SignalId[];\n    readonly firstSeen: number;\n    readonly lastSeen: number;\n    readonly anchorEntities: readonly string[];\n    readonly entities: readonly string[];\n    readonly embedding: readonly number[];\n    readonly embeddingCount: number;\n    readonly overflow: number;\n    readonly trust: TriggerTrust;\n    readonly sources: readonly string[];\n    readonly score: StoredScore;\n    readonly routedDuties: readonly string[];\n}',
   },
   {
     name: 'SignInAttemptId',
@@ -14383,6 +14828,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceSearchValue {\n    readonly hits: {\n        readonly pageId: string;\n        readonly title: string;\n        readonly inTitle: boolean;\n    }[];\n}',
   },
   {
+    name: 'SpaceSignalInput',
+    declaration: 'export interface SpaceSignalInput {\n    readonly spaceId: string;\n    readonly reason: string;\n    readonly title: string;\n    readonly body: string;\n    readonly pageId?: string;\n    readonly eventId?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
     name: 'SpaceSnapshot',
     declaration: 'export interface SpaceSnapshot {\n    readonly taskOutputs?: readonly TaskOutputView[];\n    readonly projects: readonly ProjectOverview[];\n    readonly structuredPlans: readonly StructuredPlanState[];\n    readonly taskRelations: readonly TaskRelations[];\n    readonly space: SpaceRecord & {\n        readonly id: string;\n    };\n    readonly pages: (PageRecord & {\n        readonly id: string;\n    })[];\n    readonly navigationPageIds?: readonly string[];\n    readonly revisions: (RevisionRecord & {\n        readonly id: string;\n    })[];\n    readonly agents: (AgentRecord & {\n        readonly id: string;\n    })[];\n    readonly comments: (CommentRecord & {\n        readonly id: string;\n    })[];\n    readonly references: ReferenceView[];\n    readonly referenceSources?: readonly ReferenceSourceGroup[];\n    readonly grants: (GrantRecord & {\n        readonly id: string;\n    })[];\n    readonly members: MemberRecord[];\n    readonly progress: TaskProgress;\n    readonly buckets: TaskBuckets;\n    readonly receipts: (ReceiptRecord & {\n        readonly id: string;\n    })[];\n    readonly runs: (RunRecord & {\n        readonly id: string;\n    })[];\n    readonly acceptances: (AcceptanceRecord & {\n        readonly id: string;\n    })[];\n    readonly workSets: (WorkSetRecord & {\n        readonly id: string;\n    })[];\n    readonly citations: (CitationRecord & {\n        readonly id: string;\n    })[];\n    readonly databases: DatabaseRecord[];\n    readonly views: (ViewRecord & {\n        readonly id: string;\n /* …truncated — full shape in source */',
   },
@@ -14529,6 +14978,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StoredImageAttachment',
     declaration: 'export interface StoredImageAttachment {\n    ref: ImageAttachmentRef;\n    data: Uint8Array;\n}',
+  },
+  {
+    name: 'StoredScore',
+    declaration: 'export interface StoredScore {\n    readonly relevance: number;\n    readonly cosine: number;\n    readonly credibility: number;\n    readonly novelty: number;\n    readonly credibilitySource: string;\n    readonly matchedDescriptionIds: readonly string[];\n    readonly scoredAt: number;\n}',
+  },
+  {
+    name: 'StoryId',
+    declaration: 'export type StoryId = Branded<\'StoryId\'>;',
   },
   {
     name: 'StreamChunk',
@@ -14953,6 +15410,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TeamWaitResult',
     declaration: 'export interface TeamWaitResult {\n    readonly timedOut: boolean;\n}',
+  },
+  {
+    name: 'TemplateBudget',
+    declaration: 'export interface TemplateBudget extends BudgetPolicy {\n    readonly dailyCostLimitUsd: number;\n}',
   },
   {
     name: 'TemplateOptions',
@@ -15685,6 +16146,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WebhookSessionRequest',
     declaration: 'export interface WebhookSessionRequest {\n    readonly workspacePath: string;\n    readonly title: string;\n    readonly prompt: string;\n    readonly agentPreset: string;\n    readonly permissionPreset: string;\n    readonly model?: WebhookModelSelection;\n}',
+  },
+  {
+    name: 'WebhookSignalInput',
+    declaration: 'export interface WebhookSignalInput {\n    readonly kind: string;\n    readonly source: string;\n    readonly deliveryId: string;\n    readonly event: JsonValue;\n    readonly receivedAt: number;\n    readonly entities?: readonly string[];\n}',
   },
   {
     name: 'WebhookSourceId',

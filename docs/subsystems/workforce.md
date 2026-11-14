@@ -50,6 +50,13 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 ## Scorecards
 
 `ctx.scorecards` is a second service of the workforce plugin. Every `scorecardPeriodDays` days it scores each `active` or `improvement` resident on seven metrics: first-pass acceptance, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Owning packages register one `MetricSource` per metric; a metric without a source is `no-source`. Cards live in domain `scorecard`, one per resident and period. Applying a card records a `review` period; two consecutive `below` cards on an `active` resident call `startImprovement` with one target per missed metric. A resident still below after `scorecardImprovementPeriods` periods is marked `exhausted`, which informs the owner's decision but never proposes offboarding. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for scoring and recovery rules.
+## Role templates and assembly
+
+`ctx.roleTemplates` (`RoleTemplateService`) stores versioned `RoleTemplate` records in domain `role_template`: preset, persona text, skills, default duties, autonomy and budget, and an evaluation set. Charter fields are judged by the resident charter schema. A new version needs a higher `version`, and a role name (`normalizeRoleName`) belongs to one template id. Eight seed templates register at start.
+
+`RoleAssembler` is the `WorkforceAssembler` that the optional `assembly` config block registers. It pins the template version in `assembly_progress`, then ensures the registry role, creates the persona page, provisions the resident in `probation`, assigns the role seat, and opens the budget account. Each step finds its own earlier output, so a retry after `AssemblyStepFailed` resumes where it stopped.
+
+`ResidentService.provision` needs a human approval. An owner decision recorded in the inbox is used as is. When an agent coordinator approved a temporary requisition, assembly posts one approval item to the owner, keyed by requisition id and revision, and throws `ProvisioningApprovalPending` until the owner decides. A rejection throws `AssemblyRefused`: the requisition becomes terminal `rejected`, its headcount slot is released, and the reason is stored in `cancellation`. A replayed, stale, or foreign decision throws `ProvisioningApprovalInvalid`. `RoleAssembler.reassemble` throws `ReassemblyUnavailable`.
 
 ## Provider seams
 
@@ -62,6 +69,47 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxroletemplates--roletemplateservice"></a>
+
+### `ctx.roleTemplates` — `RoleTemplateService`
+
+Role template Service Definition. The provider stores every registered version; consumers read the latest version for assembly and evaluation, and author new versions.
+
+```ts cordis-catalog
+/**
+ * Read one template.
+ * @param id - template id.
+ * @param version - version to read; omitted, the latest.
+ * @returns the template, or `undefined` when the id or version is unknown.
+ */
+get(id: RoleTemplateId, version?: number): RoleTemplate | undefined
+
+/**
+ * Read the latest template that serves a role title.
+ * @param role - role title, compared by {@link normalizeRoleName}.
+ * @returns the template, or `undefined` when none serves the role.
+ */
+forRole(role: string): RoleTemplate | undefined
+
+/**
+ * Read the latest version of every template.
+ * @returns templates ordered by name.
+ */
+list(): readonly RoleTemplate[]
+
+/**
+ * Store a template version. Earlier versions stay readable by `get`, so a resident assembled from them
+ * keeps a resolvable reference.
+ * @param template - the new version.
+ * @returns the stored template.
+ * @throws TemplateInvalid when a field violates the stored schema or a charter rule.
+ * @throws TemplateConflict when the version is not above the stored versions, or another id already serves the name.
+ */
+register(template: RoleTemplate): Promise<RoleTemplate>
+```
+
+Source: [`packages/experimental/workforce/src/assembly-types.ts`](../../packages/experimental/workforce/src/assembly-types.ts)
 
 <a id="ctxscorecards--scorecardservice"></a>
 

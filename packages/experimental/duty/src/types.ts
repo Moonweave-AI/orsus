@@ -57,10 +57,18 @@ export interface TriggerEvent {
   readonly occurredAt: Date
   /** Message blocks carried by this trigger event. */
   readonly payload: readonly ContentBlock[]
-  /** Optional explicit recipient residents; when omitted, routed by subscriptions and duties. */
+  /** Exact duty to evaluate. Requires exactly one explicit resident target; other duties are excluded. */
+  readonly targetDutyId?: DutyId
+  /** Optional explicit recipient residents; omission routes by subscriptions and duties. */
   readonly targets?: readonly ResidentId[] | undefined
   /** Optional hint used when deriving thread topic keys. */
   readonly topicHint?: string | undefined
+}
+
+/** Options controlling who retries quiet-hours deferrals. */
+export interface DutyDeliveryOptions {
+  /** `caller` suppresses Duty timers; omission leaves redelivery with Duty. */
+  readonly deferredRedelivery: 'caller'
 }
 
 /**
@@ -240,10 +248,10 @@ export interface DutyService {
   /**
    * Submit an event to the admission pipeline.
    * @param event - incoming trigger event.
-   * @param options - Omit for Duty-owned quiet-hours timers; `deferredRedelivery: caller` leaves retries to the caller.
+   * @param options - caller-owned deferred retries; omit for Duty-owned timers.
    * @returns final admission decision.
    */
-  deliver(event: TriggerEvent, options?: { readonly deferredRedelivery: 'caller' }): Promise<AdmissionDecision>
+  deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>
 
   /**
    * Read duty ledger records for a resident within a date range.

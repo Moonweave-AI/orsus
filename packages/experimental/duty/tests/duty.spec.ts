@@ -1,3 +1,4 @@
+import { Config as SignalsConfig, createSignalsPlugin } from '@moonweaveai/dsh-experimental-signals'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -344,6 +345,133 @@ describe('Duty Admission Subsystem', () => {
       targets: [residentArchived, ResidentId('unknown-resident')],
     }, ctx.residents)
     expect(explicitArchived).toHaveLength(0)
+  })
+
+  it('admits only the signal subscription duty even when a patrol signal trigger comes first', async () => {
+    const patrol = { ...createDummyDuty(DutyId('patrol'), 'patrol', 0, 10, 'signal'), autonomy: 4 as const }
+    const watch = {
+      ...createDummyDuty(dutyWatch, 'watch', 0, 10, 'signal'),
+      triggers: [{ kind: 'signal', config: { entities: ['deepseek'] } }],
+    }
+    mockResidents.set(residentA, {
+      ...mockResidents.get(residentA)!, charter: createDummyCharter([patrol, watch]),
+    })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const triage = vi.fn(async (candidates: readonly TriageCandidate[]) => candidates.map(candidate => ({
+      eventId: candidate.event.id, dutyId: candidate.dutyId, act: true,
+    })))
+    ctx.duties.setTriageHandler(triage)
+    await ctx.plugin(createSignalsPlugin({ clock }), SignalsConfig({ relevanceThreshold: 0 }))
+    const result = await ctx.signals.ingestFeed({
+      sourceId: 'release', id: 'r1', title: 'Release', summary: 'New reasoning model #deepseek #reasoning',
+    })
+    expect(result.routed).toHaveLength(1)
+    expect(result.routed[0]?.decision).toBe('activated')
+    expect(result.routed[0]?.dutyId).toBe(dutyWatch)
+    expect(triage.mock.calls[0]?.[0].map(candidate => candidate.dutyId)).toEqual([dutyWatch])
+    expect(followupMessages[0]?.source).toMatchObject({ dutyId: dutyWatch })
+    expect((await ctx.duties.ledger(residentA))[0]?.dutyId).toBe(dutyWatch)
+    const event: TriggerEvent = {
+      id: TriggerEventId('exact'), kind: 'signal', origin: { source: 'signals' }, trust: 'untrusted',
+      dedupeKey: 'exact', occurredAt: clock.now(), payload: [], targetDutyId: DutyId('missing'), targets: [residentA],
+    }
+    expect((await ctx.duties.deliver(event)).decision).toBe('dropped')
+    expect(routeTriggerEvent({ ...event, targets: [] }, ctx.residents)).toEqual([])
+    expect(routeTriggerEvent({ ...event, targets: undefined }, ctx.residents)).toEqual([])
+    expect(routeTriggerEvent({ ...event, targets: [residentA, residentB] }, ctx.residents)).toEqual([])
+    expect(triage).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([0, 1000])('delivers a deferred story once across subscriptions and restarts with cooldown %i', async (cooldown) => {
+    const watch = {
+      ...createDummyDuty(dutyWatch, 'watch', cooldown, 100, 'signal'),
+      triggers: [
+        { kind: 'signal', config: { entities: ['deepseek'] } },
+        { kind: 'signal', config: { entities: ['reasoning'] } },
+      ],
+    }
+    mockResidents.set(residentA, {
+      ...mockResidents.get(residentA)!,
+      charter: createDummyCharter([watch], [{ cron: '0 10 * * *', durationMinutes: 60 }]),
+    })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const signalConfig = SignalsConfig({ relevanceThreshold: 0 })
+    let signalsFork = ctx.plugin(createSignalsPlugin({ clock }), signalConfig)
+    await signalsFork
+    const item = {
+      sourceId: 'release', id: 'once', title: 'Release', summary: 'New model #deepseek #reasoning',
+    }
+    const first = await ctx.signals.ingestFeed(item)
+    expect(first.routed.map(receipt => receipt.decision)).toEqual(['deferred'])
+    expect(first.story.routedDuties).toEqual([])
+    await ctx.signals.ingestFeed(item)
+    expect(followupMessages).toHaveLength(0)
+    await signalsFork.dispose()
+    // Duty stays mounted: a hidden Duty timer would survive this Signals restart.
+    signalsFork = ctx.plugin(createSignalsPlugin({ clock }), signalConfig)
+    await signalsFork
+    await clock.advance(3_600_001)
+    await ctx.signals.recover()
+    expect(followupMessages).toHaveLength(1)
+    expect(ctx.signals.story(first.story.id)?.routedDuties).toHaveLength(1)
+    await clock.advance(2000)
+    await ctx.signals.ingestFeed(item)
+    await signalsFork.dispose()
+    signalsFork = ctx.plugin(createSignalsPlugin({ clock }), signalConfig)
+    await signalsFork
+    await ctx.signals.recover()
+    await ctx.signals.ingestFeed({ ...item, id: 'cluster-member' })
+    expect(followupMessages).toHaveLength(1)
+    expect((await ctx.duties.ledger(residentA)).filter(row => row.decision.decision === 'activated')).toHaveLength(1)
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps a durable signal reservation when Duty fails after delivering the brief', async () => {
+    const watch = {
+      ...createDummyDuty(dutyWatch, 'watch', 0, 100, 'signal'),
+      triggers: [{ kind: 'signal', config: { entities: ['deepseek'] } }],
+    }
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter: createDummyCharter([watch]) })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const config = SignalsConfig({ relevanceThreshold: 0 })
+    const fork = ctx.plugin(createSignalsPlugin({ clock }), config)
+    await fork
+    const domain = ctx.storageDomain.get('duty_ledger')
+    if (domain === undefined) throw new Error('Duty ledger is not open')
+    const put = vi.spyOn(domain.table('ledger'), 'put').mockRejectedValueOnce(new Error('ledger unavailable'))
+    const item = { sourceId: 'release', id: 'once', title: 'Release', summary: 'New model #deepseek #reasoning' }
+    const result = await ctx.signals.ingestFeed(item)
+    expect(result.routeFailures[0]?.message).toContain('outcome unknown')
+    expect(result.story.routedDuties).toHaveLength(1)
+    expect(followupMessages).toHaveLength(1)
+    put.mockRestore()
+    await fork.dispose()
+    await ctx.plugin(createSignalsPlugin({ clock }), config)
+    await ctx.signals.ingestFeed(item)
+    await ctx.signals.recover()
+    expect(followupMessages).toHaveLength(1)
+    await ctx.fiber.dispose()
+  })
+
+  it('delivers one brief for multiple matching subscriptions without quiet hours', async () => {
+    const watch = {
+      ...createDummyDuty(dutyWatch, 'watch', 0, 100, 'signal'),
+      triggers: [
+        { kind: 'signal', config: { entities: ['unmatched'] } },
+        { kind: 'signal', config: { entities: ['deepseek'] } },
+        { kind: 'signal', config: { entities: ['reasoning'] } },
+      ],
+    }
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter: createDummyCharter([watch]) })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    await ctx.plugin(createSignalsPlugin({ clock }), SignalsConfig({ relevanceThreshold: 0 }))
+    const first = await ctx.signals.ingestFeed({
+      sourceId: 'release', id: 'once', title: 'Release', summary: 'New model #deepseek #reasoning',
+    })
+    expect(first.routed).toHaveLength(1)
+    expect(first.story.routedDuties).toHaveLength(1)
+    expect(followupMessages).toHaveLength(1)
+    await ctx.fiber.dispose()
   })
 
   it('activates an idle thread and delivers the trigger message', async () => {

@@ -13,6 +13,9 @@ import type {} from '@moonweaveai/dsh-experimental-org'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-task-market'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { AssemblyConfig, createAssemblyPlugin } from './assembly-plugin.ts'
+import type { AssemblyConfigInput } from './assembly-plugin.ts'
+import { openChecked } from './assembly-open.ts'
 import { requisitionDomainSpec, workforceRecordDomainSpec } from './schema.ts'
 import { ScorecardProvider } from './scorecard.ts'
 import { scorecardDomainSpec } from './scorecard-schema.ts'
@@ -30,6 +33,16 @@ export * from './scorecard-schema.ts'
 export { ScorecardProvider } from './scorecard.ts'
 export type { ScorecardLimits, ScorecardProviderOptions } from './scorecard.ts'
 export { WorkforceProvider } from './service.ts'
+export * from './assembly-types.ts'
+export * from './assembly-errors.ts'
+export { personaText, mergedBudget, RoleAssembler } from './assembly.ts'
+export type { AssemblerOptions, AssemblyLimits } from './assembly.ts'
+export { RoleTemplateRegistry } from './assembly-registry.ts'
+export { assemblyProgressSchema, roleTemplateDomainSpec, roleTemplateSchema, templateKey } from './assembly-schema.ts'
+export type { AssemblyProgress } from './assembly-schema.ts'
+export { SEED_ROLE_TEMPLATES } from './assembly-templates.ts'
+export { AssemblyConfig, assemblyInject, assemblyName, createAssemblyPlugin } from './assembly-plugin.ts'
+export type { AssemblyConfigInput, AssemblyPluginOptions } from './assembly-plugin.ts'
 export type { CapabilityGapSource, WorkforceDomains, WorkforceLimits, WorkforceProviderOptions } from './service.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -93,10 +106,14 @@ export interface Config {
   scorecardMaxSafetyEvents: number
   /** Fewest activations per week. */
   scorecardMinWeeklyActivations: number
+  /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
+  assembly?: AssemblyConfig | undefined
 }
 
-/** Config input as written in cordis.yml. `ownerPrincipal` is required. */
-export type ConfigInput = Partial<Config> & Pick<Config, 'ownerPrincipal'>
+/** Config input as written in cordis.yml. `ownerPrincipal` is required; `assembly` needs `spaceId`. */
+export type ConfigInput = Partial<Omit<Config, 'assembly'>> & Pick<Config, 'ownerPrincipal'> & {
+  assembly?: AssemblyConfigInput | undefined
+}
 
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -122,6 +139,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   scorecardMinPeerFeedback: z.number().min(0).max(1).default(0.5),
   scorecardMaxSafetyEvents: z.number().step(1).min(0).default(0),
   scorecardMinWeeklyActivations: z.number().min(0).default(1),
+  assembly: z.union([AssemblyConfig, z.const(undefined)]),
 })
 
 /** Same-process dependencies for creating a workforce plugin with a custom clock or id source. */
@@ -163,21 +181,6 @@ export function createWorkforcePlugin(options: WorkforcePluginOptions): Workforc
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
-}
-
-async function openChecked<S extends typeof requisitionDomainSpec | typeof workforceRecordDomainSpec | typeof scorecardDomainSpec>(
-  ctx: Context,
-  spec: S,
-): Promise<Domain<S>> {
-  const domain = await ctx.storageDomain.open(spec)
-  try {
-    // The domain rejects unsupported layouts before invoking the callback, even with no writes.
-    await domain.transaction(() => undefined)
-  } catch (error) {
-    await domain.close()
-    throw error
-  }
-  return domain
 }
 
 async function openDomains(ctx: Context): Promise<WorkforceDomains> {
@@ -245,4 +248,8 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     yield ctx.provide('workforce', workforce)
     yield ctx.provide('scorecards', scorecards)
   }, 'workforce.service')
+  if (config.assembly !== undefined) {
+    const assembly = ctx.plugin(createAssemblyPlugin({ ownerPrincipal: config.ownerPrincipal }), config.assembly)
+    ctx.effect(() => assembly.dispose, 'workforce.assembly-owner')
+  }
 }
