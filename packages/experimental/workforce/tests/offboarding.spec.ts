@@ -74,6 +74,24 @@ describe('offboarding', () => {
     expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
   })
 
+  it('dismisses a pending rehire while the Resident controls provider is unavailable', async () => {
+    const releaseOffboardingFence = vi.fn(async () => undefined)
+    let controlsAvailable = true
+    const controls = { fenceOffboarding: async () => undefined, releaseOffboardingFence }
+    const h = await boot({ getResidentControls: () => controlsAvailable ? controls : undefined })
+    const { residentId } = await activeResident(h)
+    const offboarding = await h.workforce.proposeOffboarding(residentId, { kind: 'other', detail: 'Retire.' }, owner)
+    const approval = await ownerApproves(h, offboarding.inboxItemId)
+    const archived = await h.workforce.offboard(offboarding.id, approval)
+    const rehire = await h.workforce.proposeRehire(residentId, 'Return.', owner)
+
+    controlsAvailable = false
+    await h.workforce.rejectProposal(rehire.id, owner)
+    expect(h.workforce.proposal(rehire.id)).toBeUndefined()
+    expect(h.workforce.record(residentId)).toEqual(archived)
+    expect(releaseOffboardingFence).not.toHaveBeenCalled()
+  })
+
   it.each(['retry', 'abandon'] as const)('keeps an exact fence through restart, then can %s the signed approval', async (decision) => {
     const disk = await makeDisk()
     let host = await bootHost(disk)
@@ -154,6 +172,25 @@ describe('offboarding', () => {
     expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
   })
 
+  it('keeps admission frozen when the approval cannot be read after drain', async () => {
+    const unavailable = new Error('Inbox storage unavailable after drain')
+    const fenceOffboarding = vi.fn(async () => undefined)
+    const releaseOffboardingFence = vi.fn(async () => undefined)
+    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence }) })
+    fenceOffboarding.mockImplementationOnce(async () => {
+      vi.spyOn(h.inbox, 'audit').mockImplementationOnce(() => { throw unavailable })
+    })
+    const { residentId } = await activeResident(h)
+    const proposal = await h.workforce.proposeOffboarding(residentId, { kind: 'other', detail: 'Retire.' }, owner)
+    const approval = await ownerApproves(h, proposal.inboxItemId)
+
+    await expect(h.workforce.offboard(proposal.id, approval)).rejects.toBe(unavailable)
+    expect(fenceOffboarding).toHaveBeenCalledWith(residentId, proposal.inboxItemId)
+    expect(releaseOffboardingFence).not.toHaveBeenCalled()
+    expect(h.workforce.record(residentId)?.state).toBe('active')
+    expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
+  })
+
   it('refuses a persisted early failed-improvement proposal without consuming it or changing the resident', async () => {
     const h = await boot()
     const { residentId } = await activeResident(h)
@@ -210,6 +247,24 @@ describe('offboarding', () => {
       .rejects.toBeInstanceOf(OffboardingIncomplete)
     failing = false
     await expect(h.workforce.resumeOffboarding(residentId)).resolves.toMatchObject({ state: 'archived' })
+  })
+
+  it('refuses to resume an offboarding with no recorded approval', async () => {
+    const fenceOffboarding = vi.fn(async () => undefined)
+    const releaseOffboardingFence = vi.fn(async () => undefined)
+    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence }) })
+    const active = await activeResident(h)
+    const historical: WorkforceRecord = {
+      ...active, state: 'offboarding', history: [...active.history, {
+        kind: 'transition', seq: active.history.length + 1, from: 'active', to: 'offboarding',
+        at: h.clock.now().getTime(), by: owner,
+      }],
+    }
+    await h.domains.record.transaction((tx) => { tx.table('records').put(active.residentId, historical) })
+
+    await expect(h.workforce.resumeOffboarding(active.residentId)).rejects.toBeInstanceOf(ApprovalInvalid)
+    expect(h.workforce.record(active.residentId)).toEqual(historical)
+    expect(fenceOffboarding).not.toHaveBeenCalled()
   })
 
   it.each(['open', 'approved', 'rejected'] as const)('lets the owner dismiss a pending proposal with an %s item', async (state) => {
