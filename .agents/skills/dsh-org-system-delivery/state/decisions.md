@@ -111,3 +111,9 @@ The owner ruled that the checks blocked by money or real time (the 14-day trial 
 
 - P5-B7: require the existing page share permission when widening a private page through `setAudience`. Document the authorization change.
 - P5-B1: count the model input and output tokens for each automation trigger, including its triage and retries. Also apply the current Resident cost budget. Defer a model request when the provider cannot support pre-dispatch reservation and accounting.
+
+### Owner answers on 2026-11-14: Organization access, form rules and A/B Sessions
+
+- Organization and Workforce browser routes require an explicit trusted Space and current verified permissions. Leave them closed when the Space is unspecified.
+- U4-5 form settings bind the current rule authorizer through a dedicated entry point. Existing forms accept submissions, and previously unverified rule selections need authorized resave before execution.
+- P6-B3 gives each arm a separate, Resident-managed Session. Assigned trials replace only the selected text. Ordinary requests and all authorization use the current approved charter.
