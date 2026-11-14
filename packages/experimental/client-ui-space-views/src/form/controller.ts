@@ -1,5 +1,6 @@
 /** Remote controller that stores a form response with the signed-in member's authority. */
 
+import { isDeepStrictEqual } from 'node:util'
 import { Context } from '@moonweaveai/cordis'
 import { AutomationError, AutomationId, type AutomationRun } from '@moonweaveai/dsh-experimental-automations'
 import type {} from '@moonweaveai/dsh-experimental-automations'
@@ -129,10 +130,23 @@ export class FormController extends TypertRemoteService {
     const { id, ...input } = view
     const config = {
       fields: [...settings.fields], submitter: settings.submitter, onSubmit: [...settings.onSubmit],
-      ...(settings.onSubmit.length === 0 ? {} : { automationAuthorizer: member.principalId }),
+      ...(settings.onSubmit.length === 0 ? {} : { automationBinding: {
+        authorizer: member.principalId, viewId: id, databasePageId: view.databasePageId, spaceId: view.spaceId,
+      } }),
     }
     try {
-      await this.ctx.spaceRegistry.saveView({ ...input, config }, id, member.principalId)
+      await this.ctx.spaceRegistry.saveView({ ...input, config }, id, member.principalId, () => {
+        signal.throwIfAborted()
+        const current = this.editor(id)
+        if (!isDeepStrictEqual(current.view.config, view.config)) {
+          throw new RemoteError('form/conflict', 'The form settings changed. Open the settings again.', {})
+        }
+        if (current.member.principalId !== member.principalId
+          || current.view.databasePageId !== view.databasePageId
+          || settings.onSubmit.some(ruleId => !current.rules.some(rule => rule.id === ruleId))) {
+          throw new RemoteError('form/forbidden', 'You cannot save these form settings.', {})
+        }
+      })
     } catch (error) {
       if (error instanceof SpaceStateError) throw formFailure(error)
       throw error
@@ -208,7 +222,6 @@ export class FormController extends TypertRemoteService {
     if (!parsed.ok) throw new RemoteError('form/invalid', 'The submission was rejected.', { reason: parsed.reason })
     if (signal.aborted) throw new RemoteError('form/cancelled', 'The submission was cancelled.', {})
     let result: FormSubmitResult | undefined
-    let current = opened
     try {
       await this.ctx.spaceRegistry.runNativeCommand({
         spaceId: member.spaceId, actorId: member.principalId, operation: 'form/submit', requestId: request.requestId,
@@ -222,16 +235,11 @@ export class FormController extends TypertRemoteService {
           this.ctx.spaceRegistry.assertPageAction(result.pageId, member.principalId, 'read')
         }
       }, async () => {
-        result = await this.writeResponse(member, viewId, current, parsed.title, parsed.fields, request.requestId, signal)
+        result = await this.writeResponse(member, viewId, opened, parsed.title, parsed.fields, request.requestId, signal)
         const { pageId, automations, unstored, aborted } = result
         return { pageId, automations, unstored: [...unstored], aborted }
       }, () => {
-        current = this.open(member, viewId)
-        const checked = parseSubmit(request, this.config, current.allowed)
-        if (!checked.ok || current.databasePageId !== opened.databasePageId) {
-          throw new RemoteError('form/conflict', 'The form changed while the submission started.', {})
-        }
-        if (signal.aborted) throw new RemoteError('form/cancelled', 'The submission was cancelled.', {})
+        this.currentResponseAuthorization(member, viewId, opened, parsed.fields, signal)
       })
     } catch (error) {
       if (error instanceof NativeCommandError) {
@@ -249,33 +257,57 @@ export class FormController extends TypertRemoteService {
     member: Member, viewId: string, opened: OpenForm, title: string, fields: readonly FormFieldInput[],
     requestId: string, signal: AbortSignal,
   ): Promise<FormSubmitResult> {
-    const pageId = await this.create(member, opened.databasePageId, title, requestId)
-    const unstored = await this.writeFields(member, pageId, fields, signal)
+    const authorize = () => this.currentResponseAuthorization(member, viewId, opened, fields, signal)
+    authorize()
+    const pageId = await this.create(member, opened.databasePageId, title, requestId, authorize)
+    const unstored = await this.writeFields(member, pageId, fields, signal, authorize)
     if (signal.aborted || unstored.length > 0 || opened.settings.onSubmit.length === 0) {
       return { pageId, automations: 'none', unstored, aborted: signal.aborted }
     }
     if (opened.automationAuthorizer === undefined) return { pageId, automations: 'incomplete', unstored, aborted: false }
     let runs: readonly AutomationRun[]
-    try {
-      const current = this.open(member, viewId)
-      const authorizer = current.automationAuthorizer
-      if (current.databasePageId !== opened.databasePageId || authorizer !== opened.automationAuthorizer
-        || !this.canDispatch(member.spaceId, current.databasePageId, authorizer)) {
-        return { pageId, automations: 'incomplete', unstored, aborted: false }
+    let withdrawn = false
+    const authorizeRule = (ruleId: AutomationId): boolean => {
+      try {
+        authorize()
+        const current = this.open(member, viewId)
+        const authorizer = current.automationAuthorizer
+        const allowed = authorizer !== undefined && authorizer === opened.automationAuthorizer
+          && current.settings.onSubmit.includes(ruleId)
+          && this.ctx.automations.get(ruleId)?.authorizer === authorizer
+          && this.canDispatch(member.spaceId, current.databasePageId, authorizer)
+        if (!allowed) withdrawn = true
+        return allowed
+      } catch (error) {
+        if (!(error instanceof RemoteError || error instanceof SpaceStateError)) throw error
+        withdrawn = true
+        return false
       }
-      const selected = selectedRules(opened.settings.onSubmit, current.settings.onSubmit)
-        .filter(id => this.ctx.automations.get(id)?.authorizer === authorizer)
-      if (signal.aborted) return { pageId, automations: 'none', unstored, aborted: true }
+    }
+    try {
+      const selected = opened.settings.onSubmit.map(AutomationId).filter(authorizeRule)
+      if (selected.length === 0) return { pageId, automations: 'incomplete', unstored, aborted: signal.aborted }
       runs = await this.ctx.automations.ingest({
         id: `form:${pageId}`, kind: 'form.submitted', pageId, actor: member.principalId, at: Date.now(),
         trust: 'untrusted', data: { formPageId: viewId },
-      }, selected)
+      }, selected, authorizeRule)
     } catch (error) {
       if (error instanceof RemoteError) return { pageId, automations: 'incomplete', unstored, aborted: false }
       if (error instanceof AutomationError) return { pageId, automations: 'unknown', unstored, aborted: false }
       throw error
     }
-    return { pageId, automations: summarize(runs), unstored, aborted: false }
+    return { pageId, automations: withdrawn ? 'incomplete' : summarize(runs), unstored, aborted: false }
+  }
+
+  private currentResponseAuthorization(
+    member: Member, viewId: string, expected: OpenForm, fields: readonly FormFieldInput[], signal: AbortSignal,
+  ): void {
+    if (signal.aborted) throw new RemoteError('form/cancelled', 'The submission was cancelled.', {})
+    const current = this.open(member, viewId)
+    if (current.databasePageId !== expected.databasePageId || fields.some(field => !current.allowed.has(field.propertyId))) {
+      throw new RemoteError('form/conflict', 'The form changed while the submission started.', {})
+    }
+    this.ctx.spaceRegistry.assertPageAction(current.databasePageId, member.principalId, 'write')
   }
 
   private canDispatch(spaceId: string, databasePageId: string, authorizer: string): boolean {
@@ -323,30 +355,25 @@ export class FormController extends TypertRemoteService {
       throw new RemoteError('form/not-found', 'This form is unavailable.', {})
     }
     const allowed = new Set(formFields(settings, database.properties).fields.map(field => field.id))
-    return { settings, databasePageId: view.databasePageId, allowed,
-      ...(stored.automationAuthorizer === undefined ? {} : { automationAuthorizer: stored.automationAuthorizer }) }
+    const binding = stored.automationBinding
+    const bound = binding !== undefined && binding.viewId === viewId
+      && binding.databasePageId === view.databasePageId && binding.spaceId === member.spaceId
+    return { settings, databasePageId: view.databasePageId, allowed, ...(bound ? { automationAuthorizer: binding.authorizer } : {}) }
   }
 
-  private async create(member: Member, databasePageId: string, title: string, requestId: string): Promise<string> {
-    try {
-      this.ctx.spaceRegistry.assertPageAction(databasePageId, member.principalId, 'write')
-      const created = await this.ctx.spaceRegistry.createPage({
-        requestId, spaceId: member.spaceId, actorId: member.principalId, title, kind: 'content',
-        bodyKind: 'prose', mediaType: 'text/plain', parentId: databasePageId, text: null,
-      }, () => {
-        const verified = this.member()
-        if (verified === undefined || verified.spaceId !== member.spaceId || verified.principalId !== member.principalId) {
-          throw new RemoteError('form/unauthenticated', 'Sign in as a Space member.', {})
-        }
-      })
-      return created.page.id
-    } catch (error) {
-      if (error instanceof SpaceStateError) throw formFailure(error)
-      throw error
-    }
+  private async create(
+    member: Member, databasePageId: string, title: string, requestId: string, authorize: () => void,
+  ): Promise<string> {
+    const created = await this.ctx.spaceRegistry.createPage({
+      requestId, spaceId: member.spaceId, actorId: member.principalId, title, kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', parentId: databasePageId, text: null,
+    }, authorize)
+    return created.page.id
   }
 
-  private async writeFields(member: Member, pageId: string, fields: readonly FormFieldInput[], signal: AbortSignal): Promise<string[]> {
+  private async writeFields(
+    member: Member, pageId: string, fields: readonly FormFieldInput[], signal: AbortSignal, authorize: () => void,
+  ): Promise<string[]> {
     const snapshot = this.ctx.spaceRegistry.snapshot(member.spaceId, member.principalId)
     const unstored: string[] = []
     let index = 0
@@ -356,24 +383,24 @@ export class FormController extends TypertRemoteService {
       const current = snapshot.propertyValues.find(value => value.pageId === pageId && value.propertyId === field.propertyId)?.text ?? null
       if (current === field.text) continue
       try {
-        const written = await this.ctx.spaceRegistry.setProperty(pageId, field.propertyId, field.text, member.principalId, current, null)
+        authorize()
+        const written = await this.ctx.spaceRegistry.setProperty(
+          pageId, field.propertyId, field.text, member.principalId, current, null, authorize,
+        )
         if (!written.stored) unstored.push(field.propertyId)
       } catch (error) {
-        if (error instanceof SpaceStateError) {
-          unstored.push(field.propertyId)
-          continue
-        }
-        throw error
+        authorize()
+        this.ctx.spaceRegistry.assertPageAction(pageId, member.principalId, 'read')
+        const fresh = this.ctx.spaceRegistry.snapshot(member.spaceId, member.principalId)
+        const stored = fresh.propertyValues.find(value => value.pageId === pageId && value.propertyId === field.propertyId)
+        if (stored?.text === field.text) continue
+        if (!(error instanceof SpaceStateError || error instanceof RemoteError)) throw error
+        unstored.push(field.propertyId)
       }
     }
     return unstored
   }
 
-}
-
-function selectedRules(initial: readonly string[], current: readonly string[]): AutomationId[] {
-  const currentIds = new Set(current)
-  return initial.filter(id => currentIds.has(id)).map(AutomationId)
 }
 
 function summarize(runs: readonly AutomationRun[]): FormAutomationOutcome {

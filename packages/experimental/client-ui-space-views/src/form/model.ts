@@ -41,12 +41,18 @@ export function formSettings(config: unknown): FormSettings | null {
  * @param config - saved view configuration.
  * @returns settings visible to the editor and the optional Host authorizer.
  */
-export function savedFormSettings(config: unknown): { settings: FormSettings; automationAuthorizer?: string } | null {
-  if (isRecord(config) && 'automationAuthorizer' in config) {
-    const { automationAuthorizer, ...body } = config
+export function savedFormSettings(config: unknown): {
+  settings: FormSettings
+  automationBinding?: { authorizer: string; viewId: string; databasePageId: string; spaceId: string }
+} | null {
+  if (isRecord(config) && 'automationBinding' in config) {
+    const { automationBinding: binding, ...body } = config
     const settings = formSettings(body)
-    if (settings === null || !isId(automationAuthorizer)) return null
-    return { settings, automationAuthorizer }
+    if (settings === null || !isRecord(binding) || !isId(binding.authorizer) || !isId(binding.viewId)
+      || !isId(binding.databasePageId) || !isId(binding.spaceId)) return null
+    return { settings, automationBinding: {
+      authorizer: binding.authorizer, viewId: binding.viewId, databasePageId: binding.databasePageId, spaceId: binding.spaceId,
+    } }
   }
   const settings = formSettings(config)
   return settings === null ? null : { settings }

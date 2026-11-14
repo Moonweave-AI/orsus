@@ -88,7 +88,12 @@ export interface FormViewConfig {
   readonly submitter: 'members' | 'guests' | 'public-link'
   readonly onSubmit: readonly AutomationRef[]
   /** Principal who bound the selected rules through the verified form settings command. */
-  readonly automationAuthorizer?: string
+  readonly automationBinding?: {
+    readonly authorizer: string
+    readonly viewId: string
+    readonly databasePageId: string
+    readonly spaceId: string
+  }
 }
 
 /** Configuration of an activity view; an empty `actions` list includes every action. */
@@ -158,7 +163,9 @@ const formConfig: z.ZodType<FormViewConfig> = z.strictObject({
   fields: propertyRefs,
   submitter: z.enum(['members', 'guests', 'public-link']),
   onSubmit: z.array(z.string().min(1)),
-  automationAuthorizer: z.exactOptional(z.string().min(1)),
+  automationBinding: z.exactOptional(z.strictObject({
+    authorizer: z.string().min(1), viewId: z.string().min(1), databasePageId: z.string().min(1), spaceId: z.string().min(1),
+  })),
 })
 const activityConfig: z.ZodType<ActivityViewConfig> = z.strictObject({
   actions: z.array(z.string().min(1)), actors: memberFilter,

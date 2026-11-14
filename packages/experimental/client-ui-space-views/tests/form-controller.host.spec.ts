@@ -18,6 +18,7 @@ const SPACE = 'space-1'
 const VIEW = 'view-1'
 const DB = 'db-1'
 const ME = 'person-1'
+const binding = { authorizer: ME, viewId: VIEW, databasePageId: DB, spaceId: SPACE }
 const NOTE = 'note'
 const roots: Context[] = []
 
@@ -53,6 +54,8 @@ interface Options {
   readonly outcome?: AutomationRun['outcome']
   readonly authorizer?: Member
   readonly abortInProperty?: boolean
+  readonly afterReservation?: () => Promise<void>
+  readonly afterWriteError?: SpaceStateError
   readonly listed?: boolean
   readonly limits?: Partial<FormConfig>
 }
@@ -89,7 +92,8 @@ function fixture(options: Options = {}) {
     title: string
     parentId?: string | null
     text?: string | null
-  }) => {
+  }, authorize: () => void) => {
+    authorize()
     if (options.createError !== undefined) throw options.createError
     const existing = created.find(page => page.requestId === input.requestId && page.actorId === input.actorId)
     if (existing !== undefined && existing.title !== input.title) {
@@ -101,18 +105,23 @@ function fixture(options: Options = {}) {
     pages.push({ id, parentId: input.parentId ?? null })
     return { page: { id } }
   })
-  const setProperty = vi.fn(async (pageId: string, propertyId: string, text: string) => {
+  const setProperty = vi.fn(async (
+    pageId: string, propertyId: string, text: string, _actor: string,
+    _expected: string | null, _preview: string | null, authorize: () => void,
+  ) => {
+    authorize()
     if (options.abortInProperty) return { stored: true, previewId: null }
     if (options.propertyError !== undefined) throw options.propertyError
     if (options.preview === true) return { stored: false, previewId: 'preview-1' }
     values.push({ pageId, propertyId, text })
+    if (options.afterWriteError !== undefined) throw options.afterWriteError
     return { stored: true, previewId: null }
   })
   const snapshot = vi.fn(() => ({
     members: options.listed === false || member === undefined ? [] : [member],
     views: [{
       id: VIEW, spaceId: options.viewSpace ?? SPACE, databasePageId: DB, kind: options.kind ?? 'form',
-      config: 'config' in options ? options.config : { fields: [NOTE], submitter: 'members', onSubmit: ['listed'], automationAuthorizer: ME },
+      config: 'config' in options ? options.config : { fields: [NOTE], submitter: 'members', onSubmit: ['listed'], automationBinding: binding },
     }],
     databases: options.database === false ? [] : [{
       pageId: DB, spaceId: options.databaseSpace ?? SPACE,
@@ -141,13 +150,14 @@ function fixture(options: Options = {}) {
     const receipt: { digest: string; result?: Receipt } = { digest }
     receipts.set(key, receipt)
     try {
+      await options.afterReservation?.()
       receipt.result = await execute()
       return receipt.result
     } catch (error) {
       throw new NativeCommandError('command/outcome-unknown', command.requestId, 'Pending.', error)
     }
   }
-  const saveView = vi.fn(async () => undefined)
+  const saveView = vi.fn(async (_input: object, _id: string, _actor: string, authorize: () => void) => { authorize() })
   const listMembers = () => options.authorizer === undefined ? snapshot().members : [options.authorizer]
   ctx.provide('spaceRegistry', { snapshot, listMembers, assertPageAction, createPage, setProperty, runNativeCommand, saveView } as never)
   const ingest = vi.fn(async (_event: object, _selected: readonly AutomationId[]): Promise<readonly AutomationRun[]> => {
@@ -272,7 +282,7 @@ describe('validation', () => {
     expect(createPage).toHaveBeenCalledWith(expect.objectContaining({
       actorId: ME, title: '<script>alert(1)</script>', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain',
     }), expect.any(Function))
-    expect(setProperty).toHaveBeenCalledWith('page-1', NOTE, 'hello<img alt="x">', ME, null, null)
+    expect(setProperty).toHaveBeenCalledWith('page-1', NOTE, 'hello<img alt="x">', ME, null, null, expect.any(Function))
     await expect(controller.submit(request({ title: 'bad\u0000' }), signal())).rejects.toMatchObject({
       code: 'form/invalid', details: { reason: 'title' },
     })
@@ -328,7 +338,7 @@ describe('records and automations', () => {
     expect(saved.automations).toBe('succeeded')
     expect(host.ingest).toHaveBeenCalledWith(expect.objectContaining({
       id: `form:${saved.pageId}`, kind: 'form.submitted', pageId: saved.pageId, actor: ME, trust: 'untrusted', data: { formPageId: VIEW },
-    }), ['listed'])
+    }), ['listed'], expect.any(Function))
     expect(JSON.stringify(host.ingest.mock.calls[0]?.[0])).not.toContain('Secret title')
   })
 
@@ -350,6 +360,40 @@ describe('records and automations', () => {
     await expect(blown.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
     await expect(blown.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
     expect(blown.ingest).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a recorded guest attempt when policy tightens before creation', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const config = { fields: [NOTE], submitter: 'guests', onSubmit: ['listed'], automationBinding: binding }
+    const guest = { spaceId: SPACE, principalId: ME, role: 'guest', status: 'active' }
+    const host = fixture({ config, member: guest, afterReservation: async () => {
+      entered.resolve(undefined)
+      await release.promise
+    } })
+    const pending = host.controller.submit(request(), signal())
+    const result = expect(pending).rejects.toMatchObject({ code: 'form/outcome-unknown' })
+    await entered.promise
+    config.submitter = 'members'
+    release.resolve(undefined)
+    await result
+    expect(host.createPage).not.toHaveBeenCalled()
+    expect(host.ingest).not.toHaveBeenCalled()
+  })
+
+  it('checks authorized persisted value when a field write fails after storing it', async () => {
+    const host = fixture({ afterWriteError: new SpaceStateError('property/invalid-value', 'failure after storage') })
+    await expect(host.controller.submit(request(), signal())).resolves.toMatchObject({ unstored: [] })
+    expect(host.setProperty).toHaveBeenCalledTimes(1)
+    expect(host.ingest).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves copied form settings but discards binding to the original view', async () => {
+    const copied = fixture({ config: {
+      fields: [NOTE], submitter: 'members', onSubmit: ['listed'], automationBinding: { ...binding, viewId: 'original' },
+    } })
+    await expect(copied.controller.submit(request(), signal())).resolves.toMatchObject({ pageId: 'page-1', automations: 'incomplete' })
+    expect(copied.ingest).not.toHaveBeenCalled()
   })
 
   it('preserves a legacy form response without dispatching its unverified rules', async () => {
@@ -397,7 +441,9 @@ describe('records and automations', () => {
     await expect(host.controller.getEditor({ viewId: VIEW }, signal())).resolves.toMatchObject({ rules: [{ id: 'listed', name: 'Save' }] })
     const settings = { fields: [NOTE], submitter: 'guests', onSubmit: ['listed'] } as const
     await expect(host.controller.saveSettings({ viewId: VIEW, settings }, signal())).resolves.toEqual(settings)
-    expect(host.saveView).toHaveBeenCalledWith(expect.objectContaining({ config: { ...settings, automationAuthorizer: ME } }), VIEW, ME)
+    expect(host.saveView).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { ...settings, automationBinding: binding } }), VIEW, ME, expect.any(Function),
+    )
     await expect(host.controller.saveSettings({ viewId: VIEW, settings: { ...settings, onSubmit: ['another'] } }, signal()))
       .rejects.toMatchObject({ code: 'form/invalid' })
     await expect(host.controller.getEditor({ viewId: 'other' }, signal())).rejects.toMatchObject({ code: 'form/not-found' })
@@ -485,6 +531,90 @@ describe('plugin', () => {
 })
 
 describe('Space ledger', () => {
+  it('keeps a copied database form usable without inheriting its original automation authority', async () => {
+    const host = await api()
+    const ctx = new Context()
+    try {
+      const space = await host.space.createSpace('Forms')
+      const editor = await host.space.inviteMember(space.id, null, 'Editor', 'owner', 'fixture-secret')
+      const parent = await host.space.createPage({ spaceId: space.id, actorId: editor.principalId,
+        title: 'Intake root', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' })
+      const database = await host.space.createPage({ spaceId: space.id, actorId: editor.principalId, parentId: parent.page.id,
+        title: 'Responses', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' })
+      const defined = await host.space.defineDatabase(database.page.id, [{ name: 'Note', type: 'text' }], editor.principalId)
+      const view = await host.space.saveView({ ...defined.view, name: 'Intake', kind: 'form' }, undefined, editor.principalId)
+      const selected = rule({ authorizer: editor.principalId, scopePage: parent.page.id, trigger: { kind: 'form.submitted' } })
+      const ingest = vi.fn(async () => [])
+      ctx.provide('spaceRegistry', host.space)
+      ctx.provide('automations', { list: () => [selected], get: () => selected, ingest } as never)
+      ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })
+      ctx.provide('verifiedSpaceMember', () => ({
+        kind: 'space-member', spaceId: brandString<Branded<'SpaceId'>>(space.id),
+        principalId: brandString<Branded<'SpacePrincipalId'>>(editor.principalId),
+      }))
+      const controller = new FormController(ctx, plugin.Config({}))
+      await controller.saveSettings({ viewId: view.id, settings: { fields: [], submitter: 'members', onSubmit: [selected.id] } }, signal())
+      const copied = await host.space.duplicatePage(database.page.id)
+      const copiedView = host.space.snapshot(space.id, editor.principalId).views.find(item => item.databasePageId === copied.page.id && item.kind === 'form')
+      if (copiedView === undefined) throw new Error('missing copied form')
+      expect(copied.page.parentId).toBe(database.page.parentId)
+      expect(copiedView.config).toMatchObject({ onSubmit: [selected.id] })
+      await expect(controller.submit({ viewId: copiedView.id, requestId: 'copy', title: 'Sibling response', fields: [] }, signal()))
+        .resolves.toMatchObject({ automations: 'incomplete', unstored: [] })
+      expect(ingest).not.toHaveBeenCalled()
+      await expect(controller.submit({ viewId: view.id, requestId: 'source', title: 'Original response', fields: [] }, signal()))
+        .resolves.toMatchObject({ unstored: [] })
+      expect(ingest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ data: { formPageId: view.id } }),
+        [selected.id], expect.any(Function))
+    } finally {
+      await ctx.fiber.dispose()
+      await host.dispose()
+    }
+  })
+
+  it('reports fields stored when a real Space legacy trigger fails after the property write', async () => {
+    const host = await api()
+    const ctx = new Context()
+    try {
+      const space = await host.space.createSpace('Forms')
+      const owner = await host.space.inviteMember(space.id, null, 'Owner', 'owner', 'fixture-secret')
+      const triggerEditor = await host.space.inviteMember(space.id, owner.principalId, 'Former editor', 'admin', 'fixture-secret')
+      const database = await host.space.createPage({ spaceId: space.id, actorId: owner.principalId,
+        title: 'Responses', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' })
+      const defined = await host.space.defineDatabase(database.page.id, [{ name: 'Note', type: 'text' }], owner.principalId)
+      const propertyId = defined.database.properties[0]?.id
+      if (propertyId === undefined) throw new Error('no property')
+      const agent = await host.space.upsertAgent({
+        spaceId: space.id, name: 'Agent', duty: '', instructions: '', modelId: 'cantilune/default',
+        toolPreset: 'read', mayOwnTasks: false, avatar: { kind: 'monogram' }, shareLevel: 'interact',
+      })
+      await host.space.addTrigger(space.id, database.page.id, propertyId, agent.id, triggerEditor.principalId)
+      await host.space.removeMember(space.id, owner.principalId, triggerEditor.principalId)
+      const view = await host.space.saveView({ ...defined.view, name: 'Intake', kind: 'form',
+        config: { fields: [propertyId], submitter: 'members', onSubmit: [] } }, undefined, owner.principalId)
+      ctx.provide('spaceRegistry', host.space)
+      ctx.provide('automations', {} as never)
+      ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })
+      ctx.provide('verifiedSpaceMember', () => ({
+        kind: 'space-member', spaceId: brandString<Branded<'SpaceId'>>(space.id),
+        principalId: brandString<Branded<'SpacePrincipalId'>>(owner.principalId),
+      }))
+      const write = vi.spyOn(host.space, 'setProperty')
+      const controller = new FormController(ctx, plugin.Config({}))
+      const body = { viewId: view.id, requestId: 'stored', title: 'Response', fields: [{ propertyId, text: 'Persisted' }] }
+      const result = await controller.submit(body, signal())
+      await expect(write.mock.results[0]?.value).rejects.toThrow('property saved but automation dispatch failed')
+      expect(result.unstored).toEqual([])
+      expect(host.space.recordSnapshot(result.pageId)?.properties[propertyId]).toBe('Persisted')
+      await expect(controller.submit(body, signal())).resolves.toEqual(result)
+      expect(write).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.restoreAllMocks()
+      await ctx.fiber.dispose()
+      await host.dispose()
+    }
+  })
+
   it('stores markup once for an owner and does not add a page for a member, a guest, or a bad retry', async () => {
     const host = await api()
     const ctx = new Context()
