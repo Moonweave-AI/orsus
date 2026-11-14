@@ -106,7 +106,7 @@ Duty also exports the check that decides whether an item from a resident reaches
 3. **Rule Filter:** Applies deduplication, cooldown, quiet hours (deferred to the window end), and duty and global daily activation caps.
 4. **Triage.** The resident's restricted daily Session receives a batch of candidates and returns a decision for each exact event and duty. An invalid response gets one retry. An unavailable response, exhausted retry, or full queue drops the candidate with `triage-noop`. The ledger links to the recorded assistant event when one is available.
 5. **Admission check.** Applies pauses and the open work-thread limit. See [Known Limitations and Deferred Work](#known-limitations-and-deferred-work) for token accounting.
-6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues a framed trigger through `agent.followup`.
+6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and rechecks the charter revision, admission rules, and thread freeze before queuing either the recalled memory or the framed trigger.
 
 <a id="trigger-framing"></a>
 
