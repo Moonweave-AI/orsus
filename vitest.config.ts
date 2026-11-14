@@ -173,15 +173,19 @@ const processBoundTests = [
   'packages/workflow/workflow-ptc/tests/workflow-ptc.spec.ts',
 ]
 
-// Claude Code's test-kit module names, served by the mods bridge's test support so the example mods' tests import them unchanged.
-const claudeCodeTestingAliases = {
+const unitTestAliases = {
+  // Built Web exercises the generated descriptors; this unit spec checks their registration order on a clean tree.
+  '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote': fileURLToPath(new URL(
+    './packages/experimental/client-ui-home-inbox/tests/remote-contribution.client.ts', import.meta.url,
+  )),
+  // Mods tests use the same test-kit module names as Claude Code.
   'claude-code/testing': fileURLToPath(new URL('./packages/experimental/claude-code-mods/tests/support/claude-code-testing.ts', import.meta.url)),
   'claude-code': fileURLToPath(new URL('./packages/experimental/claude-code-mods/tests/support/claude-code.ts', import.meta.url)),
 }
 
 export default defineConfig({
   plugins: [pathsPlugin(), standardDecoratorPlugin()],
-  resolve: { alias: claudeCodeTestingAliases },
+  resolve: { alias: unitTestAliases },
   test: {
     ...localWorkerBudget,
     setupFiles: ['./scripts/test-proxy-environment.ts', './scripts/test-dom-environment.ts'],
@@ -193,7 +197,7 @@ export default defineConfig({
     projects: [
       {
         plugins: [pathsPlugin(), standardDecoratorPlugin()],
-        resolve: { alias: claudeCodeTestingAliases },
+        resolve: { alias: unitTestAliases },
         test: {
           name: 'thread-safe',
           execArgv: vitestExecArgv,
@@ -213,7 +217,7 @@ export default defineConfig({
       },
       {
         plugins: [pathsPlugin(), standardDecoratorPlugin()],
-        resolve: { alias: claudeCodeTestingAliases },
+        resolve: { alias: unitTestAliases },
         test: {
           name: 'process-bound',
           execArgv: vitestExecArgv,
