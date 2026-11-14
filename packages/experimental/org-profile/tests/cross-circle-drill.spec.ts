@@ -14,7 +14,6 @@ import { SessionId } from '@moonweaveai/dsh-session'
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import TokenMeter from '@moonweaveai/dsh-token-meter'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { cause } from '../../agent-bus/tests/adversarial/cause.ts'
 import { directoryResolver } from '../../resident/tests/charter-fixtures.ts'
 import { charterDraft } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk, type Host } from '../../resident/tests/threads-fixtures.ts'
@@ -170,14 +169,14 @@ it('completes a scripted cross-circle project through the Host market and indepe
         deadline: new Date(clock.now().getTime() + 60_000), criteria, access, budgetRef: projectBudget.id,
         threadId: thread.id,
       })
-      const messages = () => ctx.agentBus.read(call.threadId, coordinator).envelopes
+      const messages = () => ctx.agentBus.read(thread.id, coordinator).envelopes
         .filter(envelope => envelope.refs.some(ref => ref.kind === 'task' && ref.id === taskId))
       const winner = required(members[index % members.length], 'Missing scripted bidder')
       const competitor = required(members[(index + 1) % members.length], 'Missing competing bidder')
       for (const [bidder, estimateMicros] of [[competitor, 100], [winner, 10]] as const) {
         await ctx.agentBus.send(bidder, {
           to: bidder === winner ? competitor : winner,
-          act: 'bid', threadId: call.threadId,
+          act: 'bid', threadId: thread.id,
           content: JSON.stringify({ estimateMicros, load: 0.25, acceptanceRate: 1, skills: [config.skill] }),
           refs: [{ kind: 'task', id: taskId }],
         })
@@ -248,13 +247,11 @@ it('completes a scripted cross-circle project through the Host market and indepe
   const ping = await ctx.agentBus.send(source, { to: target, act: 'request', content: 'ping', threadId: loop.id })
   await waitForRecipients(ctx, ping.envelope)
   const targetSession = SessionId(required(ping.envelope.delivery.receipts[0]?.sessionId, 'Missing ping delivery'))
-  // Inject the same turn cause as ADV-07 on a real, delivered and bound Session.
-  await cause(ctx.agentBus, targetSession, ping.envelope, 2)
+  expect(ctx.agentBus.triggering(targetSession, target)?.envelopeId).toBe(ping.envelope.id)
   const pong = await ctx.agentBus.send(target, { to: source, act: 'request', content: 'pong' }, targetSession)
   await waitForRecipients(ctx, pong.envelope)
   const sourceSession = SessionId(required(pong.envelope.delivery.receipts[0]?.sessionId, 'Missing pong delivery'))
   expect(pong.envelope.causedBy).toBe(ping.envelope.id)
-  await cause(ctx.agentBus, sourceSession, pong.envelope, 2)
   await expect(ctx.agentBus.send(source, { to: target, act: 'request', content: 'ping again' }, sourceSession))
     .rejects.toMatchObject({ code: 'loop-frozen' })
   expect(ctx.agentBus.read(loop.id, source)).toMatchObject({
