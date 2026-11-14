@@ -103,3 +103,8 @@ The owner ruled that the checks blocked by money or real time (the 14-day trial 
 - Why it waits: re-recording those sessions under `cantilune-official` spends money, and changing the replay provider mapping changes a shared test harness outside the organization plan.
 - Recommended answer: re-record the three sessions with the root `.env` key when the owner approves recording, or let the replay patch accept a recorded provider alias.
 - Effect while open: those three snapshot cases stay red on every branch; the other inspection snapshots pass.
+
+### Lead decision of 2026-11-14: P5-B7 ships the full question flow in a new UI package
+
+- Work package: P5-B7. The earlier Lead decision that deferred the command-palette contribution and kept Session and memory retrieval denied is withdrawn, because an independent review showed the P5-B7 design requires the palette question mode, Session and memory retrieval filtered by the asker, and the "save as page" and "make task" actions.
+- Decision: the Host provider moves out of `resident` into a new package `client-ui-knowledge` whose `.` entry is the Host controller (Remote namespace `knowledgePage`) and whose `./client` entry contributes the palette question mode. This uses only standard export keys and keeps Host-only types out of the client program. The manifest path `packages/experimental/resident/templates/knowledge*` still holds the role template; the new package is an additional path.
