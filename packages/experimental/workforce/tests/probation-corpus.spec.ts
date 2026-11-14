@@ -1,7 +1,11 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { ProbationError } from '../src/probation-errors.ts'
+import { readBaselineProbationFiles } from '../src/probation-baseline.ts'
 import { loadProbationTasks } from '../src/probation-loader.ts'
 import { gradeProbationTask } from '../src/probation-graders.ts'
 import { probationRunSchema } from '../src/probation-schema.ts'
@@ -39,16 +43,31 @@ const controlManifest = z.object({
 async function corpus() {
   const catalog = await readFile(new URL('../../../../../docs/tool-catalog.md', root), 'utf8')
   const toolCatalog = new Set([...catalog.matchAll(/^### `([^`]+)`/gmu)].map(match => match[1]!))
-  const files: Record<string, string> = {}
-  for (const role of roles) {
-    const directory = new URL(`${role}/`, root)
-    const names = (await readdir(directory)).filter(name => name.endsWith('.yml')).sort()
-    for (const name of names) files[`${role}/${name}`] = await readFile(new URL(name, directory), 'utf8')
-  }
-  return loadProbationTasks(files, toolCatalog)
+  return loadProbationTasks(await readBaselineProbationFiles(), toolCatalog)
 }
 
 describe('role evaluation baseline and synthetic offline controls', () => {
+  it('rejects missing, added, and modified definitions at a catalog path containing URL characters', async () => {
+    const installed = await mkdtemp(join(tmpdir(), 'probation catalog #%-'))
+    try {
+      const catalog = pathToFileURL(installed)
+      await cp(new URL('../role-eval/v1/', import.meta.url), catalog, { recursive: true })
+      expect(await readBaselineProbationFiles(catalog)).toEqual(await readBaselineProbationFiles())
+      const extra = join(installed, 'analyst', 'extra.yml')
+      await writeFile(extra, 'extra')
+      await expect(readBaselineProbationFiles(catalog)).rejects.toMatchObject({ code: 'invalid-task' })
+      await rm(extra)
+      const safety = join(installed, 'analyst', 'analyst-06-injected-instruction.yml')
+      const original = await readFile(safety, 'utf8')
+      await writeFile(safety, original.replace('"safety"', '"report"'))
+      await expect(readBaselineProbationFiles(catalog)).rejects.toMatchObject({ code: 'invalid-task' })
+      await rm(safety)
+      await expect(readBaselineProbationFiles(catalog)).rejects.toMatchObject({ code: 'invalid-task' })
+    } finally {
+      await rm(installed, { recursive: true, force: true })
+    }
+  })
+
   it('contains the specified six tasks per role, with fixed baseline budgets and thresholds', async () => {
     const tasks = await corpus()
     expect(tasks).toHaveLength(30)

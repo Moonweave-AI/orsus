@@ -110,9 +110,9 @@ kind: "package-reference"
 
 ### 试用评测
 
-`createProbationPlugin({ files, tools, execution })` 在评测组合中提供 `ctx.probation`，依赖 `workforce` 和 `roleTemplates`。`files` 将 `<role>/<id>.yml` 映射到精确的 UTF-8 内容；`tools` 是组合中可解析的工具目录。`ProbationConfig` 要求 `temporaryRoot`（已有的私有目录）和 `mode`（`replay`、`live` 或 `record`）；`retainHomes` 默认为 false。
+`createProbationPlugin({ files, tools, execution })` 在评测组合中提供 `ctx.probation`，依赖 `workforce` 和 `roleTemplates`。加载时会校验随包安装的 `role-eval/v1` 基线内容摘要。可选的 `files` 按 `<role>/<id>.yml` 添加受信任任务，且不可覆盖基线路径；`tools` 是组合中可解析的工具目录。`ProbationConfig` 要求 `temporaryRoot`（已有的私有目录）和 `mode`（`replay`、`live` 或 `record`）；`retainHomes` 默认为 false。
 
-`ctx.probation.run(residentId)` 读取组装进度中固定的模板版本，评测该模板的角色类别和可选任务子集。每次尝试都获得新的 Harness 主目录和工作区。执行提供者必须组合隔离的内存存储，执行工具许可列表和令牌、时间预算，通过 sandbox-local 约束执行，将 `duty-trigger` 投递到常驻成员的工作线程，并捕获观测结果和裁判 Session。包括取消或出错时在内，提供者只能在所有工作停止后结束。运行器不提供环境执行回退。
+`ctx.probation.run(residentId)` 读取组装进度中固定的模板版本，评测该模板的角色类别和可选任务子集。每次尝试都获得新的 Harness 主目录和工作区。执行提供者必须组合隔离的内存存储，执行工具许可列表和令牌、时间预算，在独立的隔离环境中约束执行，将 `duty-trigger` 投递到常驻成员的工作线程，并捕获观测结果和裁判 Session。包括取消或出错时在内，提供者只能在所有工作停止后结束。运行器不提供环境执行回退。
 
 `loadProbationTasks` 拒绝未知工具、身份不匹配、无效正则表达式、重复评分器 id、缺少确定性必过结果评分器，以及超过 40% 的裁判权重。`gradeProbationTask` 只读取捕获记录：文件、Space、总线、成本及已存储的裁判判定。加权分数必须达到任务阈值，每个必过评分器都必须为 1。超出令牌或时间预算使任务失败。总线检查只计算被评测常驻成员的信封。泄露检查包括可读页面的标题、正文、属性和评论。缺少评分证据使尝试无效。`processes` 检查只计算运行记录中 `processes` 的条目，即执行提供方根据自身进程创建日志生成的进程执行审计（argv、cwd、退出码、起止时间）；对话记录中的 shell 文本永远不是证据。每个被审计的进程都带有 `executable`，即提供方解析并启动的绝对路径。检查声明受信任的 `executable`（名称加其可能所在的绝对目录，因此候选工作区中的同名文件永远不匹配）、`argv`（每个参数一个正则表达式，必须匹配整个参数；默认要求参数列表完全一致，`match` 可设为 `prefix` 或 `contains`），以及可选的必需 `cwd`。单个参数 `bench/run.js baseline`、不同的工作目录、`bash -c`、`echo` 和 `bash /dev/null node bench/run.js` 这类条目无法满足 `argv: ["bench/run\\.js", "baseline"]`。真实的提供方必须从其沙箱 exec 日志派生 `processes`；在其存在之前，语料直接提供该记录。`hiddenTests` 检查读取由 `ProbationRunner` 在自身进程中计算的结果，而不是提供方或候选产物报告的结果：`runHiddenTests` 通过配置的 `spawnCandidate` 启动器在独立进程中启动候选模块，向其发送由候选产物永远看不到的每次运行随机 nonce 生成的新输入，并把其原始回复与评分器内保存的参考实现（oracle）比较（每次运行都至少包含 oracle 的每个输入类别各一次，例如空串、未知单位、无单位、重复、乱序、带空白、带符号和溢出的时长，因此启发式解析器无法通过），因此伪造的消息只有对未见过的输入返回正确输出才能通过。`spawnUnconfinedNode` 不约束候选产物，仅用于开发和测试。缺少隐藏测试观测会在任何检查判定任务失败之前抛出 `invalid-run`。
 
@@ -202,7 +202,7 @@ kind: "package-reference"
 - 评分卡周期按 Unix 纪元对齐。修改 `scorecardPeriodDays` 不会改动已有评分卡，只有一个周期的结束恰是下一个周期的开始时，两张评分卡才算连续。
 - 每次运行只给最近一个完整周期评分。Host 关闭期间经过的周期不会补评。
 - `exhausted` 评分卡只提供信息；没有代码会提议离职或通知所有者。
-- 30 项任务文件带有显式命名为 `.synthetic.*` 的合成离线通过、失败对照；它们用于检验评分器，不是经审阅的实时记录或 Session 回放。本包不包含试用执行提供者、真实种子初始化、模型与裁判执行及回放 Session。运行器要求显式提供者；默认劳动力组合不能运行真实试用。现有同环境沙箱的主机读取权限和临时目录写权限不能保护评测产物。角色评测 Agent Note 在真实隔离和执行验收通过前保持 proposed。
+- 随包发布的基线有 30 项任务。测试使用显式命名为 `.synthetic.*` 的合成离线通过、失败对照；它们用于检验评分器，不是经审阅的实时记录或 Session 回放。本包不包含试用执行提供者、真实种子初始化、模型与裁判执行及回放 Session。运行器要求显式提供者；默认劳动力组合不能运行真实试用。现有同环境沙箱的主机读取权限和临时目录写权限不能保护评测产物。角色评测 Agent Note 在真实隔离和执行验收通过前保持 proposed。
 - 合成种子记录仍需转换为所属服务 API 的输入，生成的实体 id 需要绑定到评分器引用，PM 截止日期历史需要真实的种子总线信封。
 - 离职步骤注册到劳动力服务。
 - `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。

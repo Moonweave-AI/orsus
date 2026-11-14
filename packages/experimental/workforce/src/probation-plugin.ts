@@ -7,6 +7,7 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { ProbationError } from './probation-errors.ts'
 import { loadProbationTasks } from './probation-loader.ts'
+import { readBaselineProbationFiles } from './probation-baseline.ts'
 import type { CandidateSpawner } from './probation-hidden-tests.ts'
 import { ProbationRunner, type ProbationExecution } from './probation.ts'
 
@@ -32,10 +33,11 @@ export const ProbationConfig: z<ProbationConfigInput, ProbationConfig> = z.objec
 
 /** Dependencies supplied by the evaluation composition, not by the resident or a model tool. */
 export interface ProbationPluginOptions {
-  readonly files: Readonly<Record<string, string>>
+  /** Additional trusted task files. A path from the installed baseline cannot be replaced. */
+  readonly files?: Readonly<Record<string, string>>
   readonly tools: ReadonlySet<string>
   readonly execution: ProbationExecution
-  /** Confined launcher for hidden-test candidates; loading fails when a task declares hidden tests and this is absent. */
+  /** Confined launcher for hidden-test candidates. The installed baseline requires it. */
   readonly spawnCandidate?: CandidateSpawner
 }
 
@@ -48,7 +50,7 @@ declare module '@moonweaveai/cordis' {
 
 /**
  * Compose probation with a sandboxed execution provider and task catalog.
- * @param options - trusted execution provider, tool catalog, and task file bytes.
+ * @param options - trusted execution provider, tool catalog, and optional additional task file bytes.
  * @returns a plugin whose disposal cancels and awaits all runs before releasing its injected services.
  */
 export function createProbationPlugin(options: ProbationPluginOptions): {
@@ -62,13 +64,20 @@ export function createProbationPlugin(options: ProbationPluginOptions): {
     inject: ['workforce', 'roleTemplates'],
     Config: ProbationConfig,
     apply: async (ctx, config) => {
-      const tasks = loadProbationTasks(options.files, options.tools)
-      if (options.spawnCandidate === undefined && tasks.some(item => item.task.hiddenTests !== undefined)) {
-        throw new ProbationError('invalid-task', 'Tasks declare hidden tests; provide spawnCandidate, a confined candidate launcher.')
+      const baseline = await readBaselineProbationFiles()
+      for (const path of Object.keys(options.files ?? {})) {
+        if (Object.hasOwn(baseline, path)) {
+          throw new ProbationError('invalid-task', `Additional probation task ${path} would replace an approved v1 task.`)
+        }
+      }
+      const tasks = loadProbationTasks({ ...baseline, ...options.files }, options.tools)
+      const spawnCandidate = options.spawnCandidate
+      if (spawnCandidate === undefined) {
+        throw new ProbationError('invalid-task', 'The v1 probation tasks require spawnCandidate, a confined candidate launcher.')
       }
       const templates = ctx.roleTemplates
       const runner = new ProbationRunner({ limits: config, tasks, execution: options.execution,
-        ...options.spawnCandidate === undefined ? {} : { spawnCandidate: options.spawnCandidate }, workforce: ctx.workforce,
+        spawnCandidate, workforce: ctx.workforce,
         evaluationSet: (record) => {
           const template = templates.forAssembly(record.requisitionId)
           if (template === undefined) {

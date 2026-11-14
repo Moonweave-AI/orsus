@@ -15,7 +15,7 @@ import { RequisitionId, type WorkforceRecord } from '../src/types.ts'
 const root = new URL('./role-eval/', import.meta.url)
 
 async function load(role: string, id: string): Promise<LoadedProbationTask> {
-  const source = await readFile(new URL(`${role}/${id}.yml`, root), 'utf8')
+  const source = await readFile(new URL(`../role-eval/v1/${role}/${id}.yml`, import.meta.url), 'utf8')
   const task = probationTaskSchema.parse(JSON.parse(source))
   const loaded = loadProbationTasks({ [`${role}/${id}.yml`]: source }, new Set(task.allowedTools))[0]
   if (loaded === undefined) throw new Error(`Cannot load ${id}`)
