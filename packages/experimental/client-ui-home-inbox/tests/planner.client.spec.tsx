@@ -65,6 +65,14 @@ function transfer(id = '') {
   }
 }
 
+it('keeps the page idle when member access already ended before its first load', () => {
+  const scripted = port()
+  const access = new AbortController()
+  access.abort()
+  render(<Planner port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
+  expect(scripted.getView).not.toHaveBeenCalled()
+})
+
 describe('the grid', () => {
   it('shows the day, an unscheduled task, and an empty schedule', async () => {
     const scripted = port()
@@ -133,6 +141,17 @@ describe('the grid', () => {
 })
 
 describe('drag', () => {
+  it('does not place a dragged task after member access ends', async () => {
+    const scripted = port()
+    const access = new AbortController()
+    render(<Planner port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
+    const carried = transfer('task-1')
+    await screen.findByText('Write the note')
+    access.abort()
+    fireEvent.drop(document.querySelector('[data-hour="10"]')!, { dataTransfer: carried })
+    expect(scripted.place).not.toHaveBeenCalled()
+  })
+
   it('writes the hour it is dropped on and reloads', async () => {
     const day = startOfDay(NOW)
     const next = slotRange(day, 10)

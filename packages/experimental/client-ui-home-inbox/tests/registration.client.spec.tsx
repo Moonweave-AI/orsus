@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { apply as mountClient, inject as clientInject } from '../src/client/index.ts'
 import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
 import { en } from '../src/home/locales.ts'
@@ -15,6 +16,7 @@ import { PlannerIcon } from '../src/planner/PlannerIcon.tsx'
 import { en as plannerEn } from '../src/planner/locales.ts'
 import { PANEL_ID as PLANNER_PANEL } from '../src/planner/mount.ts'
 import { port } from './support.client.ts'
+import generated from './remote-contribution.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -23,7 +25,7 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup() {
+async function setup(withEntrypoint = false) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
@@ -60,11 +62,27 @@ async function setup() {
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
   })
-  const handle = await runtime.mount({ inject: [...inject], apply })
+  if (withEntrypoint) {
+    vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
+      expect(runtime.slots.entries('main')).toHaveLength(0)
+      return async () => {}
+    })
+  }
+  const handle = withEntrypoint
+    ? await runtime.mount({ inject: clientInject, apply: mountClient })
+    : await runtime.mount({ inject: [...inject], apply })
   return { runtime, handle, scripted, setMemberAccess }
 }
 
 describe('home browser plugin', () => {
+  it('mounts the generated contribution before registering the three Web panels', async () => {
+    const { runtime, handle } = await setup(true)
+    expect(runtime.remote.$mount).toHaveBeenCalledExactlyOnceWith(generated)
+    expect(runtime.slots.entries('main')).toHaveLength(3)
+    await handle.dispose()
+    expect(runtime.slots.entries('main')).toHaveLength(0)
+  })
+
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual(['slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'remote.inbox', 'remote.planner'])

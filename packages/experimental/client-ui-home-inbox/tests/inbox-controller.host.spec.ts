@@ -294,6 +294,19 @@ describe('decide', () => {
     expect(stored.get('a1')?.state).toBe('open')
   })
 
+  it('refuses a queued decision when the request aborts before storage admission', async () => {
+    const queued = Promise.withResolvers<undefined>()
+    const { controller, audit, stored, decide } = fixture({ queuedDecision: queued.promise, items: [item('a1')] })
+    const request = new AbortController()
+    const pending = controller.decide({ ids: ['a1'], decision: 'approved' }, request.signal)
+    expect(decide).toHaveBeenCalledTimes(1)
+    request.abort()
+    queued.resolve(undefined)
+    await expect(pending).resolves.toEqual({ settled: [], failed: [{ id: 'a1', code: 'not-found' }] })
+    expect(audit('a1')).toEqual([])
+    expect(stored.get('a1')?.state).toBe('open')
+  })
+
   it('reports invalid or closed decisions for the caller’s own Inbox item', async () => {
     const invalid = fixture({ items: [item('note', { kind: 'brief' })] })
     const invalidReport = await invalid.controller.decide({ ids: ['note'], decision: 'approved' }, signal())
