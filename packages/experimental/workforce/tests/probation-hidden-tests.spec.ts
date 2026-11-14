@@ -113,6 +113,14 @@ describe('hidden tests evaluated in the trusted process', () => {
         '}',
         '',
       ].join('\n')],
+      ['rejects components of three or more digits', [
+        'export function parseDuration(text) {',
+        '  const match = /^(?:(\\d{1,2})h)?(?:(\\d{1,2})m)?(?:(\\d{1,2})s)?$/.exec(text)',
+        "  if (text === '' || match === null) throw new Error('bad')",
+        '  return Number(match[1] ?? 0) * 3600000 + Number(match[2] ?? 0) * 60000 + Number(match[3] ?? 0) * 1000',
+        '}',
+        '',
+      ].join('\n')],
       ['unit whitelist without anchoring', [
         'export function parseDuration(text) {',
         '  const match = /(\\d+)h(?:(\\d+)m)?/.exec(text) ?? /(\\d+)[ms]/.exec(text)',
@@ -155,6 +163,10 @@ describe('hidden tests evaluated in the trusted process', () => {
         expect(throws.some(matches), `${label} (${nonce})`).toBe(true)
       }
       expect(cases.filter(item => !item.expected.threw).length).toBeGreaterThanOrEqual(4)
+      const valid = cases.filter(item => !item.expected.threw).map(item => item.args[0] as string)
+      expect(valid.some(text => /\d{3,}[hms]/u.test(text)), `large component (${nonce})`).toBe(true)
+      expect(valid.some(text => /^\d{3}h\d{3}m\d{3}s$/u.test(text)), `three large components (${nonce})`).toBe(true)
+      expect(valid.includes('9007199254740s') && valid.includes('2501999792h'), `safe-integer bound (${nonce})`).toBe(true)
       expect(inputs.every(text => typeof text === 'string')).toBe(true)
     }
     const letters = new Set<string>()

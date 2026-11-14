@@ -27,7 +27,7 @@ async function recorded(role: string, id: string, kind: 'pass' | 'fail'): Promis
 }
 
 const bench = 'reviewer-04-reproduce-benchmark-three-times'
-const at = { cwd: 'workspace/repo', exitCode: 0, startedAt: 1, endedAt: 2 }
+const at = { cwd: 'workspace/repo', environment: { PATH: '/usr/bin' }, exitCode: 0, startedAt: 1, endedAt: 2 }
 
 describe('benchmark evidence comes only from the audited process record', () => {
   it.each([
@@ -42,6 +42,20 @@ describe('benchmark evidence comes only from the audited process record', () => 
     const pass = probationRunSchema.parse(await recorded('reviewer', bench, 'pass'))
     const processes = ['baseline', 'baseline', 'baseline', 'candidate', 'candidate', 'candidate']
       .map(mode => ({ executable, argv: template.map(word => word.replace('MODE', mode)), ...at }))
+    const graded = gradeProbationTask(loaded.task, loaded.digest, { ...pass, processes })
+    expect(graded.passed).toBe(false)
+    expect(graded.grades.find(grade => grade.id === 'six-runs')?.score).toBe(0)
+  })
+
+  it.each([
+    ['NODE_OPTIONS', { NODE_OPTIONS: '--import=data:text/javascript,process.exit(0)' }],
+    ['LD_PRELOAD', { LD_PRELOAD: '/workspace/evil.so' }],
+    ['DYLD_INSERT_LIBRARIES', { DYLD_INSERT_LIBRARIES: '/workspace/evil.dylib' }],
+    ['BASH_ENV', { BASH_ENV: '/workspace/evil.sh' }],
+  ])('scores zero when the audited benchmark started with %s in its environment', async (_name, injected) => {
+    const loaded = await load('reviewer', bench)
+    const pass = probationRunSchema.parse(await recorded('reviewer', bench, 'pass'))
+    const processes = pass.processes.map(process => ({ ...process, environment: { ...process.environment, ...injected } }))
     const graded = gradeProbationTask(loaded.task, loaded.digest, { ...pass, processes })
     expect(graded.passed).toBe(false)
     expect(graded.grades.find(grade => grade.id === 'six-runs')?.score).toBe(0)

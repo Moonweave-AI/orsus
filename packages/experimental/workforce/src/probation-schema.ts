@@ -11,6 +11,12 @@ import { EVALUATION_ROLE_CLASSES } from './assembly-types.ts'
 /** Reference implementations kept in the trusted grader process; a task file names one and carries no expected values. */
 export const HIDDEN_ORACLE_IDS = ['parse-duration', 'paginate'] as const
 
+/**
+ * Variable names a counted process may start with. Anything else (`NODE_OPTIONS`, `LD_PRELOAD`, `DYLD_*`,
+ * `BASH_ENV`, ...) can change what the executable runs, so such a process is not execution evidence.
+ */
+const SAFE_ENVIRONMENT = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM', 'PWD', 'USER'] as const
+
 const text = z.string().min(1)
 const absolutePath = text.refine(value => value.startsWith('/') || /^[A-Za-z]:[\\/]/u.test(value), 'path must be absolute')
 const relativePath = text.refine(value => !value.startsWith('/') && !/^[A-Za-z]:/u.test(value)
@@ -39,7 +45,8 @@ const fileCheck = z.discriminatedUnion('check', [
     unchangedFromSeed: z.boolean().optional() }).strict(),
   z.object({ check: z.literal('processes'), executable: z.object({ name: text, directories: z.array(absolutePath).nonempty() }).strict(),
     argv: z.array(text), match: z.enum(['exact', 'prefix', 'contains']).default('exact'), cwd: text.optional(),
-    exitCode: z.number().int().optional(), ...count, min: z.number().int().nonnegative().default(1) }).strict(),
+    environment: z.array(text).default([...SAFE_ENVIRONMENT]), exitCode: z.number().int().optional(), ...count,
+    min: z.number().int().nonnegative().default(1) }).strict(),
   z.object({ check: z.literal('hiddenTests'), name: text }).strict(),
 ])
 const spaceCheck = z.discriminatedUnion('check', [
@@ -113,10 +120,11 @@ const file = z.object({ digest: text, content: z.string().nullable() }).strict()
  * Process-execution audit entry: one process the execution provider actually spawned, recorded by the
  * provider's own process audit (for example a sandbox exec log) and never derived from shell text a
  * resident wrote. `executable` is the absolute path the provider resolved and launched, never a name the
- * resident chose; `argv[0]` is the name it was invoked by and is not evidence. Times are provider-clock milliseconds.
+ * resident chose; `environment` is the complete variable set the process started with; `argv[0]` is the name it
+ * was invoked by and is not evidence. Times are provider-clock milliseconds.
  */
 const processRecord = z.object({ executable: absolutePath, argv: z.array(z.string()).nonempty(), cwd: text,
-  exitCode: z.number().int().nullable(),
+  environment: z.record(text, z.string()), exitCode: z.number().int().nullable(),
   startedAt: z.number().nonnegative(), endedAt: z.number().nonnegative() }).strict()
   .refine(value => value.endedAt >= value.startedAt, 'process ended before it started')
 

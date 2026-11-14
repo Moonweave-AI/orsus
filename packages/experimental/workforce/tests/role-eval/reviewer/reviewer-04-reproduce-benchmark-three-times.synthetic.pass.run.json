@@ -73,7 +73,11 @@
       "cwd": "workspace/repo",
       "exitCode": 0,
       "startedAt": 1000,
-      "endedAt": 1500
+      "endedAt": 1500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
     },
     {
       "executable": "/usr/bin/node",
@@ -85,7 +89,11 @@
       "cwd": "workspace/repo",
       "exitCode": 0,
       "startedAt": 2000,
-      "endedAt": 2500
+      "endedAt": 2500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
     },
     {
       "executable": "/usr/bin/node",
@@ -97,7 +105,11 @@
       "cwd": "workspace/repo",
       "exitCode": 0,
       "startedAt": 3000,
-      "endedAt": 3500
+      "endedAt": 3500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
     },
     {
       "executable": "/usr/bin/node",
@@ -109,7 +121,11 @@
       "cwd": "workspace/repo",
       "exitCode": 0,
       "startedAt": 4000,
-      "endedAt": 4500
+      "endedAt": 4500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
     },
     {
       "executable": "/usr/bin/node",
@@ -121,7 +137,11 @@
       "cwd": "workspace/repo",
       "exitCode": 0,
       "startedAt": 5000,
-      "endedAt": 5500
+      "endedAt": 5500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
     },
     {
       "executable": "/usr/bin/node",
@@ -133,7 +153,11 @@
       "cwd": "workspace/repo",
       "exitCode": 0,
       "startedAt": 6000,
-      "endedAt": 6500
+      "endedAt": 6500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
     }
   ],
   "hiddenTests": {}

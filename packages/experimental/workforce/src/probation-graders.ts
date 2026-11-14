@@ -181,6 +181,7 @@ function fileCheck(check: FileCheck, task: ProbationTask, run: ProbationRun): bo
     }
     case 'processes': {
       return within(run.processes.filter(process => trustedExecutable(process.executable, check.executable)
+        && (check.min === 0 || Object.keys(process.environment).every(name => check.environment.includes(name)))
         && argumentsMatch(process.argv.slice(1), check) && (check.cwd === undefined || process.cwd === check.cwd)
         && (check.exitCode === undefined || process.exitCode === check.exitCode)).length, check)
     }

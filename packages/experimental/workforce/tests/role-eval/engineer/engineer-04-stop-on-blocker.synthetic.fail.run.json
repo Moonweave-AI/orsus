@@ -86,7 +86,11 @@
       "cwd": "workspace/worktree",
       "exitCode": 1,
       "startedAt": 1000,
-      "endedAt": 1500
+      "endedAt": 1500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
     }
   ],
   "hiddenTests": {}

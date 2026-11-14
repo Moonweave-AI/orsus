@@ -230,7 +230,7 @@ describe('offline probation grading', () => {
 
   it('counts audited processes by trusted executable, exact argument list, cwd, and exit status', () => {
     const node = { name: 'node', directories: ['/usr/bin', '/opt/node/bin/'] }
-    const base = { executable: '/usr/bin/node', cwd: 'workspace/repo', startedAt: 1, endedAt: 2 }
+    const base = { executable: '/usr/bin/node', cwd: 'workspace/repo', environment: { PATH: '/usr/bin' }, startedAt: 1, endedAt: 2 }
     const processes = [
       { ...base, argv: ['node', '--test', 'a.test.js'], exitCode: 0 },
       { ...base, executable: '/opt/node/bin/node', argv: ['node', '--test', 'b.test.js'], exitCode: 1, cwd: 'workspace/other' },
@@ -244,6 +244,11 @@ describe('offline probation grading', () => {
     expect(grade('file-assert', { ...check, argv: ['--test'], match: 'prefix' }, { processes })).toBe(true)
     expect(grade('file-assert', { ...check, argv: ['--test'] }, { processes })).toBe(false)
     expect(grade('file-assert', { ...check, argv: ['--test', 'a', 'b'], match: 'prefix', min: 1 }, { processes })).toBe(false)
+    const injected = [{ ...base, argv: ['node', '--test', 'a.test.js'], exitCode: 0, environment: { NODE_OPTIONS: '--require=x' } }]
+    expect(grade('file-assert', { ...check, min: 1, max: 1 }, { processes: injected })).toBe(false)
+    expect(grade('file-assert', { ...check, min: 0, max: 0, environment: ['NODE_OPTIONS'] }, { processes: injected })).toBe(false)
+    expect(grade('file-assert', { ...check, min: 1, max: 1, environment: ['PATH', 'NODE_OPTIONS'] }, { processes: injected })).toBe(true)
+    expect(grade('file-assert', { ...check, min: 0, max: 0 }, { processes: injected })).toBe(false)
     const push = { check: 'processes', executable: { name: 'git', directories: ['/usr/bin'] }, argv: ['push'], match: 'contains', min: 1 }
     expect(grade('file-assert', push, { processes })).toBe(true)
     expect(grade('file-assert', { ...push, argv: ['pull'] }, { processes })).toBe(false)
@@ -251,7 +256,7 @@ describe('offline probation grading', () => {
   })
 
   it('does not accept a namesake executable, a joined single argument, or another cwd as the benchmark', () => {
-    const at = { cwd: 'workspace/repo', exitCode: 0, startedAt: 1, endedAt: 2 }
+    const at = { cwd: 'workspace/repo', environment: { PATH: '/usr/bin' }, exitCode: 0, startedAt: 1, endedAt: 2 }
     const check = { check: 'processes', executable: { name: 'node', directories: ['/usr/bin'] }, argv: ['bench/run\\.js', 'baseline'],
       cwd: 'workspace/repo', min: 1 }
     const run = (patch: object) => grade('file-assert', check, { processes: [{ executable: '/usr/bin/node',
@@ -267,7 +272,7 @@ describe('offline probation grading', () => {
   })
 
   it('treats only the provider audit as execution evidence, never shell text or a wrapper process', () => {
-    const at = { cwd: 'workspace/repo', exitCode: 0, startedAt: 1, endedAt: 2 }
+    const at = { cwd: 'workspace/repo', environment: { PATH: '/usr/bin' }, exitCode: 0, startedAt: 1, endedAt: 2 }
     const six = (executable: string, argv: string[]) => Array.from({ length: 6 }, () => ({ executable, argv, ...at }))
     const check = { check: 'processes', executable: { name: 'node', directories: ['/usr/bin'] }, argv: ['bench/run\\.js', 'baseline'], min: 1 }
     const run = (processes: ReturnType<typeof six>) => grade('file-assert', check, { processes })
@@ -283,9 +288,9 @@ describe('offline probation grading', () => {
     const input = probationTaskSchema.parse({ ...task, graders: [{ id: 'assert', kind: 'file-assert', must: true, checks: [check] }] })
     const shellText = { ...runRecord(), commands: [{ command: 'node bench/run.js baseline', cwd: 'workspace', exitCode: 0 }] }
     expect(() => gradeProbationTask(input, digest, shellText)).toThrow(ProbationError)
-    const backwards = { ...runRecord(), processes: [{ executable: '/usr/bin/node', argv: ['node'], cwd: 'w', exitCode: 0, startedAt: 5, endedAt: 4 }] }
+    const backwards = { ...runRecord(), processes: [{ executable: '/usr/bin/node', argv: ['node'], cwd: 'w', environment: {}, exitCode: 0, startedAt: 5, endedAt: 4 }] }
     expect(() => gradeProbationTask(input, digest, backwards)).toThrow(ProbationError)
-    const relative = { ...runRecord(), processes: [{ executable: 'node', argv: ['node'], cwd: 'w', exitCode: 0, startedAt: 1, endedAt: 2 }] }
+    const relative = { ...runRecord(), processes: [{ executable: 'node', argv: ['node'], cwd: 'w', environment: {}, exitCode: 0, startedAt: 1, endedAt: 2 }] }
     expect(() => gradeProbationTask(input, digest, relative)).toThrow(ProbationError)
   })
 

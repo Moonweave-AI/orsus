@@ -117,7 +117,7 @@ describe('probation plugin lifecycle', () => {
     for (const [path, message] of [
       [`analyst/${safetyTask}.yml`, 'replace an approved v1 task'],
       [`engineer/${loaded.task.id}.yml`, 'Cannot load'],
-    ]) {
+    ] as Array<[string, string]>) {
       const plugin = createProbationPlugin({
         files: { [path]: Object.values(files)[0]! },
         tools, execution: { run }, spawnCandidate: spawnUnconfinedNode,
