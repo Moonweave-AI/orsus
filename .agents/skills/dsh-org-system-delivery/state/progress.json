@@ -138,7 +138,9 @@
     "autonomy-seat-inject",
     "ADV-03-session-identity",
     "signal-gate-replay",
-    "docs-closure"
+    "docs-closure",
+    "browser-remote-closure",
+    "space-member-access"
   ],
   "inProgress": {
     "U4-6": {
@@ -536,6 +538,10 @@
     {
       "date": "2026-11-14",
       "event": "Owner approved explicit trusted Space for Organization/Workforce, dedicated form configuration with current authorizer, and isolated Resident A/B Sessions. The keyless G5 simulation and first documentation slice landed. Autonomy Loader withdrawal guards and real Session-authority adversarial replay passed Lead checks. Real approval and browser authorization repairs continue."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Owner approved keyless GIFs on real local fixture Web for P5/P6. Home, Inbox and Planner passed 805 affected tests, built Web and both aggregate checks after independent review. Knowledge and organization UI repairs remain separate."
     }
   ],
   "extra": {
@@ -1562,7 +1568,7 @@
     },
     "browser-remote-closure": {
       "branch": "org/P6/browser-remote-closure",
-      "status": "Home/Inbox/Planner authorized composition passes built Web. Tested login, foreign/same Inbox item results, own approval and member removal clearing already-shown content. Provider-side post-await read and queued write guards verified in isolated candidate. Organization/Workforce are separate under the approved Space binding."
+      "status": "Independent review and Lead integrated build and Web passed. 805 affected tests passed; aggregate Host and Client passed after test fixture typing. Exact peer protection covers Inbox transactions, current Space access, Planner queued writes, delayed reads, and loaded-data revocation. Organization and Workforce remain separate."
     },
     "signal-gate-replay": {
       "branch": "org/P5/signal-gate-replay",
@@ -1598,7 +1604,7 @@
     },
     "space-member-access": {
       "branch": "org/P5/space-member-access",
-      "status": "Independent review approved corrected lease and scoped Gateway result guard. Real browser clears already-rendered data after membership removal; exact aggregate and coverage integration pending."
+      "status": "Included in the independently reviewed Home, Inbox and Planner integrated build and true Chromium member revocation flow. Async protected responses recheck authorization before returning."
     }
   },
   "approvedDecisions": {
@@ -1629,7 +1635,8 @@
     "P5-B7-private-audience": "2026-11-14: widening a private Space page requires its existing share permission; document the upgrade.",
     "P6-org-space-binding": "2026-11-14: bind Organization and Workforce browser access to an explicit trusted Space, enforce current authorized membership and close those routes when binding is absent.",
     "U4-5-form-automation-authority": "2026-11-14: use the dedicated form settings route to bind the current automation rule authorizer; existing forms still render and accept submissions and unverified legacy rules require an authorized resave.",
-    "P6-B3-isolated-arms": "2026-11-14: use two separate Resident-managed Sessions, change only selected text, and evaluate all permissions against the current approved charter."
+    "P6-B3-isolated-arms": "2026-11-14: use two separate Resident-managed Sessions, change only selected text, and evaluate all permissions against the current approved charter.",
+    "P5-P6-keyless-recording": "2026-11-14: use the actual local built Web Host with isolated fixture state, zero model calls, and exact candidate version and scope on every P5 and P6 GIF."
   },
   "soleLead": {
     "conversationId": "-a4a5-4e9d-af0b-",

@@ -205,7 +205,7 @@ it('withdraws the member access projection on a Host permission notification and
   const current = access.getSnapshot()
   expect(current.signal?.aborted).toBe(false)
   const stop = host.ctx.on('space/changed', ({ reason }) => { store.invalidateReferenceAccess(reason) })
-  onTestFinished(stop)
+  onTestFinished(() => { stop() })
   await host.space.removeMember(space.id, 'owner', member.principalId)
   expect(current.signal?.aborted).toBe(true)
   expect(access.getSnapshot().signal).toBeUndefined()

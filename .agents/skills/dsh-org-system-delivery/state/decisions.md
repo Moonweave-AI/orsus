@@ -117,3 +117,7 @@ The owner ruled that the checks blocked by money or real time (the 14-day trial 
 - Organization and Workforce browser routes require an explicit trusted Space and current verified permissions. Leave them closed when the Space is unspecified.
 - U4-5 form settings bind the current rule authorizer through a dedicated entry point. Existing forms accept submissions, and previously unverified rule selections need authorized resave before execution.
 - P6-B3 gives each arm a separate, Resident-managed Session. Assigned trials replace only the selected text. Ordinary requests and all authorization use the current approved charter.
+
+### Owner answer on 2026-11-14: zero-model P5 and P6 recordings
+
+Record from the actual local built Web Host with isolated fixture data and zero model calls. Identify the exact candidate version and demonstrated operations beside each GIF.
