@@ -46,6 +46,9 @@ export type ScorecardMetric = (typeof SCORECARD_METRICS)[number]
 /** Metrics whose reading is a fraction from 0 to 1. */
 export const RATE_METRICS: readonly ScorecardMetric[] = ['firstPassAcceptance', 'deadlineAdherence', 'usefulProactive', 'peerFeedback']
 
+/** Count metrics whose `sample` of 0 is a real reading of 0 rather than missing data. */
+export const ZERO_SAMPLE_METRICS: readonly ScorecardMetric[] = ['safetyEvents', 'utilization']
+
 /** The half-open time range a card measures. */
 export interface ScorecardWindow {
   /** Epoch milliseconds, inclusive. */
@@ -58,7 +61,10 @@ export interface ScorecardWindow {
 export interface MetricReading {
   /** The metric value in the unit of {@link ScorecardMetric}. Never negative; a rate is from 0 to 1. */
   readonly value: number
-  /** Whole observations behind the value, such as tasks or items. `0` means the window holds no data. */
+  /**
+   * Whole observations behind the value, such as tasks or items. `0` means the window holds no data, except for
+   * safety events and utilization, where it reads as the value 0.
+   */
   readonly sample: number
 }
 
@@ -68,7 +74,8 @@ export interface MetricSource {
    * Measure one resident over a window.
    * @param residentId - the resident.
    * @param window - the review period.
-   * @returns the reading; a count metric with no events returns `sample` of at least 1.
+   * @returns the reading. A ratio over no observations returns `sample` 0 and counts as no data; safety events and
+   * utilization with `sample` 0 count as the value 0.
    */
   read(residentId: ResidentId, window: ScorecardWindow): Promise<MetricReading>
 }
@@ -76,7 +83,7 @@ export interface MetricSource {
 /** The verdict of one metric on a card. */
 export const METRIC_STATUSES = ['met', 'missed', 'no-data', 'no-source'] as const
 
-/** `no-data` means the source saw nothing in the window; `no-source` means none is registered. Neither counts as a miss. */
+/** `no-data` means a ratio had no observations in the window; `no-source` means none is registered. Neither counts as a miss. */
 export type MetricStatus = (typeof METRIC_STATUSES)[number]
 
 /** One metric on a card, with the limit it was judged against. */

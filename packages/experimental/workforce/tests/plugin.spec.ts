@@ -71,8 +71,10 @@ describe('workforce plugin', () => {
       ownerPrincipal: 'owner', dormancyRetentionDays: 45, temporaryMaxDays: 14, temporaryMaxDailyCostUsd: 5,
       probationPassRate: 0.75, maxHiresPerWeek: 2, maxHeadcountPerCircle: 12, overloadThreadsPerMember: 4,
       overloadDays: 3, gapScanMinutes: 15, scorecardPeriodDays: 14, scorecardCheckMinutes: 60, scorecardMinMissedMetrics: 2,
-      scorecardImprovementPeriods: 2, scorecardMinFirstPassAcceptance: 0.6, scorecardMaxCostPerAcceptedTaskUsd: 5,
-      scorecardMinDeadlineAdherence: 0.7, scorecardMinUsefulProactiveRate: 0.6, scorecardMinPeerFeedback: 0.5,
+      scorecardImprovementPeriods: 2,
+      scorecardSourceTimeoutSeconds: 30, scorecardMinFirstPassAcceptance: 0.6,
+      scorecardMaxCostPerAcceptedTaskUsd: 5, scorecardMinDeadlineAdherence: 0.7,
+      scorecardMinUsefulProactiveRate: 0.6, scorecardMinPeerFeedback: 0.5,
       scorecardMaxSafetyEvents: 0, scorecardMinWeeklyActivations: 1,
     })
   })
@@ -85,6 +87,7 @@ describe('workforce plugin', () => {
     ['a fractional retention', { ownerPrincipal: 'o', dormancyRetentionDays: 1.5 }],
     ['a scorecard rate above 1', { ownerPrincipal: 'o', scorecardMinPeerFeedback: 1.5 }],
     ['more missed metrics than metrics', { ownerPrincipal: 'o', scorecardMinMissedMetrics: 8 }],
+    ['a source timeout above a day', { ownerPrincipal: 'o', scorecardSourceTimeoutSeconds: 86_401 }],
     ['a zero scorecard period', { ownerPrincipal: 'o', scorecardPeriodDays: 0 }],
   ])('rejects %s at load', (_name, input) => {
     expect(() => Config(input as never)).toThrow()

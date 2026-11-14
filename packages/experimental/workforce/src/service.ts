@@ -54,6 +54,8 @@ export interface WorkforceLimits {
   readonly overloadDays: number
   /** Minutes between capability-gap scans when a gap source is present. */
   readonly gapScanMinutes: number
+  /** Below-target review periods an improvement lasts before `failed-improvement` offboarding is due. */
+  readonly scorecardImprovementPeriods: number
 }
 
 /** A task call without bids, as the task market reports it. */
@@ -657,9 +659,10 @@ export class WorkforceProvider implements WorkforceService {
       }
       case 'failed-improvement': {
         const startSeq = record.history.reduce((seq, entry) => entry.kind === 'transition' ? entry.seq : seq, 0)
-        if (record.state !== 'improvement' || !record.history.some(entry => entry.kind === 'review'
-          && entry.outcome === 'below' && entry.seq > startSeq)) {
-          throw new OffboardingNotDue('the resident needs a below-target review in the current improvement period')
+        const below = record.history.filter(entry => entry.kind === 'review' && entry.outcome === 'below' && entry.seq > startSeq).length
+        const needed = this.options.limits.scorecardImprovementPeriods
+        if (record.state !== 'improvement' || below < needed) {
+          throw new OffboardingNotDue(`the resident needs ${String(needed)} below-target reviews in the current improvement period`)
         }
         return
       }

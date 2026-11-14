@@ -75,8 +75,10 @@ export interface Config {
   scorecardCheckMinutes: number
   /** Missed metrics, of seven, that make a scorecard below target. */
   scorecardMinMissedMetrics: number
-  /** Review periods an improvement lasts before failed-improvement offboarding is due. */
+  /** Below-target review periods an improvement lasts before failed-improvement offboarding is due. */
   scorecardImprovementPeriods: number
+  /** Seconds a metric source may take to read one resident before that resident fails. */
+  scorecardSourceTimeoutSeconds: number
   /** Lowest first-pass acceptance rate, from 0 to 1. */
   scorecardMinFirstPassAcceptance: number
   /** Highest cost per accepted task, in US dollars. */
@@ -112,6 +114,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   scorecardCheckMinutes: z.number().step(1).min(1).max(10_080).default(60),
   scorecardMinMissedMetrics: z.number().step(1).min(1).max(7).default(2),
   scorecardImprovementPeriods: z.number().step(1).min(1).default(2),
+  scorecardSourceTimeoutSeconds: z.number().step(1).min(1).max(86_400).default(30),
   scorecardMinFirstPassAcceptance: z.number().min(0).max(1).default(0.6),
   scorecardMaxCostPerAcceptedTaskUsd: z.number().min(0.01).default(5),
   scorecardMinDeadlineAdherence: z.number().min(0).max(1).default(0.7),
@@ -216,6 +219,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
       checkMinutes: config.scorecardCheckMinutes,
       minMissedMetrics: config.scorecardMinMissedMetrics,
       improvementPeriods: config.scorecardImprovementPeriods,
+      sourceTimeoutSeconds: config.scorecardSourceTimeoutSeconds,
       minFirstPassAcceptance: config.scorecardMinFirstPassAcceptance,
       maxCostPerAcceptedTaskUsd: config.scorecardMaxCostPerAcceptedTaskUsd,
       minDeadlineAdherence: config.scorecardMinDeadlineAdherence,

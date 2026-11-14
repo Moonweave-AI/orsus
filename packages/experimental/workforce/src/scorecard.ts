@@ -10,7 +10,7 @@ import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { ScorecardReadingInvalid, ScorecardSourceConflict, ScorecardSourceFailed } from './scorecard-errors.ts'
 import type { scorecardDomainSpec } from './scorecard-schema.ts'
 import {
-  RATE_METRICS, SCORECARD_METRICS, scorecardId,
+  RATE_METRICS, SCORECARD_METRICS, ZERO_SAMPLE_METRICS, scorecardId,
 } from './scorecard-types.ts'
 import type {
   ImprovementEffect, MetricDirection, MetricReading, MetricResult, MetricSource, Scorecard, ScorecardId, ScorecardListener,
@@ -31,6 +31,8 @@ export interface ScorecardLimits {
   readonly minMissedMetrics: number
   /** Review periods an improvement lasts. */
   readonly improvementPeriods: number
+  /** Seconds a metric source may take to read one resident. */
+  readonly sourceTimeoutSeconds: number
   /** Lowest first-pass acceptance rate. */
   readonly minFirstPassAcceptance: number
   /** Highest cost per accepted task, in US dollars. */
@@ -89,6 +91,10 @@ function assertLimits(limits: ScorecardLimits): void {
     throw new WorkforceInvalid(`scorecardMinMissedMetrics must be at most ${String(SCORECARD_METRICS.length)}`)
   }
   whole('scorecardImprovementPeriods', limits.improvementPeriods, 1)
+  whole('scorecardSourceTimeoutSeconds', limits.sourceTimeoutSeconds, 1)
+  if (limits.sourceTimeoutSeconds * 1000 > MAX_CLOCK_DELAY_MS) {
+    throw new WorkforceInvalid(`scorecardSourceTimeoutSeconds must be at most ${String(Math.floor(MAX_CLOCK_DELAY_MS / 1000))}`)
+  }
   whole('scorecardMaxSafetyEvents', limits.maxSafetyEvents, 0)
   rate('scorecardMinFirstPassAcceptance', limits.minFirstPassAcceptance)
   rate('scorecardMinDeadlineAdherence', limits.minDeadlineAdherence)
@@ -117,6 +123,11 @@ export class ScorecardProvider implements ScorecardService {
   private readonly timer: TimerHandle
   private tail: Promise<unknown> = Promise.resolve()
   private closed = false
+  private routineActive = false
+  private readonly closedError = new WorkforceClosed()
+  /** Rejects with {@link closedError} when the provider closes, so an in-flight source read stops waiting. */
+  private readonly aborted: Promise<never>
+  private abort!: () => void
 
   /**
    * @param domain - open `scorecard` domain on an atomic backend, owned by the caller.
@@ -128,18 +139,20 @@ export class ScorecardProvider implements ScorecardService {
     private readonly options: ScorecardProviderOptions,
   ) {
     assertLimits(options.limits)
-    this.timer = options.clock.setInterval(
-      () => this.run().then(() => undefined, (error: unknown) => {
-        this.options.logger.warn(`scorecard: routine run failed: ${String(error)}`)
-      }),
-      options.limits.checkMinutes * 60_000,
-    )
+    this.aborted = new Promise<never>((_resolve, reject) => { this.abort = () => { reject(this.closedError) } })
+    // The rejection is consumed only by reads in flight; mark it handled for the case that none is.
+    this.aborted.catch(() => undefined)
+    this.timer = options.clock.setInterval(() => this.routine(), options.limits.checkMinutes * 60_000)
   }
 
-  /** Stop the routine timer, refuse further runs, and wait for a running one. */
+  /**
+   * Stop the routine timer, refuse further runs, abandon queued runs, and wait for the running one.
+   * A source read in flight is abandoned, so a source that never answers cannot block unloading.
+   */
   async close(): Promise<void> {
     this.closed = true
     this.options.clock.clearInterval(this.timer)
+    this.abort()
     await this.tail
   }
 
@@ -177,6 +190,19 @@ export class ScorecardProvider implements ScorecardService {
     return () => { this.listeners.delete(listener) }
   }
 
+  /** One timer tick: skip it while an earlier routine run is still unfinished, so runs never pile up. */
+  private async routine(): Promise<void> {
+    if (this.routineActive) return
+    this.routineActive = true
+    try {
+      await this.run()
+    } catch (error) {
+      this.options.logger.warn(`scorecard: routine run failed: ${String(error)}`)
+    } finally {
+      this.routineActive = false
+    }
+  }
+
   private now(): number {
     return this.options.clock.now().getTime()
   }
@@ -189,17 +215,36 @@ export class ScorecardProvider implements ScorecardService {
     const applied: Scorecard[] = []
     const skipped: { residentId: ResidentId; reason: 'no-evidence' }[] = []
     const failed: { residentId: ResidentId; error: Error }[] = []
+    const fail = (residentId: ResidentId, error: unknown): void => {
+      const wrapped = toError(error)
+      failed.push({ residentId, error: wrapped })
+      this.options.logger.warn(`scorecard: resident '${residentId}' not scored: ${wrapped.message}`)
+    }
+    const isScored = (record: WorkforceRecord): boolean => record.state === 'active' || record.state === 'improvement'
+    // Cards of earlier periods whose review or improvement step did not finish are completed before the latest period.
+    const unapplied = [...this.domain.table('cards').entries()].map(([, row]) => row).filter(card => !card.applied)
+      .sort((a, b) => a.periodIndex - b.periodIndex)
+    const blocked = new Set<ResidentId>()
+    for (const card of unapplied) {
+      const record = this.options.workforce.records().find(entry => entry.residentId === card.residentId)
+      if (!record || !isScored(record) || blocked.has(card.residentId)) continue
+      try {
+        applied.push(await this.apply(card, record))
+      } catch (error) {
+        blocked.add(card.residentId)
+        fail(card.residentId, error)
+      }
+    }
     const scored = this.options.workforce.records()
-      .filter(record => (record.state === 'active' || record.state === 'improvement') && record.hiredAt < window.to)
+      .filter(record => isScored(record) && record.hiredAt < window.to && !blocked.has(record.residentId))
     for (const record of scored) {
       try {
         const card = await this.scoreOne(record, periodIndex, window)
         if (card === 'skipped') skipped.push({ residentId: record.residentId, reason: 'no-evidence' })
         else if (card !== undefined) applied.push(card)
       } catch (error) {
-        const wrapped = toError(error)
-        failed.push({ residentId: record.residentId, error: wrapped })
-        this.options.logger.warn(`scorecard: resident '${record.residentId}' not scored: ${wrapped.message}`)
+        if (this.closed) break
+        fail(record.residentId, error)
       }
     }
     for (const card of applied) this.notify(card)
@@ -211,22 +256,18 @@ export class ScorecardProvider implements ScorecardService {
     periodIndex: number,
     window: ScorecardWindow,
   ): Promise<Scorecard | 'skipped' | undefined> {
-    const cards = this.domain.table('cards')
-    let card = cards.get(scorecardId(record.residentId, periodIndex))
-    if (card?.applied === true) return undefined
-    if (card === undefined) {
-      const metrics = await this.measure(record.residentId, window)
-      if (!metrics.some(metric => metric.status === 'met' || metric.status === 'missed')) return 'skipped'
-      const missed = metrics.filter(metric => metric.status === 'missed').length
-      card = {
-        id: scorecardId(record.residentId, periodIndex), residentId: record.residentId, periodIndex,
-        label: `${isoDate(window.from)}..${isoDate(window.to - 1)}`, window, metrics,
-        outcome: missed >= this.options.limits.minMissedMetrics ? 'below' : 'meets',
-        computedAt: this.now(), applied: false, improvement: 'none',
-      }
-      const stored = card
-      await this.domain.transaction((tx) => { tx.table('cards').put(stored.id, stored) })
+    // An existing card of this period is already applied or was just finished by the unapplied-card pass.
+    if (this.domain.table('cards').get(scorecardId(record.residentId, periodIndex)) !== undefined) return undefined
+    const metrics = await this.measure(record.residentId, window)
+    if (!metrics.some(metric => metric.status === 'met' || metric.status === 'missed')) return 'skipped'
+    const missed = metrics.filter(metric => metric.status === 'missed').length
+    const card: Scorecard = {
+      id: scorecardId(record.residentId, periodIndex), residentId: record.residentId, periodIndex,
+      label: `${isoDate(window.from)}..${isoDate(window.to - 1)}`, window, metrics,
+      outcome: missed >= this.options.limits.minMissedMetrics ? 'below' : 'meets',
+      computedAt: this.now(), applied: false, improvement: 'none',
     }
+    await this.domain.transaction((tx) => { tx.table('cards').put(card.id, card) })
     return this.apply(card, record)
   }
 
@@ -240,12 +281,15 @@ export class ScorecardProvider implements ScorecardService {
         continue
       }
       const reading = await this.readSource(metric, source, residentId, window)
-      if (reading.sample === 0) {
+      // A count of nothing is a real 0; only a ratio over nothing has no value.
+      const zeroCount = reading.sample === 0 && ZERO_SAMPLE_METRICS.includes(metric)
+      if (reading.sample === 0 && !zeroCount) {
         results.push({ metric, status: 'no-data', sample: 0, limit })
         continue
       }
-      const met = SPECS[metric].direction === 'min' ? reading.value >= limit : reading.value <= limit
-      results.push({ metric, status: met ? 'met' : 'missed', value: reading.value, sample: reading.sample, limit })
+      const value = zeroCount ? 0 : reading.value
+      const met = SPECS[metric].direction === 'min' ? value >= limit : value <= limit
+      results.push({ metric, status: met ? 'met' : 'missed', value, sample: reading.sample, limit })
     }
     return results
   }
@@ -258,8 +302,9 @@ export class ScorecardProvider implements ScorecardService {
   ): Promise<MetricReading> {
     let reading: MetricReading
     try {
-      reading = await source.read(residentId, window)
+      reading = await this.readWithin(source, residentId, window)
     } catch (error) {
+      if (error === this.closedError) throw error
       throw new ScorecardSourceFailed(metric, residentId, error)
     }
     const { value, sample } = reading
@@ -269,6 +314,22 @@ export class ScorecardProvider implements ScorecardService {
       throw new ScorecardReadingInvalid(metric, residentId, 'the sample must be a non-negative whole number')
     }
     return { value, sample }
+  }
+
+  /** Read a source, giving up when it takes longer than `sourceTimeoutSeconds` or the provider closes. */
+  private async readWithin(source: MetricSource, residentId: ResidentId, window: ScorecardWindow): Promise<MetricReading> {
+    const seconds = this.options.limits.sourceTimeoutSeconds
+    let expire!: (error: Error) => void
+    const timeout = new Promise<never>((_resolve, reject) => { expire = reject })
+    const timer = this.options.clock.setTimeout(() => { expire(new Error(`no reading within ${String(seconds)} seconds`)) }, seconds * 1000)
+    const read = source.read(residentId, window)
+    // A read abandoned by the timeout may still reject later.
+    read.catch(() => undefined)
+    try {
+      return await Promise.race([read, timeout, this.aborted])
+    } finally {
+      this.options.clock.clearTimeout(timer)
+    }
   }
 
   /** Record the review, then start improvement after a second consecutive below card; each step repeats safely. */
@@ -334,7 +395,7 @@ export class ScorecardProvider implements ScorecardService {
 
   private serial<T>(work: () => Promise<T>): Promise<T> {
     if (this.closed) return Promise.reject(new WorkforceClosed())
-    const run = this.tail.then(work)
+    const run = this.tail.then(() => this.closed ? Promise.reject(new WorkforceClosed()) : work())
     this.tail = run.catch(() => undefined)
     return run
   }

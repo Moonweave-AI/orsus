@@ -4,8 +4,9 @@ import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   SCORECARD_METRICS, ScorecardProvider, scorecardDomainSpec, scorecardId,
-  WorkforceInvalid, type MetricReading, type Scorecard, type ScorecardMetric, type WorkforceService,
+  OffboardingNotDue, WorkforceInvalid, type MetricReading, type Scorecard, type ScorecardMetric, type WorkforceService,
 } from '../src/index.ts'
+import { owner } from './harness.ts'
 import {
   BAD, GOOD, LIMITS, PERIOD_MS, activeResident, endOfPeriod, registerSources, scorecardSetup, workforceOf, type ScorecardHarness,
 } from './scorecard-harness.ts'
@@ -146,6 +147,16 @@ describe('metric judgement', () => {
       .toEqual({ metric: 'firstPassAcceptance', status: 'no-data', sample: 0, limit: 0.6 })
     expect(card?.metrics.find(metric => metric.metric === 'utilization')).toMatchObject({ status: 'met', value: 5, sample: 2 })
   })
+
+  it('reads a zero sample of safety events and utilization as the value 0', async () => {
+    const { run: result } = await run({ ...GOOD, safetyEvents: { value: 0, sample: 0 }, utilization: { value: 0, sample: 0 } })
+    const metrics = result.applied[0]?.metrics
+    expect(metrics?.find(metric => metric.metric === 'safetyEvents')).toMatchObject({ status: 'met', value: 0, sample: 0 })
+    expect(metrics?.find(metric => metric.metric === 'utilization')).toMatchObject({ status: 'missed', value: 0, sample: 0 })
+    const idle = await run({ utilization: { value: 0, sample: 0 } })
+    expect(idle.run.skipped).toEqual([])
+    expect(idle.run.applied[0]?.metrics.find(metric => metric.metric === 'utilization')).toMatchObject({ status: 'missed' })
+  })
 })
 
 describe('no evidence and source failures', () => {
@@ -158,7 +169,7 @@ describe('no evidence and source failures', () => {
     expect(result.applied).toEqual([])
     expect(h.scorecards.cards(residentId)).toEqual([])
     expect(h.workforce.record(residentId)?.history.some(entry => entry.kind === 'review')).toBe(false)
-    h.scorecards.registerSource('utilization', { read: () => Promise.resolve({ value: 0, sample: 0 }) })
+    h.scorecards.registerSource('firstPassAcceptance', { read: () => Promise.resolve({ value: 0, sample: 0 }) })
     expect((await h.scorecards.run()).skipped).toHaveLength(1)
   })
 
@@ -243,11 +254,13 @@ describe('improvement', () => {
     h.readings.default = { ...BAD }
     await scoreBelow(h)
     await scoreBelow(h)
+    const reason = { kind: 'failed-improvement', detail: 'Targets missed.' } as const
     expect(await scoreBelow(h)).toMatchObject({ outcome: 'below', improvement: 'ongoing' })
+    await expect(h.workforce.proposeOffboarding(residentId, reason, owner)).rejects.toBeInstanceOf(OffboardingNotDue)
     expect(await scoreBelow(h)).toMatchObject({ outcome: 'below', improvement: 'exhausted' })
+    await expect(h.workforce.proposeOffboarding(residentId, reason, owner)).resolves.toMatchObject({ state: 'pending' })
     expect(await scoreBelow(h)).toMatchObject({ improvement: 'exhausted' })
     expect(h.workforce.record(residentId)?.state).toBe('improvement')
-    expect(h.workforce.records().filter(record => record.state === 'offboarding')).toEqual([])
   })
 
   it('does not start improvement from non-consecutive or unapplied below cards', async () => {
@@ -322,6 +335,101 @@ describe('resuming after a failure', () => {
     await h.scorecardDomain.transaction((tx) => { tx.table('cards').put(done.id, { ...done, applied: false, improvement: 'none' }) })
     const [again] = (await h.scorecards.run()).applied
     expect(again).toMatchObject({ applied: true, improvement: 'started' })
+  })
+
+  describe('across a period boundary', () => {
+    const flakyProvider = (h: ScorecardHarness, fail: () => boolean): ScorecardProvider => {
+      const provider = new ScorecardProvider(h.scorecardDomain, {
+        ...h.options,
+        workforce: workforceOf(h, {
+          startImprovement: (id, targets) => fail() ? Promise.reject(new Error('inbox down')) : h.workforce.startImprovement(id, targets),
+        }),
+      })
+      registerSources(provider, h.readings)
+      return provider
+    }
+
+    it('finishes an unapplied card of an earlier period before scoring the latest one', async () => {
+      const h = await boot()
+      const { residentId } = await activeResident(h)
+      h.readings.default = { ...BAD }
+      await endOfPeriod(h)
+      await h.scorecards.run()
+      await endOfPeriod(h)
+      const provider = flakyProvider(h, () => true)
+      try {
+        expect((await provider.run()).failed).toHaveLength(1)
+      } finally {
+        await provider.close()
+      }
+      expect(h.workforce.record(residentId)?.state).toBe('active')
+      await endOfPeriod(h)
+      const result = await h.scorecards.run()
+      expect(result.applied.map(card => [card.periodIndex, card.improvement])).toEqual([
+        [periodOf(h) - 1, 'started'], [periodOf(h), 'ongoing'],
+      ])
+      expect(h.workforce.record(residentId)?.state).toBe('improvement')
+    })
+
+    it('finishes the unapplied cards of several residents in period order', async () => {
+      const h = await boot()
+      const first = await activeResident(h)
+      const second = await activeResident(h)
+      h.readings.default = { ...BAD }
+      await endOfPeriod(h)
+      await h.scorecards.run()
+      await endOfPeriod(h)
+      const provider = flakyProvider(h, () => true)
+      try {
+        expect((await provider.run()).failed).toHaveLength(2)
+      } finally {
+        await provider.close()
+      }
+      await endOfPeriod(h)
+      const result = await h.scorecards.run()
+      expect(result.applied.filter(card => card.improvement === 'started').map(card => card.residentId))
+        .toEqual([first.residentId, second.residentId])
+    })
+
+    it('reports a persistent failure once and holds back that resident\'s later period', async () => {
+      const h = await boot()
+      const { residentId } = await activeResident(h)
+      h.readings.default = { ...BAD }
+      await endOfPeriod(h)
+      await h.scorecards.run()
+      await endOfPeriod(h)
+      const provider = flakyProvider(h, () => true)
+      try {
+        await provider.run()
+        await endOfPeriod(h)
+        const result = await provider.run()
+        expect(result.failed).toHaveLength(1)
+        expect(result.applied).toEqual([])
+        expect(h.scorecards.cards(residentId).map(card => card.periodIndex)).toEqual([periodOf(h) - 1, periodOf(h) - 2])
+      } finally {
+        await provider.close()
+      }
+    })
+
+    it('leaves an unapplied card of a resident that is no longer scored', async () => {
+      const h = await boot()
+      const { residentId } = await activeResident(h)
+      h.readings.default = { ...BAD }
+      await endOfPeriod(h)
+      await h.scorecards.run()
+      await endOfPeriod(h)
+      const provider = flakyProvider(h, () => true)
+      try {
+        await provider.run()
+      } finally {
+        await provider.close()
+      }
+      await h.workforce.markDormant(residentId, 'idle')
+      await endOfPeriod(h)
+      const result = await h.scorecards.run()
+      expect(result).toMatchObject({ applied: [], failed: [] })
+      expect(h.scorecards.cards(residentId)[0]).toMatchObject({ applied: false })
+    })
   })
 
   it('reports a failure that is not an Error with a message', async () => {
@@ -401,6 +509,84 @@ describe('sources, listeners, and lifecycle', () => {
     expect(h.warnings).toEqual([])
   })
 
+  describe('sources that do not answer', () => {
+    const hang = (): Promise<never> => new Promise<never>(() => undefined)
+    const flush = (): Promise<void> => new Promise(resolve => setImmediate(resolve))
+    const serve = (h: ScorecardHarness, read: (id: ResidentId, metric: ScorecardMetric) => Promise<MetricReading>): void => {
+      for (const metric of SCORECARD_METRICS) h.scorecards.registerSource(metric, { read: id => read(id, metric) })
+    }
+
+    it('fails only the resident whose source times out', async () => {
+      const h = await boot({ sourceTimeoutSeconds: 5 }, {}, false)
+      const stuck = await activeResident(h)
+      const fine = await activeResident(h)
+      serve(h, (id, metric) => id === stuck.residentId ? hang() : Promise.resolve(GOOD[metric]))
+      await endOfPeriod(h)
+      const running = h.scorecards.run()
+      await flush()
+      await h.clock.advance(5000)
+      const result = await running
+      expect(result.applied.map(card => card.residentId)).toEqual([fine.residentId])
+      expect(result.failed).toHaveLength(1)
+      expect(result.failed[0]).toMatchObject({ residentId: stuck.residentId, error: { code: 'scorecard-source-failed' } })
+      expect(result.failed[0]?.error.cause).toEqual(new Error('no reading within 5 seconds'))
+    })
+
+    it('ignores a late rejection of a source that already timed out', async () => {
+      const h = await boot({ sourceTimeoutSeconds: 1 }, {}, false)
+      await activeResident(h)
+      let reject: (error: Error) => void = () => undefined
+      serve(h, () => new Promise<MetricReading>((_resolve, fail) => { reject = fail }))
+      await endOfPeriod(h)
+      const running = h.scorecards.run()
+      await flush()
+      await h.clock.advance(1000)
+      expect((await running).failed).toHaveLength(1)
+      reject(new Error('too late'))
+      await flush()
+    })
+
+    it('abandons the running read and queued runs on close, so unloading does not hang', async () => {
+      const h = await boot({ sourceTimeoutSeconds: 86_400 }, {}, false)
+      await activeResident(h)
+      serve(h, hang)
+      await endOfPeriod(h)
+      const running = h.scorecards.run()
+      const queued = h.scorecards.run()
+      const queuedRejected = expect(queued).rejects.toMatchObject({ code: 'closed' })
+      await flush()
+      await h.scorecards.close()
+      expect(await running).toMatchObject({ applied: [], failed: [] })
+      await queuedRejected
+      expect(h.warnings).toEqual([])
+    })
+
+    it('does not start another routine run while one is unfinished', async () => {
+      const h = await boot({ sourceTimeoutSeconds: 86_400 }, {}, false)
+      await activeResident(h)
+      let tick: () => unknown = () => undefined
+      const provider = new ScorecardProvider(h.scorecardDomain, {
+        ...h.options,
+        clock: {
+          ...h.options.clock,
+          setInterval: (callback) => {
+            tick = callback
+            return h.options.clock.setInterval(() => undefined, 1000)
+          },
+        },
+      })
+      let reads = 0
+      for (const metric of SCORECARD_METRICS) provider.registerSource(metric, { read: () => { reads++; return hang() } })
+      await endOfPeriod(h)
+      const first = tick()
+      await flush()
+      await tick()
+      expect(reads).toBe(1)
+      await provider.close()
+      await first
+    })
+  })
+
   it('opens the scorecard domain with the documented name', () => {
     expect(scorecardDomainSpec.name).toBe('scorecard')
     expect(ResidentId('x')).toBe('x')
@@ -416,6 +602,8 @@ describe('limit validation', () => {
     ['zero missed metrics', { minMissedMetrics: 0 }, 'scorecardMinMissedMetrics'],
     ['more missed metrics than metrics', { minMissedMetrics: 8 }, 'at most 7'],
     ['zero improvement periods', { improvementPeriods: 0 }, 'scorecardImprovementPeriods'],
+    ['a zero source timeout', { sourceTimeoutSeconds: 0 }, 'scorecardSourceTimeoutSeconds'],
+    ['a source timeout beyond the timer limit', { sourceTimeoutSeconds: 3_000_000 }, 'scorecardSourceTimeoutSeconds'],
     ['negative safety events', { maxSafetyEvents: -1 }, 'scorecardMaxSafetyEvents'],
     ['a fractional safety limit', { maxSafetyEvents: 0.5 }, 'scorecardMaxSafetyEvents'],
     ['an acceptance rate above 1', { minFirstPassAcceptance: 1.1 }, 'scorecardMinFirstPassAcceptance'],

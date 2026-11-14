@@ -31,6 +31,7 @@ export const LIMITS: WorkforceLimits = {
   overloadThreadsPerMember: 4,
   overloadDays: 3,
   gapScanMinutes: 15,
+  scorecardImprovementPeriods: 2,
 }
 
 export const readScope: ScopeGrant = { scope: { kind: 'space-page', id: 'page-1' }, access: 'read' }

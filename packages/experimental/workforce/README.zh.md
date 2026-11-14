@@ -54,7 +54,8 @@ kind: "package-reference"
 | `scorecardPeriodDays` | 14 | 一个评分卡评审周期的天数。 |
 | `scorecardCheckMinutes` | 60 | 检查周期是否还没有评分卡的间隔分钟数，最大 10080。 |
 | `scorecardMinMissedMetrics` | 2 | 七项指标中未达标多少项，评分卡即为低于目标。 |
-| `scorecardImprovementPeriods` | 2 | 改进持续多少个评审周期后，`failed-improvement` 离职才到期。 |
+| `scorecardImprovementPeriods` | 2 | 改进持续多少个未达标评审周期后，`failed-improvement` 离职才到期。 |
+| `scorecardSourceTimeoutSeconds` | 30 | 指标来源读取一名成员的最长秒数，超时则该成员失败；最大 86400。 |
 | `scorecardMinFirstPassAcceptance` | 0.6 | 首次通过验收率的下限。 |
 | `scorecardMaxCostPerAcceptedTaskUsd` | 5 | 每个被验收任务的成本上限，单位美元。 |
 | `scorecardMinDeadlineAdherence` | 0.7 | 守时率的下限。 |
@@ -94,7 +95,7 @@ kind: "package-reference"
 | `card(id)` / `cards(residentId)` | 读取已存的评分卡，最新周期在前。 |
 | `onCard(listener)` | 在每张评分卡应用后得到通知。 |
 
-七项指标是首次通过验收率、每个被验收任务的成本、守时率、主动事项有用率、同伴反馈、安全事件和利用率。每个来源针对一名成员和一个时间窗返回由 `value` 与 `sample` 组成的 `MetricReading`。各比率、同伴反馈和利用率是下限；成本和安全事件是上限。两种界限都包含边界值。
+七项指标是首次通过验收率、每个被验收任务的成本、守时率、主动事项有用率、同伴反馈、安全事件和利用率。每个来源针对一名成员和一个时间窗返回由 `value` 与 `sample` 组成的 `MetricReading`。各比率、同伴反馈和利用率是下限；成本和安全事件是上限。两种界限都包含边界值。比率的 `sample` 为 0 表示没有数据；安全事件和利用率的 `sample` 为 0 是真实读数 0。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -111,7 +112,7 @@ kind: "package-reference"
 
 批准时和保存组装意图前会重新检查临时约束。临时需求单到期且尚无意图时进入终态 `rejected`，释放预留编制名额，并以 `cancellation` 保存时间和原因，同时保留原批准。已保存的意图在到期或容量变化后仍可续跑。需求单条目拒绝默认催促短语，以及收件箱通过可选 `urgencyPhrases` 属性公开的配置短语，并在 `basis.diff` 中列出种类、期限、scope、工具、预算和审核者。组装时若有匹配的注册表角色，会记录其 `roleId`。`role-removed` 要求该已记录角色已消失；无角色 ID 的记录不能证明移除。`failed-improvement` 要求当前改进转换之后有未达标评审。只有人类可提议 `other`。
 
-**评分卡。** 域 `scorecard` 为每名常驻成员的每个评审周期保存一张评分卡；事务不会跨越它与其他域。例程读取最近一个完整周期，长度为 `scorecardPeriodDays` 天，并按 Unix 纪元对齐。成员处于 `active` 或 `improvement` 且在周期结束前入职才会被评分。指标相对上限为 `met` 或 `missed`；来源报告 `sample` 为 0 时是 `no-data`，未注册来源时是 `no-source`，后两者不算未达标。至少有 `scorecardMinMissedMetrics` 项未达标时，评分卡为 `below`。没有任何 `met` 或 `missed` 指标的成员不会得到评分卡，而是出现在 `skipped` 中。来源抛出异常或返回无效读数时，该成员不存评分卡，出现在 `failed` 中，并在下次运行时重试。应用评分卡会通过 `ctx.workforce.review` 记录一个评审周期，标签为该周期的 UTC 日期。评分卡和紧邻的上一张已应用评分卡都是 `below` 且成员为 `active` 时，会以每个未达标指标一个目标调用 `startImprovement`。`meets` 的评分卡通过 `review` 结束改进。每一步都可安全重复，因此步骤之间的失败由下次运行补完。成员在改进中经过 `scorecardImprovementPeriods` 个周期仍为 `below`，会被标记为 `exhausted`；本包从不提议离职，离职仍是人通过 `proposeOffboarding` 做出的决定。
+**评分卡。** 域 `scorecard` 为每名常驻成员的每个评审周期保存一张评分卡；事务不会跨越它与其他域。例程读取最近一个完整周期，长度为 `scorecardPeriodDays` 天，并按 Unix 纪元对齐。成员处于 `active` 或 `improvement` 且在周期结束前入职才会被评分。指标相对上限为 `met` 或 `missed`；来源报告 `sample` 为 0 时（仅限比率和成本）是 `no-data`，未注册来源时是 `no-source`，后两者不算未达标。至少有 `scorecardMinMissedMetrics` 项未达标时，评分卡为 `below`。没有任何 `met` 或 `missed` 指标的成员不会得到评分卡，而是出现在 `skipped` 中。来源抛出异常、返回无效读数或超过 `scorecardSourceTimeoutSeconds` 时，该成员不存评分卡，出现在 `failed` 中，并在下次运行时重试，其他成员照常评分。每次运行先补完更早周期中已存储但未应用的评分卡，再评最新周期。上一次运行未结束时，例程的定时触发会被跳过。关闭插件会放弃排队的运行和正在进行的来源读取，因此一直不返回的来源不会阻塞卸载。应用评分卡会通过 `ctx.workforce.review` 记录一个评审周期，标签为该周期的 UTC 日期。评分卡和紧邻的上一张已应用评分卡都是 `below` 且成员为 `active` 时，会以每个未达标指标一个目标调用 `startImprovement`。`meets` 的评分卡通过 `review` 结束改进。每一步都可安全重复，因此步骤之间的失败由下次运行补完。成员在改进中经过 `scorecardImprovementPeriods` 个周期仍为 `below`，会被标记为 `exhausted`，此时 `failed-improvement` 离职才到期：`proposeOffboarding` 要求自当前改进开始以来有这么多次 `below` 评审；本包从不提议离职，离职仍是人通过 `proposeOffboarding` 做出的决定。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

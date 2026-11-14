@@ -16,6 +16,7 @@ export const LIMITS: ScorecardLimits = {
   checkMinutes: 60,
   minMissedMetrics: 2,
   improvementPeriods: 2,
+  sourceTimeoutSeconds: 30,
   minFirstPassAcceptance: 0.6,
   maxCostPerAcceptedTaskUsd: 5,
   minDeadlineAdherence: 0.7,

@@ -2156,8 +2156,10 @@ export interface Config {
   scorecardCheckMinutes: number
   /** Missed metrics, of seven, that make a scorecard below target. */
   scorecardMinMissedMetrics: number
-  /** Review periods an improvement lasts before failed-improvement offboarding is due. */
+  /** Below-target review periods an improvement lasts before failed-improvement offboarding is due. */
   scorecardImprovementPeriods: number
+  /** Seconds a metric source may take to read one resident before that resident fails. */
+  scorecardSourceTimeoutSeconds: number
   /** Lowest first-pass acceptance rate, from 0 to 1. */
   scorecardMinFirstPassAcceptance: number
   /** Highest cost per accepted task, in US dollars. */

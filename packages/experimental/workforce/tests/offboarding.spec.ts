@@ -198,14 +198,16 @@ describe('offboarding', () => {
       await expect(h.workforce.proposeOffboarding(residentId, reason, owner)).resolves.toMatchObject({ state: 'pending' })
     })
 
-    it('requires an improvement period for failed-improvement offboarding', async () => {
+    it('requires the configured below-target reviews in an improvement period for failed-improvement offboarding', async () => {
       const h = await boot()
       const { residentId } = await activeResident(h)
       const reason = { kind: 'failed-improvement', detail: 'Missed.' } as const
       await expect(h.workforce.proposeOffboarding(residentId, reason, owner)).rejects.toBeInstanceOf(OffboardingNotDue)
       await h.workforce.startImprovement(residentId, ['x'])
       await expect(h.workforce.proposeOffboarding(residentId, reason, owner)).rejects.toBeInstanceOf(OffboardingNotDue)
-      await h.workforce.review(residentId, { label: 'improvement', outcome: 'below' })
+      await h.workforce.review(residentId, { label: 'improvement-1', outcome: 'below' })
+      await expect(h.workforce.proposeOffboarding(residentId, reason, owner)).rejects.toBeInstanceOf(OffboardingNotDue)
+      await h.workforce.review(residentId, { label: 'improvement-2', outcome: 'below' })
       await expect(h.workforce.proposeOffboarding(residentId, reason, owner)).resolves.toBeDefined()
     })
 
