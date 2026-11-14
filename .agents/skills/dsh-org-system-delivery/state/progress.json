@@ -140,7 +140,8 @@
     "signal-gate-replay",
     "docs-closure",
     "browser-remote-closure",
-    "space-member-access"
+    "space-member-access",
+    "duty-final-admission"
   ],
   "inProgress": {
     "U4-6": {
@@ -542,6 +543,10 @@
     {
       "date": "2026-11-14",
       "event": "Owner approved keyless GIFs on real local fixture Web for P5/P6. Home, Inbox and Planner passed 805 affected tests, built Web and both aggregate checks after independent review. Knowledge and organization UI repairs remain separate."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Duty rechecks ownership and limits after delayed recall; final evidence includes original keyless replays and exact coverage. Home, Inbox, Planner and Space peer focused gates were completed without threshold changes. Preliminary P6 promotion review preserved under state/reviews."
     }
   ],
   "extra": {
@@ -1568,7 +1573,7 @@
     },
     "browser-remote-closure": {
       "branch": "org/P6/browser-remote-closure",
-      "status": "Independent review and Lead integrated build and Web passed. 805 affected tests passed; aggregate Host and Client passed after test fixture typing. Exact peer protection covers Inbox transactions, current Space access, Planner queued writes, delayed reads, and loaded-data revocation. Organization and Workforce remain separate."
+      "status": "Independent review and Lead integrated build and Web passed. 805 affected tests passed; aggregate Host and Client passed after test fixture typing. Exact peer protection covers Inbox transactions, current Space access, Planner queued writes, delayed reads, and loaded-data revocation. Organization and Workforce remain separate. Focused panel coverage now 163 tests and 100% all affected package source."
     },
     "signal-gate-replay": {
       "branch": "org/P5/signal-gate-replay",
@@ -1584,7 +1589,7 @@
     },
     "duty-final-admission": {
       "branch": "org/P6/duty-final-admission",
-      "status": "Focused late live-control and eligibility checks around recalled context; integration evidence pending."
+      "status": "Landed independently reviewed. 80 owning tests and 100% changed source, two original keyless DSH replay scenarios, artifact and aggregate gates, generated API catalog."
     },
     "knowledge-private-create": {
       "branch": "org/P5/knowledge-private-create",
@@ -1604,7 +1609,11 @@
     },
     "space-member-access": {
       "branch": "org/P5/space-member-access",
-      "status": "Included in the independently reviewed Home, Inbox and Planner integrated build and true Chromium member revocation flow. Async protected responses recheck authorization before returning."
+      "status": "Included in the independently reviewed Home, Inbox and Planner integrated build and true Chromium member revocation flow. Async protected responses recheck authorization before returning. Space peer owner coverage now 35 tests and 100% with explicit lease timer cleanup and rejected overlapping lease."
+    },
+    "promotion-recommendation": {
+      "branch": "org/P6/promotion-recommendation",
+      "status": "Preliminary 32-package evidence inventory recommends keeping existing experimental classifications. G2 real usage and P6 final findings remain outstanding; no Note moves or promotion made."
     }
   },
   "approvedDecisions": {
