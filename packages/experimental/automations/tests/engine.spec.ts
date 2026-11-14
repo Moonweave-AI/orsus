@@ -290,6 +290,41 @@ describe('data actions', () => {
     expect(h.space.executed).toHaveLength(0)
   })
 
+  it.each([
+    ['disabled', { kind: 'create-record', parentId: 'destination', title: 'T', recordKind: 'content' }],
+    ['edited', { kind: 'notify', to: ['ada'], text: 'notice' }],
+    ['moved', ask],
+    ['revoked source', { kind: 'create-record', parentId: 'destination', title: 'T', recordKind: 'content' }],
+    ['revoked scope', ask],
+  ] satisfies [string, AutomationAction][])('denies the next effect when the rule or event was %s', async (change, action) => {
+    const h = await bootEngine()
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const execute = h.space.execute.bind(h.space)
+    h.space.execute = async (...args) => {
+      entered.resolve(undefined)
+      await release.promise
+      return await execute(...args)
+    }
+    h.space.records.set('destination', record('destination'))
+    const rule = await createRule(h, { actions: [setStatus, action] })
+    const running = h.engine.ingest(event())
+    try {
+      await entered.promise
+      if (change === 'disabled') await h.engine.update(rule.id, { enabled: false }, { principal: ada })
+      else if (change === 'edited') await h.engine.update(rule.id, { name: 'Updated' }, { principal: ada })
+      else if (change === 'moved') h.space.records.set('r1', { ...record('r1'), parentId: null })
+      else if (change === 'revoked source') h.space.denied.add(`${ada}:r1:read`)
+      else h.space.denied.add(`${ada}:${SCOPE}:write`)
+    } finally {
+      release.resolve(undefined)
+    }
+    expect(firstRun(await running).receipts.map(receipt => receipt.status)).toEqual(['done', 'denied'])
+    expect(h.space.executed).toHaveLength(1)
+    expect(h.inbox.items.size).toBe(0)
+    expect(h.duties.events).toEqual([])
+  })
+
   it('denies the run when the authorizer lost read access, before any condition or action', async () => {
     const h = await bootEngine()
     await createRule(h)
@@ -1022,6 +1057,38 @@ describe('timers and restart', () => {
     expect(crashed?.finishedAt).toBe(START.getTime())
     expect(first.runDomain.table('runs').get(AutomationRunId('id-0:asked'))).toMatchObject({ outcome: 'succeeded' })
     expect(first.executors.calls).toHaveLength(1)
+  })
+
+  it('processes an approval made after its row was scanned during startup recovery', async () => {
+    const h = await bootEngine()
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event({ id: 'first' }))
+    await h.engine.ingest(event({ id: 'second' }))
+    h.inbox.settle('inbox-2', 'approved')
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    h.engine.registerExecutor('http', {
+      run: async (action) => {
+        h.executors.calls.push(action)
+        entered.resolve(undefined)
+        await release.promise
+      },
+    })
+    const recovery = h.engine.recover()
+    try {
+      await entered.promise
+      h.inbox.settle('inbox-1', 'approved')
+    } finally {
+      release.resolve(undefined)
+      await recovery
+    }
+    try {
+      await vi.waitFor(() => { expect(h.executors.calls).toHaveLength(2) })
+    } finally {
+      await h.engine.close()
+    }
+    expect(h.executors.calls).toEqual([http, http])
+    expect(h.runDomain.table('pending_external').size).toBe(0)
   })
 
   it('leaves pending approvals that are still open or unknown to the inbox', async () => {

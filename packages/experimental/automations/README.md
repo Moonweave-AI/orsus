@@ -109,7 +109,7 @@ Actions run in order and stop at the first `failed` or `denied` action; later ac
 | `ask-resident` | A `TriggerEvent` of kind `automation` targets the resident through `ctx.duties.deliver`, so triage, admission, budget, and autonomy checks apply. The event keeps its trust, and record and event text is framed as data. |
 | `mcp-call`, `http`, `a2a-call` | See below. |
 
-Before each data action the engine rechecks that the authorizer can read the record, and for writes can write it. Space repeats its own checks inside its write queues. An authorizer who lost access gets a `denied` receipt and no write. A property change that Space holds for a human preview fails; automation cannot confirm it.
+Before each action, the engine checks the current rule revision, the record’s ancestry within the rule scope, and the authorizer’s current read access to the source and write access to the scope. Data actions also check write access to their destination, and Space checks access again inside its write queues. A denied action stops the remaining actions in the run. A property change that Space holds for a human preview fails; automation cannot confirm it.
 
 ### External actions
 

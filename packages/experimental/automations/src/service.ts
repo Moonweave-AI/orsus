@@ -127,7 +127,13 @@ export class AutomationsEngine implements AutomationsService {
   /** Start the timers and the approval listener. Call after {@link AutomationsEngine.recover}. */
   arm(): void {
     this.timer = this.options.clock.setInterval(() => { this.track(this.tick()) }, this.options.scheduleTickSeconds * SECOND_MS)
-    this.unsubscribeInbox = this.options.inbox.onChange((change) => { this.track(this.onInbox(change)) })
+    this.watchApprovals()
+  }
+
+  private watchApprovals(): void {
+    if (!this.isClosed() && this.unsubscribeInbox === undefined) {
+      this.unsubscribeInbox = this.options.inbox.onChange((change) => { this.track(this.onInbox(change)) })
+    }
   }
 
   /**
@@ -145,6 +151,8 @@ export class AutomationsEngine implements AutomationsService {
         reason: 'interrupted by a restart before the run finished',
       })
     }
+    // Decisions made while interrupted runs were being repaired are visible to the scan.
+    this.watchApprovals()
     for (const [itemId] of [...this.runDomain.table('pending_external').entries()]) {
       await this.reconcileApproval(itemId)
     }
@@ -454,7 +462,7 @@ export class AutomationsEngine implements AutomationsService {
         })
         continue
       }
-      const receipt = await this.dispatch(rule, event, record, action, index, base.id, pending)
+      const receipt = await this.dispatch(rule, event, action, index, base.id, pending)
       receipts.push(receipt)
       stopped = receipt.status === 'failed' || receipt.status === 'denied'
     }
@@ -472,7 +480,6 @@ export class AutomationsEngine implements AutomationsService {
   private async dispatch(
     rule: AutomationRule,
     event: AutomationEvent,
-    record: RecordSnapshot | undefined,
     action: AutomationAction,
     index: number,
     runId: AutomationRunId,
@@ -480,7 +487,10 @@ export class AutomationsEngine implements AutomationsService {
   ): Promise<ActionReceipt> {
     const kind = action.kind
     try {
+      const denial = this.dispatchDenial(rule, event.pageId)
+      if (denial !== undefined) return { index, kind, status: 'denied', detail: denial }
       if (isExternal(action)) return await this.dispatchExternal(rule, event, action, index, runId, pending)
+      const record = event.pageId === undefined ? undefined : this.options.space.record(event.pageId)
       if (action.kind === 'ask-resident') return await this.dispatchAgent(rule, event, record, action, index)
       if (action.kind === 'notify') return await this.dispatchNotify(rule, event, record, action, index)
       return await this.dispatchData(rule, event, record, action, index)
@@ -579,18 +589,25 @@ export class AutomationsEngine implements AutomationsService {
     return { index, kind: action.kind, status: 'pending-approval', inboxItem: item.id }
   }
 
-  private async runExternal(
-    rule: AutomationRule, action: ExternalAction, index: number, runId: AutomationRunId, pageId: string | undefined,
-  ): Promise<ActionReceipt> {
+  private dispatchDenial(rule: AutomationRule, pageId: string | undefined): string | undefined {
     const current = this.ruleDomain.table('rules').get(rule.id)
     if (current?.enabled !== true || current.revision !== rule.revision || current.authorizer !== rule.authorizer) {
-      return { index, kind: action.kind, status: 'denied', detail: 'the rule changed after dispatch was authorized' }
+      return 'the rule changed after dispatch was authorized'
     }
     const target = pageId ?? rule.scopePage
     if (!this.inScope(rule, { pageId }) || !this.options.space.canAct(rule.authorizer, target, 'read')
-      || !this.options.space.canAct(rule.authorizer, target, 'write')
       || !this.options.space.canAct(rule.authorizer, rule.scopePage, 'write')) {
-      return { index, kind: action.kind, status: 'denied', detail: 'the authorizer no longer has access' }
+      return 'the authorizer no longer has access'
+    }
+  }
+
+  private async runExternal(
+    rule: AutomationRule, action: ExternalAction, index: number, runId: AutomationRunId, pageId: string | undefined,
+  ): Promise<ActionReceipt> {
+    const denial = this.dispatchDenial(rule, pageId)
+    const target = pageId ?? rule.scopePage
+    if (denial !== undefined || !this.options.space.canAct(rule.authorizer, target, 'write')) {
+      return { index, kind: action.kind, status: 'denied', detail: denial ?? 'the authorizer no longer has access' }
     }
     if (this.isClosed()) return { index, kind: action.kind, status: 'failed', detail: 'the service closed before the action ran' }
     const executor = this.executors.get(action.kind)
