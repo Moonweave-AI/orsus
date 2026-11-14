@@ -114,4 +114,28 @@ describe('charter comparison', () => {
     expect(variantPatch(current, id, restored, 'baseline')?.duties?.[0]?.procedure).toEqual({ skill: 'kept' })
     expect(variantPatch({ ...current, duties: [] }, id, skill, 'a')).toBeUndefined()
   })
+
+  it('applies a charter version over fields only the other version changes', () => {
+    const id = DutyId('duty-1')
+    const contaminated = {
+      ...current,
+      purpose: 'left behind by A',
+      accountabilities: ['left behind by A'],
+    }
+    const subject = {
+      kind: 'charter' as const,
+      a: { purpose: 'Version A' },
+      b: { accountabilities: ['Version B'] },
+      baseline: { purpose: current.purpose, accountabilities: current.accountabilities },
+    }
+    expect(variantPatch(contaminated, id, subject, 'b')).toEqual({
+      purpose: current.purpose,
+      accountabilities: ['Version B'],
+    })
+    expect(variantPatch(contaminated, id, subject, 'a')).toEqual({
+      purpose: 'Version A',
+      accountabilities: current.accountabilities,
+    })
+    expect(variantPatch(contaminated, id, subject, 'baseline')).toEqual(subject.baseline)
+  })
 })

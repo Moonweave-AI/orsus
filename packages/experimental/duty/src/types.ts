@@ -98,6 +98,7 @@ export type DropReason =
   | 'concurrency-limit'
   | 'paused'
   | 'triage-noop'
+  | 'admission-hook'
 
 /** Admitted trigger activated an idle thread. */
 export interface ActivatedDecision {
@@ -236,6 +237,21 @@ export interface TriageDecision {
 /** Handler invoked during stage 4 (triage) to evaluate candidate triggers. */
 export type TriageHandler = (candidates: readonly TriageCandidate[]) => Promise<readonly TriageDecision[]>
 
+/** A trigger that passed admission and has not been delivered. */
+export interface AdmittedTrigger {
+  readonly residentId: ResidentId
+  readonly dutyId: DutyId
+  /** The event whose id the queued trigger message will carry. */
+  readonly event: TriggerEvent
+}
+
+/**
+ * Runs after admission checks pass and before the trigger is delivered.
+ * @param trigger - the admitted trigger.
+ * @returns a promise that settles before delivery. Rejection skips delivery.
+ */
+export type DutyAdmissionHook = (trigger: AdmittedTrigger) => Promise<void>
+
 /** Public service interface provided at `ctx.duties`. */
 export interface DutyService {
   /**
@@ -288,4 +304,14 @@ export interface DutyService {
    * @param handler - custom triage evaluation function, or undefined for default pass-through.
    */
   setTriageHandler(handler?: TriageHandler): void
+
+  /**
+   * Register a hook that runs after admission checks pass and before the trigger is delivered.
+   * Hooks for one resident and duty finish one delivery before the next hook starts, so the charter
+   * applied for a trigger is the charter in effect when that trigger message is queued.
+   * A rejection drops the event with `admission-hook` and does not open a thread.
+   * @param hook - called with the admitted trigger. Resolve before the trigger may be delivered.
+   * @returns a disposer that removes the hook.
+   */
+  beforeDelivery(hook: DutyAdmissionHook): () => void
 }

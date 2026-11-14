@@ -34,7 +34,7 @@ Every `space/changed` event gets its own `dedupeKey`, so two changes of one page
 3. **rule-filter.** For the (resident, duty) pair, in order: the same `dedupeKey` admitted within the duty's `cooldownMs` drops with `duplicate`; any admission within `cooldownMs` drops with `cooldown`; an instant inside a charter quiet-hours window defers; `maxActivationsPerDay` and the configured `globalDailyActivationCap` drop with `daily-cap`. A zero limit disables that check. Days are UTC dates.
 4. **triage.** Without a handler registered through `setTriageHandler` the stage is `skip`. Otherwise the handler receives one `TriageCandidate`, and the service reads the first returned `TriageDecision`. `act: false`, or a handler that throws, drops with `triage-noop`. A returned `topicKey` replaces the duty's template key.
 5. **admission.** In order: a stored pause for `'all'` or for the resident drops with `paused`; a charter `budget.dailyTokenLimit` already used up drops with `token-cap`; as many open work threads as `maxConcurrentThreads` drops with `concurrency-limit`. The service never records token use, so `token-cap` is not produced.
-6. **execute.** The topic key is the triage key or the duty's `topicKey.template` with `{dutyId}`, `{kind}`, `{topicHint}`, and `{dedupeKey}` substituted. `openThread` opens or resumes the thread. When that Agent is idle and `ctx.memory` is available, the service recalls up to `memoryRecallLimit` facts for the concatenated text blocks of the payload and injects them as one user message that starts with `[resident:memory]`. A recall failure is ignored and is not recorded. The service queues the [framed trigger](../../packages/experimental/duty/README.md#trigger-framing) with `followup`. A running Agent yields `coalesced`; an idle one yields `activated`. Both record the dedupe time and the activation counts that stage 3 reads.
+6. **execute.** The topic key is the triage key or the duty's `topicKey.template` with `{dutyId}`, `{kind}`, `{topicHint}`, and `{dedupeKey}` substituted. Registered `beforeDelivery` hooks run after the admission check and before `openThread`, one delivery at a time for the same resident and duty. A hook rejection drops the event with `admission-hook`, writes that drop, and does not open a thread. `openThread` opens or resumes the thread. When that Agent is idle and `ctx.memory` is available, the service recalls up to `memoryRecallLimit` facts for the concatenated text blocks of the payload and injects them as one user message that starts with `[resident:memory]`. A recall failure is ignored and is not recorded. The service queues the [framed trigger](../../packages/experimental/duty/README.md#trigger-framing) with `followup`. A running Agent yields `coalesced`; an idle one yields `activated`. Both record the dedupe time and the activation counts that stage 3 reads.
 
 <a id="trigger-message"></a>
 
@@ -53,7 +53,7 @@ By default, a deferred decision arms an in-memory timer that calls `deliver` aga
 | `deferred` | `residentId`, `dutyId`, `until`, `reason: 'quiet-hours'` | Delivery repeats at `until`. |
 | `dropped` | `reason: DropReason`, optional `residentId`, `dutyId`, `message` | No thread was touched. |
 
-`DropReason` is `invalid-event`, `no-route`, `duplicate`, `cooldown`, `daily-cap`, `token-cap`, `concurrency-limit`, `paused`, or `triage-noop`.
+`DropReason` is `invalid-event`, `no-route`, `duplicate`, `cooldown`, `daily-cap`, `token-cap`, `concurrency-limit`, `paused`, `triage-noop`, or `admission-hook`.
 
 ## Ledger
 
@@ -159,6 +159,16 @@ isPaused(target: ResidentId): boolean
  * @param handler - custom triage evaluation function, or undefined for default pass-through.
  */
 setTriageHandler(handler?: TriageHandler): void
+
+/**
+ * Register a hook that runs after admission checks pass and before the trigger is delivered.
+ * Hooks for one resident and duty finish one delivery before the next hook starts, so the charter
+ * applied for a trigger is the charter in effect when that trigger message is queued.
+ * A rejection drops the event with `admission-hook` and does not open a thread.
+ * @param hook - called with the admitted trigger. Resolve before the trigger may be delivered.
+ * @returns a disposer that removes the hook.
+ */
+beforeDelivery(hook: DutyAdmissionHook): () => void
 ```
 
 Types: [MemberRef](resident.md) · [ResidentId](resident.md)

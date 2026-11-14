@@ -1217,6 +1217,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   PostMessageRequest: 'space-platform.md',
   ReassignResult: 'space-platform.md',
   SpaceChatService: 'space-platform.md',
+  AdmittedTrigger: 'duty.md',
+  DutyAdmissionHook: 'duty.md',
   PauseTarget: 'duty.md',
   TriageHandler: 'duty.md',
   TriggerEvent: 'duty.md',

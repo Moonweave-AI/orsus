@@ -16,6 +16,7 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { AssemblyConfig, createAssemblyPlugin } from './assembly-plugin.ts'
 import type { AssemblyConfigInput } from './assembly-plugin.ts'
 import { openChecked } from './assembly-open.ts'
+import { experimentAdmissionHook } from './experiments-admission.ts'
 import { dutyActivationReader } from './experiments-ledger.ts'
 import { ExperimentProvider } from './experiments.ts'
 import type { ExperimentService } from './experiments-types.ts'
@@ -133,6 +134,8 @@ export interface Config {
   experimentLedgerLimit: number
   /** Most triggers one trial records. */
   experimentMaxAssignments: number
+  /** Fewest observations on each version before a metric can decide the winner. */
+  experimentMinSample: number
   /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
   assembly?: AssemblyConfig | undefined
 }
@@ -170,6 +173,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   experimentCheckMinutes: z.number().step(1).min(1).max(10_080).default(60),
   experimentLedgerLimit: z.number().step(1).min(1).max(10_000).default(4096),
   experimentMaxAssignments: z.number().step(1).min(2).max(100_000).default(4096),
+  experimentMinSample: z.number().step(1).min(1).max(1_000_000).default(2),
   assembly: z.union([AssemblyConfig, z.const(undefined)]),
 })
 
@@ -309,6 +313,9 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
       workforce: scope.workforce, host: scope.workforceOffboardingHost,
       budget: scope.budget, duties: scope.duties, residents: scope.residents,
     })
+  })
+  await ctx.inject(['experiments', 'duties'], (scope) => {
+    return scope.duties.beforeDelivery(experimentAdmissionHook(scope.experiments))
   })
   if (config.assembly !== undefined) {
     const assembly = ctx.plugin(createAssemblyPlugin({ ownerPrincipal: config.ownerPrincipal }), config.assembly)

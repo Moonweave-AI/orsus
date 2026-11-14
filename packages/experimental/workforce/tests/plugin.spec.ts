@@ -6,7 +6,9 @@ import { RoleId, type Circle, type OrgService } from '@moonweaveai/dsh-experimen
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { TaskMarketService } from '@moonweaveai/dsh-experimental-task-market'
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { DutyAdmissionHook, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty'
+import { TriggerEventId } from '@moonweaveai/dsh-experimental-duty'
+import { DutyId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   Config, apply, createWorkforcePlugin, experimentDomainSpec, inject, name, requisitionDomainSpec, scorecardDomainSpec,
   workforceRecordDomainSpec,
@@ -78,6 +80,7 @@ describe('workforce plugin', () => {
       scorecardMinUsefulProactiveRate: 0.6, scorecardMinPeerFeedback: 0.5,
       scorecardMaxSafetyEvents: 0, scorecardMinWeeklyActivations: 1,
       experimentDays: 7, experimentCheckMinutes: 60, experimentLedgerLimit: 4096, experimentMaxAssignments: 4096,
+      experimentMinSample: 2,
     })
   })
 
@@ -94,6 +97,7 @@ describe('workforce plugin', () => {
     ['zero experiment days', { ownerPrincipal: 'o', experimentDays: 0 }],
     ['a zero ledger limit', { ownerPrincipal: 'o', experimentLedgerLimit: 0 }],
     ['an experiment check past seven days', { ownerPrincipal: 'o', experimentCheckMinutes: 10_081 }],
+    ['a zero minimum sample', { ownerPrincipal: 'o', experimentMinSample: 0 }],
   ])('rejects %s at load', (_name, input) => {
     expect(() => Config(input as never)).toThrow()
   })
@@ -113,6 +117,32 @@ describe('workforce plugin', () => {
     await apply(ctx, Config({ ownerPrincipal: 'owner' }))
     expect(ctx.workforce.requisitions()).toEqual([])
     expect(createWorkforcePlugin({ clock: createFakeClock(new Date(0)) })).toMatchObject({ name, inject })
+  })
+
+  it('assigns the next trial version before a duty trigger is delivered', async () => {
+    const ctx = await host()
+    const clock = createFakeClock(new Date(0))
+    const provider = await ctx.plugin(createWorkforcePlugin({ clock }), Config({ ownerPrincipal: 'owner' }))
+    let hook: DutyAdmissionHook | undefined
+    let removed = false
+    const duties = {
+      beforeDelivery(next: DutyAdmissionHook) {
+        hook = next
+        return () => { removed = true }
+      },
+    } as DutyService
+    ctx.provide('duties', duties)
+    for (let step = 0; step < 20 && hook === undefined; step += 1) await Promise.resolve()
+    expect(hook).toBeTypeOf('function')
+    const event: TriggerEvent = {
+      id: TriggerEventId('event-1'), kind: 'feed', origin: { source: 'test' }, trust: 'verified',
+      dedupeKey: 'event-1', occurredAt: new Date(5), payload: [],
+    }
+    await expect(hook?.({
+      residentId: ResidentId('resident-1'), dutyId: DutyId('duty-1'), event,
+    })).resolves.toBeUndefined()
+    await provider.dispose()
+    expect(removed).toBe(true)
   })
 
   it('scans the task market for gaps when it is loaded and reads none when it is not', async () => {

@@ -2345,7 +2345,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:83`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:84`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2402,6 +2402,8 @@ export interface Config {
   experimentLedgerLimit: number
   /** Most triggers one trial records. */
   experimentMaxAssignments: number
+  /** Fewest observations on each version before a metric can decide the winner. */
+  experimentMinSample: number
   /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
   assembly?: AssemblyConfig | undefined
 }

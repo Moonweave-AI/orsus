@@ -89,5 +89,22 @@ describe('experiment records', () => {
       }))
     }).toThrow()
     expect(() => { experimentTrialSchema.parse(trial({ approval: { kind: 'human', principal: '', at: 1, requestId: 'r' } })) }).toThrow()
+    const sampled = experimentTrialSchema.parse(trial({
+      state: 'kept',
+      outcome: {
+        comparison: 'winner', kept: 'a', reason: 'won', decisionId: 'dec-3',
+        metrics: [{ metric: 'firstPassAcceptance', a: 1, b: 0, aSample: 2, bSample: 2 }],
+      },
+    }))
+    expect(sampled.outcome?.metrics[0]).toEqual({ metric: 'firstPassAcceptance', a: 1, b: 0, aSample: 2, bSample: 2 })
+    expect(() => {
+      experimentTrialSchema.parse(trial({
+        state: 'kept',
+        outcome: {
+          comparison: 'winner', kept: 'a', reason: 'won',
+          metrics: [{ metric: 'utilization', a: 1, b: 0, aSample: -1, bSample: 1.5 }],
+        },
+      }))
+    }).toThrow()
   })
 })

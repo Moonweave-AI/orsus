@@ -1674,4 +1674,98 @@ describe('Duty Admission Subsystem', () => {
     const candidates = routeTriggerEvent(event, throwingResidents)
     expect(candidates).toEqual([])
   })
+
+  it('runs an admission hook before followup and one resident duty at a time', async () => {
+    const resident = mockResidents.get(residentA)!
+    mockResidents.set(residentA, {
+      ...resident,
+      charter: createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 100, 'feed')]),
+    })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const order: string[] = []
+    const firstEntered = Promise.withResolvers<undefined>()
+    const firstGate = Promise.withResolvers<undefined>()
+    const secondEntered = Promise.withResolvers<undefined>()
+    let calls = 0
+    const remove = ctx.duties.beforeDelivery(async (trigger) => {
+      calls += 1
+      order.push(`hook:${trigger.event.id}`)
+      if (trigger.event.id === TriggerEventId('ev-hook-1')) {
+        firstEntered.resolve(undefined)
+        await firstGate.promise
+        order.push('released')
+        return
+      }
+      secondEntered.resolve(undefined)
+    })
+    const event = (id: string, dedupe: string): TriggerEvent => ({
+      id: TriggerEventId(id),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: dedupe,
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Telemetry alert' }],
+      targets: [residentA],
+      topicHint: 'telemetry',
+    })
+    const first = ctx.duties.deliver(event('ev-hook-1', 'hook-1'))
+    await firstEntered.promise
+    const second = ctx.duties.deliver(event('ev-hook-2', 'hook-2'))
+    for (let step = 0; step < 40; step += 1) await Promise.resolve()
+    expect(order).toEqual(['hook:ev-hook-1'])
+    expect(followupMessages).toHaveLength(0)
+    firstGate.resolve(undefined)
+    await secondEntered.promise
+    expect(order).toEqual(['hook:ev-hook-1', 'released', 'hook:ev-hook-2'])
+    expect(followupMessages).toHaveLength(1)
+    const [firstDecision, secondDecision] = await Promise.all([first, second])
+    expect(firstDecision.decision).toBe('activated')
+    expect(secondDecision.decision).toBe('activated')
+    expect(followupMessages.map((message) => {
+      const source = message.source
+      return source !== undefined && 'eventId' in source ? source.eventId : undefined
+    })).toEqual(['ev-hook-1', 'ev-hook-2'])
+    remove()
+    const third = await ctx.duties.deliver(event('ev-hook-3', 'hook-3'))
+    expect(third.decision).toBe('activated')
+    expect(calls).toBe(2)
+  })
+
+  it('drops a trigger when the admission hook rejects and delivers the next one', async () => {
+    const resident = mockResidents.get(residentA)!
+    mockResidents.set(residentA, {
+      ...resident,
+      charter: createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 100, 'feed')]),
+    })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const failures: unknown[] = [new Error('charter rejected'), new Error(''), 'bad']
+    ctx.duties.beforeDelivery(async () => {
+      const failure = failures.shift()
+      if (failure !== undefined) throw failure
+    })
+    const event = (id: string): TriggerEvent => ({
+      id: TriggerEventId(id),
+      kind: 'feed',
+      origin: { source: 'rss' },
+      trust: 'verified',
+      dedupeKey: id,
+      occurredAt: clock.now(),
+      payload: [{ type: 'text', text: 'Telemetry alert' }],
+      targets: [residentA],
+      topicHint: 'telemetry',
+    })
+    const rejected = await ctx.duties.deliver(event('ev-hook-reject'))
+    const blank = await ctx.duties.deliver(event('ev-hook-blank'))
+    const text = await ctx.duties.deliver(event('ev-hook-text'))
+    expect(rejected).toMatchObject({ decision: 'dropped', reason: 'admission-hook', message: 'charter rejected' })
+    expect(blank).toMatchObject({ decision: 'dropped', reason: 'admission-hook', message: 'The admission hook failed.' })
+    expect(text).toMatchObject({ decision: 'dropped', reason: 'admission-hook', message: 'The admission hook failed.' })
+    expect(followupMessages).toHaveLength(0)
+    const next = await ctx.duties.deliver(event('ev-hook-next'))
+    expect(next.decision).toBe('activated')
+    const records = await ctx.duties.ledger(residentA)
+    expect(records.filter(record =>
+      record.decision.decision === 'dropped' && record.decision.reason === 'admission-hook')).toHaveLength(3)
+  })
 })

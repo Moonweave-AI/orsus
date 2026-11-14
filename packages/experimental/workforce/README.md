@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.workforce` governs how a resident is hired, evaluated, improved, put to sleep, offboarded, archived, and rehired. A requisition asks for a new resident and is approved through the human inbox. Every state change follows one closed transition table and writes history. Guards stop a requester from approving its own requisition, a resident from widening authority, and a resident from offboarding its reviewer. `ctx.experiments` alternates two charter patches or skill names across one duty's triggers, keeps the scorecard winner, restores the starting charter on a tie, and logs the result.
+`ctx.workforce` governs how a resident is hired, evaluated, improved, put to sleep, offboarded, archived, and rehired. A requisition asks for a new resident and is approved through the human inbox. Every state change follows one closed transition table and writes history. Guards stop a requester from approving its own requisition, a resident from widening authority, and a resident from offboarding its reviewer. `ctx.experiments` alternates two charter patches or skill names across one duty's triggers, keeps the scorecard winner when each version has enough observations, restores the starting charter otherwise, and logs the result.
 
 ## Table of Contents
 
@@ -67,6 +67,7 @@ The plugin needs `storageDomain`, `humanInbox`, `org`, and `residents`. It reads
 | `experimentCheckMinutes` | 60 | Minutes between duty-ledger reads and settlement. A whole number from 1 to 10080. |
 | `experimentLedgerLimit` | 4096 | Most duty-ledger rows read for one resident in one check. One more row marks the page partial. |
 | `experimentMaxAssignments` | 4096 | Most triggers one trial records. A whole number from 2 to 100000. |
+| `experimentMinSample` | 2 | Fewest observations each version needs on a metric before it can decide the winner. A whole number from 1 to 1000000. Fewer observations keep the captured charter, and the samples stay on the outcome. |
 
 ### States
 
@@ -133,12 +134,12 @@ The seven metrics are first-pass acceptance rate, cost per accepted task, deadli
 | Member | Purpose |
 |---|---|
 | `start(request)` | Store a trial. `request` is `charter` with two patches or `skill` with two skill names. A patch that changes autonomy, budget, scopes, or escalation needs a human approval on the request. |
-| `noteTrigger(trigger)` | Apply the next version for one admitted trigger. The same trigger id returns the first assignment. |
-| `run()` | Read the duty ledger, assign triggers the trial has not recorded, and settle a trial whose window has ended. The timer calls it every `experimentCheckMinutes`. |
+| `noteTrigger(trigger)` | Apply the next version for one trigger before it is delivered. The assignment's trigger id is the trigger event id. The same trigger id returns the first assignment. |
+| `run()` | Notice a partial duty-ledger page and settle a trial whose window has ended. The timer calls it every `experimentCheckMinutes`. It does not assign triggers. |
 | `supplyApproval(id, approval)` | Store a human approval. When the trial is due or waiting on a protected field, apply the kept version and record the decision. |
 | `get(id)` / `list(residentId?)` | Read trials. `list` returns the oldest start first. |
 
-The first admitted trigger runs version A and the second runs version B. Settlement keeps the version that wins more of the seven scorecard metrics. A tie, or a metric that was not measured for both versions, restores the charter fields or the duty procedure captured at the start. The organization decision log then receives one accepted decision. A protected field changes only through `amendCharter` with the approval stored on the trial. A rejected approval leaves the trial `awaiting-approval` until `supplyApproval` provides one the resident registry accepts.
+The first trigger runs version A and the second runs version B. Each version is applied over the charter fields captured at the start, so a field only one version changes returns to that captured value when the other version is applied. Settlement keeps the version that wins more metrics among those with at least `experimentMinSample` observations on both versions. The outcome stores each metric's value and sample. A tie, a metric measured on only one version, or too few observations restores the charter fields or the duty procedure captured at the start. The organization decision log then receives one accepted decision. A protected field changes only through `amendCharter` with the approval stored on the trial. A rejected approval leaves the trial `awaiting-approval` until `supplyApproval` provides one the resident registry accepts.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -171,7 +172,7 @@ Each source read releases its timeout and cancellation listener on success, fail
 
 **Scorecards.** Domain `scorecard` holds one card per resident and review period; transactions never span it and the other domains. The routine reads the latest full period of `scorecardPeriodDays` days aligned to the Unix epoch. A resident is scored when it is `active` or `improvement` and was hired before the period ended. A metric is `met` or `missed` against its limit, `no-data` when the source reports `sample` 0 (ratios and cost only), and `no-source` when none is registered; the last two never count as misses. A card is `below` when at least `scorecardMinMissedMetrics` metrics are missed. A resident with no `met` or `missed` metric gets no card and appears in `skipped`. A source that throws, returns an invalid reading, or takes longer than `scorecardSourceTimeoutSeconds` stores no card for that resident, appears in `failed`, and is retried at the next run; other residents are still scored. Each run first finishes cards of earlier periods that were stored but not applied, then scores the latest period. A routine tick is skipped while the previous run is unfinished. Closing the plugin abandons queued runs and the source read in flight, so a source that never answers cannot block unloading. Applying a card records a review period through `ctx.workforce.review`, labelled with the period's UTC dates. When the card and the immediately preceding applied card are both `below` and the resident is `active`, it calls `startImprovement` with one target per missed metric. A `meets` card ends improvement through `review`. Each step repeats safely, so a failure between steps is finished by the next run. A resident still `below` after `scorecardImprovementPeriods` periods in improvement is marked `exhausted`, and only then is `failed-improvement` offboarding due: `proposeOffboarding` needs that many `below` reviews since the current improvement began; the package never proposes offboarding, which stays a human decision through `proposeOffboarding`.
 
-**Charter and skill trials.** Domain `experiment` (version 1, table `trials`) stores one trial per row, apart from `workforce_record` and `scorecard`. The plugin timer calls `run` every `experimentCheckMinutes`. Each version's time in effect is scored with `ctx.scorecards.measure`. Safety events are summed; the other six metrics are averaged by sample. A utilization reading with sample 0 counts as 0, and a rate with no positive sample stays unmeasured. Charter amendments, decision-log writes, and trial updates are separate transactions, so a failure between them is finished by the next `run`. A duty-ledger page that is full or contains a malformed admitted trigger stops assignment, and settlement restores the charter captured at the start.
+**Charter and skill trials.** Domain `experiment` (version 1, table `trials`) stores one trial per row, apart from `workforce_record` and `scorecard`. The plugin timer calls `run` every `experimentCheckMinutes`. Each version's time in effect is scored with `ctx.scorecards.measure`. Safety events are summed; the other six metrics are averaged by sample. A utilization reading with sample 0 counts as 0, and a rate with no positive sample stays unmeasured. Charter amendments, decision-log writes, and trial updates are separate transactions, so a failure between them is finished by the next `run`. When duties are loaded, the plugin registers `beforeDelivery`, which calls `noteTrigger` before the trigger message is queued. The assignment's trigger id is the event id. One resident and duty is delivered at a time, so the next assignment starts only after that delivery returns. `run` only notices a partial ledger page. Closing waits for a charter amendment or decision write that already started, stores the assignment or decision when that write commits, and then releases the experiment domain. A duty-ledger page that is full or contains a malformed admitted trigger marks the trial partial, and settlement restores the charter captured at the start. A metric counts toward the winner only when both versions have at least `experimentMinSample` observations; the outcome stores each value and sample either way.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -220,11 +221,11 @@ A charter amendment changes the identity prefix of a later model request, so a p
 - `RoleAssembler.reassemble` throws `ReassemblyUnavailable`; rehire needs an assembler from a later package.
 - Seed templates use schedule triggers only, and templates for roles outside the standard evaluation classes choose the nearest class.
 - Persona pages are created as `content` pages with the owner as actor.
-- A trial reads a duty activation after that activation is already in the ledger, unless the caller records it with `noteTrigger` first.
+- Assignment is the admission hook before the message is queued. A host that does not load duties assigns only through `noteTrigger`.
 - A duty-ledger page that is full or contains a malformed admitted trigger stops further assignment. The trial restores the charter captured at the start and still records an accepted decision.
 - A crash after the decision log opens a record and before the trial stores its id can leave an extra open decision. The next `run` opens another record and accepts it.
 - Skill versions are names on the duty procedure. This package does not register a skill.
-- When the versions tie, or a metric was not measured for both versions, the trial restores the charter captured at the start.
+- A tie, a one-sided metric, or fewer than `experimentMinSample` observations on both versions restores the charter captured at the start. The outcome still stores the values and samples.
 - Protected charter fields change only through `amendCharter` and the human approval stored on the trial.
 - `ctx.scorecards.measure` reads one window for a trial and does not store a card or call `review`.
 

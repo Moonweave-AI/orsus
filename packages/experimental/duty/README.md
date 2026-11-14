@@ -68,6 +68,7 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | `isPaused(resident)` | Returns whether `'all'` or the resident is paused. |
 | `ledger(resident, range?)` | Returns the resident's ledger records, newest first, bounded by `since`, `until`, or `limit`. |
 | `setTriageHandler(handler)` | Overrides the production triage handler for a Host integration. Omit the handler to restore the configured worker. |
+| `beforeDelivery(hook)` | Registers a hook that runs after admission checks pass and before the trigger is delivered. Returns a disposer. Hooks for one resident and duty finish one delivery before the next hook starts. A rejection drops the event with `admission-hook` and does not open a thread. |
 
 The duty plugin owns a Host `ScheduleDispatchService` child when no `scheduleDispatch` service is available, registers all non-archived residents' schedule triggers, and refreshes them on `residents.onChange`. A schedule config declares exactly one of `cron` or positive integer `everyMinutes`, plus nonnegative integer `jitterMinutes` (default 0). Cron accepts `timeZone` (default UTC). Invalid schedules reject plugin startup; an invalid amendment disarms dispatch and reports an error until corrected. Unloading duty unsubscribes, stops dispatch, and drains accepted delivery before closing admission storage.
 
@@ -106,7 +107,7 @@ Duty also exports the check that decides whether an item from a resident reaches
 3. **Rule Filter:** Applies deduplication, cooldown, quiet hours (deferred to the window end), and duty and global daily activation caps.
 4. **Triage.** The resident's restricted daily Session receives a batch of candidates and returns a decision for each exact event and duty. An invalid response gets one retry. An unavailable response, exhausted retry, or full queue drops the candidate with `triage-noop`. The ledger links to the recorded assistant event when one is available.
 5. **Admission check.** Applies pauses and the open work-thread limit. See [Known Limitations and Deferred Work](#known-limitations-and-deferred-work) for token accounting.
-6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues a framed trigger through `agent.followup`.
+6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues a framed trigger through `agent.followup`. Registered `beforeDelivery` hooks run after the admission check and before `openThread`. Hooks for the same resident and duty finish one delivery before the next hook starts. A hook rejection drops the event with `admission-hook`, writes that drop, and does not open a thread.
 
 <a id="trigger-framing"></a>
 

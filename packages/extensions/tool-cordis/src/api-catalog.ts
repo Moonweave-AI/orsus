@@ -1635,12 +1635,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Configure an optional triage handler (expanded in P2-B2).',
         parameters: [{ name: 'handler', description: 'custom triage evaluation function, or undefined for default pass-through.' }],
       },
+      {
+        signature: 'beforeDelivery(hook: DutyAdmissionHook): () => void',
+        description: 'Register a hook that runs after admission checks pass and before the trigger is delivered. Hooks for one resident and duty finish one delivery before the next hook starts, so the charter applied for a trigger is the charter in effect when that trigger message is queued. A rejection drops the event with `admission-hook` and does not open a thread.',
+        parameters: [{ name: 'hook', description: 'called with the admitted trigger. Resolve before the trigger may be delivered.' }],
+        returns: 'a disposer that removes the hook.',
+      },
     ],
   },
   {
     key: 'experiments',
     summary: 'Charter and skill trials for one duty.',
-    description: 'Charter and skill trials for one duty. The provider alternates versions on admitted triggers, then keeps the one with the better scorecard sample.',
+    description: 'Charter and skill trials for one duty. The provider alternates versions before each admitted trigger is delivered, then keeps the version with the better sufficient scorecard sample.',
     methods: [
       {
         signature: 'start(request: ExperimentRequest): Promise<Experiment>',
@@ -1651,14 +1657,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'noteTrigger(trigger: ExperimentTrigger): Promise<ExperimentAssignment | undefined>',
-        description: 'Assign the next version to an admitted trigger and amend the charter to that version. A repeated trigger id returns the original assignment and does not amend again. A trigger outside the trial window, or a resident and duty with no running trial, returns `undefined`.',
-        parameters: [{ name: 'trigger', description: 'the admitted trigger.' }],
+        description: 'Assign the next version to a trigger and amend the charter before that trigger is delivered. A repeated trigger id returns the original assignment and does not amend again. A trigger outside the trial window, or a resident and duty with no running trial, returns `undefined`. The workforce plugin calls this from duty admission before the trigger message is queued.',
+        parameters: [{ name: 'trigger', description: 'the trigger about to be delivered. `triggerId` is that trigger\'s event id.' }],
         returns: 'the assignment, or `undefined` when no running trial takes it.',
         throws: ['ExperimentInvalid when the trigger id or time is not storable.', 'ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.', 'ExperimentCharterRejected when the amendment fails. The trigger is not recorded.', 'ExperimentClosed when the service is closed.'],
       },
       {
         signature: 'run(): Promise<void>',
-        description: 'Read new duty-ledger activations, assign them, and settle every trial whose window has ended. The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.',
+        description: 'Notice a partial duty-ledger page and settle every trial whose window has ended. Assignments come from `noteTrigger` before delivery. This does not label a trigger already in the ledger. The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.',
         parameters: [],
         throws: ['ExperimentClosed when the service is closed.', 'ExperimentMetricFailed when a due trial\'s scorecard read fails. That trial stays `running`.', 'ExperimentCharterRejected when an in-window amendment fails.', 'ExperimentDecisionFailed when the decision log rejects the result. The trial stays `settling`.'],
       },
@@ -9940,6 +9946,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AdmittedPromptContentPart = {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'image\';\n    readonly attachment: ImageAttachmentRef;\n} | {\n    readonly type: \'file\';\n    readonly attachment: FileAttachmentRef;\n};',
   },
   {
+    name: 'AdmittedTrigger',
+    declaration: 'export interface AdmittedTrigger {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly event: TriggerEvent;\n}',
+  },
+  {
     name: 'AfterScheduleRecord',
     declaration: 'export interface AfterScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'after\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly afterSeconds: number;\n    readonly scheduledAt: string;\n}',
   },
@@ -11277,7 +11287,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DropReason',
-    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\';',
+    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\' | \'admission-hook\';',
   },
   {
     name: 'DshEnvironment',
@@ -11286,6 +11296,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DshEnvironmentKey',
     declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
+  },
+  {
+    name: 'DutyAdmissionHook',
+    declaration: 'export type DutyAdmissionHook = (trigger: AdmittedTrigger) => Promise<void>;',
   },
   {
     name: 'DutyDeliveryOptions',
@@ -11437,7 +11451,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExperimentMetricScore',
-    declaration: 'export interface ExperimentMetricScore {\n    readonly metric: ScorecardMetric;\n    readonly a?: number | undefined;\n    readonly b?: number | undefined;\n}',
+    declaration: 'export interface ExperimentMetricScore {\n    readonly metric: ScorecardMetric;\n    readonly a?: number | undefined;\n    readonly b?: number | undefined;\n    readonly aSample?: number | undefined;\n    readonly bSample?: number | undefined;\n}',
   },
   {
     name: 'ExperimentOutcome',

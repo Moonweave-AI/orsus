@@ -15,6 +15,11 @@ export interface ExperimentLimits {
   readonly experimentLedgerLimit: number
   /** Most triggers one trial records. */
   readonly experimentMaxAssignments: number
+  /**
+   * Fewest observations each version needs on a metric before that metric can decide the winner.
+   * A smaller sample stays on the outcome and keeps the charter captured at the start when no metric qualifies.
+   */
+  readonly experimentMinSample: number
 }
 
 /**
@@ -27,6 +32,7 @@ export function assertExperimentLimits(limits: ExperimentLimits): void {
   whole('experimentCheckMinutes', limits.experimentCheckMinutes, 1, 10_080)
   whole('experimentLedgerLimit', limits.experimentLedgerLimit, 1, 10_000)
   whole('experimentMaxAssignments', limits.experimentMaxAssignments, 2, 100_000)
+  whole('experimentMinSample', limits.experimentMinSample, 1, 1_000_000)
 }
 
 function whole(name: string, value: number, min: number, max: number): void {

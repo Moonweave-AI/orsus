@@ -31,6 +31,7 @@ const circleId = CircleId('circle-1')
 const APPROVAL: ApprovalRef = { kind: 'human', principal: 'ada', at: new Date(5), requestId: 'req-1' }
 const LIMITS: ExperimentLimits = {
   experimentDays: 7, experimentCheckMinutes: 60, experimentLedgerLimit: 50, experimentMaxAssignments: 20,
+  experimentMinSample: 2,
 }
 
 interface ManualClock extends Clock {
@@ -129,6 +130,9 @@ class Lab {
   conflictsLeft = 0
   amendError: unknown
   amendHang: Promise<ResidentView> | undefined
+  amendPause: Promise<void> | undefined
+  cancelAmendOnAbort = false
+  lastAmendSignal: AbortSignal | undefined
   onAmend: (() => void) | undefined
   onOpen: (() => void) | undefined
   onResolve: (() => void) | undefined
@@ -144,8 +148,12 @@ class Lab {
   metricFor: (window: ScorecardWindow) => readonly MetricResult[] = () => card('low')
   openError: unknown
   openHang: Promise<void> | undefined
+  cancelOpenOnAbort = false
+  lastOpenSignal: AbortSignal | undefined
   resolveMode: 'ok' | 'throw' | 'accept-then-throw' | 'escalated' = 'ok'
   resolveHang: Promise<void> | undefined
+  cancelResolveOnAbort = false
+  lastResolveSignal: AbortSignal | undefined
   decisionError: unknown
   resolveCalls = 0
   openCalls = 0
@@ -175,9 +183,14 @@ class Lab {
     return found
   }
 
-  async amend(id: ResidentId, patch: CharterPatch, expected: number, approval?: ApprovalRef): Promise<ResidentView> {
+  async amend(
+    id: ResidentId, patch: CharterPatch, expected: number, approval?: ApprovalRef, signal?: AbortSignal,
+  ): Promise<ResidentView> {
     this.amendAttempts += 1
+    this.lastAmendSignal = signal
     this.onAmend?.()
+    if (this.amendPause !== undefined) await this.amendPause
+    if (this.cancelAmendOnAbort && signal?.aborted) throw new Error('amend aborted')
     if (this.amendHang !== undefined) return this.amendHang
     if (this.conflictsLeft > 0) {
       this.conflictsLeft -= 1
@@ -193,10 +206,14 @@ class Lab {
     return next
   }
 
-  async open(input: { circleIds: readonly CircleId[]; proposal: string }): Promise<DecisionRecord> {
+  async open(
+    input: { circleIds: readonly CircleId[]; proposal: string }, signal?: AbortSignal,
+  ): Promise<DecisionRecord> {
     this.openCalls += 1
+    this.lastOpenSignal = signal
     this.onOpen?.()
     if (this.openHang !== undefined) await this.openHang
+    if (this.cancelOpenOnAbort && signal?.aborted) throw new Error('open aborted')
     if (this.openError !== undefined) throw this.openError
     this.decisionSeq += 1
     const id = DecisionRecordId(`decision-${this.decisionSeq}`)
@@ -207,10 +224,12 @@ class Lab {
     return record
   }
 
-  async resolve(id: DecisionId): Promise<DecisionRecord> {
+  async resolve(id: DecisionId, signal?: AbortSignal): Promise<DecisionRecord> {
     this.resolveCalls += 1
+    this.lastResolveSignal = signal
     this.onResolve?.()
     if (this.resolveHang !== undefined) await this.resolveHang
+    if (this.cancelResolveOnAbort && signal?.aborted) throw new Error('resolve aborted')
     const current = this.decisions.get(id)
     if (current === undefined) throw new Error('missing decision')
     if (this.resolveMode === 'throw') throw new Error('resolve failed')
@@ -269,11 +288,11 @@ async function boot(options?: { clock?: Clock; limits?: Partial<ExperimentLimits
     workforce: { record: id => lab.records.get(id) },
     residents: {
       get: id => lab.views.get(id),
-      amendCharter: (id, patch, revision, approval) => lab.amend(id, patch, revision, approval),
+      amendCharter: (id, patch, revision, approval, signal) => lab.amend(id, patch, revision, approval, signal),
     },
     org: {
-      openDecision: input => lab.open(input),
-      resolve: id => lab.resolve(id),
+      openDecision: (input, signal) => lab.open(input, signal),
+      resolve: (id, _outcome, signal) => lab.resolve(id, signal),
       decision: id => lab.decision(id),
     },
     metrics: { read: (id, window) => lab.measure(id, window) },
@@ -325,6 +344,9 @@ describe('experiment limits', () => {
     ['one assignment', { experimentMaxAssignments: 1 }],
     ['a fractional assignment limit', { experimentMaxAssignments: 2.5 }],
     ['too many assignments', { experimentMaxAssignments: 100_001 }],
+    ['a zero minimum sample', { experimentMinSample: 0 }],
+    ['a fractional minimum sample', { experimentMinSample: 1.5 }],
+    ['a minimum sample past one million', { experimentMinSample: 1_000_001 }],
   ])('rejects %s before starting the timer', async (_name, limits) => {
     const ctx = new Context()
     await mountMemoryStorageDomain(ctx)
@@ -579,6 +601,20 @@ describe('assigning triggers', () => {
     expect(lab.view().charter.duties[0]?.procedure).toEqual({ skill: 'beta' })
     expect(lab.view().charter.duties[1]?.procedure).toBe('write it')
   })
+
+  it('puts each charter version on the captured baseline', async () => {
+    const { lab, provider } = await boot()
+    const started = await provider.start(charterRequest(
+      { purpose: 'Version A' },
+      { accountabilities: ['Version B'] },
+    ))
+    await provider.noteTrigger({ residentId, dutyId, triggerId: 't-a', at: started.startedAt })
+    expect(lab.view().charter.purpose).toBe('Version A')
+    expect(lab.view().charter.accountabilities).toEqual(['Summarize'])
+    await provider.noteTrigger({ residentId, dutyId, triggerId: 't-b', at: started.startedAt + 1 })
+    expect(lab.view().charter.purpose).toBe('Original purpose')
+    expect(lab.view().charter.accountabilities).toEqual(['Version B'])
+  })
 })
 
 describe('settling a trial', () => {
@@ -592,6 +628,9 @@ describe('settling a trial', () => {
     await opened.provider.run()
     expect(kept.state).toBe('kept')
     expect(kept.outcome).toMatchObject({ comparison: 'winner', kept: 'b' })
+    expect(kept.outcome?.metrics.find(item => item.metric === 'firstPassAcceptance')).toMatchObject({
+      aSample: 2, bSample: 2,
+    })
     expect(opened.lab.view().charter.purpose).toBe('Version B')
     expect(opened.lab.amends).toHaveLength(2)
     expect(opened.lab.decisions.get(kept.outcome?.decisionId ?? '')?.outcome).toBe('accepted')
@@ -626,6 +665,29 @@ describe('settling a trial', () => {
     expect(none.lab.amends).toEqual([])
     expect(none.lab.reads).toEqual([])
     expect(none.lab.decisions.size).toBe(1)
+    const short = await boot()
+    const shortTrial = await short.provider.start(charterRequest())
+    const firstAt = shortTrial.startedAt
+    const secondAt = shortTrial.startedAt + 10
+    await short.provider.noteTrigger({ residentId, dutyId, triggerId: 'one-a', at: firstAt })
+    await short.provider.noteTrigger({ residentId, dutyId, triggerId: 'one-b', at: secondAt })
+    short.lab.metricFor = window => [{
+      metric: 'firstPassAcceptance',
+      status: 'met' as const,
+      value: window.from === secondAt ? 0 : 1,
+      sample: 1,
+      limit: 1,
+    }]
+    const shortKept = await settle(short, shortTrial)
+    expect(shortKept.outcome).toMatchObject({
+      comparison: 'inconclusive',
+      kept: 'baseline',
+      reason: 'no metric reached 2 observations on both versions',
+    })
+    expect(shortKept.outcome?.metrics.find(item => item.metric === 'firstPassAcceptance')).toMatchObject({
+      a: 1, b: 0, aSample: 1, bSample: 1,
+    })
+    expect(short.lab.view().charter.purpose).toBe('Original purpose')
   })
 
   it('keeps the starting charter when the ledger page is partial, without reading metrics', async () => {
@@ -649,7 +711,7 @@ describe('settling a trial', () => {
     }
   })
 
-  it('assigns ledger rows in time order, once, and ignores other duties and times', async () => {
+  it('does not label triggers that are already in the duty ledger', async () => {
     const { lab, provider } = await boot()
     const started = await provider.start(charterRequest())
     lab.page = {
@@ -665,10 +727,10 @@ describe('settling a trial', () => {
       ],
     }
     await provider.run()
-    expect(provider.get(started.id)?.assignments.map(item => item.triggerId)).toEqual(['a-same', 'm-same', 'later'])
+    expect(provider.get(started.id)?.assignments).toEqual([])
     await provider.run()
-    expect(provider.get(started.id)?.assignments).toHaveLength(3)
-    expect(lab.amendAttempts).toBe(3)
+    expect(lab.amendAttempts).toBe(0)
+    expect(lab.view().charter.purpose).toBe('Original purpose')
   })
 
   it('skips a zero-length window when two triggers share a time', async () => {
@@ -706,7 +768,8 @@ describe('settling a trial', () => {
     ledger.lab.activationError = undefined
     ledger.lab.page = { rows: [{ triggerId: 'from-ledger', dutyId, at: open.startedAt }], truncated: false, untrusted: false }
     await ledger.provider.run()
-    expect(ledger.provider.get(open.id)?.assignments).toHaveLength(1)
+    expect(ledger.provider.get(open.id)?.assignments).toEqual([])
+    expect(ledger.lab.amendAttempts).toBe(0)
   })
 
   it('logs a routine failure and does not log shutdown as a failure', async () => {
@@ -768,17 +831,7 @@ describe('settling a trial', () => {
     expect(() => { opened.provider.get(ExperimentId('exp-1')) }).toThrow(/closed/)
   })
 
-  it('closes while a charter write, a metric read, or a decision call is in flight', async () => {
-    const amend = await boot()
-    const amendTrial = await amend.provider.start(charterRequest())
-    const amendEntered = Promise.withResolvers<undefined>()
-    amend.lab.onAmend = () => { amendEntered.resolve(undefined) }
-    amend.lab.amendHang = new Promise(() => {})
-    const noting = amend.provider.noteTrigger({ residentId, dutyId, triggerId: 't', at: amendTrial.startedAt })
-    await amendEntered.promise
-    await amend.provider.close()
-    await expect(noting).rejects.toMatchObject({ code: 'closed' })
-    expect(amend.lab.amends).toEqual([])
+  it('closes while a metric read is in flight', async () => {
     const reading = await boot()
     const readTrial = await reading.provider.start(charterRequest())
     await reading.provider.noteTrigger({ residentId, dutyId, triggerId: 't', at: readTrial.startedAt })
@@ -790,26 +843,6 @@ describe('settling a trial', () => {
     await metricEntered.promise
     await reading.provider.close()
     await expect(scoring).rejects.toMatchObject({ code: 'closed' })
-    const deciding = await boot()
-    const decisionTrial = await deciding.provider.start(charterRequest())
-    deciding.clock.set(decisionTrial.endsAt)
-    const openEntered = Promise.withResolvers<undefined>()
-    deciding.lab.onOpen = () => { openEntered.resolve(undefined) }
-    deciding.lab.openHang = new Promise(() => {})
-    const opening = deciding.provider.run()
-    await openEntered.promise
-    await deciding.provider.close()
-    await expect(opening).rejects.toMatchObject({ code: 'closed' })
-    const resolving = await boot()
-    const resolveTrial = await resolving.provider.start(charterRequest())
-    resolving.clock.set(resolveTrial.endsAt)
-    const resolveEntered = Promise.withResolvers<undefined>()
-    resolving.lab.onResolve = () => { resolveEntered.resolve(undefined) }
-    resolving.lab.resolveHang = new Promise(() => {})
-    const resolvingRun = resolving.provider.run()
-    await resolveEntered.promise
-    await resolving.provider.close()
-    await expect(resolvingRun).rejects.toMatchObject({ code: 'closed' })
   })
 
   it('reports a missing trial row discovered while reading the ledger', async () => {
@@ -992,18 +1025,166 @@ describe('settling a trial', () => {
     expect(rejected.provider.get(trial.id)?.state).toBe('settling')
   })
 
-  it('closes while the kept charter version is being written', async () => {
+  it('drains a charter amendment released after shutdown and keeps the assignment', async () => {
+    const opened = await boot()
+    const started = await opened.provider.start(charterRequest())
+    const gate = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    opened.lab.amendPause = gate.promise
+    opened.lab.onAmend = () => { entered.resolve(undefined) }
+    const noting = opened.provider.noteTrigger({ residentId, dutyId, triggerId: 't', at: started.startedAt })
+    await entered.promise
+    let closed = false
+    const closing = opened.provider.close().then(() => { closed = true })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(closed).toBe(false)
+    expect(opened.lab.lastAmendSignal?.aborted).toBe(true)
+    expect(opened.lab.view().charter.purpose).toBe('Original purpose')
+    gate.resolve(undefined)
+    await closing
+    await expect(noting).resolves.toMatchObject({ triggerId: 't', variant: 'a', at: started.startedAt })
+    expect(opened.domain.table('trials').get(started.id)?.assignments).toEqual([
+      { triggerId: 't', variant: 'a', at: started.startedAt },
+    ])
+    expect(opened.lab.view().charter.purpose).toBe('Version A')
+  })
+
+  it('drops an amendment that rejects because shutdown already aborted it', async () => {
+    const opened = await boot()
+    const started = await opened.provider.start(charterRequest())
+    const gate = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    opened.lab.amendPause = gate.promise
+    opened.lab.cancelAmendOnAbort = true
+    opened.lab.onAmend = () => { entered.resolve(undefined) }
+    const noting = opened.provider.noteTrigger({ residentId, dutyId, triggerId: 't', at: started.startedAt })
+    await entered.promise
+    const closing = opened.provider.close()
+    gate.resolve(undefined)
+    await closing
+    await expect(noting).rejects.toMatchObject({ code: 'closed' })
+    expect(opened.domain.table('trials').get(started.id)?.assignments).toEqual([])
+    expect(opened.lab.view().charter.purpose).toBe('Original purpose')
+    expect(opened.lab.amends).toEqual([])
+  })
+
+  it('drains a decision write released after shutdown and keeps the accepted decision', async () => {
+    const deciding = await boot()
+    const decisionTrial = await deciding.provider.start(charterRequest())
+    deciding.clock.set(decisionTrial.endsAt)
+    const gate = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    deciding.lab.openHang = gate.promise
+    deciding.lab.onOpen = () => { entered.resolve(undefined) }
+    const opening = deciding.provider.run()
+    await entered.promise
+    let closed = false
+    const closing = deciding.provider.close().then(() => { closed = true })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(closed).toBe(false)
+    expect(deciding.lab.lastOpenSignal?.aborted).toBe(true)
+    expect(deciding.lab.decisions.size).toBe(0)
+    gate.resolve(undefined)
+    await closing
+    await opening
+    const stored = deciding.domain.table('trials').get(decisionTrial.id)
+    expect(stored?.state).toBe('kept')
+    const decisionId = stored?.outcome?.decisionId
+    expect(decisionId).toBeDefined()
+    expect(deciding.lab.decisions.get(decisionId ?? '')?.outcome).toBe('accepted')
+  })
+
+  it('stops a decision write that rejects because shutdown already aborted it', async () => {
+    const resolving = await boot()
+    const resolveTrial = await resolving.provider.start(charterRequest())
+    resolving.clock.set(resolveTrial.endsAt)
+    const gate = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    resolving.lab.resolveHang = gate.promise
+    resolving.lab.cancelResolveOnAbort = true
+    resolving.lab.onResolve = () => { entered.resolve(undefined) }
+    const pending = resolving.provider.run()
+    await entered.promise
+    const closing = resolving.provider.close()
+    gate.resolve(undefined)
+    await closing
+    await expect(pending).rejects.toMatchObject({ code: 'closed' })
+    const stored = resolving.domain.table('trials').get(resolveTrial.id)
+    expect(stored?.state).toBe('settling')
+    const decisionId = stored?.outcome?.decisionId
+    expect(decisionId).toBeDefined()
+    expect(resolving.lab.decisions.get(decisionId ?? '')?.outcome).toBe('open')
+  })
+
+  it('stops an opening decision that rejects because shutdown already aborted it', async () => {
+    const deciding = await boot()
+    const decisionTrial = await deciding.provider.start(charterRequest())
+    deciding.clock.set(decisionTrial.endsAt)
+    const gate = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    deciding.lab.openHang = gate.promise
+    deciding.lab.cancelOpenOnAbort = true
+    deciding.lab.onOpen = () => { entered.resolve(undefined) }
+    const pending = deciding.provider.run()
+    await entered.promise
+    const closing = deciding.provider.close()
+    gate.resolve(undefined)
+    await closing
+    await expect(pending).rejects.toMatchObject({ code: 'closed' })
+    const stored = deciding.domain.table('trials').get(decisionTrial.id)
+    expect(stored?.state).toBe('settling')
+    expect(stored?.outcome?.decisionId).toBeUndefined()
+    expect(deciding.lab.decisions.size).toBe(0)
+  })
+
+  it('drains the settlement charter write released after shutdown', async () => {
     const opened = await boot()
     const started = await opened.provider.start(charterRequest())
     await opened.provider.noteTrigger({ residentId, dutyId, triggerId: 't', at: started.startedAt })
     opened.clock.set(started.endsAt)
+    const gate = Promise.withResolvers<undefined>()
     const entered = Promise.withResolvers<undefined>()
+    opened.lab.amendPause = gate.promise
     opened.lab.onAmend = () => { entered.resolve(undefined) }
-    opened.lab.amendHang = new Promise(() => {})
     const pending = opened.provider.run()
     await entered.promise
-    await opened.provider.close()
+    let closed = false
+    const closing = opened.provider.close().then(() => { closed = true })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(closed).toBe(false)
+    expect(opened.lab.view().charter.purpose).toBe('Version A')
+    gate.resolve(undefined)
+    await closing
+    await pending
+    expect(opened.domain.table('trials').get(started.id)?.state).toBe('kept')
+    expect(opened.lab.view().charter.purpose).toBe('Original purpose')
+    expect([...opened.lab.decisions.values()][0]?.outcome).toBe('accepted')
+  })
+
+  it('stops a settlement amendment that rejects because shutdown already aborted it', async () => {
+    const opened = await boot()
+    const started = await opened.provider.start(charterRequest())
+    await opened.provider.noteTrigger({ residentId, dutyId, triggerId: 't', at: started.startedAt })
+    opened.clock.set(started.endsAt)
+    const gate = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    opened.lab.amendPause = gate.promise
+    opened.lab.cancelAmendOnAbort = true
+    opened.lab.onAmend = () => { entered.resolve(undefined) }
+    const pending = opened.provider.run()
+    await entered.promise
+    const closing = opened.provider.close()
+    gate.resolve(undefined)
+    await closing
     await expect(pending).rejects.toMatchObject({ code: 'closed' })
+    expect(opened.lab.view().charter.purpose).toBe('Version A')
+    const stored = opened.domain.table('trials').get(started.id)
+    expect(stored?.state).toBe('settling')
+    expect(stored?.outcome?.kept).toBe('baseline')
+    expect(opened.lab.decisions.size).toBe(0)
   })
 
   it('settles from the timer without an explicit run', async () => {

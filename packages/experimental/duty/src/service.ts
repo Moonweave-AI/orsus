@@ -18,8 +18,8 @@ import { evaluateAdmissionCheck } from './admission.ts'
 import { deriveTopicKey, executeAdmission } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import type {
-  AdmissionDecision, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyService, PauseTarget,
-  StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
+  AdmissionDecision, AdmittedTrigger, DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord,
+  DutyService, PauseTarget, StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
   TriggerEvent, TriggerSource,
 } from './types.ts'
 
@@ -57,6 +57,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   private readonly residentTokensUsed = new Map<string, number>()
   private readonly deferredTimers = new Map<string, TimerHandle>()
   private readonly deliveries = new Set<Promise<AdmissionDecision>>()
+  private readonly admissionHooks = new Set<DutyAdmissionHook>()
+  private readonly admissionTails = new Map<string, Promise<void>>()
   private closed = false
   private triageHandler?: TriageHandler | undefined
 
@@ -161,6 +163,11 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
   setTriageHandler(handler?: TriageHandler): void {
     this.triageHandler = handler
+  }
+
+  beforeDelivery(hook: DutyAdmissionHook): () => void {
+    this.admissionHooks.add(hook)
+    return () => { this.admissionHooks.delete(hook) }
   }
 
   async pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void> {
@@ -408,9 +415,22 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     this.pendingActivations.add(pending)
     let executionDecision: Awaited<ReturnType<typeof executeAdmission>>
     try {
-      executionDecision = await executeAdmission(
-        event, residentId, currentDuty, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
+      const hooked = await this.deliverAfterHooks(
+        { residentId, dutyId: duty.id, event },
+        () => executeAdmission(
+          event, residentId, currentDuty, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
+        ),
       )
+      if (hooked.kind === 'rejected') {
+        const message = hookFailureMessage(hooked.error)
+        stageOutcomes.execute = { status: 'drop', detail: message }
+        const decision: AdmissionDecision = {
+          decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'admission-hook', message,
+        }
+        await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision, triageRef)
+        return decision
+      }
+      executionDecision = hooked.decision
       // Charge the delivered trigger even if the subsequent ledger write fails.
       const finishedMs = this.options.clock.now().getTime()
       this.recordDedupe(residentId, duty.id, event.dedupeKey, finishedMs)
@@ -426,6 +446,36 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
     await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, executionDecision, triageRef)
     return executionDecision
+  }
+
+  private async deliverAfterHooks(
+    trigger: AdmittedTrigger,
+    deliver: () => Promise<Awaited<ReturnType<typeof executeAdmission>>>,
+  ): Promise<
+    | { readonly kind: 'delivered'; readonly decision: Awaited<ReturnType<typeof executeAdmission>> }
+    | { readonly kind: 'rejected'; readonly error: unknown }
+  > {
+    if (this.admissionHooks.size === 0) return { kind: 'delivered', decision: await deliver() }
+    const key = `${trigger.residentId}:${trigger.dutyId}`
+    const previous = this.admissionTails.get(key) ?? Promise.resolve()
+    let releaseTail!: () => void
+    const gate = new Promise<void>((resolve) => { releaseTail = resolve })
+    const prepared = previous.then(async () => {
+      const hooks = [...this.admissionHooks]
+      for (const hook of hooks) await hook(trigger)
+    })
+    this.admissionTails.set(key, prepared.then(() => gate, () => gate))
+    try {
+      await prepared
+    } catch (error) {
+      releaseTail()
+      return { kind: 'rejected', error }
+    }
+    try {
+      return { kind: 'delivered', decision: await deliver() }
+    } finally {
+      releaseTail()
+    }
   }
 
   private async recordRuleRejection(
@@ -543,4 +593,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       }
     }
   }
+}
+
+function hookFailureMessage(error: unknown): string {
+  return error instanceof Error && error.message !== '' ? error.message : 'The admission hook failed.'
 }

@@ -92,6 +92,7 @@ export async function boot(options: {
     resume: () => Promise.resolve(),
     isPaused: () => false,
     setTriageHandler: () => undefined,
+    beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
     validateCharter: async () => undefined,

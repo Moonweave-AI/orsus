@@ -89,7 +89,19 @@ export function keepsDuty(charter: Charter, patch: CharterPatch, dutyId: DutyId)
 }
 
 /**
+ * Apply one version over the fields captured at the start.
+ * A field only the other version changes returns to that captured value.
+ * @param baseline - every field either version replaces.
+ * @param selected - the version to put into effect.
+ * @returns the patch to amend.
+ */
+function overBaseline(baseline: CharterPatch, selected: CharterPatch): CharterPatch {
+  return { ...baseline, ...selected }
+}
+
+/**
  * The charter patch that puts `kept` into effect.
+ * Charter versions are applied over the captured baseline, including fields only the other version changes.
  * @param charter - the current charter. Skill versions rewrite only the trial duty's procedure.
  * @param dutyId - the duty under trial.
  * @param subject - the stored versions.
@@ -104,7 +116,7 @@ export function variantPatch(
 ): CharterPatch | undefined {
   if (subject.kind === 'charter') {
     if (kept === 'baseline') return subject.baseline
-    return kept === 'a' ? subject.a : subject.b
+    return overBaseline(subject.baseline, kept === 'a' ? subject.a : subject.b)
   }
   const duty = charter.duties.find(item => item.id === dutyId)
   if (duty === undefined) return undefined

@@ -47,6 +47,8 @@ const outcomeSchema = z.object({
     metric: z.enum(SCORECARD_METRICS),
     a: z.number().nonnegative().optional(),
     b: z.number().nonnegative().optional(),
+    aSample: z.number().int().nonnegative().optional(),
+    bSample: z.number().int().nonnegative().optional(),
   }).strict()),
 }).strict()
 

@@ -25,7 +25,8 @@ export function requireOutcome(trial: Experiment): ExperimentOutcome {
  */
 export function decisionProposal(trial: Experiment, outcome: ExperimentOutcome): string {
   const version = outcome.kept === 'baseline' ? 'the charter captured at the start' : `version ${outcome.kept}`
-  const scores = outcome.metrics.map(metric => `${metric.metric} A=${shown(metric.a)} B=${shown(metric.b)}`).join(', ')
+  const scores = outcome.metrics.map(metric =>
+    `${metric.metric} A=${shownSide(metric.a, metric.aSample)} B=${shownSide(metric.b, metric.bSample)}`).join(', ')
   return [
     `Experiment ${trial.id} compared ${trial.subject.kind} versions on duty ${trial.dutyId}`,
     `for resident ${trial.residentId}.`,
@@ -37,4 +38,9 @@ export function decisionProposal(trial: Experiment, outcome: ExperimentOutcome):
 
 function shown(value: number | undefined): string {
   return value === undefined ? 'n/a' : String(Math.round(value * 10_000) / 10_000)
+}
+
+function shownSide(value: number | undefined, sample: number | undefined): string {
+  const text = shown(value)
+  return sample === undefined ? text : `${text} n=${String(sample)}`
 }

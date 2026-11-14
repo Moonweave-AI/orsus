@@ -69,6 +69,10 @@ export interface ExperimentMetricScore {
   readonly metric: ScorecardMetric
   readonly a?: number | undefined
   readonly b?: number | undefined
+  /** Observations combined into `a`. Present when `a` was measured, including zero. */
+  readonly aSample?: number | undefined
+  /** Observations combined into `b`. Present when `b` was measured, including zero. */
+  readonly bSample?: number | undefined
 }
 
 /** The frozen comparison. Present from `settling` onward so a retry cannot pick a different winner. */
@@ -141,7 +145,8 @@ export interface ExperimentTrigger {
 
 /**
  * Charter and skill trials for one duty.
- * The provider alternates versions on admitted triggers, then keeps the one with the better scorecard sample.
+ * The provider alternates versions before each admitted trigger is delivered,
+ * then keeps the version with the better sufficient scorecard sample.
  */
 export interface ExperimentService {
   /**
@@ -156,10 +161,11 @@ export interface ExperimentService {
   start(request: ExperimentRequest): Promise<Experiment>
 
   /**
-   * Assign the next version to an admitted trigger and amend the charter to that version.
+   * Assign the next version to a trigger and amend the charter before that trigger is delivered.
    * A repeated trigger id returns the original assignment and does not amend again.
    * A trigger outside the trial window, or a resident and duty with no running trial, returns `undefined`.
-   * @param trigger - the admitted trigger.
+   * The workforce plugin calls this from duty admission before the trigger message is queued.
+   * @param trigger - the trigger about to be delivered. `triggerId` is that trigger's event id.
    * @returns the assignment, or `undefined` when no running trial takes it.
    * @throws ExperimentInvalid when the trigger id or time is not storable.
    * @throws ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.
@@ -169,7 +175,8 @@ export interface ExperimentService {
   noteTrigger(trigger: ExperimentTrigger): Promise<ExperimentAssignment | undefined>
 
   /**
-   * Read new duty-ledger activations, assign them, and settle every trial whose window has ended.
+   * Notice a partial duty-ledger page and settle every trial whose window has ended.
+   * Assignments come from `noteTrigger` before delivery. This does not label a trigger already in the ledger.
    * The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.
    * @throws ExperimentClosed when the service is closed.
    * @throws ExperimentMetricFailed when a due trial's scorecard read fails. That trial stays `running`.

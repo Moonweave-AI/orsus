@@ -47,16 +47,32 @@ export interface ExperimentProviderOptions {
   readonly workforce: { record(residentId: ResidentId): WorkforceRecord | undefined }
   readonly residents: {
     get(id: ResidentId): ResidentView | undefined
+    /**
+     * Amend the charter. `signal` aborts when the trial service is closing.
+     * Resolve after a commit. Reject without committing when stopping because `signal` aborted.
+     */
     amendCharter(
       id: ResidentId,
       patch: CharterPatch,
       expectedRevision: number,
-      approval?: ApprovalRef,
+      approval: ApprovalRef | undefined,
+      signal: AbortSignal,
     ): Promise<ResidentView>
   }
   readonly org: {
-    openDecision(input: { readonly circleIds: readonly CircleId[]; readonly proposal: string }): Promise<DecisionRecord>
-    resolve(id: DecisionRecordId, outcome: 'accepted'): Promise<DecisionRecord>
+    /**
+     * Open a decision. `signal` aborts when the trial service is closing.
+     * Resolve after the record is stored. Reject without storing it when stopping because `signal` aborted.
+     */
+    openDecision(
+      input: { readonly circleIds: readonly CircleId[]; readonly proposal: string },
+      signal: AbortSignal,
+    ): Promise<DecisionRecord>
+    /**
+     * Accept a decision. `signal` aborts when the trial service is closing.
+     * Resolve after the accepted outcome is stored. Reject without accepting when stopping because `signal` aborted.
+     */
+    resolve(id: DecisionRecordId, outcome: 'accepted', signal: AbortSignal): Promise<DecisionRecord>
     decision(id: DecisionRecordId): DecisionRecord | undefined
   }
   readonly metrics: {
@@ -89,7 +105,9 @@ export class ExperimentProvider implements ExperimentService {
   }
 
   /**
-   * Stop the timer, abandon in-flight ledger and charter calls, and wait for the current run to finish.
+   * Stop the timer, signal in-flight reads to stop, and wait until charter amendments and decision writes
+   * that already started have finished. A write that commits is stored with its assignment or decision
+   * before this resolves. A write that rejects because the signal aborted leaves that commit unstored.
    */
   async close(): Promise<void> {
     this.closed = true
@@ -228,18 +246,9 @@ export class ExperimentProvider implements ExperimentService {
     const until = Math.min(this.now(), trial.endsAt - 1)
     const page = await raceClosed(this.cancellation.signal, () => new ExperimentClosed(),
       this.options.activations(trial.residentId, trial.startedAt, until))
-    if (page.truncated || page.untrusted) {
-      this.options.logger.warn(`experiment: trial '${trial.id}' ignored a partial duty-ledger page and will keep the starting charter.`)
-      await this.save({ ...this.must(trial.id), truncated: true })
-      return
-    }
-    const rows = page.rows.filter(row => row.dutyId === trial.dutyId && row.at >= trial.startedAt && row.at < trial.endsAt)
-    rows.sort((left, right) => left.at - right.at || (left.triggerId < right.triggerId ? -1 : 1))
-    for (const row of rows) {
-      const latest = this.must(trial.id)
-      if (latest.assignments.some(item => item.triggerId === row.triggerId)) continue
-      await this.assign(latest, row.triggerId, row.at)
-    }
+    if (!page.truncated && !page.untrusted) return
+    this.options.logger.warn(`experiment: trial '${trial.id}' ignored a partial duty-ledger page and will keep the starting charter.`)
+    await this.save({ ...this.must(trial.id), truncated: true })
   }
 
   private async finish(id: ExperimentId): Promise<Experiment> {
@@ -261,7 +270,11 @@ export class ExperimentProvider implements ExperimentService {
         metrics: [],
       }
     }
-    return compareSides(await this.sideScore(trial, 'a'), await this.sideScore(trial, 'b'))
+    return compareSides(
+      await this.sideScore(trial, 'a'),
+      await this.sideScore(trial, 'b'),
+      this.options.limits.experimentMinSample,
+    )
   }
 
   private async sideScore(trial: Experiment, variant: ExperimentVariant): Promise<SideScore[]> {
@@ -340,10 +353,12 @@ export class ExperimentProvider implements ExperimentService {
       const approval = fields.length === 0 ? undefined : this.approvalRef(trial)
       if (fields.length > 0 && approval === undefined) throw new ExperimentApprovalRequired(fields)
       try {
-        await raceClosed(this.cancellation.signal, () => new ExperimentClosed(),
-          this.options.residents.amendCharter(trial.residentId, patch, current.charter.revision, approval))
+        await this.options.residents.amendCharter(
+          trial.residentId, patch, current.charter.revision, approval, this.cancellation.signal,
+        )
         return
       } catch (error) {
+        if (this.cancellation.signal.aborted) throw new ExperimentClosed()
         if (error instanceof ExperimentClosed || attempt === 1 || !isConflict(error)) throw error
       }
     }
@@ -375,24 +390,24 @@ export class ExperimentProvider implements ExperimentService {
 
   private async openDecision(trial: Experiment): Promise<DecisionRecord> {
     try {
-      return await raceClosed(this.cancellation.signal, () => new ExperimentClosed(), this.options.org.openDecision({
+      return await this.options.org.openDecision({
         circleIds: [trial.circleId],
         proposal: decisionProposal(trial, requireOutcome(trial)),
-      }))
+      }, this.cancellation.signal)
     } catch (error) {
-      if (error instanceof ExperimentClosed) throw error
+      if (error instanceof ExperimentClosed || this.cancellation.signal.aborted) throw new ExperimentClosed()
       throw new ExperimentDecisionFailed(trial.id, error)
     }
   }
 
   private async resolveDecision(id: ExperimentId, decisionId: DecisionRecordId): Promise<void> {
     try {
-      const resolved = await raceClosed(this.cancellation.signal, () => new ExperimentClosed(),
-        this.options.org.resolve(decisionId, 'accepted'))
+      const resolved = await this.options.org.resolve(decisionId, 'accepted', this.cancellation.signal)
       if (resolved.outcome !== 'accepted') {
         throw new ExperimentDecisionFailed(id, new Error(`decision '${decisionId}' is ${resolved.outcome}`))
       }
     } catch (error) {
+      if (this.cancellation.signal.aborted) throw new ExperimentClosed()
       if (error instanceof ExperimentClosed || error instanceof ExperimentDecisionFailed) throw error
       throw new ExperimentDecisionFailed(id, error)
     }

@@ -52,6 +52,7 @@ const dropReasonSchema = z.enum([
   'concurrency-limit',
   'paused',
   'triage-noop',
+  'admission-hook',
 ])
 
 const admissionDecisionSchema: z.ZodType<AdmissionDecision> = z.discriminatedUnion('decision', [

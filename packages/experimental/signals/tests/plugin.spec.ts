@@ -24,6 +24,7 @@ function ports(ctx: Context): void {
     resume: () => Promise.resolve(),
     isPaused: () => false,
     setTriageHandler: () => undefined,
+    beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
     provision: () => Promise.reject(new Error('unused')),

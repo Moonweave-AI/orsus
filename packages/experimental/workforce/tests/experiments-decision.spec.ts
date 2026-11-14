@@ -33,18 +33,18 @@ describe('decision proposals', () => {
     const scored = decisionProposal(trial({
       comparison: 'winner', kept: 'a', reason: 'version A won 1 metrics to 0',
       metrics: [
-        { metric: 'firstPassAcceptance', a: 1.23456 },
+        { metric: 'firstPassAcceptance', a: 1.23456, aSample: 3 },
         { metric: 'costPerAcceptedTask', b: 2 },
       ],
     }), {
       comparison: 'winner', kept: 'a', reason: 'version A won 1 metrics to 0',
       metrics: [
-        { metric: 'firstPassAcceptance', a: 1.23456 },
+        { metric: 'firstPassAcceptance', a: 1.23456, aSample: 3 },
         { metric: 'costPerAcceptedTask', b: 2 },
       ],
     })
     expect(scored).toContain('version a')
-    expect(scored).toContain('firstPassAcceptance A=1.2346 B=n/a')
+    expect(scored).toContain('firstPassAcceptance A=1.2346 n=3 B=n/a')
     expect(scored).toContain('costPerAcceptedTask A=n/a B=2')
   })
 })
