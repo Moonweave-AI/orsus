@@ -342,6 +342,7 @@ describe('resuming assembly when the owner decides', () => {
     const h = await host()
     await start(h)
     await vi.waitFor(() => { expect(h.ctx.get('roleTemplates')).toBeDefined() })
+    h.ctx.provide('residentControls', { freezeResident: async () => undefined } as Context['residentControls'])
     h.ctx.workforce.registerOffboarder({ name: 'test', run: async () => undefined })
     const drafted = await h.ctx.workforce.draftRequisition(owner, { ...draft(h), kind: 'standing', expiresAt: undefined })
     const approved = await h.ctx.workforce.decide(drafted.id, 'approved', owner, undefined, 1)

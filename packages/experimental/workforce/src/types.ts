@@ -498,9 +498,9 @@ export interface WorkforceService {
   proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef): Promise<WorkforceProposal>
 
   /**
-   * Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`.
-   * A failing step leaves the resident in `offboarding`; call {@link WorkforceService.resumeOffboarding}.
-   * Repeat with the same owner and request to resume an incomplete offboarding.
+   * Freeze Resident admission durably before committing `offboarding`, then run the registered offboarders and archive.
+   * Retry with the same owner and request if the approval is still pending after a failed attempt.
+   * Call {@link WorkforceService.resumeOffboarding} or retry the approved request after a committed transition.
    * @param id - the offboarding proposal.
    * @param approval - the owner's approval, whose `requestId` is the proposal's inbox item.
    * @returns the archived record.
@@ -509,7 +509,7 @@ export interface WorkforceService {
    * @throws ApprovalReplayed when execution finished or the offboarding record changed.
    * @throws StaleApproval when the resident's record changed after the proposal.
    * @throws OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.
-   * @throws OffboardingIncomplete when an offboarder fails.
+   * @throws OffboardingIncomplete when the Resident freeze or an offboarder fails.
    */
   offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
 
@@ -529,7 +529,7 @@ export interface WorkforceService {
    * @returns the archived record.
    * @throws WorkforceRecordNotFound when the resident has no record.
    * @throws IllegalWorkforceTransition when the resident is not in `offboarding`.
-   * @throws OffboardingIncomplete when an offboarder fails.
+   * @throws OffboardingIncomplete when the Resident freeze or an offboarder fails.
    */
   resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>
 

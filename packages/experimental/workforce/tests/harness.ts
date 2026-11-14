@@ -61,6 +61,7 @@ export interface SetupOptions {
   readonly limits?: Partial<WorkforceLimits>
   readonly withGapSource?: boolean
   readonly withOffboarder?: boolean
+  readonly getResidentControls?: import('../src/service.ts').WorkforceProviderOptions['getResidentControls']
   readonly withAssembler?: boolean
   /** Replaces inbox operations the service calls, to simulate a lost or inconsistent inbox. */
   readonly inboxPatch?: Partial<Pick<HumanInboxProvider, 'get' | 'audit' | 'decide' | 'post'>>
@@ -114,6 +115,7 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
       ...options.inboxPatch,
     },
     residents,
+    getResidentControls: options.getResidentControls ?? (() => ({ freezeResident: async () => undefined })),
     logger: { warn: message => warnings.push(message) },
     ...options.withGapSource === true ? { gapSource: { capabilityGaps: () => gaps.current } } : {},
   })

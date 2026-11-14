@@ -8,7 +8,7 @@ import { DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, InboxItemId } from '@moo
 import type { HumanInboxService, NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import { RoleId } from '@moonweaveai/dsh-experimental-org'
 import type { OrgService } from '@moonweaveai/dsh-experimental-org'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentControlService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import {
@@ -83,6 +83,8 @@ export interface WorkforceProviderOptions {
   readonly org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role'>
   readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'decide' | 'audit' | 'urgencyPhrases'>
   readonly residents: Pick<ResidentService, 'get'>
+  /** Resolve the currently mounted owner of the durable Resident admission freeze. */
+  readonly getResidentControls: () => Pick<ResidentControlService, 'freezeResident'> | undefined
   /** Task market, when loaded. Its gaps are scanned every `gapScanMinutes`. */
   readonly gapSource?: CapabilityGapSource | undefined
   readonly logger: { warn(message: string): void }
@@ -414,28 +416,33 @@ export class WorkforceProvider implements WorkforceService {
           || transition.by.kind !== 'human' || transition.by.principal !== input.principal) {
           throw new ApprovalReplayed(proposal.id)
         }
+        await this.freezeOffboarding(record.residentId)
         return this.finishOffboarding(record)
       }
-      const record = this.checkApproval(proposal, input)
-      this.assertReasonDue(record, proposal.reason)
+      const resident = this.checkApproval(proposal, input)
+      this.assertReasonDue(resident, proposal.reason)
+      await this.freezeOffboarding(resident.residentId)
+      const current = this.checkApproval(proposal, input)
+      this.assertReasonDue(current, proposal.reason)
       const now = this.now()
       const offboarding = this.withTransition(
-        record, 'offboarding', { kind: 'human', principal: input.principal }, now, 'offboarding approved', input.requestId,
+        current, 'offboarding', { kind: 'human', principal: input.principal }, now, 'offboarding approved', input.requestId,
       )
       await this.domains.record.transaction((tx) => {
         tx.table('proposals').put(id, { ...proposal, state: 'executed' })
-        tx.table('records').put(record.residentId, offboarding)
+        tx.table('records').put(current.residentId, offboarding)
       })
-      this.notify({ subject: { kind: 'resident', id: record.residentId }, from: record.state, to: 'offboarding' })
+      this.notify({ subject: { kind: 'resident', id: current.residentId }, from: current.state, to: 'offboarding' })
       return this.finishOffboarding(offboarding)
     })
   }
 
   /** @inheritDoc */
   resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord> {
-    return this.serial(() => {
+    return this.serial(async () => {
       const record = this.requireRecord(residentId)
       if (record.state !== 'offboarding') throw new IllegalWorkforceTransition(record.state, 'archived')
+      await this.freezeOffboarding(residentId)
       return this.finishOffboarding(record)
     })
   }
@@ -857,6 +864,16 @@ export class WorkforceProvider implements WorkforceService {
   ): Promise<WorkforceRecord> {
     const record = this.requireRecord(residentId)
     return this.commitTransition(record, to, by, this.now(), note, undefined, patch)
+  }
+
+  private async freezeOffboarding(resident: ResidentId): Promise<void> {
+    try {
+      const controls = this.options.getResidentControls()
+      if (controls === undefined) throw new OffboardingProviderUnavailable()
+      await controls.freezeResident(resident, 'approved workforce offboarding')
+    } catch (cause) {
+      throw new OffboardingIncomplete(resident, 'freeze-admission', cause)
+    }
   }
 
   private async finishOffboarding(record: WorkforceRecord): Promise<WorkforceRecord> {

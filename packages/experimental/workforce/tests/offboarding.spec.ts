@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { InboxItemId, InboxUrgencyRejected } from '@moonweaveai/dsh-experimental-human-inbox'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentArchived } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ApprovalRef } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   ApprovalInvalid, ApprovalReplayed, AssemblerUnavailable, HireLimitReached, IllegalWorkforceTransition,
   OffboardingIncomplete, OffboardingNotDue, ReviewerProtected, StaleApproval, WorkforceProposalNotFound,
   WorkforceProposalId, type WorkforceRecord, type WorkforceTransition,
 } from '../src/index.ts'
+import { approval as charterApproval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
+import { bootHost, makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
 import { activeResident, assistant, lead, owner, ownerApproves, setup, standingDraft, type Harness } from './harness.ts'
 
 const contexts: Context[] = []
@@ -54,6 +57,61 @@ describe('offboarding', () => {
     expect(h.workforce.proposal(proposal.id)?.state).toBe('executed')
     stopRevoke()
     stopRevoke()
+  })
+
+  it('keeps the signed approval pending when the Resident controls provider is unavailable', async () => {
+    const h = await boot({ getResidentControls: () => undefined })
+    const { residentId } = await activeResident(h)
+    const proposal = await h.workforce.proposeOffboarding(residentId, { kind: 'other', detail: 'Retire.' }, owner)
+    const approval = await ownerApproves(h, proposal.inboxItemId)
+
+    await expect(h.workforce.offboard(proposal.id, approval)).rejects.toMatchObject({
+      step: 'freeze-admission', residentId,
+    })
+    expect(h.workforce.record(residentId)?.state).toBe('active')
+    expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
+  })
+
+  it('denies thread admission after a reboot between the durable freeze and the Workforce transition', async () => {
+    const disk = await makeDisk()
+    let host = await bootHost(disk)
+    const resident = await host.ctx.residents.provision(provisionRequest('Ada', { charter: charterDraft() }), charterApproval)
+    let interrupt = true
+    const h = await boot({
+      withAssembler: false,
+      getResidentControls: () => ({
+        freezeResident: async (id, reason) => {
+          await host.ctx.residentControls.freezeResident(id, reason)
+          if (interrupt) throw new Error('interrupted before the Workforce transition')
+        },
+      }),
+    })
+    h.workforce.registerAssembler({ assemble: async () => resident.id, reassemble: async () => undefined })
+    await activeResident(h)
+    const proposal = await h.workforce.proposeOffboarding(resident.id, { kind: 'other', detail: 'Retire.' }, owner)
+    const competing = await h.workforce.proposeOffboarding(resident.id, { kind: 'other', detail: 'Supersede.' }, owner)
+    const approval = await ownerApproves(h, proposal.inboxItemId)
+    const competingApproval = await ownerApproves(h, competing.inboxItemId)
+
+    await expect(h.workforce.offboard(proposal.id, approval)).rejects.toMatchObject({
+      step: 'freeze-admission', residentId: resident.id,
+    })
+    expect(h.workforce.record(resident.id)?.state).toBe('active')
+    expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
+
+    await stopHost(host.ctx)
+    host = await bootHost(disk)
+    expect(host.ctx.residentControls.isResidentFrozen(resident.id)).toBe(true)
+    await expect(host.ctx.residents.openThread(resident.id, TopicKey('after-restart'))).rejects.toBeInstanceOf(ResidentArchived)
+
+    interrupt = false
+    await Promise.all([
+      expect(h.workforce.offboard(proposal.id, approval)).resolves.toMatchObject({ state: 'archived' }),
+      expect(h.workforce.offboard(competing.id, competingApproval)).rejects.toBeInstanceOf(StaleApproval),
+    ])
+    expect(h.workforce.proposal(competing.id)?.state).toBe('pending')
+    expect(h.workforce.record(resident.id)?.history.filter(entry => entry.kind === 'transition' && entry.to === 'offboarding'))
+      .toHaveLength(1)
   })
 
   it('refuses a persisted early failed-improvement proposal without consuming it or changing the resident', async () => {

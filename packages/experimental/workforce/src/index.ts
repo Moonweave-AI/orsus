@@ -210,6 +210,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     org: ctx.org,
     inbox: ctx.humanInbox,
     residents: ctx.residents,
+    getResidentControls: () => ctx.get('residentControls'),
     gapSource,
     logger: ctx.logger,
   })
