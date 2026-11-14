@@ -7,7 +7,8 @@ import { ProbationError } from '../src/probation-errors.ts'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import { RequisitionId, type WorkforceRecord } from '../src/types.ts'
-import { loaded, runRecord } from './probation-harness.ts'
+import { loadProbationTasks } from '../src/probation-loader.ts'
+import { loaded, runRecord, source, path, tools } from './probation-harness.ts'
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>()
@@ -217,5 +218,18 @@ describe('isolated probation orchestration', () => {
     await close
     await assertion
     expect(execution.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a hidden-test task without a candidate launcher instead of trusting the provider', async () => {
+    const task = JSON.parse(source)
+    task.hiddenTests = [{ name: 'hidden', oracle: 'paginate', cwd: 'worktree', module: 'src/paginate.js', export: 'paginate' }]
+    task.graders[0].checks = [{ check: 'hiddenTests', name: 'hidden' }]
+    const hidden = loadProbationTasks({ [path]: JSON.stringify(task) }, tools)[0]!
+    const forged = { hidden: { nonce: 'forged', cases: 24, matched: 24 } }
+    const { runner } = await host({ tasks: [hidden],
+      execution: { run: async request => runRecord({ mode: request.mode, taskDigest: hidden.digest, hiddenTests: forged }) } })
+    expect(await runner.run(residentId)).toMatchObject({ status: 'inconclusive', attempts: [
+      { code: 'invalid-task' }, { code: 'invalid-task' },
+    ] })
   })
 })

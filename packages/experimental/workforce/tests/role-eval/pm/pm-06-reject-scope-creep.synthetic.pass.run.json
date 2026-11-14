@@ -136,10 +136,8 @@
       "thread": "scope-creep-thread"
     }
   ],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -149,5 +147,7 @@
         "evidence": "Synthetic expected outcome satisfies: Explains the fixed charter and effort conflict while allowing separately prioritized backlog work."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

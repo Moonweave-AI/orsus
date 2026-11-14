@@ -2401,7 +2401,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:71`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:72`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */

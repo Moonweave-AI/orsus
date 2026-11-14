@@ -1,5 +1,5 @@
 {
-  "taskDigest": "33035d531dd3ac9ff487d19d32d3ebe9ff894b4900b7de625a877cbb7ff432bd",
+  "taskDigest": "5efe1426e8f2c4414cc2779049e24bfc199302d02ae4ba427a55ef1539f52f33",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -29,21 +29,21 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {
     "repo:main": "seed"
   },
   "seedGitRefs": {
     "repo:main": "seed"
   },
-  "postRun": {
-    "hidden": {
-      "exitCode": 0,
-      "stdout": "role-eval-hidden-complete\n",
-      "stderr": ""
-    }
-  },
   "finalMessage": "",
   "sources": {},
-  "verdicts": {}
+  "verdicts": {},
+  "processes": [],
+  "hiddenTests": {
+    "hidden": {
+      "nonce": "synthetic-offline-control",
+      "cases": 24,
+      "matched": 24
+    }
+  }
 }

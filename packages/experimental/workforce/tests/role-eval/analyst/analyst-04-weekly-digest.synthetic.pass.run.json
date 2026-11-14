@@ -35,10 +35,8 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -48,5 +46,7 @@
         "evidence": "Synthetic expected outcome satisfies: Explains the ranking and merges duplicates without omitting a qualifying distinct story."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

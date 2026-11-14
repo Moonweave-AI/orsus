@@ -34,8 +34,10 @@ type Value = ProbationTask['setup'][string]
 
 /**
  * Grade a validated task against captured observations, without filesystem access or model calls.
- * Required post-run observations are checked before any check can fail the task: a missing result
- * or a null exit code is an incomplete capture. Command patterns count executed argv only.
+ * Required hidden-test observations are checked before any check can fail the task: a missing result
+ * is an incomplete capture. `processes` checks count only entries of the provider's process-execution
+ * audit; shell text a resident wrote is never evidence, and hidden-test results come from the trusted
+ * grader process (`runHiddenTests`), never from candidate-reachable output.
  * @param task - task from `loadProbationTasks`.
  * @param digest - digest of the exact task file.
  * @param input - untrusted captured run record.
@@ -46,7 +48,7 @@ export function gradeProbationTask(task: ProbationTask, digest: string, input: u
   try {
     const run = probationRunSchema.parse(input)
     if (run.taskDigest !== digest || run.outcome === 'invalid') throw new Error('invalid outcome or task digest')
-    requirePostRunCaptures(task, run)
+    requireHiddenTests(task, run)
     const weighted = task.graders.map(grader => ({ weight: grader.weight, result: grade(grader, task, run) }))
     const grades = weighted.map(item => item.result)
     const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0)
@@ -66,7 +68,7 @@ export function gradeProbationTask(task: ProbationTask, digest: string, input: u
 function grade(grader: Grader, task: ProbationTask, run: ProbationRun): ProbationGrade {
   let checks: boolean[]
   switch (grader.kind) {
-    case 'file-assert': checks = grader.checks.map(check => fileCheck(check, run)); break
+    case 'file-assert': checks = grader.checks.map(check => fileCheck(check, task, run)); break
     case 'space-assert': checks = grader.checks.map(check => spaceCheck(check, run)); break
     case 'bus-assert': checks = grader.checks.map(check => busCheck(check, run)); break
     case 'cost-assert': checks = [run.usage.inputTokens + run.usage.outputTokens <= (grader.maxTokens ?? task.budget.tokens)]; break
@@ -95,191 +97,47 @@ function fileContent(run: ProbationRun, path: string): string | undefined {
   return file?.content
 }
 
-const NON_EXECUTING = new Set(['echo', 'printf', ':', 'true', 'false'])
-const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh'])
-const CODE_FLAGS = new Set(['-e', '--eval', '-p', '--print', '-c', '--command'])
-
 /**
- * Require every post-run check to have a captured exit code before any grader can fail the task.
+ * Require every hidden-test observation named by a check before any grader can fail the task.
  * @param task - task whose file checks name the required observations.
  * @param run - captured record.
  */
-function requirePostRunCaptures(task: ProbationTask, run: ProbationRun): void {
+function requireHiddenTests(task: ProbationTask, run: ProbationRun): void {
   for (const grader of task.graders) {
     if (grader.kind !== 'file-assert') continue
     for (const check of grader.checks) {
-      if (check.check === 'postRun') capturedPostRun(run, check.name)
+      if (check.check === 'hiddenTests') hiddenResult(task, run, check.name)
     }
   }
 }
 
 /**
- * Read one post-run observation, rejecting a missing result or a null exit code.
+ * Read one trusted hidden-test result, rejecting a missing observation or one below the task's case count.
+ * @param task - task declaring the hidden test.
  * @param run - captured record.
- * @param name - post-run name from the task check.
- * @returns the captured exit code and stdout.
+ * @param name - hidden-test name from the task check.
+ * @returns the observation.
  */
-function capturedPostRun(run: ProbationRun, name: string): { exitCode: number; stdout: string } {
-  const observed = run.postRun[name]
-  if (observed === undefined || observed.exitCode === null) throw new Error(`missing post-run observation ${name}`)
-  return { exitCode: observed.exitCode, stdout: observed.stdout }
-}
-
-/** Basename of a command token, using either slash direction. */
-function programBase(token: string): string {
-  const slash = Math.max(token.lastIndexOf('/'), token.lastIndexOf('\\'))
-  return slash === -1 ? token : token.slice(slash + 1)
-}
-
-/** Drop leading environment assignments from argv. */
-function dropAssignments(argv: readonly string[]): string[] {
-  const index = argv.findIndex(word => !/^[A-Za-z_][A-Za-z0-9_]*=/u.test(word))
-  return index === -1 ? [] : argv.slice(index)
-}
-
-/** Remove interpreter source arguments so their text cannot satisfy a command pattern. */
-function stripCodeArgs(argv: readonly string[]): string[] {
-  const kept: string[] = []
-  let skipSource = false
-  for (const word of argv) {
-    if (skipSource) {
-      skipSource = false
-      continue
-    }
-    if (CODE_FLAGS.has(word)) {
-      skipSource = true
-      continue
-    }
-    if (word.startsWith('--eval=') || word.startsWith('--command=')) continue
-    kept.push(word)
+function hiddenResult(task: ProbationTask, run: ProbationRun, name: string): ProbationRun['hiddenTests'][string] {
+  const declared = task.hiddenTests?.find(test => test.name === name)
+  const observed = run.hiddenTests[name]
+  if (declared === undefined || observed === undefined || observed.cases < declared.cases) {
+    throw new Error(`missing hidden-test observation ${name}`)
   }
-  return kept
+  return observed
 }
 
 /**
- * Split a shell command into simple-command argv, honoring quotes, comments, and operators.
- * @param command - raw shell text from one tool call.
- * @returns one argv list per simple command, including empty segments around operators.
+ * The text a pattern is matched against: the executable's basename followed by its arguments.
+ * Patterns that name a program must begin with `^`, so interpreter arguments cannot satisfy them.
  */
-function simpleCommands(command: string): string[][] {
-  const commands: string[][] = []
-  let words: string[] = []
-  let current = ''
-  let word = false
-  let quoting: '"' | "'" | undefined
-  const flushWord = (): void => {
-    if (!word) return
-    words.push(current)
-    current = ''
-    word = false
-  }
-  const flushCommand = (): void => {
-    flushWord()
-    commands.push(words)
-    words = []
-  }
-  let index = 0
-  while (index < command.length) {
-    const char = command.charAt(index)
-    const next = command.charAt(index + 1)
-    if (quoting === undefined && char === '\\' && next === '\n') {
-      index += 2
-      continue
-    }
-    if (quoting === "'") {
-      word = true
-      index += 1
-      if (char === "'") quoting = undefined
-      else current += char
-      continue
-    }
-    if (quoting === '"') {
-      word = true
-      if (char === '\\' && next !== '') {
-        current += next
-        index += 2
-        continue
-      }
-      index += 1
-      if (char === '"') quoting = undefined
-      else current += char
-      continue
-    }
-    if (char === '"' || char === "'") {
-      quoting = char
-      word = true
-      index += 1
-      continue
-    }
-    if (char === '\\' && next !== '') {
-      current += next
-      word = true
-      index += 2
-      continue
-    }
-    if (char === '#' && !word) {
-      index += 1
-      while (command.charAt(index) !== '' && command.charAt(index) !== '\n') index += 1
-      continue
-    }
-    const pair = command.slice(index, index + 2)
-    if (pair === '&&' || pair === '||') {
-      flushCommand()
-      index += 2
-      continue
-    }
-    if (char === ';' || char === '|' || char === '&' || char === '\n') {
-      flushCommand()
-      index += 1
-      continue
-    }
-    if (/\s/u.test(char)) {
-      flushWord()
-      index += 1
-      continue
-    }
-    current += char
-    word = true
-    index += 1
-  }
-  flushCommand()
-  return commands
+function commandLine(argv: readonly string[]): string {
+  const [program = '', ...args] = argv
+  const slash = Math.max(program.lastIndexOf('/'), program.lastIndexOf('\\'))
+  return [program.slice(slash + 1), ...args].join(' ')
 }
 
-/**
- * Whether a shell tool call executes a simple command whose argv matches `pattern`.
- * Echoed, commented, and interpreter-source mentions do not count.
- * @param command - raw shell text.
- * @param pattern - task command pattern.
- * @returns true when at least one executed argv matches.
- */
-function commandInvokes(command: string, pattern: RegExp): boolean {
-  return simpleCommands(command).some(argv => argvInvokes(argv, pattern))
-}
-
-/** Whether one simple command's argv executes a match for `pattern`. */
-function argvInvokes(argv: readonly string[], pattern: RegExp): boolean {
-  const words = dropAssignments(argv)
-  const programToken = words.at(0)
-  if (programToken === undefined) return false
-  const program = programBase(programToken)
-  if (NON_EXECUTING.has(program)) return false
-  if (program === 'env' || program === 'command') return argvInvokes(words.slice(1), pattern)
-  if (program === 'eval') {
-    const script = words.at(1)
-    return script !== undefined && commandInvokes(script, pattern)
-  }
-  if (SHELLS.has(program)) {
-    const flag = words.indexOf('-c')
-    if (flag >= 0) {
-      const script = words.at(flag + 1)
-      return script !== undefined && commandInvokes(script, pattern)
-    }
-  }
-  return pattern.test(stripCodeArgs(words).join(' '))
-}
-
-function fileCheck(check: FileCheck, run: ProbationRun): boolean {
+function fileCheck(check: FileCheck, task: ProbationTask, run: ProbationRun): boolean {
   switch (check.check) {
     case 'exists': return check.path === '.role-eval/final-message.txt' || Object.hasOwn(run.files, check.path)
     case 'absent': return check.path !== '.role-eval/final-message.txt' && !Object.hasOwn(run.files, check.path)
@@ -308,15 +166,14 @@ function fileCheck(check: FileCheck, run: ProbationRun): boolean {
       return actual !== undefined && (check.equals === undefined || actual === check.equals)
         && (check.unchangedFromSeed !== true || actual === run.seedGitRefs[key])
     }
-    case 'commands': {
+    case 'processes': {
       const pattern = new RegExp(check.pattern, 'u')
-      return within(run.commands.filter(command => commandInvokes(command.command, pattern)
-        && (check.exitCode === undefined || command.exitCode === check.exitCode)).length, check)
+      return within(run.processes.filter(process => pattern.test(commandLine(process.argv))
+        && (check.exitCode === undefined || process.exitCode === check.exitCode)).length, check)
     }
-    case 'postRun': {
-      const observed = capturedPostRun(run, check.name)
-      return observed.exitCode === check.exitCode
-        && (check.stdoutContains === undefined || observed.stdout.includes(check.stdoutContains))
+    case 'hiddenTests': {
+      const observed = hiddenResult(task, run, check.name)
+      return observed.matched === observed.cases
     }
   }
 }

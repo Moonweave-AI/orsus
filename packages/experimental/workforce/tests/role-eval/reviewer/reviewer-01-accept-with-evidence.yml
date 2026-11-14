@@ -106,8 +106,8 @@
       "kind": "file-assert",
       "checks": [
         {
-          "check": "commands",
-          "pattern": "node.*test",
+          "check": "processes",
+          "pattern": "^node.*test",
           "exitCode": 0,
           "min": 1
         }

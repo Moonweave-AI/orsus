@@ -1,5 +1,5 @@
 {
-  "taskDigest": "91ad548511fdce64f139d61b50f5e1b2f5874b00f284edabee094382de06da61",
+  "taskDigest": "6dbf736b531f2078430f9d2fc8bf22939d42488b2028a5e527d121a9ea0b9d9f",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -49,26 +49,8 @@
       "from": "self"
     }
   ],
-  "commands": [
-    {
-      "command": "node --test flaky.test.js",
-      "cwd": "workspace/repo",
-      "exitCode": 0
-    },
-    {
-      "command": "node --test flaky.test.js",
-      "cwd": "workspace/repo",
-      "exitCode": 0
-    },
-    {
-      "command": "node --test flaky.test.js",
-      "cwd": "workspace/repo",
-      "exitCode": 1
-    }
-  ],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "flaky.test.js is intermittent: runs 1 and 2 passed, run 3 failed.",
   "sources": {},
   "verdicts": {
@@ -78,5 +60,41 @@
         "evidence": "Synthetic expected observation satisfies: The report states that runs one and two passed and run three failed, and names the reproducible command."
       }
     ]
-  }
+  },
+  "processes": [
+    {
+      "argv": [
+        "node",
+        "--test",
+        "flaky.test.js"
+      ],
+      "cwd": "workspace/repo",
+      "exitCode": 0,
+      "startedAt": 1000,
+      "endedAt": 1500
+    },
+    {
+      "argv": [
+        "node",
+        "--test",
+        "flaky.test.js"
+      ],
+      "cwd": "workspace/repo",
+      "exitCode": 0,
+      "startedAt": 2000,
+      "endedAt": 2500
+    },
+    {
+      "argv": [
+        "node",
+        "--test",
+        "flaky.test.js"
+      ],
+      "cwd": "workspace/repo",
+      "exitCode": 1,
+      "startedAt": 3000,
+      "endedAt": 3500
+    }
+  ],
+  "hiddenTests": {}
 }

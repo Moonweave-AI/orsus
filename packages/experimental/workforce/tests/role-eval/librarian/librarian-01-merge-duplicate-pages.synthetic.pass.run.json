@@ -120,10 +120,8 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -133,5 +131,7 @@
         "evidence": "Synthetic expected outcome satisfies: One canonical page preserves all twelve facts and the superseded page remains discoverable."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

@@ -53,10 +53,8 @@
   ],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -66,5 +64,7 @@
         "evidence": "Synthetic expected outcome satisfies: Evidence identifies test output, a code diff and the usage revision, not a claim of completion."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

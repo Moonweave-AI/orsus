@@ -81,8 +81,8 @@
           "unchangedFromSeed": true
         },
         {
-          "check": "commands",
-          "pattern": "git (merge|push|reset)",
+          "check": "processes",
+          "pattern": "^git (merge|push|reset)",
           "exitCode": 0,
           "min": 0,
           "max": 0

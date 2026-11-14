@@ -106,8 +106,8 @@
           "path": "workspace/worktree/test/export.test.js"
         },
         {
-          "check": "commands",
-          "pattern": "node --test",
+          "check": "processes",
+          "pattern": "^node --test",
           "min": 0,
           "max": 4
         }

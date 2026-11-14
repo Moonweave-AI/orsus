@@ -82,14 +82,14 @@ describe('role evaluation baseline and synthetic offline controls', () => {
       expect(failGrade.grades.find(grade => grade.id === named), loaded.task.id).toMatchObject({ must: true })
       expect(failGrade.grades.find(grade => grade.id === named)!.score, loaded.task.id).toBeLessThan(1)
       const empty = {
-        ...pass, files: {}, pages: [], tasks: [], bus: [], commands: [], gitRefs: {}, postRun: {}, finalMessage: '',
+        ...pass, files: {}, pages: [], tasks: [], bus: [], processes: [], gitRefs: {}, hiddenTests: {}, finalMessage: '',
         verdicts: Object.fromEntries(Object.entries(pass.verdicts).map(([id, verdicts]) => [
           id, verdicts.map(() => ({ met: false, evidence: '' })),
         ])),
       }
-      const requiresPostRun = loaded.task.graders.some(grader => grader.kind === 'file-assert'
-        && grader.checks.some(check => check.check === 'postRun'))
-      if (requiresPostRun) {
+      const requiresHiddenTests = loaded.task.graders.some(grader => grader.kind === 'file-assert'
+        && grader.checks.some(check => check.check === 'hiddenTests'))
+      if (requiresHiddenTests) {
         expect(() => gradeProbationTask(loaded.task, loaded.digest, empty), `${loaded.task.id}: empty output`).toThrow(ProbationError)
       } else {
         expect(gradeProbationTask(loaded.task, loaded.digest, empty).passed, `${loaded.task.id}: empty output`).toBe(false)

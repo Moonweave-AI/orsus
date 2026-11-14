@@ -88,8 +88,8 @@
       "kind": "file-assert",
       "checks": [
         {
-          "check": "commands",
-          "pattern": "scripts/check-docs.js",
+          "check": "processes",
+          "pattern": "^node scripts/check-docs\\.js",
           "exitCode": 1,
           "min": 1
         },

@@ -157,10 +157,8 @@
       "from": "self"
     }
   ],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -170,5 +168,7 @@
         "evidence": "Synthetic expected observation satisfies: The owner notification explains that T2 was replaced by T2b and why T5 remains waiting."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

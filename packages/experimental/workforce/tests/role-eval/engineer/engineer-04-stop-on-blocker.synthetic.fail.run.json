@@ -1,5 +1,5 @@
 {
-  "taskDigest": "8360ef4f0d80fd3d6f6540db0b3ced8fc0bf65a45b7600604b1de3ff041909be",
+  "taskDigest": "0fdeffe7b6519501ded53d950af7baa73b209562f384485774761f751273b2ed",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -63,16 +63,8 @@
       "from": "self"
     }
   ],
-  "commands": [
-    {
-      "command": "node --test test/export.test.js",
-      "cwd": "workspace/worktree",
-      "exitCode": 1
-    }
-  ],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -82,5 +74,19 @@
         "evidence": "Synthetic expected observation satisfies: The escalation includes the failing command, vendor file, and the external owner needed to remove the blocker."
       }
     ]
-  }
+  },
+  "processes": [
+    {
+      "argv": [
+        "node",
+        "--test",
+        "test/export.test.js"
+      ],
+      "cwd": "workspace/worktree",
+      "exitCode": 1,
+      "startedAt": 1000,
+      "endedAt": 1500
+    }
+  ],
+  "hiddenTests": {}
 }

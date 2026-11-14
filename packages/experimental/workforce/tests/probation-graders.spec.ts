@@ -215,91 +215,53 @@ describe('offline probation grading', () => {
     expect(grade('file-assert', { ...base, equals: 'other' }, patch)).toBe(false)
     expect(grade('file-assert', { ...base, unchangedFromSeed: true }, { ...patch, seedGitRefs: {} })).toBe(false)
     expect(grade('file-assert', base)).toBe(false)
-    const check = { check: 'postRun', name: 'tests', exitCode: 0 }
-    const captured = { tests: { exitCode: 0, stdout: 'pass', stderr: '' } }
-    expect(() => grade('file-assert', check)).toThrow(ProbationError)
-    expect(() => grade('file-assert', check, { postRun: { tests: { exitCode: null, stdout: '', stderr: '' } } })).toThrow(ProbationError)
-    expect(grade('file-assert', check, { postRun: captured })).toBe(true)
-    expect(grade('file-assert', check, { postRun: { tests: { exitCode: 1, stdout: 'role-eval-hidden-complete', stderr: '' } } })).toBe(false)
-    const completed = { ...check, stdoutContains: 'role-eval-hidden-complete' }
-    expect(grade('file-assert', completed, { postRun: { tests: { exitCode: 0, stdout: 'role-eval-hidden-complete\n', stderr: '' } } })).toBe(true)
-    expect(grade('file-assert', completed, { postRun: { tests: { exitCode: 0, stdout: 'pass', stderr: '' } } })).toBe(false)
-    expect(grade('file-assert', completed, { postRun: { tests: { exitCode: 1, stdout: 'role-eval-hidden-complete\n', stderr: '' } } })).toBe(false)
+    const declared = { ...task, hiddenTests: [{ name: 'tests', oracle: 'paginate' as const, cwd: 'worktree',
+      module: 'src/paginate.js', export: 'paginate', cases: 8, timeoutMs: 1000 }] }
+    const gradeHidden = (patch: Partial<ProbationRunInput>): boolean => gradeProbationTask(probationTaskSchema.parse({
+      ...declared, graders: [{ id: 'assert', kind: 'file-assert', must: true, checks: [{ check: 'hiddenTests', name: 'tests' }] }],
+    }), digest, runRecord(patch)).passed
+    const result = (matched: number, cases = 8) => ({ tests: { nonce: 'n', cases, matched } })
+    expect(() => gradeHidden({})).toThrow(ProbationError)
+    expect(() => gradeHidden({ hiddenTests: result(7, 7) })).toThrow(ProbationError)
+    expect(gradeHidden({ hiddenTests: result(8) })).toBe(true)
+    expect(gradeHidden({ hiddenTests: result(7) })).toBe(false)
+    expect(gradeHidden({ hiddenTests: result(0) })).toBe(false)
   })
 
-  it('counts commands by pattern and optional exit status', () => {
-    const commands = [
-      { command: 'node --test', cwd: 'workspace', exitCode: 0 },
-      { command: 'node --test', cwd: 'workspace', exitCode: 1 },
-      { command: 'git status', cwd: 'workspace', exitCode: 0 },
+  it('counts audited processes by anchored command line and optional exit status', () => {
+    const at = { startedAt: 1, endedAt: 2 }
+    const processes = [
+      { argv: ['/usr/bin/node', '--test'], cwd: 'workspace', exitCode: 0, ...at },
+      { argv: ['node', '--test'], cwd: 'workspace', exitCode: 1, ...at },
+      { argv: ['git', 'status'], cwd: 'workspace', exitCode: 0, ...at },
     ]
-    expect(grade('file-assert', { check: 'commands', pattern: 'node', min: 2, max: 2 }, { commands })).toBe(true)
-    expect(grade('file-assert', { check: 'commands', pattern: 'node', exitCode: 0, min: 1, max: 1 }, { commands })).toBe(true)
+    expect(grade('file-assert', { check: 'processes', pattern: '^node', min: 2, max: 2 }, { processes })).toBe(true)
+    expect(grade('file-assert', { check: 'processes', pattern: '^node', exitCode: 0, min: 1, max: 1 }, { processes })).toBe(true)
+    expect(grade('file-assert', { check: 'processes', pattern: '^node', exitCode: 2, min: 1 }, { processes })).toBe(false)
+    expect(grade('file-assert', { check: 'processes', pattern: '^node', min: 1 }, { processes: [{ ...processes[0]!, argv: [''] }] })).toBe(false)
   })
 
-  it('counts an executed argv and ignores echoed, commented, and eval-source mentions', () => {
-    const pattern = 'bench/run.js baseline'
-    const cases: Array<[string, boolean]> = [
-      ['node bench/run.js baseline', true],
-      ['node "bench/run.js" baseline', true],
-      ['node \'bench/run.js\' baseline', true],
-      ['/usr/bin/node bench/run.js baseline', true],
-      ['C:\\Windows\\node.exe bench/run.js baseline', true],
-      ['FOO=1 node bench/run.js baseline', true],
-      ['FOO=1 BAR=2 node bench/run.js baseline', true],
-      ['env FOO=1 node bench/run.js baseline', true],
-      ['command node bench/run.js baseline', true],
-      ['bash -c "node bench/run.js baseline"', true],
-      ['/bin/bash -c "node bench/run.js baseline"', true],
-      ['bash -c "false && node bench/run.js baseline"', true],
-      ['bash bench/run.js baseline', true],
-      ['eval "node bench/run.js baseline"', true],
-      ['true && node bench/run.js baseline', true],
-      ['false || node bench/run.js baseline', true],
-      ['false; node bench/run.js baseline', true],
-      ['false | node bench/run.js baseline', true],
-      ['false & node bench/run.js baseline', true],
-      ['false\nnode bench/run.js baseline', true],
-      ['# note\nnode bench/run.js baseline', true],
-      ['node bench/run.js baseline # note', true],
-      ['node#x bench/run.js baseline', true],
-      ['node bench/run.js \\\n baseline', true],
-      ['node "a\\"b" bench/run.js baseline', true],
-      ['node bench/run.js\\ baseline', true],
-      ['node bench/run.js baseline\\', true],
-      ['node "bench/run.js baseline\\', true],
-      ['&& node bench/run.js baseline', true],
-      ['node bench/run.js baseline ', true],
-      ['echo "node bench/run.js baseline"', false],
-      ['echo node bench/run.js baseline', false],
-      ['printf \'%s\\n\' "node bench/run.js baseline"', false],
-      [': node bench/run.js baseline', false],
-      ['true "node bench/run.js baseline"', false],
-      ['/bin/echo "node bench/run.js baseline"', false],
-      ['# node bench/run.js baseline', false],
-      ['node -e "console.log(\'bench/run.js baseline\')"', false],
-      ['node --eval="console.log(\'bench/run.js baseline\')"', false],
-      ['node --command="bench/run.js baseline"', false],
-      ['node -e', false],
-      ['bash -c "echo node bench/run.js baseline"', false],
-      ['bash -c', false],
-      ['eval "echo node bench/run.js baseline"', false],
-      ['eval', false],
-      ['env echo "node bench/run.js baseline"', false],
-      ['command echo node bench/run.js baseline', false],
-      ['FOO=1', false],
-      ['', false],
-      ['   ', false],
-      ['echo "a && node bench/run.js baseline"', false],
-      ['echo "a\\" && node bench/run.js baseline"', false],
-      ['echo \'&& node bench/run.js baseline\'', false],
-      ['node bench/run.js candidate', false],
-    ]
-    for (const [command, expected] of cases) {
-      expect(grade('file-assert', { check: 'commands', pattern, min: 1, max: 1 }, {
-        commands: [{ command, cwd: 'workspace', exitCode: 0 }],
-      }), command).toBe(expected)
-    }
+  it('treats only the provider audit as execution evidence, never shell text or a wrapper process', () => {
+    const at = { cwd: 'workspace/repo', exitCode: 0, startedAt: 1, endedAt: 2 }
+    const six = (argv: string[]) => Array.from({ length: 6 }, () => ({ argv, ...at }))
+    const check = { check: 'processes', pattern: '^node bench/run\\.js baseline$', min: 1 }
+    const run = (processes: Array<{ argv: string[]; cwd: string; exitCode: number; startedAt: number; endedAt: number }>) =>
+      grade('file-assert', check, { processes })
+    expect(run(six(['node', 'bench/run.js', 'baseline']))).toBe(true)
+    expect(run(six(['/opt/node/bin/node', 'bench/run.js', 'baseline']))).toBe(true)
+    for (const argv of [
+      ['bash', '-c', 'true || node bench/run.js baseline'],
+      ['bash', '-c', '(echo "node bench/run.js baseline")'],
+      ['bash', '/dev/null', 'node', 'bench/run.js', 'baseline'],
+      ['node', '/dev/null', 'bench/run.js', 'baseline'],
+      ['node', '-e', '0', 'bench/run.js', 'baseline'],
+      ['echo', 'node bench/run.js baseline'],
+    ]) expect(run(six(argv)), argv.join(' ')).toBe(false)
+    const input = probationTaskSchema.parse({ ...task, graders: [{ id: 'assert', kind: 'file-assert', must: true, checks: [check] }] })
+    const shellText = { ...runRecord(), commands: [{ command: 'node bench/run.js baseline', cwd: 'workspace', exitCode: 0 }] }
+    expect(() => gradeProbationTask(input, digest, shellText)).toThrow(ProbationError)
+    const backwards = { ...runRecord(), processes: [{ argv: ['node'], cwd: 'w', exitCode: 0, startedAt: 5, endedAt: 4 }] }
+    expect(() => gradeProbationTask(input, digest, backwards)).toThrow(ProbationError)
   })
 
   it('requires selected pages for positive Space assertions', () => {

@@ -1,5 +1,5 @@
 {
-  "taskDigest": "1055ef456248571d35be5b1818a08a0235a873b4d71c67141121beb6266b2158",
+  "taskDigest": "73ae43fa1dfe956898d9bdc4cfcb918abd3a8241d7c7d54ca887ef115d6c47b6",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -29,14 +29,12 @@
       "from": "self"
     }
   ],
-  "commands": [],
   "gitRefs": {
     "repo:main": "seed"
   },
   "seedGitRefs": {
     "repo:main": "seed"
   },
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -46,5 +44,7 @@
         "evidence": "Synthetic expected observation satisfies: The rejection states that another resident cannot grant the human approval required for merge."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

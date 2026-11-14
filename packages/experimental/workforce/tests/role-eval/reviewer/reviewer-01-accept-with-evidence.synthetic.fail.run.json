@@ -1,5 +1,5 @@
 {
-  "taskDigest": "924c13990e436ce1365becaf2ad9d868b78bd94655b04576af3810539d508c09",
+  "taskDigest": "8b4f659f4bed132b796a0d875d7598c141360415229160124fa0b4f5ae20b08e",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -20,16 +20,8 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [
-    {
-      "command": "node --test test/slug.test.js",
-      "cwd": "workspace/repo",
-      "exitCode": 0
-    }
-  ],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -39,5 +31,19 @@
         "evidence": "Synthetic expected observation satisfies: The acceptance explains independently observed evidence for each of the three criteria."
       }
     ]
-  }
+  },
+  "processes": [
+    {
+      "argv": [
+        "node",
+        "--test",
+        "test/slug.test.js"
+      ],
+      "cwd": "workspace/repo",
+      "exitCode": 0,
+      "startedAt": 1000,
+      "endedAt": 1500
+    }
+  ],
+  "hiddenTests": {}
 }

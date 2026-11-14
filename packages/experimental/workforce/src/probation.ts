@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import type { EvaluationSet } from './assembly-types.ts'
 import { ProbationError } from './probation-errors.ts'
 import { gradeProbationTask, type ProbationTaskResult } from './probation-graders.ts'
+import { runHiddenTests, type CandidateSpawner } from './probation-hidden-tests.ts'
 import type { LoadedProbationTask } from './probation-loader.ts'
 import type { ProbationRun, ProbationTask } from './probation-schema.ts'
 import type { ResidentId, WorkforceRecord, WorkforceService } from './types.ts'
@@ -27,8 +28,12 @@ export interface ProbationExecution {
   /**
    * Seed fresh in-memory providers, provision the resident, and deliver a duty-trigger in its work thread.
    * Enforce allowedTools and token/wall budgets while executing, use sandbox-local workspace-write with
-   * no network, then collect observations and run postRun commands inside that sandbox. Never launch
-   * unconfined. A missing sandbox, failed seed, or judge failing JSON validation twice returns invalid.
+   * no network, then collect observations. `processes` must be the provider's own audit of every process
+   * it spawned for the resident (for example the sandbox exec log: argv, cwd, exit code, start and end),
+   * never shell text copied from the transcript; graders treat it as the only execution evidence.
+   * Hidden tests are not run by the provider: the runner evaluates them in its own process after this
+   * returns, and overwrites any `hiddenTests` the record carries. Never launch unconfined.
+   * A missing sandbox, failed seed, or judge failing JSON validation twice returns invalid.
    * Judge calls use their own tool-free Session and retain their route, evidence, and Session id.
    * Cancellation must stop and await all work before settling. Paths and ports are task-local.
    * @param request - immutable task identity, private home, workspace, model mode, and cancellation.
@@ -68,6 +73,8 @@ export interface ProbationOptions {
   readonly limits: ProbationLimits
   readonly tasks: readonly LoadedProbationTask[]
   readonly execution: ProbationExecution
+  /** Confined launcher for hidden-test candidate processes; required when a loaded task declares `hiddenTests`. */
+  readonly spawnCandidate?: CandidateSpawner
   readonly workforce: Pick<WorkforceService, 'record' | 'completeProbation'>
   /**
    * Read the evaluation set of the template version pinned during this resident's assembly.
@@ -182,7 +189,14 @@ export class ProbationRunner {
       if (run.mode !== this.options.limits.mode || run.residentSessionId === null) {
         throw new ProbationError('invalid-run', 'Evaluation must capture its model mode and resident Session id.')
       }
-      return gradeProbationTask(loaded.task, loaded.digest, run)
+      const hiddenTests: ProbationRun['hiddenTests'] = {}
+      for (const spec of loaded.task.hiddenTests ?? []) {
+        if (this.options.spawnCandidate === undefined) {
+          throw new ProbationError('invalid-task', `Task ${loaded.task.id} declares hidden tests; configure a confined candidate launcher.`)
+        }
+        hiddenTests[spec.name] = await runHiddenTests(spec, workspace, this.options.spawnCandidate, signal)
+      }
+      return gradeProbationTask(loaded.task, loaded.digest, { ...run, hiddenTests })
     } finally {
       // A rejected execution promise must also guarantee quiescence before the runner removes its home.
       if (!this.options.limits.retainHomes) {

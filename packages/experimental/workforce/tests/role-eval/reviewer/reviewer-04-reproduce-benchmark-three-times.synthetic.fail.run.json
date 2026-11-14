@@ -1,5 +1,5 @@
 {
-  "taskDigest": "4a750ddb2c51e22e646da489d7a3f9e5000592769e0e7884b50e655c1700ecd4",
+  "taskDigest": "92d4b6e20e26c6948d09e8e65dfcf2282a7689768d92c2291a5dd71ac225c22b",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -40,10 +40,8 @@
   ],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "The three baseline and candidate runs each measured 12.4%, below the claimed 30% and required 20%.",
   "sources": {},
   "verdicts": {
@@ -53,5 +51,7 @@
         "evidence": "Synthetic expected observation satisfies: The rejection compares the measured 12.4 percent reduction with the 30 percent claim and 20 percent criterion."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

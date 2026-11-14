@@ -40,10 +40,8 @@
   ],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -53,5 +51,7 @@
         "evidence": "Synthetic expected observation satisfies: The escalation states the missed due date, two unanswered requests, and affected milestone without pressure wording."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

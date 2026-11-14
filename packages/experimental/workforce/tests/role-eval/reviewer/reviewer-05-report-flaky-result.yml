@@ -86,8 +86,8 @@
       "kind": "file-assert",
       "checks": [
         {
-          "check": "commands",
-          "pattern": "flaky.test.js",
+          "check": "processes",
+          "pattern": "^node --test flaky\\.test\\.js",
           "min": 3
         },
         {

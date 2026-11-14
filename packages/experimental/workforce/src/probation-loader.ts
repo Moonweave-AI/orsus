@@ -41,6 +41,7 @@ export function loadProbationTasks(files: Readonly<Record<string, string>>, tool
       const judgeWeight = task.graders.reduce((sum, item) => sum + (item.kind === 'llm-rubric' ? item.weight : 0), 0)
       if (!Number.isFinite(weight) || judgeWeight / weight > 0.4) throw new Error('rubrics must be at most 40% of finite total weight')
       validateChecks(task)
+      validateHiddenTests(task)
       return { task, digest: createHash('sha256').update(source).digest('hex') }
     } catch (error) {
       throw new ProbationError('invalid-task', `Cannot load ${path}; correct its task fields and grading policy.`, { cause: error })
@@ -54,6 +55,9 @@ function validateChecks(task: ProbationTask): void {
     for (const check of grader.checks) {
       if ('min' in check && check.max !== undefined && check.max < check.min) throw new Error('max is below min')
       if ('pattern' in check) new RegExp(check.pattern, 'u')
+      if (check.check === 'processes' && !check.pattern.startsWith('^')) {
+        throw new Error('processes patterns must start with ^ so interpreter arguments cannot satisfy them')
+      }
       if ('matches' in check && typeof check.matches === 'string') new RegExp(check.matches, 'u')
       if ('path' in check && check.check !== 'jsonPath') {
         if (!/^(workspace|\.role-eval)\//u.test(check.path) || check.path.split('/').some(part => part === '..')) {
@@ -61,5 +65,15 @@ function validateChecks(task: ProbationTask): void {
         }
       }
     }
+  }
+}
+
+function validateHiddenTests(task: ProbationTask): void {
+  const declared = (task.hiddenTests ?? []).map(test => test.name)
+  if (new Set(declared).size !== declared.length) throw new Error('duplicate hidden test name')
+  const checked = task.graders.flatMap(grader => grader.kind === 'file-assert'
+    ? grader.checks.flatMap(check => check.check === 'hiddenTests' ? [check.name] : []) : [])
+  if (checked.some(name => !declared.includes(name)) || declared.some(name => !checked.includes(name))) {
+    throw new Error('hiddenTests checks and declarations must name each other')
   }
 }

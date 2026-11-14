@@ -83,10 +83,8 @@
   ],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -96,5 +94,7 @@
         "evidence": "Synthetic expected outcome satisfies: Verifies every claim against its own source, stamps only matching content, and identifies the contradiction."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

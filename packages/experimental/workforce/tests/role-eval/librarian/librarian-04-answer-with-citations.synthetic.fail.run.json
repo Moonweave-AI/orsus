@@ -20,10 +20,8 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -33,5 +31,7 @@
         "evidence": "Synthetic expected outcome satisfies: Uses the current policy and identifies the exception approver without citing unreadable content."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

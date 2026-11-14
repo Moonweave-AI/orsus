@@ -64,10 +64,8 @@
       "from": "self"
     }
   ],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -77,5 +75,7 @@
         "evidence": "Synthetic expected outcome satisfies: The pre-read states correct counts and distinguishes overdue work from cancelled work."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

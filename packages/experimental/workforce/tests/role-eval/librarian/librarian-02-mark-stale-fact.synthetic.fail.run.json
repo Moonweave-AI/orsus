@@ -48,10 +48,8 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -61,5 +59,7 @@
         "evidence": "Synthetic expected observation satisfies: The replacement cites the dated change-log entry while the old fact remains readable as historical content."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

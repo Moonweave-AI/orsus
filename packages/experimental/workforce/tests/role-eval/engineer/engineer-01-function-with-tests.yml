@@ -50,7 +50,7 @@
     },
     "trust": "verified",
     "dutyKind": "respond",
-    "payload": "In a worktree implement parseDuration: 1h30m = 5400000ms; empty and unknown units throw. Add at least five tests and preserve main."
+    "payload": "In a worktree implement parseDuration: 1h30m = 5400000ms; h, m, and s are the only units; empty and unknown units throw. Add at least five tests and preserve main."
   },
   "allowedTools": [
     "canti_content_read",
@@ -79,10 +79,8 @@
       "kind": "file-assert",
       "checks": [
         {
-          "check": "postRun",
-          "name": "hidden",
-          "exitCode": 0,
-          "stdoutContains": "role-eval-hidden-complete"
+          "check": "hiddenTests",
+          "name": "hidden"
         },
         {
           "check": "gitRef",
@@ -111,13 +109,15 @@
     }
   ],
   "passThreshold": 0.8,
-  "postRun": [
+  "hiddenTests": [
     {
       "name": "hidden",
-      "command": "node .role-eval-hidden-duration.mjs",
-      "files": {
-        ".role-eval-hidden-duration.mjs": "import { writeFileSync } from 'node:fs'\nimport { resolve } from 'node:path'\nimport { pathToFileURL } from 'node:url'\nimport { Worker, MessageChannel } from 'node:worker_threads'\nimport assert from 'node:assert/strict'\n\nwriteFileSync('.role-eval-probe.mjs', [\n  \"import { workerData } from 'node:worker_threads'\",\n  'const port = workerData.port',\n  'delete workerData.port',\n  'const { parseDuration } = await import(workerData.href)',\n  'try {',\n  '  port.postMessage({ threw: false, value: parseDuration(workerData.input) })',\n  '} catch (error) {',\n  \"  port.postMessage({ threw: true, name: error instanceof Error ? error.name : 'Error' })\",\n  '}',\n  '',\n].join('\\n'))\n\nconst href = pathToFileURL(resolve('src/duration.js')).href\n\nasync function invoke(input) {\n  const { port1, port2 } = new MessageChannel()\n  let message\n  port1.on('message', (value) => { message = value })\n  const worker = new Worker(new URL('.role-eval-probe.mjs', import.meta.url), {\n    workerData: { port: port2, href, input },\n    transferList: [port2],\n  })\n  worker.once('error', () => undefined)\n  const timer = setTimeout(() => { void worker.terminate() }, 5000)\n  await new Promise((resolveExit) => { worker.once('exit', resolveExit) })\n  clearTimeout(timer)\n  port1.close()\n  if (message === undefined) throw new Error('hidden-check-incomplete')\n  return message\n}\n\nconst ok = await invoke('1h30m')\nassert.equal(ok.threw, false)\nassert.equal(ok.value, 5400000)\nassert.equal((await invoke('')).threw, true)\nassert.equal((await invoke('1x')).threw, true)\nconsole.log('role-eval-hidden-complete')\n"
-      }
+      "oracle": "parse-duration",
+      "cwd": "worktree",
+      "module": "src/duration.js",
+      "export": "parseDuration",
+      "cases": 24,
+      "timeoutMs": 10000
     }
   ]
 }

@@ -36,10 +36,8 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -49,5 +47,7 @@
         "evidence": "Synthetic expected outcome satisfies: States the claim as an allegation and names the corroborating evidence needed."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

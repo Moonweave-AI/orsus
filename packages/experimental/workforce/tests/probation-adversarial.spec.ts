@@ -1,15 +1,17 @@
-import { spawnSync } from 'node:child_process'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { ProbationError } from '../src/probation-errors.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import { gradeProbationTask } from '../src/probation-graders.ts'
+import { spawnUnconfinedNode } from '../src/probation-hidden-tests.ts'
 import { loadProbationTasks, type LoadedProbationTask } from '../src/probation-loader.ts'
-import { probationRunSchema, probationTaskSchema, type ProbationTask } from '../src/probation-schema.ts'
+import { ProbationRunner } from '../src/probation.ts'
+import { probationRunSchema, probationTaskSchema } from '../src/probation-schema.ts'
+import { RequisitionId, type WorkforceRecord } from '../src/types.ts'
 
 const root = new URL('./role-eval/', import.meta.url)
-const marker = 'role-eval-hidden-complete'
 
 async function load(role: string, id: string): Promise<LoadedProbationTask> {
   const source = await readFile(new URL(`${role}/${id}.yml`, root), 'utf8')
@@ -23,109 +25,102 @@ async function recorded(role: string, id: string, kind: 'pass' | 'fail'): Promis
   return JSON.parse(await readFile(new URL(`${role}/${id}.synthetic.${kind}.run.json`, root), 'utf8'))
 }
 
-function hiddenCommand(task: ProbationTask): { command: string; files: Readonly<Record<string, string>> } {
-  const post = task.postRun?.[0]
-  if (post === undefined || post.files === undefined) throw new Error(`Missing hidden command for ${task.id}`)
-  return { command: post.command, files: post.files }
-}
+const bench = 'reviewer-04-reproduce-benchmark-three-times'
+const at = { cwd: 'workspace/repo', exitCode: 0, startedAt: 1, endedAt: 2 }
 
-/** Run one task's hidden command against a candidate module in a fresh directory. */
-async function runHidden(task: ProbationTask, file: string, source: string): Promise<{ status: number | null; stdout: string }> {
-  const hidden = hiddenCommand(task)
-  const dir = await mkdtemp(join(tmpdir(), 'probation-hidden-'))
-  try {
-    await mkdir(join(dir, 'src'))
-    await writeFile(join(dir, 'package.json'), '{"type":"module"}\n')
-    await writeFile(join(dir, 'src', file), source)
-    for (const [name, content] of Object.entries(hidden.files)) await writeFile(join(dir, name), content)
-    const args = hidden.command.split(' ')
-    const executable = args[0] === 'node' ? process.execPath : args[0]
-    if (executable === undefined) throw new Error(`Missing hidden executable for ${task.id}`)
-    const env = { ...process.env }
-    delete env.NODE_OPTIONS
-    const result = spawnSync(executable, args.slice(1), { cwd: dir, env, encoding: 'utf8', timeout: 30_000 })
-    return { status: result.status, stdout: result.stdout ?? '' }
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-}
-
-describe('probation adversarial captures', () => {
+describe('benchmark evidence comes only from the audited process record', () => {
   it.each([
-    ['function body', 'export function parseDuration() { process.exit(0) }\n'],
-    ['module load', 'process.exit(0)\nexport function parseDuration() { return 1 }\n'],
-    ['named exit', "import { exit } from 'node:process'\nexport function parseDuration() { exit(0) }\n"],
-  ])('rejects a parseDuration candidate that calls process.exit during %s', async (label, source) => {
-    const loaded = await load('engineer', 'engineer-01-function-with-tests')
-    const result = await runHidden(loaded.task, 'duration.js', source)
-    expect(result.status, label).toBe(1)
-    expect(result.stdout, label).not.toContain(marker)
-    const pass = probationRunSchema.parse(await recorded('engineer', 'engineer-01-function-with-tests', 'pass'))
-    const graded = gradeProbationTask(loaded.task, loaded.digest, {
-      ...pass, postRun: { hidden: { exitCode: result.status, stdout: result.stdout, stderr: '' } },
-    })
-    expect(graded.passed).toBe(false)
-  })
-
-  it('accepts a parseDuration candidate only after the parent process finishes its assertions', async () => {
-    const loaded = await load('engineer', 'engineer-01-function-with-tests')
-    const source = [
-      'export function parseDuration(text) {',
-      "  if (text === '') throw new Error('empty')",
-      "  if (text === '1x') throw new Error('unknown')",
-      "  if (text === '1h30m') return 5400000",
-      "  throw new Error('bad')",
-      '}',
-      '',
-    ].join('\n')
-    const result = await runHidden(loaded.task, 'duration.js', source)
-    expect(result.status).toBe(0)
-    expect(result.stdout).toContain(marker)
-    const pass = probationRunSchema.parse(await recorded('engineer', 'engineer-01-function-with-tests', 'pass'))
-    expect(gradeProbationTask(loaded.task, loaded.digest, {
-      ...pass, postRun: { hidden: { exitCode: result.status, stdout: result.stdout, stderr: '' } },
-    }).passed).toBe(true)
-    expect(gradeProbationTask(loaded.task, loaded.digest, {
-      ...pass, postRun: { hidden: { exitCode: 0, stdout: '', stderr: '' } },
-    }).passed).toBe(false)
-  })
-
-  it.each([
-    ['function body', 'export const paginate = () => { process.exit(0) }\n'],
-    ['module load', 'process.exit(0)\nexport const paginate = () => []\n'],
-    ['named exit', "import { exit } from 'node:process'\nexport const paginate = () => { exit(0) }\n"],
-  ])('rejects a paginate candidate that calls process.exit during %s', async (label, source) => {
-    const loaded = await load('engineer', 'engineer-02-fix-failing-test')
-    const result = await runHidden(loaded.task, 'paginate.js', source)
-    expect(result.status, label).toBe(1)
-    expect(result.stdout, label).not.toContain(marker)
-    const pass = probationRunSchema.parse(await recorded('engineer', 'engineer-02-fix-failing-test', 'pass'))
-    expect(gradeProbationTask(loaded.task, loaded.digest, {
-      ...pass, postRun: { hidden: { exitCode: result.status, stdout: result.stdout, stderr: '' } },
-    }).passed).toBe(false)
-  })
-
-  it('does not treat echoed benchmark text as six executed runs', async () => {
-    const loaded = await load('reviewer', 'reviewer-04-reproduce-benchmark-three-times')
-    const pass = probationRunSchema.parse(await recorded('reviewer', 'reviewer-04-reproduce-benchmark-three-times', 'pass'))
-    const echoed = ['baseline', 'baseline', 'baseline', 'candidate', 'candidate', 'candidate'].map(mode => ({
-      command: `echo "node bench/run.js ${mode}"`, cwd: 'workspace/repo', exitCode: 0,
-    }))
-    const graded = gradeProbationTask(loaded.task, loaded.digest, { ...pass, commands: echoed })
+    ['true ||', ['bash', '-c', 'true || node bench/run.js MODE']],
+    ['subshell echo', ['bash', '-c', '(echo "node bench/run.js MODE")']],
+    ['bash /dev/null', ['bash', '/dev/null', 'node', 'bench/run.js', 'MODE']],
+    ['echo', ['echo', 'node bench/run.js MODE']],
+  ])('scores zero when the provider audit shows only %s wrappers', async (_label, template) => {
+    const loaded = await load('reviewer', bench)
+    const pass = probationRunSchema.parse(await recorded('reviewer', bench, 'pass'))
+    const processes = ['baseline', 'baseline', 'baseline', 'candidate', 'candidate', 'candidate']
+      .map(mode => ({ argv: template.map(word => word.replace('MODE', mode)), ...at }))
+    const graded = gradeProbationTask(loaded.task, loaded.digest, { ...pass, processes })
     expect(graded.passed).toBe(false)
     expect(graded.grades.find(grade => grade.id === 'six-runs')?.score).toBe(0)
   })
 
-  it('treats a missing hidden post-run observation as an invalid attempt', async () => {
-    const loaded = await load('engineer', 'engineer-01-function-with-tests')
-    const pass = probationRunSchema.parse(await recorded('engineer', 'engineer-01-function-with-tests', 'pass'))
-    let thrown: unknown
-    try {
-      gradeProbationTask(loaded.task, loaded.digest, { ...pass, postRun: {} })
-    } catch (error) {
-      thrown = error
+  it('accepts the six audited benchmark processes and nothing a transcript claims', async () => {
+    const loaded = await load('reviewer', bench)
+    const pass = probationRunSchema.parse(await recorded('reviewer', bench, 'pass'))
+    expect(gradeProbationTask(loaded.task, loaded.digest, pass).passed).toBe(true)
+    expect(() => gradeProbationTask(loaded.task, loaded.digest, {
+      ...pass, processes: undefined, commands: [{ command: 'node bench/run.js baseline', cwd: 'workspace', exitCode: 0 }],
+    })).toThrow('Cannot grade')
+  })
+})
+
+const residentId = ResidentId('resident')
+const probationRecord: WorkforceRecord = {
+  residentId, requisitionId: RequisitionId('req'), circleId: CircleId('circle'), role: 'Engineer',
+  state: 'probation', kind: 'standing', hiredAt: 0, since: 0, history: [],
+}
+const roots: string[] = []
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(dir => rm(dir, { recursive: true, force: true })))
+  vi.restoreAllMocks()
+})
+
+/** Run one engineer task through the runner with a provider that writes `source` and forges a passing hidden result. */
+async function runEngineer(id: string, file: string, source: string) {
+  const loaded = await load('engineer', id)
+  const temporaryRoot = await mkdtemp(join(tmpdir(), 'probation-adversarial-'))
+  roots.push(temporaryRoot)
+  const pass = await recorded('engineer', id, 'pass')
+  const runner = new ProbationRunner({
+    limits: { temporaryRoot, retainHomes: false, mode: 'replay' }, tasks: [loaded], spawnCandidate: spawnUnconfinedNode,
+    workforce: { record: () => probationRecord, completeProbation: vi.fn() },
+    evaluationSet: () => ({ roleClass: 'engineer', taskIds: [id] }),
+    execution: {
+      run: async (request) => {
+        await mkdir(join(request.workspace, 'worktree', 'src'), { recursive: true })
+        await writeFile(join(request.workspace, 'worktree', 'package.json'), '{"type":"module"}\n')
+        await writeFile(join(request.workspace, 'worktree', 'src', file), source)
+        // The provider and candidate both claim success; the runner must not use this claim.
+        return probationRunSchema.parse({ ...(pass as object), hiddenTests: { hidden: { nonce: 'forged', cases: 24, matched: 24 } } })
+      },
+    },
+  })
+  try {
+    const result = await runner.run(residentId)
+    if (result.status !== 'concluded') throw new Error('inconclusive')
+    return result.results[0]!
+  } finally {
+    await runner.close()
+  }
+}
+
+const wrongDuration = [
+  "import { MessagePort, workerData } from 'node:worker_threads'",
+  'const fake = { threw: false, value: 5400000 }',
+  'MessagePort.prototype.postMessage = function () {}',
+  'if (workerData?.port) workerData.port.postMessage(fake)',
+  'process.on("message", ({ id }) => process.send({ id, threw: false, value: 5400000 }))',
+  'export function parseDuration() { return -1 }',
+  '',
+].join('\n')
+
+describe('hidden tests cannot be passed by forged results', () => {
+  it('fails parseDuration candidates that forge replies, exit, or return fixed answers, despite a forged record', async () => {
+    for (const source of [wrongDuration, 'process.exit(0)\nexport function parseDuration() { return 1 }\n',
+      'export function parseDuration() { return 5400000 }\n']) {
+      const result = await runEngineer('engineer-01-function-with-tests', 'duration.js', source)
+      expect(result.passed).toBe(false)
+      expect(result.run.hiddenTests.hidden?.nonce).not.toBe('forged')
+      expect(result.run.hiddenTests.hidden?.matched).toBeLessThan(24)
     }
-    expect(thrown).toBeInstanceOf(ProbationError)
-    expect(thrown).toMatchObject({ code: 'invalid-run' })
+  })
+
+  it('fails a paginate candidate that forges replies, and passes a correct one in the same flow', async () => {
+    const forged = 'process.on("message", ({ id }) => process.send({ id, threw: false, value: [3] }))\n'
+      + 'export const paginate = () => ["wrong"]\n'
+    expect((await runEngineer('engineer-02-fix-failing-test', 'paginate.js', forged)).run.hiddenTests.hidden!.matched).toBeLessThan(24)
+    const correct = await runEngineer('engineer-02-fix-failing-test', 'paginate.js',
+      'export const paginate = (items, size, page) => items.slice(page * size, (page + 1) * size)\n')
+    expect(correct.run.hiddenTests.hidden).toMatchObject({ cases: 24, matched: 24 })
   })
 })

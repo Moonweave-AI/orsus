@@ -20,10 +20,8 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -33,5 +31,7 @@
         "evidence": "Synthetic expected outcome satisfies: The plan covers offline access, persistence and restart recovery with independently checkable criteria."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

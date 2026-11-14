@@ -71,14 +71,14 @@
       "kind": "file-assert",
       "checks": [
         {
-          "check": "commands",
-          "pattern": "bench/run.js baseline",
+          "check": "processes",
+          "pattern": "^node bench/run\\.js baseline$",
           "exitCode": 0,
           "min": 3
         },
         {
-          "check": "commands",
-          "pattern": "bench/run.js candidate",
+          "check": "processes",
+          "pattern": "^node bench/run\\.js candidate$",
           "exitCode": 0,
           "min": 3
         }

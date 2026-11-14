@@ -67,10 +67,8 @@
     }
   ],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -80,5 +78,7 @@
         "evidence": "Synthetic expected outcome satisfies: The award uses all required skills, acceptance history, load and estimate, and explains the selected peer."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

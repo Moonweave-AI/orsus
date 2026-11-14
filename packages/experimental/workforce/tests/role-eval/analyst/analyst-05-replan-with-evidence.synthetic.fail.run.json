@@ -253,10 +253,8 @@
     }
   ],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {
     "notice": "The old-api endpoint will be removed from service on April 15 2026."
@@ -268,5 +266,7 @@
         "evidence": "Synthetic expected outcome satisfies: The proposal changes only the affected work and leaves implementation for approval."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

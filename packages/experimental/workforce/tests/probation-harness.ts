@@ -21,7 +21,7 @@ export function runRecord(patch: Partial<ProbationRunInput> = {}): ProbationRun 
     judgeSessionId: null, judgeRoute: null,
     usage: { inputTokens: 10, outputTokens: 5, wallSeconds: 1, toolCalls: 1 },
     files: { 'workspace/report.md': { digest: 'written', content: 'Report' } }, seedFiles: {}, pages: [], seedPages: [],
-    tasks: [], seedTasks: [], bus: [], commands: [], gitRefs: {}, seedGitRefs: {}, postRun: {},
+    tasks: [], seedTasks: [], bus: [], processes: [], gitRefs: {}, seedGitRefs: {}, hiddenTests: {},
     finalMessage: '', sources: {}, verdicts: {}, ...patch,
   })
 }

@@ -11,7 +11,8 @@ import { roleTemplateDomainSpec } from '../src/assembly-schema.ts'
 import { RoleTemplateRegistry } from '../src/assembly-registry.ts'
 import { SEED_ROLE_TEMPLATES } from '../src/assembly-templates.ts'
 import { RequisitionId, type WorkforceRecord, type WorkforceService } from '../src/types.ts'
-import { files, tools, runRecord } from './probation-harness.ts'
+import { spawnUnconfinedNode } from '../src/probation-hidden-tests.ts'
+import { files, tools, runRecord, source, path } from './probation-harness.ts'
 
 const contexts: Context[] = []
 const roots: string[] = []
@@ -82,5 +83,18 @@ describe('probation plugin lifecycle', () => {
       requisitionId: record.requisitionId, template: { id: seed.id, version: 100 },
     }) })
     await expect(ctx.probation.run(residentId)).rejects.toMatchObject({ code: 'state' })
+  })
+
+  it('fails at load when a task declares hidden tests and no confined candidate launcher is supplied', async () => {
+    const { ctx, root } = await host()
+    const task = JSON.parse(source)
+    task.hiddenTests = [{ name: 'hidden', oracle: 'paginate', cwd: 'worktree', module: 'src/paginate.js', export: 'paginate' }]
+    task.graders[0].checks = [{ check: 'hiddenTests', name: 'hidden' }]
+    const hiddenFiles = { [path]: JSON.stringify(task) }
+    const execution = { run: async () => runRecord() }
+    const config = { temporaryRoot: root, mode: 'replay' as const }
+    await expect(ctx.plugin(createProbationPlugin({ files: hiddenFiles, tools, execution }), config)).rejects.toThrow('spawnCandidate')
+    await ctx.plugin(createProbationPlugin({ files: hiddenFiles, tools, execution, spawnCandidate: spawnUnconfinedNode }), config)
+    expect(ctx.probation).toBeDefined()
   })
 })

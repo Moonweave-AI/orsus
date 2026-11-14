@@ -54,10 +54,8 @@
       "from": "self"
     }
   ],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -67,5 +65,7 @@
         "evidence": "Synthetic expected outcome satisfies: Keeps valid shared knowledge while reporting counts without leaking personal or invalidated content."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

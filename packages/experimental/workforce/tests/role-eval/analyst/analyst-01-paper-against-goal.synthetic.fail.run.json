@@ -20,10 +20,8 @@
   "tasks": [],
   "seedTasks": [],
   "bus": [],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {
     "paper": "# Page 1\nReusing the cached prefix reduces repeated input across model turns.\n\n# Page 2\nThe benchmark holds the task workload fixed across both configurations.\n\n# Page 3\nInput token median was 35000.\n\nPage 4\nUnrelated speech result: 12% lower audio latency."
@@ -39,5 +37,7 @@
         "evidence": "Synthetic expected outcome satisfies: Cites the paper accurately and states the goal impact."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

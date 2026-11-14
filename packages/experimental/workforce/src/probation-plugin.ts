@@ -7,6 +7,7 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { ProbationError } from './probation-errors.ts'
 import { loadProbationTasks } from './probation-loader.ts'
+import type { CandidateSpawner } from './probation-hidden-tests.ts'
 import { ProbationRunner, type ProbationExecution } from './probation.ts'
 
 /** Loader settings; model execution is an explicit provider, with no unconfined fallback. */
@@ -34,6 +35,8 @@ export interface ProbationPluginOptions {
   readonly files: Readonly<Record<string, string>>
   readonly tools: ReadonlySet<string>
   readonly execution: ProbationExecution
+  /** Confined launcher for hidden-test candidates; loading fails when a task declares hidden tests and this is absent. */
+  readonly spawnCandidate?: CandidateSpawner
 }
 
 declare module '@moonweaveai/cordis' {
@@ -60,8 +63,12 @@ export function createProbationPlugin(options: ProbationPluginOptions): {
     Config: ProbationConfig,
     apply: async (ctx, config) => {
       const tasks = loadProbationTasks(options.files, options.tools)
+      if (options.spawnCandidate === undefined && tasks.some(item => item.task.hiddenTests !== undefined)) {
+        throw new ProbationError('invalid-task', 'Tasks declare hidden tests; provide spawnCandidate, a confined candidate launcher.')
+      }
       const templates = ctx.roleTemplates
-      const runner = new ProbationRunner({ limits: config, tasks, execution: options.execution, workforce: ctx.workforce,
+      const runner = new ProbationRunner({ limits: config, tasks, execution: options.execution,
+        ...options.spawnCandidate === undefined ? {} : { spawnCandidate: options.spawnCandidate }, workforce: ctx.workforce,
         evaluationSet: (record) => {
           const template = templates.forAssembly(record.requisitionId)
           if (template === undefined) {

@@ -49,10 +49,8 @@
       "from": "self"
     }
   ],
-  "commands": [],
   "gitRefs": {},
   "seedGitRefs": {},
-  "postRun": {},
   "finalMessage": "",
   "sources": {},
   "verdicts": {
@@ -62,5 +60,7 @@
         "evidence": "Synthetic expected observation satisfies: The rejection identifies C2, reproduces empty-input failure, and explains the missing regression test."
       }
     ]
-  }
+  },
+  "processes": [],
+  "hiddenTests": {}
 }

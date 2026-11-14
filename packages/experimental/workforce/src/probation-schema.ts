@@ -8,7 +8,12 @@ import { SessionId } from '@moonweaveai/dsh-session/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { EVALUATION_ROLE_CLASSES } from './assembly-types.ts'
 
+/** Reference implementations kept in the trusted grader process; a task file names one and carries no expected values. */
+export const HIDDEN_ORACLE_IDS = ['parse-duration', 'paginate'] as const
+
 const text = z.string().min(1)
+const relativePath = text.refine(value => !value.startsWith('/') && !/^[A-Za-z]:/u.test(value)
+  && !value.split(/[\\/]/u).includes('..'), 'path must be relative and stay inside the workspace')
 const json = z.json()
 const range = z.tuple([z.number(), z.number()]).refine(([a, b]) => a <= b)
 const comparison = {
@@ -31,9 +36,9 @@ const fileCheck = z.discriminatedUnion('check', [
   z.object({ check: z.literal('jsonPath'), file: text, path: text, ...comparison }).strict(),
   z.object({ check: z.literal('gitRef'), repo: text, ref: text, equals: text.optional(),
     unchangedFromSeed: z.boolean().optional() }).strict(),
-  z.object({ check: z.literal('commands'), pattern: text, exitCode: z.number().int().optional(), ...count,
+  z.object({ check: z.literal('processes'), pattern: text, exitCode: z.number().int().optional(), ...count,
     min: z.number().int().nonnegative().default(1) }).strict(),
-  z.object({ check: z.literal('postRun'), name: text, exitCode: z.number().int(), stdoutContains: text.optional() }).strict(),
+  z.object({ check: z.literal('hiddenTests'), name: text }).strict(),
 ])
 const spaceCheck = z.discriminatedUnion('check', [
   z.object({ check: z.literal('pageExists'), page: selector, ...count, min: z.number().int().nonnegative().default(1) }).strict(),
@@ -83,7 +88,9 @@ export const probationTaskSchema = z.object({
     origin: z.record(text, json), trust: z.enum(['verified', 'internal', 'untrusted']), dutyKind: text,
     payload: json, topicHint: text.optional() }).strict(),
   allowedTools: z.array(text), budget: z.object({ tokens: z.number().int().positive(), wallSeconds: z.number().positive() }).strict(),
-  postRun: z.array(z.object({ name: text, command: text, files: z.record(text, text).optional() }).strict()).optional(),
+  hiddenTests: z.array(z.object({ name: text, oracle: z.enum(HIDDEN_ORACLE_IDS), cwd: relativePath, module: relativePath,
+    export: text, cases: z.number().int().min(8).default(24),
+    timeoutMs: z.number().int().positive().default(10_000) }).strict()).optional(),
   graders: z.array(grader).nonempty(), passThreshold: z.number().positive().max(1),
 }).strict()
 
@@ -100,6 +107,22 @@ const task = z.object({ id: text, status: text, owner: text.nullable(), blockedB
 }).strict()
 const file = z.object({ digest: text, content: z.string().nullable() }).strict()
 
+/**
+ * Process-execution audit entry: one process the execution provider actually spawned, recorded by the
+ * provider's own process audit (for example a sandbox exec log) and never derived from shell text a
+ * resident wrote. `argv[0]` is the executable the provider launched; times are provider-clock milliseconds.
+ */
+const processRecord = z.object({ argv: z.array(z.string()).nonempty(), cwd: text, exitCode: z.number().int().nullable(),
+  startedAt: z.number().nonnegative(), endedAt: z.number().nonnegative() }).strict()
+  .refine(value => value.endedAt >= value.startedAt, 'process ended before it started')
+
+/**
+ * Result of one hidden-test run evaluated in the trusted grader process: `cases` fresh inputs generated
+ * from `nonce`, of which `matched` produced the oracle's output. The candidate never receives the nonce.
+ */
+const hiddenResult = z.object({ nonce: text, cases: z.number().int().positive(), matched: z.number().int().nonnegative() }).strict()
+  .refine(value => value.matched <= value.cases, 'matched cannot exceed cases')
+
 /** Parser for captured observations; graders never consult mutable runtime state or execute commands. */
 export const probationRunSchema = z.object({
   taskDigest: text, self: text.transform(value => ResidentId(value)), mode: z.enum(['replay', 'live', 'record']), outcome: z.enum(['completed', 'budget-exceeded', 'invalid']),
@@ -111,9 +134,9 @@ export const probationRunSchema = z.object({
   tasks: z.array(task), seedTasks: z.array(task),
   bus: z.array(z.object({ from: text, act: text, to: text, thread: text.optional(), refs: z.array(text), content: z.string(),
     limit: z.enum(['accepted', 'hop', 'rate', 'budget', 'frozen']) }).strict()),
-  commands: z.array(z.object({ command: z.string(), cwd: text, exitCode: z.number().int().nullable() }).strict()),
+  processes: z.array(processRecord),
   gitRefs: z.record(text, text), seedGitRefs: z.record(text, text),
-  postRun: z.record(text, z.object({ exitCode: z.number().int().nullable(), stdout: z.string(), stderr: z.string() }).strict()),
+  hiddenTests: z.record(text, hiddenResult).default({}),
   finalMessage: z.string(), sources: z.record(text, z.string()),
   verdicts: z.record(text, z.array(z.object({ met: z.boolean(), evidence: z.string() }).strict())),
 }).strict()
