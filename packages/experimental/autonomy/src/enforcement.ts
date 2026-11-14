@@ -100,7 +100,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         ctx.logger.warn(`autonomy: inbox draft for '${exec.name}' failed: ${String(error)}`)
         return deny('AUTONOMY_DRAFT_FAILED', `Not executed: ${where}. The inbox draft could not be stored.`)
       }
-      if (record.untrusted && record.actionClass === 'external-send') ctx.emit('autonomy/untrusted-send-drafted', record)
+      if (record.untrusted && record.actionClass === 'external-send') ctx.emit('autonomy/untrusted-send-drafted', record.residentId, record.session, record.toolName)
       return deny('AUTONOMY_DRAFTED', `Not executed: ${where}. It was saved as inbox draft ${draft} for a human to decide.`)
     }
     if (level === 4) return next()

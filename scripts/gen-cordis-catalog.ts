@@ -282,6 +282,7 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
   'api-session': 'session.md',
   'approval': 'approval.md',
   watchdog: 'watchdog.md',
+  autonomy: 'autonomy.md',
   'commands': 'commands.md',
   'connection': 'web-server.md',
   'compaction': 'compaction.md',
